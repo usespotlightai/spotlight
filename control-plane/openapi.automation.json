@@ -1859,6 +1859,229 @@
         ]
       }
     },
+    "/teams/{teamId}/stations/{stationId}/replay-set": {
+      "get": {
+        "operationId": "readReplaySet",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaySetResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the accepted runs that replays of a station repeat, and the runs people dropped from them",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/stations/{stationId}/replay-set/entries/{runId}": {
+      "delete": {
+        "description": "Use it for a run whose accepted change no longer stands for good work, such as one a later fix replaced. The set never takes the run in again.",
+        "operationId": "dropReplaySetEntry",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaySetResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A replay, a search or a check that waits for its baseline uses the set, or its station is gone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drop a run from a station’s replay set for good; the set takes in the next eligible run in its place",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/searches": {
       "get": {
         "operationId": "listRunningSearches",
@@ -11242,6 +11465,89 @@
           "period",
           "truncated",
           "stations"
+        ]
+      },
+      "ReplaySetEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "The accepted run that replays of the station repeat"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the set took the run in"
+          }
+        },
+        "required": [
+          "runId",
+          "taskId",
+          "title",
+          "endedAt",
+          "addedAt"
+        ]
+      },
+      "DroppedRunResponseDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "droppedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "runId",
+          "droppedAt"
+        ]
+      },
+      "ReplaySetResponseDto": {
+        "type": "object",
+        "properties": {
+          "setId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string"
+          },
+          "entries": {
+            "description": "The runs replays of the station repeat, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplaySetEntryResponseDto"
+            }
+          },
+          "dropped": {
+            "description": "Runs a person dropped, which the set never takes in again",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedRunResponseDto"
+            }
+          },
+          "stationGone": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "setId",
+          "stationId",
+          "entries",
+          "dropped",
+          "stationGone"
         ]
       },
       "RunningSearchResponseDto": {

@@ -493,6 +493,11 @@ export interface StoredSetRefresh {
   readonly removed: readonly string[];
 }
 
+export interface StoredDroppedRun {
+  readonly runId: string;
+  readonly at: string;
+}
+
 export const replaySet = pgTable(
   'replay_set',
   {
@@ -505,6 +510,10 @@ export const replaySet = pgTable(
     refreshedAt: timestamptz('refreshed_at'),
     lastRefresh: jsonb('last_refresh').$type<StoredSetRefresh>(),
     stationGoneAt: timestamptz('station_gone_at'),
+    dropped: jsonb('dropped')
+      .$type<readonly StoredDroppedRun[]>()
+      .notNull()
+      .default([]),
     version: integer('version').notNull().default(0),
   },
   (table) => [

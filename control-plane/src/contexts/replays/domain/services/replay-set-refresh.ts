@@ -177,6 +177,7 @@ export const refreshOf = (
     recent.flatMap((run) =>
       run.unreplayableReason === null &&
       run.taskId !== null &&
+      !set.wasDropped(run.runId) &&
       firstRuns.has(run.runId.value) &&
       references.has(run.runId.value) &&
       (run.stationId?.equals(set.station.stationId) ?? false) &&
