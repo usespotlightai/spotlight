@@ -10,7 +10,7 @@ import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useLineMaintenance } from '@/hooks/api/useMaintenance';
 import {
   listedPatterns,
-  NEEDS_STATION,
+  MAINTENANCE_STATION_SETTING,
   PATTERN_HEADINGS,
 } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
@@ -66,9 +66,9 @@ export function LinePatterns({
 
   const needsStation = line.needsStation && (
     <p className="text-muted-foreground text-sm">
-      Maintenance needs a station on a line with several work stations.
+      Code fixes wait until the line names a maintenance station.
       <br />
-      {NEEDS_STATION}
+      {MAINTENANCE_STATION_SETTING}
     </p>
   );
 

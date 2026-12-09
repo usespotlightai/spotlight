@@ -37,15 +37,15 @@ const showing = (line: LineMaintenanceResponseDto) => {
 };
 
 describe('LinePatterns', () => {
-  it('says maintenance needs a station and names the setting on a line with several work stations and no maintenance block', () => {
+  it('keeps maintenance on, and says code fixes wait for a named station, on a line with several work stations and no maintenance block (R11 F13)', () => {
     showing(lineMaintenanceOf(INCIDENTS_ID, []));
 
-    expect(screen.getByText('Maintenance is off')).toBeInTheDocument();
+    expect(screen.queryByText('Maintenance is off')).toBeNull();
     expect(
       screen.getByText(
-        /Maintenance needs a station on a line with several work stations\./,
+        /Code fixes wait until the line names a maintenance station\./,
       ),
-    ).toHaveTextContent('Line setting required: maintenance.station');
+    ).toHaveTextContent('Line setting: maintenance.station');
   });
 
   it('warns of a maintenance station from which no pull request can open, next to the setting (R7-6)', () => {

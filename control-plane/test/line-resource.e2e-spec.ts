@@ -745,6 +745,47 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(await filing(made.body.id)).toMatchObject({ automatic: true });
   });
 
+  it('maintains every station of a new line with several work stations, with no block or a block that names no station (R11 F13)', async () => {
+    const teamId = fixture.collection.split('/')[5];
+    const maintenance = async (lineId: string) =>
+      bodyOf<{
+        enabled: boolean;
+        automatic: boolean;
+        searches: boolean;
+        station: string | null;
+        needsStation: boolean;
+      }>(
+        await served(app)
+          .get(`/api/teams/${teamId}/lines/${lineId}/maintenance/patterns`)
+          .set(TEST_USER_HEADER, fixture.admin)
+          .expect(200),
+      );
+    const blockless = await create({
+      ...DELIVERY,
+      key: 'blockless',
+      role: undefined,
+    });
+    const unnamed = await create({
+      ...DELIVERY,
+      key: 'unnamed',
+      role: undefined,
+      maintenance: { maxOpen: 3 },
+    });
+
+    expect(blockless.status).toBe(201);
+    expect(unnamed.status).toBe(201);
+
+    for (const made of [blockless, unnamed]) {
+      expect(await maintenance(made.body.id)).toMatchObject({
+        enabled: true,
+        automatic: true,
+        searches: true,
+        station: null,
+        needsStation: true,
+      });
+    }
+  });
+
   it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that hands its tasks on with a warning naming Code Review (R7-6)', async () => {
     const triage = DELIVERY.stations.find((each) => each.key === 'triage');
     const refused = await create({

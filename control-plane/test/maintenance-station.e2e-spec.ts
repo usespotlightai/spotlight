@@ -83,7 +83,7 @@ afterAll(async () => {
 });
 
 describe('the maintenance station of a line with no maintenance block', () => {
-  it('turns maintenance on at the one work station, and off once a second work station names none', async () => {
+  it('turns maintenance on at the one work station, and keeps it on once a second work station comes, asking for a station only for code fixes (R11 F13)', async () => {
     await workStation('build', 'Build', 1);
 
     expect(await linePatterns()).toMatchObject({
@@ -98,7 +98,7 @@ describe('the maintenance station of a line with no maintenance block', () => {
     await workStation('plan', 'Plan', 2);
 
     expect(await linePatterns()).toMatchObject({
-      enabled: false,
+      enabled: true,
       station: null,
       needsStation: true,
     });
