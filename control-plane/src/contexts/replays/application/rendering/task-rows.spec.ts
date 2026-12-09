@@ -1,6 +1,12 @@
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
-import { aSet, replayedAs, replayFor } from '@replays/domain/replays.fake-spec';
+import {
+  aSet,
+  BY,
+  NOW,
+  replayedAs,
+  replayFor,
+} from '@replays/domain/replays.fake-spec';
 import { taskComparisons } from '@replays/domain/services/replay-results';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { describe, expect, it } from 'vitest';
@@ -80,6 +86,23 @@ describe('taskRowsOf', () => {
       result: 'pending',
       successRate: null,
       reason: 'The replay has not finished.',
+    });
+  });
+
+  it('says a side whose replay ended before it ran the task was not replayed, not that it failed (R10-29)', () => {
+    const cut = replayFor(
+      SET,
+      'replay_seed',
+      'candidate_live',
+      null,
+      true,
+    ).stop(NOW, BY, 'search-ended');
+    const rows = rowsOf(cut);
+
+    expect(rows[0]?.live).toEqual({
+      result: 'absent',
+      successRate: null,
+      reason: 'The replay ended before it ran this task.',
     });
   });
 });

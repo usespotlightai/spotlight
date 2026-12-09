@@ -10,7 +10,10 @@ import type {
   EntryReason,
   EntryReasonCode,
 } from '@replays/domain/value-objects/entry-reason';
-import type { EntryOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import {
+  type EntryOutcome,
+  endedBeforeItRan,
+} from '@replays/domain/value-objects/replay-outcome.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -108,6 +111,8 @@ const FALLBACKS: Readonly<Record<TaskResult, string>> = {
   absent: 'Not replayed.',
 };
 
+const ENDED_BEFORE = 'The replay ended before it ran this task.';
+
 const lookup = (
   table: Readonly<Record<string, string>>,
   code: string,
@@ -195,6 +200,11 @@ const sideOf = (
   repeats: readonly EntryOutcome[],
   success: number | null,
 ): TaskSide => {
+  // A replay cut by its ceiling or a stop never ran these repeats: the side is not replayed, not failed (R10-29).
+  if (repeats.length > 0 && repeats.every(endedBeforeItRan)) {
+    return { result: 'absent', successRate: null, reason: ENDED_BEFORE };
+  }
+
   const result = resultOf(repeats, success);
   const reason = firstOf(
     result === 'pending'
