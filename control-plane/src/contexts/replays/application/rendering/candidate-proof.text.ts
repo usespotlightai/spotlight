@@ -73,7 +73,7 @@ const VERDICTS: Readonly<Record<CatastropheBound['verdict'], string>> = {
 };
 
 const controlOf = (bound: CatastropheBound): string => {
-  const sized = `margin ${shareOf(bound.margin)}, needs ${plural(bound.needed, 'task')} at an A/A discordance of ${shareOf(bound.discordance)}`;
+  const sized = `margin ${shareOf(bound.margin)}, needs ${plural(bound.needed, 'task')} at an ${bound.assumed ? 'assumed ' : ''}A/A discordance of ${shareOf(bound.discordance)}`;
   const measured =
     bound.loss === null
       ? 'no loss measured'

@@ -43,6 +43,8 @@ export interface PatternGate extends SignTest {
 export interface ControlSizing {
   readonly margin: number;
   readonly discordance: number;
+  // The live config's A/A discordance was not measured, so the sizing assumed the most the standard allows.
+  readonly assumed?: true;
   // The variance of one task's loss if the candidate were the live config again, from the discordance and the repeats a side.
   readonly nullVariance: number;
   readonly needed: number;

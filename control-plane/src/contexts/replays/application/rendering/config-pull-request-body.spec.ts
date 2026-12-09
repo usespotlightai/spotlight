@@ -711,6 +711,34 @@ describe('ConfigPullRequestBody', () => {
     );
   });
 
+  it('says gate (b) assumed the A/A discordance it was sized at while Spotlight has not measured the noise (R10-30)', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      search: { ...FACTS.search, spread: null, discordance: null },
+      proof: {
+        candidateId: CandidateId.of('fix'),
+        pattern: null,
+        control: catastropheBoundOf(
+          Array.from({ length: 12 }, () => ({ candidate: 1, baseline: 1 })),
+          controlSizingOf(0.2, 0.25, TWO_A_SIDE, true),
+        ),
+      },
+    });
+
+    expect(body).toContain(
+      '- Noise: Spotlight has not measured the noise of the replay set yet, so gate (b) assumed an A/A discordance of 20%. The line counts',
+    );
+    expect(body).toContain('at an assumed A/A discordance of 0.20');
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        search: { ...FACTS.search, spread: null, discordance: null },
+      }),
+    ).toContain(
+      '- Noise: Spotlight has not measured the noise of the replay set yet. The line counts',
+    );
+  });
+
   it('says plainly, after what it found, that the station is calibrated with a caveat (DOP-49)', () => {
     const caveat = calibratedWithCaveat({
       kind: 'replay-borderline',
