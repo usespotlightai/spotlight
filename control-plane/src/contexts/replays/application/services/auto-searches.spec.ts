@@ -128,7 +128,11 @@ const judgedTwice = async (
     repeats: 2,
     calibration: true,
   });
-  const reserved = started.reserving(slots(started.entries.length), runIds());
+  const reserved = started.reserving(
+    slots(started.entries.length),
+    runIds(),
+    new Date(),
+  );
   const judged = reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);
 

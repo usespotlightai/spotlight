@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 type OutcomeRow = typeof replayOutcome.$inferSelect;
 
 const measured = ranToEnd(
-  aReplay({ count: 1 }).reserving(slots(1), runIds()),
+  aReplay({ count: 1 }).reserving(slots(1), runIds(), new Date()),
   RunId.of('replay_run_0'),
   'completed',
   0.5,

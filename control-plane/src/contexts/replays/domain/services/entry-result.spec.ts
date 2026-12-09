@@ -414,6 +414,19 @@ describe('whether a replayed task succeeded', () => {
     }
   });
 
+  it('leaves unscored a run that its runner’s usage limit stopped, never blaming the candidate (R10-36)', () => {
+    expect(
+      resultOf(
+        completed({ end: endOf('failed', { failure: 'usage-limited' }) }),
+        CHECKED,
+      ),
+    ).toMatchObject({
+      succeeded: null,
+      concluded: true,
+      reasons: [{ code: 'run-failed', detail: 'usage-limited' }],
+    });
+  });
+
   it('blames every way a run can fail on the candidate or on what ran it', () => {
     expect(Object.keys(FAILURE_BLAME).sort()).toEqual(
       [...RUN_FAILURE_CODES].sort(),

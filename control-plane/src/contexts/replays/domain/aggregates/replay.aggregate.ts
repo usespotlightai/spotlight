@@ -932,12 +932,14 @@ export class Replay extends EventRecorder {
     );
   }
 
+  // A run its task ran again after counts too: its runner's usage limit stopped it, but it may have spent (R10-36).
   get unpricedRuns(): number {
     return this.state.entries.reduce(
-      (count, { runSpent, generationSpent }) =>
+      (count, { runSpent, generationSpent, retried }) =>
         count +
         (runSpent ? this.unpricedIn(runSpent) : 0) +
-        (generationSpent ? this.unpricedIn(generationSpent) : 0),
+        (generationSpent ? this.unpricedIn(generationSpent) : 0) +
+        retried.reduce((sum, each) => sum + this.unpricedIn(each.spent), 0),
       0,
     );
   }
@@ -1026,7 +1028,7 @@ export class Replay extends EventRecorder {
     });
   }
 
-  reserving(slots: readonly number[], runIds: () => RunId): Replay {
+  reserving(slots: readonly number[], runIds: () => RunId, now: Date): Replay {
     if (
       !REPLAY_LIFECYCLE.can('reserve', this.state.stage.kind) ||
       slots.length === 0
@@ -1040,7 +1042,7 @@ export class Replay extends EventRecorder {
 
     for (const each of this.inDispatchOrder) {
       const slot =
-        each.isWaiting && this.fitsAnotherRun(occupying)
+        each.isDueBy(now) && this.fitsAnotherRun(occupying)
           ? free.shift()
           : undefined;
 
@@ -1356,6 +1358,9 @@ export class Replay extends EventRecorder {
     let entry: ReplayEntry;
     let wanted = false;
 
+    if (this.isDispatching && changed.wantsAnotherRun) {
+      return { entry: changed.anotherRun(), wanted: false, newly: false };
+    }
     if (!changed.wantsJudging) {
       entry = changed.scored(scoring);
     } else if (!this.isDispatching) {
