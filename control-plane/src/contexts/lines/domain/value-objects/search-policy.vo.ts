@@ -11,10 +11,7 @@ import {
   spendAmountProblem,
 } from '@lines/domain/value-objects/spend-ceiling.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import {
-  canaryMonthlyCeilingOf,
-  SIZED_SEARCH_MONTH,
-} from '@shared-kernel/domain/sized-search-month';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -234,7 +231,8 @@ export interface SearchPolicy {
   readonly enabled: boolean;
   // Null when Spotlight sizes it from the line's live spend.
   readonly monthlyCeiling: SpendCeiling | null;
-  readonly canaryMonthlyCeiling: SpendCeiling;
+  // Null when Spotlight sizes it to what the line's canaries need, within the line's search month.
+  readonly canaryMonthlyCeiling: SpendCeiling | null;
   readonly ceiling: SpendCeiling;
   // True when neither the station nor the line writes the ceiling: Spotlight sizes each search's from what its plan prices.
   readonly ceilingSized: boolean;
@@ -261,7 +259,7 @@ export interface LineSearchPrimitives {
   readonly enabled: boolean;
   // Null when Spotlight sizes it from the line's live spend.
   readonly monthlyCeiling: number | null;
-  // Null when left out: four searches at the search ceiling.
+  // Null when left out: Spotlight sizes it to what the line's canaries need, within the line's search month.
   readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
   // Null when left out: Spotlight sizes each search's ceiling from what its plan prices.
@@ -400,18 +398,6 @@ export class LineSearchPolicy {
     return this.ceiling.currency;
   }
 
-  // Left out, four searches at the ceiling a station searches with.
-  canaryMonthlyCeilingFor(ceiling: SpendCeiling): SpendCeiling {
-    return (
-      this.writtenCanaryMonthlyCeiling ??
-      SpendCeiling.of(
-        canaryMonthlyCeilingOf(ceiling.amount),
-        this.currency,
-        null,
-      )
-    );
-  }
-
   overrideProblem(
     station: StationSearchOverride,
   ): SearchOverrideProblem | null {
@@ -501,7 +487,7 @@ export class LineSearchPolicy {
     return {
       enabled: station?.enabled ?? this.enabled,
       monthlyCeiling: this.monthlyCeiling,
-      canaryMonthlyCeiling: this.canaryMonthlyCeilingFor(ceiling),
+      canaryMonthlyCeiling: this.writtenCanaryMonthlyCeiling,
       ceiling,
       ceilingSized: (station?.ceiling ?? null) === null && !this.ceilingWritten,
       ceilingOnStation: (station?.ceiling ?? null) !== null,

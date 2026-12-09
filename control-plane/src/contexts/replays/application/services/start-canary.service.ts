@@ -328,7 +328,7 @@ export class StartCanary {
       Money.of(ceiling.amount, ceiling.currency),
     )
       ? null
-      : `the line's canary proposals and canaries committed ${amount(tally.canary)} of this month's canary ceiling, ${amount(ceilings.canary)}, and a canary holds up to ${ceiling.amount.toFixed(2)} ${ceiling.currency}. To allow it, raise canary_monthly_ceiling in the search block of the line in Terraform${tally.canary.currency === ceiling.currency ? ` to at least ${amount(tally.canary.plus(Money.of(ceiling.amount, ceiling.currency)))}` : ''}`;
+      : `the line's canary proposals and canaries committed ${amount(tally.canary)} of this month's canary ceiling, ${amount(ceilings.canary)}, and a canary holds up to ${ceiling.amount.toFixed(2)} ${ceiling.currency}. To allow it, raise ${ceilings.canaryMonth === 'sized' ? 'monthly_ceiling, which caps the canary month Spotlight sizes,' : 'canary_monthly_ceiling'} in the search block of the line in Terraform${tally.canary.currency === ceiling.currency ? ` to at least ${amount(tally.canary.plus(Money.of(ceiling.amount, ceiling.currency)))}` : ''}`;
   }
 
   // A person and a review approving the same pull request at once start one canary.

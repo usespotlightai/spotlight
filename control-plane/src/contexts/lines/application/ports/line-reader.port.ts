@@ -27,7 +27,7 @@ export interface LineSearchSummary {
   readonly enabled: boolean;
   // Null when Spotlight sizes it from the line's live spend.
   readonly monthlyCeiling: number | null;
-  // Null when left out: four searches at the search ceiling.
+  // Null when left out: Spotlight sizes it to what the line's canaries need, within the line's search month.
   readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
   // Null when left out: Spotlight sizes each search's from what its plan prices.

@@ -35,7 +35,8 @@ export interface SearchPolicyView {
   readonly enabled: boolean;
   // Null when Spotlight sizes it from the line's live spend.
   readonly monthlyCeiling: number | null;
-  readonly canaryMonthlyCeiling: number;
+  // Null when Spotlight sizes it to what the line's canaries need, within the line's search month.
+  readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
   readonly ceiling: number;
   // True when the ceiling is left out: Spotlight sizes each search's from what its plan prices.

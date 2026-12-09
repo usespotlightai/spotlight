@@ -219,6 +219,11 @@ const pickedForCanary = async (
   candidate = 'drop-release-notes',
   changes?: readonly StoredStationChange[],
   scores: Scores = { seed: 3, candidate: () => 3 },
+  // The line's monthly search ceiling, and what other canary-aimed searches already hold of the canary month it leaves out.
+  month: { readonly ceiling: number; readonly canaryHeld: number } = {
+    ceiling: 1_000,
+    canaryHeld: 0,
+  },
 ) => {
   // The pick before opens its pull request; a person closes it, since a station has one open at a time.
   await eventually(async () => {
@@ -287,7 +292,7 @@ const pickedForCanary = async (
     .set({
       search: {
         enabled: true,
-        monthlyCeiling: 60,
+        monthlyCeiling: month.ceiling,
         currency: 'USD',
         ceiling: 60,
         period: '7d',
@@ -297,14 +302,26 @@ const pickedForCanary = async (
     })
     .where(eq(schema.line.id, DELIVERY));
 
+  const canaryHeldId = randomUUID();
   const searchAdmitted = [
     {
       searchId: randomUUID(),
-      amount: 60,
+      amount: month.ceiling,
       currency: 'USD',
       pool: 'search' as const,
       admittedAt: new Date().toISOString(),
     },
+    ...(month.canaryHeld > 0
+      ? [
+          {
+            searchId: canaryHeldId,
+            amount: month.canaryHeld,
+            currency: 'USD',
+            pool: 'canary' as const,
+            admittedAt: new Date().toISOString(),
+          },
+        ]
+      : []),
   ];
 
   await db
@@ -326,6 +343,13 @@ const pickedForCanary = async (
     });
 
   const requested = await requests().request(asked(name, patternTasks, true));
+
+  await db
+    .update(schema.lineSearchBudget)
+    .set({
+      admissions: sql`(select coalesce(jsonb_agg(each), '[]'::jsonb) from jsonb_array_elements(${schema.lineSearchBudget.admissions}) each where each->>'searchId' <> ${canaryHeldId})`,
+    })
+    .where(eq(schema.lineSearchBudget.lineId, DELIVERY));
 
   expect(requested, JSON.stringify(requested)).toEqual({
     outcome: 'started',
@@ -1154,7 +1178,15 @@ describe('a station search asked to fix a pattern', () => {
 
   it('proposes one change for a pattern no replay can show, calibrating the station in its seed and replaying its candidate only on the other tasks, and starts its canary once the pull request opens (R10-33)', async () => {
     const name = `unused-${randomUUID()}`;
-    const started = await pickedForCanary(name, 'merge');
+    // The line leaves its canary month out, so Spotlight sizes it up to the 400 USD search month: another canary-aimed search holding 200 USD leaves room, where 4 × the 60 USD search ceiling, 240 USD, once refused it (R11 F19).
+    const started = await pickedForCanary(
+      name,
+      'merge',
+      undefined,
+      undefined,
+      undefined,
+      { ceiling: 400, canaryHeld: 200 },
+    );
 
     const canary = await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();

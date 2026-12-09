@@ -9,15 +9,14 @@ import {
   judgingCost,
 } from '@replays/domain/services/judging-price';
 import { checkCostOf } from '@replays/domain/services/replay-check-plan';
+import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import {
-  type Money,
-  wholeCeilingOf,
-} from '@replays/domain/value-objects/money.vo';
+import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 type Priced = Extract<ConfigPrice, { readonly kind: 'priced' }>;
 
@@ -86,13 +85,42 @@ export const searchNeedOf = (input: SearchNeedInput): Money | null => {
 };
 
 /**
+ * The most a line's canary proposals and canaries may commit in a month: the
+ * canary month it writes, or, left out, what they need, up to the line's
+ * search month. A canary-aimed search and the canaries it proposes are
+ * counted in the canary month as they commit, so the sized one grows with
+ * them.
+ */
+export const canaryMonthCeilingOf = (
+  month: CanaryMonth,
+  searchMonth: Money,
+): Money => (month.kind === 'written' ? month.ceiling : searchMonth);
+
+// What one search may take of the month it draws from, before the line's live spend sizes a left-out search month.
+const monthFor = (
+  policy: Pick<SearchPolicy, 'monthlyCeiling' | 'canaryMonth' | 'currency'>,
+  provesOnCanary: boolean,
+): Money => {
+  const searchMonth =
+    policy.monthlyCeiling ??
+    Money.of(SIZED_SEARCH_MONTH.least, policy.currency);
+
+  return provesOnCanary
+    ? canaryMonthCeilingOf(policy.canaryMonth, searchMonth)
+    : searchMonth;
+};
+
+/**
  * The budget a search starts with: the ceiling the line or station writes, or,
  * left out, the ceiling its plan needs within what one search may take of
  * the month it draws from. Unpriced, a left-out ceiling stays the one it was
  * asked with.
  */
 export const searchBudgetOf = (
-  policy: Pick<SearchPolicy, 'ceilingSized' | 'monthFor'>,
+  policy: Pick<
+    SearchPolicy,
+    'ceilingSized' | 'monthlyCeiling' | 'canaryMonth' | 'currency'
+  >,
   input: SearchNeedInput & { readonly provesOnCanary: boolean },
 ): SearchBudget => {
   const need = policy.ceilingSized ? searchNeedOf(input) : null;
@@ -102,7 +130,7 @@ export const searchBudgetOf = (
   }
 
   const sized = wholeCeilingOf(need);
-  const month = policy.monthFor(input.provesOnCanary);
+  const month = monthFor(policy, input.provesOnCanary);
 
   return input.budget.withCeiling(
     sized.sameCurrencyAs(month) && !sized.isWithin(month) ? month : sized,
