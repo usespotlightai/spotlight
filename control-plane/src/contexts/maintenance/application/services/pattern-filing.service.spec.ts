@@ -15,6 +15,7 @@ import type {
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   ON_STATION_SUCCESS,
   Pattern,
@@ -758,6 +759,10 @@ const watchedFiling = (
   merged: readonly MergedPullRequest[] = [],
   line: MaintainedLine = CHECKS_LINE,
   mergedSince: readonly MergedPullRequest[] = [],
+  reads: {
+    corrections?: Correction[];
+    task?: WorkPort['task'];
+  } = {},
 ) => {
   const stored = new Map(patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
@@ -774,7 +779,9 @@ const watchedFiling = (
           stored.set(pattern.id.value, pattern);
         },
       }),
-      partial<CorrectionRepository>({ find: async () => [] }),
+      partial<CorrectionRepository>({
+        find: async () => reads.corrections ?? [],
+      }),
       {
         line: async () => line,
         all: async () => [line],
@@ -785,6 +792,7 @@ const watchedFiling = (
           filed.push(task);
           return TaskId.of('task_fix');
         },
+        task: reads.task ?? (async () => null),
         mergedPullRequests: async (taskIds) =>
           merged.filter((each) =>
             taskIds.some((taskId) => taskId.equals(each.taskId)),
@@ -817,6 +825,48 @@ describe('filing a pattern of corrections that is still watched', () => {
     expect(after.state).toBe('filed');
     expect(after.surfacedAt).toEqual(NOW);
     expect(stored.get(pattern.id.value)).toBe(after);
+  });
+
+  it('reads the tasks of its corrections one at a time, as one transaction’s client needs', async () => {
+    const pattern = watchedCorrections();
+    const corrections = ['task_a', 'task_b'].map((task) =>
+      Correction.noted({
+        id: CorrectionId.of(`corr_${task}`),
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        stationId: BUILD.id,
+        taskId: TaskId.of(task),
+        runId: RunId.of(`run_${task}`),
+        source: 'message',
+        key: `note:${task}`,
+        text: 'Null check the optional port',
+        place: null,
+        pair: null,
+        reviewedHead: null,
+        notePosition: 1,
+        author: null,
+        at: NOW,
+      }),
+    );
+    let reading = 0;
+    let most = 0;
+    const { service, filed } = watchedFiling([pattern], [], CHECKS_LINE, [], {
+      corrections,
+      task: async () => {
+        reading += 1;
+        most = Math.max(most, reading);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        reading -= 1;
+
+        return null;
+      },
+    });
+
+    await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(filed).toHaveLength(1);
+    expect(most).toBe(1);
   });
 
   it('leaves it watched when its task cannot be filed', async () => {

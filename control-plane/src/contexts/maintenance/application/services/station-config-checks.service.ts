@@ -14,6 +14,7 @@ import {
   type StationConfigOfRun,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
+import type { ChangedFile } from '@maintenance/domain/value-objects/config-source';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -52,13 +53,13 @@ export class StationConfigChecks {
     }
 
     try {
-      const files = (
-        await Promise.all(
-          merged.map((each) =>
-            this.changes.changedIn(pattern.workspaceId, each),
-          ),
-        )
-      ).flat();
+      const files: ChangedFile[] = [];
+
+      for (const each of merged) {
+        files.push(
+          ...(await this.changes.changedIn(pattern.workspaceId, each)),
+        );
+      }
 
       return stationConfigFilesOf(line.source, files);
     } catch (error) {

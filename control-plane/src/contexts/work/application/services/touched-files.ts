@@ -31,11 +31,11 @@ export class TouchedFiles {
   async onTask(task: Task, line: LineMap): Promise<readonly TouchedFile[]> {
     const repositories = repositoriesForTask(task, line);
     const earlier = await this.earlierRuns(task, repositories);
-    const pulled = (
-      await Promise.all(
-        task.pullRequests.map((each) => this.pullRequestFiles(task, each)),
-      )
-    ).flat();
+    const pulled: TouchedFile[] = [];
+
+    for (const each of task.pullRequests) {
+      pulled.push(...(await this.pullRequestFiles(task, each)));
+    }
 
     return distinctFiles([...earlier, ...pulled]);
   }
