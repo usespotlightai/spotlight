@@ -157,7 +157,7 @@ export class CheckSearchReadiness {
       policy.catastropheMargin,
       { candidate: asked.repeats, seed: asked.seedRepeats },
     );
-    const control = controlDrawOf(aim, sized.sizing);
+    const control = controlDrawOf(aim, sized);
     const split = this.splitOf(
       id,
       set,
@@ -399,10 +399,7 @@ export class CheckSearchReadiness {
   private underpowered(
     set: ReplaySet,
     aim: PatternAim | null,
-    {
-      sizing,
-      measured,
-    }: { readonly sizing: ControlSizing; readonly measured: boolean },
+    sizing: ControlSizing,
   ): ControlShortfall | null {
     // Proposing for a canary, a bound it cannot power is only noted: the canary is the proof.
     if (aim?.provesOnCanary) {
@@ -416,7 +413,7 @@ export class CheckSearchReadiness {
     ).size;
 
     return this.calibrations.standard.refuses &&
-      measured &&
+      !sizing.assumed &&
       control < sizing.needed
       ? {
           tasks: control,

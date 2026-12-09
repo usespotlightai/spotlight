@@ -1,5 +1,6 @@
 import {
   catastropheBoundOf,
+  controlSizingAt,
   controlSizingOf,
   isUnbounded,
   t95Of,
@@ -24,6 +25,22 @@ describe('t95Of', () => {
 });
 
 describe('controlSizingOf', () => {
+  it('says when it assumed the A/A discordance rather than read it (R10-30)', () => {
+    expect(controlSizingOf(0.2, 0.25, TWO_A_SIDE, true)).toMatchObject({
+      discordance: 0.2,
+      assumed: true,
+    });
+    expect(controlSizingOf(0.2, 0.25, TWO_A_SIDE)).not.toHaveProperty(
+      'assumed',
+    );
+    expect(
+      controlSizingAt({ discordance: 0.2, assumed: true }, 0.25, TWO_A_SIDE),
+    ).toEqual(controlSizingOf(0.2, 0.25, TWO_A_SIDE, true));
+    expect(
+      controlSizingAt({ discordance: 0.1, assumed: false }, 0.25, TWO_A_SIDE),
+    ).toEqual(controlSizingOf(0.1, 0.25, TWO_A_SIDE));
+  });
+
   it('sizes the control tasks so a candidate like the live config passes the margin four times in five', () => {
     // tidepool's Implementation calibration: 3 of 28 tasks discordant.
     expect(controlSizingOf(0.107, 0.25, TWO_A_SIDE).needed).toBe(7);

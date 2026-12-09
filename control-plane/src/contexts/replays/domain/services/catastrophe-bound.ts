@@ -3,6 +3,7 @@ import type {
   CatastropheBound,
   CatastropheVerdict,
   ControlSizing,
+  NoiseDiscordance,
 } from '@replays/domain/value-objects/candidate-proof';
 
 const MIN_CONTROL_TASKS = 5;
@@ -78,6 +79,7 @@ export const controlSizingOf = (
   discordance: number,
   margin: number,
   repeats: SideRepeats,
+  assumed = false,
 ): ControlSizing => {
   const variance = nullVarianceOf(discordance, repeats);
   let needed = MIN_CONTROL_TASKS;
@@ -89,8 +91,22 @@ export const controlSizingOf = (
     needed += 1;
   }
 
-  return { margin, discordance, nullVariance: variance, needed };
+  return {
+    margin,
+    discordance,
+    ...(assumed ? { assumed: true } : {}),
+    nullVariance: variance,
+    needed,
+  };
 };
+
+// Sized at the A/A discordance the station's noise is read at, kept as assumed when nothing measured it.
+export const controlSizingAt = (
+  noise: NoiseDiscordance,
+  margin: number,
+  repeats: SideRepeats,
+): ControlSizing =>
+  controlSizingOf(noise.discordance, margin, repeats, noise.assumed);
 
 const meanOf = (values: readonly number[]): number =>
   values.reduce((sum, each) => sum + each, 0) / values.length;

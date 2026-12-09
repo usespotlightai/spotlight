@@ -187,11 +187,11 @@ export class PickSearchCandidates implements PendingJobsPort {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
 
-    const { sizing, measured } = await this.sizingOf(seen);
+    const sizing = await this.sizingOf(seen);
     const threshold = this.sizedThresholdOf(
       seen,
       standard.threshold,
-      measured ? sizing.discordance : null,
+      sizing.assumed ? null : sizing.discordance,
     );
     const regressionLimit = threshold?.limit ?? null;
     const gateTerms = await this.gateTermsOf(seen);
@@ -320,10 +320,7 @@ export class PickSearchCandidates implements PendingJobsPort {
   }
 
   // Sized when the search picks: the A/A reading of the live config, the line's margin and the search's repeats.
-  private async sizingOf(search: Search): Promise<{
-    readonly sizing: ControlSizing;
-    readonly measured: boolean;
-  }> {
+  private async sizingOf(search: Search): Promise<ControlSizing> {
     const { lineId, stationId } = search.station;
     const set = await this.sets.find(search.setId);
     const margin =

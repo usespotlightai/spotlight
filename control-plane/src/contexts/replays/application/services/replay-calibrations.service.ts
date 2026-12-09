@@ -33,6 +33,7 @@ import {
   calibrationGateOf,
   calibrationStatusOf,
   measuredDiscordanceOf,
+  noiseDiscordanceOf,
   noiseOnPatternOf,
   onlyNoiseMisses,
   patternNoiseGateOf,
@@ -40,7 +41,7 @@ import {
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
 import {
-  controlSizingOf,
+  controlSizingAt,
   type SideRepeats,
 } from '@replays/domain/services/catastrophe-bound';
 import {
@@ -712,9 +713,8 @@ export class ReplayCalibrations {
 
   // The A/A discordance a check reads the station's noise at: measured, else the most the standard allows.
   async checkDiscordanceOn(set: ReplaySet): Promise<number> {
-    return (
-      (await this.measuredDiscordanceOn(set)) ?? this.standard.maxDiscordance
-    );
+    return noiseDiscordanceOf(await this.statusOf(set), this.standard)
+      .discordance;
   }
 
   // How many control tasks gate (b) needs at the station: from the live config's measured A/A discordance, else from the most the standard allows, which can only flag.
@@ -722,17 +722,12 @@ export class ReplayCalibrations {
     status: CalibrationStatus | null,
     margin: number,
     repeats: SideRepeats,
-  ): { readonly sizing: ControlSizing; readonly measured: boolean } {
-    const measured = measuredDiscordanceOf(status, this.standard);
-
-    return {
-      sizing: controlSizingOf(
-        measured ?? this.standard.maxDiscordance,
-        margin,
-        repeats,
-      ),
-      measured: measured !== null,
-    };
+  ): ControlSizing {
+    return controlSizingAt(
+      noiseDiscordanceOf(status, this.standard),
+      margin,
+      repeats,
+    );
   }
 
   // A calibration decides on the set as a refresh leaves it, so each entry is asked the question the judge asks now (R10).

@@ -41,9 +41,17 @@ export interface PatternGate extends SignTest {
   readonly fitted: boolean;
 }
 
+// The A/A discordance a station's noise is read at, and whether Spotlight assumed it because nothing measured it.
+export interface NoiseDiscordance {
+  readonly discordance: number;
+  readonly assumed: boolean;
+}
+
 export interface ControlSizing {
   readonly margin: number;
   readonly discordance: number;
+  // The live config's A/A discordance was not measured, so the sizing assumed the most the standard allows.
+  readonly assumed?: true;
   // The variance of one task's loss if the candidate were the live config again, from the discordance and the repeats a side.
   readonly nullVariance: number;
   readonly needed: number;

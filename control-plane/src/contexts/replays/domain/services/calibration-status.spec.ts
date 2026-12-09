@@ -9,6 +9,7 @@ import {
   calibrationGateOf,
   calibrationStatusOf,
   measuredAaOf,
+  noiseDiscordanceOf,
   patternNoiseGateOf,
   searchabilityCaveatOf,
   searchCaveatOf,
@@ -73,6 +74,27 @@ const statusOf = (
     standard: REFUSING,
     question: 'change',
   });
+
+describe('noiseDiscordanceOf (R10-30)', () => {
+  it('reads the measured A/A discordance, else assumes the most the standard allows', () => {
+    expect(noiseDiscordanceOf(statusOf(measured(14, 2)), REFUSING)).toEqual({
+      discordance: 0.2,
+      assumed: false,
+    });
+    expect(noiseDiscordanceOf(statusOf(measured(14, 1)), REFUSING)).toEqual({
+      discordance: 0.1,
+      assumed: false,
+    });
+    expect(noiseDiscordanceOf(statusOf(null, null), REFUSING)).toEqual({
+      discordance: REFUSING.maxDiscordance,
+      assumed: true,
+    });
+    expect(noiseDiscordanceOf(null, REFUSING)).toEqual({
+      discordance: 0.2,
+      assumed: true,
+    });
+  });
+});
 
 describe('calibrationStatusOf', () => {
   it('reads missing, stale, too few, off live or tracking live', () => {
