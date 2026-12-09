@@ -443,7 +443,7 @@ export const capOf = (spend: GroupingSpend): string =>
 export const NO_PATTERNS =
   'No repeated correction and no usage pattern in the runs.';
 
-export const NEEDS_STATION = 'Line setting required: maintenance.station';
+const NEEDS_STATION = 'Line setting required: maintenance.station';
 
 export const MAINTENANCE_STATION_SETTING = 'Line setting: maintenance.station';
 

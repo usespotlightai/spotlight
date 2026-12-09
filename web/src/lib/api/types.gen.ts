@@ -5933,7 +5933,7 @@ export type LineMaintenanceResponseDto = {
    */
   station: string | null;
   /**
-   * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
+   * Whether code fixes wait for a person because the line has several work stations and names none for maintenance tasks; station patterns still go to searches
    */
   needsStation: boolean;
   /**

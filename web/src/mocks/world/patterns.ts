@@ -1118,7 +1118,7 @@ export const lineMaintenanceOf = (
 
   return {
     lineId,
-    enabled: !needsStation,
+    enabled: true,
     automatic: false,
     searches: false,
     maxOpen: MAX_OPEN,

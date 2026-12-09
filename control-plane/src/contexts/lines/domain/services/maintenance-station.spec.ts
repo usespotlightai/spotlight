@@ -56,9 +56,9 @@ describe('lineMaintenanceOf', () => {
     });
   });
 
-  it('turns maintenance off and asks for a station when the line has several work stations and no block', () => {
+  it('turns maintenance on at every station when the line has several work stations and no block, and asks for a station for code fixes (R11 F13)', () => {
     expect(settingsOf(lineOf('plan', 'build'), null)).toEqual({
-      enabled: false,
+      enabled: true,
       station: null,
       needsStation: true,
     });
@@ -90,6 +90,15 @@ describe('lineMaintenanceOf', () => {
     ).toEqual({ enabled: true, station: 'build', needsStation: false });
   });
 
+  it('keeps maintenance on when a written block names no station on a line with several work stations', () => {
+    expect(
+      settingsOf(
+        lineOf('plan', 'build'),
+        MaintenancePolicy.withDefaults({ maxOpen: 3 }),
+      ),
+    ).toEqual({ enabled: true, station: null, needsStation: true });
+  });
+
   it('keeps maintenance off when the written block turns it off', () => {
     expect(
       settingsOf(
@@ -101,13 +110,13 @@ describe('lineMaintenanceOf', () => {
 });
 
 describe('maintenanceProblem', () => {
-  it('needs the station named when a written block turns maintenance on at a line with several work stations', () => {
+  it('accepts a written block that names no station on a line with several work stations (R11 F13)', () => {
     expect(
       maintenanceProblem(
         lineOf('plan', 'build'),
         MaintenancePolicy.withDefaults({}),
       ),
-    ).toBeInstanceOf(InvalidMaintenancePolicyError);
+    ).toBeNull();
   });
 
   it('refuses a named station that is not a work station of the line', () => {

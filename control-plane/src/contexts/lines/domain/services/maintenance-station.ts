@@ -13,7 +13,9 @@ import type { StationKey } from '@shared-kernel/domain/value-objects/station-key
 
 export interface LineMaintenance {
   readonly policy: MaintenancePolicy;
+  // Where maintenance tasks go; station patterns go to a search of their own station whatever it is (R11 F13).
   readonly station: StationKey | null;
+  // Maintenance is on, but a code fix can't be filed by itself until the line names a station among several.
   readonly needsStation: boolean;
   // How the maintenance station's tasks can end in a pull request; null while maintenance is off or has no station.
   readonly delivery: ChangeDelivery | null;
@@ -31,6 +33,7 @@ const deliveryAt = (
   return at ? changeDeliveryOf(stations, at) : null;
 };
 
+// Maintenance is on at every work station unless the line's block turns it off; the block's station narrows where tasks go (R11 F13).
 export const lineMaintenanceOf = (
   stations: readonly Station[],
   written: MaintenancePolicy | null,
@@ -39,13 +42,13 @@ export const lineMaintenanceOf = (
   const working = workingOf(stations);
   const only = working.length === 1 ? (working[0]?.key ?? null) : null;
   const policy =
-    written ?? MaintenancePolicy.unwritten(only !== null, fileByDefault);
-  const station = written ? (written.station ?? only) : only;
+    written ?? MaintenancePolicy.unwritten(working.length > 0, fileByDefault);
+  const station = written?.station ?? only;
 
   return {
     policy,
     station,
-    needsStation: !written && working.length > 1,
+    needsStation: policy.enabled && station === null && working.length > 1,
     delivery: policy.enabled ? deliveryAt(stations, station) : null,
   };
 };
@@ -54,28 +57,14 @@ export const maintenanceProblem = (
   stations: readonly Station[],
   policy: MaintenancePolicy | null,
 ): InvalidMaintenancePolicyError | null => {
-  if (!policy) {
-    return null;
-  }
+  const named = policy?.station;
 
-  const working = stations.filter((each) => each.kind === 'work');
-  const named = policy.station;
-
-  if (named) {
-    return working.some((each) => each.key.equals(named))
-      ? null
-      : new InvalidMaintenancePolicyError(
-          'station',
-          `names ${named.value}, which is not a work station of the line`,
-        );
-  }
-
-  return policy.enabled && working.length > 1
-    ? new InvalidMaintenancePolicyError(
+  return !named || workingOf(stations).some((each) => each.key.equals(named))
+    ? null
+    : new InvalidMaintenancePolicyError(
         'station',
-        'must name the station for maintenance tasks on a line with more than one work station',
-      )
-    : null;
+        `names ${named.value}, which is not a work station of the line`,
+      );
 };
 
 /**
