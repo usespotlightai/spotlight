@@ -511,7 +511,11 @@ export const REFERENCE_MET = JudgeVerdict.of({
 });
 
 export const failedBeforeTheAgent = (replay: Replay): Replay => {
-  const reserved = replay.reserving(slots(replay.entries.length), runIds());
+  const reserved = replay.reserving(
+    slots(replay.entries.length),
+    runIds(),
+    NOW,
+  );
 
   return reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);
@@ -551,7 +555,7 @@ export const replayedAs = (
     REFERENCE_MET,
   ids: () => RunId = runIds(),
 ): Replay => {
-  const reserved = replay.reserving(slots(replay.entries.length), ids);
+  const reserved = replay.reserving(slots(replay.entries.length), ids, NOW);
 
   return reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);
@@ -573,7 +577,11 @@ export const unjudgedAs = (
   replay: Replay,
   why: Unjudged = 'no-reference',
 ): Replay => {
-  const reserved = replay.reserving(slots(replay.entries.length), runIds());
+  const reserved = replay.reserving(
+    slots(replay.entries.length),
+    runIds(),
+    NOW,
+  );
 
   return reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);
@@ -627,6 +635,7 @@ export const concludedAll = (
         return run;
       };
     })(),
+    NOW,
   );
 
   for (const entry of built.entries) {

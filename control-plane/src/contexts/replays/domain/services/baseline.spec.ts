@@ -64,7 +64,7 @@ describe('servingBaselineOf', () => {
 
   it('passes over a baseline that reached its ceiling', () => {
     const over = ranToEnd(
-      aBaseline('replay_over', 0, 2).reserving(slots(1), runIds()),
+      aBaseline('replay_over', 0, 2).reserving(slots(1), runIds(), new Date()),
       RunId.of('replay_run_0'),
       'completed',
       100,

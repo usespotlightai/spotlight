@@ -1,4 +1,5 @@
 import { resultOf, type Scoring } from '@replays/domain/services/entry-result';
+import { runAgainAfter } from '@replays/domain/services/failure-blame';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
@@ -50,6 +51,12 @@ const claimMet = (verdict: JudgeVerdict): boolean =>
 const isConclusive = (checks: ChangeChecks | null): boolean =>
   checks?.state === 'passed' || checks?.state === 'failed';
 
+// A run of the entry that ended for a reason outside the config, and what it spent; the entry ran its task again (R10-36).
+export interface RetriedRun {
+  readonly run: RunId;
+  readonly spent: ModelSpent;
+}
+
 interface EntryState {
   readonly position: number;
   readonly original: RunId;
@@ -76,6 +83,9 @@ interface EntryState {
   readonly pairing: EntryPairing | null;
   readonly skippedHooks: readonly SkippedHook[];
   readonly skippedHooksAttempt: number;
+  readonly retried: readonly RetriedRun[];
+  // When a task waiting to run again may go out; none for a task that waits for nothing.
+  readonly dueAt: Date | null;
 }
 
 const sameSpend = (one: ModelSpent | null, other: ModelSpent | null): boolean =>
@@ -117,6 +127,8 @@ export class ReplayEntry {
       pairing: null,
       skippedHooks: [],
       skippedHooksAttempt: 0,
+      retried: [],
+      dueAt: null,
     });
   }
 
@@ -172,6 +184,18 @@ export class ReplayEntry {
       throw new InconsistentStateError(
         'replay entry',
         'was compared side by side without a run of its own',
+      );
+    }
+    if (state.retried.some((each) => state.run?.equals(each.run))) {
+      throw new InconsistentStateError(
+        'replay entry',
+        'ran again as a run it had already retried',
+      );
+    }
+    if (state.dueAt !== null && state.run !== null) {
+      throw new InconsistentStateError(
+        'replay entry',
+        'waits to run again while it has a run',
       );
     }
     if (state.recheck !== null && !isConclusive(state.checks)) {
@@ -274,12 +298,62 @@ export class ReplayEntry {
   }
 
   get spent(): ModelSpent {
+    return spendOf([
+      this.ownSpent,
+      ...this.state.retried.map((each) => each.spent),
+    ]);
+  }
+
+  private get ownSpent(): ModelSpent {
     const runSpent = this.runSpent;
 
     return spendOf([
       ...(runSpent ? [runSpent] : []),
       ...(this.state.generationSpent ? [this.state.generationSpent] : []),
     ]);
+  }
+
+  get retried(): readonly RetriedRun[] {
+    return this.state.retried;
+  }
+
+  get dueAt(): Date | null {
+    return this.state.dueAt;
+  }
+
+  // A run that ended for its runner's usage limit tells nothing of the config, so its task runs again after a wait while tries are left (R10-36).
+  get wantsAnotherRun(): boolean {
+    const end = this.state.end;
+
+    return (
+      this.hasEnded &&
+      this.state.run !== null &&
+      end !== null &&
+      !runAgainAfter(end).exhaustedAfter(this.state.retried.length + 1)
+    );
+  }
+
+  anotherRun(): ReplayEntry {
+    const { run, end } = this.state;
+
+    if (!this.wantsAnotherRun || !run || !end) {
+      return this;
+    }
+
+    const tries = this.state.retried.length + 1;
+
+    return new ReplayEntry({
+      ...ReplayEntry.waiting(this.state).state,
+      retried: [...this.state.retried, { run, spent: this.ownSpent }],
+      dueAt: runAgainAfter(end).nextAttemptAt(tries, end.at),
+    });
+  }
+
+  isDueBy(now: Date): boolean {
+    return (
+      this.isWaiting &&
+      (this.state.dueAt === null || this.state.dueAt.getTime() <= now.getTime())
+    );
   }
 
   get skippedHooks(): readonly SkippedHook[] {
@@ -579,7 +653,7 @@ export class ReplayEntry {
       );
     }
 
-    return this.with({ run, slot });
+    return this.with({ run, slot, dueAt: null });
   }
 
   confirmed(fingerprint: StationFingerprint | null): ReplayEntry {
