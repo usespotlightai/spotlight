@@ -1,7 +1,12 @@
+import { DropReplaySetEntryCommand } from '@replays/application/commands/drop-replay-set-entry.command';
+import { DropReplaySetEntryHandler } from '@replays/application/commands/handlers/drop-replay-set-entry.handler';
 import { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { ReplaySetViews } from '@replays/application/services/replay-set-views.service';
 import {
+  accessFor,
+  ACTOR,
   acceptedChangesFor,
   FakeJudgedRuns,
   FakePulledChanges,
@@ -23,6 +28,7 @@ import {
   ReplaySet,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
+import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import {
   aCheck,
   aReplay,
@@ -125,6 +131,7 @@ const stateOf = (set: ReplaySet) => ({
   refreshedAt: set.refreshedAt,
   lastRefresh: set.lastRefresh,
   stationGoneAt: set.stationGoneAt,
+  dropped: set.dropped,
   version: set.version,
 });
 
@@ -137,6 +144,7 @@ const unrefreshed = (refreshedAt: Date | null = null) =>
     refreshedAt,
     lastRefresh: null,
     stationGoneAt: null,
+    dropped: [],
     version: 0,
   });
 
@@ -421,6 +429,62 @@ describe('RefreshReplaySets', () => {
     expect(runsOfSet()).toEqual(['run_1']);
   });
 
+  it('drops a run a person picks for good, and fills its place with the next eligible run', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('run_2'), recent('run_1')];
+    await refreshing().processDue();
+    suppliers.trialableRuns.recent = [
+      recent('run_3'),
+      recent('run_2'),
+      recent('run_1'),
+    ];
+
+    await refreshing().drop(ReplaySetId.of('set_1'), RunId.of('run_1'));
+
+    expect(runsOfSet()).toEqual(['run_2', 'run_3']);
+    expect(
+      memory.sets.get('set_1')?.dropped.map((each) => each.runId.value),
+    ).toEqual(['run_1']);
+
+    await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+    expect(runsOfSet()).toEqual(['run_2', 'run_3']);
+  });
+
+  it('keeps a drop when the refill after it fails, and refills at the next refresh', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('run_2'), recent('run_1')];
+    await refreshing().processDue();
+    const recentAt = suppliers.trialableRuns.recentAt.bind(
+      suppliers.trialableRuns,
+    );
+    suppliers.trialableRuns.recentAt = async () => {
+      throw new Error('Work is down');
+    };
+
+    await refreshing().drop(ReplaySetId.of('set_1'), RunId.of('run_1'));
+
+    expect(runsOfSet()).toEqual(['run_2']);
+
+    suppliers.trialableRuns.recentAt = recentAt;
+    suppliers.trialableRuns.recent = [recent('run_3'), recent('run_1')];
+    await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+    expect(runsOfSet()).toEqual(['run_2', 'run_3']);
+  });
+
+  it('refuses to drop a run while a replay of the set is in progress', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('run_1')];
+    await refreshing().processDue();
+    await memory.replayRepository.add(aReplay({ count: 1 }));
+
+    await expect(
+      refreshing().drop(ReplaySetId.of('set_1'), RunId.of('run_1')),
+    ).rejects.toThrow(ReplaySetInUseError);
+    expect(runsOfSet()).toEqual(['run_1']);
+  });
+
   it('does not refresh before a search while a replay of the set is in progress', async () => {
     await memory.setRepository.add(unrefreshed());
     await memory.replayRepository.add(aReplay({ count: 1 }));
@@ -599,5 +663,52 @@ describe('RefreshReplaySets', () => {
       false,
     );
     expect(runsOfSet()).toEqual([]);
+  });
+});
+
+describe('DropReplaySetEntryHandler', () => {
+  const dropping = (mayPlan: boolean, station = STATION.stationId.value) =>
+    new DropReplaySetEntryHandler(
+      accessFor(memory, suppliers, mayPlan),
+      refreshing(),
+      new ReplaySetViews(suppliers.trialableRuns),
+    ).execute(
+      new DropReplaySetEntryCommand(
+        STATION.teamId.value,
+        station,
+        'run_1',
+        ACTOR,
+      ),
+    );
+
+  beforeEach(async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('run_1')];
+    await refreshing().processDue();
+  });
+
+  it('drops the run for a person who may plan, and answers with the set and the runs dropped from it', async () => {
+    suppliers.trialableRuns.recent = [recent('run_2'), recent('run_1')];
+
+    expect(await dropping(true)).toMatchObject({
+      outcome: 'dropped',
+      set: {
+        entries: [expect.objectContaining({ runId: 'run_2' })],
+        dropped: [expect.objectContaining({ runId: 'run_1' })],
+      },
+    });
+  });
+
+  it('refuses a person who may only read before it looks for the station, and drops nothing', async () => {
+    expect(await dropping(false)).toEqual({
+      outcome: 'forbidden',
+      act: 'plan',
+    });
+    expect(await dropping(false, 'station_unknown')).toEqual({
+      outcome: 'forbidden',
+      act: 'plan',
+    });
+    expect(runsOfSet()).toEqual(['run_1']);
+    expect(memory.sets.get('set_1')?.dropped).toEqual([]);
   });
 });

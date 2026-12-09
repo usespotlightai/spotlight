@@ -4,6 +4,10 @@ import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { canariesOf, stopCanary } from '@/mocks/world/canaries';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
+import {
+  dropReplaySetEntry,
+  replaySetOf,
+} from '@/mocks/world/station-replay-set';
 import { stationRunningReplaysOf } from '@/mocks/world/station-running-replays';
 import {
   calibrationPlanOf,
@@ -68,6 +72,24 @@ export const stationHandlers: RequestHandler[] = [
 
   api.post('/teams/:teamId/stations/:stationId/calibration', () =>
     problem(409, 'The mock world doesn’t replay.'),
+  ),
+
+  api.get('/teams/:teamId/stations/:stationId/replay-set', ({ params }) => {
+    const set = replaySetOf(param(params, 'stationId'));
+
+    return set ? json(set) : notFound();
+  }),
+
+  api.delete(
+    '/teams/:teamId/stations/:stationId/replay-set/entries/:runId',
+    ({ params }) => {
+      const set = dropReplaySetEntry(
+        param(params, 'stationId'),
+        param(params, 'runId'),
+      );
+
+      return set ? json(set) : notFound();
+    },
   ),
 
   api.get('/teams/:teamId/replayed-candidates', ({ params, request }) => {

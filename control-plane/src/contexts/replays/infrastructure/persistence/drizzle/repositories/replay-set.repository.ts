@@ -6,6 +6,7 @@ import {
   violates,
 } from '@platform/persistence/drizzle/violations';
 import {
+  type DroppedRun,
   ReplaySet,
   type ReplaySetRefresh,
 } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -18,6 +19,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import {
   replaySet,
   replaySetEntry,
+  type StoredDroppedRun,
   type StoredSetRefresh,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
@@ -65,6 +67,14 @@ const storedRefreshOf = (
     removed: refresh.removed.map((each) => each.value),
   };
 
+const storedDroppedOf = (
+  dropped: readonly DroppedRun[],
+): readonly StoredDroppedRun[] =>
+  dropped.map((each) => ({
+    runId: each.runId.value,
+    at: each.at.toISOString(),
+  }));
+
 const toSet = (row: SetRow, entries: readonly EntryRow[]): ReplaySet =>
   ReplaySet.rehydrate({
     id: ReplaySetId.of(row.id),
@@ -93,6 +103,10 @@ const toSet = (row: SetRow, entries: readonly EntryRow[]): ReplaySet =>
     refreshedAt: row.refreshedAt,
     lastRefresh: refreshOf(row.lastRefresh),
     stationGoneAt: row.stationGoneAt,
+    dropped: row.dropped.map((each) => ({
+      runId: RunId.of(each.runId),
+      at: new Date(each.at),
+    })),
     version: row.version,
   });
 
@@ -181,6 +195,7 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
             createdAt: added.createdAt,
             refreshedAt: added.refreshedAt,
             lastRefresh: storedRefreshOf(added.lastRefresh),
+            dropped: storedDroppedOf(added.dropped),
             version: added.version,
           }),
         )
@@ -215,6 +230,7 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
               refreshedAt: saved.refreshedAt,
               lastRefresh: storedRefreshOf(saved.lastRefresh),
               stationGoneAt: saved.stationGoneAt,
+              dropped: storedDroppedOf(saved.dropped),
               version: saved.version + 1,
             })
             .where(at)

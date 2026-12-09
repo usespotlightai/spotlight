@@ -1,0 +1,1 @@
+ALTER TABLE "replay_set" ADD COLUMN "dropped" jsonb DEFAULT '[]'::jsonb NOT NULL;
