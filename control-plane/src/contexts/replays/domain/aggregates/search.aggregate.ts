@@ -598,20 +598,36 @@ export class Search extends EventRecorder {
     return this.state.split;
   }
 
-  // A seed its ceiling stops early then still pairs the runs candidates are compared on.
+  // A seed its ceiling stops early still pairs what a pick needs: the pattern's tasks, enough searched ones to compare candidates on, then the held-out control tasks before the other searched ones (R10-37).
   get replayOrder(): readonly TaskId[] {
+    return [...this.firstNeeded, ...this.searchedSurplus];
+  }
+
+  private get firstNeeded(): readonly TaskId[] {
     const { aim, split } = this.state;
     const pattern = (task: TaskId): boolean =>
       aim?.isPatternTask(task) ?? false;
     const searched = split.searched.map((each) => each.taskId);
     const heldOut = split.heldOut.map((each) => each.taskId);
+    const compared = searched.filter(pattern).length;
 
     return [
       ...searched.filter(pattern),
       ...heldOut.filter(pattern),
-      ...searched.filter((each) => !pattern(each)),
+      ...searched
+        .filter((each) => !pattern(each))
+        .slice(0, Math.max(0, MIN_PAIRED_TASKS - compared)),
       ...heldOut.filter((each) => !pattern(each)),
     ];
+  }
+
+  // The searched tasks beyond those a comparison needs, which the seed replays last.
+  private get searchedSurplus(): readonly TaskId[] {
+    const first = this.firstNeeded;
+
+    return this.state.split.searched
+      .map((each) => each.taskId)
+      .filter((task) => !first.some((each) => each.equals(task)));
   }
 
   // The tasks a replay of the search dispatches first. A seed that calibrates replays its calibration's order right after the pattern's tasks, so its ceiling cuts the side its reading has more of (R10-22); every other replay keeps the replay order.

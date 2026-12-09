@@ -33,6 +33,7 @@ import {
   searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { gatedTasksOf } from '@replays/domain/services/pattern-gate';
 import { regressionsOf } from '@replays/domain/services/search-regressions';
 import { scoresOf } from '@replays/domain/services/search-scores';
@@ -327,7 +328,7 @@ describe('Search', () => {
       ).toMatchObject({ calibration: true, repeats: 3, runSubset: null });
     });
 
-    it('replays the searched tasks before the held-out ones, though it holds out the oldest (DOP-48)', () => {
+    it('replays the searched tasks a comparison needs, then the held-out ones, then the other searched ones, though it holds out the oldest (DOP-48, R10-37)', () => {
       const set = aSet(10);
       const tasks = set.entries.map((each) => each.taskId);
       const search = Search.start({
@@ -354,8 +355,9 @@ describe('Search', () => {
         tasks.slice(0, 3),
       );
       expect(search.replayOrder).toEqual([
-        ...tasks.slice(3),
+        ...tasks.slice(3, 8),
         ...tasks.slice(0, 3),
+        ...tasks.slice(8),
       ]);
     });
 
@@ -2467,20 +2469,57 @@ describe('a search that aims at a pattern', () => {
     otherScored: 14,
   });
 
-  it('replays the pattern’s tasks first, held out or not, then the other searched tasks, then the held-out ones (DOP-48)', () => {
-    const search = startedFor();
+  const partsOf = (search: Search) => {
     const searched = search.split.searched.map((each) => each.taskId);
     const heldOut = search.split.heldOut.map((each) => each.taskId);
     const pattern = (task: TaskId) => aim.isPatternTask(task);
-    const other = (task: TaskId) => !aim.isPatternTask(task);
+    const others = searched.filter((each) => !pattern(each));
+    const compared = Math.max(
+      0,
+      MIN_PAIRED_TASKS - searched.filter(pattern).length,
+    );
 
-    expect(heldOut.filter(pattern)).not.toEqual([]);
+    return {
+      pattern: [...searched.filter(pattern), ...heldOut.filter(pattern)],
+      compared: others.slice(0, compared),
+      control: heldOut.filter((each) => !pattern(each)),
+      surplus: others.slice(compared),
+    };
+  };
+
+  it('replays the pattern’s tasks first, held out or not, then the searched tasks a comparison needs, then the held-out control, then the other searched tasks (DOP-48, R10-37)', () => {
+    const search = startedFor();
+    const { pattern, compared, control, surplus } = partsOf(search);
+
+    expect(
+      search.split.heldOut.some((each) => aim.isPatternTask(each.taskId)),
+    ).toBe(true);
+    expect(control).not.toEqual([]);
+    expect(surplus).not.toEqual([]);
     expect(search.replayOrder).toEqual([
-      ...searched.filter(pattern),
-      ...heldOut.filter(pattern),
-      ...searched.filter(other),
-      ...heldOut.filter(other),
+      ...pattern,
+      ...compared,
+      ...control,
+      ...surplus,
     ]);
+  });
+
+  it('pairs every held-out control task before a searched task a comparison does not need, so a seed its ceiling stops still reaches the control (R10-37)', () => {
+    const search = startedFor();
+    const order = search.replayOrder;
+    const { control, surplus } = partsOf(search);
+    const at = (task: TaskId) => order.findIndex((each) => each.equals(task));
+
+    expect(Math.max(...control.map(at))).toBeLessThan(
+      Math.min(...surplus.map(at)),
+    );
+    expect(
+      order
+        .slice(0, order.length - surplus.length)
+        .filter((each) =>
+          search.split.searched.some((one) => one.taskId.equals(each)),
+        ),
+    ).toHaveLength(MIN_PAIRED_TASKS);
   });
 
   it('replays its calibration’s order right after the pattern’s tasks when its seed calibrates, and only its seed (R10-22)', () => {

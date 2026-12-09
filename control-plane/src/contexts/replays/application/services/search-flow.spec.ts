@@ -937,10 +937,12 @@ describe('a seed that calibrates (R10-22)', () => {
     const seed = memory.replays.get(started.seedReplayId);
 
     expect(seed?.calibration).toBe(true);
-    expect(seed?.originals.map((each) => each.value).slice(0, 2)).toEqual([
-      'original_8',
-      'original_9',
-    ]);
+    expect(
+      seed?.originals
+        .map((each) => each.value)
+        .slice(0, 2)
+        .sort(),
+    ).toEqual(['original_8', 'original_9']);
   });
 
   it('keeps the set order of a seed that does not calibrate', async () => {
