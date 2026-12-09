@@ -15,6 +15,8 @@ import { runPath } from '@/lib/run';
 import { type ActivityPeriod, LIVE_CONFIG } from '@/lib/station';
 import {
   hasRuns,
+  onPreviousConfig,
+  PREVIOUS_CONFIG,
   RECENT_RUN_HEADINGS,
   RECENT_RUNS_TITLE,
   recentRuns,
@@ -55,7 +57,13 @@ export function StationRecentRuns({
   return (
     <TabSection
       title={RECENT_RUNS_TITLE}
-      scope={period === LIVE_CONFIG ? undefined : 'Live config'}
+      scope={
+        onPreviousConfig(outcomes.data)
+          ? PREVIOUS_CONFIG
+          : period === LIVE_CONFIG
+            ? undefined
+            : 'Live config'
+      }
       action={ran && <SectionLink to={all}>All runs</SectionLink>}
     >
       {failed(outcomes) ? (

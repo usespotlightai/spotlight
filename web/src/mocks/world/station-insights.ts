@@ -195,6 +195,7 @@ const groupOf = (
     firstRunId: oldest.runId,
     fingerprint: version.fingerprint,
     ran: true,
+    live: false,
     config: null,
     changes: [...version.changes],
     pullRequest: nonEmpty(version.pullRequest)
@@ -233,13 +234,13 @@ export const stationRunOutcomes = (
       run.fingerprint,
     ]),
   );
-  const groups = versions.flatMap((version) => {
+  const groups = versions.flatMap((version, at) => {
     const inside = runs
       .map((run) => run.outcome)
       .filter((run) => fingerprints.get(run.runId) === version.fingerprint);
     const group = groupOf(version, inside);
 
-    return group ? [group] : [];
+    return group ? [{ ...group, live: at === 0 }] : [];
   });
   const current = groups.at(0);
 
@@ -248,6 +249,7 @@ export const stationRunOutcomes = (
     groups,
     inForce: current
       ? {
+          live: current.live,
           tally: current.tally,
           taskFailures: hookFailuresAt(stationId),
           runFailures: runFailuresOf(current.runs),

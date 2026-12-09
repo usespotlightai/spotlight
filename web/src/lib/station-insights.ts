@@ -161,6 +161,14 @@ export const cellOf = (
 
 export const SUMMARY_TITLE = 'Latest runs on this config';
 
+export const PREVIOUS_CONFIG = 'Previous config';
+
+export const LIVE_CONFIG_UNRUN = 'The live config has no runs yet.';
+
+export const onPreviousConfig = (
+  outcomes: StationRunOutcomes | undefined,
+): boolean => outcomes?.inForce?.live === false;
+
 export const summaryTitleOf = (period: ActivityPeriod): string =>
   period === LIVE_CONFIG
     ? SUMMARY_TITLE

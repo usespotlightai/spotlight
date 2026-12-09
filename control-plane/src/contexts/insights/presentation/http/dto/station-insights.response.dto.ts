@@ -447,6 +447,12 @@ export class FingerprintGroupResponseDto {
   })
   readonly ran: boolean;
 
+  @ApiProperty({
+    description:
+      'Whether its runs ran the station’s live config, as Work names it and as replays read it',
+  })
+  readonly live: boolean;
+
   @ApiProperty({ type: InsightsStationConfigResponseDto, nullable: true })
   readonly config: InsightsStationConfigResponseDto | null;
 
@@ -500,6 +506,7 @@ export class FingerprintGroupResponseDto {
     this.firstRunId = group.firstRunId;
     this.fingerprint = group.fingerprint;
     this.ran = group.ran;
+    this.live = group.live;
     this.config = group.config
       ? new InsightsStationConfigResponseDto(group.config)
       : null;
@@ -520,6 +527,14 @@ export class FingerprintGroupResponseDto {
 }
 
 export class ConfigInForceResponseDto {
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether the config the station last ran is its live config, as Work names it; false once the live config changed and has not run yet, none where Work names no live config',
+  })
+  readonly live: boolean | null;
+
   @ApiProperty({
     type: RunTallyResponseDto,
     description:
@@ -543,6 +558,7 @@ export class ConfigInForceResponseDto {
   readonly runFailures: readonly RunFailureSummaryResponseDto[];
 
   constructor(inForce: ConfigInForceDto) {
+    this.live = inForce.live;
     this.tally = new RunTallyResponseDto(inForce.tally);
     this.taskFailures = inForce.taskFailures.map(
       (each) => new TaskFailureSummaryResponseDto(each),

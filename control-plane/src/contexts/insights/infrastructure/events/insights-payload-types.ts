@@ -25,6 +25,7 @@ import { FailureOccurrence } from '@insights/domain/value-objects/failure-occurr
 import { HumanLabel } from '@insights/domain/value-objects/human-label.vo';
 import { InboxAsk } from '@insights/domain/value-objects/inbox-ask.vo';
 import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
+import { LiveConfig } from '@insights/domain/value-objects/live-config.vo';
 import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunActions } from '@insights/domain/value-objects/run-actions.vo';
@@ -64,6 +65,7 @@ export const INSIGHTS_PAYLOAD_TYPES = [
   RunEnd,
   RunFact,
   RunLocation,
+  LiveConfig,
   RunTools,
   RunMemories,
   RunChecks,

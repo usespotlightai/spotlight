@@ -18,6 +18,7 @@ export interface FingerprintGroupDto extends DaySpan {
   readonly firstRunId: string;
   readonly fingerprint: string | null;
   readonly ran: boolean;
+  readonly live: boolean;
   readonly config: StationConfigView | null;
   readonly changes: readonly ConfigPart[];
   readonly pullRequest: StationConfigPullRequestDto | null;
@@ -27,6 +28,7 @@ export interface FingerprintGroupDto extends DaySpan {
 }
 
 export interface ConfigInForceDto {
+  readonly live: boolean | null;
   readonly tally: RunTally;
   readonly taskFailures: readonly TaskFailureSummary[];
   readonly runFailures: readonly RunFailureSummary[];
