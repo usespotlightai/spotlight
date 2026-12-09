@@ -5,6 +5,7 @@ import { perWorld } from '@/mocks/world';
 const NOTHING: StationRunningReplaysResponseDto = {
   search: null,
   calibration: null,
+  lastCalibration: null,
   checks: [],
 };
 
@@ -45,6 +46,12 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
       },
     },
     calibration: null,
+    lastCalibration: {
+      replayId: 'replay_calibration',
+      endedAt: hoursAgo(26),
+      spent: { amount: 9.16, currency: 'USD' },
+      ceiling: { amount: 21, currency: 'USD' },
+    },
     checks: [
       {
         checkId: 'check_prompt',

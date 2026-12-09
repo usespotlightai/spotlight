@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { ATTENTION_TITLE } from '@/components/features/stations/activity/attention';
+import { LastCalibration } from '@/components/features/stations/activity/LastCalibration';
 import { StationFailureReasons } from '@/components/features/stations/activity/StationFailureReasons';
 import { StationOpenWork } from '@/components/features/stations/activity/StationOpenWork';
 import { StationSearchability } from '@/components/features/stations/activity/StationSearchability';
@@ -85,6 +86,7 @@ export function StationAttention({
           ]).finally(() => setRetrying(false));
         }}
       />
+      <LastCalibration running={running.data} />
       <WorthImproving
         teamId={at.teamId}
         stationId={station.id}
