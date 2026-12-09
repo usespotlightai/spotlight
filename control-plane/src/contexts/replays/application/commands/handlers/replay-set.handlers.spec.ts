@@ -483,7 +483,7 @@ describe('RefreshReplaySets', () => {
       await memory.setRepository.add(set);
       await memory.replayRepository.add(
         replayFor(set, `replay_busy_${at}`, 'candidate_busy', null)
-          .reserving(slots(1), () => RunId.of(`busy_run_${at}`))
+          .reserving(slots(1), () => RunId.of(`busy_run_${at}`), new Date())
           .stop(NOW, BY, 'search-ended'),
       );
     }
@@ -499,7 +499,7 @@ describe('RefreshReplaySets', () => {
     await memory.setRepository.add(unrefreshed());
     await memory.replayRepository.add(
       aReplay({ count: 1 })
-        .reserving(slots(1), () => RunId.of('replay_run_1'))
+        .reserving(slots(1), () => RunId.of('replay_run_1'), new Date())
         .stop(NOW, BY, 'search-ended'),
     );
     suppliers.trialableRuns.recent = [recent('run_1')];

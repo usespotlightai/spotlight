@@ -54,6 +54,8 @@ import { ReplayStartDetail } from '@replays/domain/value-objects/replay-start-de
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -65,7 +67,7 @@ const run = (at: number) => RunId.of(`replay_run_${at}`);
 const SEARCH = SearchId.of('search_1');
 
 const reserved = (replay: Replay, room: number): Replay =>
-  replay.reserving(slots(room), runIds());
+  replay.reserving(slots(room), runIds(), new Date());
 
 const stopRequested = (replay: Replay) =>
   new ReplayStopRequested(
@@ -388,7 +390,7 @@ describe('Replay', () => {
     it('hands out nothing without room', () => {
       const replay = aReplay();
 
-      expect(replay.reserving(slots(0), runIds())).toBe(replay);
+      expect(replay.reserving(slots(0), runIds(), new Date())).toBe(replay);
     });
 
     it('takes a run as queued once Work queued it', () => {
@@ -416,6 +418,106 @@ describe('Replay', () => {
       expect(
         replay.recordRunEnd(RunId.of('elsewhere'), endOf('completed')),
       ).toBe(replay);
+    });
+  });
+
+  describe('running a task again after its runner’s usage limit (R10-36)', () => {
+    const limited = (replay: Replay, at: RunId) =>
+      replay
+        .confirm(at, FINGERPRINT, NOW)
+        .recordRunEnd(at, endOf('failed', { failure: 'usage-limited' }))
+        .measure(at, measuresOf(0.25), later(61_000));
+    const QUARTER_HOUR = 15 * 60_000;
+
+    it('puts the task back to wait, scores nothing and keeps what the run spent', () => {
+      const replay = limited(reserved(aReplay({ count: 1 }), 1), run(0));
+      const entry = present(firstOf(replay.entries));
+
+      expect(entry.run).toBeNull();
+      expect(entry.isWaiting).toBe(true);
+      expect(entry.succeeded).toBeNull();
+      expect(entry.retried.map((each) => each.run)).toEqual([run(0)]);
+      expect(entry.dueAt).toEqual(later(60_000 + QUARTER_HOUR));
+      expect(replay.spent.amount).toBeCloseTo(0.25);
+      expect(replay.current).toBe('running');
+      expect(replay.pullEvents()).not.toContainEqual(
+        expect.objectContaining({ kind: 'replay.entry-concluded' }),
+      );
+    });
+
+    it('sends the task out again only once its wait is over, as a new run', () => {
+      const replay = limited(reserved(aReplay({ count: 1 }), 1), run(0));
+      const ids = () => RunId.of('replay_run_again');
+
+      expect(replay.reserving(slots(1), ids, later(60_000))).toBe(replay);
+
+      const again = replay.reserving(
+        slots(1),
+        ids,
+        later(60_000 + QUARTER_HOUR),
+      );
+
+      expect(again.entries[0]?.run).toEqual(RunId.of('replay_run_again'));
+      expect(again.entries[0]?.dueAt).toBeNull();
+      expect(again.ran(run(0))).toBe(false);
+    });
+
+    it('ignores later word of the run it gave up', () => {
+      const replay = limited(reserved(aReplay({ count: 1 }), 1), run(0));
+
+      expect(replay.recordRunEnd(run(0), endOf('completed'))).toBe(replay);
+    });
+
+    it('waits longer each time, and after six runs at the limit leaves the task unscored', () => {
+      let replay = aReplay({ count: 1 });
+      const dues: (Date | null)[] = [];
+
+      for (let tries = 0; tries < 6; tries += 1) {
+        const at = RunId.of(`replay_run_try_${tries}`);
+
+        replay = limited(
+          replay.reserving(slots(1), () => at, later(24 * 60 * 60_000)),
+          at,
+        );
+        dues.push(replay.entries[0]?.dueAt ?? null);
+      }
+
+      const waits = dues
+        .slice(0, 5)
+        .map(
+          (each) => ((each?.getTime() ?? 0) - later(60_000).getTime()) / 60_000,
+        );
+
+      expect(waits).toEqual([15, 30, 60, 120, 120]);
+      expect(replay.entries[0]?.hasEnded).toBe(true);
+      expect(replay.entries[0]?.succeeded).toBeNull();
+      expect(replay.entries[0]?.reasons.map((each) => each.detail)).toEqual([
+        'usage-limited',
+      ]);
+      expect(replay.current).toBe('finished');
+      expect(replay.spent.amount).toBeCloseTo(1.5);
+    });
+
+    it('scores a run that exited for its own work as a failure, and does not run it again', () => {
+      const replay = reserved(aReplay({ count: 1 }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('failed'))
+        .measure(run(0), measuresOf(0.25), later(61_000));
+
+      expect(replay.entries[0]?.run).toEqual(run(0));
+      expect(replay.entries[0]?.succeeded).toBe(false);
+      expect(replay.entries[0]?.retried).toEqual([]);
+    });
+
+    it('does not run a task again once the replay stopped dispatching', () => {
+      const replay = limited(
+        reserved(aReplay({ count: 2 }), 1).stop(NOW, BY, 'requested'),
+        run(0),
+      );
+
+      expect(replay.entries[0]?.run).toEqual(run(0));
+      expect(replay.entries[0]?.succeeded).toBeNull();
+      expect(replay.entries[0]?.retried).toEqual([]);
     });
   });
 
@@ -1046,7 +1148,7 @@ describe('Replay', () => {
         'not-run',
         'not-run',
       ]);
-      expect(replay.reserving(slots(2), runIds())).toBe(replay);
+      expect(replay.reserving(slots(2), runIds(), new Date())).toBe(replay);
       expect(replay.pullEvents()).toEqual([
         new ReplayJudgingRequested(
           replay.id,
@@ -1094,13 +1196,17 @@ describe('Replay', () => {
     const afterOneRun = () => {
       const ids = runIds();
       const replay = ranToEnd(
-        aReplay({ count: 4, ceiling: 2.5 }).reserving(slots(1), ids),
+        aReplay({ count: 4, ceiling: 2.5 }).reserving(
+          slots(1),
+          ids,
+          new Date(),
+        ),
         run(0),
         'completed',
         1,
       );
 
-      return replay.reserving(slots(2), ids);
+      return replay.reserving(slots(2), ids, new Date());
     };
 
     it('reserves no run that, with those in flight, would cost more than the ceiling at the mean cost of its runs so far', () => {
@@ -1113,15 +1219,20 @@ describe('Replay', () => {
     it('reserves the run it held back once a cheaper run brings the mean down', () => {
       const ids = runIds();
       let replay = ranToEnd(
-        aReplay({ count: 4, ceiling: 2.5 }).reserving(slots(1), ids),
+        aReplay({ count: 4, ceiling: 2.5 }).reserving(
+          slots(1),
+          ids,
+          new Date(),
+        ),
         run(0),
         'completed',
         1,
-      ).reserving(slots(2), ids);
+      ).reserving(slots(2), ids, new Date());
 
       replay = ranToEnd(replay, run(1), 'completed', 0.2).reserving(
         slots(2),
         ids,
+        new Date(),
       );
 
       expect(replay.current).toBe('running');
@@ -1133,7 +1244,11 @@ describe('Replay', () => {
 
     it('ends at its ceiling when asked, though no run changed, once a stored replay has nothing in flight and no run fits', () => {
       const ran = ranToEnd(
-        aReplay({ count: 3, ceiling: 100 }).reserving(slots(1), runIds()),
+        aReplay({ count: 3, ceiling: 100 }).reserving(
+          slots(1),
+          runIds(),
+          new Date(),
+        ),
         run(0),
         'completed',
         1,
@@ -1143,7 +1258,7 @@ describe('Replay', () => {
         ceiling: Money.ceiling(1.5, 'USD'),
       });
 
-      expect(stored.reserving(slots(2), runIds())).toBe(stored);
+      expect(stored.reserving(slots(2), runIds(), new Date())).toBe(stored);
       expect(stored.ceilingReachedAt(NOW).current).toBe('ceiling-reached');
       expect(ran.ceilingReachedAt(NOW)).toBe(ran);
     });

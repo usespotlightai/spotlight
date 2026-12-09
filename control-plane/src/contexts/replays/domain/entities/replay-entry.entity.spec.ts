@@ -41,6 +41,8 @@ const stored = (
     pairing: null,
     skippedHooks: [],
     skippedHooksAttempt: 0,
+    retried: [],
+    dueAt: null,
   });
 
 describe('ReplayEntry', () => {
