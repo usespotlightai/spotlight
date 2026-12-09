@@ -266,6 +266,10 @@ export class Correction {
     return verdict !== undefined && verdict !== NOT_A_PATTERN.verdict;
   }
 
+  get correctsByReply(): boolean {
+    return this.s.source === 'message' && this.faultsItsRun;
+  }
+
   as(source: 'sent-back' | 'held'): Correction {
     if (this.s.source === source) {
       return this;

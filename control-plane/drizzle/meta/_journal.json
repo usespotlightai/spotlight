@@ -985,6 +985,13 @@
     {
       "idx": 140,
       "version": "7",
+      "when": 1796774814417,
+      "tag": "20261209000654_r10_seed_calibration_lack",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
       "when": 1796775731001,
       "tag": "20261209002210_r10_judging_in_ceiling",
       "breakpoints": true

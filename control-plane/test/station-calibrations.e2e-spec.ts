@@ -200,13 +200,19 @@ describe('the calibration reasons a search ends or is skipped for', () => {
         searchRunIds(),
         false,
         false,
-        true,
+        { kind: 'sent-back', read: 3, needed: 5, set: null },
       ),
     );
 
-    expect((await searches.find(started.id))?.stopReason).toBe(
-      'replay-uncalibrated',
-    );
+    const found = await searches.find(started.id);
+
+    expect(found?.stopReason).toBe('replay-uncalibrated');
+    expect(found?.calibrationLack).toEqual({
+      kind: 'sent-back',
+      read: 3,
+      needed: 5,
+      set: null,
+    });
   });
 
   it.each(['replay-off-live', 'calibrating'] as const)(

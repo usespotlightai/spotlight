@@ -8,6 +8,9 @@ export interface Trialability {
   readonly stationId: string | null;
   readonly untrialableReason: UntrialableReasonCode | null;
   readonly description: string | null;
+  readonly sentBackOnly: boolean;
+  // The note position of the person's reply to its first ask.
+  readonly replyToFirstAsk: number | null;
 }
 
 export interface TrialableRunSummary extends Trialability {

@@ -1,3 +1,4 @@
+import { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import {
@@ -71,6 +72,8 @@ const unaccepted = (run: string, task = `task_of_${run}`) => ({
   stationId: STATION.stationId,
   unreplayableReason: null,
   reason: null,
+  sentBackOnly: false,
+  replyToFirstAsk: null,
   title: `Title of ${run}`,
   state: 'completed',
   endedAt: NOW,
@@ -105,6 +108,7 @@ const refreshing = (
     insights,
     acceptedChangesFor(insights, pulled, judged),
     new UncorrectedRuns(insights, suppliers.corrections),
+    new CorrectedAtTheirAsk(suppliers.trialableRuns, suppliers.corrections),
     CLOCK,
     TRANSACTION,
     QUIET,
@@ -276,6 +280,36 @@ describe('RefreshReplaySets', () => {
     expect(runsOfSet()).toEqual(['first_of_a']);
   });
 
+  it('takes a first run whose first ask a reply corrected, on the sent-back side, but not one whose reply answered it or corrected a later ask (R10-18)', async () => {
+    await memory.setRepository.add(unrefreshed());
+    // Each went on in the same run after a reply at note 1, and people accepted that run.
+    const wentOn = (run: string) => {
+      insights.acceptedLater.set(run, run);
+
+      return {
+        ...unaccepted(run),
+        unreplayableReason: 'asked-a-person' as const,
+        reason:
+          'It asked a person and went on with their answer, which a replay cannot give.',
+        sentBackOnly: true,
+        replyToFirstAsk: 1,
+      };
+    };
+
+    suppliers.trialableRuns.recent = [
+      wentOn('corrected_at_ask'),
+      wentOn('answered'),
+      wentOn('corrected_later'),
+      recent('accepted'),
+    ];
+    suppliers.corrections.replies.set('corrected_at_ask', [1]);
+    suppliers.corrections.replies.set('corrected_later', [3]);
+
+    await refreshing().processDue();
+
+    expect(runsOfSet()).toEqual(['corrected_at_ask', 'accepted']);
+  });
+
   it('keeps the few first runs people accepted at a station that sends most back, so a calibration reads both sides (DOP-61)', async () => {
     await memory.setRepository.add(unrefreshed());
     const sentBack = Array.from({ length: 33 }, (_, at) =>
@@ -357,6 +391,7 @@ describe('RefreshReplaySets', () => {
       insights,
       acceptedChangesFor(insights),
       new UncorrectedRuns(insights, suppliers.corrections),
+      new CorrectedAtTheirAsk(suppliers.trialableRuns, suppliers.corrections),
       CLOCK,
       TRANSACTION,
       QUIET,

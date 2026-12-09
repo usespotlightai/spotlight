@@ -21,6 +21,8 @@ export interface TrialRequest {
   readonly config: unknown;
   readonly repositories?: unknown;
   readonly followUp: TrialFollowUp | null;
+  // Replays the run only up to its first ask, as work people sent back by their reply.
+  readonly upToItsAsk: boolean;
 }
 
 export type TrialOrder = Omit<

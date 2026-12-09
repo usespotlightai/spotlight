@@ -24,6 +24,7 @@ export interface CorrectionRepository {
   ): Promise<number>;
   // Of these runs, those a person corrected: as countAtStation, but a message not yet classified counts too.
   runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]>;
+  ofRuns(runIds: readonly RunId[]): Promise<Correction[]>;
   add(correction: Correction): Promise<void>;
   save(correction: Correction): Promise<void>;
   ofLine(lineId: LineId): Promise<Correction[]>;

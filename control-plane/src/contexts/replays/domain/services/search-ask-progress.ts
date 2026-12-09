@@ -1,4 +1,5 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -17,6 +18,8 @@ export type SearchEndWithoutChange =
       readonly reason: SearchCutShort;
       // The pattern the search aimed at, with what its seed's replays showed.
       readonly aim: PatternAim | null;
+      // What the seed's reading lacked, when it stopped the search uncalibrated.
+      readonly calibrationLack?: CalibrationLack | null;
     }
   | {
       readonly kind: 'declined';
@@ -128,7 +131,12 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
 
   if (pick === null) {
     return stopReason !== null && isCutShort(stopReason)
-      ? ended({ kind: 'stopped', reason: stopReason, aim: search.aim })
+      ? ended({
+          kind: 'stopped',
+          reason: stopReason,
+          aim: search.aim,
+          calibrationLack: search.calibrationLack,
+        })
       : { state: 'searching' };
   }
 

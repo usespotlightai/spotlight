@@ -53,7 +53,12 @@ export const wentOnAfterAskingIn = (
       .map((note) => note.kind),
   );
 
-export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
+export type TrialReach = 'whole-run' | 'up-to-its-ask';
+
+export const trialBlockOf = (
+  facts: TrialFacts | null,
+  reach: TrialReach = 'whole-run',
+): TrialBlock | null => {
   if (!facts?.inWorkspace) {
     return {
       reason: 'unknown-run',
@@ -93,7 +98,7 @@ export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
   }
   // A replay cannot give the answer at the point the agent asked, and the
   // run's later attempts go on from the live agent's own session.
-  if (facts.wentOnAfterAsking) {
+  if (facts.wentOnAfterAsking && reach === 'whole-run') {
     return {
       reason: 'asked-a-person',
       description:
@@ -172,8 +177,82 @@ export const trialRepositoriesBlockOf = ({
  * `onLine` is null where the run's line is not known; a trial plan checks the
  * candidate's repositories again when a trial is ordered.
  */
-export const trialBlockOnLineOf = (
+const trialBlockOnLineOf = (
   facts: TrialFacts | null,
   onLine: TrialRepositories | null,
+  reach: TrialReach,
 ): TrialBlock | null =>
-  trialBlockOf(facts) ?? (onLine ? trialRepositoriesBlockOf(onLine) : null);
+  trialBlockOf(facts, reach) ??
+  (onLine ? trialRepositoriesBlockOf(onLine) : null);
+
+export interface TrialNote {
+  readonly position: number;
+  readonly kind: TaskNoteKind;
+  readonly ofTheRun: boolean;
+  readonly byAPerson: boolean;
+}
+
+export const replyToFirstAskOf = (
+  notes: readonly TrialNote[],
+): number | null => {
+  const ordered = [...notes].sort(
+    (one, other) => one.position - other.position,
+  );
+  const ask = ordered.find((each) => each.ofTheRun && each.kind === 'asked');
+  const after = ordered.filter(
+    (each) => ask !== undefined && each.position > ask.position,
+  );
+  const reply = after.find((each) => each.byAPerson);
+  const runWentOn = after.find((each) => each.ofTheRun);
+
+  return reply && (!runWentOn || reply.position < runWentOn.position)
+    ? reply.position
+    : null;
+};
+
+export const trialNotesOf = (
+  notes: readonly TaskNote[],
+  run: RunId,
+): TrialNote[] =>
+  notes.map((note) => ({
+    position: note.position.value,
+    kind: note.kind,
+    ofTheRun: note.voice.run?.equals(run) ?? false,
+    byAPerson: note.voice.isPerson,
+  }));
+
+// A run that went on after asking is trialable up to its first ask only when a person replied to that ask.
+export const trialReachOf = (
+  upToItsAsk: boolean,
+  notes: readonly TrialNote[],
+): TrialReach =>
+  upToItsAsk && replyToFirstAskOf(notes) !== null
+    ? 'up-to-its-ask'
+    : 'whole-run';
+
+/** A run that went on after a person's reply stands only for work people sent back, replayed up to its first ask. */
+export interface TrialStanding {
+  readonly block: TrialBlock | null;
+  readonly sentBackOnly: boolean;
+  readonly replyToFirstAsk: number | null;
+}
+
+export const trialStandingOnLineOf = (
+  facts: TrialFacts | null,
+  onLine: TrialRepositories | null,
+  notes: readonly TrialNote[],
+): TrialStanding => {
+  const upToItsAsk = trialBlockOnLineOf(
+    facts,
+    onLine,
+    trialReachOf(true, notes),
+  );
+  const block = upToItsAsk ?? trialBlockOf(facts);
+  const sentBackOnly = upToItsAsk === null && block !== null;
+
+  return {
+    block,
+    sentBackOnly,
+    replyToFirstAsk: sentBackOnly ? replyToFirstAskOf(notes) : null,
+  };
+};

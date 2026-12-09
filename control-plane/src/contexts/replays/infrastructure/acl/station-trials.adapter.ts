@@ -42,6 +42,7 @@ export class StationTrials implements StationTrialsPort {
       config: request.block.value,
       ...(request.line ? { repositories: request.line.repositories } : {}),
       followUp: request.answer && FOLLOW_UP[request.answer],
+      upToItsAsk: request.upToItsAsk,
     });
 
     if (ordering.outcome === 'untrialable') {

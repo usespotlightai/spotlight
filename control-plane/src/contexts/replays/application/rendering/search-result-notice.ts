@@ -1,4 +1,5 @@
 import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merge.text';
+import { calibrationLackText } from '@replays/application/rendering/calibration-lack.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import {
@@ -516,7 +517,9 @@ export const SearchResultWording = {
   // One sentence that says why the search proposed no config change for the asked candidate.
   endedWithoutChange(end: SearchEndWithoutChange): string {
     if (end.kind === 'stopped') {
-      return STOPS[end.reason];
+      return end.reason === 'replay-uncalibrated' && end.calibrationLack
+        ? calibrationLackText(end.calibrationLack)
+        : STOPS[end.reason];
     }
     if (end.kind === 'unanswered') {
       return 'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.';

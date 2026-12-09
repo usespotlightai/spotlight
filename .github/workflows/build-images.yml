@@ -126,6 +126,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      - name: Date the Debian packages
+        id: packages
+        run: echo "date=$(date -u +%F)" >> "${GITHUB_OUTPUT}"
+
       - name: Build and push the image by digest
         id: build
         uses: docker/build-push-action@v7
@@ -136,6 +140,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             SPOTLIGHT_VERSION=${{ needs.version.outputs.tag }}
+            PACKAGES_DATE=${{ steps.packages.outputs.date }}
             SENTRY_ORG=usespotlightai
             SENTRY_PROJECT=web
           # An empty secret makes BuildKit warn.

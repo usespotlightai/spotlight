@@ -218,6 +218,7 @@ import { CheckEvaluations } from '@replays/application/services/check-evaluation
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
+import { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { DeleteChangeJudgings } from '@replays/application/services/delete-change-judgings.service';
 import { DeleteConfigPullRequests } from '@replays/application/services/delete-config-pull-requests.service';
 import { DeleteLineSearchBudgets } from '@replays/application/services/delete-line-search-budgets.service';
@@ -581,13 +582,23 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplayRepository,
       STATION_TRIALS,
       RUNS,
+      CorrectedAtTheirAsk,
     ],
     useFactory: (
       decisions: DrizzleReplayRunDecisionRepository,
       replays: DrizzleReplayRepository,
       trials: StationTrialsPort,
       runs: RunsPort,
-    ) => new ReplayRunDispatch(decisions, replays, trials, runs),
+      askedRuns: CorrectedAtTheirAsk,
+    ) => new ReplayRunDispatch(decisions, replays, trials, runs, askedRuns),
+  },
+  {
+    provide: CorrectedAtTheirAsk,
+    inject: [REPLAYS_TRIALABLE_RUNS, CORRECTED_RUNS],
+    useFactory: (
+      trialableRuns: ReplaysTrialableRunsPort,
+      corrections: CorrectedRunsPort,
+    ) => new CorrectedAtTheirAsk(trialableRuns, corrections),
   },
   {
     provide: SearchRunDispatch,
@@ -1798,6 +1809,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       INSIGHTS,
       AcceptedChanges,
       UncorrectedRuns,
+      CorrectedAtTheirAsk,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1810,6 +1822,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       insights: InsightsPort,
       accepted: AcceptedChanges,
       uncorrected: UncorrectedRuns,
+      askedRuns: CorrectedAtTheirAsk,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1822,6 +1835,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         insights,
         accepted,
         uncorrected,
+        askedRuns,
         clock,
         transaction,
         logger,

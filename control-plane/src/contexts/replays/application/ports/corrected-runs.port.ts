@@ -9,4 +9,9 @@ export const CORRECTED_RUNS = Symbol('REPLAYS_CORRECTED_RUNS');
  */
 export interface CorrectedRunsPort {
   correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>>;
+
+  // The note positions of the replies that corrected each run, by the classification that counts corrections towards patterns.
+  correctingRepliesAmong(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, readonly number[]>>;
 }

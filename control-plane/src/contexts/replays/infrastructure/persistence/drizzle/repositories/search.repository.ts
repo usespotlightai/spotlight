@@ -341,6 +341,7 @@ const toSearch = (
       candidateId: CandidateId.of(row.seedCandidateId),
       fingerprint: StationFingerprint.of(row.seedFingerprint),
       replay: searchReplayOf(row.seedReplay, row.ceilingCurrency),
+      calibrationLack: row.seedCalibrationLack,
     },
     iterations: iterations
       .filter((each) => each.searchId === row.id)
@@ -597,6 +598,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       seedCandidateId: aggregate.seed.candidateId.value,
       seedFingerprint: aggregate.seed.fingerprint.value,
       seedReplay: storedReplay(aggregate.seed.replay),
+      seedCalibrationLack: aggregate.calibrationLack,
       awaitsReplays: aggregate.unendedReplays.length > 0,
       awaitsAgentSpend: aggregate.awaitingAgentSpend.length > 0,
       active: aggregate.holdsStation,

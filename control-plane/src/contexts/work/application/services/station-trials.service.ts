@@ -40,7 +40,7 @@ import {
   toolsBlockedInATrial,
   toolsForATrial,
 } from '@work/domain/services/enabled-for-run';
-import { feedbackAfter } from '@work/domain/services/feedback-after';
+import { sentBackFeedbackOf } from '@work/domain/services/feedback-after';
 import { repositoriesReviewedOrAll } from '@work/domain/services/task-checkouts';
 import {
   type TrialOriginal,
@@ -50,6 +50,8 @@ import {
   wentOnAfterAskingIn,
   trialBlockOf,
   trialInputsBlockOf,
+  trialNotesOf,
+  trialReachOf,
 } from '@work/domain/services/trialability';
 import { AppGrants } from '@work/domain/value-objects/app-grants.vo';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
@@ -118,7 +120,8 @@ export class StationTrials implements StationTrialsPort {
     return {
       accepted: Answered.hasAccepted(evidenced?.hunks ?? []),
       sentBack: Boolean(
-        task && Answered.hasSentBack(feedbackAfter(task.notes, original.id)),
+        task &&
+        Answered.hasSentBack(sentBackFeedbackOf(task.notes, original.id)),
       ),
     };
   }
@@ -410,6 +413,10 @@ export class StationTrials implements StationTrialsPort {
               ? wentOnAfterAskingIn(task.notes, basedOn)
               : false,
           },
+      trialReachOf(
+        request.upToItsAsk,
+        task ? trialNotesOf(task.notes, basedOn) : [],
+      ),
     );
 
     if (block) {
@@ -458,7 +465,7 @@ export class StationTrials implements StationTrialsPort {
           (await this.evidence.of(original.facts.runId.value))?.hunks ?? [],
         )
       : Answered.sentBack(
-          feedbackAfter(original.task.notes, original.facts.runId),
+          sentBackFeedbackOf(original.task.notes, original.facts.runId),
         );
   }
 }

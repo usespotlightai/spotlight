@@ -20,6 +20,7 @@ export interface TrialRequest {
   readonly block: StationBlock;
   readonly line: PlannedLine | null;
   readonly answer: OracleAnswer | null;
+  readonly upToItsAsk: boolean;
 }
 
 export interface OrderedTrial {
