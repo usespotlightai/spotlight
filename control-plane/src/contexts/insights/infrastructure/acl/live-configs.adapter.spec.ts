@@ -32,6 +32,17 @@ describe('WorkLiveConfigs', () => {
     expect(live?.agentFingerprint).toBe(AGENT);
   });
 
+  it('names none where Work names a fingerprint Insights cannot read', async () => {
+    const live = await read(
+      partial<LiveStationConfig>({
+        config: partial<LiveStationConfig['config']>({ fingerprint: FULL }),
+        agentFingerprint: 'not-a-fingerprint',
+      }),
+    );
+
+    expect(live).toBeNull();
+  });
+
   it('names none where Work names none', async () => {
     expect(await read(null)).toBeNull();
   });

@@ -62,7 +62,10 @@ const CONFIGS: Record<string, StationConfigView> = {
 };
 
 const reading = async (member = true) => {
-  const liveConfig: { current: LiveConfig | null } = { current: null };
+  const liveConfig: { current: LiveConfig | null; asked: number } = {
+    current: null,
+    asked: 0,
+  };
   const records = new RunRecordsInMemory();
   const pullRequestRecords = new PullRequestRecordsInMemory();
   const pullRequests = stationConfigPullRequestsInMemory();
@@ -109,7 +112,11 @@ const reading = async (member = true) => {
     failures,
     requested,
     liveConfig,
-    read: (last: number | null = null, stationId = 'station_1') =>
+    read: (
+      last: number | null = null,
+      stationId = 'station_1',
+      lineId: string | null = 'line_1',
+    ) =>
       new ReadStationInsightsHandler(
         access,
         new StationFactsInMemory(records, {
@@ -118,11 +125,17 @@ const reading = async (member = true) => {
         }),
         pullRequests,
         work,
-        { of: async () => liveConfig.current },
+        {
+          of: async () => {
+            liveConfig.asked += 1;
+
+            return liveConfig.current;
+          },
+        },
       ).execute(
         new ReadStationInsightsQuery(
           'team_1',
-          'line_1',
+          lineId,
           stationId,
           'user_ada',
           last,
@@ -735,7 +748,7 @@ describe('reading how a station’s runs turned out', () => {
     await expect(reader.read()).rejects.toBeInstanceOf(ApplicationError);
   });
 
-  describe('against the live config Work names (R11 F17)', () => {
+  describe('against the live config Work names', () => {
     const twoConfigs = async () => {
       const reader = await reading();
       await reader.records.add(
@@ -793,6 +806,16 @@ describe('reading how a station’s runs turned out', () => {
       });
 
       expect((await reader.read()).inForce?.live).toBe(true);
+    });
+
+    it('asks Work for no live config when neither the query nor a run names the line', async () => {
+      const reader = await reading();
+
+      const insights = await reader.read(null, 'station_1', null);
+
+      expect(reader.liveConfig.asked).toBe(0);
+      expect(insights.inForce).toBeNull();
+      expect(insights.groups).toEqual([]);
     });
   });
 });
