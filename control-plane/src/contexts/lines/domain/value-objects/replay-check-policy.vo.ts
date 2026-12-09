@@ -31,7 +31,6 @@ const BY_DEFAULT: ReplayCheckSettings = {
 };
 
 export class ReplayCheckPolicy {
-  // What a line that leaves the block out replays under (DOP-1, R11 F2).
   static readonly DEFAULT = ReplayCheckPolicy.withDefaults({});
 
   private constructor(

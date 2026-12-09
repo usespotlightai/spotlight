@@ -165,7 +165,6 @@ export interface LineView {
   readonly image: string | null;
   readonly repositories: readonly LineRepositoryView[];
   readonly reviews: ReviewPolicyView | null;
-  // The line's replay_check, or its defaults when the block is left out.
   readonly replayCheck: ReplayCheckView;
   readonly maintenance: MaintenanceView;
   readonly source: {
