@@ -4,6 +4,7 @@ import {
   type SearchSummary,
   SearchResultWording,
 } from '@replays/application/rendering/search-result-notice';
+import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import {
   catastropheBoundOf,
   controlSizingOf,
@@ -262,6 +263,64 @@ describe('SearchResultWording', () => {
       }),
     ).toBe(
       'No candidate did better than the live config on the held-out tasks.',
+    );
+  });
+
+  it('names what the calibration that stopped a search lacked, with its counts and the step that helps (R10-23)', () => {
+    const uncalibrated = (calibrationLack: CalibrationLack | null): string =>
+      SearchResultWording.endedWithoutChange({
+        kind: 'stopped',
+        reason: 'replay-uncalibrated',
+        aim: null,
+        calibrationLack,
+      });
+
+    expect(
+      uncalibrated({ kind: 'sent-back', read: 3, needed: 5, set: null }),
+    ).toBe(
+      'Calibration read 3 sent-back tasks, 5 needed. Raise the ceiling of the line’s replay_check block.',
+    );
+    expect(
+      uncalibrated({
+        kind: 'sent-back',
+        read: 3,
+        needed: 5,
+        set: { lack: 'sent-back', more: 2 },
+      }),
+    ).toBe(
+      'Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+    );
+    expect(
+      uncalibrated({
+        kind: 'paired',
+        read: 9,
+        needed: 10,
+        set: { lack: 'tasks', more: 2 },
+      }),
+    ).toBe(
+      'Calibration replayed 9 tasks twice, 10 needed. Accept 2 more tasks at the station.',
+    );
+    expect(
+      uncalibrated({
+        kind: 'sides',
+        accepted: 4,
+        sentBack: 3,
+        needed: 5,
+        set: { lack: 'sides' },
+      }),
+    ).toBe(
+      'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Let more tasks be decided at this station on their first run, accepted or sent back.',
+    );
+    expect(
+      uncalibrated({
+        kind: 'off-live',
+        misses: [{ figure: 'sent-back', count: 5, of: 8, bar: 0.3 }],
+      }),
+    ).toBe(
+      'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Give the judge a claim for what people send work back for, so it fails that work too.',
+    );
+    expect(uncalibrated(null)).toMatch(
+      /^Replays of the live config did not track/,
     );
   });
 

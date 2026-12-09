@@ -101,7 +101,7 @@ export const MORE_DECIDED =
 
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
+export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 const MAX_CLAIM = 120;
 

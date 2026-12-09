@@ -3,6 +3,7 @@ import type {
   RunEnding,
   Search,
 } from '@replays/domain/aggregates/search.aggregate';
+import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import { chargeOf } from '@replays/domain/services/replay-charge';
 import {
   improvedOnBestBefore,
@@ -43,7 +44,7 @@ const withReplays = (
   minGain: number,
   at: Date,
   runIds: () => RunId,
-  seedUncalibrated: boolean,
+  seedUncalibrated: CalibrationLack | null,
 ): Search =>
   search.replayIds.reduce((reconciled, replayId) => {
     const replay = replays.find((each) => each.id.equals(replayId));
@@ -202,7 +203,7 @@ export const reconciled = (
   minGain: number,
   at: Date,
   runIds: () => RunId,
-  seedUncalibrated = false,
+  seedUncalibrated: CalibrationLack | null = null,
 ): Search => {
   let reconciled = withReplays(
     search,
