@@ -7012,6 +7012,10 @@ export type FingerprintGroupResponseDto = {
    * Whether the group’s config is one the station ran: false for runs meant for a config other than the one in force that never ran it (never started, failed to provision or cancelled), which are kept apart from the group in force
    */
   ran: boolean;
+  /**
+   * Whether its runs ran the station’s live config, as Work names it and as replays read it
+   */
+  live: boolean;
   config: InsightsStationConfigResponseDto | null;
   /**
    * How the config differs from the last one the station ran before the group, listed or not, groups that never ran their config passed over; none where either config is not on record, or for a group carrying on the config in force
@@ -7067,6 +7071,10 @@ export type RunFailureSummaryResponseDto = {
 };
 
 export type ConfigInForceResponseDto = {
+  /**
+   * Whether the config the station last ran is its live config, as Work names it; false once the live config changed and has not run yet, none where Work names no live config
+   */
+  live: boolean | null;
   /**
    * One tally over the listed runs of the config the station last ran, as of the listed runs, back to its last change to another config it ran; runs meant for a config that never ran them, between, leave the config interval whole and are not counted
    */

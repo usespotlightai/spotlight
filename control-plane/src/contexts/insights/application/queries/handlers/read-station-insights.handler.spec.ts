@@ -9,6 +9,7 @@ import { ReadStationInsightsQuery } from '@insights/application/queries/read-sta
 import { InsightsAccess } from '@insights/application/services/insights-access.service';
 import { TaskFailures } from '@insights/domain/aggregates/task-failures.aggregate';
 import { FailureOccurrence } from '@insights/domain/value-objects/failure-occurrence.vo';
+import { LiveConfig } from '@insights/domain/value-objects/live-config.vo';
 import {
   TaskFailuresInMemory,
   ownedRecordOf,
@@ -61,6 +62,7 @@ const CONFIGS: Record<string, StationConfigView> = {
 };
 
 const reading = async (member = true) => {
+  const liveConfig: { current: LiveConfig | null } = { current: null };
   const records = new RunRecordsInMemory();
   const pullRequestRecords = new PullRequestRecordsInMemory();
   const pullRequests = stationConfigPullRequestsInMemory();
@@ -106,6 +108,7 @@ const reading = async (member = true) => {
     pullRequests,
     failures,
     requested,
+    liveConfig,
     read: (last: number | null = null, stationId = 'station_1') =>
       new ReadStationInsightsHandler(
         access,
@@ -115,6 +118,7 @@ const reading = async (member = true) => {
         }),
         pullRequests,
         work,
+        { of: async () => liveConfig.current },
       ).execute(
         new ReadStationInsightsQuery(
           'team_1',
@@ -404,6 +408,7 @@ describe('reading how a station’s runs turned out', () => {
       [FIRST_CONFIG, true],
     ]);
     expect(insights.inForce).toEqual({
+      live: null,
       taskFailures: [],
       runFailures: [],
       tally: expect.objectContaining({
@@ -728,5 +733,66 @@ describe('reading how a station’s runs turned out', () => {
       kind: 'not-found',
     });
     await expect(reader.read()).rejects.toBeInstanceOf(ApplicationError);
+  });
+
+  describe('against the live config Work names (R11 F17)', () => {
+    const twoConfigs = async () => {
+      const reader = await reading();
+      await reader.records.add(
+        endedRecord('run_1', {
+          fingerprint: FIRST_CONFIG,
+          startedAt: at(1),
+          endedAt: at(1),
+        }),
+      );
+      await reader.records.add(
+        endedRecord('run_2', {
+          fingerprint: SECOND_CONFIG,
+          startedAt: at(2),
+          endedAt: at(2),
+        }),
+      );
+
+      return reader;
+    };
+
+    it('marks the config the station last ran as live where Work names it live', async () => {
+      const reader = await twoConfigs();
+      reader.liveConfig.current = LiveConfig.of({
+        fingerprint: SECOND_CONFIG,
+        agentFingerprint: SECOND_CONFIG,
+      });
+
+      const insights = await reader.read();
+
+      expect(insights.inForce?.live).toBe(true);
+      expect(insights.groups.map((group) => group.live)).toEqual([true, false]);
+    });
+
+    it('says the config the station last ran is not live once the live config changed and has not run', async () => {
+      const reader = await twoConfigs();
+      reader.liveConfig.current = LiveConfig.of({
+        fingerprint: THIRD_CONFIG,
+        agentFingerprint: THIRD_CONFIG,
+      });
+
+      const insights = await reader.read();
+
+      expect(insights.inForce?.live).toBe(false);
+      expect(insights.groups.map((group) => group.live)).toEqual([
+        false,
+        false,
+      ]);
+    });
+
+    it('counts runs of a config that differs from the live one only in its judge as live, as replays do', async () => {
+      const reader = await twoConfigs();
+      reader.liveConfig.current = LiveConfig.of({
+        fingerprint: THIRD_CONFIG,
+        agentFingerprint: SECOND_CONFIG,
+      });
+
+      expect((await reader.read()).inForce?.live).toBe(true);
+    });
   });
 });

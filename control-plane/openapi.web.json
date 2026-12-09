@@ -19709,6 +19709,10 @@
             "type": "boolean",
             "description": "Whether the group’s config is one the station ran: false for runs meant for a config other than the one in force that never ran it (never started, failed to provision or cancelled), which are kept apart from the group in force"
           },
+          "live": {
+            "type": "boolean",
+            "description": "Whether its runs ran the station’s live config, as Work names it and as replays read it"
+          },
           "config": {
             "nullable": true,
             "type": "object",
@@ -19765,6 +19769,7 @@
           "firstRunId",
           "fingerprint",
           "ran",
+          "live",
           "config",
           "changes",
           "pullRequest",
@@ -19842,6 +19847,11 @@
       "ConfigInForceResponseDto": {
         "type": "object",
         "properties": {
+          "live": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the config the station last ran is its live config, as Work names it; false once the live config changed and has not run yet, none where Work names no live config"
+          },
           "tally": {
             "description": "One tally over the listed runs of the config the station last ran, as of the listed runs, back to its last change to another config it ran; runs meant for a config that never ran them, between, leave the config interval whole and are not counted",
             "allOf": [
@@ -19866,6 +19876,7 @@
           }
         },
         "required": [
+          "live",
           "tally",
           "taskFailures",
           "runFailures"

@@ -3,6 +3,7 @@ import type {
   FingerprintGroupDto,
   StationInsightsDto,
 } from '@insights/application/dto/station-insights.dto';
+import type { LiveConfigsPort } from '@insights/application/ports/live-configs.port';
 import type { StationConfigPullRequestsPort } from '@insights/application/ports/station-config-pull-requests.port';
 import type { StationFactsPort } from '@insights/application/ports/station-facts.port';
 import type { WorkPort } from '@insights/application/ports/work.port';
@@ -42,6 +43,7 @@ export class ReadStationInsightsHandler implements QueryHandlerPort<
     private readonly facts: StationFactsPort,
     private readonly pullRequests: StationConfigPullRequestsPort,
     private readonly work: WorkPort,
+    private readonly liveConfigs: LiveConfigsPort,
   ) {}
 
   async execute(query: ReadStationInsightsQuery): Promise<StationInsightsDto> {
@@ -69,6 +71,13 @@ export class ReadStationInsightsHandler implements QueryHandlerPort<
             ])
           : [];
       const newestFirst = fingerprintGroupsNewestFirst(records, carried);
+      const lineId =
+        query.lineId === null
+          ? (itemAt(records, 0)?.end.location.lineId ?? null)
+          : LineId.of(query.lineId);
+      const live = lineId
+        ? await this.liveConfigs.of(lineId, StationId.of(query.stationId))
+        : null;
       const pairs = newestFirst.map((group) => ({
         previous: group.previous,
         next: group.fingerprint,
@@ -106,6 +115,7 @@ export class ReadStationInsightsHandler implements QueryHandlerPort<
           firstRunId: group.firstRunId.value,
           fingerprint: group.fingerprint,
           ran: group.ran,
+          live: live?.ranAny(group.records) ?? false,
           config: configs.configOf(group.fingerprint),
           changes: configs.between(pairs[at]),
           pullRequest: pullRequest ? { url: pullRequest.value } : null,
@@ -128,6 +138,7 @@ export class ReadStationInsightsHandler implements QueryHandlerPort<
         groups,
         inForce: inForce
           ? {
+              live: live ? live.ranAny(inForce.records) : null,
               tally: runTally(inForce.records),
               taskFailures: taskFailureSummaries(taskFailures),
               runFailures: runFailureSummaries(inForce.records),
