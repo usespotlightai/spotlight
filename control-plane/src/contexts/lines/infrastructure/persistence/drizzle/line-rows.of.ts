@@ -38,7 +38,7 @@ export const replayCheckRow = (
   policy
     ? {
         maxRegressions: policy.maxRegressions,
-        ceiling: policy.ceiling,
+        ceiling: policy.writtenCeiling,
         currency: policy.currency,
         minGain: policy.minGain,
       }

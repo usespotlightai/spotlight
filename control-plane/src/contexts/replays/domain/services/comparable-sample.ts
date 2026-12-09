@@ -292,10 +292,11 @@ export const calibrationStartNeed = (
   return judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs;
 };
 
-// The part of a calibration's ceiling kept for judging its runs, each twice, priced like the live config (R10-21).
-export const calibrationJudgingPart = (
+// The part of a replay's ceiling kept for judging each of its runs that many times, priced like the live config (R10-21); none until a run is priced.
+export const replayJudgingPart = (
   ceiling: Money,
   price: ConfigPrice | null,
+  judgings: number,
 ): Money =>
   price?.kind === 'priced'
     ? judgingPartOf(
@@ -303,13 +304,22 @@ export const calibrationJudgingPart = (
         judgingShareOf({
           perRun: price.perRun,
           perSession: price.judging,
-          sessionsPerRun: CALIBRATION_JUDGINGS,
+          sessionsPerRun: judgings,
         }),
       )
     : Money.none(ceiling.currency);
 
+// The part of a calibration's ceiling kept for judging its runs, each twice.
+export const calibrationJudgingPart = (
+  ceiling: Money,
+  price: ConfigPrice | null,
+): Money => replayJudgingPart(ceiling, price, CALIBRATION_JUDGINGS);
+
 // The runs a search plans: the seed's, every candidate's on the searched tasks, and holding out the candidates of one iteration.
-const plannedRunsOf = (budget: SearchBudget, split: HeldOutSplit): number =>
+export const plannedSearchRuns = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+): number =>
   split.runs * budget.seedRepeats +
   budget.iterations *
     budget.perIteration *
@@ -335,7 +345,7 @@ export const judgedSearchBudget = (
     return budget;
   }
 
-  const runs = plannedRunsOf(budget, split);
+  const runs = plannedSearchRuns(budget, split);
   const seedRuns = split.runs * budget.seedRepeats;
   const sessionsPerRun =
     runs > 0

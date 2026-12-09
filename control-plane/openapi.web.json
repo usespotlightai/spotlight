@@ -7996,7 +7996,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one automatic search may spend"
+            "nullable": true,
+            "description": "The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling"
           },
           "period": {
             "type": "string",
@@ -8350,7 +8351,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one check’s replay may spend"
+            "nullable": true,
+            "description": "The most one check’s replay may spend. Null when left out: Spotlight sizes each check’s and calibration’s ceiling from what its plan prices"
           },
           "currency": {
             "type": "string",
@@ -8398,7 +8400,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one automatic search may spend"
+            "nullable": true,
+            "description": "The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling"
           },
           "period": {
             "type": "string",

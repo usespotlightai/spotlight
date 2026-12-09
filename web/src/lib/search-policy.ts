@@ -36,7 +36,9 @@ const agentOf = (agent: SearchPolicy['agent']): string =>
     : SPOTLIGHT_PICKS;
 
 export const searchCost = (policy: SearchPolicy): string =>
-  `Up to ${costTick(policy.ceiling, policy.currency)} a search`;
+  policy.ceiling === null
+    ? 'Sized to each search’s plan'
+    : `Up to ${costTick(policy.ceiling, policy.currency)} a search`;
 
 export const searchPolicyNote = (policy: SearchPolicy): TooltipNote => ({
   body: 'Spotlight searches for a better config of this station and opens a pull request for it. A search often spends less than its ceiling. The stations of the line share one monthly ceiling.',

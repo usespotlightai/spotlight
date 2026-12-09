@@ -50,6 +50,7 @@ import {
   checkJudgingOf,
   checkShortfallOf,
 } from '@replays/domain/services/replay-check-plan';
+import { checkThresholdOf } from '@replays/domain/services/sized-ceilings';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -271,20 +272,20 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     }
 
     const aim = await this.aimOf(opened.station, planned);
-    const found = withRunsToReplay(await this.refreshed(opened, aim));
+    const refreshed = withRunsToReplay(await this.refreshed(opened, aim));
 
-    if ('outcome' in found) {
-      return found;
+    if ('outcome' in refreshed) {
+      return refreshed;
     }
 
-    const gated = await this.sizedToNoise(found, planned);
-
+    const noised = await this.sizedToNoise(refreshed, planned);
     const reused = await this.toReuse.for({
-      set: gated.set,
+      set: noised.set,
       candidate: prepared.validated.hashes,
       live: prepared.validated.liveHashes,
       repeats: planned.repeats,
     });
+    const gated = await this.sized(noised, planned, reused);
     const reusable = await this.reusable(gated, prepared, planned, reused);
 
     if (!reusable) {
@@ -565,6 +566,30 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       : { hooks: hooksToReplay(planned.changed, facts), readings };
   }
 
+  // A check starts under the line's replay_check ceiling, or one sized from what its plan prices.
+  private async sized(
+    gated: Gated,
+    planned: Planned,
+    reused: ReusedReplays | null,
+  ): Promise<Gated> {
+    const { set, threshold } = gated;
+
+    return {
+      ...gated,
+      threshold: checkThresholdOf(threshold, {
+        price: threshold.ceilingSized
+          ? await this.calibrations.priceOf(set, threshold.ceiling.currency)
+          : null,
+        repeats: planned.repeats,
+        ...checkReplaysOf({
+          setRuns: set.runs,
+          reused,
+          repeats: planned.repeats,
+        }),
+      }),
+    };
+  }
+
   // A check that could not compare enough tasks would end undecided after spending its ceiling.
   private async shortOf(
     { set, threshold }: Gated,
@@ -588,9 +613,11 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       repeats: planned.repeats,
       baselineRepeats: replays.baselineRepeats,
     };
+    const perSession = price?.kind === 'priced' ? price.judging : null;
     const needed = checkShortfallOf({
       ceiling,
       perRun: perRunOf(price),
+      perSession,
       ...runs,
     });
 
@@ -599,10 +626,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         outcome: 'ceiling-too-low',
         ceiling,
         needed,
-        judging: checkJudgingOf({
-          perSession: price?.kind === 'priced' ? price.judging : null,
-          ...runs,
-        }),
+        judging: checkJudgingOf({ perSession, ...runs }),
       }
     );
   }

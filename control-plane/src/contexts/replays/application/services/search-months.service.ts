@@ -92,7 +92,10 @@ export class SearchMonths {
         searches.map((each) => each.id),
       ),
       canaries: await this.canaries.ofLineStartedSince(lineId, month),
-      replayJudgeSpends: await this.replaySpends.ofLineSince(lineId, month),
+      replayJudgeSpends: await this.replaySpends.ofLineCalibrationsSince(
+        lineId,
+        month,
+      ),
       proposals: proposals.map((each) => ({
         proving: each.isProving,
         estimate: each.estimate,

@@ -75,6 +75,7 @@ import {
   calibrationOrderOf,
   sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
+import { calibrationCeilingOf } from '@replays/domain/services/sized-ceilings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { Money } from '@replays/domain/value-objects/money.vo';
@@ -654,11 +655,25 @@ export class ReplayCalibrations {
     );
   }
 
-  // A calibration replays under the line's replay_check ceiling.
-  private async ceilingOf(set: ReplaySet): Promise<Money | null> {
-    return (
-      (await this.configs.live(set.station.lineId, set.station.stationId))
-        ?.threshold?.ceiling ?? null
+  // A calibration replays under the line's replay_check ceiling, sized from what it needs when the line leaves it out.
+  private async ceilingOf(
+    set: ReplaySet,
+    price?: ConfigPrice | null,
+  ): Promise<Money | null> {
+    const threshold = (
+      await this.configs.live(set.station.lineId, set.station.stationId)
+    )?.threshold;
+
+    if (!threshold) {
+      return null;
+    }
+
+    return calibrationCeilingOf(
+      threshold,
+      price === undefined
+        ? await this.priceOf(set, threshold.ceiling.currency)
+        : price,
+      this.standard.minTasks,
     );
   }
 
@@ -736,10 +751,9 @@ export class ReplayCalibrations {
       seen.station.lineId,
       seen.station.stationId,
     );
+    const currency = config?.threshold?.ceiling.currency;
 
-    const ceiling = config?.threshold?.ceiling;
-
-    if (!ceiling) {
+    if (currency === undefined) {
       return { outcome: 'no-replay-check' };
     }
 
@@ -750,7 +764,13 @@ export class ReplayCalibrations {
     // The locked set lets one request start the replay.
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
-      const price = await this.priceOf(locked, ceiling.currency);
+      const price = await this.priceOf(locked, currency);
+      const ceiling = await this.ceilingOf(locked, price);
+
+      if (!ceiling) {
+        return { outcome: 'no-replay-check' };
+      }
+
       const refusal = await this.refusalOfStart(locked, ceiling, price);
 
       if (refusal) {
@@ -789,13 +809,17 @@ export class ReplayCalibrations {
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.
   async planOf(set: ReplaySet): Promise<CalibrationPlanning | null> {
-    const ceiling = await this.ceilingOf(set);
+    const currency = (
+      await this.configs.live(set.station.lineId, set.station.stationId)
+    )?.threshold?.ceiling.currency;
+    const price =
+      currency === undefined ? null : await this.priceOf(set, currency);
+    const ceiling = await this.ceilingOf(set, price);
 
     if (!ceiling) {
       return null;
     }
 
-    const price = await this.priceOf(set, ceiling.currency);
     const refusal = await this.refusalOfStart(set, ceiling, price);
 
     return {

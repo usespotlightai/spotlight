@@ -423,7 +423,6 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(made.status).toBe(201);
     expect(made.body.definition.replayCheck).toEqual({
       maxRegressions: 1,
-      ceiling: 10,
       currency: 'EUR',
       minGain: 0.05,
     });
@@ -575,7 +574,6 @@ describe('a line, created through the resource API (e2e)', () => {
       enabled: true,
       monthlyCeiling: 120,
       currency: 'EUR',
-      ceiling: 10,
       period: '36h',
       onAlert: true,
       cooldown: '1d',
@@ -597,7 +595,7 @@ describe('a line, created through the resource API (e2e)', () => {
       monthlyCeiling: 120,
       canaryMonthlyCeiling: null,
       currency: 'EUR',
-      ceiling: 10,
+      ceiling: null,
       period: '36h',
       onAlert: true,
       cooldown: '1d',
@@ -634,7 +632,6 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(made.body.definition.search).toEqual({
       enabled: true,
       currency: 'USD',
-      ceiling: 10,
       period: '7d',
       onAlert: true,
       cooldown: '3d',
@@ -677,7 +674,10 @@ describe('a line, created through the resource API (e2e)', () => {
 
     for (const [body, path] of [
       [{ ...DELIVERY, search: { ceiling: 1_001 } }, 'search.ceiling'],
-      [{ ...DELIVERY, search: { monthlyCeiling: 5 } }, 'search.ceiling'],
+      [
+        { ...DELIVERY, search: { monthlyCeiling: 5, ceiling: 6 } },
+        'search.ceiling',
+      ],
       [{ ...DELIVERY, search: { currency: 'dollars' } }, 'search.currency'],
       [{ ...DELIVERY, search: { period: '30m' } }, 'search.period'],
       [{ ...DELIVERY, search: { cooldown: 'weekly' } }, 'search.cooldown'],

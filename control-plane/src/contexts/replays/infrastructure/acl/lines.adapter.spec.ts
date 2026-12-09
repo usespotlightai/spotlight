@@ -28,6 +28,7 @@ const SEARCH: SearchPolicyView = {
   canaryMonthlyCeiling: 40,
   currency: 'USD',
   ceiling: 10,
+  ceilingSized: false,
   period: '7d',
   periodMilliseconds: 7 * DAY,
   onAlert: true,
@@ -53,6 +54,7 @@ const lineWith = (search: SearchPolicyView | null): LineView =>
     replayCheck: {
       maxRegressions: 0,
       ceiling: 10,
+      ceilingSized: false,
       currency: 'USD',
       minGain: 0.05,
     },

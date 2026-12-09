@@ -186,6 +186,8 @@ export interface WantedBaseline {
   readonly id: ReplayId;
   readonly candidate: ReplayedCandidate;
   readonly ceiling: Money;
+  // The part of that ceiling kept for judging the baseline's runs.
+  readonly judgingPart?: Money;
   readonly repeats: number;
 }
 
@@ -425,6 +427,7 @@ export class Replay extends EventRecorder {
           repeats,
           wanting.repeats,
           [...(input.firstTasks ?? [])],
+          wanting.judgingPart ?? null,
         ),
       );
     }
@@ -514,6 +517,11 @@ export class Replay extends EventRecorder {
 
   get liveCandidate(): boolean {
     return this.state.liveCandidate;
+  }
+
+  // A replay outside a search pays for its runs and judging them from its own ceiling (R10-21): a calibration, a check's replays and their baselines.
+  get spendsOwnCeiling(): boolean {
+    return this.state.searchId === null;
   }
 
   // A replay of the live config outside a search that is no baseline reads the station's calibration or judge; the line's month counts its judging (DOP-77).

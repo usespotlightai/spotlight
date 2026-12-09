@@ -6,11 +6,14 @@ import type {
 } from '@replays/domain/repositories/replay-judge-spend.repository';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import { replayJudgeSpend } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
+import {
+  replay,
+  replayJudgeSpend,
+} from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, gte, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, type SQL } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
@@ -45,16 +48,25 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
       });
   }
 
-  async ofLineSince(
+  async ofLineCalibrationsSince(
     lineId: LineId,
     since: Date,
   ): Promise<readonly ReplayJudgeSpend[]> {
-    return this.where(
-      and(
-        eq(replayJudgeSpend.lineId, lineId.value),
-        gte(replayJudgeSpend.spentAt, since),
-      ),
-    );
+    return (
+      await this.context.db
+        .select({ spend: replayJudgeSpend })
+        .from(replayJudgeSpend)
+        .innerJoin(replay, eq(replay.id, replayJudgeSpend.replayId))
+        .where(
+          and(
+            eq(replayJudgeSpend.lineId, lineId.value),
+            gte(replayJudgeSpend.spentAt, since),
+            isNull(replay.searchId),
+            eq(replay.liveCandidate, true),
+            eq(replay.baseline, false),
+          ),
+        )
+    ).map((row) => spendOf(row.spend));
   }
 
   async ofReplays(

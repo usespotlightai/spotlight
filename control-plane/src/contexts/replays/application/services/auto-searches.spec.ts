@@ -611,6 +611,43 @@ describe('AutoSearches', () => {
       expect(searches()[0].calibrates).toBe(true);
     });
 
+    it('sizes the search’s ceiling from its plan when the line leaves it out, instead of skipping it as too low (R11 F1)', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 1_000 });
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          Replay.start({
+            id: ReplayId.of('replay_priced'),
+            set: aSet(10).snapshot,
+            candidate: live.asReplayed,
+            baseline: true,
+            ceiling: Money.ceiling(100, 'USD'),
+            at: NOW,
+            by: BY,
+          }),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      await auto().processDue();
+
+      const [search] = searches();
+      const ceiling = search.budget.ceiling.amount;
+
+      expect(search.calibrates).toBe(true);
+      expect(Number.isInteger(ceiling)).toBe(true);
+      expect(ceiling).toBeGreaterThan(45.76);
+    });
+
     it('waits an hour, without seeding, while a live config that replaced another has too few live runs of its own to price its calibration (DOP-43)', async () => {
       memory.liveRunsOfConfig = {
         onConfig: 0,

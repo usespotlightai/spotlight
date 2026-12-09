@@ -1,5 +1,6 @@
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -7,6 +8,7 @@ import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { needsBaseline } from '@replays/domain/services/baseline';
+import { checkJudgingPart } from '@replays/domain/services/replay-check-plan';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -25,6 +27,7 @@ export class EnsureCheckBaselines implements PendingJobsPort {
     private readonly replays: ReplayRepository,
     private readonly configs: StationConfigs,
     private readonly snapshots: LiveCandidates,
+    private readonly prices: Pick<ReplayCalibrations, 'priceOf'>,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -94,6 +97,10 @@ export class EnsureCheckBaselines implements PendingJobsPort {
       return;
     }
 
+    const price = await this.prices.priceOf(
+      seen,
+      check.threshold.ceiling.currency,
+    );
     const snapshot = await this.snapshots.taken(seen);
     let started = false;
 
@@ -120,6 +127,7 @@ export class EnsureCheckBaselines implements PendingJobsPort {
             candidate: snapshot.asReplayed,
             baseline: true,
             ceiling: check.baselineCeiling,
+            judgingPart: checkJudgingPart(check.baselineCeiling, price),
             unpricedRate: check.baselineUnpricedRunIn(
               locked.entries.length * check.baselineRepeats,
             ),

@@ -9,7 +9,7 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import {
-  calibrationSpentSoFar,
+  replaySpentSoFar,
   endedCalibrationsShownSince,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
@@ -59,10 +59,10 @@ describe('searchSpentSoFar', () => {
   });
 });
 
-describe('calibrationSpentSoFar', () => {
+describe('replaySpentSoFar', () => {
   it('adds judging to the runs of a calibration outside a search (R10-10)', () => {
     expect(
-      calibrationSpentSoFar(seedReplay(), [Money.of(0.25, 'USD')]).amount,
+      replaySpentSoFar(seedReplay(), [Money.of(0.25, 'USD')]).amount,
     ).toBeCloseTo(0.75);
   });
 });

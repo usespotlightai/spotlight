@@ -35,6 +35,7 @@ const replayOf = (searchId: SearchId | null, calibrates = false) =>
   partial<Replay>({
     id: ReplayId.of(`replay_${calibrates}`),
     searchId,
+    spendsOwnCeiling: searchId === null,
     calibratesOutsideSearch: calibrates,
     station: partial<Replay['station']>(STATION),
   });
@@ -111,22 +112,45 @@ describe('RecordJudgeSpend', () => {
     ]);
   });
 
-  it('leaves out judging of replays no search ran and sessions of other purposes', async () => {
+  it('leaves out sessions of other purposes', async () => {
+    const memory = new InMemoryReplays();
+    const recording = recorder(memory);
+
+    await recording.spent(spent('insights.judge', SEARCHED_RUN.value, 0.05));
+    await recording.spent(spent('insights.judge', CHECKED_RUN.value, 0.05));
+
+    expect(memory.judgeSpends.size).toBe(0);
+    expect(memory.replaySpends.size).toBe(0);
+  });
+
+  it('counts judging a check’s replay against that replay, so its own ceiling sees it (R11 F11)', async () => {
     const memory = new InMemoryReplays();
     const recording = recorder(memory);
 
     await recording.spent(
       spent('replays.change-judge', CHECKED_RUN.value, 0.05),
     );
-    await recording.spent(spent('insights.judge', SEARCHED_RUN.value, 0.05));
+    await recording.spent(
+      spent('replays.side-by-side-judge', CHECKED_RUN.value, 0.03),
+    );
 
+    const spends = await memory.replaySpendRepository.ofReplays([
+      ReplayId.of('replay_false'),
+    ]);
+
+    expect(spends.map((each) => each.spent)).toEqual([
+      Money.of(0.05, 'USD'),
+      Money.of(0.03, 'USD'),
+    ]);
     expect(memory.judgeSpends.size).toBe(0);
-    expect(memory.replaySpends.size).toBe(0);
   });
 
-  it('counts judging a calibration outside a search against its line once a session, and no search’s run there (DOP-77)', async () => {
+  it('counts judging a calibration outside a search against its line once a session, and no search’s run or check’s there (DOP-77)', async () => {
     const memory = new InMemoryReplays();
     const recording = recorder(memory);
+
+    memory.replays.set('replay_true', replayOf(null, true));
+    memory.replays.set('replay_false', replayOf(null));
 
     await recording.spent(
       spent('replays.change-judge', CALIBRATING_RUN.value, 0.05),
@@ -141,7 +165,7 @@ describe('RecordJudgeSpend', () => {
       spent('replays.change-judge', SEARCHED_RUN.value, 0.05),
     );
 
-    const spends = await memory.replaySpendRepository.ofLineSince(
+    const spends = await memory.replaySpendRepository.ofLineCalibrationsSince(
       STATION.lineId,
       NOW,
     );

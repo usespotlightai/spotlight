@@ -451,7 +451,7 @@ describe('compileLine', () => {
       monthlyCeiling: 100,
       canaryMonthlyCeiling: null,
       currency: 'EUR',
-      ceiling: 10,
+      ceiling: null,
       period: '36h',
       onAlert: true,
       cooldown: '1d',
@@ -471,7 +471,7 @@ describe('compileLine', () => {
       dottedOf(problemsOf({ ...DELIVERY, search })[0]?.field);
 
     expect(at({ ceiling: 0 })).toBe('search.ceiling');
-    expect(at({ monthlyCeiling: 5 })).toBe('search.ceiling');
+    expect(at({ monthlyCeiling: 5, ceiling: 6 })).toBe('search.ceiling');
     expect(at({ currency: 'dollars' })).toBe('search.currency');
     expect(at({ period: '30m' })).toBe('search.period');
     expect(at({ cooldown: 'weekly' })).toBe('search.cooldown');

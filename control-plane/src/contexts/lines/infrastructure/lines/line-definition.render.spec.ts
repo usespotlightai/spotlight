@@ -177,9 +177,8 @@ describe('renderLine', () => {
     expect(renderLine(lineOf(definition))).toEqual(definition);
   });
 
-  it('renders the threshold a planned change is checked against only where the line has one, with the domain defaults and no unwritten regression limit (R11-F16)', () => {
+  it('renders the threshold a planned change is checked against only where the line has one, with the domain defaults, no unwritten regression limit and no ceiling Spotlight sizes (R11 F1, F16)', () => {
     expect(rendered({ replayCheck: {} }).replayCheck).toEqual({
-      ceiling: 10,
       currency: 'USD',
       minGain: 0.05,
     });
@@ -218,7 +217,6 @@ describe('renderLine', () => {
       enabled: true,
       monthlyCeiling: 80,
       currency: 'USD',
-      ceiling: 10,
       period: '7d',
       onAlert: false,
       cooldown: '3d',
@@ -242,6 +240,7 @@ describe('renderLine', () => {
     const {
       monthlyCeiling: _sized,
       canaryMonthlyCeiling: _perSearches,
+      ceiling: _perPlan,
       ...defaults
     } = LineSearchPolicy.DEFAULT.toPrimitives();
 

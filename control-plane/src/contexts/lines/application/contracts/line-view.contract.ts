@@ -38,6 +38,8 @@ export interface SearchPolicyView {
   readonly canaryMonthlyCeiling: number;
   readonly currency: string;
   readonly ceiling: number;
+  // True when the ceiling is left out: Spotlight sizes each search's from what its plan prices.
+  readonly ceilingSized: boolean;
   readonly period: string;
   readonly periodMilliseconds: number;
   readonly onAlert: boolean;
@@ -109,6 +111,8 @@ interface ReplayCheckView {
   // Null: sized to the station's A/A noise.
   readonly maxRegressions: number | null;
   readonly ceiling: number;
+  // True when the ceiling is left out: Spotlight sizes each check's and calibration's from what its plan prices.
+  readonly ceilingSized: boolean;
   readonly currency: string;
   readonly minGain: number;
 }

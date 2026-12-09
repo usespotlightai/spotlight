@@ -98,6 +98,32 @@ describe('JudgedCeilings (R10-21)', () => {
     );
   });
 
+  it('stops a check’s replay once its runs and judging them reach its own ceiling (R11 F11)', async () => {
+    const memory = new InMemoryReplays();
+    const reserved = aReplay({
+      count: 4,
+      ceiling: 10,
+      repeats: 1,
+      candidate: candidateOf('searched'),
+    }).reserving(slots(2), runIds(), NOW);
+    const run = present(reserved.entries[0]?.run);
+    const replay = reserved
+      .confirm(run, FINGERPRINT, NOW)
+      .measure(run, measuresOf(3), NOW);
+
+    await memory.replayRepository.add(replay);
+    await judgedAt(memory, replay, 7);
+    await ceilingsFor(memory).judged({
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: run.value,
+    });
+
+    expect((await memory.replayRepository.find(replay.id))?.current).toBe(
+      'ceiling-reached',
+    );
+  });
+
   it('leaves a replay alone when no run of it was judged', async () => {
     const memory = new InMemoryReplays();
     const { replay } = await calibrating(memory);

@@ -463,9 +463,13 @@ export class InMemoryReplays {
       [...this.replaySpends.values()].filter((each) =>
         ids.some((id) => id.equals(each.replayId)),
       ),
-    ofLineSince: async (lineId, since) =>
+    ofLineCalibrationsSince: async (lineId, since) =>
       [...this.replaySpends.values()].filter(
-        (each) => each.lineId.equals(lineId) && each.at >= since,
+        (each) =>
+          each.lineId.equals(lineId) &&
+          each.at >= since &&
+          this.replays.get(each.replayId.value)?.calibratesOutsideSearch ===
+            true,
       ),
   };
 

@@ -183,9 +183,9 @@ export type StationSearchResponseDto = {
    */
   currency: string;
   /**
-   * The most one automatic search may spend
+   * The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling
    */
-  ceiling: number;
+  ceiling: number | null;
   /**
    * The longest time between two scheduled searches of a station, as in 12h or 7d
    */
@@ -358,9 +358,9 @@ export type LineReplayCheckResponseDto = {
    */
   maxRegressions: number | null;
   /**
-   * The most one check’s replay may spend
+   * The most one check’s replay may spend. Null when left out: Spotlight sizes each check’s and calibration’s ceiling from what its plan prices
    */
-  ceiling: number;
+  ceiling: number | null;
   /**
    * The currency of the ceiling
    */
@@ -389,9 +389,9 @@ export type LineSearchResponseDto = {
    */
   currency: string;
   /**
-   * The most one automatic search may spend
+   * The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling
    */
-  ceiling: number;
+  ceiling: number | null;
   /**
    * The longest time between two scheduled searches of a station, as in 12h or 7d
    */

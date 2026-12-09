@@ -570,7 +570,7 @@ const line = (
       [],
       [
         ...present('max_regressions', policy.maxRegressions),
-        attribute('ceiling', policy.ceiling),
+        ...present('ceiling', policy.ceiling),
         attribute('currency', policy.currency),
         attribute('min_gain', policy.minGain),
       ],
