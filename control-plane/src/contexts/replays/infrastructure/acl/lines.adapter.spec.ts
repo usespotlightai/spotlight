@@ -50,7 +50,12 @@ const lineWith = (search: SearchPolicyView | null): LineView =>
     teamId: 'team_1',
     key: 'delivery',
     name: 'Delivery',
-    replayCheck: null,
+    replayCheck: {
+      maxRegressions: 0,
+      ceiling: 10,
+      currency: 'USD',
+      minGain: 0.05,
+    },
     source: null,
     stations: [
       partial<StationView>({
@@ -108,6 +113,13 @@ describe('Lines.stationSettings', () => {
     expect(read?.search?.monthlyCeiling?.amount).toBe(50);
     expect(read?.search?.ceiling.currency).toBe('USD');
     expect(read?.agent?.harness).toBe('claude-code');
+  });
+
+  it('reads the line’s replay_check, which the line gives even when left out', async () => {
+    const threshold = (await settings(SEARCH))?.threshold;
+
+    expect(threshold?.ceiling.amount).toBe(10);
+    expect(threshold?.minGain).toBe(0.05);
   });
 
   it('has no search policy when the line sets none', async () => {

@@ -142,11 +142,11 @@ export const LineViewMapper = {
           authors: [...line.reviews.skip.authors],
         },
       },
-      replayCheck: line.replayCheck && {
-        maxRegressions: line.replayCheck.maxRegressions,
-        ceiling: line.replayCheck.ceiling,
-        currency: line.replayCheck.currency,
-        minGain: line.replayCheck.minGain,
+      replayCheck: {
+        maxRegressions: line.replayCheckInEffect.maxRegressions,
+        ceiling: line.replayCheckInEffect.ceiling,
+        currency: line.replayCheckInEffect.currency,
+        minGain: line.replayCheckInEffect.minGain,
       },
       maintenance: maintenanceViewOf(line.stations, line.maintenanceInEffect),
       source: line.source && {

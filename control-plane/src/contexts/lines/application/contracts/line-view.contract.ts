@@ -165,7 +165,7 @@ export interface LineView {
   readonly image: string | null;
   readonly repositories: readonly LineRepositoryView[];
   readonly reviews: ReviewPolicyView | null;
-  readonly replayCheck: ReplayCheckView | null;
+  readonly replayCheck: ReplayCheckView;
   readonly maintenance: MaintenanceView;
   readonly source: {
     readonly repository: string;

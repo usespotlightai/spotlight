@@ -696,19 +696,18 @@ describe('a station’s replay calibration', () => {
     expect(calibration.measuringReplayId).toBeNull();
   });
 
-  it('refuses a new calibration without a replay_check on the line', async () => {
+  it('plans a calibration under the default replay_check when the line leaves the block out (R11 F2)', async () => {
     await db
       .update(schema.line)
       .set({ replayCheck: null })
       .where(eq(schema.line.id, DELIVERY));
 
     try {
-      const refused = bodyOf<{ type: string }>(
-        await bearing(planToken).post(calibrationPath()).expect(409),
-      );
-
-      expect(refused.type).toBe('urn:spotlight:problem:no-replay-check');
-      await bearing(readToken).get(`${calibrationPath()}/plan`).expect(409);
+      expect(await plan()).toMatchObject({
+        runs: 2 * TASKS,
+        ceiling: { amount: 10 },
+        refusal: null,
+      });
     } finally {
       await db
         .update(schema.line)
@@ -746,7 +745,7 @@ describe('a calibration that could only read too few tasks twice (DOP-41)', () =
 });
 
 describe('a station’s searchability once replays read off live (DOP-1)', () => {
-  it('names the off-live calibration, and a missing replay_check, beside the missing judge', async () => {
+  it('names the off-live calibration beside the missing judge, with or without a replay_check block', async () => {
     expect(kindsOf(await searchability())).toEqual([
       'no-judge',
       'replay-off-live',
@@ -760,12 +759,8 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
     const read = await searchability();
 
     expect(read).toMatchObject({ searchable: false, calibration: 'off-live' });
-    expect(kindsOf(read)).toEqual([
-      'no-judge',
-      'no-replay-check',
-      'replay-off-live',
-    ]);
-    expect(read.reasons[2]?.todo).toMatch(
+    expect(kindsOf(read)).toEqual(['no-judge', 'replay-off-live']);
+    expect(read.reasons[1]?.todo).toMatch(
       /^The judge fails work people accepted \(11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. .*Then start a calibration again\.$/,
     );
   });

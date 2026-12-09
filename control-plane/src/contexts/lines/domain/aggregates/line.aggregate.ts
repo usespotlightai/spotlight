@@ -30,7 +30,7 @@ import {
   type MaintenancePolicy,
 } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { Reaction } from '@lines/domain/value-objects/reaction.vo';
-import type { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
+import { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import {
   type ReviewPolicy,
   reviewsOn,
@@ -467,6 +467,10 @@ export class Line extends EventRecorder {
 
   get searchPolicy(): LineSearchPolicy {
     return this.search ?? LineSearchPolicy.DEFAULT;
+  }
+
+  get replayCheckInEffect(): ReplayCheckPolicy {
+    return this.replayCheck ?? ReplayCheckPolicy.DEFAULT;
   }
 
   get maintenanceInEffect(): LineMaintenance {

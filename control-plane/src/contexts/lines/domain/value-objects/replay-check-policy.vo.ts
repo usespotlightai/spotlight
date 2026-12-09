@@ -31,6 +31,8 @@ const BY_DEFAULT: ReplayCheckSettings = {
 };
 
 export class ReplayCheckPolicy {
+  static readonly DEFAULT = ReplayCheckPolicy.withDefaults({});
+
   private constructor(
     readonly maxRegressions: number,
     readonly spend: SpendCeiling,
