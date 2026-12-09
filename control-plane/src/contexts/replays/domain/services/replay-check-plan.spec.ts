@@ -1,5 +1,7 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import {
+  checkJudgingPart,
   checkReplaysOf,
   checkShortfallOf,
   replayCheckPlanOf,
@@ -43,6 +45,7 @@ describe('a check whose ceiling cannot pay for the gain test (R7-5)', () => {
       checkShortfallOf({
         ceiling: usd(2),
         perRun: usd(0.25),
+        perSession: null,
         tasks: 30,
         repeats: 1,
         baselineRepeats: 3,
@@ -57,6 +60,7 @@ describe('a check whose ceiling cannot pay for the gain test (R7-5)', () => {
       repeats: 1,
       baselineRepeats: 1,
       perRun: usd(0.2),
+      perSession: null,
     };
 
     expect(checkShortfallOf({ ...plan, ceiling: usd(2.99) })).toEqual(usd(3));
@@ -67,7 +71,12 @@ describe('a check whose ceiling cannot pay for the gain test (R7-5)', () => {
   });
 
   it('is short of nothing within its ceiling, or before any run of the live config was priced', () => {
-    const plan = { tasks: 30, repeats: 1, baselineRepeats: 3 };
+    const plan = {
+      tasks: 30,
+      repeats: 1,
+      baselineRepeats: 3,
+      perSession: null,
+    };
 
     expect(
       checkShortfallOf({ ...plan, ceiling: usd(8), perRun: usd(0.1) }),
@@ -131,5 +140,52 @@ describe('what a running replay check plans to replay (R7-5)', () => {
       baselineRepeats: null,
       ceiling: usd(8),
     });
+  });
+});
+
+describe('a check that judges its runs inside its ceiling (R11 F11)', () => {
+  const priced = (judging: Money | null): ConfigPrice => ({
+    kind: 'priced',
+    perRun: usd(0.25),
+    p90: usd(0.3),
+    from: 'replay',
+    judging,
+  });
+
+  it('needs its runs and judging them once each, together', () => {
+    // 5 tasks × (1 + 3) runs × $0.25 × 1.5, and 20 sessions × $0.10
+    expect(
+      checkShortfallOf({
+        ceiling: usd(2),
+        perRun: usd(0.25),
+        perSession: usd(0.1),
+        tasks: 30,
+        repeats: 1,
+        baselineRepeats: 3,
+      }),
+    ).toEqual(usd(9.5));
+  });
+
+  it('is short at a ceiling that pays for the runs but not for judging them', () => {
+    expect(
+      checkShortfallOf({
+        ceiling: usd(8),
+        perRun: usd(0.25),
+        perSession: usd(0.1),
+        tasks: 30,
+        repeats: 1,
+        baselineRepeats: 3,
+      }),
+    ).toEqual(usd(9.5));
+  });
+
+  it('keeps the share of a replay’s ceiling that judging its runs once takes', () => {
+    // $0.10 judged per $0.25 run: judging takes 0.4 / 1.4 of the ceiling.
+    expect(checkJudgingPart(usd(7), priced(usd(0.1)))).toEqual(usd(2));
+  });
+
+  it('keeps nothing before the judge or a run is priced', () => {
+    expect(checkJudgingPart(usd(7), priced(null))).toEqual(usd(0));
+    expect(checkJudgingPart(usd(7), { kind: 'unpriced' })).toEqual(usd(0));
   });
 });

@@ -940,6 +940,8 @@ export const replayCheck = pgTable(
     minGain: doublePrecision('min_gain').notNull(),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
+    // Whether the ceiling was sized from the check's plan, as the line leaves it out.
+    ceilingSized: boolean('ceiling_sized').notNull().default(false),
     repeats: integer('repeats').notNull(),
     scoringPinnedToLive: jsonb('scoring_pinned_to_live')
       .$type<string[]>()

@@ -21,5 +21,7 @@ export class ReplayBaselineRequested implements DomainEvent {
     readonly baselineRepeats: number,
     // Tasks the baseline replays before the others, as the replay that wants it does.
     readonly firstTasks: readonly TaskId[],
+    // The part of its ceiling the baseline keeps for judging its runs; missing on an event recorded before it was kept.
+    readonly judgingPart: Money | null = null,
   ) {}
 }

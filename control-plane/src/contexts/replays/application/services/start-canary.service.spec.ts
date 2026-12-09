@@ -69,6 +69,7 @@ const starting = (canaryCommitted: number) =>
     partial<CandidateRepository>({
       find: async () => partial<Candidate>({ fingerprint: PROPOSED }),
     }),
+    { find: async () => null },
     partial<StationConfigs>({
       live: async () =>
         partial<LiveConfig>({ fingerprint: LIVE, search: POLICY }),

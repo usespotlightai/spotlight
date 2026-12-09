@@ -17,6 +17,8 @@ export class ReplayThreshold {
     private readonly regressions: Regressions,
     readonly ceiling: Money,
     readonly minGain: number,
+    // True when the line leaves the replay_check ceiling out: each check's and calibration's is sized from its plan.
+    readonly ceilingSized: boolean,
   ) {}
 
   static of(input: {
@@ -25,6 +27,7 @@ export class ReplayThreshold {
     ceiling: number;
     currency: string;
     minGain: number;
+    ceilingSized?: boolean;
   }): ReplayThreshold {
     if (
       input.maxRegressions !== null &&
@@ -50,6 +53,17 @@ export class ReplayThreshold {
         : { kind: 'written', max: input.maxRegressions },
       Money.ceiling(input.ceiling, input.currency),
       input.minGain,
+      input.ceilingSized ?? false,
+    );
+  }
+
+  // The same threshold with the ceiling sized from a plan.
+  sizedTo(ceiling: Money): ReplayThreshold {
+    return new ReplayThreshold(
+      this.regressions,
+      ceiling,
+      this.minGain,
+      this.ceilingSized,
     );
   }
 
@@ -75,6 +89,7 @@ export class ReplayThreshold {
         : 'none',
       this.ceiling,
       this.minGain,
+      this.ceilingSized,
     );
   }
 
@@ -88,11 +103,14 @@ export class ReplayThreshold {
     return typeof this.regressions === 'string' ? null : this.regressions.max;
   }
 
+  // Two sized ceilings are alike: each was sized from the plan of the same check.
   equals(other: ReplayThreshold): boolean {
     return (
       this.needsSizing === other.needsSizing &&
       this.maxRegressions === other.maxRegressions &&
-      this.ceiling.equals(other.ceiling)
+      (this.ceilingSized && other.ceilingSized
+        ? this.ceiling.sameCurrencyAs(other.ceiling)
+        : this.ceiling.equals(other.ceiling))
     );
   }
 

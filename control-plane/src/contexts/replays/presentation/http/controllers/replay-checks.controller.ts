@@ -115,7 +115,7 @@ const ceilingTooLow = ({
   judging,
 }: CheckCeilingTooLow): never => {
   const judged = judging
-    ? ` Judging adds about ${moneyText(judging)} on top.`
+    ? ` That includes about ${moneyText(judging)} for judging.`
     : " Judging isn't priced yet.";
 
   throw ProblemException.of({

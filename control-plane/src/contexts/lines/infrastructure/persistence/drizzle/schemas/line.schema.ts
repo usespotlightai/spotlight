@@ -48,7 +48,8 @@ export interface MaintenanceRow {
 
 export interface ReplayCheckRow {
   readonly maxRegressions: number | null;
-  readonly ceiling: number;
+  // Null when left out.
+  readonly ceiling: number | null;
   readonly currency: string;
   readonly minGain: number;
 }
@@ -60,7 +61,8 @@ export interface LineSearchRow {
   // Null when left out; missing on a line stored before it was kept.
   readonly canaryMonthlyCeiling?: number | null;
   readonly currency: string;
-  readonly ceiling: number;
+  // Null when left out.
+  readonly ceiling: number | null;
   readonly period: string;
   readonly onAlert: boolean;
   readonly cooldown: string;

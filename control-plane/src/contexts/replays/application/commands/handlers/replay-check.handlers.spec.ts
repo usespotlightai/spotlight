@@ -274,6 +274,7 @@ const start = async (
       memory.candidateRepository,
       memory.setRepository,
       snapshotsFor(memory, suppliers),
+      calibrationsFor(memory, suppliers),
       IDS,
       clock,
       TRANSACTION,
@@ -322,6 +323,7 @@ const start = async (
         memory.candidateRepository,
         memory.setRepository,
         snapshotsFor(memory, suppliers),
+        calibrationsFor(memory, suppliers),
         IDS,
         CLOCK,
         TRANSACTION,
@@ -682,6 +684,27 @@ describe('StartReplayCheckHandler', () => {
     };
 
     expect(await start()).toMatchObject({ outcome: 'created' });
+  });
+
+  it('sizes its ceiling from the check’s plan when the line leaves the replay_check ceiling out (R11 F1)', async () => {
+    keptAtStation();
+    suppliers.lines.threshold = ReplayThreshold.of({
+      maxRegressions: 1,
+      ceiling: 10,
+      currency: 'USD',
+      minGain: 0.05,
+      ceilingSized: true,
+    });
+    // 3 tasks, the change once and its baseline 3 times, at 2.5 a run: 30, and 45 with half again for headroom.
+    memory.liveRunsOfConfig = {
+      onConfig: 3,
+      onOtherConfigs: 0,
+      latestCosts: [2.5, 2.5, 2.5].map((each) => Money.of(each, 'USD')),
+    };
+
+    expect(checkOf(idOf(await start())).threshold.ceiling).toEqual(
+      Money.ceiling(45, 'USD'),
+    );
   });
 
   it('says there are no runs to replay, starting nothing, when the station has no replay set yet', async () => {
@@ -1150,6 +1173,7 @@ describe('EnsureCheckBaselines', () => {
       memory.replayRepository,
       suppliers.configs,
       snapshotsFor(memory, suppliers),
+      calibrationsFor(memory, suppliers),
       IDS,
       CLOCK,
       TRANSACTION,

@@ -42,8 +42,9 @@ export type ReplayCheckStartedOutcome =
 export interface CheckCeilingTooLow {
   readonly outcome: 'ceiling-too-low';
   readonly ceiling: Money;
+  // Its runs and judging them, which the ceiling pays for together.
   readonly needed: Money;
-  // Judging those runs, on top of the ceiling; null until the station's judge is priced.
+  // The part of needed that judges those runs; null until the station's judge is priced.
   readonly judging: Money | null;
 }
 

@@ -309,7 +309,10 @@ export const calibrationJudgingPart = (
     : Money.none(ceiling.currency);
 
 // The runs a search plans: the seed's, every candidate's on the searched tasks, and holding out the candidates of one iteration.
-const plannedRunsOf = (budget: SearchBudget, split: HeldOutSplit): number =>
+export const plannedSearchRuns = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+): number =>
   split.runs * budget.seedRepeats +
   budget.iterations *
     budget.perIteration *
@@ -335,7 +338,7 @@ export const judgedSearchBudget = (
     return budget;
   }
 
-  const runs = plannedRunsOf(budget, split);
+  const runs = plannedSearchRuns(budget, split);
   const seedRuns = split.runs * budget.seedRepeats;
   const sessionsPerRun =
     runs > 0

@@ -186,6 +186,8 @@ export interface WantedBaseline {
   readonly id: ReplayId;
   readonly candidate: ReplayedCandidate;
   readonly ceiling: Money;
+  // The part of that ceiling kept for judging the baseline's runs.
+  readonly judgingPart?: Money;
   readonly repeats: number;
 }
 
@@ -425,6 +427,7 @@ export class Replay extends EventRecorder {
           repeats,
           wanting.repeats,
           [...(input.firstTasks ?? [])],
+          wanting.judgingPart ?? null,
         ),
       );
     }

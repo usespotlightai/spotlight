@@ -46,6 +46,7 @@ import {
   searchWarningsOf,
 } from '@replays/domain/services/search-warnings';
 import type { SetHealth } from '@replays/domain/services/set-health';
+import { sizedSearchBudget } from '@replays/domain/services/sized-ceilings';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import {
   type ControlDraw,
@@ -178,18 +179,39 @@ export class CheckSearchReadiness {
       typeof split !== 'string' && standard.fingerprint !== null
         ? await this.calibrations.priceOf(set, asked.ceiling.currency)
         : null;
-    // The ceiling pays for the runs and for judging them (R10-21).
-    const budget =
-      typeof split === 'string'
-        ? asked
-        : judgedSearchBudget(asked, split, calibrates, priced);
-    const affords =
-      typeof split !== 'string' && budget.affords(split, calibrates);
-    const price = affords ? priced : null;
     const seedPriced = seedPricesCalibration(
       calibrates,
       this.calibrations.standard,
     );
+    const calibrationTasks = seedPriced
+      ? this.calibrations.standard.minTasks
+      : null;
+    // Proposing for a canary replays none of the pattern's tasks.
+    const patternTasks =
+      aim && !aim.provesOnCanary
+        ? set.entries.filter((each) => aim.isPatternTask(each.taskId)).length
+        : 0;
+    // A line that leaves the ceiling out sizes each search's from what its plan prices.
+    const ceilinged =
+      typeof split !== 'string' && policy.ceilingSized
+        ? sizedSearchBudget({
+            budget: asked,
+            split,
+            calibrates,
+            price: priced,
+            calibrationTasks,
+            patternTasks,
+            month: policy.monthFor(aim?.provesOnCanary ?? false),
+          })
+        : asked;
+    // The ceiling pays for the runs and for judging them (R10-21).
+    const budget =
+      typeof split === 'string'
+        ? ceilinged
+        : judgedSearchBudget(ceilinged, split, calibrates, priced);
+    const affords =
+      typeof split !== 'string' && budget.affords(split, calibrates);
+    const price = affords ? priced : null;
     const awaited = liveRunsAwaitedOf(seedPriced, price);
     const shortfall = affords
       ? searchShortfall({
@@ -197,15 +219,8 @@ export class CheckSearchReadiness {
           split,
           calibrates,
           price,
-          calibrationTasks: seedPriced
-            ? this.calibrations.standard.minTasks
-            : null,
-          // Proposing for a canary pairs none of the pattern's tasks; a calibrating seed replays them only for the calibration priced above.
-          patternTasks:
-            aim && !aim.provesOnCanary
-              ? set.entries.filter((each) => aim.isPatternTask(each.taskId))
-                  .length
-              : 0,
+          calibrationTasks,
+          patternTasks,
         })
       : null;
     const recheckAfter = refusedRecheckAfter(

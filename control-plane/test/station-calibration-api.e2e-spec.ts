@@ -783,7 +783,7 @@ describe('a station’s replay calibration', () => {
     expect(running.lastCalibration?.spent.amount).toBeGreaterThanOrEqual(0.23);
   });
 
-  it('plans a calibration under the default replay_check when the line leaves the block out (R11 F2)', async () => {
+  it('plans a calibration under the default replay_check, its ceiling sized from the plan, when the line leaves the block out (R11 F2, F1)', async () => {
     await db
       .update(schema.line)
       .set({ replayCheck: null })
@@ -792,7 +792,7 @@ describe('a station’s replay calibration', () => {
     try {
       expect(await plan()).toMatchObject({
         runs: 2 * TASKS,
-        ceiling: { amount: 10 },
+        ceiling: { amount: 6 },
         refusal: null,
       });
     } finally {

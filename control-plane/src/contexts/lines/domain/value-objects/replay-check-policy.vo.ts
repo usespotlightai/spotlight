@@ -19,14 +19,18 @@ const spendOf = (ceiling: number, currency: string): SpendCeiling => {
 interface ReplayCheckSettings {
   // Null: unwritten, so replays sizes it to the station's A/A noise.
   readonly maxRegressions: number | null;
-  readonly ceiling: number;
+  // Null when left out: Spotlight sizes each check's and calibration's ceiling from what its plan prices.
+  readonly ceiling: number | null;
   readonly currency: string;
   readonly minGain: number;
 }
 
+// The replay_check ceiling a line that leaves it out is checked by, before Spotlight sizes one from a plan.
+const UNSIZED_CHECK_CEILING = 10;
+
 const BY_DEFAULT: ReplayCheckSettings = {
   maxRegressions: null,
-  ceiling: 10,
+  ceiling: null,
   currency: 'USD',
   minGain: 0.05,
 };
@@ -37,12 +41,16 @@ export class ReplayCheckPolicy {
   private constructor(
     readonly maxRegressions: number | null,
     readonly spend: SpendCeiling,
+    readonly ceilingWritten: boolean,
     readonly minGain: number,
   ) {}
 
-  static withDefaults(
-    written: Partial<ReplayCheckSettings>,
-  ): ReplayCheckPolicy {
+  static withDefaults(written: {
+    readonly maxRegressions?: number | null;
+    readonly ceiling?: number | null;
+    readonly currency?: string;
+    readonly minGain?: number;
+  }): ReplayCheckPolicy {
     return ReplayCheckPolicy.of({
       maxRegressions: written.maxRegressions ?? BY_DEFAULT.maxRegressions,
       ceiling: written.ceiling ?? BY_DEFAULT.ceiling,
@@ -64,7 +72,10 @@ export class ReplayCheckPolicy {
       );
     }
 
-    const spend = spendOf(input.ceiling, input.currency);
+    const spend = spendOf(
+      input.ceiling ?? UNSIZED_CHECK_CEILING,
+      input.currency,
+    );
 
     if (!Number.isFinite(minGain) || minGain <= 0 || minGain > 1) {
       throw new InvalidReplayCheckPolicyError(
@@ -73,7 +84,12 @@ export class ReplayCheckPolicy {
       );
     }
 
-    return new ReplayCheckPolicy(maxRegressions, spend, minGain);
+    return new ReplayCheckPolicy(
+      maxRegressions,
+      spend,
+      input.ceiling !== null,
+      minGain,
+    );
   }
 
   get sizedToNoise(): boolean {

@@ -1,7 +1,12 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
-import { judgingCost } from '@replays/domain/services/judging-price';
-import type { Money } from '@replays/domain/value-objects/money.vo';
+import {
+  judgingCost,
+  judgingPartOf,
+  judgingShareOf,
+} from '@replays/domain/services/judging-price';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -67,7 +72,7 @@ export const checkReplaysOf = (input: {
 };
 
 // A replayed run may cost more than the live config's run it is priced by: half as much again.
-const HEADROOM = { parts: 3, of: 2 } as const;
+export const HEADROOM = { parts: 3, of: 2 } as const;
 
 // The runs a check replays to compare the change on as many tasks as the gain test does.
 const checkRunsOf = (input: {
@@ -78,7 +83,7 @@ const checkRunsOf = (input: {
   Math.min(MIN_PAIRED_TASKS, input.tasks) *
   (input.repeats + (input.baselineRepeats ?? 0));
 
-// Judging those runs once each, on top of the check's ceiling; null until the station's judge is priced (R10-13).
+// Judging those runs once each, inside the check's ceiling; null until the station's judge is priced (R10-13).
 export const checkJudgingOf = (input: {
   readonly perSession: Money | null;
   readonly tasks: number;
@@ -89,12 +94,28 @@ export const checkJudgingOf = (input: {
 
 /**
  * What a check needs to compare the change with the live config on as many
- * tasks as the gain test does, each run priced like a live one: null when its
- * ceiling pays for that, or when no run of the live config was priced yet.
+ * tasks as the gain test does, each run priced like a live one, with judging
+ * them inside the same ceiling: null when its ceiling pays for that, or when
+ * no run of the live config was priced yet.
  */
 export const checkShortfallOf = (input: {
   readonly ceiling: Money;
   readonly perRun: Money | null;
+  readonly perSession: Money | null;
+  readonly tasks: number;
+  readonly repeats: number;
+  readonly baselineRepeats: number | null;
+}): Money | null => {
+  const needed = checkNeedOf(input);
+
+  return needed === null || needed.isWithin(input.ceiling) ? null : needed;
+};
+
+// What a check's runs on as many tasks as the gain test needs, and judging them, cost together; null until a run of the live config is priced.
+export const checkNeedOf = (input: {
+  readonly ceiling: Money;
+  readonly perRun: Money | null;
+  readonly perSession: Money | null;
   readonly tasks: number;
   readonly repeats: number;
   readonly baselineRepeats: number | null;
@@ -105,10 +126,26 @@ export const checkShortfallOf = (input: {
     return null;
   }
 
-  const runs = checkRunsOf(input);
-  const needed = perRun
-    .scaledUp(HEADROOM.parts * runs, HEADROOM.of)
+  const runs = perRun
+    .scaledUp(HEADROOM.parts * checkRunsOf(input), HEADROOM.of)
     .roundedUpToCent();
+  const judging = checkJudgingOf(input);
 
-  return needed.isWithin(input.ceiling) ? null : needed;
+  return judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs;
 };
+
+// The part of a check replay's ceiling kept for judging its runs once each, priced like the live config.
+export const checkJudgingPart = (
+  ceiling: Money,
+  price: ConfigPrice | null,
+): Money =>
+  price?.kind === 'priced'
+    ? judgingPartOf(
+        ceiling,
+        judgingShareOf({
+          perRun: price.perRun,
+          perSession: price.judging,
+          sessionsPerRun: 1,
+        }),
+      )
+    : Money.none(ceiling.currency);

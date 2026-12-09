@@ -54,6 +54,7 @@ const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
     canaryMonthlyCeiling: policy.canaryMonthlyCeiling.amount,
     currency: policy.ceiling.currency,
     ceiling: policy.ceiling.amount,
+    ceilingSized: policy.ceilingSized,
     period: policy.period.text,
     periodMilliseconds: policy.period.milliseconds,
     onAlert: policy.onAlert,
@@ -145,6 +146,7 @@ export const LineViewMapper = {
       replayCheck: {
         maxRegressions: line.replayCheckInEffect.maxRegressions,
         ceiling: line.replayCheckInEffect.ceiling,
+        ceilingSized: !line.replayCheckInEffect.ceilingWritten,
         currency: line.replayCheckInEffect.currency,
         minGain: line.replayCheckInEffect.minGain,
       },
