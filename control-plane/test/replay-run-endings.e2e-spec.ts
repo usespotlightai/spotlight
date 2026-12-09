@@ -252,7 +252,7 @@ describe('a replay run’s ending, stored on its replay through Replays (e2e)', 
 
     await replays.add(
       aReplay({ id: replayId, count: 1 })
-        .reserving([nextSlot++], () => RunId.of(runId))
+        .reserving([nextSlot++], () => RunId.of(runId), NOW)
         .confirm(RunId.of(runId), FINGERPRINT, NOW),
     );
 
@@ -350,6 +350,55 @@ describe('a replay run’s ending, stored on its replay through Replays (e2e)', 
     ).toEqual({ succeeded: null, reasons: [['run-failed', 'unprepared']] });
   });
 
+  it('stores a run whose harness exited at its usage limit as unscored, whatever its agent did (R10-36)', async () => {
+    expect(
+      await storedAfter((run) =>
+        run.complete(
+          RUNNER,
+          RunOutcome.of({
+            exitCode: ExitCode.of(1),
+            failed: true,
+            detail:
+              "Internal error: You've hit your 5-hour limit · resets 2:50am (UTC)",
+          }),
+          HandoverReport.none(),
+          NOW,
+        ),
+      ),
+    ).toEqual({ succeeded: null, reasons: [['run-failed', 'usage-limited']] });
+  });
+
+  it('runs a task again once its run at the usage limit is measured, keeping what that run spent, and lets go of the run (R10-36)', async () => {
+    const runId = RunId.of(randomUUID());
+    const replayId = ReplayId.of(randomUUID());
+    const replays = app.get(DrizzleReplayRepository);
+
+    await replays.add(
+      aReplay({ id: replayId.value, count: 1 })
+        .reserving([nextSlot++], () => runId, NOW)
+        .confirm(runId, FINGERPRINT, NOW),
+    );
+
+    const ran = present(await replays.find(replayId));
+
+    await replays.save(
+      ran
+        .recordRunEnd(runId, endOf('failed', { failure: 'usage-limited' }))
+        .measure(runId, measuresOf(0.25), NOW),
+    );
+
+    const stored = present(await replays.find(replayId));
+    const entry = firstOf(stored.entries);
+
+    expect(entry?.isWaiting).toBe(true);
+    expect(entry?.retried.map((each) => each.run.value)).toEqual([runId.value]);
+    expect(entry?.dueAt?.getTime()).toBe(
+      endOf('failed').at.getTime() + 15 * 60_000,
+    );
+    expect(stored.spent.amount).toBeCloseTo(0.25);
+    expect(await replays.ranAs(runId)).toBeNull();
+  });
+
   it('stores a run no runner finished as unscored, and one that kept running past its time as failed', async () => {
     const losingEveryAttempt =
       (lose: (run: Run, at: Date) => Run) => (run: Run) => {
@@ -409,6 +458,7 @@ describe('a replay measured before tools were metered, after the deploy (e2e)', 
       }).reserving(
         Array.from({ length: count }, () => (nextSlot += 1)),
         () => queue.shift() ?? RunId.of(randomUUID()),
+        NOW,
       ),
     );
 
@@ -632,7 +682,7 @@ describe('a replay run whose usage could not be recorded (e2e)', () => {
 
     await replays.add(
       aReplay({ id: replayId.value, count: 1 })
-        .reserving([1_000], () => run)
+        .reserving([1_000], () => run, NOW)
         .confirm(run, FINGERPRINT, NOW)
         .recordRunEnd(run, endOf('cancelled')),
     );
@@ -711,7 +761,7 @@ describe('a replay run whose usage could not be recorded (e2e)', () => {
 
     await replays.add(
       aReplay({ id: replayId.value, count: 1 })
-        .reserving([1_000], () => run)
+        .reserving([1_000], () => run, NOW)
         .confirm(run, FINGERPRINT, NOW)
         .recordRunEnd(run, endOf('cancelled')),
     );

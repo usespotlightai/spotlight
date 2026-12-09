@@ -98,7 +98,7 @@ const started = (
 
   replay.pullEvents();
 
-  return replay.reserving(slots(replay.entries.length), runIds());
+  return replay.reserving(slots(replay.entries.length), runIds(), new Date());
 };
 
 const calibrated = (
