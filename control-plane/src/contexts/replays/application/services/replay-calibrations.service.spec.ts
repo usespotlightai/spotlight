@@ -87,13 +87,12 @@ beforeEach(async () => {
 
 describe('ReplayCalibrations', () => {
   it('sizes gate (b) at the most A/A discordance the standard allows, marked assumed, while nothing is measured (R10-30)', () => {
-    const { sizing, measured } = calibrationsFor(
-      memory,
-      suppliers,
-      REFUSING,
-    ).controlSizingOf(null, 0.25, { candidate: 2, seed: 2 });
+    const sizing = calibrationsFor(memory, suppliers, REFUSING).controlSizingOf(
+      null,
+      0.25,
+      { candidate: 2, seed: 2 },
+    );
 
-    expect(measured).toBe(false);
     expect(sizing).toMatchObject({ discordance: 0.2, assumed: true });
   });
 

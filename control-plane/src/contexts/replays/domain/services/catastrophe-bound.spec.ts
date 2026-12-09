@@ -33,12 +33,12 @@ describe('controlSizingOf', () => {
     expect(controlSizingOf(0.2, 0.25, TWO_A_SIDE)).not.toHaveProperty(
       'assumed',
     );
-    expect(controlSizingAt(null, 0.2, 0.25, TWO_A_SIDE)).toEqual(
-      controlSizingOf(0.2, 0.25, TWO_A_SIDE, true),
-    );
-    expect(controlSizingAt(0.1, 0.2, 0.25, TWO_A_SIDE)).toEqual(
-      controlSizingOf(0.1, 0.25, TWO_A_SIDE),
-    );
+    expect(
+      controlSizingAt({ discordance: 0.2, assumed: true }, 0.25, TWO_A_SIDE),
+    ).toEqual(controlSizingOf(0.2, 0.25, TWO_A_SIDE, true));
+    expect(
+      controlSizingAt({ discordance: 0.1, assumed: false }, 0.25, TWO_A_SIDE),
+    ).toEqual(controlSizingOf(0.1, 0.25, TWO_A_SIDE));
   });
 
   it('sizes the control tasks so a candidate like the live config passes the margin four times in five', () => {

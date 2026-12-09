@@ -17,6 +17,7 @@ import {
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { NoiseDiscordance } from '@replays/domain/value-objects/candidate-proof';
 import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -454,4 +455,16 @@ export const measuredDiscordanceOf = (
   const aa = measuredAaOf(status, standard);
 
   return aa && aa.of > 0 ? aa.count / aa.of : null;
+};
+
+// The A/A discordance the station's noise is read at: the live config's measured one, else the most the standard allows, marked assumed.
+export const noiseDiscordanceOf = (
+  status: CalibrationStatus | null,
+  standard: CalibrationStandard,
+): NoiseDiscordance => {
+  const measured = measuredDiscordanceOf(status, standard);
+
+  return measured === null
+    ? { discordance: standard.maxDiscordance, assumed: true }
+    : { discordance: measured, assumed: false };
 };
