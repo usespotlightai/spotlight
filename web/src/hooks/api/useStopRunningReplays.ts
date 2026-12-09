@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 
 import { runningReplaysKeys } from '@/hooks/api/useStationRunningReplays';
+import { searchabilityKeys } from '@/hooks/api/useStationSearchability';
 import { stopReplayCheck, stopSearch, stopStationCalibration } from '@/lib/api';
 
 export type StopRunningInput =
@@ -48,7 +49,11 @@ export function useStopRunningReplays(): UseMutationResult<
 
       return data.stopNote;
     },
+    // What a stopped search or calibration replayed may change the station's reading.
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: runningReplaysKeys.all }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: runningReplaysKeys.all }),
+        queryClient.invalidateQueries({ queryKey: searchabilityKeys.all }),
+      ]),
   });
 }
