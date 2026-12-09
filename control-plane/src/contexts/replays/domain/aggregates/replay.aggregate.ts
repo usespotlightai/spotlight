@@ -122,7 +122,7 @@ interface State {
   readonly scoringHash: ScoringHash;
   readonly ceiling: Money;
   // The part of the ceiling kept for judging its runs, outside a search (R10-21); runs spend the rest.
-  readonly judgingPart?: Money;
+  readonly judgingPart: Money;
   readonly unpricedRate: Money | null;
   readonly runSubset: readonly RunId[] | null;
   readonly answers: readonly OracleAnswered[] | null;
@@ -691,7 +691,7 @@ export class Replay extends EventRecorder {
 
   // The part of its ceiling kept for judging its runs.
   get judgingPart(): Money {
-    return this.state.judgingPart ?? Money.none(this.state.ceiling.currency);
+    return this.state.judgingPart;
   }
 
   // What its runs may spend: the ceiling but what it keeps for judging them.

@@ -383,7 +383,7 @@ export class Search extends EventRecorder {
     stored: Omit<State, 'gate' | 'judged'> & {
       readonly gate?: SearchGate | null;
       // What each judging session of its runs cost, as its ledger records it; only spend in the ceiling's currency counts.
-      readonly judgeSpends?: readonly Money[];
+      readonly judgeSpends: readonly Money[];
     },
   ): Search {
     const { judgeSpends, ...rest } = stored;
@@ -391,7 +391,7 @@ export class Search extends EventRecorder {
     const state: State = {
       ...rest,
       gate: stored.gate ?? null,
-      judged: (judgeSpends ?? [])
+      judged: judgeSpends
         .filter((each) => each.currency === currency)
         .reduce((sum, each) => sum.plus(each), Money.none(currency)),
     };
