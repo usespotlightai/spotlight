@@ -309,6 +309,22 @@ export interface SandboxWarmRecord {
   readonly fingerprint: string;
 }
 
+export interface SandboxBaseRecord {
+  readonly name: string;
+  readonly from: string | null;
+  readonly store: string;
+  readonly requester: { readonly kind: string; readonly id: string };
+  readonly state: string;
+  readonly error: string | null;
+  readonly timings: {
+    readonly open: number | null;
+    readonly warm: number | null;
+    readonly snapshot: number | null;
+    readonly close: number | null;
+  };
+  readonly endedAt: string | null;
+}
+
 export const sandbox = pgTable(
   'sandbox',
   {
@@ -325,6 +341,7 @@ export const sandbox = pgTable(
     startedAt: timestamptz('started_at').notNull(),
     goneAt: timestamptz('gone_at'),
     warm: jsonb('warm').$type<SandboxWarmRecord>(),
+    base: jsonb('base').$type<SandboxBaseRecord>(),
     retiring: boolean('retiring').notNull().default(false),
     version: integer('version').notNull().default(0),
   },
@@ -368,6 +385,13 @@ export const sandbox = pgTable(
       'sandbox_warm_has_no_key',
       sql`${table.warm} is null or ${table.key} is null`,
     ),
+    uniqueIndex('sandbox_base_building_idx')
+      .on(
+        table.workspaceId,
+        sql`(${table.base}->>'store')`,
+        sql`(${table.base}->>'name')`,
+      )
+      .where(sql`${table.base}->>'state' = 'building'`),
   ],
 );
 

@@ -41,3 +41,13 @@ var spotlightSnapshot = regexp.MustCompile(`^spotlight-[A-Za-z0-9_-]{1,64}$`)
 func IsSpotlightSnapshot(name string) bool {
 	return spotlightSnapshot.MatchString(name)
 }
+
+var snapshotName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+func IsSnapshotName(name string) bool {
+	return snapshotName.MatchString(name)
+}
+
+func IsBaseName(name string) bool {
+	return IsSnapshotName(name) && !IsSpotlightSnapshot(name)
+}

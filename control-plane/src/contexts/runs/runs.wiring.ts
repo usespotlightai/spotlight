@@ -1,4 +1,8 @@
 import {
+  TEAM_DIRECTORY,
+  type TeamDirectoryPort,
+} from '@identity/application/ports/team-directory.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -24,6 +28,7 @@ import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
 import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { RUNNER_AUTHENTICATOR } from '@runners/application/ports/runner-authenticator.port';
@@ -53,6 +58,10 @@ import {
   type WorkingCopyStoresPort,
 } from '@runners/application/ports/working-copy-stores.port';
 import {
+  BuildBaseCommand,
+  ReportBaseBuildCommand,
+} from '@runs/application/commands/base-build.commands';
+import {
   FetchRunSecretsCommand,
   FetchSharedRunSecretsCommand,
   RecordEgressConnectionsCommand,
@@ -60,6 +69,7 @@ import {
 import { AnnounceRunUsageHandler } from '@runs/application/commands/handlers/announce-run-usage.handler';
 import { AppendRunJournalHandler } from '@runs/application/commands/handlers/append-run-journal.handler';
 import { AppendSandboxArchiveJournalHandler } from '@runs/application/commands/handlers/append-sandbox-archive-journal.handler';
+import { BuildBaseHandler } from '@runs/application/commands/handlers/build-base.handler';
 import { ClaimHostCallHandler } from '@runs/application/commands/handlers/claim-host-call.handler';
 import { ClaimHostWorkHandler } from '@runs/application/commands/handlers/claim-host-work.handler';
 import { ClaimRunHandler } from '@runs/application/commands/handlers/claim-run.handler';
@@ -81,6 +91,7 @@ import { RedeemCallSecretsHandler } from '@runs/application/commands/handlers/re
 import { ReleaseSandboxArchiveHandler } from '@runs/application/commands/handlers/release-sandbox-archive.handler';
 import { RenewLeaseHandler } from '@runs/application/commands/handlers/renew-lease.handler';
 import { RenewReviewWorkLeaseHandler } from '@runs/application/commands/handlers/renew-review-work-lease.handler';
+import { ReportBaseBuildHandler } from '@runs/application/commands/handlers/report-base-build.handler';
 import { RevealSandboxEnvHandler } from '@runs/application/commands/handlers/reveal-sandbox-env.handler';
 import {
   ClaimHostCallCommand,
@@ -241,6 +252,7 @@ import {
 } from '@runs/application/queries/egress.queries';
 import { ActiveRunsHandler } from '@runs/application/queries/handlers/active-runs.handler';
 import { AuthorizeRunnerHandler } from '@runs/application/queries/handlers/authorize-runner.handler';
+import { BaseBuildHandler } from '@runs/application/queries/handlers/base-build.handler';
 import { HarnessKeysHandler } from '@runs/application/queries/handlers/harness-keys.handler';
 import { HostRequirementsHandler } from '@runs/application/queries/handlers/host-requirements.handler';
 import {
@@ -256,6 +268,7 @@ import { StoredSandboxArchiveHandler } from '@runs/application/queries/handlers/
 import { StoredWorkingCopyArchiveHandler } from '@runs/application/queries/handlers/stored-working-copy-archive.handler';
 import {
   SnapshotRemovalsQuery,
+  BaseBuildQuery,
   HarnessKeysQuery,
   HostRequirementsQuery,
 } from '@runs/application/queries/host.queries';
@@ -517,9 +530,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: WARM_LINES,
-    inject: [LINES, WORKING_COPY_STORES],
-    useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
-      new LinesWarmLines(lines, stores),
+    inject: [LINES, WORKING_COPY_STORES, TEAM_DIRECTORY],
+    useFactory: (
+      lines: LinesPort,
+      stores: WorkingCopyStoresPort,
+      teams: TeamDirectoryPort,
+    ) => new LinesWarmLines(lines, stores, teams),
   },
 
   {
@@ -1175,6 +1191,25 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     ForgetSnapshotRemovalHandler,
     [RUNNER_AUTHENTICATOR, SNAPSHOT_REMOVALS],
   ),
+
+  ...bindCommandHandler(BuildBaseCommand, BuildBaseHandler, [
+    RUNNER_AUTHENTICATOR,
+    WARM_LINES,
+    BASE_BUILDS,
+    CLOCK,
+  ]),
+
+  ...bindQueryHandler(BaseBuildQuery, BaseBuildHandler, [
+    RUNNER_AUTHENTICATOR,
+    BASE_BUILDS,
+    CLOCK,
+  ]),
+
+  ...bindCommandHandler(ReportBaseBuildCommand, ReportBaseBuildHandler, [
+    RUNNER_AUTHENTICATOR,
+    BASE_BUILDS,
+    CLOCK,
+  ]),
 
   ...bindCommandHandler(AnnounceRunUsageCommand, AnnounceRunUsageHandler, [
     RUN_USAGE_WRITER,

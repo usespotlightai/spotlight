@@ -28,12 +28,15 @@ type workingCopies struct {
 	missing   string
 	opened    []string
 	from      []string
+	stores    []protocol.WorkingCopyStore
+	events    []string
 	closed    []string
 	made      []string
 	removed   []string
 	left      []string
 	checks    int
 	openFails error
+	baseFails error
 	volumes   bool
 }
 
@@ -62,7 +65,7 @@ func (w *workingCopies) Check(context.Context, protocol.WorkingCopyStore) error 
 	return w.unfit
 }
 
-func (w *workingCopies) Open(_ context.Context, _ protocol.WorkingCopyStore, name, from string) (serve.WorkingCopy, bool, error) {
+func (w *workingCopies) Open(_ context.Context, store protocol.WorkingCopyStore, name, from string) (serve.WorkingCopy, bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.openFails != nil {
@@ -70,6 +73,7 @@ func (w *workingCopies) Open(_ context.Context, _ protocol.WorkingCopyStore, nam
 	}
 	w.opened = append(w.opened, name)
 	w.from = append(w.from, from)
+	w.stores = append(w.stores, store)
 	dir := filepath.Join(w.root, name)
 	for _, each := range []string{"workspace", "socket"} {
 		if err := os.MkdirAll(filepath.Join(dir, each), 0o755); err != nil {
@@ -100,6 +104,12 @@ func (w *workingCopies) RemoveSnapshot(_ context.Context, _ protocol.WorkingCopy
 	return nil
 }
 
+func (w *workingCopies) happened() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.events)
+}
+
 func (w *workingCopies) closes() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -128,10 +138,18 @@ func (c *workingCopy) Snapshot(_ context.Context, name string) error {
 	return nil
 }
 
+func (c *workingCopy) SnapshotBase(_ context.Context, name string) error {
+	c.store.mu.Lock()
+	defer c.store.mu.Unlock()
+	c.store.events = append(c.store.events, "snapshot "+name)
+	return c.store.baseFails
+}
+
 func (c *workingCopy) Close(context.Context) error {
 	c.store.mu.Lock()
 	defer c.store.mu.Unlock()
 	c.store.closed = append(c.store.closed, c.name)
+	c.store.events = append(c.store.events, "close "+c.name)
 	return os.RemoveAll(c.dir)
 }
 

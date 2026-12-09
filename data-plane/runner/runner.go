@@ -184,7 +184,9 @@ func run(args []string, version string, agentCommands []string) error {
 		return nil
 	}
 
-	r.supervise(ctx, *assigned, delivered)
+	if err := r.supervise(ctx, *assigned, delivered); err != nil {
+		return err
+	}
 	log.Info("runner stopped; the sandbox drains")
 	return nil
 }
@@ -206,7 +208,7 @@ type runner struct {
 	titles        *pagetitle.Titles
 }
 
-func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, delivered <-chan os.Signal) {
+func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, delivered <-chan os.Signal) error {
 	log := r.log.With("sandboxId", assigned.SandboxID)
 	log.Info("supervising the sandbox")
 
@@ -214,11 +216,18 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 	stopWatching := r.watchPorts(ctx, assigned, log)
 	defer stopWatching()
 	if warm := assigned.Work.Warm; assigned.StartsSandboxOnly() && warm != nil {
-		if err := r.sandbox.Warm(ctx, *warm, session.WarmOptions{
+		err := r.sandbox.Warm(ctx, *warm, session.WarmOptions{
 			Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"), AgentUser: r.agentUser, ProxyEnv: r.proxyEnv, Log: log,
-		}); err != nil {
+		})
+		switch {
+		case err != nil && warm.Base != nil:
+			return fmt.Errorf("could not warm the base %s: %w", warm.Base.Name, err)
+		case err != nil:
 			log.Error("could not warm the sandbox, so it drains", "line", warm.Line, "error", err)
-			return
+			return nil
+		case warm.Base != nil:
+			log.Info("the base is warm, so the host can make it", "line", warm.Line, "base", warm.Base.Name)
+			return nil
 		}
 		log.Info("the sandbox is warm", "line", warm.Line)
 	}
@@ -237,7 +246,7 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 			}
 			each.serve(ctx, assigned)
 			if ctx.Err() != nil {
-				return
+				return nil
 			}
 
 			r.stopLeftovers(ctx, log)
@@ -246,7 +255,7 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 		next, ok := r.nextAssignment(ctx, delivered, log)
 		if !ok {
 			r.archiveSandbox(ctx, archives, log)
-			return
+			return nil
 		}
 		assigned = next
 

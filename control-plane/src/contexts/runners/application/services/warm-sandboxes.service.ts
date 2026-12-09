@@ -16,7 +16,7 @@ import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const warmPartOf = (order: WarmSandboxOrder): WarmPart =>
+export const warmPartOf = (order: WarmSandboxOrder): WarmPart =>
   WarmPart.of({
     lineId: LineId.of(order.lineId),
     placement: RunnerPlacement.ofLabelGroups(
@@ -38,7 +38,7 @@ export class WarmSandboxes implements WarmSandboxesPort {
 
   async kept(): Promise<readonly KeptWarmSandbox[]> {
     return (await this.sandboxes.openWarm()).flatMap((sandbox) =>
-      sandbox.warm
+      sandbox.warm && !sandbox.buildsBase
         ? [
             {
               id: sandbox.id.value,

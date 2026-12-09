@@ -5,14 +5,17 @@ import {
   violates,
 } from '@platform/persistence/drizzle/violations';
 import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
+import { BaseAlreadyBuildingError } from '@runners/domain/exceptions/base-already-building.error';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
 import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
+import type { BaseBuild } from '@runners/domain/value-objects/base-build.vo';
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import type { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import type { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import { toSandbox } from '@runners/infrastructure/persistence/drizzle/mappers/sandbox.mapper';
 import {
+  type SandboxBaseRecord,
   type SandboxLeaseRecord,
   type SandboxWarmRecord,
   sandbox,
@@ -25,6 +28,10 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type {
+  SnapshotName,
+  WorkingCopyStoreName,
+} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
@@ -40,6 +47,20 @@ const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
           setup: each.setup,
         })),
         fingerprint: warm.fingerprint,
+      }
+    : null;
+
+const baseRecordOf = (base: BaseBuild | null): SandboxBaseRecord | null =>
+  base
+    ? {
+        name: base.name.value,
+        from: base.from?.value ?? null,
+        store: base.store.value,
+        requester: { kind: base.requester.kind, id: base.requester.id },
+        state: base.state,
+        error: base.error,
+        timings: base.timings.toParts(),
+        endedAt: base.endedAt?.toISOString() ?? null,
       }
     : null;
 
@@ -66,6 +87,7 @@ const columnsOf = (saved: Sandbox) => ({
   idleSince: saved.idleSince,
   goneAt: saved.goneAt,
   warm: warmRecordOf(saved.warm),
+  base: baseRecordOf(saved.base),
   retiring: saved.isRetiring,
 });
 
@@ -92,6 +114,13 @@ export class DrizzleSandboxRepository implements SandboxRepository {
           violates(error, UNIQUE_VIOLATION, 'sandbox_open_key_idx')
         ) {
           throw new SandboxVersionConflictError(added.id.value);
+        }
+
+        if (
+          added.base &&
+          violates(error, UNIQUE_VIOLATION, 'sandbox_base_building_idx')
+        ) {
+          throw new BaseAlreadyBuildingError(added.base.name.value);
         }
 
         throw error;
@@ -231,6 +260,39 @@ export class DrizzleSandboxRepository implements SandboxRepository {
         ),
       )
       .orderBy(sandbox.startedAt, sandbox.id);
+
+    return rows.map(toSandbox);
+  }
+
+  async buildingBasesIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]> {
+    const rows = await this.context.db
+      .select()
+      .from(sandbox)
+      .where(
+        and(
+          eq(sandbox.workspaceId, workspaceId.value),
+          sql`${sandbox.base}->>'state' = 'building'`,
+        ),
+      );
+
+    return rows.map(toSandbox);
+  }
+
+  async basesNamedIn(
+    workspaceId: WorkspaceId,
+    name: SnapshotName,
+    store: WorkingCopyStoreName,
+  ): Promise<readonly Sandbox[]> {
+    const rows = await this.context.db
+      .select()
+      .from(sandbox)
+      .where(
+        and(
+          eq(sandbox.workspaceId, workspaceId.value),
+          sql`${sandbox.base}->>'store' = ${store.value}`,
+          sql`${sandbox.base}->>'name' = ${name.value}`,
+        ),
+      );
 
     return rows.map(toSandbox);
   }

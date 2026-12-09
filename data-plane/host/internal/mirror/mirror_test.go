@@ -2,11 +2,16 @@ package mirror_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"usespotlight.ai/data-plane/host/internal/mirror"
 )
@@ -43,7 +48,7 @@ func upstream(t *testing.T) string {
 func TestMirrorsARepositoryThenKeepsItUpToDate(t *testing.T) {
 	source := upstream(t)
 	mirrors := mirror.At(t.TempDir())
-	fetch := mirror.Fetch{Workspace: "workspace_1", Repository: "api", Remote: source, Token: "one-run"}
+	fetch := mirror.Fetch{Workspace: "workspace_1", Repository: "api", Remote: source, Headers: []string{"Authorization: Bearer one-run"}}
 
 	dir, err := mirrors.Refresh(context.Background(), fetch)
 	if err != nil {
@@ -174,5 +179,58 @@ func TestAMirrorPointsItsHeadAtTheRemotesDefaultBranch(t *testing.T) {
 	run(t, t.TempDir(), "clone", "--quiet", dir, clone)
 	if got := run(t, clone, "branch", "--show-current"); got != "trunk" {
 		t.Errorf("a clone of the mirror is on %q, want trunk", got)
+	}
+}
+
+func TestSendsEveryHeaderOfTheFetchToTheRemote(t *testing.T) {
+	var mu sync.Mutex
+	var auth, trust string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		auth, trust = r.Header.Get("Authorization"), r.Header.Get("Spotlight-Trust")
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := mirror.At(t.TempDir()).Refresh(context.Background(), mirror.Fetch{
+		Workspace: "workspace_1", Repository: "api", Remote: server.URL + "/api.git",
+		Headers: []string{"Authorization: Bearer pool-token", "Spotlight-Trust: trust_1"},
+	})
+	if err == nil {
+		t.Fatal("fetched from a remote that has no repository")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if auth != "Bearer pool-token" || trust != "trust_1" {
+		t.Errorf("the remote got Authorization %q and Spotlight-Trust %q", auth, trust)
+	}
+}
+
+func TestStopsWaitingForAnotherRefreshOfTheMirrorWhenItsContextEnds(t *testing.T) {
+	asked, release := make(chan struct{}, 1), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		<-release
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+	time.AfterFunc(3*time.Second, func() { close(release) })
+	mirrors := mirror.At(t.TempDir())
+	fetch := mirror.Fetch{Workspace: "workspace_1", Repository: "api", Remote: server.URL + "/api.git"}
+
+	go func() { _, _ = mirrors.Refresh(context.Background(), fetch) }()
+	<-asked
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	_, err := mirrors.Refresh(ctx, fetch)
+
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 2*time.Second {
+		t.Errorf("waited %s for the other refresh and got %v", time.Since(started), err)
 	}
 }

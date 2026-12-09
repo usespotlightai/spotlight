@@ -1,3 +1,4 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { LineView } from '@lines/application/contracts/line-view.contract';
 import type { LinesPort } from '@lines/application/ports/lines.port';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
@@ -9,6 +10,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import type { TeamAddress } from '@shared-kernel/domain/value-objects/team-address.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -40,7 +42,30 @@ export class LinesWarmLines implements WarmLinesPort {
   constructor(
     private readonly lines: LinesPort,
     private readonly stores: WorkingCopyStoresPort,
+    private readonly teams: TeamDirectoryPort,
   ) {}
+
+  async at(
+    workspaceId: WorkspaceId,
+    address: TeamAddress,
+  ): Promise<WarmLine | null> {
+    const team = (await this.teams.inWorkspace(workspaceId)).find(
+      (each) => each.key === address.teamKey,
+    );
+    const view = team
+      ? (await this.lines.ofTeam(team.id)).find(
+          (each) => each.key === address.key,
+        )
+      : undefined;
+
+    if (!view) {
+      return null;
+    }
+
+    const workspace = await this.stores.ofWorkspace(workspaceId);
+
+    return warmLineOf(view, () => workspace);
+  }
 
   async keepingWarmSandboxes(): Promise<readonly WarmLine[]> {
     const views = await this.lines.keepingWarmSandboxes();

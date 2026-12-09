@@ -4,6 +4,11 @@ import {
   type SandboxStage,
 } from '@runners/domain/aggregates/sandbox.aggregate';
 import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
+import {
+  BASE_BUILD_STATES,
+  BaseBuild,
+  BaseTimings,
+} from '@runners/domain/value-objects/base-build.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
@@ -11,6 +16,7 @@ import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { SandboxLease } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import type {
+  SandboxBaseRecord,
   SandboxLeaseRecord,
   SandboxWarmRecord,
   sandbox,
@@ -21,6 +27,10 @@ import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import {
+  SnapshotName,
+  WorkingCopyStoreName,
+} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -102,6 +112,32 @@ const warmOf = (record: SandboxWarmRecord | null): WarmPart | null =>
       })
     : null;
 
+const baseOf = (record: SandboxBaseRecord | null): BaseBuild | null => {
+  if (record === null) {
+    return null;
+  }
+
+  const state = BASE_BUILD_STATES.find((each) => each === record.state);
+
+  if (!state) {
+    throw new InconsistentStateError(
+      'sandbox',
+      `builds a base in an unknown state (${record.state})`,
+    );
+  }
+
+  return BaseBuild.rehydrate({
+    name: SnapshotName.of(record.name),
+    from: record.from === null ? null : SnapshotName.of(record.from),
+    store: WorkingCopyStoreName.of(record.store),
+    requester: CredentialSource.of(record.requester.kind, record.requester.id),
+    state,
+    error: record.error,
+    timings: BaseTimings.of(record.timings),
+    endedAt: record.endedAt === null ? null : new Date(record.endedAt),
+  });
+};
+
 const goneAtMismatch = (): InconsistentStateError =>
   new InconsistentStateError(
     'sandbox',
@@ -180,5 +216,6 @@ export const toSandbox = (row: SandboxRow): Sandbox =>
     leases: row.leases.map(leaseOf),
     idleSince: row.idleSince,
     startedAt: row.startedAt,
+    base: baseOf(row.base),
     version: row.version,
   });

@@ -32,6 +32,7 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
   startedAt: STARTED_AT,
   goneAt: null,
   warm: null,
+  base: null,
   retiring: false,
   version: 0,
   ...over,

@@ -1,10 +1,17 @@
+import type {
+  TeamDirectoryPort,
+  TeamProfile,
+} from '@identity/application/ports/team-directory.port';
 import type { LineView } from '@lines/application/contracts/line-view.contract';
 import type { LinesPort } from '@lines/application/ports/lines.port';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { TeamAddress } from '@shared-kernel/domain/value-objects/team-address.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const lineNaming = (
@@ -40,6 +47,7 @@ describe('LinesWarmLines', () => {
           return WorkingCopyRequirement.in(WorkingCopyStoreName.of('pando-us'));
         },
       }),
+      partial<TeamDirectoryPort>({}),
     ).keepingWarmSandboxes();
 
     expect(warm.map((each) => each.placement.workingCopies.toParts())).toEqual([
@@ -48,5 +56,60 @@ describe('LinesWarmLines', () => {
       { kind: 'store', store: 'pando-eu' },
     ]);
     expect(asked).toEqual(['ws_1']);
+  });
+
+  describe('a line at an address', () => {
+    const adapter = () =>
+      new LinesWarmLines(
+        partial<LinesPort>({
+          ofTeam: async (teamId) =>
+            teamId.value === 'team_acme'
+              ? [
+                  partial<LineView>({
+                    ...lineNaming('line_1', 'ws_1', null),
+                    key: 'delivery',
+                    repositories: [
+                      { repository: 'acme/widgets', setup: 'npm ci' },
+                    ],
+                  }),
+                ]
+              : [],
+        }),
+        partial<WorkingCopyStoresPort>({
+          ofWorkspace: async () =>
+            WorkingCopyRequirement.in(WorkingCopyStoreName.of('pando-us')),
+        }),
+        partial<TeamDirectoryPort>({
+          inWorkspace: async () => [
+            partial<TeamProfile>({ id: TeamId.of('team_acme'), key: 'acme' }),
+          ],
+        }),
+      );
+
+    it('finds the line by team key and line key, in the workspace’s store when the line names none', async () => {
+      const line = await adapter().at(
+        WorkspaceId.of('ws_1'),
+        TeamAddress.parse('acme/delivery'),
+      );
+
+      expect(line?.id.value).toBe('line_1');
+      expect(line?.checkouts).toEqual([{ path: 'widgets', setup: 'npm ci' }]);
+      expect(line?.placement.workingCopies.toParts()).toEqual({
+        kind: 'store',
+        store: 'pando-us',
+      });
+    });
+
+    it('finds no line of an unknown team or key', async () => {
+      await expect(
+        adapter().at(
+          WorkspaceId.of('ws_1'),
+          TeamAddress.parse('other/delivery'),
+        ),
+      ).resolves.toBeNull();
+      await expect(
+        adapter().at(WorkspaceId.of('ws_1'), TeamAddress.parse('acme/review')),
+      ).resolves.toBeNull();
+    });
   });
 });

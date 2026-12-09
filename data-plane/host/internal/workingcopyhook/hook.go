@@ -44,6 +44,8 @@ const (
 
 	quickWait = 2 * time.Minute
 	longWait  = 15 * time.Minute
+	// A base snapshot uploads the whole set-up workspace, which can take longer than any archive.
+	baseWait = protocol.BaseBuildWindow
 
 	stateFile = "state.json"
 	socketDir = "socket"
@@ -105,8 +107,8 @@ func (h *Hook) Open(ctx context.Context, store protocol.WorkingCopyStore, name, 
 	if !isEntry(name) {
 		return nil, false, fmt.Errorf("the working copy name %q is not one path element", name)
 	}
-	if from != "" && !protocol.IsSpotlightSnapshot(from) {
-		return nil, false, fmt.Errorf("the snapshot %q is not one Spotlight grants", from)
+	if from != "" && !protocol.IsSnapshotName(from) {
+		return nil, false, fmt.Errorf("the snapshot %q is not a snapshot name", from)
 	}
 
 	if err := os.MkdirAll(filepath.Join(h.root, name, socketDir), 0o755); err != nil {
@@ -200,6 +202,16 @@ func (w *WorkingCopy) Snapshot(ctx context.Context, name string) error {
 	}
 	if _, err := w.hook.call(ctx, longWait, "snapshot", request{Store: w.state.Store, Name: w.state.Name, Snapshot: name}); err != nil {
 		return fmt.Errorf("make snapshot %s: %w", name, err)
+	}
+	return nil
+}
+
+func (w *WorkingCopy) SnapshotBase(ctx context.Context, name string) error {
+	if !protocol.IsBaseName(name) {
+		return fmt.Errorf("%q cannot name a base", name)
+	}
+	if _, err := w.hook.call(ctx, baseWait, "snapshot", request{Store: w.state.Store, Name: w.state.Name, Snapshot: name}); err != nil {
+		return fmt.Errorf("make base %s: %w", name, err)
 	}
 	return nil
 }

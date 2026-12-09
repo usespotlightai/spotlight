@@ -181,3 +181,27 @@ func TestClaimCallNamesThisHostAndRecordCallResponseRecordsIt(t *testing.T) {
 		t.Errorf("recorded as %+v, not as the host that claimed it", recorded)
 	}
 }
+
+func TestReportsABaseBuildAsThisHost(t *testing.T) {
+	var received map[string]any
+	var method, path string
+	client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&received)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	err := client.ReportBaseBuild(context.Background(), "sandbox_b", protocol.BaseBuildReport{
+		Outcome: protocol.BaseBuilt, Timings: protocol.BaseTimings{OpenMs: 5},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if method != http.MethodPut || path != "/api/hosts/bases/sandbox_b" {
+		t.Errorf("sent %s %s", method, path)
+	}
+	if received["host"] != "host_1" || received["outcome"] != "built" || received["error"] != nil {
+		t.Errorf("reported %v", received)
+	}
+}

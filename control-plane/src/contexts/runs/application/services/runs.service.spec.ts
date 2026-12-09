@@ -1,3 +1,4 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { LineView } from '@lines/application/contracts/line-view.contract';
 import type { LinesPort } from '@lines/application/ports/lines.port';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
@@ -245,6 +246,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       partial<WorkingCopyStoresPort>({
         ofWorkspace: async () => WorkingCopyRequirement.spotlight(),
       }),
+      partial<TeamDirectoryPort>({}),
     ).keepingWarmSandboxes();
 
     await runs.enqueue({ ...ORDER, placement, spec, line: 'line_1' });

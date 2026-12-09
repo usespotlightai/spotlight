@@ -103,3 +103,63 @@ func TestAWarmSandboxKeepsItsWorkWhenTheSandboxRestoredNothing(t *testing.T) {
 		t.Errorf("the first run would restore over the warm work: %+v", sandbox.kept)
 	}
 }
+
+func TestAWarmBaseFailsWhenASetupFails(t *testing.T) {
+	source, mirrors := t.TempDir(), t.TempDir()
+	warmGit(t, source, "init", "--quiet", "--initial-branch", "main")
+	writeFile(t, filepath.Join(source, "README.md"), "web")
+	warmGit(t, source, "add", ".")
+	warmGit(t, source, "commit", "--quiet", "-m", "one")
+	warmGit(t, mirrors, "clone", "--quiet", "--bare", source, filepath.Join(mirrors, "web.git"))
+	space, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	warm := protocol.WarmSandbox{Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web", Setup: "exit 3"}}}
+
+	if err := (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
+		t.Fatalf("a warm sandbox failed on its setup: %v", err)
+	}
+
+	warm.Base = &protocol.WarmBase{Name: "base-v1"}
+	space, err = workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log})
+	if err == nil || !strings.Contains(err.Error(), "setup failed for web") {
+		t.Errorf("a base with a failed setup warmed: %v", err)
+	}
+}
+
+func TestAWarmBaseMovesAnExistingCheckoutToTheMirrorsHead(t *testing.T) {
+	source, mirrors := t.TempDir(), t.TempDir()
+	warmGit(t, source, "init", "--quiet", "--initial-branch", "main")
+	writeFile(t, filepath.Join(source, "README.md"), "one")
+	warmGit(t, source, "add", ".")
+	warmGit(t, source, "commit", "--quiet", "-m", "one")
+	mirror := filepath.Join(mirrors, "web.git")
+	warmGit(t, mirrors, "clone", "--quiet", "--bare", source, mirror)
+	space, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	warm := protocol.WarmSandbox{Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web"}}}
+	if err := (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "README.md"), "two")
+	warmGit(t, source, "commit", "--quiet", "-am", "two")
+	warmGit(t, mirror, "fetch", "--quiet", source, "+refs/heads/*:refs/heads/*")
+
+	warm.Base = &protocol.WarmBase{Name: "base-v2", From: "base-v1"}
+	if err := (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
+		t.Fatal(err)
+	}
+
+	if body, _ := os.ReadFile(filepath.Join(space.Dir, "web", "README.md")); string(body) != "two" {
+		t.Errorf("the base keeps %q, not the mirror's head", body)
+	}
+}

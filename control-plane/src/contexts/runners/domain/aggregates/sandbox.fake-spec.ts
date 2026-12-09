@@ -20,6 +20,10 @@ import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type {
+  SnapshotName,
+  WorkingCopyStoreName,
+} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { type Mocked, vi } from 'vitest';
 
@@ -59,6 +63,7 @@ const savedAs = (sandbox: Sandbox, version: number): Sandbox =>
     leases: sandbox.leases,
     idleSince: sandbox.idleSince,
     startedAt: sandbox.startedAt,
+    base: sandbox.base,
     version,
   });
 
@@ -186,6 +191,27 @@ export const storedSandboxes = (
         (each) =>
           each.lostWhileWarm && each.goneAt !== null && each.goneAt >= cutoff,
       ),
+    ),
+    buildingBasesIn: vi.fn(async (workspaceId: WorkspaceId) =>
+      all().filter(
+        (each) =>
+          each.workspaceId.equals(workspaceId) &&
+          (each.base?.isBuilding ?? false),
+      ),
+    ),
+    basesNamedIn: vi.fn(
+      async (
+        workspaceId: WorkspaceId,
+        name: SnapshotName,
+        store: WorkingCopyStoreName,
+      ) =>
+        all().filter(
+          (each) =>
+            each.workspaceId.equals(workspaceId) &&
+            each.base !== null &&
+            each.base.name.equals(name) &&
+            each.base.store.equals(store),
+        ),
     ),
     holdingRun: vi.fn(async (runId: RunId) =>
       all().filter((each) => each.isLive && each.holdsRun(runId)),

@@ -50,6 +50,10 @@ export class StoreSnapshot {
     return SnapshotName.of(`${SNAPSHOT_PREFIX}${id.value}`);
   }
 
+  static namesAnArchive(name: SnapshotName): boolean {
+    return name.value.startsWith(SNAPSHOT_PREFIX);
+  }
+
   get restoredFrom(): WorkingCopyRequirement {
     return WorkingCopyRequirement.in(this.store);
   }

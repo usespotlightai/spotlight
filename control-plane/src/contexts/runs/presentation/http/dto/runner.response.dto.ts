@@ -24,6 +24,30 @@ export class WarmCheckoutResponseDto {
   }
 }
 
+export class WarmBaseResponseDto {
+  @ApiProperty({
+    example: 'base-v1',
+    description:
+      'The snapshot to make of the working copy once its repositories are set up',
+  })
+  readonly name: string;
+
+  @ApiPropertyOptional({
+    example: 'base-v0',
+    description:
+      'The snapshot to open the working copy from. Absent when it starts empty',
+  })
+  readonly from?: string;
+
+  constructor(name: string, from: string | null) {
+    this.name = name;
+
+    if (from !== null) {
+      this.from = from;
+    }
+  }
+}
+
 export class WarmSandboxResponseDto {
   @ApiProperty({
     example: '0b6f4f62-3a8e-4c38-9d0e-6a2f6f1c7d21',
@@ -34,9 +58,24 @@ export class WarmSandboxResponseDto {
   @ApiProperty({ type: () => [WarmCheckoutResponseDto] })
   readonly checkouts: readonly WarmCheckoutResponseDto[];
 
-  constructor(line: string, checkouts: readonly WarmCheckoutResponseDto[]) {
+  @ApiPropertyOptional({
+    type: () => WarmBaseResponseDto,
+    description:
+      'Present when the sandbox builds a base: the host snapshots the working copy once the runner has set it up and exits, and reports the build. It takes no runs',
+  })
+  readonly base?: WarmBaseResponseDto;
+
+  constructor(
+    line: string,
+    checkouts: readonly WarmCheckoutResponseDto[],
+    base: WarmBaseResponseDto | null,
+  ) {
     this.line = line;
     this.checkouts = checkouts;
+
+    if (base !== null) {
+      this.base = base;
+    }
   }
 }
 

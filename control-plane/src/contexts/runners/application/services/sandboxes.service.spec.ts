@@ -754,6 +754,7 @@ describe('Sandboxes', () => {
         warm: {
           line: 'line_1',
           checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+          base: null,
         },
       });
       expect(stored.get('sandbox_w')?.isOn(HostId.of(HOST))).toBe(true);

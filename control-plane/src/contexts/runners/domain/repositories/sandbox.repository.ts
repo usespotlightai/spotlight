@@ -4,6 +4,10 @@ import type { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type {
+  SnapshotName,
+  WorkingCopyStoreName,
+} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface SandboxRepository {
@@ -29,6 +33,14 @@ export interface SandboxRepository {
   openWarmIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
 
   lostWarmSince(cutoff: Date): Promise<readonly Sandbox[]>;
+
+  buildingBasesIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
+
+  basesNamedIn(
+    workspaceId: WorkspaceId,
+    name: SnapshotName,
+    store: WorkingCopyStoreName,
+  ): Promise<readonly Sandbox[]>;
 
   holdingRun(runId: RunId): Promise<readonly Sandbox[]>;
 

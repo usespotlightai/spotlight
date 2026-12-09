@@ -10,6 +10,10 @@ import {
   SANDBOX_LIFECYCLE,
   type SandboxState,
 } from '@runners/domain/lifecycles/sandbox.lifecycle';
+import {
+  BaseBuild,
+  BaseBuildReport,
+} from '@runners/domain/value-objects/base-build.vo';
 import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
@@ -47,7 +51,7 @@ export type SandboxStatus = LiveSandboxStatus | 'gone';
 
 const START_WINDOW_MS = 60_000;
 
-const GONE_RETENTION_MS = 24 * 60 * 60_000;
+export const GONE_RETENTION_MS = 24 * 60 * 60_000;
 
 export interface SandboxPlacement {
   readonly hostId: HostId;
@@ -80,6 +84,7 @@ interface State {
   readonly leases: readonly SandboxLease[];
   readonly idleSince: Date | null;
   readonly startedAt: Date;
+  readonly base: BaseBuild | null;
   readonly version: number;
 }
 
@@ -119,6 +124,7 @@ export class Sandbox extends EventRecorder {
       leases: [SandboxLease.of(LeaseHolder.run(input.runId), input.at)],
       idleSince: null,
       startedAt: input.at,
+      base: null,
       version: 0,
     });
   }
@@ -137,6 +143,7 @@ export class Sandbox extends EventRecorder {
       leases: [],
       idleSince: input.at,
       startedAt: input.at,
+      base: null,
       version: 0,
     }).requested();
   }
@@ -146,6 +153,7 @@ export class Sandbox extends EventRecorder {
     workspaceId: WorkspaceId;
     warm: WarmPart;
     at: Date;
+    base?: BaseBuild;
   }): Sandbox {
     return new Sandbox({
       id: input.id,
@@ -160,6 +168,7 @@ export class Sandbox extends EventRecorder {
       leases: [],
       idleSince: input.at,
       startedAt: input.at,
+      base: input.base ?? null,
       version: 0,
     }).requested();
   }
@@ -213,6 +222,16 @@ export class Sandbox extends EventRecorder {
       throw new InconsistentStateError(
         'sandbox',
         'is warm while it has a key, a lease or drains',
+      );
+    }
+
+    if (
+      state.base !== null &&
+      (state.key !== null || state.leases.some((each) => each.occupies))
+    ) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'builds a base while it has a key, a run or an archive',
       );
     }
 
@@ -312,6 +331,30 @@ export class Sandbox extends EventRecorder {
     return warmIn(this.state.stage);
   }
 
+  get base(): BaseBuild | null {
+    return this.state.base;
+  }
+
+  get buildsBase(): boolean {
+    return this.state.base !== null;
+  }
+
+  baseAt(now: Date): BaseBuild | null {
+    const { base } = this.state;
+
+    if (base === null) {
+      return null;
+    }
+
+    return this.isPlaced
+      ? base.unreportedAt(this.state.startedAt, now)
+      : base.unclaimedAt(
+          this.state.startedAt,
+          now,
+          this.warm?.describeNeeds() ?? '',
+        );
+  }
+
   get isRetiring(): boolean {
     const { stage } = this.state;
 
@@ -327,7 +370,7 @@ export class Sandbox extends EventRecorder {
   }
 
   get lostWhileWarm(): boolean {
-    return this.warm !== null && this.current === 'gone';
+    return this.warm !== null && this.current === 'gone' && !this.buildsBase;
   }
 
   get isOpen(): boolean {
@@ -433,7 +476,7 @@ export class Sandbox extends EventRecorder {
   }
 
   takesFirstRunOn(host: RunnerHost, now: Date): boolean {
-    return this.isWarm && this.takesRunOn(host, now);
+    return this.isWarm && !this.buildsBase && this.takesRunOn(host, now);
   }
 
   waitsForFollowUpOn(host: RunnerHost, now: Date): boolean {
@@ -445,7 +488,20 @@ export class Sandbox extends EventRecorder {
   }
 
   warmFits(offer: RunnerOffer): boolean {
-    return this.isRequested && (this.warm?.fits(offer) ?? false);
+    return (
+      this.isRequested &&
+      (this.warm?.fits(offer) ?? false) &&
+      (this.state.base?.isBuilding ?? true)
+    );
+  }
+
+  warmFitsOn(host: RunnerHost, offer: RunnerOffer, at: Date): boolean {
+    const base = this.baseAt(at);
+
+    return (
+      this.warmFits(offer) &&
+      (base === null || (base.isBuilding && base.isOrderedBy(host.source)))
+    );
   }
 
   keptBy(host: RunnerHost, now: Date): boolean {
@@ -479,10 +535,10 @@ export class Sandbox extends EventRecorder {
     tokenHash: TokenHash,
     at: Date,
   ): Sandbox {
-    if (!this.warmFits(offer)) {
+    if (!this.warmFitsOn(host, offer, at)) {
       throw new InconsistentStateError(
         'sandbox',
-        'is not a requested warm sandbox for a placement the host offers',
+        'is not a requested warm sandbox for a placement the host offers, or builds a base for another pool',
       );
     }
 
@@ -765,6 +821,7 @@ export class Sandbox extends EventRecorder {
       return this;
     }
 
+    const base = this.baseAt(at);
     const lost = this.with({
       stage: {
         kind: SANDBOX_LIFECYCLE.next('lose', stage.kind),
@@ -772,6 +829,15 @@ export class Sandbox extends EventRecorder {
         warm: warmIn(stage),
         placement: stage.placement,
       },
+      base: base?.isBuilding
+        ? base.ended(
+            BaseBuildReport.failed(
+              'The host lost the sandbox before it reported the build.',
+              base.timings,
+            ),
+            at,
+          )
+        : base,
     });
     lost.record(new SandboxLost(this.state.id, this.state.workspaceId));
 
@@ -826,6 +892,10 @@ export class Sandbox extends EventRecorder {
       return false;
     }
 
+    if (this.state.base !== null) {
+      return !(this.baseAt(now)?.isBuilding ?? false);
+    }
+
     if (this.warm !== null) {
       return now.getTime() - this.state.startedAt.getTime() >= policy.warmAgeMs;
     }
@@ -837,13 +907,54 @@ export class Sandbox extends EventRecorder {
   }
 
   drainedWhenDue(policy: SandboxDrainPolicy, now: Date): Sandbox {
-    const held = this.withoutExpiredLeases(now);
+    const held = this.withoutExpiredLeases(now).withBaseAt(now);
 
     if (!held.drainDue(policy, now)) {
       return held;
     }
 
     return held.isPlaced ? held.drain() : held.lost(now);
+  }
+
+  fetchesForBaseAt(now: Date): boolean {
+    return (
+      this.isOpen && this.isPlaced && (this.baseAt(now)?.isBuilding ?? false)
+    );
+  }
+
+  takesBaseReportFrom(hostId: HostId): boolean {
+    return this.buildsBase && this.isOn(hostId);
+  }
+
+  endBase(report: BaseBuildReport, hostId: HostId, at: Date): Sandbox {
+    const base = this.baseAt(at);
+
+    if (base === null || !this.takesBaseReportFrom(hostId)) {
+      throw new InconsistentStateError(
+        'sandbox',
+        `builds no base, or host ${hostId.value} did not take its build`,
+      );
+    }
+
+    const ended = this.with({ base: base.ended(report, at) });
+
+    return ended.isOpen ? ended.drain() : ended;
+  }
+
+  endedWhenBaseTimedOut(now: Date): Sandbox {
+    const timedOut = this.withBaseAt(now);
+
+    if (timedOut === this || !timedOut.isOpen) {
+      return timedOut;
+    }
+
+    return timedOut.isPlaced ? timedOut.drain() : timedOut.lost(now);
+  }
+
+  private withBaseAt(now: Date): Sandbox {
+    const base = this.baseAt(now);
+
+    return base === this.state.base ? this : this.with({ base });
   }
 
   private isHeldBy(holder: LeaseHolder): boolean {
