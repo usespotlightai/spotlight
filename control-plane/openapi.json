@@ -53297,6 +53297,39 @@
           "ceiling"
         ]
       },
+      "EndedCalibrationResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "spent": {
+            "description": "What it spent in all: its runs and judging them",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "ceiling": {
+            "description": "The most it could spend: the line’s replay_check ceiling",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayId",
+          "endedAt",
+          "spent",
+          "ceiling"
+        ]
+      },
       "RunningReplayCheckPlanResponseDto": {
         "type": "object",
         "properties": {
@@ -53395,6 +53428,16 @@
               }
             ]
           },
+          "lastCalibration": {
+            "nullable": true,
+            "description": "The station’s last calibration outside a search that ended within the week, while none runs; none otherwise",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EndedCalibrationResponseDto"
+              }
+            ]
+          },
           "checks": {
             "description": "The station’s replay checks whose replay is queued or running, the newest first",
             "type": "array",
@@ -53406,6 +53449,7 @@
         "required": [
           "search",
           "calibration",
+          "lastCalibration",
           "checks"
         ]
       },
