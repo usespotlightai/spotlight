@@ -25,7 +25,12 @@ describe('dispatchedInTurn', () => {
     const older = aReplay({ id: 'replay_a', count: 1 });
     const newer = aReplay({ id: 'replay_b', count: 3, at: later(1) });
 
-    const changed = dispatchedInTurn([newer, older], runIds(), NO_SEARCHES);
+    const changed = dispatchedInTurn(
+      [newer, older],
+      runIds(),
+      NO_SEARCHES,
+      new Date(),
+    );
 
     expect(changed.map((each) => each.id.value)).toEqual([
       'replay_a',
@@ -40,10 +45,10 @@ describe('dispatchedInTurn', () => {
   it('counts runs still in flight against the room, though their replay stopped, until Work says one never was queued', () => {
     const waiting = aReplay({ id: 'replay_b', count: 3, at: later(2) });
     const neverQueued = aReplay({ id: 'replay_a', count: 1 })
-      .reserving(slots(1), runIds())
+      .reserving(slots(1), runIds(), new Date())
       .stop(later(1), BY, 'search-ended');
     const stillRunning = aReplay({ id: 'replay_c', count: 1 })
-      .reserving(slots(1), runIds())
+      .reserving(slots(1), runIds(), new Date())
       .confirm(RunId.of('replay_run_0'), FINGERPRINT, later(1))
       .stop(later(2), BY, 'search-ended');
 
@@ -60,9 +65,12 @@ describe('dispatchedInTurn', () => {
       REPLAY_RUNS_AT_ONCE - 1,
     );
     expect(
-      dispatchedInTurn([stillRunning, waiting], runIds(), NO_SEARCHES).flatMap(
-        (each) => each.occupying,
-      ),
+      dispatchedInTurn(
+        [stillRunning, waiting],
+        runIds(),
+        NO_SEARCHES,
+        new Date(),
+      ).flatMap((each) => each.occupying),
     ).toHaveLength(REPLAY_RUNS_AT_ONCE - 1);
   });
 
@@ -70,6 +78,7 @@ describe('dispatchedInTurn', () => {
     const full = aReplay({ count: 5 }).reserving(
       slots(REPLAY_RUNS_AT_ONCE),
       runIds(),
+      new Date(),
     );
 
     expect(
@@ -77,6 +86,7 @@ describe('dispatchedInTurn', () => {
         [full, aReplay({ id: 'replay_b' })],
         runIds(),
         NO_SEARCHES,
+        new Date(),
       ),
     ).toEqual([]);
   });
@@ -90,8 +100,11 @@ describe('dispatchedInTurn', () => {
       at: later(1),
     });
 
-    const changed = dispatchedInTurn([searched, team], runIds(), (id) =>
-      id.equals(SEARCH) ? 4 : 0,
+    const changed = dispatchedInTurn(
+      [searched, team],
+      runIds(),
+      (id) => (id.equals(SEARCH) ? 4 : 0),
+      new Date(),
     );
     const occupied = (id: string) =>
       changed.find((each) => each.id.value === id)?.occupying.length;
@@ -105,10 +118,15 @@ describe('dispatchedInTurn', () => {
       id: 'replay_search',
       count: 6,
       searchId: SEARCH,
-    }).reserving(slots(3), runIds());
+    }).reserving(slots(3), runIds(), new Date());
     const team = aReplay({ id: 'replay_team', count: 5, at: later(1) });
 
-    const changed = dispatchedInTurn([searching, team], runIds(), () => 4);
+    const changed = dispatchedInTurn(
+      [searching, team],
+      runIds(),
+      () => 4,
+      new Date(),
+    );
 
     expect(
       changed.find((each) => each.id.value === 'replay_search')?.occupying,
@@ -121,7 +139,9 @@ describe('dispatchedInTurn', () => {
   it('hands a search no runs once it has no room, as when it has ended', () => {
     const searched = aReplay({ count: 3, searchId: SEARCH });
 
-    expect(dispatchedInTurn([searched], runIds(), NO_SEARCHES)).toEqual([]);
+    expect(
+      dispatchedInTurn([searched], runIds(), NO_SEARCHES, new Date()),
+    ).toEqual([]);
   });
 });
 

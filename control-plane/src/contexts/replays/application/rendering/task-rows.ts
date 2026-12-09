@@ -58,6 +58,7 @@ const UNREPLAYABLE: Readonly<Record<UnreplayableReason, string>> = {
 
 const FAILURES: Readonly<Record<RunFailureCode, string>> = {
   exited: 'the agent stopped with an error',
+  'usage-limited': 'the runner hit its model usage limit',
   unprepared: 'the run failed before the agent started',
   refused: 'the config is not allowed in a replay',
   unprovisioned: 'no runner was available',

@@ -110,7 +110,7 @@ describe('observedCostPerRun', () => {
       ceiling: Money.ceiling(100, 'USD'),
       at: later(120_000),
       by: BY,
-    }).reserving(slots(1), runIds());
+    }).reserving(slots(1), runIds(), new Date());
     const run = present(reserved.entries.find((each) => each.run)?.run);
     const unfinished = reserved
       .confirm(run, FINGERPRINT, NOW)

@@ -49,8 +49,10 @@ import {
   type StoredEntryPairing,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
+  modelSpentOf,
   optionalModelSpentOf,
   optionalStoredSpent,
+  storedSpent,
 } from '@replays/infrastructure/persistence/drizzle/stored-model-spent';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -285,6 +287,11 @@ const toEntry = (row: EntryRow): ReplayEntry =>
       SkippedHook.of(each.hook, each.because),
     ),
     skippedHooksAttempt: row.skippedHooksAttempt,
+    retried: row.retriedRuns.map((each) => ({
+      run: RunId.of(each.run),
+      spent: modelSpentOf(each.spent),
+    })),
+    dueAt: row.dueAt,
   });
 
 const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
@@ -401,6 +408,11 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
     because: each.because,
   })),
   skippedHooksAttempt: entry.skippedHooksAttempt,
+  retriedRuns: entry.retried.map((each) => ({
+    run: each.run.value,
+    spent: storedSpent(each.spent),
+  })),
+  dueAt: entry.dueAt,
 });
 
 @Injectable()
