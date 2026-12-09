@@ -13,6 +13,7 @@ import {
   type TrialRepositories,
   trialBlockOf,
   replyToFirstAskOf,
+  trialReachOf,
   trialStandingOnLineOf,
   wentOnAfterAsking,
   wentOnAfterAskingIn,
@@ -89,6 +90,25 @@ describe('trialBlockOf', () => {
     expect(trialBlockOf(WENT_ON)?.reason).toBe('asked-a-person');
   });
 
+  it('reaches only up to a run’s first ask when asked to and a person replied to that ask (R10-18)', () => {
+    const asked = {
+      position: 0,
+      kind: 'asked',
+      ofTheRun: true,
+      byAPerson: false,
+    } as const;
+    const reply = {
+      position: 1,
+      kind: 'message',
+      ofTheRun: false,
+      byAPerson: true,
+    } as const;
+
+    expect(trialReachOf(true, [asked, reply])).toBe('up-to-its-ask');
+    expect(trialReachOf(true, [asked])).toBe('whole-run');
+    expect(trialReachOf(false, [asked, reply])).toBe('whole-run');
+  });
+
   it('lets a trial replay that run up to its first ask (R10-18)', () => {
     expect(trialBlockOf(WENT_ON, 'up-to-its-ask')).toBeNull();
     expect(
@@ -107,13 +127,36 @@ describe('trialStandingOnLineOf', () => {
     }),
   });
 
+  const replied = [
+    { position: 0, kind: 'asked', ofTheRun: true, byAPerson: false },
+    { position: 1, kind: 'message', ofTheRun: false, byAPerson: true },
+    { position: 2, kind: 'passed', ofTheRun: true, byAPerson: false },
+  ] as const;
+  const unanswered = [replied[0], replied[2]];
+
   it.each([
-    ['a run that never asked', FACTS, api, null, false],
-    ['a run that went on after asking', WENT_ON, api, 'asked-a-person', true],
+    ['a run that never asked', FACTS, api, replied, null, false],
+    [
+      'a run that went on after a reply to its ask',
+      WENT_ON,
+      api,
+      replied,
+      'asked-a-person',
+      true,
+    ],
+    [
+      'a run that went on after asking, with no reply to its ask',
+      WENT_ON,
+      api,
+      unanswered,
+      'asked-a-person',
+      false,
+    ],
     [
       'a run that went on after asking, on a repository the line lost',
       WENT_ON,
       null,
+      replied,
       'repository-gone',
       false,
     ],
@@ -121,15 +164,19 @@ describe('trialStandingOnLineOf', () => {
       'a run still running',
       { ...WENT_ON, ended: false },
       api,
+      replied,
       'still-running',
       false,
     ],
-  ] as const)('reads %s', (_, facts, checkedOut, reason, sentBackOnly) => {
-    const standing = trialStandingOnLineOf(facts, onLine(checkedOut), []);
+  ] as const)(
+    'reads %s',
+    (_, facts, checkedOut, notes, reason, sentBackOnly) => {
+      const standing = trialStandingOnLineOf(facts, onLine(checkedOut), notes);
 
-    expect(standing.block?.reason ?? null).toBe(reason);
-    expect(standing.sentBackOnly).toBe(sentBackOnly);
-  });
+      expect(standing.block?.reason ?? null).toBe(reason);
+      expect(standing.sentBackOnly).toBe(sentBackOnly);
+    },
+  );
 });
 
 describe('replyToFirstAskOf', () => {

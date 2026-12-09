@@ -715,24 +715,52 @@ describe('StationTrials', () => {
   });
 
   it('orders a trial of a run that went on with a person’s reply only up to its first ask, when asked to (R10-18)', async () => {
-    taskNotes = [
+    const asked = TaskNote.of({
+      position: NotePosition.of(0),
+      station: StationName.of('Build'),
+      stationId: BUILD,
+      body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
+      at: NOW,
+      voice: Voice.station(ORIGINAL),
+      kind: 'asked',
+    });
+    const wentOn = (position: number) =>
       TaskNote.of({
-        position: NotePosition.of(0),
+        position: NotePosition.of(position),
         station: StationName.of('Build'),
         stationId: BUILD,
-        body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
+        body: TaskNoteBody.of('Drained newest first, as told.'),
         at: NOW,
         voice: Voice.station(ORIGINAL),
-        kind: 'asked',
-      }),
+        kind: 'passed',
+      });
+
+    taskNotes = [asked, wentOn(1)];
+
+    expect(
+      reasonOf(await trialsOf().order(request({ upToItsAsk: true }))),
+    ).toBe('asked-a-person');
+
+    taskNotes = [
+      asked,
       TaskNote.of({
         position: NotePosition.of(1),
         station: StationName.of('Build'),
         stationId: BUILD,
-        body: TaskNoteBody.of('Drained oldest first, as answered.'),
+        body: TaskNoteBody.of('No: drain newest first.'),
         at: NOW,
-        voice: Voice.station(ORIGINAL),
-        kind: 'passed',
+        voice: Voice.person(UserId.of('user_maya')),
+        kind: 'message',
+      }),
+      wentOn(2),
+      TaskNote.of({
+        position: NotePosition.of(3),
+        station: StationName.of('Build'),
+        stationId: BUILD,
+        body: TaskNoteBody.of('Thanks.'),
+        at: NOW,
+        voice: Voice.person(UserId.of('user_maya')),
+        kind: 'message',
       }),
     ];
 
@@ -740,8 +768,15 @@ describe('StationTrials', () => {
     expect(trials).toEqual([]);
 
     ordered(await trialsOf().order(request({ upToItsAsk: true })));
+    const sentBack = ordered(
+      await trialsOf().order(
+        request({ runId: 'run_3', followUp: 'sent-back', upToItsAsk: true }),
+      ),
+    );
 
-    expect(trials).toHaveLength(1);
+    expect(trials).toHaveLength(2);
+    expect(sentBack.order.spec.briefing).toContain('> No: drain newest first.');
+    expect(sentBack.order.spec.briefing).not.toContain('Thanks.');
   });
 
   it('answers a repeated order with the order it stored, and refuses an id that tries another run', async () => {

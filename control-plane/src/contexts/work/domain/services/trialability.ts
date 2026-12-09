@@ -210,6 +210,26 @@ export const replyToFirstAskOf = (
     : null;
 };
 
+export const trialNotesOf = (
+  notes: readonly TaskNote[],
+  run: RunId,
+): TrialNote[] =>
+  notes.map((note) => ({
+    position: note.position.value,
+    kind: note.kind,
+    ofTheRun: note.voice.run?.equals(run) ?? false,
+    byAPerson: note.voice.isPerson,
+  }));
+
+// A run that went on after asking is trialable up to its first ask only when a person replied to that ask.
+export const trialReachOf = (
+  upToItsAsk: boolean,
+  notes: readonly TrialNote[],
+): TrialReach =>
+  upToItsAsk && replyToFirstAskOf(notes) !== null
+    ? 'up-to-its-ask'
+    : 'whole-run';
+
 /** A run that went on after a person's reply stands only for work people sent back, replayed up to its first ask. */
 export interface TrialStanding {
   readonly block: TrialBlock | null;
@@ -222,7 +242,11 @@ export const trialStandingOnLineOf = (
   onLine: TrialRepositories | null,
   notes: readonly TrialNote[],
 ): TrialStanding => {
-  const upToItsAsk = trialBlockOnLineOf(facts, onLine, 'up-to-its-ask');
+  const upToItsAsk = trialBlockOnLineOf(
+    facts,
+    onLine,
+    trialReachOf(true, notes),
+  );
   const block = upToItsAsk ?? trialBlockOf(facts);
   const sentBackOnly = upToItsAsk === null && block !== null;
 
