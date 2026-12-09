@@ -174,7 +174,7 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
 
   const { shows, route, seeded } = facts.forCanary;
   const pattern =
-    facts.proof?.control.verdict === 'underpowered' || shows === null
+    shows === null
       ? UNTOLD
       : nonEmpty(seeded)
         ? `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}) at this station's volume. ${seeded} Too few new tasks come here in time to gate a fix on either, so it bounded how much success the change could lose on the station's other tasks.`

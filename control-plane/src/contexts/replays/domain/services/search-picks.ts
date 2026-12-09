@@ -54,12 +54,17 @@ export const controlDeclineOf = (
   proof?.control.verdict === 'broken' ? 'catastrophic-loss' : null;
 
 // A pick whose control had too few held-out tasks to tell goes on as a canary proposal does: to a canary where one can decide, else to a person (R10-31).
-export const routedPickOf = (pick: SearchPick): SearchPick =>
+// A search whose pattern only a canary proves goes there anyway: its control is only noted.
+export const routedPickOf = (
+  pick: SearchPick,
+  provesOnCanary: boolean,
+): SearchPick =>
   pick.outcome === 'picked' &&
   !pick.forCanary &&
+  !provesOnCanary &&
   pick.proofs?.find((each) => each.candidateId.equals(pick.candidateId))
     ?.control.verdict === 'underpowered'
-    ? { ...pick, forCanary: true }
+    ? { ...pick, forCanary: true, controlUntold: true }
     : pick;
 
 const declineOf = (

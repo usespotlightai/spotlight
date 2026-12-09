@@ -54,18 +54,15 @@ export interface PickedResult {
   readonly proof: CandidateProof | null;
   // How a change proposed for a canary goes on, when the search could only propose one.
   readonly forCanary: CanaryRoute | null;
+  // It goes on that way only because gate (b) had too few held-out tasks to tell (R10-31).
+  readonly controlUntold: boolean;
   // Set when the station is calibrated with a caveat.
   readonly caveat?: string | null;
 }
 
 const UNTOLD = 'Not enough held-out tasks to tell whether it lowers success';
 
-const forCanaryOf = (
-  route: CanaryRoute,
-  proof: CandidateProof | null,
-): string => {
-  const untold = proof?.control.verdict === 'underpowered';
-
+const forCanaryOf = (route: CanaryRoute, untold: boolean): string => {
   switch (route.kind) {
     case 'canary':
       return untold
@@ -426,7 +423,7 @@ export const SearchResultWording = {
       points: [
         changeOf(picked),
         picked.forCanary
-          ? forCanaryOf(picked.forCanary, picked.proof)
+          ? forCanaryOf(picked.forCanary, picked.controlUntold)
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...(picked.objective === 'pattern' && !picked.forCanary
