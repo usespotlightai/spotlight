@@ -56,6 +56,7 @@ export const withPatternTasks = (input: {
       run.unreplayableReason === null &&
       run.taskId !== null &&
       wanted.has(run.taskId.value) &&
+      !set.wasDropped(run.runId) &&
       input.firstRuns.has(run.runId.value) &&
       changes.references.has(run.runId.value) &&
       (run.stationId?.equals(set.station.stationId) ?? false) &&

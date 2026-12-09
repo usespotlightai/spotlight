@@ -46,6 +46,7 @@ const setOf = (count: number): ReplaySet =>
     refreshedAt: null,
     lastRefresh: null,
     stationGoneAt: null,
+    dropped: [],
     version: 0,
   });
 

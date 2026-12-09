@@ -112,6 +112,11 @@ const bearing = (token: string) => ({
       .set('Authorization', `Bearer ${token}`)
       .set('Spotlight-Client', 'cli/1.2.3')
       .send({}),
+  delete: (path: string) =>
+    http()
+      .delete(path)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Spotlight-Client', 'cli/1.2.3'),
 });
 
 const tokenWith = async (scopes: readonly string[]) => {
@@ -919,4 +924,48 @@ describe('a station whose accepted runs changed no file (R10)', () => {
     ).toEqual(entries.map(() => 'handover'));
     expect(await replays()).toBe(before);
   });
+});
+
+interface ReplaySetRead {
+  readonly entries: readonly { readonly runId: string }[];
+  readonly dropped: readonly { readonly runId: string }[];
+}
+
+describe('a run a person drops from the replay set (R11 F6)', () => {
+  const setPath = () =>
+    `/api/teams/${team.teamId.value}/stations/${BUILD}/replay-set`;
+  const runsIn = (set: ReplaySetRead) => set.entries.map((each) => each.runId);
+
+  it('leaves the set for good, and the set takes in the next eligible run in its place', async () => {
+    const before = bodyOf<ReplaySetRead>(
+      await bearing(readToken).get(setPath()).expect(200),
+    );
+    const stale = present(before.entries[0]).runId;
+    const next = await anOriginal();
+
+    await bearing(readToken)
+      .delete(`${setPath()}/entries/${stale}`)
+      .expect(403);
+
+    const after = bodyOf<ReplaySetRead>(
+      await bearing(planToken)
+        .delete(`${setPath()}/entries/${stale}`)
+        .expect(200),
+    );
+
+    expect(runsIn(after)).not.toContain(stale);
+    expect(runsIn(after)).toContain(next);
+    expect(after.dropped.map((each) => each.runId)).toEqual([stale]);
+
+    await bearing(planToken)
+      .delete(`${setPath()}/entries/${stale}`)
+      .expect(404);
+    expect(
+      runsIn(
+        bodyOf<ReplaySetRead>(
+          await bearing(readToken).get(setPath()).expect(200),
+        ),
+      ),
+    ).not.toContain(stale);
+  }, 120_000);
 });
