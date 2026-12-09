@@ -1,6 +1,7 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -20,6 +21,7 @@ import {
   type RefreshCutoff,
   refreshCutoff,
   refreshOf,
+  replayableUpToTheirAsk,
 } from '@replays/domain/services/replay-set-refresh';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -43,6 +45,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     private readonly insights: InsightsPort,
     private readonly accepted: AcceptedChanges,
     private readonly uncorrected: UncorrectedRuns,
+    private readonly askedRuns: CorrectedAtTheirAsk,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -162,16 +165,16 @@ export class RefreshReplaySets implements PendingJobsPort {
       return false;
     }
 
-    const recent = await this.trialableRuns.recentAt(
+    const seenRecent = await this.trialableRuns.recentAt(
       seen.workspaceId,
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
-    const patternRuns = await this.patternRunsOf(seen, patternTasks);
+    const seenPatternRuns = await this.patternRunsOf(seen, patternTasks);
     const runs = [
       ...seen.runs,
-      ...recent.map((each) => each.runId),
-      ...patternRuns
+      ...seenRecent.map((each) => each.runId),
+      ...seenPatternRuns
         .filter((each) =>
           patternTasks.some((task) => each.taskId?.equals(task) === true),
         )
@@ -188,6 +191,20 @@ export class RefreshReplaySets implements PendingJobsPort {
       firstRuns,
       unresolved: await this.unresolvedOf(seen, references),
     };
+    const correctedAtTheirAsk = await this.askedRuns.among([
+      ...seenRecent,
+      ...seenPatternRuns,
+    ]);
+    const recent = replayableUpToTheirAsk(
+      seenRecent,
+      correctedAtTheirAsk,
+      originals.outcomes,
+    );
+    const patternRuns = replayableUpToTheirAsk(
+      seenPatternRuns,
+      correctedAtTheirAsk,
+      originals.outcomes,
+    );
     const taskCaused = tasksWithTaskCause(
       await this.searches.ofStation(seen.station.stationId),
     );

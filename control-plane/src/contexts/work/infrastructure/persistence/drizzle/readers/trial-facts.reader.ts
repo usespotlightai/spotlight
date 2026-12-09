@@ -34,6 +34,14 @@ export class DrizzleTrialFacts implements TrialFactsPort {
         reviewing: sql<string | null>`${dispatch.briefedTask}->>'reviewing'`,
         liveTask: task.id,
         title: task.title,
+        notes: sql<
+          {
+            position: number;
+            kind: TaskNoteKind;
+            ofTheRun: boolean;
+            byAPerson: boolean;
+          }[]
+        >`coalesce((select json_agg(json_build_object('position', ${taskNote.position}, 'kind', ${taskNote.kind}, 'ofTheRun', ${taskNote.runId} is not distinct from ${dispatch.id}, 'byAPerson', ${taskNote.voice} = 'person') order by ${taskNote.position}) from ${taskNote} where ${taskNote.taskId} = ${dispatch.taskId} and (${taskNote.runId} = ${dispatch.id} or ${taskNote.voice} = 'person')), '[]'::json)`,
         noteKinds: sql<
           TaskNoteKind[]
         >`coalesce((select array_agg(${taskNote.kind}::text order by ${taskNote.position}) from ${taskNote} where ${taskNote.runId} = ${dispatch.id}), '{}'::text[])`,
@@ -63,6 +71,7 @@ export class DrizzleTrialFacts implements TrialFactsPort {
                   taskExists: row.liveTask !== null,
                   title: row.title,
                   noteKinds: row.noteKinds,
+                  notes: row.notes,
                 },
               ] as const,
             ]

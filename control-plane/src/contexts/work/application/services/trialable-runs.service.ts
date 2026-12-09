@@ -21,7 +21,7 @@ import type {
 } from '@work/application/ports/trialable-runs.port';
 import {
   type TrialRepositories,
-  trialBlockOnLineOf,
+  trialStandingOnLineOf,
   wentOnAfterAsking,
 } from '@work/domain/services/trialability';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -52,7 +52,7 @@ const summaryOf = (
   line: LineMap | null,
 ): TrialableRunSummary => {
   const inWorkspace = run?.workspaceId.value === workspaceId;
-  const block = trialBlockOnLineOf(
+  const { block, sentBackOnly, replyToFirstAsk } = trialStandingOnLineOf(
     run && {
       inWorkspace,
       taskId: ran ? TaskId.of(ran.taskId) : null,
@@ -65,6 +65,7 @@ const summaryOf = (
       wentOnAfterAsking: ran ? wentOnAfterAsking(ran.noteKinds) : false,
     },
     onLineOf(run, ran, line),
+    ran?.notes ?? [],
   );
   const placed = inWorkspace ? run : null;
   const placedRun = placed ? ran : null;
@@ -77,6 +78,8 @@ const summaryOf = (
       ? TrialabilityMapper.reasonCode(block.reason)
       : null,
     description: block?.description ?? null,
+    sentBackOnly,
+    replyToFirstAsk,
     title: placedRun?.title ?? null,
     state: placed?.state ?? null,
     endedAt: placed?.endedAt ?? null,

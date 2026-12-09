@@ -11,6 +11,7 @@ import type {
   TrialRequest,
 } from '@replays/application/ports/station-trials.port';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
+import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { DeleteReplayRunDecisions } from '@replays/application/services/delete-replay-run-decisions.service';
 import {
   ReplayRunDispatch,
@@ -143,21 +144,35 @@ let trials: FakeTrials;
 let runs: FakeRuns;
 let dispatch: ReplayRunDispatch;
 let replayKept: boolean;
+let correctedAtItsAsk: boolean;
 
 beforeEach(() => {
   decisions = new InMemoryReplayRunDecisions();
   trials = new FakeTrials();
   runs = new FakeRuns();
   replayKept = true;
+  correctedAtItsAsk = false;
   dispatch = new ReplayRunDispatch(
     decisions,
     { find: async () => (replayKept ? partial<Replay>({}) : null) },
     trials,
     runs,
+    partial<CorrectedAtTheirAsk>({ is: async () => correctedAtItsAsk }),
   );
 });
 
 describe('ReplayRunDispatch', () => {
+  it('asks Work to replay an original only up to its first ask when a reply to that ask corrected it (R10-18)', async () => {
+    await dispatch.dispatch(ORDER);
+    correctedAtItsAsk = true;
+    await dispatch.dispatch({ ...ORDER, run: RunId.of('run_other') });
+
+    expect(trials.requests.map((each) => each.upToItsAsk)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   it('orders the trial from Work and enqueues it as an isolated replay run', async () => {
     expect(await dispatch.dispatch(ORDER)).toEqual({
       queued: true,

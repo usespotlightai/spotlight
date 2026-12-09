@@ -402,7 +402,11 @@ const trialsOf = () =>
   );
 
 const request = (
-  over: { runId?: string; followUp?: 'accepted' | 'sent-back' | null } = {},
+  over: {
+    runId?: string;
+    followUp?: 'accepted' | 'sent-back' | null;
+    upToItsAsk?: boolean;
+  } = {},
 ) => ({
   runId: over.runId ?? 'run_2',
   basedOn: ORIGINAL.value,
@@ -411,6 +415,7 @@ const request = (
   stationId: BUILD.value,
   config: {},
   followUp: over.followUp ?? null,
+  upToItsAsk: over.upToItsAsk ?? false,
 });
 
 const ordered = (
@@ -695,31 +700,6 @@ describe('StationTrials', () => {
       },
     ],
     [
-      'asked-a-person',
-      () => {
-        taskNotes = [
-          TaskNote.of({
-            position: NotePosition.of(0),
-            station: StationName.of('Build'),
-            stationId: BUILD,
-            body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
-            at: NOW,
-            voice: Voice.station(ORIGINAL),
-            kind: 'asked',
-          }),
-          TaskNote.of({
-            position: NotePosition.of(1),
-            station: StationName.of('Build'),
-            stationId: BUILD,
-            body: TaskNoteBody.of('Drained oldest first, as answered.'),
-            at: NOW,
-            voice: Voice.station(ORIGINAL),
-            kind: 'passed',
-          }),
-        ];
-      },
-    ],
-    [
       'cannot-start',
       () => {
         candidate = candidateOf(LINE, BUILD, {
@@ -732,6 +712,71 @@ describe('StationTrials', () => {
 
     expect(reasonOf(await trialsOf().order(request()))).toBe(reason);
     expect(trials).toEqual([]);
+  });
+
+  it('orders a trial of a run that went on with a person’s reply only up to its first ask, when asked to (R10-18)', async () => {
+    const asked = TaskNote.of({
+      position: NotePosition.of(0),
+      station: StationName.of('Build'),
+      stationId: BUILD,
+      body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
+      at: NOW,
+      voice: Voice.station(ORIGINAL),
+      kind: 'asked',
+    });
+    const wentOn = (position: number) =>
+      TaskNote.of({
+        position: NotePosition.of(position),
+        station: StationName.of('Build'),
+        stationId: BUILD,
+        body: TaskNoteBody.of('Drained newest first, as told.'),
+        at: NOW,
+        voice: Voice.station(ORIGINAL),
+        kind: 'passed',
+      });
+
+    taskNotes = [asked, wentOn(1)];
+
+    expect(
+      reasonOf(await trialsOf().order(request({ upToItsAsk: true }))),
+    ).toBe('asked-a-person');
+
+    taskNotes = [
+      asked,
+      TaskNote.of({
+        position: NotePosition.of(1),
+        station: StationName.of('Build'),
+        stationId: BUILD,
+        body: TaskNoteBody.of('No: drain newest first.'),
+        at: NOW,
+        voice: Voice.person(UserId.of('user_maya')),
+        kind: 'message',
+      }),
+      wentOn(2),
+      TaskNote.of({
+        position: NotePosition.of(3),
+        station: StationName.of('Build'),
+        stationId: BUILD,
+        body: TaskNoteBody.of('Thanks.'),
+        at: NOW,
+        voice: Voice.person(UserId.of('user_maya')),
+        kind: 'message',
+      }),
+    ];
+
+    expect(reasonOf(await trialsOf().order(request()))).toBe('asked-a-person');
+    expect(trials).toEqual([]);
+
+    ordered(await trialsOf().order(request({ upToItsAsk: true })));
+    const sentBack = ordered(
+      await trialsOf().order(
+        request({ runId: 'run_3', followUp: 'sent-back', upToItsAsk: true }),
+      ),
+    );
+
+    expect(trials).toHaveLength(2);
+    expect(sentBack.order.spec.briefing).toContain('> No: drain newest first.');
+    expect(sentBack.order.spec.briefing).not.toContain('Thanks.');
   });
 
   it('answers a repeated order with the order it stored, and refuses an id that tries another run', async () => {

@@ -1,5 +1,6 @@
 import type { RunsPort } from '@replays/application/ports/runs.port';
 import type { StationTrialsPort } from '@replays/application/ports/station-trials.port';
+import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { removeReplayRunDecision } from '@replays/application/services/replay-run-decision-removal';
 import {
   ReplayRunDecision,
@@ -91,6 +92,7 @@ export class ReplayRunDispatch implements ReplayRunDispatching {
     private readonly replays: Pick<ReplayRepository, 'find'>,
     private readonly trials: StationTrialsPort,
     private readonly runs: RunsPort,
+    private readonly askedRuns: CorrectedAtTheirAsk,
   ) {}
 
   async dispatch(order: ReplayRunOrder): Promise<ReplayRunQueued> {
@@ -115,6 +117,10 @@ export class ReplayRunDispatch implements ReplayRunDispatching {
       block: order.block,
       line: order.line,
       answer: order.answer,
+      upToItsAsk: await this.askedRuns.is(
+        order.owner.workspaceId,
+        order.original,
+      ),
     });
 
     if (!ordering.ordered) {

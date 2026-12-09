@@ -613,25 +613,49 @@ describe('a replay set', () => {
       kind,
     });
 
-    await db
-      .insert(schema.taskNote)
-      .values([
-        noteOf(handedOver, 0, 'asked'),
-        noteOf(wentOn, 0, 'asked'),
-        noteOf(wentOn, 1, 'passed'),
-      ]);
+    const unanswered = await anOriginal();
+
+    await db.insert(schema.taskNote).values([
+      noteOf(handedOver, 0, 'asked'),
+      noteOf(wentOn, 0, 'asked'),
+      {
+        taskId: wentOn.taskId,
+        position: 1,
+        stationId: BUILD,
+        body: 'No: drain newest first.',
+        at: new Date(),
+        voice: 'person' as const,
+        authorId: team.owner.value,
+        kind: 'message' as const,
+      },
+      noteOf(wentOn, 2, 'passed'),
+      noteOf(unanswered, 0, 'asked'),
+      noteOf(unanswered, 1, 'passed'),
+    ]);
 
     const summaries = await app
       .get<ReplaysTrialableRunsPort>(REPLAYS_TRIALABLE_RUNS)
       .runSummaries(team.workspaceId, [
         RunId.of(handedOver.runId),
         RunId.of(wentOn.runId),
+        RunId.of(unanswered.runId),
       ]);
-    const reasonOf = (runId: string) =>
-      summaries.find((each) => each.runId.value === runId)?.unreplayableReason;
+    const summaryOf = (runId: string) =>
+      summaries.find((each) => each.runId.value === runId);
 
-    expect(reasonOf(handedOver.runId)).toBeNull();
-    expect(reasonOf(wentOn.runId)).toBe('asked-a-person');
+    expect(summaryOf(handedOver.runId)?.unreplayableReason).toBeNull();
+    expect(summaryOf(wentOn.runId)?.unreplayableReason).toBe('asked-a-person');
+    // It can still be replayed up to its first ask, as work people sent back by their reply (R10-18).
+    expect(summaryOf(wentOn.runId)).toMatchObject({
+      sentBackOnly: true,
+      replyToFirstAsk: 1,
+    });
+    // With no reply to its ask, nothing sent it back.
+    expect(summaryOf(unanswered.runId)).toMatchObject({
+      unreplayableReason: 'asked-a-person',
+      sentBackOnly: false,
+      replyToFirstAsk: null,
+    });
   });
 
   it('keeps the archives its runs started from while it holds them, and releases them once the set lets go of the run', async () => {

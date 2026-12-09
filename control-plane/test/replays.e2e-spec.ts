@@ -19,6 +19,7 @@ import {
   type StationTrialsPort,
 } from '@replays/application/ports/station-trials.port';
 import { CancelReplayRuns } from '@replays/application/services/cancel-replay-runs.service';
+import { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { DeleteReplayRunDecisions } from '@replays/application/services/delete-replay-run-decisions.service';
 import {
   ReplayRunDispatch,
@@ -333,6 +334,7 @@ const dispatchOver = (
     over.replays ?? standingReplays,
     over.trials ?? app.get<StationTrialsPort>(STATION_TRIALS),
     runs,
+    app.get(CorrectedAtTheirAsk),
   );
 
 const replayed = async (original: Original): Promise<string> => {

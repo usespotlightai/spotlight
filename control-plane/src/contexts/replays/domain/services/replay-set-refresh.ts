@@ -33,6 +33,18 @@ const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
   'asked-a-person',
 ]);
 
+export const replayableUpToTheirAsk = <Run extends Replayable>(
+  recent: readonly Run[],
+  correctedAtTheirAsk: ReadonlySet<string>,
+  outcomes: ReadonlyMap<string, OriginalOutcome>,
+): readonly Run[] =>
+  recent.map((run) =>
+    correctedAtTheirAsk.has(run.runId.value) &&
+    originalOutcomeOf(outcomes, run.runId.value) === 'sent-back'
+      ? { ...run, unreplayableReason: null, reason: null }
+      : run,
+  );
+
 export interface RefreshCutoff {
   readonly before: Date;
   readonly unfilledBefore: Date;

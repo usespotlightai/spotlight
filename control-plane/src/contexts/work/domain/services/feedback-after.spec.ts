@@ -3,7 +3,10 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
-import { feedbackAfter } from '@work/domain/services/feedback-after';
+import {
+  feedbackAfter,
+  sentBackFeedbackOf,
+} from '@work/domain/services/feedback-after';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -79,5 +82,30 @@ describe('feedbackAfter', () => {
         RUN,
       ),
     ).toEqual(['Too slow.']);
+  });
+});
+
+describe('sentBackFeedbackOf', () => {
+  it('reads a run that went on after asking as sent back by the reply to its first ask (R10-18)', () => {
+    expect(
+      sentBackFeedbackOf(
+        [
+          noteOf(0, 'Oldest first?', Voice.station(RUN), 'asked'),
+          noteOf(1, 'No: newest first.', MAYA),
+          noteOf(2, 'Done, newest first.', Voice.station(RUN), 'passed'),
+          noteOf(3, 'Thanks.', MAYA),
+        ],
+        RUN,
+      ),
+    ).toEqual(['No: newest first.']);
+  });
+
+  it('reads any other run as its notes after it', () => {
+    const notes = [
+      noteOf(0, 'Done.', Voice.station(RUN), 'passed'),
+      noteOf(1, 'Retries must back off.', MAYA),
+    ];
+
+    expect(sentBackFeedbackOf(notes, RUN)).toEqual(feedbackAfter(notes, RUN));
   });
 });

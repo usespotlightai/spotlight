@@ -11,6 +11,7 @@ import {
   REPLAY_SET_REFRESH_EVERY_MS,
   refreshCutoff,
   refreshOf,
+  replayableUpToTheirAsk,
   UNFILLED_SET_REFRESH_EVERY_MS,
 } from '@replays/domain/services/replay-set-refresh';
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
@@ -583,5 +584,45 @@ describe('isDueForRefresh', () => {
 
   it('never makes a set at a gone station due', () => {
     expect(isDueForRefresh(setOf().stationLeft(NOW), cutoff)).toBe(false);
+  });
+});
+
+describe('a run whose first ask a person corrected by reply (R10-18)', () => {
+  const wentOn = (run: string): Replayable => ({
+    ...recent(run),
+    unreplayableReason: 'asked-a-person',
+    reason:
+      'It asked a person and went on with their answer, which a replay cannot give.',
+  });
+  const SIDES = outcomesOf({ corrected: 'sent-back', accepted: 'accepted' });
+
+  it.each([
+    ['corrected at its ask, on the sent-back side', 'corrected', true],
+    ['corrected at its ask, yet read as accepted', 'accepted', false],
+    ['not corrected at its ask', 'answered', false],
+  ])('replays a run %s up to its ask: %s', (_, run, replayable) => {
+    const [read] = replayableUpToTheirAsk(
+      [wentOn(run)],
+      new Set(['corrected', 'accepted']),
+      SIDES,
+    );
+
+    expect(read.unreplayableReason === null).toBe(replayable);
+  });
+
+  it('adds the corrected run to the set, and lets go of a kept one whose reply turned out to answer it', () => {
+    const changes = refreshing(
+      setOf([entry('answered', NOW)]),
+      replayableUpToTheirAsk(
+        [wentOn('corrected'), wentOn('answered')],
+        new Set(['corrected']),
+        SIDES,
+      ),
+      SIDES,
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['corrected']);
+    expect(removed(changes)).toEqual(['answered']);
   });
 });
