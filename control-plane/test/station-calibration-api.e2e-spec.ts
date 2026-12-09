@@ -581,6 +581,18 @@ describe('a station’s replay calibration', () => {
       expect(refused.detail).toBe(
         'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
       );
+
+      // A search would be refused for the same reason, so the station does not read as searchable (R10-34).
+      const read = await searchability();
+
+      expect(read.searchable).toBe(false);
+      expect(read.reasons).toContainEqual({
+        kind: 'awaiting-live-runs',
+        reason: 'The live config is new and has too few live runs yet.',
+        todo: 'The next search calibrates the station once 3 live runs end (0 so far).',
+        blocking: true,
+        severity: 'info',
+      });
     } finally {
       await db
         .delete(schema.runFact)

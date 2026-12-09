@@ -8,8 +8,10 @@ import {
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -154,6 +156,22 @@ export const configPriceOf = (
     ? { kind: 'priced', ...prices, from: 'live-runs', judging }
     : { kind: 'unpriced' };
 };
+
+// A seed that calibrates the station prices that calibration first, unless the standard only warns or the search proposes for a canary.
+export const seedPricesCalibration = (
+  calibrates: boolean,
+  standard: Pick<CalibrationStandard, 'refuses'>,
+  aim: PatternAim | null,
+): boolean => calibrates && standard.refuses && aim?.provesOnCanary !== true;
+
+// The live runs a new live config has had, while too few ended to price the calibration a search's seed starts with; a seed that prices none waits for none.
+export const liveRunsAwaitedOf = (
+  seedPriced: boolean,
+  price: ConfigPrice | null,
+): { readonly runs: number; readonly needed: number } | null =>
+  seedPriced && price?.kind === 'awaiting-live-runs'
+    ? { runs: price.runs, needed: price.needed }
+    : null;
 
 export const perRunOf = (price: ConfigPrice | null): Money | null =>
   price?.kind === 'priced' ? price.perRun : null;

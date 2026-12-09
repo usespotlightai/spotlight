@@ -39,6 +39,7 @@ const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'flaky-checks':
     'The check of this station gives different results on the same change. Find what makes it flaky, and propose a fix.',
   'no-headroom': null,
+  'awaiting-live-runs': null,
 };
 
 export const promptOf = (reason: Reason): string | null => PROMPTS[reason.kind];
