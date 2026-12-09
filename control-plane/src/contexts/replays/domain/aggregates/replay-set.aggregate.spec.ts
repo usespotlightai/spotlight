@@ -142,6 +142,17 @@ describe('ReplaySet', () => {
       ]);
     });
 
+    it('forgets runs it dropped longer ago than any refresh would take them back', () => {
+      const later = new Date(NOW.getTime() + 91 * 24 * 60 * 60 * 1_000);
+      const dropped = aSet(2)
+        .drop(RunId.of('original_0'), NOW, SetUsers.none())
+        .drop(RunId.of('original_1'), later, SetUsers.none());
+
+      expect(dropped.dropped).toEqual([
+        { runId: RunId.of('original_1'), at: later },
+      ]);
+    });
+
     it('never takes the run in again', () => {
       const dropped = aSet()
         .refresh(adding(replayable('run_1')), NOW, SetUsers.none())

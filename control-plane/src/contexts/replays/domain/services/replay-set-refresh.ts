@@ -1,4 +1,5 @@
 import {
+  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_SIZE,
   type Replayable,
   type ReplaySet,
@@ -18,8 +19,6 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
-
-export const KEPT_RUN_MAX_AGE_MS = 90 * DAY_MS;
 
 export const REPLAY_SET_REFRESH_EVERY_MS = 7 * DAY_MS;
 

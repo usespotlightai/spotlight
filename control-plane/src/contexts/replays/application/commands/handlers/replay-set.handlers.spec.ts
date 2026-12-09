@@ -446,6 +446,28 @@ describe('RefreshReplaySets', () => {
     expect(runsOfSet()).toEqual(['run_2', 'run_3']);
   });
 
+  it('keeps a drop when the refill after it fails, and refills at the next refresh', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [recent('run_2'), recent('run_1')];
+    await refreshing().processDue();
+    const recentAt = suppliers.trialableRuns.recentAt.bind(
+      suppliers.trialableRuns,
+    );
+    suppliers.trialableRuns.recentAt = async () => {
+      throw new Error('Work is down');
+    };
+
+    await refreshing().drop(ReplaySetId.of('set_1'), RunId.of('run_1'));
+
+    expect(runsOfSet()).toEqual(['run_2']);
+
+    suppliers.trialableRuns.recentAt = recentAt;
+    suppliers.trialableRuns.recent = [recent('run_3'), recent('run_1')];
+    await refreshing().refreshBefore(ReplaySetId.of('set_1'));
+
+    expect(runsOfSet()).toEqual(['run_2', 'run_3']);
+  });
+
   it('refuses to drop a run while a replay of the set is in progress', async () => {
     await memory.setRepository.add(unrefreshed());
     suppliers.trialableRuns.recent = [recent('run_1')];

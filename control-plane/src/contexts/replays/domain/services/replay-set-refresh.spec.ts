@@ -1,4 +1,5 @@
 import {
+  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_SIZE,
   type Replayable,
   ReplaySet,
@@ -7,7 +8,6 @@ import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   isDueForRefresh,
-  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_REFRESH_EVERY_MS,
   refreshCutoff,
   refreshOf,

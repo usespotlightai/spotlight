@@ -26,11 +26,11 @@ export class DropReplaySetEntryHandler implements CommandHandlerPort<
         command.teamId,
         command.actor.principal,
       );
-      const set = await this.access.setOfStationOn(access, command.stationId);
-
       if (!access.mayPlan) {
         return forbiddenTo('plan');
       }
+
+      const set = await this.access.setOfStationOn(access, command.stationId);
 
       await this.refreshing.drop(set.id, RunId.of(command.runId));
 
