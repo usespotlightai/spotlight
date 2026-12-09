@@ -274,8 +274,7 @@ export class CheckSearchReadiness {
     };
   }
 
-  // The same gates the schedule meets, for a station looked at outside a search.
-  // The live runs a new live config still needs before a search here can price the calibration its seed starts with.
+  // The live runs a new live config still needs before a search with no pattern's aim, as the schedule starts, can price the calibration its seed starts with.
   async liveRunsAwaitedAt(
     set: ReplaySet,
     currency: string,
@@ -305,6 +304,7 @@ export class CheckSearchReadiness {
     );
   }
 
+  // The same gates the schedule meets, for a station looked at outside a search.
   async gatesAt(
     set: ReplaySet,
     objective: SearchObjective | null,
