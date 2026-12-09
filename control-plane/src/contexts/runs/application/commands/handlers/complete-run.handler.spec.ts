@@ -84,6 +84,7 @@ const completing = (
     }),
     { now: () => NOW, sleep: async () => {} },
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
+    { showsAUsageLimit: (message) => message.includes('usage limit') },
   );
 
 const chatRun = () =>
@@ -206,6 +207,23 @@ describe('CompleteRunHandler', () => {
 
     expect(files.asked).toEqual([]);
     expect(saved[0]?.state).toBe('failed');
+  });
+
+  it('fails a run as usage-limited when its harness’s message says the runner hit its usage limit, and as exited otherwise (R10-36)', async () => {
+    const failedWith = async (message: string) => {
+      const saved: Run[] = [];
+
+      await completing(async (run) => void saved.push(run)).execute(
+        new CompleteRunCommand('run_1', 'runner_1', 1, 'failed', message),
+      );
+
+      return saved[0]?.outcome?.failure?.code;
+    };
+
+    expect(await failedWith('Claude AI usage limit reached')).toBe(
+      'usage-limited',
+    );
+    expect(await failedWith('boom')).toBe('exited');
   });
 
   it('refuses a second report of a turn whose run it suspended', async () => {

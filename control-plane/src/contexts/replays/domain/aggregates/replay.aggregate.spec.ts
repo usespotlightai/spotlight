@@ -527,6 +527,17 @@ describe('Replay', () => {
       expect(replay.spent.amount).toBeCloseTo(1.5);
     });
 
+    it('charges a run at the limit that its harness did not price at the unpriced rate, so its ceiling still counts it', () => {
+      const replay = reserved(aReplay({ count: 1, unpricedRate: 3 }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .recordRunEnd(run(0), endOf('failed', { failure: 'usage-limited' }))
+        .measure(run(0), premeteredMeasuresOf(null), later(61_000));
+
+      expect(replay.entries[0]?.retried).toHaveLength(1);
+      expect(replay.unpricedRuns).toBe(1);
+      expect(replay.charged.amount).toBeCloseTo(3);
+    });
+
     it('scores a run that exited for its own work as a failure, and does not run it again', () => {
       const replay = reserved(aReplay({ count: 1 }), 1)
         .confirm(run(0), FINGERPRINT, NOW)

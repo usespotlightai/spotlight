@@ -100,6 +100,19 @@ describe('a run completion', () => {
     ).toMatchObject({ failure: null, stopped: true });
   });
 
+  it('ends a failed turn its runner’s usage limit stopped as usage-limited, and only a failed one (R10-36)', () => {
+    const turnOf = (outcome: string, exitCode: number) =>
+      RunCompletion.of({
+        outcome,
+        exitCode,
+        message: 'usage limit reached',
+        usageLimited: true,
+      }).turnOutcome().failure?.code;
+
+    expect(turnOf('failed', 1)).toBe('usage-limited');
+    expect(turnOf('setup-failed', -1)).toBe('unprepared');
+  });
+
   it('leaves a timed-out run to its lease rather than ending a turn', () => {
     const completion = RunCompletion.of({ outcome: 'timed-out', exitCode: -1 });
 
