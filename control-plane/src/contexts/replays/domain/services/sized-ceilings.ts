@@ -10,24 +10,16 @@ import {
 } from '@replays/domain/services/judging-price';
 import { checkCostOf } from '@replays/domain/services/replay-check-plan';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
+import {
+  type Money,
+  wholeCeilingOf,
+} from '@replays/domain/value-objects/money.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 
 type Priced = Extract<ConfigPrice, { readonly kind: 'priced' }>;
-
-/**
- * A ceiling Spotlight sizes, or proposes to a person, is the need rounded up
- * to a whole amount of its currency, as a person would write it, and never
- * more than a ceiling may be.
- */
-export const wholeCeilingOf = (need: Money): Money =>
-  Money.ceiling(
-    Math.min(MAX_CEILING, Math.max(1, Math.ceil(need.amount - 1e-9))),
-    need.currency,
-  );
 
 const larger = (one: Money, other: Money | null | undefined): Money =>
   other?.sameCurrencyAs(one) && one.isWithin(other) ? other : one;

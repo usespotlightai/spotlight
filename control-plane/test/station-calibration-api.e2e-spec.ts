@@ -902,6 +902,15 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
       expect(await plan()).toMatchObject({
         raise: { ceiling: 'replay_check', proposed: { url: null } },
       });
+      // A second click finds the pull request the first one opened.
+      expect(
+        bodyOf<{ pullRequestId: string }>(
+          await bearing(planToken)
+            .post(raisesPath())
+            .send({ ceiling: 'replay_check' })
+            .expect(202),
+        ).pullRequestId,
+      ).toBe(proposed.pullRequestId);
       await bearing(planToken)
         .post(raisesPath())
         .send({ ceiling: 'search' })

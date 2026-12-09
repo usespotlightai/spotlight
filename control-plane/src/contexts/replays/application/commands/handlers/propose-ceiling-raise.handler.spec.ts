@@ -60,6 +60,7 @@ const propose = (
       add: async (pullRequest) => {
         added.push(pullRequest);
       },
+      openRaisesAt: async () => added.filter((each) => each.isOpen),
     },
     IDS,
     CLOCK,
@@ -159,6 +160,9 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
       outcome: 'proposed',
       raise: { ceiling: 'replay_check', to: { amount: 32 } },
     });
+
+    added = [];
+
     expect(await propose('replay_check', true, 12)).toMatchObject({
       raise: { to: { amount: 22 } },
     });
@@ -174,6 +178,17 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
 
     expect(await propose('search')).toEqual({ outcome: 'nothing-to-raise' });
     expect(added).toEqual([]);
+  });
+
+  it('answers a second click with the pull request the first one opened', async () => {
+    suppliers.lines.search = policyOf(10);
+    schedule = skippingFor(policyOf(10).raiseTo(usd(20.3)));
+
+    const first = await propose('search');
+    const second = await propose('search');
+
+    expect(second).toEqual(first);
+    expect(added).toHaveLength(1);
   });
 
   it('is for those who may plan', async () => {

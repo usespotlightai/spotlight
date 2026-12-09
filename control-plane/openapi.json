@@ -22053,7 +22053,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
+                  "$ref": "#/components/schemas/CeilingTooLowProblemResponseDto"
                 }
               }
             }
@@ -23232,7 +23232,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemResponseDto"
+                  "$ref": "#/components/schemas/CeilingTooLowProblemResponseDto"
                 }
               }
             }
@@ -28410,45 +28410,6 @@
           "severity"
         ]
       },
-      "MoneyResponseDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "number",
-            "example": 3.2
-          },
-          "currency": {
-            "type": "string",
-            "example": "USD"
-          }
-        },
-        "required": [
-          "amount",
-          "currency"
-        ]
-      },
-      "ProblemCeilingRaiseResponseDto": {
-        "type": "object",
-        "properties": {
-          "ceiling": {
-            "type": "string",
-            "example": "replay_check",
-            "description": "The written ceiling the start was refused under: `search` or `replay_check`"
-          },
-          "to": {
-            "description": "What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "ceiling",
-          "to"
-        ]
-      },
       "ProblemResponseDto": {
         "type": "object",
         "properties": {
@@ -28494,14 +28455,6 @@
             ],
             "example": "secrets",
             "description": "The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant"
-          },
-          "raise": {
-            "description": "When a written ceiling refused the start, the config pull request Spotlight offers to open raising it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ProblemCeilingRaiseResponseDto"
-              }
-            ]
           }
         },
         "required": [
@@ -44113,6 +44066,23 @@
           "other"
         ]
       },
+      "MoneyResponseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "example": 3.2
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ]
+      },
       "RunTallyResponseDto": {
         "type": "object",
         "properties": {
@@ -49919,6 +49889,92 @@
           "files"
         ]
       },
+      "RaisedCeiling": {
+        "type": "string",
+        "enum": [
+          "search",
+          "replay_check"
+        ],
+        "description": "The written ceiling the start was refused under"
+      },
+      "ProblemCeilingRaiseResponseDto": {
+        "type": "object",
+        "properties": {
+          "ceiling": {
+            "description": "The written ceiling the start was refused under",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RaisedCeiling"
+              }
+            ]
+          },
+          "to": {
+            "description": "What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ceiling",
+          "to"
+        ]
+      },
+      "CeilingTooLowProblemResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "urn:spotlight:problem:version-conflict",
+            "description": "What kind of problem it is; stable, safe to branch on"
+          },
+          "title": {
+            "type": "string",
+            "example": "The integration changed since it was read"
+          },
+          "status": {
+            "type": "number",
+            "example": 409
+          },
+          "detail": {
+            "type": "string",
+            "example": "The integration changed since you read it. Please send the current version as If-Match. Current version: 4"
+          },
+          "errors": {
+            "description": "Each field that is wrong, when the request was invalid",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorResponseDto"
+            }
+          },
+          "currentVersion": {
+            "type": "number",
+            "example": 4,
+            "description": "The version the resource is at now, when a write conflicted"
+          },
+          "permission": {
+            "type": "string",
+            "example": "secrets",
+            "description": "The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant"
+          },
+          "raise": {
+            "description": "When a written ceiling refused the start, the config pull request Spotlight offers to open raising it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProblemCeilingRaiseResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ]
+      },
       "PlannedIntegrationRequestDto": {
         "type": "object",
         "properties": {
@@ -53434,14 +53490,6 @@
           "needed",
           "note"
         ]
-      },
-      "RaisedCeiling": {
-        "type": "string",
-        "enum": [
-          "search",
-          "replay_check"
-        ],
-        "description": "The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling"
       },
       "CeilingRaiseProposedPullRequestResponseDto": {
         "type": "object",

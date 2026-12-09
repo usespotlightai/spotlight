@@ -1,4 +1,10 @@
-import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
+import {
+  MAX_CEILING,
+  Money,
+  wholeCeilingOf,
+} from '@replays/domain/value-objects/money.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 
 export const RAISED_CEILINGS = ['search', 'replay_check'] as const;
 
@@ -35,10 +41,7 @@ export class CeilingRaise {
       return null;
     }
 
-    const to = Money.ceiling(
-      Math.max(1, Math.ceil(needed.amount - 1e-9)),
-      needed.currency,
-    );
+    const to = wholeCeilingOf(needed);
 
     return to.amount > written.amount
       ? new CeilingRaise(input.ceiling, input.onStation, written, to)
@@ -66,11 +69,14 @@ export class CeilingRaise {
     return other.to.isWithin(one.to) ? one : other;
   }
 
-  // The same raise from the ceiling written now; none once that one already reaches it.
-  rebasedOn(written: Money): CeilingRaise | null {
-    return written.sameCurrencyAs(this.to) && this.to.isWithin(written)
-      ? null
-      : new CeilingRaise(this.ceiling, this.onStation, written, this.to);
+  // The same raise from the ceiling the live config writes now, where it writes it; none once that pays for it or Spotlight sizes it.
+  under(live: {
+    readonly search: SearchPolicy | null;
+    readonly threshold: ReplayThreshold | null;
+  }): CeilingRaise | null {
+    const written = this.ceiling === 'search' ? live.search : live.threshold;
+
+    return written?.raiseTo(this.to) ?? null;
   }
 
   toPrimitives(): CeilingRaisePrimitives {

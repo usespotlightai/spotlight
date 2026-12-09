@@ -120,3 +120,14 @@ export class Money {
     return this.micros === other.micros && this.currency === other.currency;
   }
 }
+
+/**
+ * A ceiling Spotlight sizes, or proposes to a person, is the need rounded up
+ * to a whole amount of its currency, as a person would write it, and never
+ * more than a ceiling may be.
+ */
+export const wholeCeilingOf = (need: Money): Money =>
+  Money.ceiling(
+    Math.min(MAX_CEILING, Math.max(1, Math.ceil(need.amount - 1e-9))),
+    need.currency,
+  );

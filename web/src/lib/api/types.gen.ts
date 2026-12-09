@@ -458,22 +458,6 @@ export type FieldErrorResponseDto = {
   severity: 'error' | 'warning';
 };
 
-export type MoneyResponseDto = {
-  amount: number;
-  currency: string;
-};
-
-export type ProblemCeilingRaiseResponseDto = {
-  /**
-   * The written ceiling the start was refused under: `search` or `replay_check`
-   */
-  ceiling: string;
-  /**
-   * What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it
-   */
-  to: MoneyResponseDto;
-};
-
 export type ProblemResponseDto = {
   /**
    * What kind of problem it is; stable, safe to branch on
@@ -494,10 +478,6 @@ export type ProblemResponseDto = {
    * The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant
    */
   permission?: 'configure' | 'secrets' | 'runners' | 'trusts' | 'administer' | 'create-workspaces' | 'plan';
-  /**
-   * When a written ceiling refused the start, the config pull request Spotlight offers to open raising it
-   */
-  raise?: ProblemCeilingRaiseResponseDto;
 };
 
 export type LineResourceResponseDto = {
@@ -6955,6 +6935,11 @@ export type ResolutionSharesResponseDto = {
   other: number | null;
 };
 
+export type MoneyResponseDto = {
+  amount: number;
+  currency: string;
+};
+
 export type RunTallyResponseDto = {
   /**
    * Runs that ran; the rest of the tally counts only these
@@ -9451,6 +9436,48 @@ export type ResourceHclResponseDto = {
   files: Array<TerraformFileResponseDto>;
 };
 
+/**
+ * The written ceiling the start was refused under
+ */
+export type RaisedCeiling = 'search' | 'replay_check';
+
+export type ProblemCeilingRaiseResponseDto = {
+  /**
+   * The written ceiling the start was refused under
+   */
+  ceiling: RaisedCeiling;
+  /**
+   * What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it
+   */
+  to: MoneyResponseDto;
+};
+
+export type CeilingTooLowProblemResponseDto = {
+  /**
+   * What kind of problem it is; stable, safe to branch on
+   */
+  type: string;
+  title: string;
+  status: number;
+  detail: string;
+  /**
+   * Each field that is wrong, when the request was invalid
+   */
+  errors?: Array<FieldErrorResponseDto>;
+  /**
+   * The version the resource is at now, when a write conflicted
+   */
+  currentVersion?: number;
+  /**
+   * The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant
+   */
+  permission?: string;
+  /**
+   * When a written ceiling refused the start, the config pull request Spotlight offers to open raising it
+   */
+  raise?: ProblemCeilingRaiseResponseDto;
+};
+
 export type PlannedIntegrationRequestDto = {
   key: string;
   /**
@@ -11045,11 +11072,6 @@ export type SentBackLackResponseDto = {
    */
   note: string;
 };
-
-/**
- * The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling
- */
-export type RaisedCeiling = 'search' | 'replay_check';
 
 export type CeilingRaiseProposedPullRequestResponseDto = {
   /**
@@ -24265,7 +24287,7 @@ export type StartReplayCheckErrors = {
   /**
    * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
    */
-  409: ProblemResponseDto;
+  409: CeilingTooLowProblemResponseDto;
   /**
    * The planned station is not one the line takes, naming each problem
    */
@@ -24809,7 +24831,7 @@ export type StartStationCalibrationErrors = {
   /**
    * The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running
    */
-  409: ProblemResponseDto;
+  409: CeilingTooLowProblemResponseDto;
 };
 
 export type StartStationCalibrationError = StartStationCalibrationErrors[keyof StartStationCalibrationErrors];

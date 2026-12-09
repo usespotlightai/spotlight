@@ -1,8 +1,23 @@
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
+
+const POLICY = {
+  enabled: true,
+  monthlyCeiling: null,
+  currency: 'USD',
+  periodMilliseconds: 1,
+  onAlert: true,
+  cooldownMilliseconds: 1,
+  agent: null,
+  iterations: null,
+  repeats: null,
+  objective: null,
+  requestsPerDay: 3,
+};
 
 const raiseOf = (written: number, needed: number) =>
   CeilingRaise.of({
@@ -37,12 +52,25 @@ describe('CeilingRaise', () => {
     ).toBeNull();
   });
 
-  it('is based again on the ceiling written now, and is gone once that reaches it', () => {
+  it('is raised again from the ceiling the live config writes now, where it writes it, and is gone once that pays for it or is sized', () => {
     const raise = raiseOf(10, 20.3);
+    const policy = (ceiling: number, sized = false, onStation = true) =>
+      SearchPolicy.of({
+        ...POLICY,
+        ceiling,
+        ceilingSized: sized,
+        ceilingOnStation: onStation,
+      });
+    const again = raise?.under({ search: policy(15), threshold: null });
 
-    expect(raise?.rebasedOn(usd(15))?.from).toEqual(usd(15));
-    expect(raise?.rebasedOn(usd(15))?.to).toEqual(usd(21));
-    expect(raise?.rebasedOn(usd(21))).toBeNull();
+    expect(again?.from).toEqual(usd(15));
+    expect(again?.to).toEqual(usd(21));
+    expect(again?.onStation).toBe(true);
+    expect(raise?.under({ search: policy(21), threshold: null })).toBeNull();
+    expect(
+      raise?.under({ search: policy(15, true), threshold: null }),
+    ).toBeNull();
+    expect(raise?.under({ search: null, threshold: null })).toBeNull();
   });
 
   it('keeps what it is when stored', () => {

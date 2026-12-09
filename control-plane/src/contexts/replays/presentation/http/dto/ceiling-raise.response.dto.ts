@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
-import type { ProblemCeilingRaise } from '@platform/http/resources/problem.exception';
+import { ProblemResponseDto } from '@platform/http/dto/problem.response.dto';
 import type { CeilingRaiseDto } from '@replays/application/dto/ceiling-raise.dto';
 import {
   type CeilingRaise,
@@ -21,17 +21,48 @@ class CeilingRaiseProposedPullRequestResponseDto {
   }
 }
 
+export class ProblemCeilingRaiseResponseDto {
+  @ApiProperty({
+    enum: RAISED_CEILINGS,
+    enumName: 'RaisedCeiling',
+    description: 'The written ceiling the start was refused under',
+  })
+  readonly ceiling: RaisedCeiling;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description:
+      'What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it',
+  })
+  readonly to: MoneyResponseDto;
+
+  constructor(raise: CeilingRaise) {
+    this.ceiling = raise.ceiling;
+    this.to = new MoneyResponseDto({
+      amount: raise.to.amount,
+      currency: raise.to.currency,
+    });
+  }
+}
+
+// A start refused under a written ceiling: with the raise Spotlight offers to propose, when it may raise it.
+export class CeilingTooLowProblemResponseDto extends ProblemResponseDto {
+  @ApiPropertyOptional({
+    type: ProblemCeilingRaiseResponseDto,
+    description:
+      'When a written ceiling refused the start, the config pull request Spotlight offers to open raising it',
+  })
+  readonly raise?: ProblemCeilingRaiseResponseDto;
+}
+
 // A refused start's raise, as its problem offers it.
 export const problemRaiseOf = (
   raise: CeilingRaise | null,
-): { readonly raise?: ProblemCeilingRaise } =>
+): {
+  readonly extensions?: { readonly raise: ProblemCeilingRaiseResponseDto };
+} =>
   raise
-    ? {
-        raise: {
-          ceiling: raise.ceiling,
-          to: { amount: raise.to.amount, currency: raise.to.currency },
-        },
-      }
+    ? { extensions: { raise: new ProblemCeilingRaiseResponseDto(raise) } }
     : {};
 
 export class CeilingRaiseResponseDto {

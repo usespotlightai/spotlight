@@ -12497,45 +12497,6 @@
           "severity"
         ]
       },
-      "MoneyResponseDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "number",
-            "example": 3.2
-          },
-          "currency": {
-            "type": "string",
-            "example": "USD"
-          }
-        },
-        "required": [
-          "amount",
-          "currency"
-        ]
-      },
-      "ProblemCeilingRaiseResponseDto": {
-        "type": "object",
-        "properties": {
-          "ceiling": {
-            "type": "string",
-            "example": "replay_check",
-            "description": "The written ceiling the start was refused under: `search` or `replay_check`"
-          },
-          "to": {
-            "description": "What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "ceiling",
-          "to"
-        ]
-      },
       "ProblemResponseDto": {
         "type": "object",
         "properties": {
@@ -12581,14 +12542,6 @@
             ],
             "example": "secrets",
             "description": "The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant"
-          },
-          "raise": {
-            "description": "When a written ceiling refused the start, the config pull request Spotlight offers to open raising it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ProblemCeilingRaiseResponseDto"
-              }
-            ]
           }
         },
         "required": [

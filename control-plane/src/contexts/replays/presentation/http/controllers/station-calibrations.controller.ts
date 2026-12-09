@@ -49,6 +49,7 @@ import {
 import { CalibrationPlanResponseDto } from '@replays/presentation/http/dto/calibration-plan.response.dto';
 import {
   CeilingRaiseProposedResponseDto,
+  CeilingTooLowProblemResponseDto,
   ProposeCeilingRaiseRequestDto,
   problemRaiseOf,
 } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
@@ -249,6 +250,7 @@ export class StationCalibrationsController {
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
     'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
+    CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,

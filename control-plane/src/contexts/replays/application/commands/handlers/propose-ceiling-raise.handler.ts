@@ -33,7 +33,10 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
       StationSearchScheduleRepository,
       'ofStation'
     >,
-    private readonly pullRequests: Pick<ConfigPullRequestRepository, 'add'>,
+    private readonly pullRequests: Pick<
+      ConfigPullRequestRepository,
+      'add' | 'openRaisesAt'
+    >,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -51,6 +54,23 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
 
       if (!access.mayPlan) {
         return forbiddenTo('plan');
+      }
+
+      // A second click finds the pull request the first one opened.
+      const open = (
+        await this.pullRequests.openRaisesAt(station.stationId)
+      ).find((each) => each.raisesWhileOpen(command.ceiling));
+
+      if (open?.ceilingRaise) {
+        return {
+          outcome: 'proposed',
+          pullRequestId: open.id.value,
+          raise: {
+            ceiling: open.ceilingRaise.ceiling,
+            to: moneyView(open.ceilingRaise.to),
+            proposed: { url: open.url?.value ?? null },
+          },
+        };
       }
 
       const raise = await this.raiseOf(command, access, station);

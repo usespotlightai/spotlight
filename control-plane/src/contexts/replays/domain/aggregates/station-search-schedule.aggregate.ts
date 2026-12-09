@@ -228,11 +228,8 @@ export class StationSearchSchedule extends EventRecorder {
   ceilingRaiseUnder(policy: SearchPolicy | null): CeilingRaise | null {
     const skip = this.state.lastSkip;
 
-    return skip?.reason === 'ceiling-too-low' &&
-      skip.raise &&
-      policy?.enabled &&
-      !policy.ceilingSized
-      ? skip.raise.rebasedOn(policy.ceiling)
+    return skip?.reason === 'ceiling-too-low' && skip.raise && policy?.enabled
+      ? policy.raiseTo(skip.raise.to)
       : null;
   }
 

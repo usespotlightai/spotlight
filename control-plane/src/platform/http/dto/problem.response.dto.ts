@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type { ForbiddenAct } from '@shared-kernel/application/dto/resource-outcomes.dto';
 
 export class FieldErrorResponseDto {
@@ -15,22 +14,6 @@ export class FieldErrorResponseDto {
 
   @ApiProperty({ enum: ['error', 'warning'] })
   readonly severity!: 'error' | 'warning';
-}
-
-export class ProblemCeilingRaiseResponseDto {
-  @ApiProperty({
-    example: 'replay_check',
-    description:
-      'The written ceiling the start was refused under: `search` or `replay_check`',
-  })
-  readonly ceiling!: string;
-
-  @ApiProperty({
-    type: MoneyResponseDto,
-    description:
-      'What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it',
-  })
-  readonly to!: MoneyResponseDto;
 }
 
 export class ProblemResponseDto {
@@ -72,11 +55,4 @@ export class ProblemResponseDto {
       'The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant',
   })
   readonly permission?: ForbiddenAct;
-
-  @ApiPropertyOptional({
-    type: ProblemCeilingRaiseResponseDto,
-    description:
-      'When a written ceiling refused the start, the config pull request Spotlight offers to open raising it',
-  })
-  readonly raise?: ProblemCeilingRaiseResponseDto;
 }

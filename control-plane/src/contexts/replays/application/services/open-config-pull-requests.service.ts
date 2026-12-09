@@ -460,15 +460,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       return goneAs('block-not-found', 'The station is gone from its line.');
     }
 
-    const written =
-      asked.ceiling === 'search'
-        ? live.search && !live.search.ceilingSized
-          ? live.search.ceiling
-          : null
-        : live.threshold && !live.threshold.ceilingSized
-          ? live.threshold.ceiling
-          : null;
-    const raise = written && asked.rebasedOn(written);
+    const raise = asked.under(live);
 
     if (!raise) {
       return goneAs(
