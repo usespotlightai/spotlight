@@ -437,13 +437,15 @@ export class ReplayCalibrations {
     );
     const question = set.referenceQuestion;
     // A growth sits in its chain with what it grows, so a few more replays than readings are read.
-    const chains = (
-      await Promise.all(
-        read
-          .slice(0, MOST_POOLED * (MOST_GROWTHS + 1))
-          .map((each) => this.chainOf(each)),
-      )
-    ).filter((each) => each !== null);
+    const chains: Chain[] = [];
+
+    for (const each of read.slice(0, MOST_POOLED * (MOST_GROWTHS + 1))) {
+      const chain = await this.chainOf(each);
+
+      if (chain) {
+        chains.push(chain);
+      }
+    }
     const outermost = chains.filter(
       (chain) =>
         !chains.some((other) =>

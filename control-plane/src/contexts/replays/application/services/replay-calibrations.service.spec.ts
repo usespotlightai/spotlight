@@ -5,6 +5,7 @@ import {
   InMemoryReplays,
   refreshingFor,
 } from '@replays/application/services/replays.fake-spec';
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import {
@@ -41,7 +42,7 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SET = aSet(12);
 
@@ -668,6 +669,53 @@ describe('ReplayCalibrations', () => {
         discordantTasks: 1,
       });
       expect((await calibrations.statusOf(SET))?.kind).toBe('tracks-live');
+    });
+
+    it('reads the replays each reading grew one at a time, as one transaction’s client needs', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await calibrations.grow(SET);
+
+      const growth = await grownAs(calibrations, []);
+      const again = replayedAs(
+        Replay.start({
+          id: ReplayId.of('replay_grown_again'),
+          set: SET.snapshot,
+          candidate: LIVE.asReplayed,
+          baseline: false,
+          ceiling: Money.ceiling(5, 'USD'),
+          repeats: 2,
+          runSubset: growth.runSubset ?? [],
+          grows: ReplayId.of('replay_live'),
+          at: later(60_000),
+          by: BY,
+        }),
+        failingOn([]),
+      );
+
+      await memory.replayRepository.add(again);
+
+      const find = memory.replayRepository.find.bind(memory.replayRepository);
+      let reading = 0;
+      let most = 0;
+
+      vi.spyOn(memory.replayRepository, 'find').mockImplementation(
+        async (id) => {
+          reading += 1;
+          most = Math.max(most, reading);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          reading -= 1;
+
+          return find(id);
+        },
+      );
+
+      await calibrations.statusOf(SET);
+
+      expect(most).toBe(1);
     });
 
     it('lets a search go with a caveat once no task is left to grow it on', async () => {
