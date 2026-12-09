@@ -17,6 +17,7 @@ import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requeste
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { InvalidMoneyError } from '@replays/domain/exceptions/invalid-money.error';
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
+import { NotACalibrationError } from '@replays/domain/exceptions/not-a-calibration.error';
 import { ReplayEndedError } from '@replays/domain/exceptions/replay-ended.error';
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import {
@@ -157,6 +158,33 @@ describe('Replay', () => {
         aReplay({ count: 2, candidate: candidateOf('live') })
           .calibratesOutsideSearchNow,
       ).toBe(false);
+    });
+
+    it('is stopped by a person as a calibration of the station only when it calibrates outside a search (R11-F5)', () => {
+      const calibration = aReplay({
+        candidate: candidateOf('live'),
+        repeats: 2,
+        calibration: true,
+      });
+      const stopped = calibration.stopCalibration(NOW, BY);
+
+      expect(stopped.current).toBe('stopped');
+      expect(stopped.calibratesOutsideSearchNow).toBe(false);
+      expect(() => stopped.stopCalibration(NOW, BY)).toThrow(ReplayEndedError);
+      expect(() =>
+        aReplay({
+          candidate: candidateOf('live'),
+          repeats: 2,
+          calibration: true,
+          searchId: SEARCH,
+        }).stopCalibration(NOW, BY),
+      ).toThrow(NotACalibrationError);
+      expect(() =>
+        aReplay({ count: 2, candidate: candidateOf('live') }).stopCalibration(
+          NOW,
+          BY,
+        ),
+      ).toThrow(NotACalibrationError);
     });
 
     it('serves as its set’s baseline while it is a baseline that has not ended early', () => {

@@ -1397,6 +1397,41 @@ describe('Station', () => {
       );
     });
 
+    it('stops a calibration outside a search once a person confirms (R11-F5)', async () => {
+      const user = userEvent.setup();
+      running.mockReturnValue({
+        search: null,
+        checks: [],
+        calibration: {
+          replayId: 'replay_calibration',
+          startedAt: '2026-12-03T00:10:00.000Z',
+          spent: { amount: 4.53, currency: 'USD' },
+          ceiling: { amount: 6, currency: 'USD' },
+        },
+      });
+
+      renderAt('station_2');
+
+      await user.click(
+        within(
+          screen.getByRole('list', { name: 'Open at this station' }),
+        ).getByRole('button', { name: 'Stop' }),
+      );
+      expect(screen.getByText('Stop the calibration?')).toBeInTheDocument();
+      await user.click(
+        screen.getByRole('button', { name: 'Stop calibration' }),
+      );
+      expect(stopRunning).toHaveBeenLastCalledWith(
+        {
+          kind: 'calibration',
+          teamId: 'team_1',
+          stationId: 'station_2',
+          id: 'replay_calibration',
+        },
+        expect.anything(),
+      );
+    });
+
     it('says when a stopped check’s baseline keeps running for another check (R9-5a)', async () => {
       const user = userEvent.setup();
       running.mockReturnValue(CHANGE_TEST);

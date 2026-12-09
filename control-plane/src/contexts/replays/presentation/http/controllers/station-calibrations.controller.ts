@@ -1,6 +1,7 @@
-import { Get, HttpStatus, Param, Post, Res } from '@nestjs/common';
+import { Get, HttpCode, HttpStatus, Param, Post, Res } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -14,7 +15,9 @@ import {
   ConventionalApiController,
 } from '@platform/http/resources/conventional-api';
 import { ProblemException } from '@platform/http/resources/problem.exception';
+import { respondUpdated } from '@platform/http/resources/resource-responses';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
+import { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import type {
   StationCalibrationDto,
@@ -31,6 +34,7 @@ import {
 import { CalibrationPlanResponseDto } from '@replays/presentation/http/dto/calibration-plan.response.dto';
 import { StationCalibrationResponseDto } from '@replays/presentation/http/dto/station-calibration.response.dto';
 import { StationSearchabilityResponseDto } from '@replays/presentation/http/dto/station-searchability.response.dto';
+import type { ResourceUpdated } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import type { Principal } from '@shared-kernel/domain/value-objects/principal.vo';
 
@@ -207,6 +211,41 @@ export class StationCalibrationsController {
     }
 
     return this.toResponse(teamId, stationId, actor.principal);
+  }
+
+  @Post('stations/:stationId/calibrations/:replayId/stop')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'stopStationCalibration',
+    summary:
+      'Stop a running calibration of the station, whether a person started it or Spotlight grew it: its queued replay runs are dropped and its runs in flight are cancelled',
+    description:
+      'A calibration a search runs as its seed stops only with its search.',
+  })
+  @ApiParam({ name: 'replayId', type: String })
+  @ApiNoContentResponse({
+    description:
+      'The calibration stopped; what it replayed before the stop still reads',
+  })
+  @ApiProblemResponse(HttpStatus.CONFLICT, 'The calibration has already ended')
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async stop(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @Param('replayId') replayId: string,
+    @CurrentActor() actor: Actor,
+  ): Promise<void> {
+    await respondUpdated(
+      KIND,
+      await this.commandBus.execute<
+        StopStationCalibrationCommand,
+        ResourceUpdated
+      >(new StopStationCalibrationCommand(teamId, stationId, replayId, actor)),
+      async () => undefined,
+    );
   }
 
   private async toResponse(

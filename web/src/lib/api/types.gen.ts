@@ -24678,6 +24678,61 @@ export type ReadCalibrationPlanResponses = {
 
 export type ReadCalibrationPlanResponse = ReadCalibrationPlanResponses[keyof ReadCalibrationPlanResponses];
 
+export type StopStationCalibrationData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+    replayId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/calibrations/{replayId}/stop';
+};
+
+export type StopStationCalibrationErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The calibration has already ended
+   */
+  409: ProblemResponseDto;
+};
+
+export type StopStationCalibrationError = StopStationCalibrationErrors[keyof StopStationCalibrationErrors];
+
+export type StopStationCalibrationResponses = {
+  /**
+   * The calibration stopped; what it replayed before the stop still reads
+   */
+  204: void;
+};
+
+export type StopStationCalibrationResponse = StopStationCalibrationResponses[keyof StopStationCalibrationResponses];
+
 export type ReadStationRunningReplaysData = {
   body?: never;
   headers?: {

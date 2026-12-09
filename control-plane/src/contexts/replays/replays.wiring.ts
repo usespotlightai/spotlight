@@ -75,12 +75,14 @@ import { StartReplayCheckHandler } from '@replays/application/commands/handlers/
 import { StartStationCalibrationHandler } from '@replays/application/commands/handlers/start-station-calibration.handler';
 import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
 import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
+import { StopStationCalibrationHandler } from '@replays/application/commands/handlers/stop-station-calibration.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
+import { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
 import { REPLAYS_EVENT_MAPPERS } from '@replays/application/integration-events/replays.event-mappers';
 import {
   CHANGE_JUDGE_SESSIONS,
@@ -1222,6 +1224,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
     [ReplaysAccess, ReplayCalibrations],
+  ),
+  ...bindCommandHandler(
+    StopStationCalibrationCommand,
+    StopStationCalibrationHandler,
+    [ReplaysAccess, DrizzleReplayRepository, CLOCK, TRANSACTION],
   ),
   ...bindCommandHandler(StopSearchCommand, StopSearchHandler, [
     ReplaysAccess,

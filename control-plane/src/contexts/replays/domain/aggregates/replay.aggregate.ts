@@ -16,6 +16,7 @@ import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requeste
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
 import { ReplayEndedError } from '@replays/domain/exceptions/replay-ended.error';
+import { NotACalibrationError } from '@replays/domain/exceptions/not-a-calibration.error';
 import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
 import type { Scoring } from '@replays/domain/services/entry-result';
@@ -694,13 +695,26 @@ export class Replay extends EventRecorder {
     return this.state.calibration;
   }
 
-  // A calibration of the station started outside a search, by hand or to grow one, while it still replays.
-  get calibratesOutsideSearchNow(): boolean {
+  // A calibration of the station started outside a search, by hand or to grow one.
+  get isStationCalibration(): boolean {
     return (
       (this.state.calibration || this.grows !== null) &&
-      this.calibratesOutsideSearch &&
-      this.isDispatching
+      this.calibratesOutsideSearch
     );
+  }
+
+  // A calibration of the station started outside a search, while it still replays.
+  get calibratesOutsideSearchNow(): boolean {
+    return this.isStationCalibration && this.isDispatching;
+  }
+
+  // A person stops a calibration of the station; a search's replays stop only with their search.
+  stopCalibration(at: Date, by: ChangeActor): Replay {
+    if (!this.isStationCalibration) {
+      throw new NotACalibrationError(this.id.value);
+    }
+
+    return this.stop(at, by, 'requested');
   }
 
   get grows(): ReplayId | null {

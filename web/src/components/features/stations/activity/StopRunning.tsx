@@ -6,13 +6,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { useStopRunningReplays } from '@/hooks/api/useStopRunningReplays';
+import {
+  type StopRunningInput,
+  useStopRunningReplays,
+} from '@/hooks/api/useStopRunningReplays';
 import { messageOf } from '@/lib/error';
 
 type StopRunningProps = {
-  kind: 'search' | 'check';
-  teamId: string;
-  id: string;
+  target: StopRunningInput;
   // Called with the stop's note, if it has one, once the stop went through.
   onStopped?: (note: string | null) => void;
 };
@@ -24,6 +25,12 @@ const WORDS = {
     confirm: 'Stop search',
     failed: 'Could not stop the search.',
   },
+  calibration: {
+    question: 'Stop the calibration?',
+    effect: 'Its queued replays are dropped.',
+    confirm: 'Stop calibration',
+    failed: 'Could not stop the calibration.',
+  },
   check: {
     question: 'Stop the replay check?',
     effect: 'Its queued replays are dropped. It ends without a verdict.',
@@ -32,15 +39,15 @@ const WORDS = {
   },
 } as const;
 
-// Stops a running search or replay check at the station, after asking once.
-export function StopRunning({ kind, teamId, id, onStopped }: StopRunningProps) {
+// Stops a running search, calibration or replay check at the station, after asking once.
+export function StopRunning({ target, onStopped }: StopRunningProps) {
   const [open, setOpen] = useState(false);
   const stopping = useStopRunningReplays();
-  const words = WORDS[kind];
+  const words = WORDS[target.kind];
 
   const stop = () => {
     setOpen(false);
-    stopping.mutate({ kind, teamId, id }, { onSuccess: onStopped });
+    stopping.mutate(target, { onSuccess: onStopped });
   };
 
   return (

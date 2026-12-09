@@ -582,6 +582,40 @@ describe('a station’s replay calibration', () => {
     }
   });
 
+  it('is stopped while it runs only by those who may plan, and only once (R11-F5)', async () => {
+    const replayId = present(
+      bodyOf<CalibrationRead>(
+        await bearing(planToken).post(calibrationPath()).expect(201),
+      ).measuringReplayId,
+    );
+    const stopPath = (id: string) =>
+      `/api/teams/${team.teamId.value}/stations/${BUILD}/calibrations/${id}/stop`;
+    const runningPath = `/api/teams/${team.teamId.value}/lines/${DELIVERY}/stations/${BUILD}/running-replays`;
+
+    await bearing(readToken).post(stopPath(replayId)).expect(403);
+    await bearing(planToken).post(stopPath(randomUUID())).expect(404);
+    await bearing(planToken).post(stopPath(replayId)).expect(204);
+
+    const [replay] = await db
+      .select({ state: schema.replay.state })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId));
+
+    expect(replay.state).toBe('stopped');
+    expect(
+      bodyOf<{ readonly calibration: unknown }>(
+        await bearing(readToken).get(runningPath).expect(200),
+      ).calibration,
+    ).toBeNull();
+    await bearing(planToken).post(stopPath(replayId)).expect(409);
+
+    // Out of the way of the calibration the next case starts.
+    await db
+      .delete(schema.replayEntry)
+      .where(eq(schema.replayEntry.replayId, replayId));
+    await db.delete(schema.replay).where(eq(schema.replay.id, replayId));
+  });
+
   it('is started only by those who may plan, and starts one replay at a time', async () => {
     await bearing(readToken).post(calibrationPath()).expect(403);
 
