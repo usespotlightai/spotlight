@@ -8,12 +8,14 @@ import type { ScoredCandidate } from '@replays/domain/services/set-noise';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type {
   EntryOutcome,
   ReplayOutcome,
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
+import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -140,19 +142,39 @@ export const measuresCalibration = (
 ): boolean =>
   candidate.isLive && replay.runSubset === null && replay.repeats >= 2;
 
+// A replay its search's end cut short read only what the search needed first, so it leaves no reading (R11-F18).
+const endedMeasured = (replay: EndedReplay): boolean =>
+  MEASURED_STATES.includes(replay.current) &&
+  replay.stoppedBecause !== 'search-ended';
+
+interface EndedReplay {
+  readonly current: ReplayState;
+  readonly stoppedBecause: ReplayStopCause | null;
+}
+
 export const measuredBy = (
-  replay: ReplayOutcome,
+  replay: EndedReplay & { outcome(): ReplayOutcome },
   candidate: Pick<ScoredCandidate, 'isLive'>,
 ): boolean =>
-  measuresCalibration(replay, candidate) &&
-  MEASURED_STATES.includes(replay.current);
+  measuresCalibration(replay.outcome(), candidate) && endedMeasured(replay);
 
 // A replay of more of the set's tasks, grown onto a reading, ended with what it scored.
-export const grownBy = (replay: {
-  readonly current: ReplayState;
-  readonly grows: unknown;
-}): boolean =>
-  replay.grows !== null && MEASURED_STATES.includes(replay.current);
+export const grownBy = (
+  replay: EndedReplay & { readonly grows: unknown },
+): boolean => replay.grows !== null && endedMeasured(replay);
+
+// A person stopped a growth of the reading: it grows no more until a new reading replaces it (R11-F18).
+export const growthHeld = (
+  chain: readonly (EndedReplay & { readonly id: ReplayId })[],
+  replays: readonly (EndedReplay & { readonly grows: ReplayId | null })[],
+): boolean =>
+  replays.some(({ grows, current, stoppedBecause }) => {
+    const growsChain = chain.some((read) => grows?.equals(read.id) === true);
+
+    return (
+      growsChain && current === 'stopped' && stoppedBecause === 'requested'
+    );
+  });
 
 // A reading grown by more replays reads their entries as one replay's: the
 // positions of each follow on from the replay before.
