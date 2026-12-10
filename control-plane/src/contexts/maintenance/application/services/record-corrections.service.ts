@@ -168,9 +168,7 @@ export class RecordCorrections {
 
     const outside =
       noteKind === 'answered'
-        ? outsideCauseOfAnswer(
-            await this.work.failureAnswered(taskId, position),
-          )
+        ? outsideCauseOfAnswer(await this.work.stopAnswered(taskId, position))
         : null;
 
     await this.recorded(task, { ...this.fromNote(note, 'message'), outside });

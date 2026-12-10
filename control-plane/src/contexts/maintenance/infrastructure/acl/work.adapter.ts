@@ -13,10 +13,10 @@ import type {
   MergedPullRequest,
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
+import type { AnsweredStop } from '@maintenance/domain/services/outside-cause';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
-import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -181,11 +181,8 @@ export class Work implements WorkPort {
     return personNoteOf(await this.history.personNoteAt(taskId, by, at));
   }
 
-  failureAnswered(
-    taskId: TaskId,
-    position: number,
-  ): Promise<RunFailureCode | null> {
-    return this.history.failureAnswered(taskId, position);
+  stopAnswered(taskId: TaskId, position: number): Promise<AnsweredStop | null> {
+    return this.history.stopAnswered(taskId, position);
   }
 
   async agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null> {

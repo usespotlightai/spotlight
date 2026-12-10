@@ -1,5 +1,5 @@
+import type { RunEndingCauseContract } from '@runs/application/contracts/run-failure.contract';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -86,11 +86,11 @@ export interface TaskHistoryPort {
 
   note(taskId: TaskId, position: number): Promise<HistoryNote | null>;
 
-  // How the run whose question the answer at this position answers failed, when it asked because it failed.
-  failureAnswered(
+  // Why the run whose question the answer at this position answers stopped, as Runs says, when it asked because it failed.
+  stopAnswered(
     taskId: TaskId,
     position: number,
-  ): Promise<RunFailureCode | null>;
+  ): Promise<RunEndingCauseContract | null>;
 
   personNoteAt(
     taskId: TaskId,

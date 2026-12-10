@@ -83,7 +83,7 @@ class FakeWork implements WorkPort {
     return null;
   }
 
-  async failureAnswered(): Promise<null> {
+  async stopAnswered(): Promise<null> {
     return null;
   }
 

@@ -1216,15 +1216,15 @@ export class Pattern extends EventRecorder {
   }
 
   recentTally(now: Date): PatternTally {
-    const { evidence } = this.s;
-
-    return evidence.source === 'corrections'
-      ? tallyOf(
-          evidence.members.filter(
-            (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
-          ),
-        )
+    return this.s.evidence.source === 'corrections'
+      ? tallyOf(this.recentMembers(now))
       : this.tally;
+  }
+
+  private recentMembers(now: Date): readonly PatternMember[] {
+    return this.members.filter(
+      (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+    );
   }
 
   rank(now: Date): number {
@@ -1236,12 +1236,15 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const recent = this.recentTally(now);
-    const weighed = evidence.members
-      .filter((each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS)
-      .reduce((sum, each) => sum + MAKER_WEIGHT[each.by], 0);
+    const recent = this.recentMembers(now);
+    const weighed = recent.reduce(
+      (sum, each) => sum + MAKER_WEIGHT[each.by],
+      0,
+    );
 
-    return (weighed / READY_CORRECTIONS) * (recent.tasks / READY_TASKS);
+    return (
+      (weighed / READY_CORRECTIONS) * (tallyOf(recent).tasks / READY_TASKS)
+    );
   }
 
   has(correctionId: CorrectionId): boolean {

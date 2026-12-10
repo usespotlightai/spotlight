@@ -1,4 +1,5 @@
 import {
+  explainsAll,
   outsideCauseOf,
   outsideCauseOfAnswer,
 } from '@maintenance/domain/services/outside-cause';
@@ -55,21 +56,24 @@ describe('a correction caused outside the station (R11-P3-6)', () => {
 });
 
 describe('an answer to a run that stopped outside its station (R11-P3-7)', () => {
-  it.each([
-    'usage-limited',
-    'unfetched',
-    'unprepared',
-    'unprovisioned',
-    'start-gate-unanswered',
-    'runner-lost',
-  ] as const)('is caused outside the station after %s', (failure) => {
-    expect(outsideCauseOfAnswer(failure)).toBe('infrastructure-stop');
-  });
-
-  it.each(['exited', 'timed-out', 'refused', 'cancelled', null] as const)(
-    'is the station’s after %s',
-    (failure) => {
-      expect(outsideCauseOfAnswer(failure)).toBeNull();
+  it.each(['infrastructure', 'setup'] as const)(
+    'is caused outside the station after a stop in its %s',
+    (stop) => {
+      expect(outsideCauseOfAnswer(stop)).toBe('infrastructure-stop');
     },
   );
+
+  it.each(['work', 'refused', 'cancelled', null] as const)(
+    'is the station’s after a stop in its %s',
+    (stop) => {
+      expect(outsideCauseOfAnswer(stop)).toBeNull();
+    },
+  );
+});
+
+describe('what an outside cause explains', () => {
+  it('is the whole answer to a stop, but not a send-back that may name findings beside the conflict', () => {
+    expect(explainsAll('infrastructure-stop')).toBe(true);
+    expect(explainsAll('base-moved')).toBe(false);
+  });
 });

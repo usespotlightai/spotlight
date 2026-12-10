@@ -76,6 +76,7 @@ const groupedOf = (correction: Correction): GroupedCorrection => ({
   commits: correction.pair
     ? { before: correction.pair.before, after: correction.pair.after }
     : null,
+  outside: correction.outside,
 });
 
 const exampleOf = (correction: Correction): PatternExample => ({

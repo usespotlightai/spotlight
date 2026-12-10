@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import {
+  type RunEndingCauseContract,
+  runEndingCauseOf,
+} from '@runs/application/contracts/run-failure.contract';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import {
-  isRunFailureCode,
-  type RunFailureCode,
-} from '@shared-kernel/domain/value-objects/run-failure-code';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -175,10 +175,10 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     return row ? noteOf(row) : null;
   }
 
-  async failureAnswered(
+  async stopAnswered(
     taskId: TaskId,
     position: number,
-  ): Promise<RunFailureCode | null> {
+  ): Promise<RunEndingCauseContract | null> {
     const asked = firstOf(
       await this.context.db
         .select({ failure: taskNote.failure })
@@ -195,8 +195,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
     const failure = asked?.failure;
 
-    return failure?.source === 'run' && isRunFailureCode(failure.code)
-      ? failure.code
+    return failure?.source === 'run'
+      ? runEndingCauseOf({ cancelled: false, failure: failure.code })
       : null;
   }
 

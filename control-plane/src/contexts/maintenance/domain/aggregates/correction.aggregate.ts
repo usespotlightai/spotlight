@@ -1,5 +1,8 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
-import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
+import {
+  explainsAll,
+  type OutsideCause,
+} from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
   NOT_A_PATTERN,
@@ -131,6 +134,8 @@ export class Correction {
   private constructor(private readonly s: CorrectionFields) {}
 
   static noted(input: Noted): Correction {
+    const outside = input.outside ?? null;
+
     return new Correction(
       checked({
         ...input,
@@ -139,9 +144,10 @@ export class Correction {
             ? null
             : commitOf(input.reviewedHead, 'reviewed commit'),
         text: textOf(input.text),
-        outside: input.outside ?? null,
-        // One caused outside the station is no pattern of it, so it is never grouped.
-        classification: (input.outside ?? null) === null ? null : NOT_A_PATTERN,
+        outside,
+        // One the cause explains whole is no pattern of the station, so it is never grouped.
+        classification:
+          outside !== null && explainsAll(outside) ? NOT_A_PATTERN : null,
         version: 0,
       }),
     );
@@ -270,12 +276,10 @@ export class Correction {
   // counting it would let a finding appear and vanish between passes.
   // Classification follows within minutes, so a real correction counts on the
   // next pass.
+  // One caused outside the station counts as a message does: only for the
+  // mistakes its classification still found beside that cause.
   get faultsItsRun(): boolean {
-    if (this.s.outside !== null) {
-      return false;
-    }
-
-    if (this.s.source !== 'message') {
+    if (this.s.source !== 'message' && this.s.outside === null) {
       return true;
     }
 

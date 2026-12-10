@@ -23,14 +23,16 @@ import {
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import type { PullRequestMerging } from '@maintenance/domain/services/outside-cause';
+import type {
+  AnsweredStop,
+  PullRequestMerging,
+} from '@maintenance/domain/services/outside-cause';
 import type { CorrectionWithoutRun } from '@maintenance/domain/value-objects/correction-without-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
-import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -136,7 +138,7 @@ const recording = (
     runBefore?: StationId;
     noRunBefore?: boolean;
     merging?: readonly PullRequestMerging[];
-    failureAnswered?: RunFailureCode | null;
+    stopAnswered?: AnsweredStop | null;
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -161,7 +163,7 @@ const recording = (
       saidWith: async () => over.said ?? null,
       personNoteAt: async () => null,
       producingRuns: async () => [...(over.runs ?? [])],
-      failureAnswered: async () => over.failureAnswered ?? null,
+      stopAnswered: async () => over.stopAnswered ?? null,
       agentRunBefore: async () =>
         over.noRunBefore === true
           ? null
@@ -595,7 +597,7 @@ describe('recording what a reviewing agent sent back as a correction', () => {
       ended: 'abc1234',
     });
 
-    it('is caused outside the station when the pushed head merged cleanly before the base moved', async () => {
+    it('is caused outside the station when the pushed head merged cleanly before the base moved, and is still grouped for its other findings', async () => {
       const { service, added } = recording({
         runs: [BUILT],
         merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'abc1234' }],
@@ -605,7 +607,7 @@ describe('recording what a reviewing agent sent back as a correction', () => {
 
       expect(
         added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
-      ).toEqual([['base-moved', false, true]]);
+      ).toEqual([['base-moved', false, false]]);
     });
 
     it('is the station’s when the pushed head never merged cleanly', async () => {
@@ -705,12 +707,12 @@ describe('recording what a person writes on a task as a correction', () => {
     },
   );
 
-  it.each(['usage-limited', 'unfetched', 'unprepared', 'runner-lost'] as const)(
-    'keeps an answer to a run that stopped as %s out of what corrects the station (R11-P3-7)',
-    async (failure) => {
+  it.each(['infrastructure', 'setup'] as const)(
+    'keeps an answer to a run that stopped in its %s out of what corrects the station (R11-P3-7)',
+    async (stop) => {
       const { service, added } = recording({
         note: { ...NOTE, text: 'The limit has reset; try again.' },
-        failureAnswered: failure,
+        stopAnswered: stop,
       });
 
       await service.noted(TASK, 3, 'answered');
@@ -724,7 +726,7 @@ describe('recording what a person writes on a task as a correction', () => {
   it('still records an answer to a run that failed in its own work, for the classifier (R11-P3-7)', async () => {
     const { service, added } = recording({
       note: NOTE,
-      failureAnswered: 'exited',
+      stopAnswered: 'work',
     });
 
     await service.noted(TASK, 3, 'answered');

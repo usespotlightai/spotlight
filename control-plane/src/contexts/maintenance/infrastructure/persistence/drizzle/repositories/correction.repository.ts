@@ -155,9 +155,11 @@ const faultingAtStation = (stationId: string, from: Date, to: Date) =>
     eq(correction.stationId, stationId),
     gte(correction.at, from),
     lt(correction.at, to),
-    // As Correction.faultsItsRun: none caused outside the station, and a message once it names a pattern.
-    isNull(correction.outsideCause),
-    or(ne(correction.source, 'message'), eq(correction.verdict, 'pattern')),
+    // As Correction.faultsItsRun: a message, or one caused outside the station, once it names a pattern.
+    or(
+      and(ne(correction.source, 'message'), isNull(correction.outsideCause)),
+      eq(correction.verdict, 'pattern'),
+    ),
   );
 
 @Injectable()
@@ -280,11 +282,12 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
             correction.runId,
             runIds.map((each) => each.value),
           ),
-          isNull(correction.outsideCause),
           or(
-            ne(correction.source, 'message'),
-            isNull(correction.verdict),
             eq(correction.verdict, 'pattern'),
+            and(
+              isNull(correction.outsideCause),
+              or(ne(correction.source, 'message'), isNull(correction.verdict)),
+            ),
           ),
         ),
       );
