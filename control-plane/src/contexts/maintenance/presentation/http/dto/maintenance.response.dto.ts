@@ -1556,6 +1556,12 @@ export class LineMaintenanceResponseDto {
   })
   readonly correctionRate: CorrectionRateChangeResponseDto;
 
+  @ApiProperty({
+    description:
+      'Corrections on the line in the last 30 days that no run could take',
+  })
+  readonly unattributed: number;
+
   @ApiProperty({ type: MaintenanceMeasuresResponseDto })
   readonly measures: MaintenanceMeasuresResponseDto;
 
@@ -1578,6 +1584,7 @@ export class LineMaintenanceResponseDto {
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,
     );
+    this.unattributed = line.unattributed;
     this.patterns = line.patterns.map(patternToResponse);
   }
 }

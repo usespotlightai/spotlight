@@ -22,6 +22,7 @@ import {
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import type { CorrectionWithoutRun } from '@maintenance/domain/value-objects/correction-without-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -130,12 +131,15 @@ const recording = (
     said?: PersonNote | null;
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
+    noRunBefore?: boolean;
   } = {},
 ) => {
   const added: Correction[] = [];
   const saved: Correction[] = [];
   const queued: string[] = [];
   const info = vi.fn();
+  const warn = vi.fn();
+  const withoutRun: CorrectionWithoutRun[] = [];
   const service = new RecordCorrections(
     partial<WorkPort>({
       taskWithPullRequest: async () => (over.task === false ? null : TASK),
@@ -152,11 +156,14 @@ const recording = (
       saidWith: async () => over.said ?? null,
       personNoteAt: async () => null,
       producingRuns: async () => [...(over.runs ?? [])],
-      agentRunBefore: async () => ({
-        runId: RunId.of('run_1'),
-        lineId: LINE,
-        stationId: over.runBefore ?? StationId.of('station_1'),
-      }),
+      agentRunBefore: async () =>
+        over.noRunBefore === true
+          ? null
+          : {
+              runId: RunId.of('run_1'),
+              lineId: LINE,
+              stationId: over.runBefore ?? StationId.of('station_1'),
+            },
       triggersOf: async (runIds) =>
         new Map(
           runIds
@@ -228,15 +235,18 @@ const recording = (
       attributeAgain: async (ids) => {
         queued.push(...ids.map((each) => each.value));
       },
+      addWithoutRun: async (said) => {
+        withoutRun.push(said);
+      },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
-    partial<LoggerPort>({ info }),
+    partial<LoggerPort>({ info, warn }),
     { now: () => over.now ?? AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, queued, info };
+  return { service, added, saved, queued, info, warn, withoutRun };
 };
 
 describe('recording review feedback as corrections', () => {
@@ -339,6 +349,43 @@ describe('recording review feedback as corrections', () => {
     await service.commented(COMMENT);
 
     expect(added.map((each) => each.runId.value)).toEqual(['run_1']);
+  });
+
+  it('gives a review to the run that made the reviewed commit, though GitHub stamped it before every run (R11-P3-3)', async () => {
+    const { service, added, withoutRun } = recording({
+      runs: RUNS,
+      noRunBefore: true,
+    });
+
+    await service.reviewed({
+      ...REVIEW,
+      at: new Date(AT.getTime() - 24 * 60 * 60_000),
+    });
+
+    expect(added.map((each) => each.runId.value)).toEqual(['run_build']);
+    expect(withoutRun).toEqual([]);
+  });
+
+  it('keeps a review no run could take, with why, and says so (R11-P3-3)', async () => {
+    const { service, added, withoutRun, warn } = recording({
+      runs: RUNS,
+      noRunBefore: true,
+    });
+
+    await service.reviewed({
+      ...REVIEW,
+      reviewedHead: 'fff9999',
+      at: new Date(AT.getTime() - 24 * 60 * 60_000),
+    });
+
+    expect(added).toEqual([]);
+    expect(
+      withoutRun.map((each) => [each.key, each.reason, each.reviewedHead]),
+    ).toEqual([['review:900', 'unknown-commit', 'fff9999']]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'unknown-commit' }),
+      'Kept a correction no run could take',
+    );
   });
 
   it('says why it left out a comment from outside the repository', async () => {

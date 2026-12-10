@@ -15,6 +15,7 @@ import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import {
   correctedWorkOf,
   producingRunOf,
+  unattributedReasonOf,
 } from '@maintenance/domain/services/producing-run';
 import {
   passedBackWordsOf,
@@ -506,7 +507,36 @@ export class RecordCorrections {
 
     if (run) {
       await this.recordedOn(task, run, recorded);
+      return;
     }
+
+    const reason = unattributedReasonOf(correctedWorkOf(recorded));
+
+    if (reason === null) {
+      return;
+    }
+
+    this.logger.warn(
+      {
+        taskId: task.id.value,
+        source: recorded.source,
+        key: recorded.key,
+        reviewedHead: recorded.reviewedHead,
+        reason,
+      },
+      'Kept a correction no run could take',
+    );
+    await this.corrections.addWithoutRun({
+      workspaceId: task.workspaceId,
+      teamId: task.teamId,
+      lineId: task.lineId,
+      taskId: task.id,
+      source: recorded.source,
+      key: recorded.key,
+      reviewedHead: recorded.reviewedHead,
+      reason,
+      at: recorded.at,
+    });
   }
 
   private async recordedOn(

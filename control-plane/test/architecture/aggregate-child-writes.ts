@@ -56,6 +56,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/identity/infrastructure/persistence/drizzle/configuration-audit.ts',
     ],
   },
+  correction_without_run: {
+    why: 'Maintenance ledger of corrections no run could take, kept with why so the line still counts them',
+    writers: [
+      'contexts/maintenance/infrastructure/persistence/drizzle/repositories/correction.repository.ts',
+    ],
+  },
   deleted_task: {
     why: 'Insights tombstone ledger, so history keeps the names of deleted tasks',
     writers: [

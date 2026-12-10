@@ -63,6 +63,7 @@ import type { UsageFinding } from '@maintenance/domain/value-objects/usage-findi
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
@@ -340,6 +341,17 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  // The corrections on the line in the last 30 days that no run could take.
+  async lineUnattributed(lineId: LineId): Promise<number> {
+    const now = this.clock.now();
+
+    return this.corrections.countWithoutRunOnLine(
+      lineId,
+      new Date(now.getTime() - RESOLVED_AFTER_MS),
+      now,
+    );
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {

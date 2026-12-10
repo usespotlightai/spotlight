@@ -11,6 +11,7 @@ import {
   refusalOf,
   searchProposalOf,
   stateOf,
+  unattributedOf,
 } from '@/lib/maintenance';
 import {
   FIXING_PATTERN_ID,
@@ -204,6 +205,15 @@ describe('the history check of a pattern', () => {
     expect(checked({ caught: 2, missed: 1 })).toBe(
       '2 caught, 1 missed, 0 too wide',
     );
+  });
+});
+
+describe('corrections no run could take (R11-P3-3)', () => {
+  it('says how many the rate leaves out, and nothing when none', () => {
+    expect(unattributedOf({ unattributed: 2 })).toBe(
+      '2 not linked to a run, so not counted',
+    );
+    expect(unattributedOf({ unattributed: 0 })).toBeNull();
   });
 });
 

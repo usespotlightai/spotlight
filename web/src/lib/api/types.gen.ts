@@ -5961,6 +5961,10 @@ export type LineMaintenanceResponseDto = {
    * Corrections per run on the line in the last 30 days against the 30 before
    */
   correctionRate: CorrectionRateChangeResponseDto;
+  /**
+   * Corrections on the line in the last 30 days that no run could take
+   */
+  unattributed: number;
   measures: MaintenanceMeasuresResponseDto;
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
 };

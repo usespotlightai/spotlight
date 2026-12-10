@@ -1133,6 +1133,7 @@ export const lineMaintenanceOf = (
     correctionRate: noRunsBefore
       ? { before: null, after: 0.02, verdict: 'insufficient' }
       : { before: 0.31, after: 0.18, verdict: 'better' },
+    unattributed: 0,
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,
       dismissed: patterns.filter((each) => each.state === 'dismissed').length,

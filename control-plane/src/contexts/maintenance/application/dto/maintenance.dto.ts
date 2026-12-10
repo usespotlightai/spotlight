@@ -310,6 +310,8 @@ export interface LineMaintenanceDto {
   readonly stationDelivers: StationDelivers | null;
   readonly measures: MaintenanceMeasures;
   readonly correctionRate: RateChangeDto;
+  // Corrections in the last 30 days that no run could take.
+  readonly unattributed: number;
   readonly patterns: readonly PatternDto[];
 }
 

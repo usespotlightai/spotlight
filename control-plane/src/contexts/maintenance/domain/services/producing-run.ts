@@ -81,24 +81,31 @@ const changedFile = (
     return sameFolder(folder, repository) && rest.join('/') === path;
   });
 
+// The runs up to the one that ended at the agent commit a correction was on, whatever the clocks say; without such a commit, the runs ordered before it was said.
+const runsUpTo = <Run extends ProducingRunCandidate>(
+  runs: readonly Run[],
+  about: CorrectedWork,
+): readonly Run[] => {
+  const reached =
+    about.head === null
+      ? -1
+      : runs
+          .map((each) => headIn(each, about.repository)?.ended)
+          .lastIndexOf(about.head);
+
+  return reached >= 0
+    ? runs.slice(0, reached + 1)
+    : runs.filter((each) => each.orderedAt.getTime() < about.at.getTime());
+};
+
 // The run whose commits a correction is about: the last run that changed its file, or else the last run that committed to its repository, up to the agent commit it was on.
 // Null when no run committed there, so the correction stays with the run it was said during.
 export const producingRunOf = <Run extends ProducingRunCandidate>(
   runs: readonly Run[],
   about: CorrectedWork,
 ): Run | null => {
-  const before = runs.filter(
-    (each) => each.orderedAt.getTime() < about.at.getTime(),
-  );
-  const head = about.head;
-  const reached =
-    head === null
-      ? -1
-      : before
-          .map((each) => headIn(each, about.repository)?.ended)
-          .lastIndexOf(head);
   const committing = committingIn(
-    reached >= 0 ? before.slice(0, reached + 1) : before,
+    runsUpTo(runs, about),
     about.repository,
   ).reverse();
   const path = about.path;
@@ -109,6 +116,23 @@ export const producingRunOf = <Run extends ProducingRunCandidate>(
 
   return changedIt ?? firstOf(committing) ?? null;
 };
+
+export const UNATTRIBUTED_REASONS = [
+  'unknown-commit',
+  'no-run-before',
+] as const;
+
+export type UnattributedReason = (typeof UNATTRIBUTED_REASONS)[number];
+
+// Why a correction about work in a repository found no run: no run made the agent commit it was on, or no run came before it. Null for one said on the task, which waits for a run.
+export const unattributedReasonOf = (
+  about: CorrectedWork | null,
+): UnattributedReason | null =>
+  about === null
+    ? null
+    : about.head === null
+      ? 'no-run-before'
+      : 'unknown-commit';
 
 // A write that names no repository went to the line's default one, the only repository of most tasks. One that names the owner must name this repository; a bare name, one of this name.
 const writesTo = (

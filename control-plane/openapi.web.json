@@ -17378,6 +17378,10 @@
               }
             ]
           },
+          "unattributed": {
+            "type": "number",
+            "description": "Corrections on the line in the last 30 days that no run could take"
+          },
           "measures": {
             "$ref": "#/components/schemas/MaintenanceMeasuresResponseDto"
           },
@@ -17415,6 +17419,7 @@
           "stationWarning",
           "stationDelivers",
           "correctionRate",
+          "unattributed",
           "measures",
           "patterns"
         ]
