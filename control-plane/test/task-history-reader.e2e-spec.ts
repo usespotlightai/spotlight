@@ -290,6 +290,7 @@ const recordingOver = (
       add: async (correction) => {
         added.push(correction);
       },
+      removeWithoutRun: async () => {},
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => randomUUID() },
