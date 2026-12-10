@@ -9,6 +9,7 @@ import type {
 } from '@maintenance/domain/services/config-change-verdict';
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
+import { WITHOUT_RUN_REASONS } from '@maintenance/domain/value-objects/correction-without-run';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import {
   LESSON_COMPONENTS,
@@ -234,6 +235,33 @@ export const unattributedCorrection = pgTable('unattributed_correction', {
     .primaryKey()
     .references(() => correction.id, { onDelete: 'cascade' }),
 });
+
+export const correctionWithoutRunReason = pgEnum(
+  'correction_without_run_reason',
+  WITHOUT_RUN_REASONS,
+);
+
+// A correction no run of its task could take, kept with why so the line still counts it.
+export const correctionWithoutRun = pgTable(
+  'correction_without_run',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    taskId: text('task_id').notNull(),
+    source: correctionSource('source').notNull(),
+    key: text('key').notNull(),
+    reviewedHead: text('reviewed_head'),
+    reason: correctionWithoutRunReason('reason').notNull(),
+    at: timestamptz('at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.key] }),
+    index('correction_without_run_line_at_idx').on(table.lineId, table.at),
+    index('correction_without_run_team_idx').on(table.teamId),
+    index('correction_without_run_workspace_idx').on(table.workspaceId),
+  ],
+);
 
 export const patternConcern = pgEnum('pattern_concern', PATTERN_CONCERNS);
 

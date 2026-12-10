@@ -500,6 +500,14 @@ export const historyCheckOf = (pattern: Pattern): string | null => {
     : `${checked}, ${notCheckable} not checkable`;
 };
 
+// Corrections no run could take, which the rate leaves out; null when there are none.
+export const withoutRunOf = (
+  line: Pick<LineMaintenance, 'withoutRun'>,
+): string | null =>
+  line.withoutRun === 0
+    ? null
+    : `${line.withoutRun} not linked to a run, so not counted`;
+
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;
 

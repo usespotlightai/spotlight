@@ -1,6 +1,7 @@
 import type { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { WithoutRunReason } from '@maintenance/domain/value-objects/correction-without-run';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -81,24 +82,37 @@ const changedFile = (
     return sameFolder(folder, repository) && rest.join('/') === path;
   });
 
+// Where in the runs' own order the last run that ended at the agent commit a correction was on stands; -1 when it names no commit or no run ended there.
+const reachedIn = (
+  runs: readonly ProducingRunCandidate[],
+  about: CorrectedWork,
+): number =>
+  about.head === null
+    ? -1
+    : runs
+        .map((each) => headIn(each, about.repository)?.ended)
+        .lastIndexOf(about.head);
+
+// The runs up to the one that ended at the agent commit a correction was on, whatever the clocks say; without such a commit, the runs ordered before it was said.
+const runsUpTo = <Run extends ProducingRunCandidate>(
+  runs: readonly Run[],
+  about: CorrectedWork,
+): readonly Run[] => {
+  const reached = reachedIn(runs, about);
+
+  return reached >= 0
+    ? runs.slice(0, reached + 1)
+    : runs.filter((each) => each.orderedAt.getTime() < about.at.getTime());
+};
+
 // The run whose commits a correction is about: the last run that changed its file, or else the last run that committed to its repository, up to the agent commit it was on.
 // Null when no run committed there, so the correction stays with the run it was said during.
 export const producingRunOf = <Run extends ProducingRunCandidate>(
   runs: readonly Run[],
   about: CorrectedWork,
 ): Run | null => {
-  const before = runs.filter(
-    (each) => each.orderedAt.getTime() < about.at.getTime(),
-  );
-  const head = about.head;
-  const reached =
-    head === null
-      ? -1
-      : before
-          .map((each) => headIn(each, about.repository)?.ended)
-          .lastIndexOf(head);
   const committing = committingIn(
-    reached >= 0 ? before.slice(0, reached + 1) : before,
+    runsUpTo(runs, about),
     about.repository,
   ).reverse();
   const path = about.path;
@@ -108,6 +122,20 @@ export const producingRunOf = <Run extends ProducingRunCandidate>(
       : committing.find((each) => changedFile(each, about.repository, path));
 
   return changedIt ?? firstOf(committing) ?? null;
+};
+
+// Why a correction about work in a repository found no run: no run ended at the agent commit it was on, or none came before it. Null for one said on the task, which waits for a run.
+export const withoutRunReasonOf = (
+  runs: readonly ProducingRunCandidate[],
+  about: CorrectedWork | null,
+): WithoutRunReason | null => {
+  if (about === null) {
+    return null;
+  }
+
+  return about.head === null || reachedIn(runs, about) >= 0
+    ? 'no-run-before'
+    : 'unknown-commit';
 };
 
 // A write that names no repository went to the line's default one, the only repository of most tasks. One that names the owner must name this repository; a bare name, one of this name.

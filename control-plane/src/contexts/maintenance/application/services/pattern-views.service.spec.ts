@@ -1,4 +1,5 @@
 import type { PatternDto } from '@maintenance/application/dto/maintenance.dto';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
@@ -106,6 +107,7 @@ const viewsOf = (onLine: readonly Pattern[]) => {
   );
   const views = new PatternViews(
     partial<CorrectionRepository>({ find: async () => [] }),
+    partial<CorrectionsWithoutRunPort>({ countOnLine: async () => 0 }),
     partial<PatternRepository>({ ofLine: async () => [...onLine] }),
     partial<LinesPort>({ line: async () => null }),
     partial<RunCountsPort>({ atStation: async () => [0, 0] }),
