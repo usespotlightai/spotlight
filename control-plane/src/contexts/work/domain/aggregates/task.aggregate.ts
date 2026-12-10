@@ -854,7 +854,7 @@ export class Task extends EventRecorder {
     return finished;
   }
 
-  private get waitsOnAQuestion(): boolean {
+  get waitsOnAQuestion(): boolean {
     return ConversationAudience.asksAQuestion(this.pendingAsk);
   }
 

@@ -1366,4 +1366,40 @@ describe('PullRequest', () => {
       expect(closed.reportCheckSuite(SUITE)).toBe(closed);
     });
   });
+
+  describe('running again checks that failed on GitHub', () => {
+    const RERUN = {
+      suite: 42,
+      runs: [7],
+      failedAt: at(2),
+      dueAt: at(3),
+    };
+
+    it('keeps the rerun of the head until it is due, without saying anything', () => {
+      const rerunning = stored(opened()).rerunAfterInfrastructureFailure(
+        'a'.repeat(40),
+        RERUN,
+      );
+
+      expect(rerunning.infrastructureRerunsDueBy(at(2))).toEqual([]);
+      expect(rerunning.infrastructureRerunsDueBy(at(3))).toEqual([RERUN]);
+      expect(kinds(rerunning)).toEqual([]);
+    });
+
+    it('has nothing due once the rerun was requested', () => {
+      const requested = stored(
+        stored(opened()).rerunAfterInfrastructureFailure('a'.repeat(40), RERUN),
+      ).infrastructureRerunsRequested([42]);
+
+      expect(requested.infrastructureRerunsDueBy(at(9))).toEqual([]);
+    });
+
+    it('runs nothing again for a pull request that is no longer open', () => {
+      const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
+
+      expect(
+        closed.rerunAfterInfrastructureFailure('a'.repeat(40), RERUN),
+      ).toBe(closed);
+    });
+  });
 });

@@ -153,14 +153,19 @@ const workingAt = async (
   return { task, runId };
 };
 
-const happens = async (task: Task, happening: string, summary: string) => {
+const happens = async (
+  task: Task,
+  happening: string,
+  summary: string,
+  message: string | null = null,
+) => {
   const happened: Happened = {
     happening,
     summary,
     answers: happening === CHANGES_REQUESTED,
     state: 'raised',
     correlationKeys: { branch: task.branch.value, marks: [] },
-    message: null,
+    message: message === null ? null : { body: message },
     ourOwn: false,
     opens: null,
   };
@@ -488,6 +493,30 @@ describe('a happening while the current run of the task waits on a person (e2e)'
     expect(moved.currentRunId).not.toBeNull();
     expect(moved.currentRunId).not.toEqual(runId);
     await eventually(async () => (await runOf(runId)).hasEnded);
+  });
+
+  it('goes on with the same run, told to rebase, when the pull request conflicts while it waits at Implementation', async () => {
+    const rebase =
+      'The pull request conflicts with main. Rebase the branch on main and push it.';
+    const { task, runId } = await pausedAt('implementation');
+
+    await happens(
+      task,
+      'github.pull_request.conflicted',
+      'The pull request conflicts with its base branch.',
+      rebase,
+    );
+
+    const after = await found(task.id);
+    expect(after.stationId).toEqual(stationKeyed('implementation').id);
+    expect(after.awaitingReview).toBe(false);
+    expect(after.currentRunId).toEqual(runId);
+    expect(after.pendingFor(runId).map((each) => each.body.value)).toContain(
+      rebase,
+    );
+    expect(
+      await eventually(async () => (await runOf(runId)).state === 'queued'),
+    ).toBe(true);
   });
 
   it('finishes the task on a merge while the run is suspended, ending the run', async () => {

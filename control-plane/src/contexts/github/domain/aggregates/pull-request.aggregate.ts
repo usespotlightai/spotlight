@@ -34,6 +34,7 @@ import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import {
   type CheckSuiteReport,
   HeadCheckSuites,
+  type SuiteRerun,
 } from '@github/domain/value-objects/head-check-suites.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
 import {
@@ -737,6 +738,39 @@ export class PullRequest extends EventRecorder {
 
     const known = this.props.headChecks;
     const next = known ? known.reported(report) : HeadCheckSuites.first(report);
+
+    return next === known
+      ? this
+      : this.withoutEvent({ ...this.props, headChecks: next });
+  }
+
+  rerunAfterInfrastructureFailure(
+    head: string,
+    rerun: SuiteRerun,
+  ): PullRequest {
+    if (this.state !== 'open') {
+      return this;
+    }
+
+    const known = this.props.headChecks;
+    const next = known
+      ? known.rerunning(head, rerun)
+      : HeadCheckSuites.rerunFirst(head, rerun);
+
+    return next === known
+      ? this
+      : this.withoutEvent({ ...this.props, headChecks: next });
+  }
+
+  infrastructureRerunsDueBy(now: Date): readonly SuiteRerun[] {
+    return this.state === 'open'
+      ? (this.props.headChecks?.rerunsDueBy(now) ?? [])
+      : [];
+  }
+
+  infrastructureRerunsRequested(suites: readonly number[]): PullRequest {
+    const known = this.props.headChecks;
+    const next = known?.rerunsRequested(suites) ?? null;
 
     return next === known
       ? this

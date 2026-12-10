@@ -179,7 +179,13 @@ export const ReactionFor = {
     }
 
     const pending = input.task.pendingConversation;
-    if (here && pending && input.payload.answers && input.anchor) {
+    if (
+      here &&
+      pending &&
+      input.task.waitsOnAQuestion &&
+      (input.payload.answers || rule) &&
+      input.anchor
+    ) {
       return {
         kind: 'answers',
         to: pending.from,

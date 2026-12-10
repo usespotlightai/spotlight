@@ -4,7 +4,10 @@ import type {
   PullRequestActivity,
 } from '@github/application/dto/pull-request-activity.dto';
 import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
-import type { CheckRunsPort } from '@github/application/ports/check-runs.port';
+import type {
+  CheckRunsPort,
+  SuiteFailedCheckDto,
+} from '@github/application/ports/check-runs.port';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
 import type {
   CollaboratorRole,
@@ -19,6 +22,8 @@ import type { WebhookSignaturePort } from '@github/application/ports/webhook-sig
 import type { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
 import type { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
+import { failedOnInfrastructure } from '@github/domain/services/check-failure-cause';
+import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -97,14 +102,15 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
         each.kind === 'pull-request-activity' ? [each.activity] : [],
       );
 
-    return Promise.all(
-      activities.map(async (activity) =>
-        this.withAuthorBelonging(
-          delivery,
-          await this.withFailedChecks(delivery, activity),
-        ),
-      ),
+    const read = await Promise.all(
+      activities.map(async (activity) => {
+        const checked = await this.withFailedChecks(delivery, activity);
+
+        return checked && this.withAuthorBelonging(delivery, checked);
+      }),
     );
+
+    return read.filter((each) => each !== null);
   }
 
   private async withAuthorBelonging(
@@ -187,10 +193,11 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
   }
 
+  // Checks that failed on GitHub's side are not the change's to fix, so they run again instead of reaching the line.
   private async withFailedChecks(
     delivery: GitHubDelivery,
     activity: PullRequestActivity,
-  ): Promise<PullRequestActivity> {
+  ): Promise<PullRequestActivity | null> {
     const suite = activity.checkSuite;
 
     if (activity.activity !== 'checks-failed' || !suite) {
@@ -216,6 +223,17 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
         suite.id,
         failed.map((each) => each.name),
       );
+
+      if (failedOnInfrastructure(failed.map((each) => each.start))) {
+        await this.rerunningOnInfrastructure(
+          delivery,
+          workspaceId,
+          suite.id,
+          failed,
+        );
+
+        return null;
+      }
 
       return {
         ...activity,
@@ -244,6 +262,59 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
       return activity;
     }
+  }
+
+  private async rerunningOnInfrastructure(
+    delivery: GitHubDelivery,
+    workspaceId: WorkspaceId,
+    suite: number,
+    failed: readonly SuiteFailedCheckDto[],
+  ): Promise<void> {
+    const installation = this.installationIn(delivery);
+    const completed = this.completedSuite(delivery, suite);
+    const runs = failed.flatMap((each) => each.workflowRun ?? []);
+    const fields = { suite, failed: failed.map((each) => each.name) };
+
+    if (!installation || !completed || runs.length === 0) {
+      this.logger.warn(fields, 'Checks failed on GitHub before they started');
+      return;
+    }
+
+    const rerun = infrastructureRerunOf(
+      Math.max(...runs.map((each) => each.attempt)),
+      completed.suite.completedAt,
+    );
+
+    if (rerun.kind === 'exhausted') {
+      this.logger.warn(
+        fields,
+        'Checks failed on GitHub before they started, after the last run again',
+      );
+      return;
+    }
+
+    await this.sync.rerunAfterInfrastructureFailure(
+      { installation, workspaceId },
+      completed.pullRequest,
+      completed.suite.head,
+      {
+        suite,
+        runs: [...new Set(runs.map((each) => each.id))],
+        failedAt: completed.suite.completedAt,
+        dueAt: rerun.at,
+      },
+    );
+  }
+
+  private completedSuite(delivery: GitHubDelivery, suite: number) {
+    const completed = this.parser
+      .parse(delivery)
+      .events.find(
+        (each) =>
+          each.kind === 'check-suite-completed' && each.suite.id === suite,
+      );
+
+    return completed?.kind === 'check-suite-completed' ? completed : null;
   }
 
   // Whether the base branch is red too tells the agent a failure may not come from its change.
@@ -293,18 +364,9 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     names: readonly string[],
   ): Promise<void> {
     const installation = this.installationIn(delivery);
-    const completed = this.parser
-      .parse(delivery)
-      .events.find(
-        (each) =>
-          each.kind === 'check-suite-completed' && each.suite.id === suite,
-      );
+    const completed = this.completedSuite(delivery, suite);
 
-    if (
-      !installation ||
-      completed?.kind !== 'check-suite-completed' ||
-      names.length === 0
-    ) {
+    if (!installation || !completed || names.length === 0) {
       return;
     }
 

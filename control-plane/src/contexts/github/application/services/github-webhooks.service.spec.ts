@@ -1,7 +1,7 @@
 import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type {
   CheckRunsPort,
-  FailedCheckDto,
+  SuiteFailedCheckDto,
   HeadStateDto,
 } from '@github/application/ports/check-runs.port';
 import type {
@@ -78,7 +78,7 @@ const CLOSED: WebhookEvent = {
   snapshot: null,
 };
 
-const BUILD_FAILED: FailedCheckDto = {
+const BUILD_FAILED: SuiteFailedCheckDto = {
   name: 'web / build',
   conclusion: 'failure',
   url: 'https://github.com/acme/api/actions/runs/1/job/11',
@@ -88,7 +88,27 @@ const BUILD_FAILED: FailedCheckDto = {
   tests: [],
   failures: ['src/app.ts(3,1): error TS2322'],
   tested: 'merge',
+  start: { kind: 'ran', steps: 4 },
+  workflowRun: { id: 1, attempt: 1 },
 };
+
+const NEVER_STARTED = (
+  name: string,
+  run: number,
+  attempt = 1,
+): SuiteFailedCheckDto => ({
+  name,
+  conclusion: 'failure',
+  url: null,
+  step: null,
+  summary: null,
+  log: null,
+  tests: [],
+  failures: [],
+  tested: null,
+  start: { kind: 'ran', steps: 0 },
+  workflowRun: { id: run, attempt },
+});
 
 const MAIN_RED: HeadStateDto = {
   commit: 'def456',
@@ -117,7 +137,7 @@ const hooks = (
     connected?: boolean;
     signs?: boolean;
     closed?: () => Promise<void>;
-    failedInSuite?: () => Promise<readonly FailedCheckDto[]>;
+    failedInSuite?: () => Promise<readonly SuiteFailedCheckDto[]>;
     branchState?: () => Promise<HeadStateDto>;
     roleOf?: () => Promise<CollaboratorRole | null>;
   } = {},
@@ -150,6 +170,7 @@ const hooks = (
     headState: vi.fn(),
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
     branchState: vi.fn(over.branchState ?? (async () => MAIN_RED)),
+    rerunFailedJobs: vi.fn(async () => {}),
     publish: vi.fn(),
   } satisfies CheckRunsPort;
   const visibilities = { record: vi.fn(async () => {}) };
@@ -169,6 +190,7 @@ const hooks = (
     reopened: vi.fn(async () => {}),
     pushed: vi.fn(async () => {}),
     checkSuiteCompleted: vi.fn(async () => {}),
+    rerunAfterInfrastructureFailure: vi.fn(async () => {}),
     uninstalled: vi.fn(async () => 0),
   };
 
@@ -429,6 +451,111 @@ describe('GitHubWebhooks', () => {
       expect(read?.failedChecks.map((each) => each.name)).toEqual([
         'web / build',
       ]);
+    });
+
+    describe('when every check failed on GitHub before it started', () => {
+      const suite = {
+        id: 42,
+        head: 'a'.repeat(40),
+        app: 'GitHub Actions',
+        conclusion: 'failure',
+        completedAt: new Date('2026-12-10T09:49:00Z'),
+      };
+      const COMPLETED: WebhookEvent = {
+        kind: 'check-suite-completed',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+        suite,
+      };
+
+      it('hands nothing to the line and runs the failed jobs again a minute later', async () => {
+        const { service, sync } = hooks(
+          { installation: '158876513', events: [FAILED, COMPLETED] },
+          {
+            failedInSuite: async () => [
+              NEVER_STARTED('api-test (1)', 7),
+              NEVER_STARTED('api-test (2)', 7),
+              { ...NEVER_STARTED('check', 8), start: { kind: 'not-started' } },
+            ],
+          },
+        );
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(sync.rerunAfterInfrastructureFailure).toHaveBeenCalledWith(
+          {
+            installation: GitHubInstallation.of('158876513'),
+            workspaceId: WORKSPACE,
+          },
+          'https://github.com/acme/api/pull/7',
+          suite.head,
+          {
+            suite: 42,
+            runs: [7, 8],
+            failedAt: suite.completedAt,
+            dueAt: new Date('2026-12-10T09:50:00Z'),
+          },
+        );
+      });
+
+      it('waits longer after each run that failed so', async () => {
+        const { service, sync } = hooks(
+          { installation: '158876513', events: [FAILED, COMPLETED] },
+          { failedInSuite: async () => [NEVER_STARTED('check', 8, 3)] },
+        );
+
+        await service.activityIn(DELIVERY);
+
+        expect(sync.rerunAfterInfrastructureFailure).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.objectContaining({
+            dueAt: new Date('2026-12-10T10:04:00Z'),
+          }),
+        );
+      });
+
+      it('neither hands it to the line nor runs it again past the last run', async () => {
+        const { service, sync, logger } = hooks(
+          { installation: '158876513', events: [FAILED, COMPLETED] },
+          { failedInSuite: async () => [NEVER_STARTED('check', 8, 4)] },
+        );
+
+        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('hands the failure to the line when one check ran a step', async () => {
+        const { service, sync } = hooks(
+          { installation: '158876513', events: [FAILED, COMPLETED] },
+          {
+            failedInSuite: async () => [
+              NEVER_STARTED('ci-ok', 8),
+              BUILD_FAILED,
+            ],
+          },
+        );
+
+        const read = firstOf(await service.activityIn(DELIVERY));
+
+        expect(read?.activity).toBe('checks-failed');
+        expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
+      });
+
+      it('hands the failure to the line when it could not read how a check began', async () => {
+        const { service } = hooks(
+          { installation: '158876513', events: [FAILED, COMPLETED] },
+          {
+            failedInSuite: async () => [
+              { ...NEVER_STARTED('check', 8), start: { kind: 'unread' } },
+            ],
+          },
+        );
+
+        expect(firstOf(await service.activityIn(DELIVERY))?.activity).toBe(
+          'checks-failed',
+        );
+      });
     });
 
     it('asks nothing of GitHub for other activity', async () => {

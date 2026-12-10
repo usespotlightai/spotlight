@@ -1,3 +1,4 @@
+import type { CheckRunStart } from '@github/domain/services/check-failure-cause';
 import type {
   CheckRunState,
   HeadChecksState,
@@ -8,6 +9,12 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 /** What a check ran on: GitHub's merge of a pull request into its base, or the pushed commit alone. */
 export type TestedCommit = 'merge' | 'head';
+
+/** The GitHub Actions workflow run of a check, and which attempt of it failed. */
+export interface WorkflowRunAttempt {
+  readonly id: number;
+  readonly attempt: number;
+}
 
 export interface FailedCheckDto {
   readonly name: string;
@@ -20,6 +27,12 @@ export interface FailedCheckDto {
   readonly tests: readonly string[];
   readonly failures: readonly string[];
   readonly tested: TestedCommit | null;
+}
+
+/** A failed check of a suite, with how it began and the workflow run it would run again in. */
+export interface SuiteFailedCheckDto extends FailedCheckDto {
+  readonly start: CheckRunStart;
+  readonly workflowRun: WorkflowRunAttempt | null;
 }
 
 interface CheckRunDto {
@@ -74,7 +87,14 @@ export interface CheckRunsPort {
     workspaceId: WorkspaceId,
     repository: Repository,
     suite: number,
-  ): Promise<readonly FailedCheckDto[]>;
+  ): Promise<readonly SuiteFailedCheckDto[]>;
+
+  // Runs again the failed jobs of a GitHub Actions workflow run, as the GitHub App, which needs the repository permission Actions: read and write.
+  rerunFailedJobs(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    run: number,
+  ): Promise<void>;
 
   // Posts the check run on a commit of the pull request, as the GitHub App, which needs the repository permission Checks: read and write. A later run of the same name on the same commit replaces it on GitHub.
   publish(

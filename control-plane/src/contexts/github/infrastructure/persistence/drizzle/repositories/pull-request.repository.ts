@@ -27,7 +27,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, gt, lt, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, lt, ne, or, sql } from 'drizzle-orm';
 
 type PullRequestRow = typeof githubPullRequest.$inferSelect;
 
@@ -219,6 +219,25 @@ export class DrizzlePullRequests implements PullRequestRepository {
           eq(githubPullRequest.state, 'open'),
         ),
       );
+
+    return rows.map(toPullRequest);
+  }
+
+  async withInfrastructureRerunsDueBy(
+    now: Date,
+    max: number,
+  ): Promise<readonly PullRequest[]> {
+    const rows = await this.context.db
+      .select()
+      .from(githubPullRequest)
+      .where(
+        and(
+          eq(githubPullRequest.state, 'open'),
+          sql`jsonb_path_exists(${githubPullRequest.headChecks}, '$.reruns[*] ? (@.dueAt <= $now)', jsonb_build_object('now', ${now.toISOString()}::text))`,
+        ),
+      )
+      .orderBy(asc(githubPullRequest.workspaceId), asc(githubPullRequest.url))
+      .limit(max);
 
     return rows.map(toPullRequest);
   }

@@ -100,6 +100,12 @@ class PullRequestsInMemory implements PullRequestRepository {
       .slice(0, max);
   }
 
+  async withInfrastructureRerunsDueBy(now: Date, max: number) {
+    return [...this.rows.values()]
+      .filter((each) => each.infrastructureRerunsDueBy(now).length > 0)
+      .slice(0, max);
+  }
+
   async ofWorkspace(
     workspaceId: WorkspaceId,
     after: PullRequestUrl | null,
@@ -321,6 +327,37 @@ describe('PullRequestSync', () => {
     expect(pullRequests.rows.get(urlOf(7).value)?.headChecks?.state).toBe(
       'failing',
     );
+    expect(pullRequests.rows.has(urlOf(8).value)).toBe(false);
+  });
+
+  it('keeps a rerun of checks that failed on GitHub on a pull request it has, and on no other', async () => {
+    const { service, pullRequests } = sync();
+    await service.updateDetails(FROM, snapshotOf(7));
+    const rerun = {
+      suite: 42,
+      runs: [7],
+      failedAt: NOW,
+      dueAt: new Date(NOW.getTime() + 60_000),
+    };
+
+    await service.rerunAfterInfrastructureFailure(
+      FROM,
+      urlOf(7).value,
+      'a'.repeat(40),
+      rerun,
+    );
+    await service.rerunAfterInfrastructureFailure(
+      FROM,
+      urlOf(8).value,
+      'a'.repeat(40),
+      rerun,
+    );
+
+    expect(
+      pullRequests.rows
+        .get(urlOf(7).value)
+        ?.infrastructureRerunsDueBy(rerun.dueAt),
+    ).toEqual([rerun]);
     expect(pullRequests.rows.has(urlOf(8).value)).toBe(false);
   });
 

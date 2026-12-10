@@ -58,6 +58,28 @@ describe('headChecksOf', () => {
   });
 });
 
+describe('a rerun of checks that failed on GitHub', () => {
+  it('is stored and taken back the same', () => {
+    const rerun = {
+      suite: 1,
+      runs: [7, 8],
+      failedAt: new Date(COMPLETED),
+      dueAt: new Date('2027-05-30T10:01:00.000Z'),
+    };
+    const checks = headChecksOf(stored)?.rerunning('abc123', rerun) ?? null;
+
+    expect(storedHeadChecksOf(checks)?.reruns).toEqual([
+      {
+        suite: 1,
+        runs: [7, 8],
+        failedAt: COMPLETED,
+        dueAt: '2027-05-30T10:01:00.000Z',
+      },
+    ]);
+    expect(headChecksOf(storedHeadChecksOf(checks))?.reruns).toEqual([rerun]);
+  });
+});
+
 describe('storedHeadChecksOf', () => {
   it('stores no head checks as none', () => {
     expect(storedHeadChecksOf(null)).toBeNull();
@@ -69,6 +91,7 @@ describe('storedHeadChecksOf', () => {
     expect(storedHeadChecksOf(checks)).toEqual({
       ...stored,
       suites: stored.suites.map((each) => ({ failed: [], ...each })),
+      reruns: [],
     });
     expect(headChecksOf(storedHeadChecksOf(checks))).toEqual(checks);
   });

@@ -46,7 +46,7 @@ describe('failedChecksMessage', () => {
 
   it('names only the checks when it knows nothing more', () => {
     expect(message([check(), check({ name: 'gitleaks' })])).toBe(
-      `Failed: web, gitleaks.\n\n${OUTSIDE_THE_CHANGE}`,
+      `Failed: web, gitleaks.\n\nSpotlight could not read the logs of these checks.\n\n${OUTSIDE_THE_CHANGE}`,
     );
   });
 

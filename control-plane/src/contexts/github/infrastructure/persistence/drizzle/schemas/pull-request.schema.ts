@@ -56,6 +56,14 @@ export interface StoredHeadChecks {
   readonly head: string;
   readonly pushed: boolean;
   readonly suites: readonly StoredCheckSuite[];
+  readonly reruns?: readonly StoredSuiteRerun[];
+}
+
+export interface StoredSuiteRerun {
+  readonly suite: number;
+  readonly runs: readonly number[];
+  readonly failedAt: string;
+  readonly dueAt: string;
 }
 
 export const githubPullRequestState = pgEnum(

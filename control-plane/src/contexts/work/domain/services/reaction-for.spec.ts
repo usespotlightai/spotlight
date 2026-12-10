@@ -44,6 +44,8 @@ const RUN = RunId.of('run_1');
 const MERGED = Happening.of('github.pull_request.merged');
 const COMMENTED = Happening.of('github.pull_request.commented');
 const CLOSED = Happening.of('github.pull_request.closed-unmerged');
+const CONFLICTED = Happening.of('github.pull_request.conflicted');
+const UNRULED = Happening.of('github.checks.failed');
 
 const at = (
   id: string,
@@ -88,6 +90,11 @@ const LINE = lineMapOf({
       happening: CLOSED,
       from: null,
       to: StationId.of('station_3'),
+    }),
+    Reaction.of({
+      happening: CONFLICTED,
+      from: null,
+      to: StationId.of('station_1'),
     }),
   ],
 });
@@ -434,6 +441,53 @@ describe('ReactionFor.happened', () => {
 
     expect(outcome.kind).toBe('moves');
     expect(destination(outcome)).toEqual(LINE.completed.id);
+  });
+
+  describe('a rule that keeps a task at the station where its run waits on a question', () => {
+    const conflicted = payloadOf(
+      CONFLICTED,
+      'The pull request conflicts with its base branch.',
+    );
+    const rebase = Anchor.of({
+      body: 'The pull request conflicts with main. Rebase the branch on main and push it.',
+    });
+
+    it('answers the question with what the happening says, so the run goes on', () => {
+      const outcome = reaction(paused('station_1'), conflicted, rebase);
+
+      expect(outcome.kind).toBe('answers');
+      expect(outcome.kind === 'answers' && outcome.anchor).toEqual(rebase);
+    });
+
+    it('answers no tool approval, which needs a person to decide', () => {
+      expect(reaction(approving('station_1'), conflicted, rebase).kind).toBe(
+        'stays',
+      );
+    });
+
+    it('only adds the note while the run works', () => {
+      expect(reaction(handed('station_1'), conflicted, rebase).kind).toBe(
+        'stays',
+      );
+    });
+
+    it('answers nothing for a happening no rule names', () => {
+      expect(
+        reaction(
+          paused('station_1'),
+          payloadOf(UNRULED, 'The checks failed on the pull request.'),
+          rebase,
+        ).kind,
+      ).toBe('nothing');
+    });
+  });
+
+  it('answers no tool approval with a comment on the pull request', () => {
+    const anchor = Anchor.of({ body: 'Pin it to a version.' });
+
+    expect(reaction(approving('station_2'), commented, anchor).kind).toBe(
+      'stays',
+    );
   });
 
   it('keeps a task where the rule names the station it is at, run or no run', () => {

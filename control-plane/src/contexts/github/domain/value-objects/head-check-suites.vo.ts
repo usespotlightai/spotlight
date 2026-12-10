@@ -21,6 +21,14 @@ export interface ReportedSuite {
   readonly failed: readonly string[];
 }
 
+/** The workflow runs of a suite whose checks failed on GitHub's side, and when to run their failed jobs again. */
+export interface SuiteRerun {
+  readonly suite: number;
+  readonly runs: readonly number[];
+  readonly failedAt: Date;
+  readonly dueAt: Date;
+}
+
 /**
  * The check suites GitHub reported as completed on the head commit of a pull request. A push sets the head
  * and forgets the suites of the commit before it. Until a push names the head, the latest completed suite
@@ -31,6 +39,7 @@ export class HeadCheckSuites {
     readonly head: string,
     readonly pushed: boolean,
     readonly suites: readonly ReportedSuite[],
+    readonly reruns: readonly SuiteRerun[] = [],
   ) {}
 
   static pushedTo(head: string): HeadCheckSuites {
@@ -41,12 +50,22 @@ export class HeadCheckSuites {
     head: string;
     pushed: boolean;
     suites: readonly ReportedSuite[];
+    reruns?: readonly SuiteRerun[];
   }): HeadCheckSuites {
-    return new HeadCheckSuites(input.head, input.pushed, [...input.suites]);
+    return new HeadCheckSuites(
+      input.head,
+      input.pushed,
+      [...input.suites],
+      [...(input.reruns ?? [])],
+    );
   }
 
   static first(report: CheckSuiteReport): HeadCheckSuites {
     return new HeadCheckSuites(report.head, false, [suiteOf(report)]);
+  }
+
+  static rerunFirst(head: string, rerun: SuiteRerun): HeadCheckSuites {
+    return new HeadCheckSuites(head, false, [], [rerun]);
   }
 
   /** Where the reported suites put the head: none until a suite completed on it. */
@@ -89,10 +108,45 @@ export class HeadCheckSuites {
 
     return known && sameSuite(known, suite)
       ? this
-      : new HeadCheckSuites(this.head, this.pushed, [
-          ...this.suites.filter((each) => each.id !== report.id),
-          suite,
+      : new HeadCheckSuites(
+          this.head,
+          this.pushed,
+          [...this.suites.filter((each) => each.id !== report.id), suite],
+          this.reruns.filter(
+            (each) =>
+              each.suite !== report.id ||
+              each.failedAt.getTime() >= report.completedAt.getTime(),
+          ),
+        );
+  }
+
+  rerunning(head: string, rerun: SuiteRerun): HeadCheckSuites {
+    if (head !== this.head) {
+      return this.pushed || !this.before(rerun.failedAt)
+        ? this
+        : HeadCheckSuites.rerunFirst(head, rerun);
+    }
+
+    const known = this.reruns.find((each) => each.suite === rerun.suite);
+
+    return known && sameRerun(known, rerun)
+      ? this
+      : new HeadCheckSuites(this.head, this.pushed, this.suites, [
+          ...this.reruns.filter((each) => each.suite !== rerun.suite),
+          rerun,
         ]);
+  }
+
+  rerunsDueBy(now: Date): readonly SuiteRerun[] {
+    return this.reruns.filter((each) => each.dueAt.getTime() <= now.getTime());
+  }
+
+  rerunsRequested(suites: readonly number[]): HeadCheckSuites {
+    const left = this.reruns.filter((each) => !suites.includes(each.suite));
+
+    return left.length === this.reruns.length
+      ? this
+      : new HeadCheckSuites(this.head, this.pushed, this.suites, left);
   }
 
   private before(at: Date): boolean {
@@ -122,6 +176,12 @@ const suiteOf = (
     failed: named.length > 0 ? [...named] : [...kept],
   };
 };
+
+const sameRerun = (one: SuiteRerun, other: SuiteRerun): boolean =>
+  one.failedAt.getTime() === other.failedAt.getTime() &&
+  one.dueAt.getTime() === other.dueAt.getTime() &&
+  one.runs.length === other.runs.length &&
+  one.runs.every((run, at) => other.runs[at] === run);
 
 const sameSuite = (one: ReportedSuite, other: ReportedSuite): boolean =>
   one.app === other.app &&
