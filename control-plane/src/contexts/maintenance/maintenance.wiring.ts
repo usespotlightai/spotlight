@@ -64,6 +64,10 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import {
+  CORRECTIONS_WITHOUT_RUN,
+  type CorrectionsWithoutRunPort,
+} from '@maintenance/application/ports/corrections-without-run.port';
+import {
   FIX_CHANGES,
   type FixChangesPort,
 } from '@maintenance/application/ports/fix-changes.port';
@@ -237,6 +241,7 @@ import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
+import { DrizzleCorrectionsWithoutRun } from '@maintenance/infrastructure/persistence/drizzle/ledgers/corrections-without-run.ledger';
 import { DrizzleUsageDigests } from '@maintenance/infrastructure/persistence/drizzle/readers/usage-digests.reader';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
@@ -555,6 +560,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new AssistCorrectionGrouper(sessions),
   },
   { provide: CORRECTIONS, useClass: DrizzleCorrectionRepository },
+  { provide: CORRECTIONS_WITHOUT_RUN, useClass: DrizzleCorrectionsWithoutRun },
   {
     provide: PATTERNS,
     useClass: DrizzlePatternRepository,
@@ -648,15 +654,33 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, WORK, CLOCK],
+    inject: [
+      CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
+      PATTERNS,
+      LINES,
+      RUN_COUNTS,
+      WORK,
+      CLOCK,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
       patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
       work: WorkPort,
       clock: ClockPort,
-    ) => new PatternViews(corrections, patterns, lines, runs, work, clock),
+    ) =>
+      new PatternViews(
+        corrections,
+        withoutRun,
+        patterns,
+        lines,
+        runs,
+        work,
+        clock,
+      ),
   },
   {
     provide: RecordCorrections,
@@ -665,6 +689,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       LINES,
       CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
       TASK_GROUPINGS,
       ID_GENERATOR,
       TRANSACTION,
@@ -676,6 +701,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       lines: LinesPort,
       corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
       groupings: TaskGroupingRepository,
       ids: IdGeneratorPort,
       transaction: TransactionPort,
@@ -687,6 +713,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         people,
         lines,
         corrections,
+        withoutRun,
         groupings,
         ids,
         transaction,
@@ -1035,6 +1062,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: EraseMaintenance,
     inject: [
       CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
       PATTERNS,
       TASK_GROUPINGS,
       GROUPING_SPENDS,
@@ -1045,6 +1073,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
       patterns: PatternRepository,
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
@@ -1055,6 +1084,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ) =>
       new EraseMaintenance(
         corrections,
+        withoutRun,
         patterns,
         groupings,
         spends,

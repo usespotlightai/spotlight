@@ -8,15 +8,10 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
-import type {
-  CorrectionWithoutRun,
-  CorrectionsWithoutRunOf,
-} from '@maintenance/domain/value-objects/correction-without-run';
 import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import {
   correction,
-  correctionWithoutRun,
   unattributedCorrection,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Injectable } from '@nestjs/common';
@@ -421,61 +416,6 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .insert(unattributedCorrection)
       .values(ids.map((each) => ({ correctionId: each.value })))
       .onConflictDoNothing();
-  }
-
-  async addWithoutRun(said: CorrectionWithoutRun): Promise<void> {
-    await this.context.db
-      .insert(correctionWithoutRun)
-      .values({
-        workspaceId: said.workspaceId.value,
-        teamId: said.teamId.value,
-        lineId: said.lineId.value,
-        taskId: said.taskId.value,
-        source: said.source,
-        key: said.key,
-        reviewedHead: said.reviewedHead,
-        reason: said.reason,
-        at: said.at,
-      })
-      .onConflictDoNothing();
-  }
-
-  async countWithoutRunOnLine(
-    lineId: LineId,
-    from: Date,
-    to: Date,
-  ): Promise<number> {
-    const rows = await this.context.db
-      .select({ corrections: count() })
-      .from(correctionWithoutRun)
-      .where(
-        and(
-          eq(correctionWithoutRun.lineId, lineId.value),
-          gte(correctionWithoutRun.at, from),
-          lt(correctionWithoutRun.at, to),
-        ),
-      );
-
-    return firstOf(rows)?.corrections ?? 0;
-  }
-
-  async removeWithoutRun(of: CorrectionsWithoutRunOf): Promise<void> {
-    await this.context.db
-      .delete(correctionWithoutRun)
-      .where(
-        'lineId' in of
-          ? eq(correctionWithoutRun.lineId, of.lineId.value)
-          : 'teamId' in of
-            ? eq(correctionWithoutRun.teamId, of.teamId.value)
-            : 'workspaceId' in of
-              ? eq(correctionWithoutRun.workspaceId, of.workspaceId.value)
-              : and(
-                  eq(correctionWithoutRun.taskId, of.taskId.value),
-                  of.key === undefined
-                    ? undefined
-                    : eq(correctionWithoutRun.key, of.key),
-                ),
-      );
   }
 
   async remove(removed: Correction): Promise<void> {

@@ -1,4 +1,4 @@
-CREATE TYPE "public"."unattributed_reason" AS ENUM('unknown-commit', 'no-run-before');--> statement-breakpoint
+CREATE TYPE "public"."correction_without_run_reason" AS ENUM('unknown-commit', 'no-run-before');--> statement-breakpoint
 CREATE TABLE "correction_without_run" (
 	"workspace_id" text NOT NULL,
 	"team_id" text NOT NULL,
@@ -7,7 +7,7 @@ CREATE TABLE "correction_without_run" (
 	"source" "correction_source" NOT NULL,
 	"key" text NOT NULL,
 	"reviewed_head" text,
-	"reason" "unattributed_reason" NOT NULL,
+	"reason" "correction_without_run_reason" NOT NULL,
 	"at" timestamp (3) with time zone NOT NULL,
 	CONSTRAINT "correction_without_run_task_id_key_pk" PRIMARY KEY("task_id","key")
 );

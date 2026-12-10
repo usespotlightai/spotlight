@@ -59,7 +59,7 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
   correction_without_run: {
     why: 'Maintenance ledger of corrections no run could take, kept with why so the line still counts them',
     writers: [
-      'contexts/maintenance/infrastructure/persistence/drizzle/repositories/correction.repository.ts',
+      'contexts/maintenance/infrastructure/persistence/drizzle/ledgers/corrections-without-run.ledger.ts',
     ],
   },
   deleted_task: {

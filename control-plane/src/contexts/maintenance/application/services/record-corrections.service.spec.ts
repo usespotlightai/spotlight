@@ -1,4 +1,5 @@
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type {
   LinesPort,
   MaintainedLine,
@@ -235,10 +236,12 @@ const recording = (
       attributeAgain: async (ids) => {
         queued.push(...ids.map((each) => each.value));
       },
-      addWithoutRun: async (said) => {
+    }),
+    partial<CorrectionsWithoutRunPort>({
+      add: async (said) => {
         withoutRun.push(said);
       },
-      removeWithoutRun: async (of) => {
+      remove: async (of) => {
         const key = 'key' in of ? of.key : undefined;
         const kept = withoutRun.filter((each) => each.key !== key);
         withoutRun.splice(0, withoutRun.length, ...kept);

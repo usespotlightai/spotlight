@@ -12,6 +12,7 @@ import type {
   PatternVerdictWaitDto,
   UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -265,6 +266,7 @@ const sum = (values: readonly number[]): number =>
 export class PatternViews {
   constructor(
     private readonly corrections: CorrectionRepository,
+    private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly patterns: PatternRepository,
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
@@ -344,10 +346,10 @@ export class PatternViews {
   }
 
   // The corrections on the line in the last 30 days that no run could take.
-  async lineUnattributed(lineId: LineId): Promise<number> {
+  async lineWithoutRun(lineId: LineId): Promise<number> {
     const now = this.clock.now();
 
-    return this.corrections.countWithoutRunOnLine(
+    return this.withoutRun.countOnLine(
       lineId,
       new Date(now.getTime() - RESOLVED_AFTER_MS),
       now,

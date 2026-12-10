@@ -1,9 +1,5 @@
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
-import type {
-  CorrectionWithoutRun,
-  CorrectionsWithoutRunOf,
-} from '@maintenance/domain/value-objects/correction-without-run';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -43,8 +39,4 @@ export interface CorrectionRepository {
   attributed(ids: readonly CorrectionId[]): Promise<void>;
   // Queues corrections that went to another run, so their patterns follow them.
   attributeAgain(ids: readonly CorrectionId[]): Promise<void>;
-  // Keeps a correction no run could take, once per task and key.
-  addWithoutRun(said: CorrectionWithoutRun): Promise<void>;
-  countWithoutRunOnLine(lineId: LineId, from: Date, to: Date): Promise<number>;
-  removeWithoutRun(of: CorrectionsWithoutRunOf): Promise<void>;
 }

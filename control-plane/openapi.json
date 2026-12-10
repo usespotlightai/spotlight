@@ -41230,7 +41230,7 @@
               }
             ]
           },
-          "unattributed": {
+          "withoutRun": {
             "type": "number",
             "description": "Corrections on the line in the last 30 days that no run could take"
           },
@@ -41271,7 +41271,7 @@
           "stationWarning",
           "stationDelivers",
           "correctionRate",
-          "unattributed",
+          "withoutRun",
           "measures",
           "patterns"
         ]

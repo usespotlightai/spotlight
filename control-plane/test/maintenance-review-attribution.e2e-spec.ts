@@ -225,7 +225,7 @@ const reviewed = (reviewId: number, commitId: string) =>
   });
 
 interface LineBody {
-  readonly unattributed: number;
+  readonly withoutRun: number;
 }
 
 const linePatterns = async (): Promise<LineBody> =>
@@ -363,6 +363,6 @@ describe('a person’s review when the server’s clock runs ahead of GitHub’s
       reviewedHead: 'fff9999',
     });
     expect(await correctionsOf(`review:${reviewId}`)).toEqual([]);
-    expect((await linePatterns()).unattributed).toBe(1);
+    expect((await linePatterns()).withoutRun).toBe(1);
   });
 });

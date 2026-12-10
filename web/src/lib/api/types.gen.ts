@@ -5964,7 +5964,7 @@ export type LineMaintenanceResponseDto = {
   /**
    * Corrections on the line in the last 30 days that no run could take
    */
-  unattributed: number;
+  withoutRun: number;
   measures: MaintenanceMeasuresResponseDto;
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
 };

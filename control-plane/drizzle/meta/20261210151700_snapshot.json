@@ -1,5 +1,5 @@
 {
-  "id": "c30fdd90-2f00-4a3e-9f49-1bcf61837bc4",
+  "id": "c4ef9426-a8bb-461d-8105-4520127b15aa",
   "prevId": "de79afaf-2c26-42f5-92b0-7a5e42f58803",
   "version": "7",
   "dialect": "postgresql",
@@ -11011,7 +11011,7 @@
         },
         "reason": {
           "name": "reason",
-          "type": "unattributed_reason",
+          "type": "correction_without_run_reason",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
@@ -25811,6 +25811,14 @@
         "agent-review"
       ]
     },
+    "public.correction_without_run_reason": {
+      "name": "correction_without_run_reason",
+      "schema": "public",
+      "values": [
+        "unknown-commit",
+        "no-run-before"
+      ]
+    },
     "public.lesson_component": {
       "name": "lesson_component",
       "schema": "public",
@@ -25919,14 +25927,6 @@
         "digested",
         "unreadable",
         "undigestible"
-      ]
-    },
-    "public.unattributed_reason": {
-      "name": "unattributed_reason",
-      "schema": "public",
-      "values": [
-        "unknown-commit",
-        "no-run-before"
       ]
     },
     "public.usage_detector": {

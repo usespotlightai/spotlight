@@ -4,7 +4,7 @@ import {
   producingRunOf,
   pullRequestWriterOf,
   runOfConcern,
-  unattributedReasonOf,
+  withoutRunReasonOf,
 } from '@maintenance/domain/services/producing-run';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -134,14 +134,14 @@ describe('the run a correction is about', () => {
 
 describe('why a correction found no run (R11-P3-3)', () => {
   it('names an unknown commit only when no run ended at it', () => {
-    expect(unattributedReasonOf(RUNS, about({ head: 'c9' }))).toBe(
+    expect(withoutRunReasonOf(RUNS, about({ head: 'c9' }))).toBe(
       'unknown-commit',
     );
-    expect(unattributedReasonOf(RUNS, about({ head: 'c0' }))).toBe(
+    expect(withoutRunReasonOf(RUNS, about({ head: 'c0' }))).toBe(
       'no-run-before',
     );
-    expect(unattributedReasonOf(RUNS, about())).toBe('no-run-before');
-    expect(unattributedReasonOf(RUNS, null)).toBeNull();
+    expect(withoutRunReasonOf(RUNS, about())).toBe('no-run-before');
+    expect(withoutRunReasonOf(RUNS, null)).toBeNull();
   });
 });
 

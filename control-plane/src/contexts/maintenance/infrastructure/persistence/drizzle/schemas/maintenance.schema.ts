@@ -8,8 +8,8 @@ import type {
   ChangeVerdictConfidence,
 } from '@maintenance/domain/services/config-change-verdict';
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
-import { UNATTRIBUTED_REASONS } from '@maintenance/domain/services/producing-run';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
+import { WITHOUT_RUN_REASONS } from '@maintenance/domain/value-objects/correction-without-run';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import {
   LESSON_COMPONENTS,
@@ -215,9 +215,9 @@ export const unattributedCorrection = pgTable('unattributed_correction', {
     .references(() => correction.id, { onDelete: 'cascade' }),
 });
 
-export const unattributedReason = pgEnum(
-  'unattributed_reason',
-  UNATTRIBUTED_REASONS,
+export const correctionWithoutRunReason = pgEnum(
+  'correction_without_run_reason',
+  WITHOUT_RUN_REASONS,
 );
 
 // A correction no run of its task could take, kept with why so the line still counts it.
@@ -231,7 +231,7 @@ export const correctionWithoutRun = pgTable(
     source: correctionSource('source').notNull(),
     key: text('key').notNull(),
     reviewedHead: text('reviewed_head'),
-    reason: unattributedReason('reason').notNull(),
+    reason: correctionWithoutRunReason('reason').notNull(),
     at: timestamptz('at').notNull(),
   },
   (table) => [
