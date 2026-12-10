@@ -449,6 +449,8 @@ const SETTLED_BY_REVIEW: Readonly<
 const settlesByReview = (detector: UsageDetector): boolean =>
   USAGE_DETECTOR_RULES[detector].settle.kind === 'review';
 
+const TEAM_ROUTE: Extract<PatternRoute, { kind: 'team' }> = { kind: 'team' };
+
 const ROUTES_OF_ONE_TYPE = [
   'team',
   'memory-change',
@@ -2748,7 +2750,7 @@ export class Pattern extends EventRecorder {
           stage: {
             kind: PATTERN_LIFECYCLE.next('fileToFix', stage.kind),
             surfacedAt: stage.surfacedAt,
-            route: { kind: 'team' },
+            route: TEAM_ROUTE,
             fixingSince: stage.surfacedAt,
             configFix: null,
           },
