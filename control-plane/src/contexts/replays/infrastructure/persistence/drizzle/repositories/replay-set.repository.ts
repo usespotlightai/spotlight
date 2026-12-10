@@ -13,6 +13,7 @@ import {
 import { ReplaySetVersionConflictError } from '@replays/domain/exceptions/replay-set-version-conflict.error';
 import { StationHasReplaySetError } from '@replays/domain/exceptions/station-has-replay-set.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { RefreshCutoff } from '@replays/domain/services/replay-set-refresh';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -154,14 +155,21 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
     return found ?? null;
   }
 
-  async atLiveStationsRefreshedBefore(at: Date): Promise<readonly ReplaySet[]> {
+  async dueForRefresh(cutoff: RefreshCutoff): Promise<readonly ReplaySet[]> {
     const rows = await this.context.db
       .select()
       .from(replaySet)
       .where(
         and(
           isNull(replaySet.stationGoneAt),
-          or(isNull(replaySet.refreshedAt), lt(replaySet.refreshedAt, at)),
+          or(
+            isNull(replaySet.refreshedAt),
+            lt(replaySet.refreshedAt, cutoff.before),
+            and(
+              lt(replaySet.refreshedAt, cutoff.unfilledBefore),
+              sql`(select count(*) from ${replaySetEntry} where ${replaySetEntry.setId} = ${replaySet.id}) < ${cutoff.size}`,
+            ),
+          ),
         ),
       )
       .orderBy(

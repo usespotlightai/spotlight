@@ -1,4 +1,5 @@
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import type { RefreshCutoff } from '@replays/domain/services/replay-set-refresh';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -15,7 +16,7 @@ export interface ReplaySetRepository {
 
   ofStation(stationId: StationId): Promise<ReplaySet | null>;
 
-  atLiveStationsRefreshedBefore(at: Date): Promise<readonly ReplaySet[]>;
+  dueForRefresh(cutoff: RefreshCutoff): Promise<readonly ReplaySet[]>;
 
   atLiveStations(): Promise<readonly ReplaySet[]>;
 

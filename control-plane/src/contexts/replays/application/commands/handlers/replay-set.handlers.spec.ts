@@ -388,7 +388,7 @@ describe('RefreshReplaySets', () => {
     suppliers.trialableRuns.recent = [recent('run_1')];
     const repository = {
       ...memory.setRepository,
-      atLiveStationsRefreshedBefore: async () => [fresh],
+      dueForRefresh: async () => [fresh],
     };
 
     await new RefreshReplaySets(
@@ -523,9 +523,7 @@ describe('RefreshReplaySets', () => {
       );
     }
 
-    const due = await memory.setRepository.atLiveStationsRefreshedBefore(
-      refreshCutoff(NOW).unfilledBefore,
-    );
+    const due = await memory.setRepository.dueForRefresh(refreshCutoff(NOW));
 
     expect(due.map((each) => each.id.value)).toEqual([
       'set_a',

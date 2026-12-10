@@ -1,6 +1,9 @@
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
-import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import {
+  REPLAY_SET_SIZE,
+  ReplaySet,
+} from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
@@ -27,6 +30,7 @@ import {
   searchRunIds,
   UNSCORED,
 } from '@replays/domain/replays.fake-spec';
+import { type RefreshCutoff } from '@replays/domain/services/replay-set-refresh';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -150,6 +154,12 @@ const travelled = (search: Search): Search => {
       true,
     );
 };
+
+const cutoffAt = (before: Date): RefreshCutoff => ({
+  before,
+  unfilledBefore: before,
+  size: REPLAY_SET_SIZE,
+});
 
 describe('DrizzleSearchRepository', () => {
   it('stores a search as it was started, and as it travelled', async () => {
@@ -525,7 +535,7 @@ describe('replays, candidates and sets a search stores', () => {
     }
   });
 
-  it('stores the one set kept per station and its last refresh, and finds it by when it was last refreshed', async () => {
+  it('stores the one set kept per station and its last refresh, and finds it due by when it was last refreshed and whether it is full', async () => {
     const kept = ReplaySet.create({
       id: ReplaySetId.of('set_1'),
       station: STATION,
@@ -543,9 +553,7 @@ describe('replays, candidates and sets a search stores', () => {
       ),
     ).rejects.toThrow(StationHasReplaySetError);
     expect(
-      (await sets.atLiveStationsRefreshedBefore(NOW)).map(
-        (each) => each.id.value,
-      ),
+      (await sets.dueForRefresh(cutoffAt(NOW))).map((each) => each.id.value),
     ).toEqual(['set_1']);
 
     await sets.save(
@@ -577,11 +585,27 @@ describe('replays, candidates and sets a search stores', () => {
       'original_0',
       'original_1',
     ]);
-    expect(await sets.atLiveStationsRefreshedBefore(NOW)).toEqual([]);
+    expect(await sets.dueForRefresh(cutoffAt(NOW))).toEqual([]);
     expect(
-      (await sets.atLiveStationsRefreshedBefore(later(1))).map(
+      (await sets.dueForRefresh(cutoffAt(later(1)))).map(
         (each) => each.id.value,
       ),
+    ).toEqual(['set_1']);
+    expect(
+      await sets.dueForRefresh({
+        before: NOW,
+        unfilledBefore: later(1),
+        size: 2,
+      }),
+    ).toEqual([]);
+    expect(
+      (
+        await sets.dueForRefresh({
+          before: NOW,
+          unfilledBefore: later(1),
+          size: 3,
+        })
+      ).map((each) => each.id.value),
     ).toEqual(['set_1']);
   });
 
@@ -613,9 +637,7 @@ describe('replays, candidates and sets a search stores', () => {
     }
 
     const found = async (before: Date) =>
-      (await sets.atLiveStationsRefreshedBefore(before)).map(
-        (each) => each.id.value,
-      );
+      (await sets.dueForRefresh(cutoffAt(before))).map((each) => each.id.value);
 
     expect(await found(NOW)).toEqual(['set_a', 'set_b', 'set_d', 'set_c']);
     expect(await found(new Date(NOW.getTime() - 5 * DAY_MS))).toEqual([
