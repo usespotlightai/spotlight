@@ -1675,7 +1675,7 @@ describe('maintenance from corrections', () => {
 
     it('keeps a conflict that later merges to the base caused out of patterns and the rate', async () => {
       const taskId = withPullRequest();
-      merging = [{ conflicts: true, cleanHead: 'abc1234' }];
+      merging = [{ conflicts: true, head: 'abc1234', cleanHead: 'abc1234' }];
 
       await reviewOf(taskId);
 
@@ -1694,7 +1694,7 @@ describe('maintenance from corrections', () => {
 
     it('marks the pattern member it joins as an agent’s', async () => {
       const taskId = withPullRequest();
-      merging = [{ conflicts: true, cleanHead: 'aaa1111' }];
+      merging = [{ conflicts: true, head: 'abc1234', cleanHead: 'aaa1111' }];
 
       await reviewOf(taskId);
 

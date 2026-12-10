@@ -24,6 +24,8 @@ export interface PullRequestSummaryDto {
   readonly mergeable: boolean | null;
   // The last head GitHub read as merging cleanly into its base.
   readonly cleanHead: string | null;
+  // The head last pushed to it, when known.
+  readonly head: string | null;
 }
 
 export interface PullRequestSummariesPort {

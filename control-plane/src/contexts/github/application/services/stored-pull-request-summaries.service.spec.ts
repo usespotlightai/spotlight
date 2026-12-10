@@ -50,6 +50,7 @@ const summaryOf = (number: number, state: PullRequestStatus) => ({
   checks: null,
   mergeable: null,
   cleanHead: null,
+  head: null,
 });
 
 const holding = (...stored: readonly StoredPullRequestSummary[]) => {
@@ -140,8 +141,9 @@ describe('StoredPullRequestSummaries', () => {
       {
         ...summaryOf(1, 'open'),
         checks: { state: 'failing', failed: ['GitHub Actions'] },
+        head: 'b0236dc6',
       },
-      summaryOf(2, 'merged'),
+      { ...summaryOf(2, 'merged'), head: 'b0236dc6' },
     ]);
   });
 

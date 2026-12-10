@@ -726,7 +726,7 @@ export class PullRequest extends EventRecorder {
       ...this.props,
       mergeable: read.mergeable,
       cleanHead: read.mergeable
-        ? (this.props.headChecks?.head ?? this.props.cleanHead)
+        ? (read.head ?? this.props.headChecks?.head ?? this.props.cleanHead)
         : this.props.cleanHead,
     });
 

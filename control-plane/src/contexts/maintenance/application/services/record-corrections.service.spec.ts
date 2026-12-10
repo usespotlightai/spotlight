@@ -598,7 +598,7 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     it('is caused outside the station when the pushed head merged cleanly before the base moved', async () => {
       const { service, added } = recording({
         runs: [BUILT],
-        merging: [{ conflicts: true, cleanHead: 'abc1234' }],
+        merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'abc1234' }],
       });
 
       await service.passed(SENT_BACK);
@@ -611,7 +611,7 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     it('is the station’s when the pushed head never merged cleanly', async () => {
       const { service, added } = recording({
         runs: [BUILT],
-        merging: [{ conflicts: true, cleanHead: 'aaa1111' }],
+        merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'aaa1111' }],
       });
 
       await service.passed(SENT_BACK);

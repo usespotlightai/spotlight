@@ -26,6 +26,7 @@ const summary = (
   checks: null,
   mergeable: null,
   cleanHead: null,
+  head: null,
 });
 
 const imageOf = async (stored: PullRequestSummaryDto) => {

@@ -22,6 +22,7 @@ export class PullRequestMergings implements PullRequestMergingsPort {
 
     return found.map((each) => ({
       conflicts: each.mergeable === false,
+      head: each.head,
       cleanHead: each.cleanHead,
     }));
   }
