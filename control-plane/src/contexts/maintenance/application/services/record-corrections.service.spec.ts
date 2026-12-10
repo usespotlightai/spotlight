@@ -238,6 +238,11 @@ const recording = (
       addWithoutRun: async (said) => {
         withoutRun.push(said);
       },
+      removeWithoutRun: async (of) => {
+        const key = 'key' in of ? of.key : undefined;
+        const kept = withoutRun.filter((each) => each.key !== key);
+        withoutRun.splice(0, withoutRun.length, ...kept);
+      },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => 'correction_1' },
@@ -386,6 +391,26 @@ describe('recording review feedback as corrections', () => {
       expect.objectContaining({ reason: 'unknown-commit' }),
       'Kept a correction no run could take',
     );
+  });
+
+  it('drops the kept review once a run that made its commit takes it (R11-P3-3)', async () => {
+    const { service, added, withoutRun } = recording({
+      runs: [],
+      noRunBefore: true,
+    });
+
+    await service.reviewed(REVIEW);
+    expect(withoutRun.map((each) => each.reason)).toEqual(['unknown-commit']);
+
+    const retried = recording({ runs: RUNS, noRunBefore: true });
+    retried.withoutRun.push(...withoutRun);
+    await retried.service.reviewed(REVIEW);
+
+    expect(added).toEqual([]);
+    expect(retried.added.map((each) => each.runId.value)).toEqual([
+      'run_build',
+    ]);
+    expect(retried.withoutRun).toEqual([]);
   });
 
   it('says why it left out a comment from outside the repository', async () => {

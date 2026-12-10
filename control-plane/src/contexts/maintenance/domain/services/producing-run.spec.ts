@@ -133,10 +133,15 @@ describe('the run a correction is about', () => {
 });
 
 describe('why a correction found no run (R11-P3-3)', () => {
-  it('names an unknown commit for a review, no run before for other work, and nothing for a note on the task', () => {
-    expect(unattributedReasonOf(about({ head: 'c9' }))).toBe('unknown-commit');
-    expect(unattributedReasonOf(about())).toBe('no-run-before');
-    expect(unattributedReasonOf(null)).toBeNull();
+  it('names an unknown commit only when no run ended at it', () => {
+    expect(unattributedReasonOf(RUNS, about({ head: 'c9' }))).toBe(
+      'unknown-commit',
+    );
+    expect(unattributedReasonOf(RUNS, about({ head: 'c0' }))).toBe(
+      'no-run-before',
+    );
+    expect(unattributedReasonOf(RUNS, about())).toBe('no-run-before');
+    expect(unattributedReasonOf(RUNS, null)).toBeNull();
   });
 });
 

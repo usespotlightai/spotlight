@@ -18,9 +18,9 @@ export interface CorrectionWithoutRun {
   readonly at: Date;
 }
 
-// What an erasure removes them by.
+// What removes them: an erasure, or the correction recorded on a run after all.
 export type CorrectionsWithoutRunOf =
   | { readonly lineId: LineId }
   | { readonly teamId: TeamId }
   | { readonly workspaceId: WorkspaceId }
-  | { readonly taskId: TaskId };
+  | { readonly taskId: TaskId; readonly key?: string };

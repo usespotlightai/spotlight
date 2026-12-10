@@ -510,7 +510,10 @@ export class RecordCorrections {
       return;
     }
 
-    const reason = unattributedReasonOf(correctedWorkOf(recorded));
+    const reason = unattributedReasonOf(
+      await this.work.producingRuns(task.id),
+      correctedWorkOf(recorded),
+    );
 
     if (reason === null) {
       return;
@@ -560,6 +563,11 @@ export class RecordCorrections {
         ...recorded,
       }),
     );
+
+    await this.corrections.removeWithoutRun({
+      taskId: task.id,
+      key: recorded.key,
+    });
 
     const grouping = await this.groupings.ofTask(task.id);
 

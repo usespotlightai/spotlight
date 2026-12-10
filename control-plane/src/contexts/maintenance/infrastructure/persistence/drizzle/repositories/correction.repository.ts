@@ -469,7 +469,12 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
             ? eq(correctionWithoutRun.teamId, of.teamId.value)
             : 'workspaceId' in of
               ? eq(correctionWithoutRun.workspaceId, of.workspaceId.value)
-              : eq(correctionWithoutRun.taskId, of.taskId.value),
+              : and(
+                  eq(correctionWithoutRun.taskId, of.taskId.value),
+                  of.key === undefined
+                    ? undefined
+                    : eq(correctionWithoutRun.key, of.key),
+                ),
       );
   }
 

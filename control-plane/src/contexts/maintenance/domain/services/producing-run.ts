@@ -124,15 +124,22 @@ export const UNATTRIBUTED_REASONS = [
 
 export type UnattributedReason = (typeof UNATTRIBUTED_REASONS)[number];
 
-// Why a correction about work in a repository found no run: no run made the agent commit it was on, or no run came before it. Null for one said on the task, which waits for a run.
+// Why a correction about work in a repository found no run: no run ended at the agent commit it was on, or none came before it. Null for one said on the task, which waits for a run.
 export const unattributedReasonOf = (
+  runs: readonly ProducingRunCandidate[],
   about: CorrectedWork | null,
-): UnattributedReason | null =>
-  about === null
-    ? null
-    : about.head === null
-      ? 'no-run-before'
-      : 'unknown-commit';
+): UnattributedReason | null => {
+  if (about === null) {
+    return null;
+  }
+
+  const head = about.head;
+  const known =
+    head !== null &&
+    runs.some((each) => headIn(each, about.repository)?.ended === head);
+
+  return head === null || known ? 'no-run-before' : 'unknown-commit';
+};
 
 // A write that names no repository went to the line's default one, the only repository of most tasks. One that names the owner must name this repository; a bare name, one of this name.
 const writesTo = (
