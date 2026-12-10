@@ -30,6 +30,8 @@ interface Reported {
   readonly message?: string | null;
   // Its harness's message says the model provider turned the runner's account away at a usage limit (R10-36).
   readonly usageLimited?: boolean;
+  // Its runner's message says GitHub refused or dropped a fetch for a reason that passes (R11-P3-1).
+  readonly unfetched?: boolean;
   readonly handover?: object | null;
   readonly sessionId?: string | null;
   readonly heads?: readonly object[];
@@ -58,6 +60,7 @@ export class RunCompletion {
     readonly exitCode: ExitCode,
     readonly message: string | null,
     private readonly usageLimited: boolean,
+    private readonly unfetched: boolean,
   ) {}
 
   static of(reported: Reported): RunCompletion {
@@ -100,6 +103,7 @@ export class RunCompletion {
       exitCode,
       message,
       reported.usageLimited === true,
+      reported.unfetched === true,
     );
   }
 
@@ -123,6 +127,7 @@ export class RunCompletion {
           exitCode: this.exitCode,
           failed: true,
           setupFailed: true,
+          unfetched: this.unfetched,
           detail: this.message,
         });
       case 'stopped':

@@ -1,0 +1,44 @@
+import { PrepareFailures } from '@runs/infrastructure/runners/prepare-failures';
+import { describe, expect, it } from 'vitest';
+
+const failures = new PrepareFailures();
+
+describe('PrepareFailures', () => {
+  it.each([
+    [
+      'a 403',
+      "The runner couldn't prepare the run. Error: prepare: git fetch in qa-tidepool: exit status 128: remote: Repository 'usespotlightai/qa-tidepool' is disabled.\nremote: Please ask the owner to check their account.\nfatal: unable to access 'http://127.0.0.1:40047/run_1/qa-tidepool/': The requested URL returned error: 403",
+    ],
+    [
+      'a 429',
+      "The runner couldn't prepare the run. Error: prepare: git clone qa-tidepool: exit status 128: fatal: unable to access 'http://127.0.0.1:1/run_1/qa-tidepool/': The requested URL returned error: 429",
+    ],
+    [
+      'a 502',
+      "The runner couldn't prepare the run. Error: prepare: git fetch in api: exit status 128: fatal: unable to access 'http://127.0.0.1:1/run_1/api/': The requested URL returned error: 502",
+    ],
+    [
+      'a network error',
+      "The runner couldn't prepare the run. Error: prepare: git fetch in api: exit status 128: error: RPC failed; curl 56 Recv failure: Connection reset by peer\nfatal: early EOF",
+    ],
+  ])('reads %s on a fetch as passing (R11-P3-1)', (_, message) => {
+    expect(failures.showsAPassingFetchFailure(message)).toBe(true);
+  });
+
+  it.each([
+    [
+      'a repository that is not there',
+      "The runner couldn't prepare the run. Error: prepare: git clone qa-tidepool: exit status 128: fatal: repository 'http://127.0.0.1:39497/run_1/qa-tidepool/' not found",
+    ],
+    [
+      'a checkout git does not trust',
+      "The runner couldn't prepare the run. Error: prepare: git fetch in qa-tidepool: exit status 128: fatal: detected dubious ownership in repository at '/workspace/qa-tidepool/.git'",
+    ],
+    [
+      'a 503 outside a fetch',
+      "The runner couldn't prepare the run. Error: prepare: setup script: npm ci: HTTP 503",
+    ],
+  ])('reads %s as the run’s setup', (_, message) => {
+    expect(failures.showsAPassingFetchFailure(message)).toBe(false);
+  });
+});

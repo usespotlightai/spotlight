@@ -462,6 +462,7 @@ describe('the station config a run ran with', () => {
       until: null,
       max: 10,
       excluding: [],
+      workedOnly: false,
     });
     const sinceMid = await stationRuns.endedAt(stationId, {
       fingerprint: null,
@@ -469,6 +470,7 @@ describe('the station config a run ran with', () => {
       until: null,
       max: 10,
       excluding: [],
+      workedOnly: false,
     });
     const untilMid = await stationRuns.endedAt(stationId, {
       fingerprint: null,
@@ -476,6 +478,7 @@ describe('the station config a run ran with', () => {
       until: new Date('2026-09-10T00:00:00Z'),
       max: 10,
       excluding: [],
+      workedOnly: false,
     });
     const ofOld = await stationRuns.endedAt(stationId, {
       fingerprint: 'c'.repeat(64),
@@ -483,6 +486,7 @@ describe('the station config a run ran with', () => {
       until: null,
       max: 10,
       excluding: [],
+      workedOnly: false,
     });
 
     expect(all.map((each) => each.runId)).toEqual([recent.runId, old.runId]);

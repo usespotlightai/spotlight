@@ -29,6 +29,7 @@ import type {
   UnfinishedRunRow,
   WorkedRunRow,
 } from '@work/application/ports/station-run-reader.port';
+import { BEFORE_ITS_WORK } from '@work/domain/services/trialability';
 import { stationsPerLine } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -47,6 +48,7 @@ import {
   lt,
   ne,
   notInArray,
+  or,
   type SQL,
 } from 'drizzle-orm';
 
@@ -246,6 +248,12 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
         wanted.excluding.length === 0
           ? undefined
           : notInArray(dispatch.taskId, [...wanted.excluding]),
+        wanted.workedOnly
+          ? or(
+              isNull(dispatch.failure),
+              notInArray(dispatch.failure, [...BEFORE_ITS_WORK]),
+            )
+          : undefined,
       ),
       wanted.max,
     );

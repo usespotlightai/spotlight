@@ -12,10 +12,11 @@ const trimmedDetail = (detail: string | null | undefined): string | null => {
 // A harness that exits at its provider's usage limit stopped for the account, not for its work (R10-36).
 const failureOf = (input: {
   readonly setupFailed?: boolean;
+  readonly unfetched?: boolean;
   readonly usageLimited?: boolean;
 }): RunFailureCode => {
   if (input.setupFailed) {
-    return 'unprepared';
+    return input.unfetched ? 'unfetched' : 'unprepared';
   }
 
   return input.usageLimited ? 'usage-limited' : 'exited';
@@ -50,6 +51,7 @@ export class RunOutcome {
     exitCode: ExitCode;
     failed: boolean;
     setupFailed?: boolean;
+    unfetched?: boolean;
     usageLimited?: boolean;
     detail?: string | null;
   }): RunOutcome {
@@ -110,6 +112,17 @@ export class RunOutcome {
 
   static cancelled(reason: string): RunOutcome {
     return RunOutcome.failedWith('cancelled', reason);
+  }
+
+  // The same failure, as the last of the attempts its retry allows.
+  after(attempts: number): RunOutcome {
+    return new RunOutcome(
+      this.exitCode,
+      this.failure,
+      this.detail,
+      this.stopped,
+      attempts,
+    );
   }
 
   static stopped(exitCode: ExitCode): RunOutcome {

@@ -63,6 +63,7 @@ const FAILURES: Readonly<Record<RunFailureCode, string>> = {
   exited: 'the agent stopped with an error',
   'usage-limited': 'the runner hit its model usage limit',
   unprepared: 'the run failed before the agent started',
+  unfetched: 'GitHub refused the fetch',
   refused: 'the config is not allowed in a replay',
   unprovisioned: 'no runner was available',
   'start-gate-unanswered': 'start gates did not answer',

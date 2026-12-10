@@ -20,6 +20,7 @@ import type { RunStartingPointRecorded } from '@runs/domain/events/run-starting-
 import type { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
+import type { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
 import type { RunUsageRecorded } from '@runs/domain/events/run-usage-recorded.event';
 
 type RunEvent =
@@ -40,6 +41,7 @@ type RunEvent =
   | RunStopRequested
   | RunSuspended
   | RunUnclaimed
+  | RunUnfetched
   | RunUsageRecorded;
 
 const RUN_KINDS = [
@@ -60,6 +62,7 @@ const RUN_KINDS = [
   'run.stop-requested',
   'run.suspended',
   'run.unclaimed',
+  'run.unfetched',
   'run.usage-recorded',
 ];
 

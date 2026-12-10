@@ -153,7 +153,11 @@ describe('runsSubscribers', () => {
       anOutboxRecord(),
     );
 
-    expect(losing?.kinds).toEqual(['run.lease-expired', 'run.suspended']);
+    expect(losing?.kinds).toEqual([
+      'run.lease-expired',
+      'run.suspended',
+      'run.unfetched',
+    ]);
     expect(leaseLost.mock.calls).toEqual([
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 1 }],
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 2 }],
@@ -248,7 +252,11 @@ describe('runsSubscribers', () => {
       'run.exhausted',
       'run.cancelled',
     ]);
-    expect(left?.kinds).toEqual(['run.lease-expired', 'run.suspended']);
+    expect(left?.kinds).toEqual([
+      'run.lease-expired',
+      'run.suspended',
+      'run.unfetched',
+    ]);
     expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);
   });

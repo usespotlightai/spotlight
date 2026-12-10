@@ -13,6 +13,10 @@ export class RequeueCount {
     return new RequeueCount(0, null);
   }
 
+  static heldUntil(at: Date): RequeueCount {
+    return new RequeueCount(0, at);
+  }
+
   static rehydrate(count: number, claimableFrom: Date | null): RequeueCount {
     if (!Number.isInteger(count) || count < 0) {
       throw new InconsistentStateError(

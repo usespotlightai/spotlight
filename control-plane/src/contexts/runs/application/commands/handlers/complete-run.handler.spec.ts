@@ -85,6 +85,10 @@ const completing = (
     { now: () => NOW, sleep: async () => {} },
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
     { showsAUsageLimit: (message) => message.includes('usage limit') },
+    {
+      showsAPassingFetchFailure: (message) =>
+        message.includes('returned error: 403'),
+    },
   );
 
 const chatRun = () =>
@@ -224,6 +228,34 @@ describe('CompleteRunHandler', () => {
       'usage-limited',
     );
     expect(await failedWith('boom')).toBe('exited');
+  });
+
+  it('puts a run back on the queue when its runner says GitHub refused the fetch, and fails one whose setup failed otherwise (R11-P3-1)', async () => {
+    const setupFailedWith = async (message: string) => {
+      const saved: Run[] = [];
+
+      await completing(async (run) => void saved.push(run)).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          -1,
+          'setup-failed',
+          message,
+        ),
+      );
+
+      return saved[0];
+    };
+
+    const refused = await setupFailedWith(
+      'prepare: git fetch in api: The requested URL returned error: 403',
+    );
+
+    expect(refused.state).toBe('queued');
+    expect(refused.unfetchedAttempts.map((each) => each.number)).toEqual([1]);
+    expect((await setupFailedWith('no checkout')).outcome?.failure?.code).toBe(
+      'unprepared',
+    );
   });
 
   it('refuses a second report of a turn whose run it suspended', async () => {

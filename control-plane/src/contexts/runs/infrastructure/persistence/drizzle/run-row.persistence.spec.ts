@@ -221,6 +221,7 @@ describe('a run reached through its transitions', () => {
       ...run.ordered,
       attempt: run.attempt.number,
       suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
+      unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
       stage: stageFrom({ id: run.id.value, ...stageRowOf(run.stage) }),
     });
 

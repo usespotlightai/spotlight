@@ -12,6 +12,10 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
       return `No answer came on whether the run may start after ${outcome.attempts} tries. Last error: ${outcome.detail}`;
     case 'runner-lost':
       return `No runner finished the run after ${outcome.attempts} attempts.`;
+    case 'unfetched':
+      return outcome.attempts === null
+        ? 'GitHub refused the fetch.'
+        : `GitHub refused the fetch ${outcome.attempts} times.`;
     case 'timed-out':
       return `Sandbox stopped at the host's time limit. No runner finished the run after ${outcome.attempts} attempts.`;
     case undefined:

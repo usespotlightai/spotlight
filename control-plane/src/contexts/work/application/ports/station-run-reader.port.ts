@@ -60,6 +60,8 @@ export interface StationRunsWanted {
   readonly until: Date | null;
   readonly max: number;
   readonly excluding: readonly string[];
+  // Only runs that reached their work, leaving out those that failed before their agent started (R11-P3-1).
+  readonly workedOnly: boolean;
 }
 
 export interface StationRunRow {

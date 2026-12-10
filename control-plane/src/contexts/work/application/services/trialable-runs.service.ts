@@ -146,6 +146,7 @@ export class TrialableRuns implements TrialableRunsPort {
       until: null,
       max,
       excluding: [],
+      workedOnly: true,
     });
     const checked = new Map(
       (

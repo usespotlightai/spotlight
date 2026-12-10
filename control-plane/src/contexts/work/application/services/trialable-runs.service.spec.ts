@@ -11,7 +11,10 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
-import type { StationRunReaderPort } from '@work/application/ports/station-run-reader.port';
+import type {
+  StationRunReaderPort,
+  StationRunsWanted,
+} from '@work/application/ports/station-run-reader.port';
 import type { TaskRunFacts } from '@work/application/ports/trial-facts.port';
 import { TrialableRuns } from '@work/application/services/trialable-runs.service';
 import {
@@ -157,5 +160,27 @@ describe('TrialableRuns', () => {
         reviewing: 'acme/web',
       }),
     ).resolves.toMatchObject({ untrialableReason: null });
+  });
+});
+
+describe('TrialableRuns.recentAt', () => {
+  it('reads only the runs that got to their work, so one GitHub refused a fetch for takes no place among the recent ones (R11-P3-1)', async () => {
+    const asked: StationRunsWanted[] = [];
+
+    await new TrialableRuns(
+      { of: async () => [] },
+      { ofTaskRuns: async () => new Map() },
+      partial<StationRunReaderPort>({
+        endedAt: async (_station: string, wanted: StationRunsWanted) => {
+          asked.push(wanted);
+          return [];
+        },
+      }),
+      partial<LineMapsPort>({ findByStation: async () => null }),
+    ).recentAt('ws_1', BUILD.value, 30);
+
+    expect(asked).toEqual([
+      expect.objectContaining({ max: 30, workedOnly: true }),
+    ]);
   });
 });
