@@ -26,6 +26,7 @@ import { pastTaskOf } from '@/mocks/world/past-work';
 import {
   PATTERN_ID,
   REVERTED_PATTERN_ID,
+  SLOW_SETUP_PATTERN_ID,
   USAGE_PATTERN_ID,
 } from '@/mocks/world/patterns';
 import { PLATFORM_ID } from '@/mocks/world/platform';
@@ -158,6 +159,8 @@ export const PULL_REQUEST_NOTICE_ID = 'notice_config_pull_request';
 export const PATTERN_NOTICE_ID = 'notice_pattern_from_corrections';
 
 export const USAGE_PATTERN_NOTICE_ID = 'notice_usage_pattern';
+
+export const SLOW_SETUP_NOTICE_ID = 'notice_slow_setup';
 
 const FIX_REVERTED_NOTICE_ID = 'notice_fix_reverted';
 export const ALERT_ID = 'alert_sent_back';
@@ -374,13 +377,26 @@ const NOTICES: StoredNotice[] = [
     id: USAGE_PATTERN_NOTICE_ID,
     teamId: PLATFORM_ID,
     form: 'pattern',
-    headline:
-      'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+    headline: 'Implementation runs cost 2.6 times their baseline',
     points: ['Cost outlier', '10 runs', '4 tasks'],
     link: `insights?tab=patterns&pattern=${USAGE_PATTERN_ID}`,
     linkLabel: 'Open the pattern',
     externalLink: null,
     askedAt: hoursAgo(1),
+    unread: true,
+    resolved: false,
+  },
+  {
+    kind: 'notice',
+    id: SLOW_SETUP_NOTICE_ID,
+    teamId: PLATFORM_ID,
+    form: 'pattern',
+    headline: 'Implementation runs spend more than 50% of their time in setup',
+    points: ['Slow setup', '20 runs', '7 tasks'],
+    link: `insights?tab=patterns&pattern=${SLOW_SETUP_PATTERN_ID}`,
+    linkLabel: 'Open the pattern',
+    externalLink: null,
+    askedAt: hoursAgo(2),
     unread: true,
     resolved: false,
   },

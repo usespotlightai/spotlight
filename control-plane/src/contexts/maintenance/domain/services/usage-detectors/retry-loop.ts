@@ -4,6 +4,7 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   type DigestFindingInput,
+  type ReadCounts,
   digestDetection,
   knownCostOf,
   latestTasksOf,
@@ -16,9 +17,17 @@ import {
   counted,
   cut,
   medianOf,
+  plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import type { RunIdentity } from '@maintenance/domain/value-objects/digest-read';
+import {
+  type FindingProse,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
 import { addedCosts } from '@maintenance/domain/value-objects/run-trail';
 import {
@@ -31,6 +40,7 @@ import {
   type UsageFact,
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 
 const DETECTOR = 'retry-loop';
 
@@ -137,6 +147,103 @@ const noteOf = (loop: LoopedToolCall): string => {
   return `Called ${calledOf(loop)} ${counted(loop.longest, 'time', 'times')} in a row, ${counted(loop.calls, 'call', 'calls')} in ${counted(loop.occurrences, 'loop', 'loops')}${cost}`;
 };
 
+const unreadProseOf = (counts: ReadCounts): ProsePart[] =>
+  counts.unread === 0
+    ? []
+    : [
+        text(' '),
+        value(counts.unread),
+        text(' of '),
+        value(counts.attempts),
+        text(
+          ` ${plural(counts.attempts, 'run attempt', 'run attempts')} could not be read. Spotlight counts ${plural(counts.unread, 'it', 'them')} as without loops.`,
+        ),
+      ];
+
+const detailProseOf = (loops: readonly LoopedToolCall[]): ProsePart[] => {
+  const { input } = longestOf(loops);
+  const calls = loops.map((each) => each.calls);
+  const total = calls.reduce((sum, each) => sum + each, 0);
+  const known = knownCostOf(loops.map((each) => each.cost));
+
+  return [
+    ...(input === null
+      ? []
+      : [
+          text('The repeated input is '),
+          value(cut(input, MAX_SHOWN_INPUT)),
+          text('. '),
+        ]),
+    text('The loops make '),
+    value(total),
+    text(` ${plural(total, 'call', 'calls')}, and the median run makes `),
+    value(medianOf(calls)),
+    text('.'),
+    ...(known === null
+      ? []
+      : [
+          text(' They cost '),
+          value(moneyOf(known.cost.amount, known.cost.currency)),
+          text(' in '),
+          value(known.runs),
+          text(` ${plural(known.runs, 'run', 'runs')}.`),
+        ]),
+  ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  loops: readonly LoopedToolCall[];
+  counts: ReadCounts;
+  called: string;
+  longest: number;
+  tasks: number;
+  which: string;
+}): FindingProse => {
+  const { loops, called, longest, tasks } = input;
+  const occurrences = loops.reduce((sum, each) => sum + each.occurrences, 0);
+
+  return {
+    headline: `${input.station.name} runs repeat ${called} up to ${counted(longest, 'time', 'times')} in a row`,
+    paragraphs: [
+      [
+        text('Runs at '),
+        stationPart(input.station),
+        text(' repeat '),
+        value(called),
+        text(' on '),
+        value(tasks),
+        text(
+          ` ${plural(tasks, 'task', 'tasks')} ${input.which}. They do it in `,
+        ),
+        value(occurrences),
+        text(` ${plural(occurrences, 'loop', 'loops')} over `),
+        value(loops.length),
+        text(
+          ` ${plural(loops.length, 'run', 'runs')}, and the longest loop has `,
+        ),
+        value(longest),
+        text(` ${plural(longest, 'call', 'calls')} in a row. The limit is `),
+        value(LOOP_LENGTH),
+        text(` ${plural(LOOP_LENGTH, 'call', 'calls')} in a row on `),
+        value(RULE.evidence.tasks),
+        text(` ${plural(RULE.evidence.tasks, 'task', 'tasks')}.`),
+        ...unreadProseOf(input.counts),
+      ],
+      detailProseOf(loops),
+    ],
+    share: null,
+    proposal: [
+      text('Make '),
+      value(called),
+      text(
+        ' say what to change when it does not give the agents what they need. Or add a guard that stops the repeat.',
+      ),
+    ],
+    examplesLead: 'Runs that looped',
+  };
+};
+
 const examplesOf = (loops: readonly LoopedToolCall[]): UsageExample[] =>
   latestTasksOf(loops)
     .slice(0, MAX_FINDING_EXAMPLES)
@@ -203,6 +310,15 @@ const findingOf = ({
       ...costFactOf(loops),
       ...unreadFactOf(counts, 'without loops'),
     ],
+    prose: proseOf({
+      station,
+      loops,
+      counts,
+      called,
+      longest,
+      tasks,
+      which,
+    }),
     examples: examplesOf(loops),
     namedTasks: namedTasksOf(loops, names),
   });

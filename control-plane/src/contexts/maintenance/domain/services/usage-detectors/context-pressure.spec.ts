@@ -5,6 +5,7 @@ import {
   contextPressureSettling,
 } from '@maintenance/domain/services/usage-detectors/context-pressure';
 import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
@@ -94,7 +95,57 @@ const RULE = USAGE_DETECTOR_RULES['context-pressure'];
 const scopeAfter = (finding: UsageFinding, fixingSince: Date, now: Date) =>
   settleScopeOf({ window: RULE.settle, finding, fixingSince, now });
 
+const shownOf = (paragraph: ProseParagraph | null | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the context pressure detector', () => {
+  it('reads as the runs that filled the context window, against the limit, with the median as its share', () => {
+    const { prose } = pressed();
+
+    expect(prose?.headline).toBe(
+      'Implementation runs often use 60% or more of the context window',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'At Implementation, 6 of the last 10 runs used 60% or more of the context window. The median use is 82%. The limit is 50% of the runs.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'The fullest run used 95% of its window, 190k of 200k tokens. The context window is 200k tokens. The runs use claude-sonnet-4-5.',
+    );
+    expect(prose?.share).toEqual({
+      part: 'Context used',
+      rest: 'Free',
+      percent: 82,
+    });
+    expect(shownOf(prose?.proposal)).toBe(
+      'Split the station, shorten its prompt, or move detail into a skill.',
+    );
+  });
+
+  it('names 3 window sizes and 3 models when the runs use more, so the paragraph stays in its limit', () => {
+    const many = [0.82, 0.9, 0.85, 0.95, 0.81, 0.88, 0.7, 0.75, 0.5, 0.4].map(
+      (use, index) => {
+        const window = WINDOW + index * 10_000;
+
+        return run(use, 10 - index, {
+          context: {
+            tokens: Math.round(use * window),
+            window,
+            overflowed: false,
+          },
+          model: `model-${index}`,
+        });
+      },
+    );
+
+    const prose = found(many)?.prose;
+
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'The fullest run used 95% of its window, 218.5k of 230k tokens. The runs use 10 context window sizes, for example 200k, 210k and 220k tokens. The runs use 10 models, for example model-0, model-1 and model-2.',
+    );
+  });
+
   it('finds a station whose recent runs fill most of the context window', () => {
     const finding = pressed();
 

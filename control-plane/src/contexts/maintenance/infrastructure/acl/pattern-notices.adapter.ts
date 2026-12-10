@@ -53,7 +53,8 @@ const subjectOf = (patternId: PatternId): string =>
 const headlineOf = (notice: PatternNotice): string =>
   notice.evidence.source === 'corrections'
     ? `The agents keep being corrected for the same thing: ${notice.summary}`
-    : `The runs show a usage pattern: ${notice.summary}`;
+    : (notice.evidence.headline ??
+      `The runs show a usage pattern: ${notice.summary}`);
 
 const pointsOf = (evidence: SurfacedEvidence): string[] =>
   evidence.source === 'corrections'
@@ -84,10 +85,11 @@ export class PatternNotices implements PatternNoticesPort {
       headline: headlineOf(notice),
       points: pointsOf(notice.evidence),
       autoResolve: true,
+      cameBackAt: notice.toTeam ? notice.at : null,
     });
   }
 
-  // One notice for each search that ended, apart from the notice of the pattern, which resolves itself when the team files the pattern. A person resolves this one once read.
+  // One notice for each search that ended, apart from the notice of the pattern, which resolves itself once the pattern settles: it is filed, held, dismissed or withdrawn, or the team resolved it. A person resolves this one once read.
   searchEnded(notice: SearchEndNotice): Promise<void> {
     return this.notices.create({
       workspaceId: notice.workspaceId,
@@ -182,11 +184,12 @@ export class PatternNotices implements PatternNoticesPort {
     });
   }
 
-  settled(patternId: PatternId, teamId: TeamId): Promise<void> {
+  settled(patternId: PatternId, teamId: TeamId, at: Date): Promise<void> {
     return this.notices.resolve({
       teamId,
       form: 'pattern',
       subject: subjectOf(patternId),
+      endedAt: at,
     });
   }
 }

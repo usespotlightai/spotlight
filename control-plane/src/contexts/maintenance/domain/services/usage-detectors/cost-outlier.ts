@@ -1,5 +1,8 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  counted,
+  plural,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
 import {
@@ -12,6 +15,14 @@ import {
   tasksOf,
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import {
+  type FindingProse,
+  listedParts,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import {
   DAY_MS,
   USAGE_DETECTOR_RULES,
@@ -26,6 +37,7 @@ import type {
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 const COST_OUTLIER_TIMES = 2;
 
@@ -108,6 +120,85 @@ const tokenFactOf = (
   };
 };
 
+const TOKEN_PARTS: readonly (keyof RunTokens)[] = [
+  'cacheRead',
+  'cacheWrite',
+  'input',
+  'output',
+];
+
+const TOKEN_NAMES: Readonly<Record<keyof RunTokens, string>> = {
+  cacheRead: 'cache read',
+  cacheWrite: 'cache write',
+  input: 'input',
+  output: 'output',
+};
+
+const averageTokensOf = (
+  runs: readonly UsageRun[],
+  part: keyof RunTokens,
+): string | null => {
+  const counts = runs.flatMap((each) => {
+    const count = each.tokens[part];
+
+    return count === null ? [] : [count];
+  });
+
+  return counts.length === 0
+    ? null
+    : tokensOf(counts.reduce((sum, each) => sum + each, 0) / counts.length);
+};
+
+const tokensProseOf = (runs: readonly UsageRun[]): ProsePart[] | null => {
+  const reported = TOKEN_PARTS.flatMap((part) => {
+    const average = averageTokensOf(runs, part);
+
+    return average === null
+      ? []
+      : [[value(average), text(` ${TOKEN_NAMES[part]}`)]];
+  });
+
+  return reported.length === 0
+    ? null
+    : [
+        text('On average a run uses '),
+        ...listedParts(reported),
+        text(' tokens.'),
+      ];
+};
+
+const rankedOf = (values: readonly (string | null)[]): string[] => {
+  const counts = new Map<string, number>();
+
+  for (const each of values) {
+    if (each !== null) {
+      counts.set(each, (counts.get(each) ?? 0) + 1);
+    }
+  }
+
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([each]) => each);
+};
+
+const modelProseOf = (runs: readonly UsageRun[]): ProsePart[] | null => {
+  const model = firstOf(rankedOf(runs.map((each) => each.model)));
+  const effort = firstOf(rankedOf(runs.map((each) => each.effort)));
+
+  if (model === undefined) {
+    return null;
+  }
+
+  return [
+    text('Most runs use '),
+    value(model),
+    ...(effort === undefined
+      ? []
+      : [text(' at '), value(effort), text(' effort')]),
+    text('.'),
+  ];
+};
+
 const mostUsedOf = (values: readonly (string | null)[]): string => {
   const counts = new Map<string, number>();
 
@@ -138,6 +229,76 @@ interface Baseline {
   readonly currency: string;
   readonly runs: number;
 }
+
+const costProseOf = (input: {
+  station: UsageStation;
+  measured: Measured;
+  baseline: Baseline;
+  which: string;
+}): FindingProse => {
+  const { station, baseline, measured, which } = input;
+  const recent = measured.runs;
+  const money = (amount: number) => moneyOf(amount, baseline.currency);
+  const accepted = acceptedOf(recent);
+  const times = (measured.value / baseline.amount).toFixed(1);
+  const before =
+    baseline.runs > 0
+      ? ` over the ${counted(baseline.runs, 'run', 'runs')} before`
+      : ' before the fix';
+  const limit: ProsePart[] = [
+    text('The baseline is '),
+    value(money(baseline.amount)),
+    text(`${before}, and the limit is `),
+    value(money(baseline.threshold)),
+    text(`, ${COST_OUTLIER_TIMES} times the baseline.`),
+  ];
+  const first: ProsePart[] =
+    accepted === 0
+      ? [
+          text('Runs at '),
+          stationPart(station),
+          text(' cost '),
+          value(money(measured.value)),
+          text(` in all over ${which}, and none of them were accepted. `),
+          ...limit,
+        ]
+      : [
+          text('An accepted run at '),
+          stationPart(station),
+          text(' costs '),
+          value(money(measured.value)),
+          text(` over ${which}. `),
+          ...limit,
+          text(' '),
+          value(accepted),
+          text(
+            ` of ${counted(recent.length, 'run', 'runs')} ${plural(accepted, 'was', 'were')} accepted.`,
+          ),
+        ];
+  const usage = [tokensProseOf(recent), modelProseOf(recent)].flatMap((each) =>
+    each === null ? [] : [each],
+  );
+
+  return {
+    headline:
+      accepted === 0
+        ? `${station.name} runs cost ${COST_OUTLIER_TIMES} times their baseline or more and none were accepted`
+        : `${station.name} runs cost ${times} times their baseline`,
+    paragraphs: [
+      first,
+      ...(usage.length === 0
+        ? []
+        : [
+            usage.flatMap((each, index) =>
+              index === 0 ? each : [text(' '), ...each],
+            ),
+          ]),
+    ],
+    share: null,
+    proposal: null,
+    examplesLead: 'Most expensive runs',
+  };
+};
 
 const findingOf = (input: {
   station: UsageStation;
@@ -208,6 +369,7 @@ const findingOf = (input: {
       { label: 'Model', value: mostUsedOf(recent.map((each) => each.model)) },
       { label: 'Effort', value: mostUsedOf(recent.map((each) => each.effort)) },
     ],
+    prose: costProseOf({ station, measured, baseline, which }),
     examples: costliest.map((each) => ({
       runId: each.runId,
       taskId: each.taskId,

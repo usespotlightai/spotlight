@@ -5,6 +5,7 @@ import { SLUG } from '@/mocks/world';
 import {
   PATTERN_NOTICE_ID,
   PULL_REQUEST_NOTICE_ID,
+  SLOW_SETUP_NOTICE_ID,
   STALLED_NOTICE_ID,
   USAGE_PATTERN_NOTICE_ID,
 } from '@/mocks/world/inbox';
@@ -26,6 +27,7 @@ const meta = {
         [PULL_REQUEST_NOTICE_ID]: 'Pull request, read',
         [PATTERN_NOTICE_ID]: 'Pattern from corrections, unread',
         [USAGE_PATTERN_NOTICE_ID]: 'Pattern from usage, unread',
+        [SLOW_SETUP_NOTICE_ID]: 'Slow setup, unread',
       }),
     },
   }),
@@ -43,4 +45,9 @@ export const PatternFromCorrections: StoryObj<typeof meta> = {
 export const PatternFromUsage: StoryObj<typeof meta> = {
   name: 'Pattern from usage',
   args: { notice: USAGE_PATTERN_NOTICE_ID },
+};
+
+export const SlowSetup: StoryObj<typeof meta> = {
+  name: 'Slow setup',
+  args: { notice: SLOW_SETUP_NOTICE_ID },
 };

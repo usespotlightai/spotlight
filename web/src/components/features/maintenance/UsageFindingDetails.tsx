@@ -1,4 +1,5 @@
 import { UsageExampleRun } from '@/components/features/maintenance/UsageExampleRun';
+import { UsageFindingText } from '@/components/features/maintenance/UsageFindingText';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import type { UsageFinding } from '@/lib/maintenance';
 
@@ -13,6 +14,18 @@ export function UsageFindingDetails({
   teamId,
   finding,
 }: UsageFindingDetailsProps) {
+  const { prose } = finding;
+
+  if (prose !== null) {
+    return (
+      <UsageFindingText
+        slug={slug}
+        teamId={teamId}
+        finding={{ ...finding, prose }}
+      />
+    );
+  }
+
   return (
     <>
       {finding.proposal !== null && (

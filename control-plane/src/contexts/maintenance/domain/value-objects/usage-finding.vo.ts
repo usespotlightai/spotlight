@@ -8,6 +8,12 @@ import {
   type ConfigPart,
   partOfSubject,
 } from '@maintenance/domain/value-objects/config-part';
+import {
+  cleanedProse,
+  keptProse,
+  type FindingProse,
+  sameProse,
+} from '@maintenance/domain/value-objects/finding-prose';
 import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
 import {
   USAGE_DETECTOR_RULES,
@@ -82,6 +88,7 @@ export interface UsageFindingParts {
   readonly namedTasks: readonly NamedTask[];
   readonly targets?: readonly string[];
   readonly configCause?: ConfigCause | null;
+  readonly prose?: FindingProse | null;
 }
 
 export const usageKeyOf = (
@@ -177,6 +184,7 @@ export class UsageFinding implements UsageFindingParts {
     readonly namedTasks: readonly NamedTask[],
     readonly targets: readonly string[],
     readonly configCause: ConfigCause | null,
+    readonly prose: FindingProse | null,
   ) {}
 
   static of(parts: UsageFindingParts): UsageFinding {
@@ -306,6 +314,7 @@ export class UsageFinding implements UsageFindingParts {
 
     const targets = parts.targets ?? [];
     const configCause = parts.configCause ?? null;
+    const prose = parts.prose ? keptProse(parts.prose) : null;
 
     if (
       configCause !== null &&
@@ -348,6 +357,7 @@ export class UsageFinding implements UsageFindingParts {
       parts.namedTasks.map((each) => ({ ...each })),
       [...targets],
       configCause,
+      prose,
     );
   }
 
@@ -375,6 +385,7 @@ export class UsageFinding implements UsageFindingParts {
 
         return value === '' ? [] : [{ ...each, value }];
       }),
+      prose: parts.prose ? cleanedProse(parts.prose) : null,
     });
   }
 
@@ -461,6 +472,7 @@ export class UsageFinding implements UsageFindingParts {
       namedTasks: this.namedTasks,
       targets: this.targets,
       configCause: this.configCause,
+      prose: this.prose,
     };
   }
 
@@ -482,7 +494,8 @@ export class UsageFinding implements UsageFindingParts {
       sameExamples(this.examples, other.examples) &&
       sameNamedTasks(this.namedTasks, other.namedTasks) &&
       this.targets.join('\n') === other.targets.join('\n') &&
-      sameConfigCause(this.configCause, other.configCause)
+      sameConfigCause(this.configCause, other.configCause) &&
+      sameProse(this.prose, other.prose)
     );
   }
 }

@@ -48,6 +48,7 @@ const created = (
       points: ['Fix the claims.'],
     }),
     autoResolve: false,
+    causeSince: null,
     at: NOW,
   });
 
@@ -57,7 +58,7 @@ describe('Notice', () => {
 
     expect(unaddressed.openToTeam).toBe(true);
     expect(created().openToTeam).toBe(false);
-    expect(unaddressed.resolve(later(1)).openToTeam).toBe(false);
+    expect(unaddressed.resolve(later(1), null).openToTeam).toBe(false);
   });
 
   it('is created open, for one person only', () => {
@@ -72,7 +73,7 @@ describe('Notice', () => {
   it('reopens once resolved, and leaves an open notice as it is', () => {
     const open = created();
 
-    expect(open.resolve(later(3)).reopen(later(4)).resolvedAt).toBeNull();
+    expect(open.resolve(later(3), null).reopen(later(4)).resolvedAt).toBeNull();
     expect(open.reopen(later(4))).toBe(open);
   });
 
@@ -82,7 +83,7 @@ describe('Notice', () => {
       'notice.raised',
     ]);
 
-    const reopened = open.resolve(later(3)).reopen(later(4));
+    const reopened = open.resolve(later(3), null).reopen(later(4));
 
     expect(reopened.pullEvents().map((each) => each.kind)).toEqual([
       'notice.resolved',
@@ -91,10 +92,10 @@ describe('Notice', () => {
   });
 
   it('resolves once', () => {
-    const resolved = created().resolve(later(3));
+    const resolved = created().resolve(later(3), null);
 
     expect(resolved.resolvedAt).toEqual(later(3));
-    expect(resolved.resolve(later(4))).toBe(resolved);
+    expect(resolved.resolve(later(4), null)).toBe(resolved);
   });
 
   it('links within its team by a path and an optional query', () => {
@@ -184,6 +185,8 @@ describe('Notice', () => {
       externalLink: notice.externalLink,
       wording: notice.wording,
       autoResolve: false,
+      causeSince: null,
+      causeEndedAt: null,
       createdAt: NOW,
       resolvedAt: null,
       version: 1,
@@ -276,6 +279,7 @@ describe('a notice about the whole workspace', () => {
         points: ['Start a host.'],
       }),
       autoResolve,
+      causeSince: null,
       at: new Date('2026-11-27T20:05:00.000Z'),
     });
 
@@ -319,10 +323,141 @@ describe('a notice about the whole workspace', () => {
     expect(() => outage.resolveByPerson(at)).toThrow(NoticeAutoResolveError);
     expect(outage.resolvedAt).toBeNull();
 
-    const resolved = outage.resolve(at);
+    const resolved = outage.resolve(at, null);
 
     expect(resolved.resolvedAt).toEqual(at);
     expect(() => resolved.reopen(at)).toThrow(NoticeAutoResolveError);
+  });
+
+  const T = (minutes: number) =>
+    new Date(Date.parse('2026-11-28T08:00:00.000Z') + minutes * 60_000);
+  const backAt = (minutes: number, handledAt = T(minutes)) => ({
+    link: NoticeLink.of({
+      path: 'settings/runners?again=1',
+      label: 'Open runners again',
+    }),
+    externalLink: null,
+    wording: NoticeWording.of({
+      headline: 'The hosts are offline again',
+      points: ['Start a host.'],
+    }),
+    cameBackAt: T(minutes),
+    at: handledAt,
+  });
+  const comesBack = () => aboutWorkspace(null, true);
+  const kindsOf = (notice: Notice) =>
+    notice.pullEvents().map((each) => each.kind);
+
+  it('is raised again, open and unread with the wording and links of now, when its cause comes back after it ended', () => {
+    const resolved = comesBack().resolve(T(1), T(0));
+    resolved.pullEvents();
+
+    const raised = resolved.cameBack(backAt(5));
+
+    expect(raised.resolvedAt).toBeNull();
+    expect(raised.createdAt).toEqual(T(5));
+    expect(raised.causeSince).toEqual(T(5));
+    expect(raised.wording.headline).toBe('The hosts are offline again');
+    expect(raised.link.label).toBe('Open runners again');
+    expect(raised.id).toBe(resolved.id);
+    expect(kindsOf(raised)).toEqual(['notice.raised']);
+  });
+
+  it('stays resolved for a return from before its cause ended, as one delivered late', () => {
+    const resolved = comesBack().resolve(T(10), T(5));
+
+    expect(resolved.cameBack(backAt(4, T(20)))).toBe(resolved);
+    expect(resolved.cameBack(backAt(5, T(20)))).toBe(resolved);
+  });
+
+  it('only keeps when its cause came back while it is open: no new wording, raised time or event, and the same again changes nothing', () => {
+    const open = comesBack();
+    open.pullEvents();
+
+    const kept = open.cameBack(backAt(5));
+
+    expect(kept.resolvedAt).toBeNull();
+    expect(kept.causeSince).toEqual(T(5));
+    expect(kept.createdAt).toEqual(open.createdAt);
+    expect(kept.wording).toBe(open.wording);
+    expect(kept.link).toBe(open.link);
+    expect(kindsOf(kept)).toEqual([]);
+    expect(kept.cameBack(backAt(5))).toBe(kept);
+    expect(kept.cameBack(backAt(3))).toBe(kept);
+  });
+
+  it('stays open when an end from before its cause came back arrives after the comeback', () => {
+    const kept = comesBack().cameBack(backAt(5));
+
+    expect(kept.resolve(T(9), T(4))).toBe(kept);
+
+    const ended = kept.resolve(T(9), T(6));
+
+    expect(ended.resolvedAt).toEqual(T(9));
+    expect(ended.causeEndedAt).toEqual(T(6));
+  });
+
+  it('orders by the times of its cause alone, with the handling clock frozen or behind', () => {
+    const frozen = T(0);
+    const resolved = comesBack().resolve(frozen, T(10));
+
+    expect(resolved.cameBack(backAt(9, frozen))).toBe(resolved);
+    expect(resolved.cameBack(backAt(11, frozen)).resolvedAt).toBeNull();
+
+    const behind = T(-30);
+    const late = comesBack()
+      .cameBack(backAt(12, behind))
+      .resolve(behind, T(11));
+
+    expect(late.resolvedAt).toBeNull();
+  });
+
+  it('keeps a later end while resolved, without an event, so a comeback from before it leaves it resolved', () => {
+    const resolved = comesBack().cameBack(backAt(0)).resolve(T(10), T(10));
+    resolved.pullEvents();
+
+    const endedLater = resolved.resolve(T(30), T(30));
+
+    expect(endedLater.causeEndedAt).toEqual(T(30));
+    expect(endedLater.resolvedAt).toEqual(T(10));
+    expect(kindsOf(endedLater)).toEqual([]);
+    expect(endedLater.resolve(T(31), T(20))).toBe(endedLater);
+    expect(endedLater.cameBack(backAt(20))).toBe(endedLater);
+  });
+
+  it('is never resolved before it was raised, when the resolving clock lags the raising one', () => {
+    const raised = comesBack()
+      .resolve(T(1), T(0))
+      .cameBack(backAt(5, T(50)));
+
+    const resolved = raised.resolve(T(40), T(6));
+
+    expect(resolved.resolvedAt).toEqual(T(50));
+    expect(() =>
+      Notice.rehydrate({
+        id: resolved.id,
+        workspaceId: resolved.workspaceId,
+        teamId: resolved.teamId,
+        addressee: resolved.addressee,
+        form: resolved.form,
+        subject: resolved.subject,
+        link: resolved.link,
+        externalLink: resolved.externalLink,
+        wording: resolved.wording,
+        autoResolve: resolved.autoResolve,
+        causeSince: resolved.causeSince,
+        causeEndedAt: resolved.causeEndedAt,
+        createdAt: resolved.createdAt,
+        resolvedAt: resolved.resolvedAt,
+        version: resolved.version,
+      }),
+    ).not.toThrow();
+  });
+
+  it('stays as it is when a person resolves it', () => {
+    const byPerson = aboutWorkspace(null).resolve(T(0), null);
+
+    expect(byPerson.cameBack(backAt(30))).toBe(byPerson);
   });
 
   it('lets a person resolve it by hand when it does not resolve itself', () => {

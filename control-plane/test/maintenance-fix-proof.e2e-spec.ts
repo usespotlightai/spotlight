@@ -55,6 +55,7 @@ const withPullRequest = new Map<string, TaskId>();
 const notes: { taskId: string; text: string }[] = [];
 
 const work = partial<WorkPort>({
+  taskNames: async () => new Map(),
   task: async (taskId) => tasks.get(taskId.value) ?? null,
   taskWithPullRequest: async (_workspaceId, pullRequest) =>
     withPullRequest.get(pullRequest) ?? null,

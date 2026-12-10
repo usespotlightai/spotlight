@@ -1,7 +1,14 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import type {
+  FindingProse,
+  ProsePart,
+} from '@maintenance/domain/value-objects/finding-prose';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
-import type { UsageFindingColumn } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import type {
+  ProseColumn,
+  UsageFindingColumn,
+} from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -63,6 +70,32 @@ const isConfigCause = (
   ((value.kind === 'prompt' && isText(value.quote)) ||
     (value.kind === 'hand-back' && isText(value.note)));
 
+type ProsePartColumn = ProseColumn['paragraphs'][number][number];
+
+const isProsePart = (value: unknown): value is ProsePartColumn =>
+  isFields(value) &&
+  (((value.kind === 'text' || value.kind === 'value') && isText(value.text)) ||
+    (value.kind === 'station' &&
+      isText(value.stationId) &&
+      isText(value.name)));
+
+const isParagraph = (value: unknown): value is readonly ProsePartColumn[] =>
+  isListOf(value, isProsePart);
+
+const isShare = (value: unknown): value is NonNullable<ProseColumn['share']> =>
+  isFields(value) &&
+  isText(value.part) &&
+  isText(value.rest) &&
+  isNumber(value.percent);
+
+const isProse = (value: unknown): value is ProseColumn =>
+  isFields(value) &&
+  isText(value.headline) &&
+  isListOf(value.paragraphs, isParagraph) &&
+  (value.share === null || isShare(value.share)) &&
+  (value.proposal === null || isParagraph(value.proposal)) &&
+  isTextOrNone(value.examplesLead);
+
 const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   isFields(value) &&
   'subject' in value &&
@@ -80,7 +113,38 @@ const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   isListOf(value.examples, isExample) &&
   (value.targets === undefined || isListOf(value.targets, isText)) &&
   (value.configCause === undefined || isConfigCause(value.configCause)) &&
+  (value.prose === undefined || isProse(value.prose)) &&
   isListOf(value.namedTasks, isNamedTask);
+
+const prosePartOf = (part: ProsePartColumn): ProsePart =>
+  part.kind === 'station'
+    ? {
+        kind: 'station',
+        stationId: StationId.of(part.stationId),
+        name: part.name,
+      }
+    : { kind: part.kind, text: part.text };
+
+const proseOf = (prose: ProseColumn): FindingProse => ({
+  headline: prose.headline,
+  paragraphs: prose.paragraphs.map((each) => each.map(prosePartOf)),
+  share: prose.share && { ...prose.share },
+  proposal: prose.proposal && prose.proposal.map(prosePartOf),
+  examplesLead: prose.examplesLead,
+});
+
+const prosePartColumnOf = (part: ProsePart): ProsePartColumn =>
+  part.kind === 'station'
+    ? { kind: 'station', stationId: part.stationId.value, name: part.name }
+    : { kind: part.kind, text: part.text };
+
+const proseColumnOf = (prose: FindingProse): ProseColumn => ({
+  headline: prose.headline,
+  paragraphs: prose.paragraphs.map((each) => each.map(prosePartColumnOf)),
+  share: prose.share && { ...prose.share },
+  proposal: prose.proposal && prose.proposal.map(prosePartColumnOf),
+  examplesLead: prose.examplesLead,
+});
 
 const inconsistent = (reason: string): InconsistentStateError =>
   new InconsistentStateError('pattern', reason);
@@ -128,6 +192,7 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
       })),
       targets: finding.targets ?? [],
       configCause: finding.configCause ?? null,
+      prose: finding.prose ? proseOf(finding.prose) : null,
     });
   } catch (error) {
     if (
@@ -168,4 +233,5 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
   })),
   targets: [...finding.targets],
   ...(finding.configCause ? { configCause: { ...finding.configCause } } : {}),
+  ...(finding.prose ? { prose: proseColumnOf(finding.prose) } : {}),
 });

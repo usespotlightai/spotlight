@@ -5588,11 +5588,11 @@ export type PatternFromCorrectionsResponseDto = {
    */
   changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
-   * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
+   * Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then
    */
   route: PatternRouteResponseDto | null;
   /**
-   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config
+   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces
    */
   filesTo: PatternFilingKind;
   /**
@@ -5669,7 +5669,7 @@ export type PatternFromCorrectionsDetailResponseDto = {
   source: 'corrections';
   pattern: PatternFromCorrectionsResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
   corrections: Array<CorrectionResponseDto>;
@@ -5724,6 +5724,67 @@ export type UsageSettlingByTimeResponseDto = {
 
 export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop' | 'slow-setup' | 'rediscovery' | 'wasted-order';
 
+/**
+ * What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station
+ */
+export type ProsePartKind = 'text' | 'value' | 'station';
+
+export type ProseStationIconResponseDto = {
+  /**
+   * Where the station sits on its line
+   */
+  position: number;
+  /**
+   * How many stations the line has
+   */
+  count: number;
+  color: string;
+};
+
+export type ProsePartResponseDto = {
+  /**
+   * What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station
+   */
+  kind: ProsePartKind;
+  /**
+   * The text to show, or the name of the station
+   */
+  text: string;
+  /**
+   * The icon of the station. None for text and values, and when the station is gone
+   */
+  icon: ProseStationIconResponseDto | null;
+};
+
+export type ProseShareResponseDto = {
+  part: string;
+  rest: string;
+  /**
+   * The whole percent of a run the part takes
+   */
+  percent: number;
+};
+
+export type FindingProseResponseDto = {
+  headline: string;
+  /**
+   * What the runs show, as paragraphs of parts
+   */
+  paragraphs: Array<Array<ProsePartResponseDto>>;
+  /**
+   * The share of a run the finding is about, when it is about one
+   */
+  share: ProseShareResponseDto | null;
+  /**
+   * The change the finding proposes, or none
+   */
+  proposal: Array<ProsePartResponseDto> | null;
+  /**
+   * The label before the example runs, or none when it shows none
+   */
+  examplesLead: string | null;
+};
+
 export type UsageFactResponseDto = {
   label: string;
   value: string;
@@ -5731,6 +5792,10 @@ export type UsageFactResponseDto = {
 
 export type UsageExampleResponseDto = {
   runId: string;
+  /**
+   * The title of the task the run worked on, or none when the task is gone
+   */
+  taskTitle: string | null;
   beganAt: string;
   note: string;
   /**
@@ -5748,6 +5813,10 @@ export type UsageFindingResponseDto = {
    * The change it proposes to the team, when it goes to the team
    */
   proposal: string | null;
+  /**
+   * How the finding reads to a person, as text from its detector
+   */
+  prose: FindingProseResponseDto | null;
   /**
    * What the runs show: the measure against its baseline, the token split, model and effort
    */
@@ -5834,11 +5903,11 @@ export type PatternFromUsageResponseDto = {
    */
   changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
-   * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
+   * Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then
    */
   route: PatternRouteResponseDto | null;
   /**
-   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config
+   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces
    */
   filesTo: PatternFilingKind;
   /**
@@ -5881,7 +5950,7 @@ export type PatternFromUsageDetailResponseDto = {
   source: 'usage';
   pattern: PatternFromUsageResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
 };
@@ -21824,7 +21893,7 @@ export type FilePatternErrors = {
    */
   409: unknown;
   /**
-   * The pattern does not wait for the team, or the title or description is not valid for a task
+   * The pattern does not wait for the team, the pattern is about how the team works, or the title or description is not valid for a task
    */
   422: unknown;
 };
@@ -21863,7 +21932,7 @@ export type DismissPatternErrors = {
    */
   404: unknown;
   /**
-   * The pattern neither waits for the team nor for its maintenance task, or the reason is too long
+   * The pattern cannot be dismissed in its state, or the reason is too long. A pattern is dismissed while it waits for the team or for its maintenance task. A pattern about how the team works is also dismissed while it settles
    */
   422: unknown;
 };

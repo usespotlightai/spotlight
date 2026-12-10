@@ -1071,7 +1071,8 @@ describe('detecting hand-off bounces', () => {
     }).sweep();
 
     const pattern = patterns.stored.get(HAND_OFF_KEY);
-    expect(pattern?.state).toBe('surfaced');
+    expect(pattern?.state).toBe('fixing');
+    expect(pattern?.route).toEqual({ kind: 'team' });
     expect(
       pattern?.evidence.source === 'usage'
         ? pattern.evidence.finding.examples.map((each) => each.note)
@@ -1102,7 +1103,8 @@ describe('detecting hand-off bounces', () => {
     }).sweep();
 
     const pattern = patterns.stored.get(HAND_OFF_KEY);
-    expect(pattern?.state).toBe('surfaced');
+    expect(pattern?.state).toBe('fixing');
+    expect(pattern?.route).toEqual({ kind: 'team' });
     expect(pattern?.type).toBe('process');
     expect(
       pattern?.evidence.source === 'usage'
@@ -1140,20 +1142,16 @@ describe('detecting hand-off bounces', () => {
     expect(patterns.stored.get(HAND_OFF_KEY)).toBe(first);
   });
 
-  it('settles a pattern the team took by the bounces in the 14 days after', async () => {
+  it('settles a pattern by the bounces in the 14 days after it surfaced', async () => {
     const patterns = new Patterns();
     await detection({
       patterns,
       runs: {},
       handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
     }).sweep();
-    const taken = patterns.stored
-      .get(HAND_OFF_KEY)
-      ?.filed({ kind: 'team' }, NOW);
-    if (!taken) {
-      throw new Error('no hand-off pattern');
-    }
-    patterns.stored.set(HAND_OFF_KEY, taken);
+    const fixing = patterns.stored.get(HAND_OFF_KEY);
+    expect(fixing?.state).toBe('fixing');
+    expect(fixing?.fixingSince).toEqual(NOW);
     const afterFix = bouncedOn(1, NOW.getTime() + HOUR_MS);
     const handOffReads: (SentBackRead | TaskRunsRead)[] = [];
 
@@ -1193,20 +1191,16 @@ describe('detecting hand-off bounces', () => {
     expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('resolved');
   });
 
-  it('opens a pattern the team took again when it bounces on 3 tasks after', async () => {
+  it('opens a pattern again when it bounces on 3 tasks after it surfaced', async () => {
     const patterns = new Patterns();
     await detection({
       patterns,
       runs: {},
       handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
     }).sweep();
-    const taken = patterns.stored
-      .get(HAND_OFF_KEY)
-      ?.filed({ kind: 'team' }, NOW);
-    if (!taken) {
-      throw new Error('no hand-off pattern');
-    }
-    patterns.stored.set(HAND_OFF_KEY, taken);
+    const fixing = patterns.stored.get(HAND_OFF_KEY);
+    expect(fixing?.state).toBe('fixing');
+    expect(fixing?.fixingSince).toEqual(NOW);
 
     await detection({
       patterns,
@@ -1215,7 +1209,12 @@ describe('detecting hand-off bounces', () => {
       now: new Date(NOW.getTime() + 2 * DAY_MS),
     }).sweep();
 
-    expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('surfaced');
+    const reopened = patterns.stored.get(HAND_OFF_KEY);
+    expect(reopened?.state).toBe('fixing');
+    expect(reopened?.fixingSince).toEqual(new Date(NOW.getTime() + 2 * DAY_MS));
+    expect(reopened?.pullEvents().map((each) => each.kind)).toContain(
+      'pattern.reopened',
+    );
   });
 
   it('neither adds nor measures a pair on a read cut short, and measures the other pairs', async () => {
@@ -1263,7 +1262,7 @@ describe('detecting hand-off bounces', () => {
     }).sweep();
 
     expect(patterns.saved).toEqual([]);
-    expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('surfaced');
+    expect(patterns.stored.get(HAND_OFF_KEY)?.state).toBe('fixing');
   });
 
   it('reports each read cut short, naming the line, the detector and the cap', async () => {
@@ -1290,20 +1289,16 @@ describe('detecting hand-off bounces', () => {
     );
   });
 
-  it('keeps a pattern the team took waiting on a read cut short, and withdraws it once its window ends', async () => {
+  it('keeps a fixing pattern waiting on a read cut short, and withdraws it once its window ends', async () => {
     const patterns = new Patterns();
     await detection({
       patterns,
       runs: {},
       handOffs: bouncedOn(3, NOW.getTime() - 3 * DAY_MS),
     }).sweep();
-    const taken = patterns.stored
-      .get(HAND_OFF_KEY)
-      ?.filed({ kind: 'team' }, NOW);
-    if (!taken) {
-      throw new Error('no hand-off pattern');
-    }
-    patterns.stored.set(HAND_OFF_KEY, taken);
+    const fixing = patterns.stored.get(HAND_OFF_KEY);
+    expect(fixing?.state).toBe('fixing');
+    expect(fixing?.fixingSince).toEqual(NOW);
     const cutAt = (now: Date) =>
       detection({
         patterns,
@@ -1315,7 +1310,7 @@ describe('detecting hand-off bounces', () => {
 
     await cutAt(new Date(NOW.getTime() + 2 * DAY_MS));
 
-    expect(patterns.stored.get(HAND_OFF_KEY)).toBe(taken);
+    expect(patterns.stored.get(HAND_OFF_KEY)).toBe(fixing);
 
     await cutAt(new Date(NOW.getTime() + 14 * DAY_MS));
 
@@ -1773,10 +1768,8 @@ describe('detecting failing tool calls', () => {
         each.evidence.source === 'usage' &&
         each.evidence.detector === 'slow-setup',
     );
-    if (!slow) {
-      throw new Error('no slow-setup pattern');
-    }
-    patterns.stored.set(slow.key, slow.filed({ kind: 'team' }, fixedAt));
+    expect(slow?.state).toBe('fixing');
+    expect(slow?.fixingSince).toEqual(fixedAt);
     const digestReads: UsageDigestsRead[] = [];
 
     await detection({

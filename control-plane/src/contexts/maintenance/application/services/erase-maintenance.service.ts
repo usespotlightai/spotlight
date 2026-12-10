@@ -92,7 +92,7 @@ export class EraseMaintenance {
       }
 
       for (const pattern of await this.patterns.withTask(taskId)) {
-        await this.patterns.save(pattern.forgot(taskId));
+        await this.patterns.save(pattern.forgot(taskId, this.clock.now()));
       }
 
       await removedAll(this.corrections, await this.corrections.ofTask(taskId));
@@ -106,7 +106,7 @@ export class EraseMaintenance {
 
   private async withdrawn(patterns: readonly Pattern[]): Promise<void> {
     for (const pattern of patterns) {
-      await this.patterns.save(pattern.withdrawn());
+      await this.patterns.save(pattern.withdrawn(this.clock.now()));
     }
   }
 

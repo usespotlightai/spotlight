@@ -5,6 +5,7 @@ import {
   handOffDetectionWindow,
   handOffSettleWindow,
 } from '@maintenance/domain/services/usage-detectors/hand-off-bounce';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import type {
   HandOffRun,
   SendBackReason,
@@ -150,6 +151,11 @@ const found = (
     reasons,
     now,
   }).findings;
+
+const proseText = (paragraph: ProseParagraph | null | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
 
 describe('a hand-off bounce', () => {
   it('is a hand-off from one station to the next, sent back, with the next run back at the first', () => {
@@ -687,6 +693,25 @@ describe('finding hand-off bounces', () => {
     const runs = bouncesOn(4);
 
     expect(found(runs)[0].equals(found([...runs].reverse())[0])).toBe(true);
+  });
+
+  it('reads as the next station sending work back, with the limit and the latest reason', () => {
+    const runs = bouncesOn(3);
+    const [finding] = found(runs, reasonsOf(runs, 'The tests do not pass'));
+
+    expect(finding.prose?.headline).toBe(
+      'Review sends work from Implementation back',
+    );
+    expect(proseText(finding.prose?.paragraphs[0])).toBe(
+      'Review sent work from Implementation back on 3 tasks in the last 14 days. It sent back 3 runs in all. The limit is 3 tasks.',
+    );
+    expect(proseText(finding.prose?.paragraphs[1])).toBe(
+      '3 of 3 runs give a reason. The latest reason is “The tests do not pass”.',
+    );
+    expect(proseText(finding.prose?.proposal)).toBe(
+      'Agree on what work from Implementation must have before Review takes it.',
+    );
+    expect(finding.prose?.examplesLead).toBe('Runs sent back');
   });
 });
 

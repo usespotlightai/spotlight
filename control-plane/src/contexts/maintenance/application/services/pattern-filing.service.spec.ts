@@ -23,6 +23,7 @@ import {
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -178,19 +179,19 @@ const filing = (pattern: Pattern) => {
   };
 };
 
-describe('filing a pattern the team takes', () => {
-  it('sends it to fixing by the team at once, with no task, search or memory, and holds no slot', async () => {
+describe('a pattern about how the team works', () => {
+  it('is fixing by the team from when it surfaces, and refuses to be filed', async () => {
     const pattern = bounced();
     const { filing: files, saved, asked } = filing(pattern);
 
     expect(pattern.filesTo).toBe('team');
+    expect(pattern.state).toBe('fixing');
+    expect(pattern.route).toEqual({ kind: 'team' });
 
-    const filed = await files.file(pattern.id, UserId.of('user_1'));
-
-    expect(filed.state).toBe('fixing');
-    expect(filed.route).toEqual({ kind: 'team' });
-    expect(filed.fixingSince).toEqual(NOW);
-    expect(saved).toEqual([filed]);
+    await expect(files.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
+      InvalidPatternError,
+    );
+    expect(saved).toEqual([]);
     expect(asked).toEqual([]);
   });
 
@@ -204,7 +205,7 @@ describe('filing a pattern the team takes', () => {
         description: null,
         stationId: null,
       }),
-    ).rejects.toThrow(PatternNotRoutableError);
+    ).rejects.toThrow(InvalidPatternError);
     await expect(files.draft(pattern.id)).rejects.toThrow(
       PatternNotRoutableError,
     );

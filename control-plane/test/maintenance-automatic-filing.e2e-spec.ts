@@ -62,6 +62,7 @@ const clock = new ShiftedClock();
 const filed: FiledMaintenanceTask[] = [];
 
 const work = partial<WorkPort>({
+  taskNames: async () => new Map(),
   file: async (task) => {
     filed.push(task);
     return TaskId.of(randomUUID());
