@@ -227,7 +227,7 @@ const capitalized = (text: string): string =>
 
 const setTooSmall = (split: SplitTasks | null | undefined): string => {
   if (!split) {
-    return `${REASONS['set-too-small']} Please let more tasks be accepted at this station.`;
+    return `${REASONS['set-too-small']} Please merge or accept more tasks at this station.`;
   }
 
   const { tasks, outsidePattern } = split;

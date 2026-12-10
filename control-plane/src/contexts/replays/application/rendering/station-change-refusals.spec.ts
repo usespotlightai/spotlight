@@ -623,14 +623,14 @@ describe('stationChangeRefusalReason', () => {
         warning,
       }),
     ).toBe(
-      'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: too few tasks were replayed twice. The replay set has 7 tasks; Spotlight needs at least 10 replayed twice. Let 3 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+      'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: too few tasks were replayed twice. The replay set has 7 tasks; Spotlight needs at least 10 replayed twice. Merge or accept 3 more tasks at this station. Once the replay set has 10, the next search calibrates the station by itself.',
     );
     expect(
       stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
         warning: { ...warning, pairedTasks: 7, measured: true },
       }),
     ).toContain(
-      'Let 3 more tasks be accepted at this station, then start a calibration of the station: the last one replayed 7 tasks twice.',
+      'Merge or accept 3 more tasks at this station, then start a calibration of the station: the last one replayed 7 tasks twice.',
     );
   });
 
@@ -640,7 +640,7 @@ describe('stationChangeRefusalReason', () => {
         setTasks: { tasks: 3, outsidePattern: false },
       }),
     ).toBe(
-      'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Let 2 more tasks be accepted at this station. Once the set has 5, searches can start again.',
+      'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 2 more tasks at this station. Once the set has 5, searches can start again.',
     );
     expect(
       stationChangeRefusalReason('set-too-small', NEXT_MONTH, {
@@ -650,7 +650,7 @@ describe('stationChangeRefusalReason', () => {
       'The replay set of the station has 4 tasks outside the pattern’s own to measure a change on;',
     );
     expect(stationChangeRefusalReason('set-too-small', NEXT_MONTH)).toBe(
-      'The replay set of the station has too few tasks to measure a change. Spotlight needs at least 5. Please let more tasks be accepted at this station.',
+      'The replay set of the station has too few tasks to measure a change. Spotlight needs at least 5. Please merge or accept more tasks at this station.',
     );
   });
 

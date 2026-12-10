@@ -349,6 +349,16 @@ export class StationSearchSchedule extends EventRecorder {
     });
   }
 
+  // A set that waited on its size is looked at again once its tasks change.
+  setChanged(at: Date): StationSearchSchedule {
+    const waited = this.state.lastSkip?.reason;
+
+    return (waited === 'set-too-small' || waited === 'no-fresh-held-out') &&
+      at < this.state.checkAfter
+      ? this.with({ checkAfter: at })
+      : this;
+  }
+
   configRejected(
     fingerprint: StationFingerprint,
     against: StationFingerprint,

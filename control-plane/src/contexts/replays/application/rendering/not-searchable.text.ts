@@ -108,8 +108,9 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
       : '';
 
     return {
-      reason: 'The replay set has too few accepted tasks to calibrate.',
-      todo: `Accepted tasks: ${tasks} of ${minTasks} needed. ${sentBackSaid}Please ${moreAcceptedTasks(tasks, minTasks)}. ${
+      reason:
+        'The replay set has too few merged or accepted tasks to calibrate.',
+      todo: `Merged or accepted tasks: ${tasks} of ${minTasks} needed. ${sentBackSaid}Please ${moreAcceptedTasks(tasks, minTasks)}. ${
         measured
           ? 'Then start a calibration of the station.'
           : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`

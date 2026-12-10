@@ -103,8 +103,9 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         measured: false,
       }),
     ).toMatchObject({
-      reason: 'The replay set has too few accepted tasks to calibrate.',
-      todo: 'Accepted tasks: 6 of 10 needed. Please let 4 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+      reason:
+        'The replay set has too few merged or accepted tasks to calibrate.',
+      todo: 'Merged or accepted tasks: 6 of 10 needed. Please merge or accept 4 more tasks at this station. Once the replay set has 10, the next search calibrates the station by itself.',
     });
     expect(
       notSearchableText({
@@ -137,7 +138,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         question: 'handover',
       }).todo,
     ).toBe(
-      'Accepted tasks: 6 of 10 needed. Calibration needs 5 runs people sent back; this station has 0. Please let 4 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+      'Merged or accepted tasks: 6 of 10 needed. Calibration needs 5 runs people sent back; this station has 0. Please merge or accept 4 more tasks at this station. Once the replay set has 10, the next search calibrates the station by itself.',
     );
   });
 
@@ -191,7 +192,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         measured: true,
       }).todo,
     ).toBe(
-      'Accepted tasks: 9 of 10 needed. Please let 1 more task be accepted at this station. Then start a calibration of the station.',
+      'Merged or accepted tasks: 9 of 10 needed. Please merge or accept 1 more task at this station. Then start a calibration of the station.',
     );
   });
 

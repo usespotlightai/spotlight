@@ -42,7 +42,7 @@ export const SKIP_ADVICE: Readonly<
   ],
   'replay-uncalibrated': [
     'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: too few tasks were replayed twice.',
-    `Please let more tasks be accepted at this station while its replay set has fewer than a calibration needs; once it has enough, ${START_CALIBRATION}.`,
+    `Please merge or accept more tasks at this station while its replay set has fewer than a calibration needs; once it has enough, ${START_CALIBRATION}.`,
   ],
   'control-underpowered': [
     'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
@@ -58,11 +58,11 @@ export const SKIP_ADVICE: Readonly<
   ],
 };
 
-// What helps a replay set with too few tasks: only more accepted work at the station.
+// What helps a replay set with too few tasks: only more merged or accepted work at the station.
 export const moreAcceptedTasks = (has: number, needs: number): string => {
   const more = Math.max(1, needs - has);
 
-  return `let ${more} more ${more === 1 ? 'task' : 'tasks'} be accepted at this station`;
+  return `merge or accept ${more} more ${more === 1 ? 'task' : 'tasks'} at this station`;
 };
 
 export interface SideCounts {

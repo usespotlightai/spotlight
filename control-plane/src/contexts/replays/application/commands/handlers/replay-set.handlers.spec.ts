@@ -366,7 +366,7 @@ describe('RefreshReplaySets', () => {
     );
   });
 
-  it('refreshes a set that is not full a day after its last refresh', async () => {
+  it('takes in, within 15 minutes, a task merged since a set that is not full was refreshed', async () => {
     suppliers.trialableRuns.recent = [recent('run_1')];
     await memory.setRepository.add(unrefreshed(NOW));
 
@@ -375,7 +375,7 @@ describe('RefreshReplaySets', () => {
     expect(runsOfSet()).toEqual([]);
 
     await memory.setRepository.save(
-      unrefreshed(new Date(NOW.getTime() - 2 * DAY_MS)),
+      unrefreshed(new Date(NOW.getTime() - 16 * 60_000)),
     );
     await refreshing().processDue();
 
