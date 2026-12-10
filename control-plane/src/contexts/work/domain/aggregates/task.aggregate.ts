@@ -2062,16 +2062,24 @@ export class Task extends EventRecorder {
           outcome.to.id,
           newNote,
         ).movedOnClose(outcome.closed);
-      case 'answers':
+      case 'answers': {
+        const aside = outcome.aside
+          ? this.addMessage({
+              ...newNote,
+              body: outcome.aside.body,
+              anchor: outcome.aside.anchor,
+            })
+          : this;
+
         // A happening answers only a question: a tool approval or a connection waits for a person.
-        if (this.holdsAside(on.voice) || !this.waitsOnAQuestion) {
-          return this.addMessage(newNote);
+        if (aside.holdsAside(on.voice) || !aside.waitsOnAQuestion) {
+          return outcome.aside ? aside : aside.addMessage(newNote);
         }
 
-        return this.answer(outcome.to, newNote).claimedOnAnswer(
-          on.voice.author,
-          on.members,
-        );
+        return aside
+          .answer(outcome.to, newNote)
+          .claimedOnAnswer(on.voice.author, on.members);
+      }
       case 'moves': {
         const moved = this.react(
           outcome.line,

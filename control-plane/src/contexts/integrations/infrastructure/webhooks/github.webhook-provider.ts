@@ -114,6 +114,7 @@ const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
 
 const conflictOf = (conflict: ConflictedPullRequest): Happened['message'] => ({
   body: `The pull request conflicts with ${conflict.base}. Rebase the branch on ${conflict.base} and push it.`,
+  spotlightAuthored: true,
 });
 
 const messageOf = (

@@ -38,7 +38,12 @@ export type Outcome =
       readonly to: Station;
       readonly closed: PullRequestUrl;
     })
-  | (OutcomeNote & { readonly kind: 'answers'; readonly to: NotePosition })
+  | (OutcomeNote & {
+      readonly kind: 'answers';
+      readonly to: NotePosition;
+      // Text from outside that comes with the answer as a note of its own, never as the answer.
+      readonly aside: OutcomeNote | null;
+    })
   | (OutcomeNote & {
       readonly kind: 'moves';
       readonly to: Station;
@@ -178,12 +183,24 @@ export const ReactionFor = {
       };
     }
 
-    // What a rule keeps here, or what answers, answers the question the run waits on. A tool approval or a connection needs a person, so it only keeps the note.
+    // What answers, or what a rule keeps here, answers the question the run waits on. A tool approval or a connection needs a person, so it only keeps the note.
     const pending = input.task.pendingConversation;
     if (here && pending && (input.payload.answers || rule) && input.anchor) {
-      return input.task.waitsOnAQuestion
-        ? { kind: 'answers', to: pending.from, ...note() }
-        : { kind: 'stays', ...note() };
+      if (!input.task.waitsOnAQuestion) {
+        return { kind: 'stays', ...note() };
+      }
+
+      // Text from outside, as a log, never answers for the line: Spotlight's own sentence does, and the text comes as a note.
+      return input.payload.answers || input.payload.spotlightAuthored === true
+        ? { kind: 'answers', to: pending.from, aside: null, ...note() }
+        : {
+            kind: 'answers',
+            to: pending.from,
+            aside: note(),
+            line: input.line,
+            body: TaskNoteBody.wokenByHappening(),
+            anchor: null,
+          };
     }
 
     return rule && here && !(input.payload.answers && !input.anchor)

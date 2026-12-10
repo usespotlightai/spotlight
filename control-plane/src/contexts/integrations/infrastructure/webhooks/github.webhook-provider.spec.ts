@@ -150,6 +150,7 @@ describe('GitHubWebhookProvider', () => {
       },
       message: {
         body: 'The pull request conflicts with main. Rebase the branch on main and push it.',
+        spotlightAuthored: true,
       },
       ourOwn: false,
       closedPullRequest: null,
