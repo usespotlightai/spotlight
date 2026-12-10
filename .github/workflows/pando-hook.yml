@@ -7,11 +7,11 @@ on:
   push:
     branches: [develop]
     paths:
-      - data-plane/hooks/**
+      - data-plane/hooks/pando*
       - .github/workflows/pando-hook.yml
   pull_request:
     paths:
-      - data-plane/hooks/**
+      - data-plane/hooks/pando*
       - .github/workflows/pando-hook.yml
   workflow_dispatch:
 
