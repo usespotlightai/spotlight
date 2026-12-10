@@ -133,14 +133,37 @@ describe('bases that the hosts of a pool build in their store (e2e)', () => {
       await db.select().from(schema.sandbox).where(eq(schema.sandbox.id, id)),
     ) ?? null;
 
-  const backdate = (id: string, ms: number) =>
-    db
+  const backdate = async (id: string, ms: number) => {
+    const at = new Date(Date.now() - ms);
+    const base = (await sandboxRow(id))?.base ?? null;
+
+    await db
       .update(schema.sandbox)
       .set({
-        startedAt: new Date(Date.now() - ms),
-        idleSince: new Date(Date.now() - ms),
+        startedAt: at,
+        idleSince: at,
+        base: base && {
+          ...base,
+          orderedAt: at.toISOString(),
+          claimedAt: base.claimedAt === null ? null : at.toISOString(),
+        },
       })
       .where(eq(schema.sandbox.id, id));
+  };
+
+  const endedBefore = async (id: string, ms: number) => {
+    const base = (await sandboxRow(id))?.base ?? null;
+
+    await db
+      .update(schema.sandbox)
+      .set({
+        base: base && {
+          ...base,
+          endedAt: new Date(Date.now() - ms).toISOString(),
+        },
+      })
+      .where(eq(schema.sandbox.id, id));
+  };
 
   beforeAll(async () => {
     app = await openApp((module) =>
@@ -402,6 +425,10 @@ describe('bases that the hosts of a pool build in their store (e2e)', () => {
       `A base named base-v1 was built in store ${STORE} in the last 24 hours. Choose another name.`,
     );
     await order({ line: LINE, name: 'base-v2' }).expect(202);
+
+    await endedBefore(build.id, 24 * 60 * MINUTE);
+    expect(await sandboxRow(build.id)).not.toBeNull();
+    await order({ line: LINE, name: 'base-v1' }).expect(202);
   });
 
   it('answers 404 for an id that names no build', async () => {
@@ -537,13 +564,14 @@ describe('bases that the hosts of a pool build in their store (e2e)', () => {
     ).toContain('already running');
   });
 
-  it('refuses a report with no outcome, or a failure with no error', async () => {
+  it('refuses a report with no outcome, a failure with no error, or a build with one', async () => {
     const build = await ordered();
     await heartbeat(HOST, token);
     await claim(HOST, token).expect(200);
 
     await report(build.id, { outcome: 'done' }).expect(422);
     await report(build.id, { outcome: 'failed' }).expect(422);
+    await report(build.id, { outcome: 'built', error: 'boom' }).expect(422);
     await report(build.id, {
       outcome: 'built',
       timings: { openMs: -1 },

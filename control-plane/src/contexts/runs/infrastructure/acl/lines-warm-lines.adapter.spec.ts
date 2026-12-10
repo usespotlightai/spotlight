@@ -7,6 +7,7 @@ import type { LinesPort } from '@lines/application/ports/lines.port';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TeamAddress } from '@shared-kernel/domain/value-objects/team-address.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
@@ -93,7 +94,13 @@ describe('LinesWarmLines', () => {
       );
 
       expect(line?.id.value).toBe('line_1');
-      expect(line?.checkouts).toEqual([{ path: 'widgets', setup: 'npm ci' }]);
+      expect(line?.checkouts).toEqual([
+        {
+          path: 'widgets',
+          setup: 'npm ci',
+          repository: Repository.of('acme/widgets'),
+        },
+      ]);
       expect(line?.placement.workingCopies.toParts()).toEqual({
         kind: 'store',
         store: 'pando-us',

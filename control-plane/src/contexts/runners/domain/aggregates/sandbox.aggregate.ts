@@ -3,6 +3,7 @@ import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.ev
 import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
 import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
 import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event';
+import { InvalidBaseBuildError } from '@runners/domain/exceptions/invalid-base-build.error';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import {
   LIVE_SANDBOX_STATES,
@@ -24,11 +25,17 @@ import type { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
+import { repositoryNameKey } from '@shared-kernel/domain/services/repository-names';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type {
+  SnapshotName,
+  WorkingCopyStoreName,
+} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface StatusFacts<S extends SandboxState> {
@@ -90,6 +97,18 @@ interface State {
 
 const warmIn = (stage: SandboxStage): WarmPart | null =>
   stage.kind === 'draining' ? null : stage.warm;
+
+const fetchesEachCheckout = (
+  repositories: readonly Repository[],
+  warm: WarmPart,
+): boolean =>
+  repositories.length === warm.checkouts.length &&
+  repositories.every((repository) =>
+    warm.checkouts.some(
+      (checkout) =>
+        repositoryNameKey(checkout.path) === repositoryNameKey(repository.name),
+    ),
+  );
 
 export class Sandbox extends EventRecorder {
   private constructor(private readonly state: State) {
@@ -153,8 +172,55 @@ export class Sandbox extends EventRecorder {
     workspaceId: WorkspaceId;
     warm: WarmPart;
     at: Date;
-    base?: BaseBuild;
   }): Sandbox {
+    return Sandbox.requestedWarm(input, null);
+  }
+
+  static orderBase(input: {
+    id: SandboxId;
+    workspaceId: WorkspaceId;
+    warm: WarmPart;
+    name: SnapshotName;
+    from: SnapshotName | null;
+    store: WorkingCopyStoreName;
+    requester: CredentialSource;
+    repositories: readonly Repository[];
+    at: Date;
+  }): Sandbox {
+    if (!fetchesEachCheckout(input.repositories, input.warm)) {
+      throw new InvalidBaseBuildError(
+        `Base ${input.name.value} must fetch one repository named for each checkout of its line: ${input.warm.checkouts.map((each) => each.path).join(', ')}.`,
+      );
+    }
+
+    if (!input.warm.placement.workingCopies.isMetBy(input.store)) {
+      throw new InvalidBaseBuildError(
+        `Base ${input.name.value} goes to store ${input.store.value}, while the line keeps its working copies in ${input.warm.placement.workingCopies.describe()}.`,
+      );
+    }
+
+    return Sandbox.requestedWarm(
+      input,
+      BaseBuild.order({
+        name: input.name,
+        from: input.from,
+        store: input.store,
+        requester: input.requester,
+        repositories: input.repositories,
+        at: input.at,
+      }),
+    );
+  }
+
+  private static requestedWarm(
+    input: {
+      id: SandboxId;
+      workspaceId: WorkspaceId;
+      warm: WarmPart;
+      at: Date;
+    },
+    base: BaseBuild | null,
+  ): Sandbox {
     return new Sandbox({
       id: input.id,
       workspaceId: input.workspaceId,
@@ -168,7 +234,7 @@ export class Sandbox extends EventRecorder {
       leases: [],
       idleSince: input.at,
       startedAt: input.at,
-      base: input.base ?? null,
+      base,
       version: 0,
     }).requested();
   }
@@ -225,14 +291,8 @@ export class Sandbox extends EventRecorder {
       );
     }
 
-    if (
-      state.base !== null &&
-      (state.key !== null || state.leases.some((each) => each.occupies))
-    ) {
-      throw new InconsistentStateError(
-        'sandbox',
-        'builds a base while it has a key, a run or an archive',
-      );
+    if (state.base !== null) {
+      Sandbox.assertBaseFits(state, state.base);
     }
 
     if (stage.kind === 'open' && stage.retiring && state.key === null) {
@@ -243,6 +303,56 @@ export class Sandbox extends EventRecorder {
     }
 
     return new Sandbox({ ...state, leases: [...state.leases] });
+  }
+
+  private static assertBaseFits(state: State, base: BaseBuild) {
+    const { stage } = state;
+    const warm = warmIn(stage);
+
+    if (state.key !== null || state.leases.some((each) => each.occupies)) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'builds a base while it has a key, a run or an archive',
+      );
+    }
+
+    if (warm === null && stage.kind === 'open') {
+      throw new InconsistentStateError(
+        'sandbox',
+        'builds a base while it is open and not warm for a line',
+      );
+    }
+
+    if (warm !== null && !fetchesEachCheckout(base.repositories, warm)) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'builds a base whose repositories are not named for the checkouts of its line',
+      );
+    }
+
+    if (warm !== null && !warm.placement.workingCopies.isMetBy(base.store)) {
+      throw new InconsistentStateError(
+        'sandbox',
+        `builds a base in store ${base.store.value}, while its line keeps working copies in ${warm.placement.workingCopies.describe()}`,
+      );
+    }
+
+    if (base.isClaimed !== (stage.placement !== null)) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'builds a base that a host took while it has no host, or has a host that never took it',
+      );
+    }
+
+    if (
+      base.claimedAt !== null &&
+      base.claimedAt.getTime() !== state.startedAt.getTime()
+    ) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'builds a base that a host took at another time than it started the sandbox',
+      );
+    }
   }
 
   private static assertHostIn(host: RunnerHost, workspaceId: WorkspaceId) {
@@ -346,13 +456,7 @@ export class Sandbox extends EventRecorder {
       return null;
     }
 
-    return this.isPlaced
-      ? base.unreportedAt(this.state.startedAt, now)
-      : base.unclaimedAt(
-          this.state.startedAt,
-          now,
-          this.warm?.describeNeeds() ?? '',
-        );
+    return base.at(now, this.warm?.describeNeeds() ?? '');
   }
 
   get isRetiring(): boolean {
@@ -367,6 +471,10 @@ export class Sandbox extends EventRecorder {
 
   get isWarm(): boolean {
     return this.warm !== null && this.isOpen;
+  }
+
+  get keptForRuns(): boolean {
+    return this.isWarm && !this.buildsBase;
   }
 
   get lostWhileWarm(): boolean {
@@ -476,7 +584,7 @@ export class Sandbox extends EventRecorder {
   }
 
   takesFirstRunOn(host: RunnerHost, now: Date): boolean {
-    return this.isWarm && !this.buildsBase && this.takesRunOn(host, now);
+    return this.keptForRuns && this.takesRunOn(host, now);
   }
 
   waitsForFollowUpOn(host: RunnerHost, now: Date): boolean {
@@ -564,6 +672,7 @@ export class Sandbox extends EventRecorder {
       },
       startedAt: at,
       idleSince: at,
+      base: this.state.base?.claimed(at) ?? null,
     });
   }
 
@@ -868,7 +977,7 @@ export class Sandbox extends EventRecorder {
   }
 
   retireWarm(): Sandbox | 'removed' {
-    if (!this.isWarm) {
+    if (!this.keptForRuns) {
       return this;
     }
 

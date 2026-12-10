@@ -2,24 +2,31 @@ import {
   aHost,
   aTrust,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
-import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
+import {
+  GONE_RETENTION_MS,
+  Sandbox,
+} from '@runners/domain/aggregates/sandbox.aggregate';
 import {
   DRAIN_POLICY,
   tokenHashOf,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
 import { BaseBuildEndedError } from '@runners/domain/exceptions/base-build-ended.error';
+import { InvalidBaseBuildError } from '@runners/domain/exceptions/invalid-base-build.error';
 import {
-  BaseBuild,
+  BASE_NAME_REUSE_MS,
   BaseBuildReport,
   BaseTimings,
 } from '@runners/domain/value-objects/base-build.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
+import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
+import { SandboxLease } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
@@ -28,6 +35,7 @@ import {
   SnapshotName,
   WorkingCopyStoreName,
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -43,39 +51,49 @@ const reporting = aHost({ at: STARTED_AT, id: HOST, sandboxes: ['sandbox_b'] });
 
 const ofTrust = aHost({ through: aTrust(), at: STARTED_AT, id: HOST });
 
-const fitting = RunnerOffer.of(['gpu', 'linux']);
+const STORE = WorkingCopyStoreName.of('s3://team-a');
 
-const warmPart = WarmPart.of({
-  lineId: LineId.of('line_1'),
-  placement: RunnerPlacement.of(['gpu']),
-  checkouts: [{ path: 'widgets', setup: 'npm ci' }],
-  fingerprint: 'fingerprint_1',
-});
-
-const ordered = () =>
-  BaseBuild.order({
-    name: SnapshotName.of('base-v1'),
-    from: SnapshotName.of('base-v0'),
-    store: WorkingCopyStoreName.of('s3://team-a'),
-    requester: CredentialSource.ofId(PoolId.of('pool_1')),
+const warmIn = (store: WorkingCopyStoreName) =>
+  WarmPart.of({
+    lineId: LineId.of('line_1'),
+    placement: RunnerPlacement.of(['gpu']).keeping(
+      WorkingCopyRequirement.in(store),
+    ),
+    checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+    fingerprint: 'fingerprint_1',
   });
 
-const requested = () =>
-  Sandbox.requestWarm({
+const warmPart = warmIn(STORE);
+
+const fitting = RunnerOffer.of(['gpu', 'linux']).keeping(STORE);
+
+const requested = (warm: WarmPart = warmPart) =>
+  Sandbox.orderBase({
     id: SandboxId.of('sandbox_b'),
     workspaceId: WorkspaceId.of('ws_1'),
-    warm: warmPart,
-    base: ordered(),
+    warm,
+    name: SnapshotName.of('base-v1'),
+    from: SnapshotName.of('base-v0'),
+    store: STORE,
+    requester: CredentialSource.ofId(PoolId.of('pool_1')),
+    repositories: [Repository.of('acme/widgets')],
     at: STARTED_AT,
   });
 
-const placed = () =>
-  requested().placeWarmOn(
-    reporting,
-    fitting,
-    tokenHashOf('sandbox_b'),
-    STARTED_AT,
-  );
+const placed = (at: Date = STARTED_AT) =>
+  requested().placeWarmOn(reporting, fitting, tokenHashOf('sandbox_b'), at);
+
+const stateOf = (sandbox: Sandbox) => ({
+  id: sandbox.id,
+  workspaceId: sandbox.workspaceId,
+  key: sandbox.key,
+  stage: sandbox.stage,
+  leases: sandbox.leases,
+  idleSince: sandbox.idleSince,
+  startedAt: sandbox.startedAt,
+  base: sandbox.base,
+  version: 0,
+});
 
 const timings = BaseTimings.of({
   open: 1_200,
@@ -251,8 +269,7 @@ describe('a sandbox that builds a base', () => {
 
     expect(() =>
       Sandbox.rehydrate({
-        id: sandbox.id,
-        workspaceId: sandbox.workspaceId,
+        ...stateOf(sandbox),
         key: SandboxKey.of('work/task-task_1'),
         stage: {
           kind: 'open',
@@ -260,11 +277,216 @@ describe('a sandbox that builds a base', () => {
           retiring: false,
           placement: sandbox.placement,
         },
-        leases: [],
-        idleSince: sandbox.idleSince,
-        startedAt: sandbox.startedAt,
-        base: sandbox.base,
-        version: 0,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('is ordered only into the store its line keeps working copies in', () => {
+    expect(() =>
+      requested(warmIn(WorkingCopyStoreName.of('s3://team-b'))),
+    ).toThrow(InvalidBaseBuildError);
+    expect(requested().base?.state).toBe('building');
+    expect(requested().base?.orderedAt).toEqual(STARTED_AT);
+  });
+
+  it('is taken when a host places it, and counts the report window from then', () => {
+    const late = placed(later(10 * MINUTE));
+
+    expect(requested().base?.claimedAt).toBeNull();
+    expect(late.base?.claimedAt).toEqual(later(10 * MINUTE));
+    expect(late.baseAt(later(129 * MINUTE))?.isBuilding).toBe(true);
+    expect(late.baseAt(later(130 * MINUTE))?.state).toBe('failed');
+  });
+
+  it('refuses a report that comes after the build timed out', () => {
+    expect(() =>
+      placed().endBase(
+        BaseBuildReport.built(timings),
+        HOST,
+        later(121 * MINUTE),
+      ),
+    ).toThrow(BaseBuildEndedError);
+  });
+
+  it('is never kept warm for runs, and its line’s demand never retires it', () => {
+    const sandbox = requested();
+
+    expect(sandbox.isWarm).toBe(true);
+    expect(sandbox.keptForRuns).toBe(false);
+    expect(sandbox.retireWarm()).toBe(sandbox);
+    const onHost = placed();
+
+    expect(onHost.keptForRuns).toBe(false);
+    expect(onHost.retireWarm()).toBe(onHost);
+  });
+
+  it('rehydrates as it was saved', () => {
+    const sandbox = placed();
+
+    expect(Sandbox.rehydrate(stateOf(sandbox)).base?.claimedAt).toEqual(
+      STARTED_AT,
+    );
+  });
+
+  it('refuses a stored build with a lease, with no warm part while open, or in another store than its line', () => {
+    const sandbox = placed();
+
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stateOf(sandbox),
+        stage: {
+          kind: 'open',
+          warm: null,
+          retiring: false,
+          placement: sandbox.placement,
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stateOf(requested(warmIn(STORE))),
+        stage: {
+          kind: 'open',
+          warm: warmIn(WorkingCopyStoreName.of('s3://team-b')),
+          retiring: false,
+          placement: null,
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stateOf(sandbox),
+        leases: [
+          SandboxLease.of(LeaseHolder.run(RunId.of('run_1')), STARTED_AT),
+        ],
+        idleSince: null,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('refuses a stored build that a host took while it has no host, or that has a host that never took it', () => {
+    const sandbox = requested();
+    const onHost = placed();
+
+    expect(() =>
+      Sandbox.rehydrate({ ...stateOf(sandbox), base: onHost.base }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Sandbox.rehydrate({ ...stateOf(onHost), base: sandbox.base }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  describe('once gone', () => {
+    const NAME = SnapshotName.of('base-v1');
+
+    it('rehydrates a build that was built, drained and then lost', () => {
+      const gone = placed()
+        .endBase(BaseBuildReport.built(timings), HOST, later(MINUTE))
+        .lost(later(2 * MINUTE));
+
+      expect(gone.current).toBe('gone');
+      expect(gone.warm).toBeNull();
+      expect(Sandbox.rehydrate(stateOf(gone)).base?.state).toBe('built');
+    });
+
+    it('rehydrates a build that timed out after a host took it, drained and was then lost', () => {
+      const gone = placed()
+        .drainedWhenDue(DRAIN_POLICY, later(120 * MINUTE))
+        .lost(later(121 * MINUTE));
+
+      expect(gone.current).toBe('gone');
+      expect(Sandbox.rehydrate(stateOf(gone)).base?.error).toBe(
+        'No host reported the build within 2 hours of taking it.',
+      );
+    });
+
+    it('holds its name for as long as its gone sandbox is kept', () => {
+      const endedAt = later(MINUTE);
+      const gone = placed()
+        .endBase(BaseBuildReport.built(timings), HOST, endedAt)
+        .lost(later(2 * MINUTE));
+      const lastHeld = new Date(endedAt.getTime() + BASE_NAME_REUSE_MS - 1);
+
+      expect(BASE_NAME_REUSE_MS).toBeLessThanOrEqual(GONE_RETENTION_MS);
+      expect(gone.isExpiredAt(lastHeld)).toBe(false);
+      expect(gone.base?.holdsNameAt(NAME, STORE, lastHeld)).toBe(true);
+    });
+  });
+
+  it('refuses a stored build that a host took at another time than it started the sandbox', () => {
+    const sandbox = placed();
+
+    expect(() =>
+      Sandbox.rehydrate({ ...stateOf(sandbox), startedAt: later(MINUTE) }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('refuses an order unless it fetches exactly one repository named for each checkout path, whatever the case', () => {
+    const order = (repositories: readonly Repository[]) =>
+      Sandbox.orderBase({
+        id: SandboxId.of('sandbox_b'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        warm: warmPart,
+        name: SnapshotName.of('base-v1'),
+        from: null,
+        store: STORE,
+        requester: CredentialSource.ofId(PoolId.of('pool_1')),
+        repositories,
+        at: STARTED_AT,
+      });
+
+    expect(() =>
+      order([Repository.of('acme/widgets'), Repository.of('acme/api')]),
+    ).toThrow(InvalidBaseBuildError);
+    expect(() => order([])).toThrow(InvalidBaseBuildError);
+    expect(() => order([Repository.of('acme/gadgets')])).toThrow(
+      InvalidBaseBuildError,
+    );
+    expect(
+      order([Repository.of('acme/Widgets')]).base?.repositories,
+    ).toHaveLength(1);
+    expect(
+      order([Repository.of('acme/widgets')]).base?.repositories,
+    ).toHaveLength(1);
+  });
+
+  it('refuses a stored build whose repositories are not named for the checkouts of its line', () => {
+    const sandbox = requested();
+    const twoCheckouts = WarmPart.of({
+      lineId: LineId.of('line_1'),
+      placement: warmPart.placement,
+      checkouts: [
+        { path: 'widgets', setup: 'npm ci' },
+        { path: 'api', setup: null },
+      ],
+      fingerprint: 'fingerprint_2',
+    });
+
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stateOf(sandbox),
+        stage: {
+          kind: 'open',
+          warm: twoCheckouts,
+          retiring: false,
+          placement: null,
+        },
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Sandbox.rehydrate({
+        ...stateOf(sandbox),
+        stage: {
+          kind: 'open',
+          warm: WarmPart.of({
+            lineId: LineId.of('line_1'),
+            placement: warmPart.placement,
+            checkouts: [{ path: 'gadgets', setup: null }],
+            fingerprint: 'fingerprint_3',
+          }),
+          retiring: false,
+          placement: null,
+        },
       }),
     ).toThrow(InconsistentStateError);
   });

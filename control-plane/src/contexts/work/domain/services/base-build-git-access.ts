@@ -9,9 +9,16 @@ export const BaseBuildGitAccess = {
     return service === FETCH;
   },
 
-  repositoryOf(line: LineMap, name: string): Repository | null {
+  repositoryOf(
+    line: LineMap,
+    name: string,
+    ordered: readonly Repository[],
+  ): Repository | null {
     const named = RepositoryName.parsed(name);
+    const repository = named
+      ? (ordered.find((each) => named.names(each)) ?? null)
+      : null;
 
-    return named ? line.repositories.named(named) : null;
+    return repository && line.names(repository) ? repository : null;
   },
 };

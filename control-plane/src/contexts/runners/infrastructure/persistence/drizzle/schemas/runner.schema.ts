@@ -314,6 +314,7 @@ export interface SandboxBaseRecord {
   readonly from: string | null;
   readonly store: string;
   readonly requester: { readonly kind: string; readonly id: string };
+  readonly repositories: readonly string[];
   readonly state: string;
   readonly error: string | null;
   readonly timings: {
@@ -322,6 +323,8 @@ export interface SandboxBaseRecord {
     readonly snapshot: number | null;
     readonly close: number | null;
   };
+  readonly orderedAt: string;
+  readonly claimedAt: string | null;
   readonly endedAt: string | null;
 }
 

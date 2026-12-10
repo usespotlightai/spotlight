@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { BASE_BUILD_ERROR_CHARACTERS_DTO } from '@runs/application/dto/base-build.dto';
+import { BASE_BUILD_LIMITS } from '@runners/application/contracts/base-build-limits.contract';
 
 export class BuildBaseRequestDto {
   @ApiProperty({
@@ -80,7 +80,7 @@ export class ReportBaseBuildRequestDto {
     type: String,
     nullable: true,
     example: 'The setup of spotlight exited with code 1.',
-    description: `Why the build failed. Only with failed. Spotlight keeps at most ${BASE_BUILD_ERROR_CHARACTERS_DTO} characters and cuts a longer error`,
+    description: `Why the build failed. Only with failed. Spotlight keeps at most ${BASE_BUILD_LIMITS.maxErrorLength} characters and cuts a longer error`,
   })
   readonly error?: string | null;
 

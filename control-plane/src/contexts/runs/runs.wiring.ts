@@ -28,7 +28,10 @@ import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
 import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
-import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
+import {
+  BASE_BUILDS,
+  type BaseBuildsPort,
+} from '@runners/application/ports/base-builds.port';
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { RUNNER_AUTHENTICATOR } from '@runners/application/ports/runner-authenticator.port';
@@ -134,6 +137,7 @@ import {
   AWAITING_PROVISION,
   type AwaitingProvisionPort,
 } from '@runs/application/ports/awaiting-provision.port';
+import { BASE_BUILD_ORDERS } from '@runs/application/ports/base-build-orders.port';
 import {
   CONTENT_HASH,
   type ContentHashPort,
@@ -346,6 +350,7 @@ import {
 } from '@runs/domain/repositories/working-copy-archive.repository';
 import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapter';
 import { LinesWorkingCopyStoreSources } from '@runs/infrastructure/acl/lines-working-copy-store-sources.adapter';
+import { RunnersBaseBuildOrders } from '@runs/infrastructure/acl/runners-base-build-orders.adapter';
 import { RunnersWarmSandboxKeeping } from '@runs/infrastructure/acl/runners-warm-sandboxes.adapter';
 import { RunsQueuedWork } from '@runs/infrastructure/acl/runs-queued-work.adapter';
 import { RUNS_PAYLOAD_TYPES } from '@runs/infrastructure/events/runs-payload-types';
@@ -543,6 +548,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     inject: [WARM_SANDBOXES],
     useFactory: (sandboxes: WarmSandboxesPort) =>
       new RunnersWarmSandboxKeeping(sandboxes),
+  },
+
+  {
+    provide: BASE_BUILD_ORDERS,
+    inject: [BASE_BUILDS],
+    useFactory: (builds: BaseBuildsPort) => new RunnersBaseBuildOrders(builds),
   },
 
   {
@@ -1195,19 +1206,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(BuildBaseCommand, BuildBaseHandler, [
     RUNNER_AUTHENTICATOR,
     WARM_LINES,
-    BASE_BUILDS,
+    BASE_BUILD_ORDERS,
     CLOCK,
   ]),
 
   ...bindQueryHandler(BaseBuildQuery, BaseBuildHandler, [
     RUNNER_AUTHENTICATOR,
-    BASE_BUILDS,
+    BASE_BUILD_ORDERS,
     CLOCK,
   ]),
 
   ...bindCommandHandler(ReportBaseBuildCommand, ReportBaseBuildHandler, [
     RUNNER_AUTHENTICATOR,
-    BASE_BUILDS,
+    BASE_BUILD_ORDERS,
     CLOCK,
   ]),
 

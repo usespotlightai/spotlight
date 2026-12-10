@@ -34,12 +34,17 @@ export interface SandboxRepository {
 
   lostWarmSince(cutoff: Date): Promise<readonly Sandbox[]>;
 
-  buildingBasesIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]>;
-
-  basesNamedIn(
+  buildingBaseNamed(
     workspaceId: WorkspaceId,
     name: SnapshotName,
     store: WorkingCopyStoreName,
+  ): Promise<Sandbox | null>;
+
+  basesBuiltAfter(
+    workspaceId: WorkspaceId,
+    name: SnapshotName,
+    store: WorkingCopyStoreName,
+    cutoff: Date,
   ): Promise<readonly Sandbox[]>;
 
   holdingRun(runId: RunId): Promise<readonly Sandbox[]>;

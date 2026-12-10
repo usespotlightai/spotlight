@@ -23,6 +23,7 @@ import type {
 } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
@@ -131,12 +132,88 @@ const baseOf = (record: SandboxBaseRecord | null): BaseBuild | null => {
     from: record.from === null ? null : SnapshotName.of(record.from),
     store: WorkingCopyStoreName.of(record.store),
     requester: CredentialSource.of(record.requester.kind, record.requester.id),
+    repositories: record.repositories.map((each) => Repository.of(each)),
     state,
     error: record.error,
-    timings: BaseTimings.of(record.timings),
+    timings: BaseTimings.rehydrate(record.timings),
+    orderedAt: new Date(record.orderedAt),
+    claimedAt: record.claimedAt === null ? null : new Date(record.claimedAt),
     endedAt: record.endedAt === null ? null : new Date(record.endedAt),
   });
 };
+
+export const baseRecordOf = (
+  base: BaseBuild | null,
+): SandboxBaseRecord | null =>
+  base
+    ? {
+        name: base.name.value,
+        from: base.from?.value ?? null,
+        store: base.store.value,
+        requester: { kind: base.requester.kind, id: base.requester.id },
+        repositories: base.repositories.map((each) => each.value),
+        state: base.state,
+        error: base.error,
+        timings: base.timings.toParts(),
+        orderedAt: base.orderedAt.toISOString(),
+        claimedAt: base.claimedAt?.toISOString() ?? null,
+        endedAt: base.endedAt?.toISOString() ?? null,
+      }
+    : null;
+
+const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
+  warm
+    ? {
+        lineId: warm.lineId.value,
+        labelGroups: warm.placement.labelGroups,
+        image: warm.image?.value ?? null,
+        workingCopies: warm.placement.workingCopies.toParts(),
+        checkouts: warm.checkouts.map((each) => ({
+          path: each.path,
+          setup: each.setup,
+        })),
+        fingerprint: warm.fingerprint,
+      }
+    : null;
+
+type SandboxColumns = Omit<
+  typeof sandbox.$inferSelect,
+  'id' | 'workspaceId' | 'version'
+>;
+
+export const columnsOf = (saved: Sandbox): SandboxColumns => ({
+  key: saved.key?.value ?? null,
+  hostId: saved.hostId?.value ?? null,
+  poolId: saved.source?.poolId?.value ?? null,
+  trustId: saved.source?.trustId?.value ?? null,
+  tokenHash: saved.tokenHash?.value ?? null,
+  startedAt: saved.startedAt,
+  state: saved.current,
+  leases: saved.leases.map((each): SandboxLeaseRecord => ({
+    kind: each.holder.kind,
+    holder: each.holder.id,
+    ...(each.holder.forwarded === null
+      ? {}
+      : {
+          person: each.holder.forwarded.person,
+          port: each.holder.forwarded.port,
+        }),
+    renewedAt: each.renewedAt.toISOString(),
+    ...(each.attempt === null ? {} : { attempt: each.attempt }),
+  })),
+  idleSince: saved.idleSince,
+  goneAt: saved.goneAt,
+  warm: warmRecordOf(saved.warm),
+  base: baseRecordOf(saved.base),
+  retiring: saved.isRetiring,
+});
+
+export const toSandboxRow = (saved: Sandbox): SandboxRow => ({
+  id: saved.id.value,
+  workspaceId: saved.workspaceId.value,
+  ...columnsOf(saved),
+  version: saved.version,
+});
 
 const goneAtMismatch = (): InconsistentStateError =>
   new InconsistentStateError(

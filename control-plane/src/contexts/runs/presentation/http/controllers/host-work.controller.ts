@@ -33,6 +33,7 @@ import {
 import { bearerIn, TRUST_HEADER } from '@platform/http/bearer';
 import { AllowAnonymous } from '@platform/http/decorators/allow-anonymous.decorator';
 import { InAudience } from '@platform/http/decorators/in-audience.decorator';
+import { BASE_BUILD_LIMITS } from '@runners/application/contracts/base-build-limits.contract';
 import {
   BuildBaseCommand,
   ReportBaseBuildCommand,
@@ -43,10 +44,9 @@ import {
 } from '@runs/application/commands/host-call.commands';
 import { ClaimHostWorkCommand } from '@runs/application/commands/runner.commands';
 import { ForgetSnapshotRemovalCommand } from '@runs/application/commands/snapshot-removal.commands';
-import {
-  BASE_BUILD_WINDOWS_DTO,
-  type FoundBaseBuildDto,
-  type OrderedBaseBuildDto,
+import type {
+  FoundBaseBuildDto,
+  OrderedBaseBuildDto,
 } from '@runs/application/dto/base-build.dto';
 import type { HarnessKeysDto } from '@runs/application/dto/harness-keys.dto';
 import type {
@@ -329,7 +329,7 @@ export class HostWorkController {
   })
   @ApiAcceptedResponse({ type: BaseBuildResponseDto })
   @ApiUnprocessableEntityResponse({
-    description: `The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last ${BASE_BUILD_WINDOWS_DTO.builtRecently}`,
+    description: `The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last ${BASE_BUILD_LIMITS.nameReuse}`,
   })
   @ApiBody({ type: BuildBaseRequestDto })
   async buildBase(

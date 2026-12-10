@@ -9,17 +9,13 @@ import { BaseAlreadyBuildingError } from '@runners/domain/exceptions/base-alread
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
 import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
-import type { BaseBuild } from '@runners/domain/value-objects/base-build.vo';
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import type { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
-import type { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
-import { toSandbox } from '@runners/infrastructure/persistence/drizzle/mappers/sandbox.mapper';
 import {
-  type SandboxBaseRecord,
-  type SandboxLeaseRecord,
-  type SandboxWarmRecord,
-  sandbox,
-} from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
+  columnsOf,
+  toSandbox,
+} from '@runners/infrastructure/persistence/drizzle/mappers/sandbox.mapper';
+import { sandbox } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
@@ -34,62 +30,6 @@ import type {
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
-
-const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
-  warm
-    ? {
-        lineId: warm.lineId.value,
-        labelGroups: warm.placement.labelGroups,
-        image: warm.image?.value ?? null,
-        workingCopies: warm.placement.workingCopies.toParts(),
-        checkouts: warm.checkouts.map((each) => ({
-          path: each.path,
-          setup: each.setup,
-        })),
-        fingerprint: warm.fingerprint,
-      }
-    : null;
-
-const baseRecordOf = (base: BaseBuild | null): SandboxBaseRecord | null =>
-  base
-    ? {
-        name: base.name.value,
-        from: base.from?.value ?? null,
-        store: base.store.value,
-        requester: { kind: base.requester.kind, id: base.requester.id },
-        state: base.state,
-        error: base.error,
-        timings: base.timings.toParts(),
-        endedAt: base.endedAt?.toISOString() ?? null,
-      }
-    : null;
-
-const columnsOf = (saved: Sandbox) => ({
-  key: saved.key?.value ?? null,
-  hostId: saved.hostId?.value ?? null,
-  poolId: saved.source?.poolId?.value ?? null,
-  trustId: saved.source?.trustId?.value ?? null,
-  tokenHash: saved.tokenHash?.value ?? null,
-  startedAt: saved.startedAt,
-  state: saved.current,
-  leases: saved.leases.map((each): SandboxLeaseRecord => ({
-    kind: each.holder.kind,
-    holder: each.holder.id,
-    ...(each.holder.forwarded === null
-      ? {}
-      : {
-          person: each.holder.forwarded.person,
-          port: each.holder.forwarded.port,
-        }),
-    renewedAt: each.renewedAt.toISOString(),
-    ...(each.attempt === null ? {} : { attempt: each.attempt }),
-  })),
-  idleSince: saved.idleSince,
-  goneAt: saved.goneAt,
-  warm: warmRecordOf(saved.warm),
-  base: baseRecordOf(saved.base),
-  retiring: saved.isRetiring,
-});
 
 @Injectable()
 export class DrizzleSandboxRepository implements SandboxRepository {
@@ -264,7 +204,11 @@ export class DrizzleSandboxRepository implements SandboxRepository {
     return rows.map(toSandbox);
   }
 
-  async buildingBasesIn(workspaceId: WorkspaceId): Promise<readonly Sandbox[]> {
+  async buildingBaseNamed(
+    workspaceId: WorkspaceId,
+    name: SnapshotName,
+    store: WorkingCopyStoreName,
+  ): Promise<Sandbox | null> {
     const rows = await this.context.db
       .select()
       .from(sandbox)
@@ -272,16 +216,21 @@ export class DrizzleSandboxRepository implements SandboxRepository {
         and(
           eq(sandbox.workspaceId, workspaceId.value),
           sql`${sandbox.base}->>'state' = 'building'`,
+          sql`${sandbox.base}->>'store' = ${store.value}`,
+          sql`${sandbox.base}->>'name' = ${name.value}`,
         ),
-      );
+      )
+      .limit(1);
+    const row = firstOf(rows);
 
-    return rows.map(toSandbox);
+    return row ? toSandbox(row) : null;
   }
 
-  async basesNamedIn(
+  async basesBuiltAfter(
     workspaceId: WorkspaceId,
     name: SnapshotName,
     store: WorkingCopyStoreName,
+    cutoff: Date,
   ): Promise<readonly Sandbox[]> {
     const rows = await this.context.db
       .select()
@@ -289,8 +238,10 @@ export class DrizzleSandboxRepository implements SandboxRepository {
       .where(
         and(
           eq(sandbox.workspaceId, workspaceId.value),
+          sql`${sandbox.base}->>'state' = 'built'`,
           sql`${sandbox.base}->>'store' = ${store.value}`,
           sql`${sandbox.base}->>'name' = ${name.value}`,
+          sql`(${sandbox.base}->>'endedAt')::timestamptz > ${cutoff.toISOString()}::timestamptz`,
         ),
       );
 

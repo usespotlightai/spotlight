@@ -1,6 +1,6 @@
-import type { BaseBuildsPort } from '@runners/application/ports/base-builds.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type { FoundBaseBuildDto } from '@runs/application/dto/base-build.dto';
+import type { BaseBuildOrdersPort } from '@runs/application/ports/base-build-orders.port';
 import type { BaseBuildQuery } from '@runs/application/queries/host.queries';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -12,7 +12,7 @@ export class BaseBuildHandler implements QueryHandlerPort<
 > {
   constructor(
     private readonly authenticator: RunnerAuthenticatorPort,
-    private readonly builds: BaseBuildsPort,
+    private readonly builds: BaseBuildOrdersPort,
     private readonly clock: ClockPort,
   ) {}
 

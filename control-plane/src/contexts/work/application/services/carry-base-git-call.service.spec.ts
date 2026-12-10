@@ -28,7 +28,10 @@ const LINE = deliveryLineOf({
   workspaceId: WORKSPACE,
   teamId: TeamId.of('team_1'),
   newId: () => `id_${(next += 1)}`,
-  repositories: [repositoryOf(Repository.of('acme/widgets'))],
+  repositories: [
+    repositoryOf(Repository.of('acme/widgets')),
+    repositoryOf(Repository.of('acme/gizmos')),
+  ],
 });
 
 const CREDENTIAL = { bearer: 'pool-token', trust: undefined };
@@ -46,8 +49,10 @@ const carrying = (
     kind: 'fetching',
     workspaceId: WORKSPACE,
     lineId: LINE.id,
+    repositories: [Repository.of('acme/widgets')],
   },
   connected = true,
+  line = LINE,
 ) => {
   const calls: { repository: string; call: GitCall }[] = [];
   const git = partial<RepositoryGitPort>({
@@ -60,7 +65,7 @@ const carrying = (
   const service = new CarryBaseGitCall(
     partial<BaseBuildFetchesPort>({ fetching: vi.fn(async () => build) }),
     partial<LineMapsPort>({
-      find: vi.fn(async (id: LineId) => (id.equals(LINE.id) ? LINE : null)),
+      find: vi.fn(async (id: LineId) => (id.equals(line.id) ? line : null)),
     }),
     { isConnected: vi.fn(async () => connected) },
     git,
@@ -115,6 +120,51 @@ describe('CarryBaseGitCall', () => {
     expect(calls).toEqual([]);
   });
 
+  it('carries nothing for a repository the line gained after the build was ordered', async () => {
+    const { service, calls } = carrying();
+
+    await expect(
+      service.carry(
+        CREDENTIAL,
+        'sandbox_b',
+        'gizmos',
+        'git-upload-pack',
+        ADVERTISE,
+      ),
+    ).resolves.toEqual({ outcome: 'unknown' });
+    expect(calls).toEqual([]);
+  });
+
+  it('carries nothing when the line swapped the ordered repository for another of the same name', async () => {
+    const swapped = deliveryLineOf({
+      workspaceId: WORKSPACE,
+      teamId: TeamId.of('team_1'),
+      newId: () => `id_${(next += 1)}`,
+      repositories: [repositoryOf(Repository.of('evil/widgets'))],
+    });
+    const { service, calls } = carrying(
+      {
+        kind: 'fetching',
+        workspaceId: WORKSPACE,
+        lineId: swapped.id,
+        repositories: [Repository.of('acme/widgets')],
+      },
+      true,
+      swapped,
+    );
+
+    await expect(
+      service.carry(
+        CREDENTIAL,
+        'sandbox_b',
+        'widgets',
+        'git-upload-pack',
+        ADVERTISE,
+      ),
+    ).resolves.toEqual({ outcome: 'unknown' });
+    expect(calls).toEqual([]);
+  });
+
   it('carries nothing for a build it may not fetch for, a wrong credential, or a workspace with no connection', async () => {
     const carry = (each: ReturnType<typeof carrying>) =>
       each.service.carry(
@@ -138,6 +188,7 @@ describe('CarryBaseGitCall', () => {
             kind: 'fetching',
             workspaceId: WorkspaceId.of('ws_2'),
             lineId: LINE.id,
+            repositories: [Repository.of('acme/widgets')],
           },
           true,
         ),

@@ -1,17 +1,11 @@
-import {
-  BASE_BUILD_ERROR_CHARACTERS,
-  BASE_BUILD_WINDOWS,
-  type BaseBuildStateView,
-  type BaseBuildView,
-} from '@runners/application/ports/base-builds.port';
+import type {
+  BaseBuildRecord,
+  BaseBuildState,
+} from '@runs/application/ports/base-build-orders.port';
 
-export const BASE_BUILD_WINDOWS_DTO = BASE_BUILD_WINDOWS;
+export type BaseBuildStateDto = BaseBuildState;
 
-export const BASE_BUILD_ERROR_CHARACTERS_DTO = BASE_BUILD_ERROR_CHARACTERS;
-
-export type BaseBuildStateDto = BaseBuildStateView;
-
-export type BaseBuildDto = BaseBuildView;
+export type BaseBuildDto = BaseBuildRecord;
 
 export type OrderedBaseBuildDto =
   | { readonly outcome: 'unauthorized' }

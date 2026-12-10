@@ -1,7 +1,7 @@
-import type { BaseBuildsPort } from '@runners/application/ports/base-builds.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type { ReportBaseBuildCommand } from '@runs/application/commands/base-build.commands';
 import type { FoundBaseBuildDto } from '@runs/application/dto/base-build.dto';
+import type { BaseBuildOrdersPort } from '@runs/application/ports/base-build-orders.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -12,7 +12,7 @@ export class ReportBaseBuildHandler implements CommandHandlerPort<
 > {
   constructor(
     private readonly authenticator: RunnerAuthenticatorPort,
-    private readonly builds: BaseBuildsPort,
+    private readonly builds: BaseBuildOrdersPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -29,8 +29,8 @@ export class ReportBaseBuildHandler implements CommandHandlerPort<
       const build = await this.builds.report(
         command.buildId,
         authenticated.source,
-        command.hostId,
         {
+          hostId: command.hostId,
           outcome: command.outcome,
           error: command.error,
           timings: command.timings,

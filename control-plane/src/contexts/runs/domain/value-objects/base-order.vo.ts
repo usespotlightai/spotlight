@@ -1,5 +1,5 @@
 import { BaseOrderRefusedError } from '@runs/domain/exceptions/base-order-refused.error';
-import { StoreSnapshot } from '@runs/domain/value-objects/archive-location.vo';
+import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import type { WarmLine } from '@runs/domain/value-objects/warm-line.vo';
 import type { TeamAddress } from '@shared-kernel/domain/value-objects/team-address.vo';
 import {
@@ -42,23 +42,16 @@ export class BaseOrder {
       );
     }
 
-    const name = SnapshotName.of(input.name);
+    return new BaseOrder(
+      line,
+      kept,
+      SnapshotName.of(input.name),
+      input.from === null ? null : SnapshotName.of(input.from),
+    );
+  }
 
-    if (StoreSnapshot.namesAnArchive(name)) {
-      throw new BaseOrderRefusedError(
-        `Base ${name.value} starts with spotlight-, which names archives. Choose another name.`,
-      );
-    }
-
-    const from = input.from === null ? null : SnapshotName.of(input.from);
-
-    if (from?.equals(name)) {
-      throw new BaseOrderRefusedError(
-        `Base ${name.value} cannot start from itself. Give the new base another name.`,
-      );
-    }
-
-    return new BaseOrder(line, kept, name, from);
+  get fingerprint(): WarmFingerprint {
+    return WarmFingerprint.ofSetup(this.line);
   }
 
   static unknownLine(address: TeamAddress): BaseOrderRefusedError {

@@ -10,6 +10,7 @@ import { reviseSandbox } from '@runners/application/services/sandbox-revisions';
 import { warmPartOf } from '@runners/application/services/warm-sandboxes.service';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { BaseAlreadyBuiltError } from '@runners/domain/exceptions/base-already-built.error';
+import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
 import {
   BaseBuild,
@@ -20,6 +21,8 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import {
   SnapshotName,
@@ -47,24 +50,28 @@ export class BaseBuilds implements BaseBuildsPort {
     const workspaceId = WorkspaceId.of(order.warm.workspaceId);
     const name = SnapshotName.of(order.name);
     const store = WorkingCopyStoreName.of(order.store);
-
-    await this.endTimedOutBuildsIn(workspaceId, at);
-    await this.refuseBuiltBase(workspaceId, name, store);
-
-    const base = BaseBuild.order({
+    const requested = Sandbox.orderBase({
+      id: SandboxId.of(this.ids.generate()),
+      workspaceId,
+      warm: warmPartOf(order.warm),
       name,
       from: order.from === null ? null : SnapshotName.of(order.from),
       store,
       requester: CredentialSource.of(order.requester.kind, order.requester.id),
-    });
-    const requested = Sandbox.requestWarm({
-      id: SandboxId.of(this.ids.generate()),
-      workspaceId,
-      warm: warmPartOf(order.warm),
-      base,
+      repositories: order.repositories.map((each) => Repository.of(each)),
       at,
     });
+    const base = requested.baseAt(at);
 
+    if (base === null) {
+      throw new InconsistentStateError(
+        'sandbox',
+        'was ordered to build a base and builds none',
+      );
+    }
+
+    await this.endTimedOutBuildOf(workspaceId, name, store, at);
+    await this.refuseBuiltBase(workspaceId, name, store, at);
     await this.sandboxes.add(requested);
 
     this.logger.info(
@@ -98,9 +105,14 @@ export class BaseBuilds implements BaseBuildsPort {
   ): Promise<FetchingBaseBuild | null> {
     const found = await this.ordered(id, requester);
     const warm = found?.warm ?? null;
+    const base = found?.base ?? null;
 
-    return found && warm && found.fetchesForBaseAt(at)
-      ? { workspaceId: found.workspaceId.value, lineId: warm.lineId.value }
+    return found && warm && base && found.fetchesForBaseAt(at)
+      ? {
+          workspaceId: found.workspaceId.value,
+          lineId: warm.lineId.value,
+          repositories: base.repositories.map((each) => each.value),
+        }
       : null;
   }
 
@@ -145,14 +157,30 @@ export class BaseBuilds implements BaseBuildsPort {
     return viewOf(ended, base);
   }
 
-  private async endTimedOutBuildsIn(
+  private async endTimedOutBuildOf(
     workspaceId: WorkspaceId,
+    name: SnapshotName,
+    store: WorkingCopyStoreName,
     at: Date,
   ): Promise<void> {
-    for (const building of await this.sandboxes.buildingBasesIn(workspaceId)) {
+    const building = await this.sandboxes.buildingBaseNamed(
+      workspaceId,
+      name,
+      store,
+    );
+
+    if (!building) {
+      return;
+    }
+
+    try {
       await reviseSandbox(this.sandboxes, building, (sandbox) =>
         sandbox.endedWhenBaseTimedOut(at),
       );
+    } catch (error) {
+      if (!(error instanceof SandboxVersionConflictError)) {
+        throw error;
+      }
     }
   }
 
@@ -160,10 +188,16 @@ export class BaseBuilds implements BaseBuildsPort {
     workspaceId: WorkspaceId,
     name: SnapshotName,
     store: WorkingCopyStoreName,
+    at: Date,
   ): Promise<void> {
-    const named = await this.sandboxes.basesNamedIn(workspaceId, name, store);
+    const built = await this.sandboxes.basesBuiltAfter(
+      workspaceId,
+      name,
+      store,
+      BaseBuild.builtNamesHeldAfter(at),
+    );
 
-    if (named.some((each) => each.base?.holds(name, store))) {
+    if (built.some((each) => each.base?.holdsNameAt(name, store, at))) {
       throw new BaseAlreadyBuiltError(name.value, store.value);
     }
   }

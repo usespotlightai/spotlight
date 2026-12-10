@@ -1,24 +1,9 @@
 import type { CredentialSourceRef } from '@runners/application/ports/runner-authenticator.port';
 import type { WarmSandboxOrder } from '@runners/application/ports/warm-sandboxes.port';
-import { GONE_RETENTION_MS } from '@runners/domain/aggregates/sandbox.aggregate';
-import {
-  BASE_BUILD_MOST_ERROR,
-  BASE_BUILD_WINDOW_MS,
-  BASE_CLAIM_WINDOW_MS,
-} from '@runners/domain/value-objects/base-build.vo';
-import { spokenDuration } from '@shared-kernel/domain/spoken-duration';
 
 export const BASE_BUILDS = Symbol('BASE_BUILDS');
 
-export const BASE_BUILD_WINDOWS = {
-  claim: spokenDuration(BASE_CLAIM_WINDOW_MS),
-  report: spokenDuration(BASE_BUILD_WINDOW_MS),
-  builtRecently: spokenDuration(GONE_RETENTION_MS),
-} as const;
-
-export const BASE_BUILD_ERROR_CHARACTERS = BASE_BUILD_MOST_ERROR;
-
-export type BaseBuildStateView = 'building' | 'built' | 'failed';
+type BaseBuildStateView = 'building' | 'built' | 'failed';
 
 interface BaseTimingsView {
   readonly open: number | null;
@@ -30,6 +15,7 @@ interface BaseTimingsView {
 export interface BaseBuildOrder {
   readonly warm: WarmSandboxOrder;
   readonly requester: CredentialSourceRef;
+  readonly repositories: readonly string[];
   readonly store: string;
   readonly name: string;
   readonly from: string | null;
@@ -38,6 +24,7 @@ export interface BaseBuildOrder {
 export interface FetchingBaseBuild {
   readonly workspaceId: string;
   readonly lineId: string;
+  readonly repositories: readonly string[];
 }
 
 export interface BaseBuildView {

@@ -1,5 +1,7 @@
 import { BaseOrderRefusedError } from '@runs/domain/exceptions/base-order-refused.error';
 import { BaseOrder } from '@runs/domain/value-objects/base-order.vo';
+import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
+import { checkoutOf } from '@runs/domain/value-objects/warm-line.fake-spec';
 import type { WarmLine } from '@runs/domain/value-objects/warm-line.vo';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -16,7 +18,7 @@ const STORE = WorkingCopyStoreName.of('s3://team-a');
 
 const lineIn = (
   store: string,
-  checkouts = [{ path: 'widgets', setup: 'npm ci' }],
+  checkouts = [checkoutOf('widgets', 'npm ci')],
 ): WarmLine => ({
   id: LineId.of('line_1'),
   workspaceId: WorkspaceId.of('ws_1'),
@@ -69,9 +71,24 @@ describe('BaseOrder', () => {
     );
   });
 
-  it('refuses a name or a from that is not a snapshot name, and a name of an archive', () => {
+  it('refuses a name or a from that is not a snapshot name', () => {
     expect(() => order({ name: 'base v1' })).toThrow(InvalidIdentifierError);
     expect(() => order({ from: '-old' })).toThrow(InvalidIdentifierError);
-    expect(() => order({ name: 'spotlight-base' })).toThrow(/names archives/);
+  });
+
+  it('leaves the naming rules of a build to the build itself', () => {
+    expect(order({ name: 'spotlight-base' }).name.value).toBe('spotlight-base');
+    expect(order({ name: 'base-v1', from: 'base-v1' }).from?.value).toBe(
+      'base-v1',
+    );
+  });
+
+  it('keeps the line it builds, and the fingerprint of its setup', () => {
+    const ordered = order({});
+
+    expect(ordered.line.id.value).toBe('line_1');
+    expect(ordered.fingerprint.value).toBe(
+      WarmFingerprint.ofSetup(ordered.line).value,
+    );
   });
 });

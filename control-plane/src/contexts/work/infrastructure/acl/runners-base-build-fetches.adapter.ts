@@ -2,6 +2,7 @@ import type { BaseBuildsPort } from '@runners/application/ports/base-builds.port
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   BaseBuildFetch,
@@ -37,6 +38,7 @@ export class RunnersBaseBuildFetches implements BaseBuildFetchesPort {
           kind: 'fetching',
           workspaceId: WorkspaceId.of(build.workspaceId),
           lineId: LineId.of(build.lineId),
+          repositories: build.repositories.map((each) => Repository.of(each)),
         }
       : { kind: 'unknown' };
   }

@@ -18,10 +18,15 @@ const representative = {
   checkouts: [
     {
       remote: 'spotlight:repository',
+      repository: 'acme/widgets',
       path: 'widgets',
       branch: 'spotlight/task_1',
     },
-    { remote: 'spotlight:repository', path: 'gadgets' },
+    {
+      remote: 'spotlight:repository',
+      repository: 'acme/gadgets',
+      path: 'gadgets',
+    },
   ],
   command: {
     executable: 'claude-agent-acp',

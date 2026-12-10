@@ -8,8 +8,6 @@ import {
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
-const SNAPSHOT_PREFIX = 'spotlight-';
-
 // A tar of the workspace in Spotlight's object storage, uploaded by the runner.
 export class SpotlightStorage {
   readonly kind = 'spotlight' as const;
@@ -47,11 +45,7 @@ export class StoreSnapshot {
 
   // The archive id names the snapshot, so the archive and the snapshot are one.
   static nameOf(id: WorkingCopyArchiveId): SnapshotName {
-    return SnapshotName.of(`${SNAPSHOT_PREFIX}${id.value}`);
-  }
-
-  static namesAnArchive(name: SnapshotName): boolean {
-    return name.value.startsWith(SNAPSHOT_PREFIX);
+    return SnapshotName.ofArchive(id.value);
   }
 
   get restoredFrom(): WorkingCopyRequirement {

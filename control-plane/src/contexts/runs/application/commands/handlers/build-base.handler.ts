@@ -1,10 +1,9 @@
-import type { BaseBuildsPort } from '@runners/application/ports/base-builds.port';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type { BuildBaseCommand } from '@runs/application/commands/base-build.commands';
 import type { OrderedBaseBuildDto } from '@runs/application/dto/base-build.dto';
+import type { BaseBuildOrdersPort } from '@runs/application/ports/base-build-orders.port';
 import type { WarmLinesPort } from '@runs/application/ports/warm-lines.port';
 import { BaseOrder } from '@runs/domain/value-objects/base-order.vo';
-import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -18,7 +17,7 @@ export class BuildBaseHandler implements CommandHandlerPort<
   constructor(
     private readonly authenticator: RunnerAuthenticatorPort,
     private readonly lines: WarmLinesPort,
-    private readonly builds: BaseBuildsPort,
+    private readonly builds: BaseBuildOrdersPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -48,24 +47,9 @@ export class BuildBaseHandler implements CommandHandlerPort<
         name: command.name,
         from: command.from,
       });
-      const build = await this.builds.request(
-        {
-          warm: {
-            workspaceId: line.workspaceId.value,
-            lineId: line.id.value,
-            placement: {
-              labelGroups: line.placement.labelGroups,
-              image: line.placement.image?.value ?? null,
-              workingCopies: line.placement.workingCopies.toParts(),
-            },
-            checkouts: line.checkouts,
-            fingerprint: WarmFingerprint.ofSetup(line).value,
-          },
-          requester: authenticated.source,
-          store: order.store.value,
-          name: order.name.value,
-          from: order.from?.value ?? null,
-        },
+      const build = await this.builds.order(
+        order,
+        authenticated.source,
         this.clock.now(),
       );
 

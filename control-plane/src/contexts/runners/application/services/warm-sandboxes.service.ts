@@ -38,7 +38,7 @@ export class WarmSandboxes implements WarmSandboxesPort {
 
   async kept(): Promise<readonly KeptWarmSandbox[]> {
     return (await this.sandboxes.openWarm()).flatMap((sandbox) =>
-      sandbox.warm && !sandbox.buildsBase
+      sandbox.warm && sandbox.keptForRuns
         ? [
             {
               id: sandbox.id.value,

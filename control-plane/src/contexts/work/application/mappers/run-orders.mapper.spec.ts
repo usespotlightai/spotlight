@@ -64,6 +64,29 @@ describe('RunOrdersMapper', () => {
     ).toEqual({ kind: 'store', store: 'pando-eu' });
   });
 
+  it('reads back the repository of each checkout, so the run keeps its line’s warm setup', () => {
+    const order = {
+      ...ORDER,
+      line: 'line_1',
+      spec: {
+        ...ORDER.spec,
+        checkouts: [
+          {
+            remote: 'spotlight:repository',
+            repository: 'acme/widgets',
+            path: 'widgets',
+            setup: 'npm ci',
+          },
+        ],
+      },
+    };
+
+    expect(
+      RunOrdersMapper.toRunOrder(RunOrdersMapper.toDispatchOrder(order)).spec
+        .checkouts,
+    ).toEqual(order.spec.checkouts);
+  });
+
   it('reads back where the store of an order’s run comes from', () => {
     const order = {
       ...ORDER,

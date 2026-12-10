@@ -46,7 +46,7 @@ export class CarryBaseGitCall {
       const line = await this.lines.find(build.lineId);
       const repository =
         line && line.workspaceId.equals(build.workspaceId)
-          ? BaseBuildGitAccess.repositoryOf(line, repo)
+          ? BaseBuildGitAccess.repositoryOf(line, repo, build.repositories)
           : null;
 
       if (

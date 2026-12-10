@@ -21,10 +21,15 @@ const warmLineOf = (
 ): WarmLine => ({
   id: LineId.of(view.id),
   workspaceId: WorkspaceId.of(view.workspaceId),
-  checkouts: view.repositories.map((each) => ({
-    path: checkoutPathOf(Repository.of(each.repository)),
-    setup: each.setup,
-  })),
+  checkouts: view.repositories.map((each) => {
+    const repository = Repository.of(each.repository);
+
+    return {
+      path: checkoutPathOf(repository),
+      setup: each.setup,
+      repository,
+    };
+  }),
   placement: RunnerPlacement.of(view.runners)
     .in(view.image === null ? null : RunnerImage.of(view.image))
     .keeping(

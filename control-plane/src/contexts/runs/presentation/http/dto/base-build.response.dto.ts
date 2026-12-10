@@ -1,8 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  BASE_BUILD_WINDOWS_DTO,
-  type BaseBuildDto,
-  type BaseBuildStateDto,
+import { BASE_BUILD_LIMITS } from '@runners/application/contracts/base-build-limits.contract';
+import type {
+  BaseBuildDto,
+  BaseBuildStateDto,
 } from '@runs/application/dto/base-build.dto';
 
 export class BaseTimingsResponseDto {
@@ -63,7 +63,7 @@ export class BaseBuildResponseDto {
   @ApiProperty({
     enum: ['building', 'built', 'failed'],
     example: 'building',
-    description: `A build fails when no host of the pool or trust takes it within ${BASE_BUILD_WINDOWS_DTO.claim}, or when no host reports it within ${BASE_BUILD_WINDOWS_DTO.report} of taking it`,
+    description: `A build fails when no host of the pool or trust takes it within ${BASE_BUILD_LIMITS.claimWindow}, or when no host reports it within ${BASE_BUILD_LIMITS.reportWindow} of taking it`,
   })
   readonly state: BaseBuildStateDto;
 
