@@ -604,7 +604,7 @@ export const SearchResultWording = {
         month.sizedFrom
           ? `Spotlight sized the ceiling at ${Math.round(share * 100)}% of the ${money(month.sizedFrom)} the line's task runs cost over the last ${overDays} days. To allow more, set monthly_ceiling in the search block of the line in Terraform.`
           : 'To allow more, raise monthly_ceiling in the search block of the line in Terraform.',
-        `Once a search no longer fits, Spotlight searches again from ${month.nextMonth.toISOString().slice(0, 10)}. Changes proposed for a canary spend from canary_monthly_ceiling instead.`,
+        `Once a search no longer fits, Spotlight searches again from ${month.nextMonth.toISOString().slice(0, 10)}. Changes proposed for a canary spend from the line's canary month instead.`,
       ],
     };
   },

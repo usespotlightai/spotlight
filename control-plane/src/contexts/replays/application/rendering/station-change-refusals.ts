@@ -86,8 +86,9 @@ export interface MonthRoom {
   readonly committed: Money;
   readonly ceiling: Money;
   readonly planned: Money;
+  // What the line's task runs cost over the sizing window, when Spotlight sized the search month from it.
   readonly sizedFrom: Money | null;
-  // A canary month Spotlight sizes is capped by the line's monthly_ceiling, so raising that one makes room.
+  // A canary month Spotlight sizes is capped by the line's search month, so raising or setting monthly_ceiling makes room.
   readonly canaryMonth?: CanaryMonth['kind'];
   // The search ceiling a search here needs, when the policy's is too low too.
   readonly needs?: Money | null;
@@ -458,7 +459,7 @@ const monthlyCeiling = (
 
   if (room.pool === 'canary') {
     return room.canaryMonth === 'sized'
-      ? `The line's change proposals for a canary and its canaries reached its monthly_ceiling, which caps the canary month Spotlight sizes: ${plans}${raise} ${next} To allow more, raise monthly_ceiling in the search block of the line in Terraform.`
+      ? `The line's change proposals for a canary and its canaries reached their canary month, which Spotlight sizes up to the line's monthly ceiling: ${plans}${raise}${room.sizedFrom ? ` ${sizing(room.sizedFrom)}` : ''} ${next} To allow more, ${room.sizedFrom ? 'set' : 'raise'} monthly_ceiling in the search block of the line in Terraform.`
       : `The line's change proposals for a canary and its canaries reached their canary_monthly_ceiling: ${plans}${raise} ${next} To allow more, raise it in the search block of the line in Terraform.`;
   }
 

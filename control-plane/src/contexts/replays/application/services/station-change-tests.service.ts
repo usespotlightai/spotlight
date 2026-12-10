@@ -850,7 +850,7 @@ export class StationChangeTests {
         committed: tally[pool],
         ceiling: ceilings[pool],
         planned: policy.ceiling,
-        sizedFrom: pool === 'search' ? ceilings.sizedFrom : null,
+        sizedFrom: ceilings.sizedFrom,
         canaryMonth: ceilings.canaryMonth,
       },
     };

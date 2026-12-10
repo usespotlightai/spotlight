@@ -36,23 +36,29 @@ const LIVE = StationFingerprint.of('a'.repeat(64));
 
 const PROPOSED = StationFingerprint.of('b'.repeat(64));
 
-const POLICY = SearchPolicy.of({
-  enabled: true,
-  monthlyCeiling: 50,
-  canaryMonthlyCeiling: 20,
-  currency: 'USD',
-  ceiling: 10,
-  periodMilliseconds: 1_000,
-  onAlert: true,
-  cooldownMilliseconds: 1_000,
-  agent: null,
-  iterations: 1,
-  repeats: null,
-  objective: null,
-  requestsPerDay: 3,
-});
+const policyOf = (
+  monthlyCeiling: number | null,
+  canaryMonthlyCeiling: number | null,
+) =>
+  SearchPolicy.of({
+    enabled: true,
+    monthlyCeiling,
+    canaryMonthlyCeiling,
+    currency: 'USD',
+    ceiling: 10,
+    periodMilliseconds: 1_000,
+    onAlert: true,
+    cooldownMilliseconds: 1_000,
+    agent: null,
+    iterations: 1,
+    repeats: null,
+    objective: null,
+    requestsPerDay: 3,
+  });
 
-const starting = (canaryCommitted: number) =>
+const POLICY = policyOf(50, 20);
+
+const starting = (canaryCommitted: number, policy = POLICY) =>
   new StartCanary(
     partial<CanaryRepository>({ runningAt: async () => null }),
     partial<ConfigPullRequestRepository>({
@@ -72,10 +78,10 @@ const starting = (canaryCommitted: number) =>
     { find: async () => null },
     partial<StationConfigs>({
       live: async () =>
-        partial<LiveConfig>({ fingerprint: LIVE, search: POLICY }),
+        partial<LiveConfig>({ fingerprint: LIVE, search: policy }),
     }),
     partial<LinesPort>({
-      stationSettings: async () => partial<StationSettings>({ search: POLICY }),
+      stationSettings: async () => partial<StationSettings>({ search: policy }),
     }),
     partial<CanaryStationsPort>({
       settingsOf: async () => partial<CanarySettings>({ enabled: true }),
@@ -83,7 +89,7 @@ const starting = (canaryCommitted: number) =>
     partial<CanaryBaselines>({}),
     partial<SearchMonths>({
       of: async () => ({
-        ceilings: monthCeilingsOf(POLICY, Money.none('USD')),
+        ceilings: monthCeilingsOf(policy, Money.none('USD')),
         spending: {
           searches: [],
           judged: new Map(),
@@ -114,5 +120,23 @@ describe('StartCanary', () => {
       detail:
         "the line's canary proposals and canaries committed 12.00 USD of this month's canary ceiling, 20.00 USD, and a canary holds up to 10.00 USD. To allow it, raise canary_monthly_ceiling in the search block of the line in Terraform to at least 22.00 USD",
     });
+  });
+
+  it('names monthly_ceiling when Spotlight sizes the canary month, and says to set it when the line leaves that out too (R11 F19)', async () => {
+    const detailOf = async (policy: SearchPolicy) => {
+      const started = await starting(145, policy).start(
+        ConfigPullRequestId.of('pr_1'),
+        { by: 'spotlight' },
+      );
+
+      return started.outcome === 'refused' ? started.detail : null;
+    };
+
+    expect(await detailOf(policyOf(150, null))).toContain(
+      'To allow it, raise monthly_ceiling, which caps the canary month Spotlight sizes, in the search block of the line in Terraform to at least 155.00 USD',
+    );
+    expect(await detailOf(policyOf(null, null))).toContain(
+      'To allow it, set monthly_ceiling, which caps the canary month Spotlight sizes, in the search block',
+    );
   });
 });

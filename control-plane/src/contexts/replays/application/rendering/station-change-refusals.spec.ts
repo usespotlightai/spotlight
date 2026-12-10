@@ -409,7 +409,21 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toContain(
-      'reached its monthly_ceiling, which caps the canary month Spotlight sizes: 145.00 USD committed of 150.00 USD',
+      "reached their canary month, which Spotlight sizes up to the line's monthly ceiling: 145.00 USD committed of 150.00 USD",
+    );
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: {
+          ...month,
+          pool: 'canary',
+          ceiling: Money.of(150, 'USD'),
+          committed: Money.of(145, 'USD'),
+          canaryMonth: 'sized',
+          sizedFrom: Money.of(1_000, 'USD'),
+        },
+      }),
+    ).toMatch(
+      /Spotlight sized it at .* To allow more, set monthly_ceiling in the search block/,
     );
   });
 
