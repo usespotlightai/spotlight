@@ -7,7 +7,7 @@ import {
   MORE_DECIDED,
   NEEDS_SENT_BACK,
   noisyReason,
-  moreAcceptedTasks,
+  moreMergedOrAcceptedTasks,
   offLiveFixes,
   oneSidedReading,
   type SideCounts,
@@ -204,7 +204,9 @@ const replayUncalibrated = (
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
   }
 
-  const grow = capitalized(moreAcceptedTasks(warning.tasks, warning.minTasks));
+  const grow = capitalized(
+    moreMergedOrAcceptedTasks(warning.tasks, warning.minTasks),
+  );
   const then = warning.measured
     ? `${grow}, then start a calibration of the station: the last one replayed ${warning.pairedTasks} tasks twice.`
     : `${grow}. Once the replay set has ${warning.minTasks}, the next search calibrates the station by itself.`;
@@ -233,7 +235,7 @@ const setTooSmall = (split: SplitTasks | null | undefined): string => {
   const { tasks, outsidePattern } = split;
   const which = outsidePattern ? ' outside the pattern’s own' : '';
 
-  return `The replay set of the station has ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${which} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
+  return `The replay set of the station has ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${which} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreMergedOrAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
 };
 
 const money = (amount: {
@@ -375,7 +377,7 @@ export const calibrationStartRefusal = (
     case 'too-few-tasks':
       return refusal.tasks >= refusal.minTasks
         ? `${capitalized(tooFewSides({ ...refusal }))}. Please ${MORE_DECIDED}, then start the calibration again.`
-        : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
+        : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreMergedOrAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
     case 'ceiling-too-low':

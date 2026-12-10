@@ -157,7 +157,7 @@ describe('StationSearchSchedule', () => {
     expect(alerted.checkAfter).toEqual(later(5));
   });
 
-  it('looks at once when the set changes after a skip that waited on its size, and keeps any other wait', () => {
+  it('looks at once when the set changes after a skip that waited on its tasks, and keeps any other wait', () => {
     const tooSmall = created().skipped('set-too-small', NOW, later(100));
     const cooling = created().skipped('cooldown', NOW, later(100));
 
@@ -165,6 +165,11 @@ describe('StationSearchSchedule', () => {
     expect(
       created()
         .skipped('no-fresh-held-out', NOW, later(100))
+        .setChanged(later(5)).checkAfter,
+    ).toEqual(later(5));
+    expect(
+      created()
+        .skipped('replay-uncalibrated', NOW, later(100))
         .setChanged(later(5)).checkAfter,
     ).toEqual(later(5));
     expect(cooling.setChanged(later(5))).toBe(cooling);

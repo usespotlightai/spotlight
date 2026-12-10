@@ -5,7 +5,7 @@ import {
   judgeUnstableAsked,
   judgeUnstableFigures,
   MORE_DECIDED,
-  moreAcceptedTasks,
+  moreMergedOrAcceptedTasks,
   NEEDS_SENT_BACK,
   offLiveFixes,
   oneSidedReading,
@@ -110,7 +110,7 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
     return {
       reason:
         'The replay set has too few merged or accepted tasks to calibrate.',
-      todo: `Merged or accepted tasks: ${tasks} of ${minTasks} needed. ${sentBackSaid}Please ${moreAcceptedTasks(tasks, minTasks)}. ${
+      todo: `Merged or accepted tasks: ${tasks} of ${minTasks} needed. ${sentBackSaid}Please ${moreMergedOrAcceptedTasks(tasks, minTasks)}. ${
         measured
           ? 'Then start a calibration of the station.'
           : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`

@@ -10,7 +10,10 @@ import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.v
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
-import type { SearchSkipReason } from '@replays/domain/value-objects/search-skip-reason';
+import {
+  type SearchSkipReason,
+  waitsOnSetTasks,
+} from '@replays/domain/value-objects/search-skip-reason';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -349,11 +352,12 @@ export class StationSearchSchedule extends EventRecorder {
     });
   }
 
-  // A set that waited on its size is looked at again once its tasks change.
+  // A skip that waited on the set's tasks is looked at again once they change.
   setChanged(at: Date): StationSearchSchedule {
     const waited = this.state.lastSkip?.reason;
 
-    return (waited === 'set-too-small' || waited === 'no-fresh-held-out') &&
+    return waited !== undefined &&
+      waitsOnSetTasks(waited) &&
       at < this.state.checkAfter
       ? this.with({ checkAfter: at })
       : this;

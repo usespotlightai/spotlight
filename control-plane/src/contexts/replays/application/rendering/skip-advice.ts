@@ -59,7 +59,10 @@ export const SKIP_ADVICE: Readonly<
 };
 
 // What helps a replay set with too few tasks: only more merged or accepted work at the station.
-export const moreAcceptedTasks = (has: number, needs: number): string => {
+export const moreMergedOrAcceptedTasks = (
+  has: number,
+  needs: number,
+): string => {
   const more = Math.max(1, needs - has);
 
   return `merge or accept ${more} more ${more === 1 ? 'task' : 'tasks'} at this station`;
