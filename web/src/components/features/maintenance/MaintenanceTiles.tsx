@@ -4,6 +4,7 @@ import {
   closedOf,
   type LineMaintenance,
   rateChangeOf,
+  withoutRunOf,
 } from '@/lib/maintenance';
 
 export function MaintenanceTiles({ line }: { line: LineMaintenance }) {
@@ -15,7 +16,7 @@ export function MaintenanceTiles({ line }: { line: LineMaintenance }) {
       <InsightsTile
         label="Corrections per run"
         value={rate.value}
-        detail={rate.detail}
+        detail={withoutRunOf(line) ?? rate.detail}
         tooltip="Corrections on the line's stations in the last 30 days, per run, compared with the 30 days before."
       />
       <InsightsTile

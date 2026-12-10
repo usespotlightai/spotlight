@@ -4,6 +4,7 @@ import {
   producingRunOf,
   pullRequestWriterOf,
   runOfConcern,
+  withoutRunReasonOf,
 } from '@maintenance/domain/services/producing-run';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -97,6 +98,50 @@ describe('the run a correction is about', () => {
 
   it('is none when no run committed', () => {
     expect(producingRunOf([triage, review], about())).toBeNull();
+  });
+
+  it('is the run that made the reviewed commit even when the review is stamped before every run (R11-P3-3)', () => {
+    const early = { at: new Date(AT.getTime() - 60 * 60_000) };
+
+    expect(
+      producingRunOf(RUNS, { ...about({ head: 'c1' }), ...early })?.id,
+    ).toBe('build');
+    expect(
+      producingRunOf(RUNS, {
+        ...about({ path: 'src/stats.ts', head: 'c2' }),
+        ...early,
+      })?.id,
+    ).toBe('rebuild');
+  });
+
+  it('goes by the runs’ own order when a later run ends on the reviewed commit too', () => {
+    const idle = run('idle', -30, { started: 'c1', ended: 'c1' });
+
+    expect(
+      producingRunOf([triage, build, review, idle], about({ head: 'c1' }))?.id,
+    ).toBe('build');
+  });
+
+  it('goes by time only for a commit no run made', () => {
+    expect(
+      producingRunOf(RUNS, {
+        ...about({ head: 'c9' }),
+        at: new Date(AT.getTime() - 12 * 60_000),
+      })?.id,
+    ).toBe('build');
+  });
+});
+
+describe('why a correction found no run (R11-P3-3)', () => {
+  it('names an unknown commit only when no run ended at it', () => {
+    expect(withoutRunReasonOf(RUNS, about({ head: 'c9' }))).toBe(
+      'unknown-commit',
+    );
+    expect(withoutRunReasonOf(RUNS, about({ head: 'c0' }))).toBe(
+      'no-run-before',
+    );
+    expect(withoutRunReasonOf(RUNS, about())).toBe('no-run-before');
+    expect(withoutRunReasonOf(RUNS, null)).toBeNull();
   });
 });
 

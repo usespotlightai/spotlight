@@ -39,9 +39,10 @@ export class ListLinePatternsHandler implements QueryHandlerPort<
         throw new NotOnTeamError(query.teamId);
       }
 
-      const [patterns, correctionRate] = await Promise.all([
+      const [patterns, correctionRate, withoutRun] = await Promise.all([
         this.patterns.ofLine(line.id),
         this.views.lineRate(line.stations.map((each) => each.id)),
+        this.views.lineWithoutRun(line.id),
       ]);
 
       return {
@@ -57,6 +58,7 @@ export class ListLinePatternsHandler implements QueryHandlerPort<
         stationWarning: line.stationWarning,
         stationDelivers: line.stationDelivers,
         correctionRate,
+        withoutRun,
         measures: maintenanceMeasures(patterns),
         patterns: await this.views.summaries(patterns),
       };
