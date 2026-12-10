@@ -14,6 +14,7 @@ import {
   TRANSACTION,
   calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
+import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -67,6 +68,8 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -234,6 +237,36 @@ const auto = () =>
         return drift;
       },
     },
+  );
+
+const acceptedSince = (count: number) =>
+  Array.from({ length: count }, (_, at) => {
+    const run = `accepted_since_${at}`;
+    suppliers.insights.acceptedLater.set(run, `accepted_${run}`);
+
+    return {
+      runId: RunId.of(run),
+      taskId: TaskId.of(`task_since_${at}`),
+      stationId: STATION.stationId,
+      unreplayableReason: null,
+      reason: null,
+      sentBackOnly: false,
+      replyToFirstAsk: null,
+      title: `Title of ${run}`,
+      state: 'completed' as const,
+      endedAt: NOW,
+      origin: null,
+    };
+  });
+
+const schedules = () =>
+  new SearchSchedules(
+    memory.scheduleRepository,
+    memory.searchRepository,
+    suppliers.configs,
+    TRANSACTION,
+    clock,
+    QUIET,
   );
 
 const schedule = (): StationSearchSchedule => {
@@ -831,6 +864,37 @@ describe('AutoSearches', () => {
 
     expect(schedule().lastSkip?.reason).toBe('no-agent');
     expect(searches()).toEqual([]);
+  });
+
+  it('gates on the set as a refresh leaves it, so tasks accepted since its last refresh start the search', async () => {
+    memory.sets.clear();
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(4)),
+    );
+    suppliers.trialableRuns.recent = acceptedSince(6);
+
+    await auto().processDue();
+
+    expect(schedule().lastSkip).toBeNull();
+    expect(searches()).toHaveLength(1);
+  });
+
+  it('looks again at a set too small once tasks accepted since fill it, without waiting out the skip', async () => {
+    memory.sets.clear();
+    await memory.setRepository.add(
+      withAcceptedChanges(suppliers.insights, aSet(4)),
+    );
+    await auto().processDue();
+
+    expect(schedule().lastSkip?.reason).toBe('set-too-small');
+
+    suppliers.trialableRuns.recent = acceptedSince(6);
+    now = new Date(NOW.getTime() + 20 * 60_000);
+    await refreshingFor(memory, suppliers).refreshBefore(schedule().setId);
+    await schedules().setChanged(schedule().setId);
+    await auto().processDue();
+
+    expect(searches()).toHaveLength(1);
   });
 
   it('stops starting searches once one more could pass the monthly ceiling of the line', async () => {

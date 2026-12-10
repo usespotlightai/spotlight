@@ -129,6 +129,7 @@ import type {
   JudgedHandover,
   JudgedHunk,
 } from '@replays/domain/services/judge-evidence';
+import { isDueForRefresh } from '@replays/domain/services/replay-set-refresh';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
@@ -666,13 +667,9 @@ export class InMemoryReplays {
       null,
     atLiveStations: async () =>
       [...this.sets.values()].filter((each) => !each.isAtGoneStation),
-    atLiveStationsRefreshedBefore: async (at) =>
+    dueForRefresh: async (cutoff) =>
       [...this.sets.values()]
-        .filter(
-          (each) =>
-            !each.isAtGoneStation &&
-            (each.refreshedAt === null || each.refreshedAt < at),
-        )
+        .filter((each) => isDueForRefresh(each, cutoff))
         .sort(
           (one, other) =>
             (one.refreshedAt?.getTime() ?? -1) -
