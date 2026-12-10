@@ -61,6 +61,7 @@ const OF_CORRECTIONS = {
         taskId: TaskId.of('task_run_2'),
         stationId: partial({}),
         at: new Date(),
+        by: 'person' as const,
       },
     ],
     historyCheck: null,

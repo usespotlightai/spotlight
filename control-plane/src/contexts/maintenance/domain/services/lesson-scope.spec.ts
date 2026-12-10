@@ -41,6 +41,7 @@ const correction = Pattern.ofCorrection({
     taskId: TaskId.of('task_1'),
     stationId: STATION,
     at: LEARNED_AT,
+    by: 'person' as const,
   },
   surfaces: true,
 });

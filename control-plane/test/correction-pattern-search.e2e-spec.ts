@@ -297,7 +297,7 @@ describe('a station people keep correcting for the same mistake', () => {
     }, WITHIN);
 
     expect(opened.body).toContain(
-      'Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake',
+      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake',
     );
     expect(opened.body).toContain(MISTAKE);
   }, 300_000);

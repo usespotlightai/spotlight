@@ -118,6 +118,7 @@ const stored = (pullRequest: PullRequest) =>
     revertedBy: pullRequest.revertedBy,
     revertedBecause: pullRequest.revertedBecause,
     mergeable: pullRequest.mergeable,
+    cleanHead: pullRequest.cleanHead,
     headChecks: pullRequest.headChecks,
     version: pullRequest.isStored
       ? pullRequest.version + 1
@@ -1287,6 +1288,34 @@ describe('PullRequest', () => {
       expect(kinds(pushed.readMergeability(CONFLICTS))).toEqual([
         'pull-request.conflicted',
       ]);
+    });
+
+    it('keeps the last head that merged cleanly, through a later conflict and push (R11-P3-6)', () => {
+      const push = (head: string) => ({
+        repository: Repository.of('acme/api'),
+        head,
+        baseTip: 'b'.repeat(40),
+        pushedBy: 'ada',
+        byBot: false,
+        pushedAt: at(3),
+      });
+      const clean = stored(
+        stored(
+          stored(opened()).recordPush(push('a'.repeat(40))),
+        ).readMergeability(MERGES),
+      );
+
+      expect(clean.cleanHead).toBe('a'.repeat(40));
+      expect(stored(clean.readMergeability(CONFLICTS)).cleanHead).toBe(
+        'a'.repeat(40),
+      );
+      expect(
+        stored(
+          stored(clean.recordPush(push('c'.repeat(40)))).readMergeability(
+            CONFLICTS,
+          ),
+        ).cleanHead,
+      ).toBe('a'.repeat(40));
     });
 
     it('keeps that it merges without saying anything', () => {

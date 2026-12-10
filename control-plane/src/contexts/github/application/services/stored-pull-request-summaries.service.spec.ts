@@ -33,6 +33,8 @@ const stored = (
   changedFiles: 2,
   updatedAt: UPDATED_AT,
   headChecks: null,
+  mergeable: null,
+  cleanHead: null,
 });
 
 const summaryOf = (number: number, state: PullRequestStatus) => ({
@@ -46,6 +48,8 @@ const summaryOf = (number: number, state: PullRequestStatus) => ({
   changedFiles: 2,
   updatedAt: UPDATED_AT,
   checks: null,
+  mergeable: null,
+  cleanHead: null,
 });
 
 const holding = (...stored: readonly StoredPullRequestSummary[]) => {

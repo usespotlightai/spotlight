@@ -20,6 +20,7 @@ const MEMBER: MemberRow = {
   taskId: 'task_1',
   stationId: 'station_1',
   at: SURFACED,
+  byAgent: false,
 };
 
 const aRow = (over: Partial<Row> = {}): Row => ({

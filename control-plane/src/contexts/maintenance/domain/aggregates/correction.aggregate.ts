@@ -1,4 +1,5 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
   NOT_A_PATTERN,
@@ -57,10 +58,17 @@ interface CorrectionFields {
   readonly author: UserId | null;
   readonly at: Date;
   readonly classification: CorrectionClassification | null;
+  // Why it is no mistake of its run, as when the base moved after the run pushed; null when it is.
+  readonly outside: OutsideCause | null;
   readonly version: number;
 }
 
-type Noted = Omit<CorrectionFields, 'classification' | 'version'>;
+type Noted = Omit<
+  CorrectionFields,
+  'classification' | 'version' | 'outside'
+> & {
+  readonly outside?: OutsideCause | null;
+};
 
 const textOf = (raw: string | null): string | null => {
   if (raw === null) {
@@ -131,7 +139,9 @@ export class Correction {
             ? null
             : commitOf(input.reviewedHead, 'reviewed commit'),
         text: textOf(input.text),
-        classification: null,
+        outside: input.outside ?? null,
+        // One caused outside the station is no pattern of it, so it is never grouped.
+        classification: (input.outside ?? null) === null ? null : NOT_A_PATTERN,
         version: 0,
       }),
     );
@@ -197,6 +207,10 @@ export class Correction {
     return this.s.reviewedHead;
   }
 
+  get outside(): OutsideCause | null {
+    return this.s.outside;
+  }
+
   // Why a history check cannot check it, or null when it has a commit pair.
   get uncheckable(): CorrectionUncheckable | null {
     if (this.s.pair) {
@@ -257,6 +271,10 @@ export class Correction {
   // Classification follows within minutes, so a real correction counts on the
   // next pass.
   get faultsItsRun(): boolean {
+    if (this.s.outside !== null) {
+      return false;
+    }
+
     if (this.s.source !== 'message') {
       return true;
     }

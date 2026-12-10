@@ -5,6 +5,7 @@ import type {
 import type { ProducingRunCandidate } from '@maintenance/domain/services/producing-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -98,6 +99,12 @@ export interface WorkPort {
     by: UserId,
     at: Date,
   ): Promise<PersonNote | null>;
+
+  // How the run whose question the answer at this position answers failed, when it asked because it failed.
+  failureAnswered(
+    taskId: TaskId,
+    position: number,
+  ): Promise<RunFailureCode | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
 

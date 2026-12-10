@@ -20,6 +20,10 @@ export interface PullRequestSummaryDto {
   readonly changedFiles: number | null;
   readonly updatedAt: Date;
   readonly checks: HeadChecksSummaryDto | null;
+  // Whether it merges into its base, as GitHub last said; null while unknown.
+  readonly mergeable: boolean | null;
+  // The last head GitHub read as merging cleanly into its base.
+  readonly cleanHead: string | null;
 }
 
 export interface PullRequestSummariesPort {

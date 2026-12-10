@@ -50,6 +50,7 @@ const member = (task: string, when = NOW): PatternMember => {
     taskId: TaskId.of(task),
     stationId: StationId.of('station_build'),
     at: when,
+    by: 'person' as const,
   };
 };
 
@@ -201,6 +202,14 @@ describe('a pattern from corrections', () => {
     expect(surfaced().joined(member('task_3'), true).rank(NOW)).toBeCloseTo(
       (4 / 3) * (3 / 2),
     );
+  });
+
+  it('ranks an agent’s correction below a person’s, though both count toward surfacing (R11-P3-6)', () => {
+    const byAgent = { ...member('task_3'), by: 'agent' as const };
+    const joined = surfaced().joined(byAgent, true);
+
+    expect(joined.recentTally(NOW)).toEqual({ seen: 4, tasks: 3 });
+    expect(joined.rank(NOW)).toBeCloseTo((3.5 / 3) * (3 / 2));
   });
 
   it('is filed to a task and holds a slot until the fix merges', () => {

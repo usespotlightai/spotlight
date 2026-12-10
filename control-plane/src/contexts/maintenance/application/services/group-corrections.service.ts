@@ -33,6 +33,7 @@ import {
   type CorrectionClassification,
   NOT_A_PATTERN,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { makerOf } from '@maintenance/domain/value-objects/correction-source';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -552,6 +553,7 @@ export class GroupCorrections implements PendingJobsPort {
           pullRequest: writer?.stationId ?? null,
         }),
         at: correction.at,
+        by: makerOf(correction.source),
       };
 
       if (!found) {

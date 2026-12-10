@@ -109,6 +109,7 @@ const filedFix = async (): Promise<{
     taskId: TaskId.of(task),
     stationId: StationId.of('station_build'),
     at,
+    by: 'person' as const,
   });
   const fixTask = TaskId.of(randomUUID());
   const pullRequest = `https://github.com/${REPOSITORY}/pull/${Math.floor(Math.random() * 1_000_000)}`;
@@ -162,6 +163,7 @@ const checked = async (
           outcome,
           paths: [],
           pathsOmitted: 0,
+          by: 'person' as const,
         })),
         commits: [{ repository: REPOSITORY, commit: CHECKED }],
       }),

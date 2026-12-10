@@ -49,6 +49,7 @@ const memberAt = (task: string, at: Date) => ({
   taskId: TaskId.of(task),
   stationId: StationId.of('station_build'),
   at,
+  by: 'person' as const,
 });
 
 // Surfaced once corrections on two tasks back it, unless it only watches.

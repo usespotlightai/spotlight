@@ -2,6 +2,7 @@ import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-pus
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
+import type { PullRequestMergingsPort } from '@maintenance/application/ports/pull-request-mergings.port';
 import type {
   CorrectedRun,
   CorrectedTask,
@@ -13,6 +14,11 @@ import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggre
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
+import {
+  type OutsideCause,
+  outsideCauseOf,
+  outsideCauseOfAnswer,
+} from '@maintenance/domain/services/outside-cause';
 import {
   correctedWorkOf,
   producingRunOf,
@@ -111,6 +117,7 @@ interface Recorded {
   readonly notePosition: number | null;
   readonly author: UserId | null;
   readonly at: Date;
+  readonly outside?: OutsideCause | null;
 }
 
 // What a person writes on a task: a message, or an answer to what its agent asked.
@@ -136,6 +143,7 @@ export class RecordCorrections {
     private readonly corrections: CorrectionRepository,
     private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly groupings: TaskGroupingRepository,
+    private readonly mergings: PullRequestMergingsPort,
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -158,7 +166,14 @@ export class RecordCorrections {
       return;
     }
 
-    await this.recorded(task, this.fromNote(note, 'message'));
+    const outside =
+      noteKind === 'answered'
+        ? outsideCauseOfAnswer(
+            await this.work.failureAnswered(taskId, position),
+          )
+        : null;
+
+    await this.recorded(task, { ...this.fromNote(note, 'message'), outside });
   }
 
   async actedOn(input: {
@@ -382,6 +397,7 @@ export class RecordCorrections {
       task,
       { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
       {
+        outside: await this.outsideCause(task, reviewed.runId),
         source: 'agent-review',
         key: `agent-review:${pass.runId.value}`,
         text: note.text,
@@ -392,6 +408,29 @@ export class RecordCorrections {
         author: null,
         at: note.at,
       },
+    );
+  }
+
+  // Whether what the reviewed run pushed conflicts only because its base gained work since.
+  private async outsideCause(
+    task: CorrectedTask,
+    runId: RunId,
+  ): Promise<OutsideCause | null> {
+    const open = task.pullRequests
+      .filter((each) => !each.merged && !each.closed)
+      .map((each) => each.url);
+
+    if (open.length === 0) {
+      return null;
+    }
+
+    const run = (await this.work.producingRuns(task.id)).find((each) =>
+      each.runId.equals(runId),
+    );
+
+    return outsideCauseOf(
+      run?.heads.map((each) => each.ended) ?? [],
+      await this.mergings.of(task.workspaceId, open),
     );
   }
 

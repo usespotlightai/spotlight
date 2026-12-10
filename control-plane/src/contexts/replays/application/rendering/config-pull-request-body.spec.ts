@@ -397,10 +397,10 @@ describe('ConfigPullRequestBody', () => {
     });
 
     expect(judged).toContain(
-      'Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
+      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
     );
     expect(judged).toContain(
-      'After the merge, Spotlight compares how often people correct this mistake at the station before and after it.',
+      'After the merge, Spotlight compares how often this mistake is corrected at the station before and after it.',
     );
     expect(judged).toContain('without @\u200bleaving the RUNBOOK stale');
     expect(
