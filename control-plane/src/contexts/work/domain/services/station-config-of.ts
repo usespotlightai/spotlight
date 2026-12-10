@@ -20,17 +20,24 @@ const byPath = (a: { path: string }, b: { path: string }): number =>
 const isBuiltIn = (folder: ConfiguredSkillFolder): boolean =>
   BUILT_IN_SKILL_KEY_LIST.some((key) => key.value === folder.skill.key);
 
+export interface ConfiguredMemoryFile {
+  readonly key: string;
+  readonly digest: string;
+}
+
 export const stationConfigOf = (
   {
     station,
     line,
     order,
     folders: allFolders,
+    memoryFiles,
   }: {
     station: Station;
     line: Pick<LineMap, 'image' | 'repositories'>;
     order: ConfiguredOrder;
     folders: readonly ConfiguredSkillFolder[];
+    memoryFiles: readonly ConfiguredMemoryFile[];
   },
   sha256: (text: string) => string,
 ): StationConfig => {
@@ -86,6 +93,10 @@ export const stationConfigOf = (
       tools: order.enabled.stationTools.map((each) => each.value),
       decisions: station.decisions,
       memories: station.memories,
+      memoryFiles: memoryFiles.map((each) => ({
+        key: each.key,
+        digest: each.digest,
+      })),
       ...(station.judge
         ? {
             judge: {

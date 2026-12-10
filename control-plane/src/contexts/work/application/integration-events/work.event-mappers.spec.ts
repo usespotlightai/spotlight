@@ -548,8 +548,8 @@ describe('WORK_EVENT_MAPPERS', () => {
           WORKSPACE,
           TASK,
           BriefedMemories.of({
-            briefed: [{ id: 'memory_1', handle: 'M-1' }],
-            omitted: [{ id: 'memory_2', handle: 'M-2' }],
+            briefed: [{ id: 'memory_1', key: 'memory-1' }],
+            omitted: [{ id: 'memory_2', key: 'memory-2' }],
           }),
           'line',
         ),

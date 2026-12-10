@@ -834,10 +834,10 @@ export class PatternFiling {
 
   private async retirementProposed(pattern: Pattern): Promise<PatternRoute> {
     const { evidence } = pattern;
-    const memoryId =
+    const revisionId =
       evidence.source === 'usage' ? evidence.finding.subject : null;
 
-    if (memoryId === null) {
+    if (revisionId === null) {
       throw new PatternNotRoutableError(
         'a memory change names the memory, and this pattern names none',
       );
@@ -846,7 +846,7 @@ export class PatternFiling {
     const outcome = await this.routes.retire({
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
-      memoryId,
+      revisionId,
       reason: retirementReasonOf(pattern),
     });
 
@@ -854,7 +854,11 @@ export class PatternFiling {
       throw new PatternNotRoutableError(outcome.reason);
     }
 
-    return { kind: 'memory-change', memoryId, upkeepId: outcome.upkeepId };
+    return {
+      kind: 'memory-change',
+      revisionId,
+      retirementId: outcome.retirementId,
+    };
   }
 
   private async filedTo(

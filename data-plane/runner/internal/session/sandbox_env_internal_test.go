@@ -87,8 +87,8 @@ type sentToSpotlight struct {
 	Caused     protocol.CauseRecord
 }
 
-func (s *sentToSpotlight) RecallMemory(_ context.Context, _, handle string) (json.RawMessage, error) {
-	s.Memory = handle
+func (s *sentToSpotlight) RecallMemory(_ context.Context, _, key string) (json.RawMessage, error) {
+	s.Memory = key
 	return nil, nil
 }
 
@@ -157,5 +157,29 @@ func TestARedactedErrorStillSaysTheRunWasLost(t *testing.T) {
 	}
 	if RunLost(redactedError(redactor, errors.New("secret-value"))) {
 		t.Error("a redacted error that lost nothing says the run was lost")
+	}
+}
+
+type forgottenBySpotlight struct {
+	Journal
+	forgotten protocol.ForgetRequest
+}
+
+func (f *forgottenBySpotlight) Forget(_ context.Context, _ string, forgotten protocol.ForgetRequest) (json.RawMessage, error) {
+	f.forgotten = forgotten
+	return nil, nil
+}
+
+func TestTheReasonToForgetAMemoryIsRedacted(t *testing.T) {
+	sent := &forgottenBySpotlight{}
+	journal := redactingJournal{Journal: sent, redactor: inject.NewRedactor(map[string]string{"KEY": "secret-value"})}
+
+	_, _ = journal.Forget(t.Context(), "run_1", protocol.ForgetRequest{
+		Key: "delivery/upload-retries", Because: "it said secret-value",
+	})
+
+	want := protocol.ForgetRequest{Key: "delivery/upload-retries", Because: "it said spotlight-egress:KEY"}
+	if sent.forgotten != want {
+		t.Errorf("sent %+v", sent.forgotten)
 	}
 }

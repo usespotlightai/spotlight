@@ -1,6 +1,6 @@
 import type { MemoryUsesPort } from '@memory/application/ports/memory-uses.port';
 import type { MemoryUses } from '@memory/domain/entities/memory-uses.entity';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import type { MemoryUse } from '@memory/domain/value-objects/memory-use';
 import { memoryUse } from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
 import { Inject, Injectable } from '@nestjs/common';
@@ -26,16 +26,16 @@ export class DrizzleMemoryUses implements MemoryUsesPort {
         .insert(memoryUse)
         .values(
           uses.memories.map((each) => ({
-            memoryId: each.value,
+            revisionId: each.revisionId.value,
             runId: uses.run.id.value,
             via: uses.via,
             at: uses.at,
           })),
         )
         .onConflictDoNothing()
-        .returning({ memoryId: memoryUse.memoryId });
+        .returning({ revisionId: memoryUse.revisionId });
       const used = uses.usedFirst(
-        inserted.map((row) => MemoryId.of(row.memoryId)),
+        inserted.map((row) => MemoryRevisionId.of(row.revisionId)),
       );
 
       if (used) {
@@ -47,9 +47,9 @@ export class DrizzleMemoryUses implements MemoryUsesPort {
   async usedBy(
     runId: RunId,
     vias: readonly MemoryUse[],
-  ): Promise<readonly MemoryId[]> {
+  ): Promise<readonly MemoryRevisionId[]> {
     const rows = await this.context.db
-      .select({ memoryId: memoryUse.memoryId })
+      .select({ revisionId: memoryUse.revisionId })
       .from(memoryUse)
       .where(
         and(
@@ -59,59 +59,61 @@ export class DrizzleMemoryUses implements MemoryUsesPort {
       )
       .orderBy(asc(memoryUse.at));
 
-    return [...new Set(rows.map((row) => row.memoryId))].map((each) =>
-      MemoryId.of(each),
+    return [...new Set(rows.map((row) => row.revisionId))].map((each) =>
+      MemoryRevisionId.of(each),
     );
   }
 
   async runsUsing(
-    memories: readonly MemoryId[],
+    revisions: readonly MemoryRevisionId[],
     vias?: readonly MemoryUse[],
   ): Promise<ReadonlyMap<string, number>> {
-    if (memories.length === 0) {
+    if (revisions.length === 0) {
       return new Map();
     }
 
     const rows = await this.context.db
       .select({
-        memoryId: memoryUse.memoryId,
+        revisionId: memoryUse.revisionId,
         runs: countDistinct(memoryUse.runId),
       })
       .from(memoryUse)
       .where(
         and(
           inArray(
-            memoryUse.memoryId,
-            memories.map((each) => each.value),
+            memoryUse.revisionId,
+            revisions.map((each) => each.value),
           ),
           vias ? inArray(memoryUse.via, [...vias]) : undefined,
         ),
       )
-      .groupBy(memoryUse.memoryId);
+      .groupBy(memoryUse.revisionId);
 
-    return new Map(rows.map((row) => [row.memoryId, row.runs]));
+    return new Map(rows.map((row) => [row.revisionId, row.runs]));
   }
 
   async lastUsed(
-    memories: readonly MemoryId[],
+    revisions: readonly MemoryRevisionId[],
   ): Promise<ReadonlyMap<string, Date>> {
-    if (memories.length === 0) {
+    if (revisions.length === 0) {
       return new Map();
     }
 
     const rows = await this.context.db
-      .select({ memoryId: memoryUse.memoryId, at: max(memoryUse.at) })
+      .select({ revisionId: memoryUse.revisionId, at: max(memoryUse.at) })
       .from(memoryUse)
       .where(
         inArray(
-          memoryUse.memoryId,
-          memories.map((each) => each.value),
+          memoryUse.revisionId,
+          revisions.map((each) => each.value),
         ),
       )
-      .groupBy(memoryUse.memoryId);
+      .groupBy(memoryUse.revisionId);
 
     return new Map(
-      rows.flatMap((row) => (row.at ? [[row.memoryId, row.at] as const] : [])),
+      rows.flatMap((row) =>
+        row.at ? [[row.revisionId, row.at] as const] : [],
+      ),
     );
   }
 }

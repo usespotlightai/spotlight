@@ -37,6 +37,8 @@ export class Work implements WorkPort {
         taskId: run.taskId,
         briefed: run.briefedWith.briefed.map((each) => each.id),
         omitted: run.briefedWith.omitted.map((each) => each.id),
+        trial: run.trial,
+        startedAt: run.startedAt,
       }
     );
   }
@@ -53,6 +55,7 @@ export class Work implements WorkPort {
         asOf: leased.asOf,
         isolated: leased.isolated,
         trial: leased.trial,
+        plannedMemories: leased.plannedMemories,
         lineId: leased.lineId === null ? null : LineId.of(leased.lineId),
         stationId:
           leased.stationId === null ? null : StationId.of(leased.stationId),

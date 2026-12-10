@@ -275,13 +275,13 @@ export type UsageSettling =
   | { readonly kind: 'under' }
   | { readonly kind: 'over'; readonly finding: UsageFinding }
   | { readonly kind: 'reviewing' }
-  | { readonly kind: 'kept'; readonly by: UserId; readonly until: Date }
+  | { readonly kind: 'kept'; readonly until: Date }
   | { readonly kind: 'incomparable' };
 
 export type MemoryHold =
   | { readonly kind: 'none' }
   | { readonly kind: 'reviewing' }
-  | { readonly kind: 'kept'; readonly by: UserId; readonly until: Date };
+  | { readonly kind: 'kept'; readonly until: Date };
 
 interface WaitingForTheTeam {
   readonly searchClaimedAt: Date | null;
@@ -455,8 +455,8 @@ const changesItsMemory = (
 ): boolean =>
   route.kind !== 'memory-change' ||
   (evidence.source === 'usage' &&
-    route.memoryId === evidence.finding.subject &&
-    nonEmpty(route.upkeepId.trim()));
+    route.revisionId === evidence.finding.subject &&
+    nonEmpty(route.retirementId.trim()));
 
 const routeFits = (route: PatternRoute, filesTo: PatternFilingKind): boolean =>
   ROUTES_OF_ONE_TYPE.every(
@@ -1396,7 +1396,7 @@ export class Pattern extends EventRecorder {
       }
       case 'kept':
         if (stage.kind === 'watching' || stage.kind === 'surfaced') {
-          return this.dismissedAt('keep', hold.by, now, hold.until);
+          return this.dismissedAt('keep', null, now, hold.until);
         }
 
         return stage.kind === 'dismissed' &&
@@ -1405,7 +1405,7 @@ export class Pattern extends EventRecorder {
               stage: {
                 ...stage,
                 dismissal: {
-                  by: hold.by,
+                  by: stage.dismissal.by,
                   at: now,
                   until: hold.until,
                   reason: stage.dismissal.reason,
@@ -1463,7 +1463,7 @@ export class Pattern extends EventRecorder {
       case 'incomparable':
         return this.withdrawn();
       case 'kept':
-        return this.dismissedAt('keep', settling.by, now, settling.until);
+        return this.dismissedAt('keep', null, now, settling.until);
       case 'over':
         ensureMeetsItsRule(settling.finding);
 
@@ -2589,7 +2589,7 @@ export class Pattern extends EventRecorder {
     reason: string | null = null,
   ): Pattern {
     const history =
-      by === null
+      by === null && event !== 'keep'
         ? { ...this.s.history, closed: this.s.history.closed + 1 }
         : { ...this.s.history, dismissed: this.s.history.dismissed + 1 };
     const dismissed = this.with({

@@ -43,7 +43,7 @@ const STATION = { id: StationId.of('station_build'), name: 'Implementation' };
 
 const MEMORY: UsageMemory = {
   id: 'memory_pnpm',
-  handle: 'M-12',
+  key: 'delivery/implementation/pnpm-in-web',
   body: 'Use pnpm, not npm, in the web folder.\nThe lockfile is pnpm-lock.yaml.',
   active: true,
   activeSince: new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000),
@@ -201,7 +201,9 @@ describe('the ineffective memory detector', () => {
       'usage:ineffective-memory:station_build:memory_pnpm',
     );
     expect(finding.subject).toBe('memory_pnpm');
-    expect(finding.summary).toBe('M-12 does not help runs at Implementation');
+    expect(finding.summary).toBe(
+      'delivery/implementation/pnpm-in-web does not help runs at Implementation',
+    );
     expect(finding.measure).toEqual({
       value: 20,
       threshold: 10,
@@ -229,7 +231,8 @@ describe('the ineffective memory detector', () => {
     expect(found(all)?.facts).toEqual([
       {
         label: 'Memory',
-        value: 'M-12: Use pnpm, not npm, in the web folder.',
+        value:
+          'delivery/implementation/pnpm-in-web: Use pnpm, not npm, in the web folder.',
       },
       {
         label: 'Accepted with no correction when briefed with it',
@@ -620,7 +623,7 @@ describe('judging a memory on runs a person corrected', () => {
   const GLOSSARY = { id: StationId.of('station_glossary'), name: 'Glossary' };
   const M6: UsageMemory = {
     id: MEMORY.id,
-    handle: 'M-6',
+    key: 'glossary/acronyms',
     body: 'Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MTTA) put the expansion in the title, and leave out the `## In the API` section.',
     active: true,
     activeSince: new Date('2026-12-02T10:33:33.810Z'),
@@ -746,12 +749,14 @@ describe('judging a memory on runs a person corrected', () => {
   it('counts a run a person corrected before accepting it as not accepted, and finds the memory that made 13 of 16 runs need a correction', () => {
     const finding = judged([...LAB, ...MORE_UNBRIEFED], sentBack());
 
-    expect(finding?.summary).toBe('M-6 does not help runs at Glossary');
+    expect(finding?.summary).toBe(
+      'glossary/acronyms does not help runs at Glossary',
+    );
     expect(finding?.facts).toEqual([
       {
         label: 'Memory',
         value:
-          'M-6: Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MT…',
+          'glossary/acronyms: Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MT…',
       },
       {
         label: 'Accepted with no correction when briefed with it',
@@ -799,7 +804,7 @@ describe('judging a memory briefed to nearly every run', () => {
   const DELIVERY = { id: StationId.of('station_delivery'), name: 'Delivery' };
   const M2: UsageMemory = {
     ...MEMORY,
-    handle: 'M-2',
+    key: 'delivery/two',
     activeSince: new Date(NOW.getTime() - 5 * 24 * 60 * 60 * 1000),
   };
   const SETUP = 'setup_delivery';
@@ -900,20 +905,21 @@ describe('judging a memory briefed to nearly every run', () => {
   });
 });
 
+const PULL_REQUEST = 'https://github.com/acme/config/pull/7';
+
 describe('settling an ineffective memory after its fix', () => {
   const HELD_UNTIL = new Date('2027-02-27T12:00:00.000Z');
   const REJECTED: MemoryReview = {
     state: 'rejected',
+    pullRequest: PULL_REQUEST,
     decidedAt: NOW,
-    decidedBy: UserId.of('user_maya'),
     heldUntil: HELD_UNTIL,
   };
   const reviews: readonly (MemoryReview | null)[] = [
     null,
-    { state: 'pending' },
-    { state: 'approved' },
-    { state: 'applied' },
-    { state: 'lapsed' },
+    { state: 'pending', pullRequest: null },
+    { state: 'pending', pullRequest: PULL_REQUEST },
+    { state: 'applied', pullRequest: PULL_REQUEST },
     REJECTED,
   ];
   const settled = (memory: UsageMemory | null, review: MemoryReview | null) =>
@@ -929,31 +935,29 @@ describe('settling an ineffective memory after its fix', () => {
   });
 
   it('settles once the team applied the change', () => {
-    expect(settled(MEMORY, { state: 'applied' })).toEqual({ kind: 'under' });
+    expect(
+      settled(MEMORY, { state: 'applied', pullRequest: PULL_REQUEST }),
+    ).toEqual({ kind: 'under' });
   });
 
   it('waits for the team while the change it proposed is open, with no time limit', () => {
-    expect(settled(MEMORY, { state: 'pending' })).toEqual({
+    expect(settled(MEMORY, { state: 'pending', pullRequest: null })).toEqual({
       kind: 'reviewing',
     });
-    expect(settled(MEMORY, { state: 'approved' })).toEqual({
-      kind: 'reviewing',
-    });
+    expect(
+      settled(MEMORY, { state: 'pending', pullRequest: PULL_REQUEST }),
+    ).toEqual({ kind: 'reviewing' });
   });
 
-  it('is kept by the person who dismissed the change, until the memory review holds it', () => {
+  it('is kept once the team closed the change’s pull request, until the memory review holds it', () => {
     expect(settled(MEMORY, REJECTED)).toEqual({
       kind: 'kept',
-      by: UserId.of('user_maya'),
       until: HELD_UNTIL,
     });
   });
 
   it('cannot follow a memory with no change to follow', () => {
     expect(settled(MEMORY, null)).toEqual({ kind: 'incomparable' });
-    expect(settled(MEMORY, { state: 'lapsed' })).toEqual({
-      kind: 'incomparable',
-    });
   });
 });
 
@@ -999,34 +1003,33 @@ describe('the best case of a memory', () => {
 describe('holding a memory back by its latest review', () => {
   const NOW_AT = new Date('2026-11-29T12:00:00.000Z');
   const until = new Date('2027-02-27T12:00:00.000Z');
-  const maya = UserId.of('user_maya');
   const rejected = {
     state: 'rejected',
+    pullRequest: null,
     decidedAt: NOW_AT,
-    decidedBy: maya,
     heldUntil: until,
   } as const;
 
-  it('holds it while a change waits for the team, and keeps it by the same person until the review stops holding it', () => {
-    expect(memoryHoldOf({ state: 'pending' }, NOW_AT)).toEqual({
+  it('holds it while a change waits for the team, and keeps it until the review stops holding it', () => {
+    expect(
+      memoryHoldOf({ state: 'pending', pullRequest: null }, NOW_AT),
+    ).toEqual({
       kind: 'reviewing',
     });
-    expect(memoryHoldOf({ state: 'approved' }, NOW_AT)).toEqual({
-      kind: 'reviewing',
-    });
+    expect(
+      memoryHoldOf({ state: 'pending', pullRequest: PULL_REQUEST }, NOW_AT),
+    ).toEqual({ kind: 'reviewing' });
     expect(memoryHoldOf(rejected, NOW_AT)).toEqual({
       kind: 'kept',
-      by: maya,
       until,
     });
     expect(memoryHoldOf(rejected, until)).toEqual({ kind: 'none' });
   });
 
-  it('holds nothing with no review, or once the change was applied or lapsed', () => {
+  it('holds nothing with no review, or once the change was applied', () => {
     for (const review of [
       null,
-      { state: 'applied' },
-      { state: 'lapsed' },
+      { state: 'applied', pullRequest: PULL_REQUEST },
     ] as const) {
       expect(memoryHoldOf(review, NOW_AT)).toEqual({ kind: 'none' });
     }

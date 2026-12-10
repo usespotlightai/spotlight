@@ -75,6 +75,7 @@ const CONFIG = {
   tools: [],
   decisions: false,
   memories: false,
+  memoryFiles: [],
 };
 
 // The station configs the runs use, by the fingerprint of each: the one before the fix, one where an unrelated Terraform apply changed the model, and one each where the fix's skill or prompt reached the runs.

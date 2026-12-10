@@ -174,7 +174,7 @@ describe('one run history across the mock', () => {
     }
   });
 
-  it('briefs a run only with memories approved before it started', async () => {
+  it('briefs a run only with memories that stood before it started', async () => {
     const runs = (await teamRuns()).filter(
       (run, at) => /^run_[a-z]+_\d$/.test(run.id) || at % 60 === 0,
     );
@@ -186,7 +186,7 @@ describe('one run history across the mock', () => {
       });
 
       expect(
-        data.briefed.every((memory) => memory.approvedAt <= run.startedAt),
+        data.briefed.every((memory) => memory.stoodFrom <= run.startedAt),
         run.id,
       ).toBe(true);
     }

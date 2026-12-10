@@ -266,11 +266,20 @@ const repositoryContents: RepositoryContentsPort = {
           defaultBranch: 'main',
         };
   },
+  headOf: async (_workspace, repository) => {
+    if (repository.value !== CONFIG) {
+      throw new RepositoryUnreachableError(repository.value);
+    }
+
+    return { commit: 'commit_1', defaultBranch: 'main' };
+  },
   pathsAt: async () => [...github.files.keys()],
   filesUnder: async (_workspace, _repository, directory) =>
     [...github.files.entries()]
       .filter(([path]) => !directory || path.startsWith(`${directory}/`))
       .map(([path, content]) => ({ path, content })),
+  filesIn: async () => [],
+  headCarries: async () => null,
   committed: async (_workspace, _repository, commit) => {
     github.commits.push(commit);
     return `commit_${github.commits.length + 1}`;

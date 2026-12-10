@@ -3,9 +3,9 @@ import { lifecycle } from '@shared-kernel/domain/lifecycle';
 
 export const MEMORY_PROPOSAL_STATES = [
   'proposed',
-  'approved',
-  'rejected',
-  'lapsed',
+  'opened',
+  'merged',
+  'closed',
 ] as const;
 
 export type MemoryProposalState = (typeof MEMORY_PROPOSAL_STATES)[number];
@@ -16,10 +16,10 @@ export const MEMORY_PROPOSAL_LIFECYCLE = lifecycle(
     states: MEMORY_PROPOSAL_STATES,
     initial: ['proposed'],
     transitions: {
-      approve: { from: ['proposed'], to: 'approved' },
-      reject: { from: ['proposed'], to: 'rejected' },
-      lapse: { from: ['approved'], to: 'lapsed' },
-      restore: { from: ['rejected'], to: 'proposed' },
+      open: { from: ['proposed', 'opened'], to: 'opened' },
+      withdraw: { from: ['opened'], to: 'proposed' },
+      merge: { from: ['opened'], to: 'merged' },
+      close: { from: ['proposed', 'opened'], to: 'closed' },
     },
   },
   ({ event, from }) =>

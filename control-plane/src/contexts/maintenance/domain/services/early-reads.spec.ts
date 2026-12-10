@@ -251,7 +251,7 @@ describe('guidance the team already keeps', () => {
       '.github/copilot-instructions.md',
       'repo/.cursorrules',
       '.cursor/rules/style.mdc',
-      '.spotlight/memory/repositories/acme/api/M-18.md',
+      '.spotlight/memory/delivery/implementation/api-retries.md',
       '.spotlight/skills/spotlight-handover/SKILL.md',
       '.claude/skills/grafana/SKILL.md',
       'repo/.claude/skills/our-migrations/examples/add-column.md',
@@ -285,7 +285,7 @@ describe('guidance the team already keeps', () => {
     const early = earlyReadsOf(
       attempt([
         read('/workspace/task-1/repo/AGENTS.md', 1),
-        read('/workspace/task-1/.spotlight/memory/M-1.md', 2),
+        read('/workspace/task-1/.spotlight/memory/uploads-retry.md', 2),
         read('/workspace/.claude/skills/grafana/SKILL.md', 3),
         read('/workspace/task-1/repo/src/app.ts', 4),
       ]),

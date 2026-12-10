@@ -54,15 +54,15 @@ const routeOf = (row: Row): PatternRoute | null => {
     case 'team':
       return { kind: 'team' };
     case 'memory-change':
-      if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
+      if (!nonEmpty(row.routeRevisionId) || !nonEmpty(row.routeRetirementId)) {
         throw inconsistent(
-          'is routed to a memory change it does not name, or of a memory it does not name',
+          'is routed to a memory retirement it does not name, or of a memory it does not name',
         );
       }
       return {
         kind: 'memory-change',
-        memoryId: row.routeMemoryId,
-        upkeepId: row.routeUpkeepId,
+        revisionId: row.routeRevisionId,
+        retirementId: row.routeRetirementId,
       };
   }
 };

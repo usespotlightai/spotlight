@@ -1,60 +1,49 @@
+import { MemoryCopyButton } from '@/components/features/inbox/memories/MemoryCopyButton';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
+import { copyable, type ProposedMemory, undecided } from '@/lib/memory';
 
 type ProposedMemoryControlsProps = {
+  memory: ProposedMemory;
   position: number;
   pending: boolean;
-  editing: boolean;
-  ready: boolean;
   bodyId: string;
-  approvalShown: boolean;
-  onApprove?: () => void;
-  onReject?: () => void;
-  onCancel: () => void;
+  onReject: () => void;
 };
 
 export function ProposedMemoryControls({
+  memory,
   position,
   pending,
-  editing,
-  ready,
   bodyId,
-  approvalShown,
-  onApprove,
   onReject,
-  onCancel,
 }: ProposedMemoryControlsProps) {
   return (
     <DecisionControls>
-      {editing ? (
-        <DecisionButton disabled={pending} onClick={onCancel}>
-          Cancel
-        </DecisionButton>
-      ) : (
-        <DecisionButton
-          disabled={pending || !onReject}
-          onClick={onReject}
-          aria-label={`Dismiss memory ${position}`}
-          aria-describedby={bodyId}
-        >
-          Dismiss
-        </DecisionButton>
-      )}
-      {approvalShown && (
-        <DecisionButton
-          variant="default"
-          data-focus-next
-          disabled={pending || !ready || !onApprove}
-          onClick={onApprove}
-          aria-label={
-            editing
-              ? `Approve memory ${position} as edited`
-              : `Approve memory ${position}`
-          }
-          aria-describedby={bodyId}
-        >
-          Approve
-        </DecisionButton>
+      <DecisionButton
+        disabled={pending || !undecided(memory)}
+        onClick={onReject}
+        aria-label={`Dismiss memory ${position}`}
+        aria-describedby={bodyId}
+      >
+        Dismiss
+      </DecisionButton>
+      {copyable(memory) && (
+        <>
+          <MemoryCopyButton
+            text={memory.draft.hcl}
+            label={`Copy memory ${position} as HCL`}
+          >
+            Copy as HCL
+          </MemoryCopyButton>
+          <MemoryCopyButton
+            primary
+            text={memory.draft.text}
+            label={`Copy the file of memory ${position}`}
+          >
+            Copy
+          </MemoryCopyButton>
+        </>
       )}
     </DecisionControls>
   );

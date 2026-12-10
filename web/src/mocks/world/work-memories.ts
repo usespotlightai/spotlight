@@ -1,62 +1,67 @@
 import type {
+  MemoryResponseDto,
+  ProposedMemoryResponseDto,
   RunMemoriesResponseDto,
-  RunProposalResponseDto,
-  TeamMemoryResponseDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
-import { hoursAgo } from '@/mocks/clock';
 import { taskOfRun, teamOfTask, world } from '@/mocks/world';
 import type { HistoryRun } from '@/mocks/world/insights-history';
 import { historyRunOf, lineOfStation } from '@/mocks/world/past-work';
 import { MAYA } from '@/mocks/world/people';
 import { PLATFORM_ID } from '@/mocks/world/platform';
-import { MEMORY_SEED } from '@/mocks/world/team-memories';
+import {
+  MEMORY_SEED,
+  placeOfMemory,
+  seededMemory,
+} from '@/mocks/world/team-memories';
 import {
   GONE_REMEMBER,
   GONE_THOUGHT,
   provenanceStep,
 } from '@/mocks/world/work-stories';
 
-const seeded = (id: string): TeamMemoryResponseDto => {
-  const found = MEMORY_SEED[PLATFORM_ID]?.find((each) => each.id === id);
+const DRAIN = seededMemory(PLATFORM_ID, 'drain-webhook-retries-first');
+const GONE = seededMemory(
+  PLATFORM_ID,
+  'delivery/implementation/gone-is-permanent',
+);
+const STAGING = seededMemory(PLATFORM_ID, 'delivery/restart-staging-worker');
+const SMALL_PRS = seededMemory(PLATFORM_ID, 'delivery/small-pull-requests');
 
-  if (!found) {
-    throw new Error(`No seeded memory ${id}`);
-  }
-
-  return found;
-};
-
-const BILLING = seeded('memory_billing');
-const GONE = seeded('memory_gone');
-const STAGING = seeded('memory_staging');
-const FLAKY = seeded('memory_flaky');
+const HANDBOOK_PULL = 'https://github.com/acme/handbook/pull/';
 
 const proposal = (
-  over: Partial<RunProposalResponseDto> & {
+  over: Partial<ProposedMemoryResponseDto> & {
     id: string;
-    kind: RunProposalResponseDto['kind'];
+    key: string;
     body: string;
   },
-): RunProposalResponseDto => ({
-  source: 'run',
-  state: 'proposed',
-  scope: 'team',
-  repository: null,
-  paths: [],
-  supersedes: null,
-  retires: null,
-  editable: true,
-  inactiveMemories: [],
-  similarTo: null,
-  decision: null,
-  harness: 'claude-code',
-  steps: [],
-  notes: [],
-  handle: null,
-  status: null,
-  ...over,
-});
+): ProposedMemoryResponseDto => {
+  const { key, ...rest } = over;
+
+  return {
+    state: 'proposed',
+    scope: 'team',
+    repository: null,
+    paths: [],
+    forgets: null,
+    draft: {
+      key,
+      folder: null,
+      file: null,
+      text: `${over.body}\n`,
+      hcl: '',
+      writable: true,
+    },
+    pullRequest: null,
+    closedBy: null,
+    settledAt: null,
+    harness: 'claude-code',
+    steps: [],
+    notes: [],
+    ...rest,
+  };
+};
 
 const NOTHING: RunMemoriesResponseDto = {
   briefed: [],
@@ -67,21 +72,24 @@ const NOTHING: RunMemoriesResponseDto = {
 };
 
 const RUN_MEMORIES: Record<string, Partial<RunMemoriesResponseDto>> = {
-  run_checkout_1: { recalled: [FLAKY] },
+  run_checkout_1: { recalled: [SMALL_PRS] },
   run_retries_2: {
     briefed: [STAGING],
     proposed: [
       proposal({
-        id: GONE.id,
-        kind: GONE.kind,
+        id: 'proposal_gone',
+        key: GONE.key,
         body: GONE.body,
         scope: GONE.scope,
         repository: GONE.repository,
         paths: GONE.paths,
-        state: 'approved',
-        decision: { by: MAYA.id, name: MAYA.name, at: GONE.approvedAt },
-        handle: GONE.handle,
-        status: 'active',
+        state: 'merged',
+        pullRequest: {
+          url: `${HANDBOOK_PULL}41`,
+          state: 'merged',
+          held: false,
+        },
+        settledAt: GONE.stoodFrom,
         steps: [
           provenanceStep('run_retries_2', GONE_THOUGHT),
           provenanceStep('run_retries_2', GONE_REMEMBER, 'remember'),
@@ -89,12 +97,12 @@ const RUN_MEMORIES: Record<string, Partial<RunMemoriesResponseDto>> = {
       }),
     ],
   },
-  run_retries_3: { briefed: [GONE, STAGING], recalled: [BILLING] },
+  run_retries_3: { briefed: [GONE, STAGING], recalled: [DRAIN] },
   run_billing_1: {
     proposed: [
       proposal({
         id: 'proposal_billing_database',
-        kind: 'environment',
+        key: 'delivery/billing-database-unreachable',
         body: 'Runners cannot reach the billing database at 10.0.4.12, so the invoice reconcile script cannot run from Spotlight.',
         steps: [
           provenanceStep(
@@ -103,8 +111,13 @@ const RUN_MEMORIES: Record<string, Partial<RunMemoriesResponseDto>> = {
           ),
         ],
         scope: 'line',
-        state: 'rejected',
-        decision: { by: MAYA.id, name: MAYA.name, at: hoursAgo(18) },
+        state: 'closed',
+        pullRequest: {
+          url: `${HANDBOOK_PULL}43`,
+          state: 'closed',
+          held: false,
+        },
+        closedBy: { id: MAYA.id, name: MAYA.name, image: MAYA.image },
       }),
     ],
   },
@@ -112,21 +125,26 @@ const RUN_MEMORIES: Record<string, Partial<RunMemoriesResponseDto>> = {
 
 const MAX_BRIEFED = 4;
 
-const activeAt = (memory: TeamMemoryResponseDto, at: string): boolean =>
-  memory.approvedAt <= at &&
-  (memory.retirement === null || memory.retirement.at > at);
+const standingAt = (memory: MemoryResponseDto, at: string): boolean =>
+  memory.stoodFrom <= at &&
+  (memory.stoodUntil === null || memory.stoodUntil > at);
 
 type RunContext = Pick<
   HistoryRun,
   'teamId' | 'lineId' | 'stationId' | 'repositories'
 > & { readonly startedAt: string };
 
-const matches = (memory: TeamMemoryResponseDto, run: RunContext): boolean =>
-  (memory.lineId === null || memory.lineId === run.lineId) &&
-  (memory.stationId === null || memory.stationId === run.stationId) &&
-  (memory.repository === null ||
-    run.repositories.length === 0 ||
-    run.repositories.includes(memory.repository));
+const matches = (memory: MemoryResponseDto, run: RunContext): boolean => {
+  const place = placeOfMemory(run.teamId, memory);
+
+  return (
+    (memory.scope === 'team' || place.lineId === run.lineId) &&
+    (memory.scope !== 'station' || place.stationId === run.stationId) &&
+    (memory.repository === null ||
+      run.repositories.length === 0 ||
+      run.repositories.includes(memory.repository))
+  );
+};
 
 const contextOfRun = (runId: string): RunContext | undefined => {
   const past = historyRunOf(runId);
@@ -147,13 +165,13 @@ const contextOfRun = (runId: string): RunContext | undefined => {
     : undefined;
 };
 
-const briefedFor = (runId: string): TeamMemoryResponseDto[] => {
+const briefedFor = (runId: string): MemoryResponseDto[] => {
   const run = contextOfRun(runId);
 
   return run
-    ? (MEMORY_SEED[run.teamId] ?? [])
+    ? (MEMORY_SEED[run.teamId]?.() ?? [])
         .filter(
-          (memory) => activeAt(memory, run.startedAt) && matches(memory, run),
+          (memory) => standingAt(memory, run.startedAt) && matches(memory, run),
         )
         .slice(0, MAX_BRIEFED)
     : [];

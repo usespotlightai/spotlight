@@ -2,13 +2,11 @@ import type { RequestHandler } from 'msw';
 
 import type {
   AnswerInboxItemRequestDto,
-  ApproveMemoriesRequestDto,
   CodeReviewResponseDto,
   DisputeDecisionRequestDto,
   DraftReviewCommentRequestDto,
   EditReviewCommentRequestDto,
   MemoryReviewResponseDto,
-  ProposedMemoryResponseDto,
   SubmitReviewRequestDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
@@ -88,14 +86,14 @@ const taskOfAnyRun = (runId: string) =>
     ? historyRunOf(runId)?.taskId
     : undefined);
 
-const resolveMemoryRequests = (about: string, resolved = true) => {
+const resolveMemoryRequests = (about: string) => {
   for (const entry of inboxStore().entries) {
     if (
       entry.kind === 'task' &&
       entry.inboxRequest?.form === 'memories' &&
       entry.inboxRequest.about === about
     ) {
-      entry.resolved = resolved;
+      entry.resolved = true;
       entry.unread = false;
     }
   }
@@ -710,22 +708,9 @@ const memoryReviewOf = (
   if (taskOfAnyRun(runId) !== taskId) {
     return undefined;
   }
-  store.memoryReviews[runId] ??= { taskId, runId, memories: [] };
+  store.memoryReviews[runId] ??= { taskId, runId, memories: [], failures: [] };
 
   return store.memoryReviews[runId];
-};
-
-const decide = (
-  review: MemoryReviewResponseDto,
-  memory: ProposedMemoryResponseDto,
-  state: 'approved' | 'rejected',
-) => {
-  memory.state = state;
-  memory.decision = { by: SAM.id, name: SAM.name, at: now() };
-
-  if (review.memories.every((each) => each.state !== 'proposed')) {
-    resolveMemoryRequests(review.runId);
-  }
 };
 
 const MEMORIES = '/teams/:teamId/tasks/:taskId/runs/:runId/memories';
@@ -740,43 +725,6 @@ const memoryHandlers = [
     return review ? json(review) : notFound();
   }),
 
-  api.post<ApproveMemoriesRequestDto>(
-    `${MEMORIES}/approve`,
-    async ({ params, request }) => {
-      const review = memoryReviewOf(
-        param(params, 'taskId'),
-        param(params, 'runId'),
-      );
-
-      if (!review) {
-        return notFound();
-      }
-
-      const { memories } = await request.json();
-      const chosen = memories.map((approved) => ({
-        approved,
-        memory: review.memories.find(
-          (each) => each.id === approved.id && each.state === 'proposed',
-        ),
-      }));
-
-      if (chosen.some(({ memory }) => !memory)) {
-        return problem(
-          409,
-          'Sorry, that memory is no longer waiting for a decision.',
-        );
-      }
-      for (const { approved, memory } of chosen) {
-        if (memory) {
-          memory.body = approved.body ?? memory.body;
-          decide(review, memory, 'approved');
-        }
-      }
-
-      return json(review);
-    },
-  ),
-
   api.post(`${MEMORIES}/:memoryId/reject`, ({ params }) => {
     const review = memoryReviewOf(
       param(params, 'taskId'),
@@ -789,35 +737,27 @@ const memoryHandlers = [
     if (!review || !memory) {
       return notFound();
     }
-    if (memory.state !== 'proposed') {
+    if (memory.state !== 'proposed' && memory.state !== 'opened') {
       return problem(
         409,
         'Sorry, that memory is no longer waiting for a decision.',
       );
     }
-    decide(review, memory, 'rejected');
+    memory.state = 'closed';
+    memory.closedBy = { id: SAM.id, name: SAM.name, image: SAM.image };
+    memory.settledAt = now();
+    memory.pullRequest = memory.pullRequest && {
+      ...memory.pullRequest,
+      state: 'closed',
+    };
 
-    return json(review);
-  }),
-
-  api.delete(`${MEMORIES}/:memoryId/reject`, ({ params }) => {
-    const review = memoryReviewOf(
-      param(params, 'taskId'),
-      param(params, 'runId'),
-    );
-    const memory = review?.memories.find(
-      (each) => each.id === param(params, 'memoryId'),
-    );
-
-    if (!review || !memory) {
-      return notFound();
+    if (
+      review.memories.every(
+        (each) => each.state !== 'proposed' && each.state !== 'opened',
+      )
+    ) {
+      resolveMemoryRequests(review.runId);
     }
-    if (memory.state !== 'rejected') {
-      return problem(409, 'Sorry, only a rejected memory can be restored.');
-    }
-    memory.state = 'proposed';
-    memory.decision = null;
-    resolveMemoryRequests(review.runId, false);
 
     return json(review);
   }),

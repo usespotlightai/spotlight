@@ -298,7 +298,6 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     TeamScopes,
     INSIGHTS_READER,
     MEMORY_USE,
-    PEOPLE,
   ]),
   ...bindQueryHandler(ReadStationAlertQuery, ReadStationAlertHandler, [
     InsightsAccess,

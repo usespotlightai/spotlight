@@ -17498,76 +17498,7 @@
             "description": "No such task for this caller"
           }
         },
-        "summary": "The memories a run proposed for the team to approve, each with what it cites",
-        "tags": [
-          "memories"
-        ]
-      }
-    },
-    "/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/approve": {
-      "post": {
-        "operationId": "approveMemories",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "taskId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "runId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApproveMemoriesRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemoryReviewResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such memory for this caller"
-          },
-          "409": {
-            "description": "It was decided meanwhile"
-          },
-          "422": {
-            "description": "No memories named, one named twice, an edit too long, or one from outside the team approved with others"
-          }
-        },
-        "summary": "Make proposed memories active, as proposed or as edited, and keep what they cite",
+        "summary": "The memories a run proposed to remember or forget, each with what it cites, where it is written and its pull request",
         "tags": [
           "memories"
         ]
@@ -17628,75 +17559,996 @@
             "description": "No such memory for this caller"
           },
           "409": {
-            "description": "It was decided meanwhile"
+            "description": "It was merged or closed meanwhile, or it is in a pull request a person pushed to, which Spotlight no longer changes"
           }
         },
-        "summary": "Turn a proposed memory down; it stays stored, never briefed, and not proposed again",
+        "summary": "Let a proposed memory go: it leaves its pull request, and a pull request left with nothing is closed",
         "tags": [
           "memories"
         ]
-      },
-      "delete": {
-        "operationId": "restoreMemory",
+      }
+    },
+    "/v1/resources/teams/{teamId}/memory-sets": {
+      "post": {
+        "operationId": "createMemorySet",
         "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
           {
             "name": "teamId",
             "required": true,
             "in": "path",
             "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
               "type": "string"
             }
           },
           {
-            "name": "taskId",
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per create; a retry with the same key and body returns the resource that the first attempt created, and creates nothing more",
             "required": true,
-            "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "delivery"
+                  },
+                  "station": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": null
+                  },
+                  "source": {
+                    "type": "object",
+                    "nullable": true,
+                    "required": [
+                      "repository",
+                      "path"
+                    ],
+                    "properties": {
+                      "repository": {
+                        "type": "string",
+                        "example": "acme/handbook"
+                      },
+                      "path": {
+                        "type": "string",
+                        "example": "memory/core/delivery"
+                      }
+                    }
+                  },
+                  "files": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "example": {
+                      "upload-retries": "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request, not from a queue.\n"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The memory-set, as a read returns it",
+            "headers": {
+              "ETag": {
+                "description": "The returned version, to send back as If-Match",
+                "schema": {
+                  "type": "string",
+                  "example": "\"3\""
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "true when this returns the result of an earlier attempt",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySetResourceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to do this to the memory-set; the detail says why",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such memory-set that you may see",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A memory-set already exists at that address",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "What is wrong, field by field; or the Idempotency-Key was used for a different request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create the memory set of a team, a line or a station",
+        "tags": [
+          "memories"
+        ],
+        "x-spotlight-resource": {
+          "kind": "memory-set",
+          "operation": "create"
+        }
+      }
+    },
+    "/v1/resources/teams/{teamId}/memory-sets/check": {
+      "post": {
+        "operationId": "checkMemorySet",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
             }
           },
           {
-            "name": "runId",
-            "required": true,
-            "in": "path",
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
             }
           },
           {
-            "name": "memoryId",
+            "name": "teamId",
             "required": true,
             "in": "path",
             "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
               "type": "string"
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "delivery"
+                  },
+                  "station": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": null
+                  },
+                  "source": {
+                    "type": "object",
+                    "nullable": true,
+                    "required": [
+                      "repository",
+                      "path"
+                    ],
+                    "properties": {
+                      "repository": {
+                        "type": "string",
+                        "example": "acme/handbook"
+                      },
+                      "path": {
+                        "type": "string",
+                        "example": "memory/core/delivery"
+                      }
+                    }
+                  },
+                  "files": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "example": {
+                      "upload-retries": "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request, not from a queue.\n"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MemoryReviewResponseDto"
+                  "$ref": "#/components/schemas/MemorySetCheckResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
                 }
               }
             }
           },
           "401": {
-            "description": "No valid session"
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
           },
           "404": {
-            "description": "No such memory for this caller"
-          },
-          "409": {
-            "description": "The memory is not rejected"
+            "description": "No such team for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
           }
         },
-        "summary": "Take back the rejection of a proposed memory, so it waits for a decision again",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check a memory set as a plan does: what an apply would refuse, and what it would warn about",
         "tags": [
           "memories"
         ]
+      }
+    },
+    "/v1/resources/memory-sets/{id}": {
+      "get": {
+        "operationId": "readMemorySet",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "7e4b1a9d-2c5f-4d3e-8b6a-0f9c2d7e5a18",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The memory-set, every field of it",
+            "headers": {
+              "ETag": {
+                "description": "The returned version, to send back as If-Match",
+                "schema": {
+                  "type": "string",
+                  "example": "\"3\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySetResourceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such memory-set that you may see",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a memory set, files and all",
+        "tags": [
+          "memories"
+        ],
+        "x-spotlight-resource": {
+          "kind": "memory-set",
+          "operation": "read"
+        }
+      },
+      "put": {
+        "operationId": "updateMemorySet",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "7e4b1a9d-2c5f-4d3e-8b6a-0f9c2d7e5a18",
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag of the version this write was based on; a write to any other version fails with 409",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "\"3\""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "delivery"
+                  },
+                  "station": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": null
+                  },
+                  "source": {
+                    "type": "object",
+                    "nullable": true,
+                    "required": [
+                      "repository",
+                      "path"
+                    ],
+                    "properties": {
+                      "repository": {
+                        "type": "string",
+                        "example": "acme/handbook"
+                      },
+                      "path": {
+                        "type": "string",
+                        "example": "memory/core/delivery"
+                      }
+                    }
+                  },
+                  "files": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "example": {
+                      "upload-retries": "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request, not from a queue.\n"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The memory-set, as a read returns it",
+            "headers": {
+              "ETag": {
+                "description": "The returned version, to send back as If-Match",
+                "schema": {
+                  "type": "string",
+                  "example": "\"3\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySetResourceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to do this to the memory-set; the detail says why",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such memory-set that you may see",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "What is wrong, field by field",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace a memory set’s source and files",
+        "tags": [
+          "memories"
+        ],
+        "x-spotlight-resource": {
+          "kind": "memory-set",
+          "operation": "update"
+        }
+      },
+      "delete": {
+        "operationId": "deleteMemorySet",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "7e4b1a9d-2c5f-4d3e-8b6a-0f9c2d7e5a18",
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag of the version this write was based on; a write to any other version fails with 409",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "\"3\""
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to do this to the memory-set; the detail says why",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such memory-set that you may see",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a memory set, so none of its memories stand",
+        "tags": [
+          "memories"
+        ],
+        "x-spotlight-resource": {
+          "kind": "memory-set",
+          "operation": "delete"
+        }
+      }
+    },
+    "/v1/resources/workspaces/{workspaceId}/memory-sets/import": {
+      "get": {
+        "operationId": "importMemorySet",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "5b1e9d2c-7a43-4f8e-b6c0-3d9a8e1f2b57",
+              "type": "string"
+            }
+          },
+          {
+            "name": "address",
+            "required": true,
+            "in": "query",
+            "description": "The memory-set's address within the workspace",
+            "schema": {
+              "example": "core/delivery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The memory-set, as a read returns it",
+            "headers": {
+              "ETag": {
+                "description": "The returned version, to send back as If-Match",
+                "schema": {
+                  "type": "string",
+                  "example": "\"3\""
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySetResourceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such memory-set that you may see",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Find the memory set at an address in a workspace, to import it",
+        "tags": [
+          "memories"
+        ],
+        "x-spotlight-resource": {
+          "kind": "memory-set",
+          "operation": "import"
+        }
+      }
+    },
+    "/v1/resources/workspaces/{workspaceId}/memory-sets": {
+      "get": {
+        "operationId": "listMemorySets",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "5b1e9d2c-7a43-4f8e-b6c0-3d9a8e1f2b57",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every memory-set there, each as a read returns it, in address order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySetResourceListResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace that you may see",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List every memory set in a workspace, across its teams, files and all",
+        "tags": [
+          "memories"
+        ],
+        "x-spotlight-resource": {
+          "kind": "memory-set",
+          "operation": "list"
+        }
       }
     },
     "/teams/{teamId}/memories": {
@@ -17712,28 +18564,17 @@
             }
           },
           {
-            "name": "limit",
+            "name": "line",
             "required": false,
             "in": "query",
-            "description": "At most this many, the latest first, up to 200. All of them by default",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Only the memories whose text holds each word, in any case. At most 200 characters",
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "path",
+            "name": "station",
             "required": false,
             "in": "query",
-            "description": "Memories about paths beginning with this one",
             "schema": {
               "type": "string"
             }
@@ -17747,38 +18588,20 @@
             }
           },
           {
-            "name": "stationId",
+            "name": "search",
             "required": false,
             "in": "query",
+            "description": "Words each memory’s text holds",
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "lineId",
+            "name": "asOf",
             "required": false,
             "in": "query",
+            "description": "A time, to list what stood then",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "kind",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "active",
-                "retired"
-              ],
               "type": "string"
             }
           }
@@ -17791,15 +18614,12 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TeamMemoryResponseDto"
+                    "$ref": "#/components/schemas/MemoryResponseDto"
                   }
                 }
               }
             }
           },
-          "400": {
-            "description": "A limit that is not a whole number above 0"
-          },
           "401": {
             "description": "No valid session"
           },
@@ -17807,77 +18627,21 @@
             "description": "No such team for this caller"
           },
           "422": {
-            "description": "A status or kind that no memory has"
+            "description": "asOf is not a time"
           }
         },
-        "summary": "What the team remembers, narrowed by where it applies and its kind",
-        "tags": [
-          "memories"
-        ]
-      },
-      "post": {
-        "operationId": "writeMemory",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WriteMemoryRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamMemoryDetailResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such team for this caller"
-          },
-          "422": {
-            "description": "An unknown kind, a body too long, or a line, station or repository the team does not have"
-          }
-        },
-        "summary": "Tell the team something to remember. It is active at once",
+        "summary": "The memory files the team’s memory sets send, as they stand now or stood at a time",
         "tags": [
           "memories"
         ]
       }
     },
-    "/teams/{teamId}/memories/{memoryId}": {
+    "/teams/{teamId}/memory-sets": {
       "get": {
-        "operationId": "readTeamMemory",
+        "operationId": "listTeamMemorySets",
         "parameters": [
           {
             "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "memoryId",
             "required": true,
             "in": "path",
             "schema": {
@@ -17891,7 +18655,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TeamMemoryDetailResponseDto"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamMemorySetResponseDto"
+                  }
                 }
               }
             }
@@ -17900,180 +18667,10 @@
             "description": "No valid session"
           },
           "404": {
-            "description": "No such memory for this caller"
+            "description": "No such team for this caller"
           }
         },
-        "summary": "One memory, and what it replaced or was replaced by",
-        "tags": [
-          "memories"
-        ]
-      }
-    },
-    "/teams/{teamId}/memories/{memoryId}/edit": {
-      "post": {
-        "operationId": "editMemory",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "memoryId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WriteMemoryRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamMemoryDetailResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such memory for this caller"
-          },
-          "409": {
-            "description": "It was already retired"
-          },
-          "422": {
-            "description": "An unknown kind, a body too long, or a line, station or repository the team does not have"
-          }
-        },
-        "summary": "Correct a memory: a new one replaces it, keeping what it cites, and it is retired",
-        "tags": [
-          "memories"
-        ]
-      }
-    },
-    "/teams/{teamId}/memories/{memoryId}/retire": {
-      "post": {
-        "operationId": "retireMemory",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "memoryId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RetireMemoryRequestDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamMemoryDetailResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such memory for this caller"
-          },
-          "409": {
-            "description": "It was already retired"
-          },
-          "422": {
-            "description": "The reason is missing or too long"
-          }
-        },
-        "summary": "Stop briefing a memory to runs, saying why",
-        "tags": [
-          "memories"
-        ]
-      }
-    },
-    "/teams/{teamId}/memories/{memoryId}/restore": {
-      "post": {
-        "operationId": "restoreTeamMemory",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "memoryId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamMemoryDetailResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such memory for this caller"
-          },
-          "409": {
-            "description": "It is not retired, or a newer memory replaced it"
-          }
-        },
-        "summary": "Brief a retired memory to runs again",
+        "summary": "The team’s memory sets: where each applies, which folder sends its files, and whether Spotlight can propose memories there",
         "tags": [
           "memories"
         ]
@@ -18155,7 +18752,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TeamMemoryResponseDto"
+                    "$ref": "#/components/schemas/MemoryResponseDto"
                   }
                 }
               }
@@ -18217,7 +18814,7 @@
             "description": "The run is a search, which is shown nothing the team remembers"
           },
           "422": {
-            "description": "Not a handle like M-12"
+            "description": "Not a key like delivery/upload-retries"
           }
         },
         "summary": "Record the memories the run showed its agent because the agent used a path they are about",
@@ -18226,7 +18823,7 @@
         ]
       }
     },
-    "/runs/{runId}/memories/{handle}/recall": {
+    "/runs/{runId}/memories/read": {
       "post": {
         "operationId": "recallMemory",
         "parameters": [
@@ -18237,24 +18834,25 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "handle",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "example": "M-12",
-              "type": "string"
-            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadMemoryRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecalledMemoryResponseDto"
+                  "$ref": "#/components/schemas/MemoryResponseDto"
                 }
               }
             }
@@ -18269,10 +18867,10 @@
             "description": "The run is a search, which recalls nothing the team remembers"
           },
           "422": {
-            "description": "Not a handle like M-12"
+            "description": "Not a key like delivery/upload-retries"
           }
         },
-        "summary": "Read one of the team’s memories in full, by its handle. It records that the run recalled it",
+        "summary": "Read one of the team’s memories in full, by its key. It records that the run recalled it",
         "tags": [
           "runners"
         ]
@@ -18280,7 +18878,7 @@
     },
     "/runs/{runId}/memories": {
       "post": {
-        "description": "It waits in the inbox beside the task for a person to approve.",
+        "description": "Spotlight writes it into the folder of the team’s memory set in a pull request, and the inbox shows it beside the task.",
         "operationId": "remember",
         "parameters": [
           {
@@ -18323,7 +18921,7 @@
             "description": "The run is isolated from the team or set at a past time, and remembers nothing for the team"
           },
           "422": {
-            "description": "An unknown kind or scope, a path outside the run’s repositories, or a chat run"
+            "description": "An unknown scope, a path outside the run’s repositories, or a chat run"
           }
         },
         "summary": "Propose a memory from inside the run that cites the step that proposed it",
@@ -18332,9 +18930,9 @@
         ]
       }
     },
-    "/runs/{runId}/memories/{handle}/forget": {
+    "/runs/{runId}/memories/forget": {
       "post": {
-        "description": "It waits in the inbox beside the task for a person to approve. On approval the memory is retired with the reason given.",
+        "description": "Spotlight deletes its file from the folder of its memory set in a pull request, with the reason given.",
         "operationId": "forget",
         "parameters": [
           {
@@ -18342,15 +18940,6 @@
             "required": true,
             "in": "path",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "handle",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "example": "M-12",
               "type": "string"
             }
           }
@@ -18386,10 +18975,10 @@
             "description": "The run is isolated from the team or set at a past time, and changes nothing the team remembers"
           },
           "422": {
-            "description": "Not a handle like M-12, a memory that is not active in the run’s team, no reason, or a chat run"
+            "description": "Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, or a chat run"
           }
         },
-        "summary": "Propose from inside the run that a memory is wrong and should be retired, citing the step that proposed it",
+        "summary": "Propose from inside the run that a memory is wrong and should be forgotten, citing the step that proposed it",
         "tags": [
           "runners"
         ]
@@ -18432,163 +19021,6 @@
         "summary": "Every active memory that applies to the run, as files to write into its working copy",
         "tags": [
           "runners"
-        ]
-      }
-    },
-    "/teams/{teamId}/memory-upkeep/{upkeepId}": {
-      "get": {
-        "operationId": "readMemoryUpkeep",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "upkeepId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemoryUpkeepResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such upkeep for this caller"
-          }
-        },
-        "summary": "What a sweep of the team’s memory proposes to retire or merge, each with why",
-        "tags": [
-          "memories"
-        ]
-      }
-    },
-    "/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/approve": {
-      "post": {
-        "operationId": "approveUpkeepProposal",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "upkeepId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "proposalId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemoryUpkeepResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such upkeep for this caller"
-          },
-          "409": {
-            "description": "It was decided meanwhile"
-          }
-        },
-        "summary": "Make a proposed change to the team’s memory: retire or merge the memories it names",
-        "tags": [
-          "memories"
-        ]
-      }
-    },
-    "/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/reject": {
-      "post": {
-        "operationId": "rejectUpkeepProposal",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "upkeepId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "proposalId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemoryUpkeepResponseDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "404": {
-            "description": "No such upkeep for this caller"
-          },
-          "409": {
-            "description": "It was decided meanwhile"
-          }
-        },
-        "summary": "Keep the memories a proposed change names as they are; later sweeps leave them be for 90 days",
-        "tags": [
-          "memories"
         ]
       }
     },
@@ -19202,7 +19634,7 @@
             "bearer": []
           }
         ],
-        "summary": "The team’s active memories, how many runs were briefed or read them, which were flagged wrong, and how runs with memories went against runs without",
+        "summary": "The team’s standing memories, how many runs were briefed or read them, which the team forgot, and how runs with memories went against runs without",
         "tags": [
           "insights"
         ]
@@ -21844,6 +22276,7 @@
                 "teams",
                 "lines",
                 "skills",
+                "memory-sets",
                 "harness-profiles",
                 "integrations",
                 "hooks",
@@ -22049,7 +22482,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead",
+            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34123,6 +34556,23 @@
           "hash"
         ]
       },
+      "MemoryFileViewResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "delivery/implementation/uploads-retry"
+          },
+          "digest": {
+            "type": "string",
+            "description": "The SHA-256 of the memory's file"
+          }
+        },
+        "required": [
+          "key",
+          "digest"
+        ]
+      },
       "RunStationConfigResponseDto": {
         "type": "object",
         "properties": {
@@ -34184,6 +34634,13 @@
           },
           "memories": {
             "type": "boolean"
+          },
+          "memoryFiles": {
+            "description": "The memory files that stood for the station: the team’s, its line’s and its own",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryFileViewResponseDto"
+            }
           }
         },
         "required": [
@@ -34197,7 +34654,8 @@
           "skills",
           "tools",
           "decisions",
-          "memories"
+          "memories",
+          "memoryFiles"
         ]
       },
       "HistoryConfigResponseDto": {
@@ -37455,6 +37913,7 @@
               "tool",
               "decisions",
               "memories",
+              "memory",
               "judge"
             ],
             "example": "effort"
@@ -37462,7 +37921,7 @@
           "name": {
             "type": "string",
             "nullable": true,
-            "description": "The repository, skill or tool changed, where the part has several, or claims when the claims of the judge changed"
+            "description": "The repository, skill, tool or memory changed, where the part has several, or claims when the claims of the judge changed"
           },
           "kind": {
             "type": "string",
@@ -39881,6 +40340,36 @@
         ],
         "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about"
       },
+      "MemoryChangePullRequestState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "merged",
+          "closed"
+        ],
+        "description": "open while the team reviews it, merged once the change applies, closed once the team turns it down"
+      },
+      "MemoryChangePullRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://github.com/acme/handbook/pull/7"
+          },
+          "state": {
+            "description": "open while the team reviews it, merged once the change applies, closed once the team turns it down",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryChangePullRequestState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "state"
+        ]
+      },
       "PatternRouteResponseDto": {
         "type": "object",
         "properties": {
@@ -39900,20 +40389,39 @@
           "memoryId": {
             "type": "string",
             "nullable": true,
-            "example": "memory_1"
+            "example": "memory_1",
+            "description": "The memory proposal a memory route waits in"
           },
-          "upkeepId": {
+          "revisionId": {
             "type": "string",
             "nullable": true,
-            "example": "upkeep_1",
-            "description": "The memory review the change waits in"
+            "example": "revision_1",
+            "description": "The revision of the memory file a memory change retires"
+          },
+          "retirementId": {
+            "type": "string",
+            "nullable": true,
+            "example": "retirement_1",
+            "description": "The retirement whose pull request deletes the memory file, while the team reviews it"
+          },
+          "pullRequest": {
+            "nullable": true,
+            "description": "The pull request of a memory change; null before it opens one, and for every other route",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryChangePullRequestResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "kind",
           "taskId",
           "memoryId",
-          "upkeepId"
+          "revisionId",
+          "retirementId",
+          "pullRequest"
         ]
       },
       "PatternLinkResponseDto": {
@@ -42075,102 +42583,113 @@
           "next"
         ]
       },
-      "RetiringResponseDto": {
+      "ForgettingResponseDto": {
         "type": "object",
         "properties": {
-          "memoryId": {
+          "key": {
             "type": "string",
-            "example": "memory_12"
-          },
-          "handle": {
-            "type": "string",
-            "example": "M-12"
+            "example": "delivery/upload-retries"
           },
           "reason": {
             "type": "string",
-            "example": "The uploads queue was removed in October.",
-            "description": "Why the memory is wrong"
+            "example": "The uploads queue was removed in October."
           }
         },
         "required": [
-          "memoryId",
-          "handle",
+          "key",
           "reason"
         ]
       },
-      "SimilarMemoryResponseDto": {
+      "MemoryFolderResponseDto": {
         "type": "object",
         "properties": {
-          "memoryId": {
+          "repository": {
             "type": "string",
-            "example": "memory_2"
+            "example": "acme/handbook"
           },
-          "handle": {
+          "path": {
             "type": "string",
-            "example": "M-2"
-          },
-          "body": {
-            "type": "string",
-            "example": "The sandbox has no make, so npm ci cannot compile better-sqlite3."
-          },
-          "reason": {
-            "type": "string",
-            "example": "It gives the same advice as M-2: skip the better-sqlite3 build scripts because the image cannot compile it.",
-            "description": "Why the model found that the proposal repeats it"
+            "example": "memory/core/delivery"
           }
         },
         "required": [
-          "memoryId",
-          "handle",
-          "body",
-          "reason"
+          "repository",
+          "path"
         ]
       },
-      "MemoryDecisionResponseDto": {
+      "MemoryDraftResponseDto": {
         "type": "object",
         "properties": {
-          "by": {
+          "key": {
             "type": "string",
-            "example": "user_1"
+            "example": "delivery/upload-retries"
           },
-          "name": {
+          "folder": {
+            "nullable": true,
+            "description": "The folder its memory set sends, when there is a memory set for it that names one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryFolderResponseDto"
+              }
+            ]
+          },
+          "file": {
             "type": "string",
             "nullable": true,
-            "example": "Ada Lovelace"
-          },
-          "at": {
-            "type": "string",
-            "example": "2026-09-27T10:00:00.000Z"
-          }
-        },
-        "required": [
-          "by",
-          "name",
-          "at"
-        ]
-      },
-      "MemoryProvenanceStepResponseDto": {
-        "type": "object",
-        "properties": {
-          "index": {
-            "type": "number",
-            "example": 12,
-            "description": "The number of the step in its run’s journal: (attempt − 1) × 1,000,000 + its position in that attempt’s journal, from 0"
-          },
-          "kind": {
-            "type": "string",
-            "example": "thought",
-            "description": "message, thought, planned, handover, or remember"
+            "example": "memory/core/delivery/upload-retries.md",
+            "description": "The file in that folder"
           },
           "text": {
             "type": "string",
-            "example": "A queue would need a worker we do not run."
+            "example": "Uploads retry in the request, not from a queue.\n",
+            "description": "The file’s text, to copy when Spotlight cannot write it; empty for a forget"
+          },
+          "hcl": {
+            "type": "string",
+            "example": "resource \"spotlight_memories\" \"core_delivery\" {\n  files = {\n    \"upload-retries\" = file(\"${path.module}/memory/core/delivery/upload-retries.md\")\n  }\n}\n",
+            "description": "The Terraform that sends the file, to copy when Spotlight cannot write it"
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether Spotlight writes it in a pull request"
           }
         },
         "required": [
-          "index",
-          "kind",
-          "text"
+          "key",
+          "folder",
+          "file",
+          "text",
+          "hcl",
+          "writable"
+        ]
+      },
+      "MemoryPullRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://github.com/acme/handbook/pull/12"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "merged",
+              "closed"
+            ],
+            "example": "open"
+          },
+          "held": {
+            "type": "boolean",
+            "example": false,
+            "description": "A person pushed commits to its branch, so Spotlight no longer changes it: a memory in it is removed only by hand"
+          }
+        },
+        "required": [
+          "url",
+          "state",
+          "held"
         ]
       },
       "MemoryPersonResponseDto": {
@@ -42195,6 +42714,30 @@
           "id",
           "name",
           "image"
+        ]
+      },
+      "MemoryProvenanceStepResponseDto": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number",
+            "example": 12,
+            "description": "The number of the step in its run’s journal: (attempt − 1) × 1,000,000 + its position in that attempt’s journal, from 0"
+          },
+          "kind": {
+            "type": "string",
+            "example": "thought",
+            "description": "message, thought, planned, handover, or remember"
+          },
+          "text": {
+            "type": "string",
+            "example": "A queue would need a worker we do not run."
+          }
+        },
+        "required": [
+          "index",
+          "kind",
+          "text"
         ]
       },
       "MemoryProvenanceNoteResponseDto": {
@@ -42237,43 +42780,22 @@
         "properties": {
           "id": {
             "type": "string",
-            "example": "memory_1"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "correction"
+            "example": "0b7c9e2a-4d1f-4a6b-8e3c-5f2d9a7b1c40"
           },
           "body": {
             "type": "string",
-            "example": "Never retry an upload the bucket rejected with a 403."
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "person",
-              "run",
-              "outside"
-            ],
-            "example": "person",
-            "description": "person: only notes by a teammate; outside: input the team does not control, approved one at a time; run: anything else"
+            "example": "Uploads retry in the request, not from a queue."
           },
           "state": {
             "type": "string",
             "enum": [
               "proposed",
-              "approved",
-              "rejected",
-              "lapsed"
+              "opened",
+              "merged",
+              "closed"
             ],
-            "example": "proposed"
+            "example": "opened",
+            "description": "proposed: not in a pull request yet; opened: in an open pull request; merged: written; closed: let go"
           },
           "scope": {
             "type": "string",
@@ -42282,8 +42804,7 @@
               "line",
               "station"
             ],
-            "example": "station",
-            "description": "Where it applies: the whole team, its line, or its station"
+            "example": "line"
           },
           "repository": {
             "type": "string",
@@ -42292,77 +42813,63 @@
           },
           "paths": {
             "example": [
-              "src/uploads.ts"
+              "src/uploads"
             ],
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "supersedes": {
+          "forgets": {
+            "nullable": true,
+            "description": "The memory it forgets and why, when it is a forget",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ForgettingResponseDto"
+              }
+            ]
+          },
+          "draft": {
+            "$ref": "#/components/schemas/MemoryDraftResponseDto"
+          },
+          "pullRequest": {
+            "nullable": true,
+            "description": "The pull request that writes it, once there is one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryPullRequestResponseDto"
+              }
+            ]
+          },
+          "closedBy": {
+            "nullable": true,
+            "description": "Who rejected it in Spotlight; null otherwise",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryPersonResponseDto"
+              }
+            ]
+          },
+          "settledAt": {
             "type": "string",
             "nullable": true,
-            "description": "The active memory it replaces after approval"
-          },
-          "retires": {
-            "nullable": true,
-            "description": "The active memory it retires after approval, and why; its kind, body and scope are that memory’s",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RetiringResponseDto"
-              }
-            ]
-          },
-          "editable": {
-            "type": "boolean",
-            "description": "Whether a person may change its body before approving; false once decided and for a retirement"
-          },
-          "inactiveMemories": {
-            "example": [
-              "M-3"
-            ],
-            "description": "The handles of memories it retires that are no longer active, so it can no longer be approved; empty once decided",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "similarTo": {
-            "nullable": true,
-            "description": "The active memory that a model found the proposal repeats, applying in the same place, so it may be a duplicate; null while unchecked and once decided",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SimilarMemoryResponseDto"
-              }
-            ]
-          },
-          "decision": {
-            "nullable": true,
-            "description": "Who approved or rejected it, and when",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryDecisionResponseDto"
-              }
-            ]
+            "example": null
           },
           "harness": {
             "type": "string",
             "nullable": true,
-            "example": "claude-code",
-            "description": "The harness of the run whose steps it cites"
+            "example": "claude-code"
           },
           "steps": {
-            "description": "The steps of its run that it cites",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MemoryProvenanceStepResponseDto"
             }
           },
           "notes": {
-            "description": "The notes on the task that it cites",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
@@ -42371,22 +42878,42 @@
         },
         "required": [
           "id",
-          "kind",
           "body",
-          "source",
           "state",
           "scope",
           "repository",
           "paths",
-          "supersedes",
-          "retires",
-          "editable",
-          "inactiveMemories",
-          "similarTo",
-          "decision",
+          "forgets",
+          "draft",
+          "pullRequest",
+          "closedBy",
+          "settledAt",
           "harness",
           "steps",
           "notes"
+        ]
+      },
+      "MemoryDraftFailureResponseDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "example": "acme/handbook"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Repository was archived so is read-only",
+            "description": "Why the code host refused the write"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-10T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "repository",
+          "reason",
+          "at"
         ]
       },
       "MemoryReviewResponseDto": {
@@ -42394,152 +42921,215 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "example": "task_1"
+            "example": "2a8d6f1b-9c3e-4b7a-8d5f-1e0c7b4a9d62"
           },
           "runId": {
             "type": "string",
-            "example": "run_1"
+            "example": "6c1e8b3d-7f2a-4d9c-b5e0-3a8f1d6c2b97"
           },
           "memories": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProposedMemoryResponseDto"
             }
+          },
+          "failures": {
+            "description": "Repositories Spotlight could not write the pull requests of this task’s memories to; it tries again each hour",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryDraftFailureResponseDto"
+            }
           }
         },
         "required": [
           "taskId",
           "runId",
-          "memories"
+          "memories",
+          "failures"
         ]
       },
-      "ApprovedMemoryRequestDto": {
+      "MemorySetSourceResponseDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "example": "acme/handbook",
+            "description": "The repository the files come from, as owner/name"
+          },
+          "path": {
+            "type": "string",
+            "example": "memory/core/delivery",
+            "description": "The folder in it that holds the files, from the repository root"
+          }
+        },
+        "required": [
+          "repository",
+          "path"
+        ]
+      },
+      "MemorySetResourceResponseDto": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "example": "memory_1"
+            "example": "0d6f3c1e-8a52-4f7b-9c1d-5e2a7b3f9c40",
+            "description": "Issued by Spotlight when the resource is created, and never changed"
           },
-          "body": {
+          "version": {
+            "type": "number",
+            "example": 3,
+            "description": "Rises with every change; the ETag carries it, and a write sends it back as If-Match"
+          },
+          "address": {
             "type": "string",
-            "example": "Never retry an upload the bucket rejected with a 403 or 404.",
-            "description": "The memory as it should be, where it was edited"
+            "example": "core/linear",
+            "description": "Names the resource within its workspace; terraform import takes it"
+          },
+          "warnings": {
+            "description": "What would work better, though nothing stops it working; not settable",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorResponseDto"
+            }
+          },
+          "teamId": {
+            "type": "string",
+            "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+            "description": "The team it belongs to"
+          },
+          "line": {
+            "type": "string",
+            "nullable": true,
+            "example": "delivery",
+            "description": "The key of the line its memories apply to; null for the whole team. Immutable: changing it means replacing the memory set"
+          },
+          "station": {
+            "type": "string",
+            "nullable": true,
+            "example": "implementation",
+            "description": "The key of the station of that line its memories apply to; null for the whole line. Immutable"
+          },
+          "source": {
+            "nullable": true,
+            "description": "The folder the files are sent from. When it holds exactly these files at the head of its default branch, Spotlight proposes new memories there in pull requests",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemorySetSourceResponseDto"
+              }
+            ]
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "upload-retries": "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request, not from a queue.\n"
+            },
+            "description": "Each memory file by its name: optional frontmatter that names a repository and paths, then the memory"
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the source folder matches the files byte for byte, so Spotlight can propose memories there; not settable"
           }
         },
         "required": [
-          "id"
+          "id",
+          "version",
+          "address",
+          "warnings",
+          "teamId",
+          "line",
+          "station",
+          "source",
+          "files",
+          "writable"
         ]
       },
-      "ApproveMemoriesRequestDto": {
+      "MemorySetCheckResponseDto": {
         "type": "object",
         "properties": {
-          "memories": {
-            "description": "The memories to approve; one from outside the team is approved on its own",
+          "problems": {
+            "description": "What an apply would refuse",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ApprovedMemoryRequestDto"
+              "$ref": "#/components/schemas/FieldErrorResponseDto"
+            }
+          },
+          "warnings": {
+            "description": "What an apply would take, but warn about",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorResponseDto"
             }
           }
         },
         "required": [
-          "memories"
+          "problems",
+          "warnings"
         ]
       },
-      "MemoryRetirementResponseDto": {
+      "MemorySetResourceListResponseDto": {
         "type": "object",
         "properties": {
-          "at": {
-            "type": "string",
-            "example": "2026-09-27T10:00:00.000Z"
-          },
-          "by": {
-            "nullable": true,
-            "description": "Who retired it; nobody where a newer memory superseded it",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryPersonResponseDto"
-              }
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "nullable": true
-          },
-          "supersededBy": {
-            "type": "string",
-            "nullable": true,
-            "description": "The memory that replaced it"
+          "items": {
+            "description": "Every one there is, each as a read returns it, in address order",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorySetResourceResponseDto"
+            }
           }
         },
         "required": [
-          "at",
-          "by",
-          "reason",
-          "supersededBy"
+          "items"
         ]
       },
-      "MemoryProvenanceResponseDto": {
+      "MemoryFilePlaceResponseDto": {
         "type": "object",
         "properties": {
-          "taskId": {
+          "repository": {
             "type": "string",
-            "example": "task_1"
+            "example": "acme/handbook",
+            "description": "The repository of the folder its memory set sends it from"
           },
-          "runId": {
+          "path": {
             "type": "string",
-            "example": "run_1"
+            "example": "memory/core/delivery/upload-retries.md",
+            "description": "The path of the file, from the repository root"
           }
         },
         "required": [
-          "taskId",
-          "runId"
+          "repository",
+          "path"
         ]
       },
-      "TeamMemoryResponseDto": {
+      "MemoryResponseDto": {
         "type": "object",
         "properties": {
-          "id": {
+          "revisionId": {
             "type": "string",
-            "example": "memory_1"
+            "example": "3f9a1c2e-5b7d-4e8a-9c1f-2d6b8e0a4c73",
+            "description": "The revision of the memory file: a new one each time an apply changes its text"
           },
-          "handle": {
+          "setId": {
             "type": "string",
-            "example": "M-12",
-            "description": "How runs and people name it, as in spotlight recall M-12"
+            "example": "7e4b1a9d-2c5f-4d3e-8b6a-0f9c2d7e5a18",
+            "description": "The memory set that sent it"
           },
-          "kind": {
+          "key": {
             "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "preference"
+            "example": "delivery/upload-retries",
+            "description": "Its line and station when it has them, then its name"
           },
           "body": {
             "type": "string",
-            "example": "Name branches after the ticket."
+            "example": "Uploads retry in the request, not from a queue."
           },
-          "source": {
+          "content": {
             "type": "string",
-            "enum": [
-              "person",
-              "run",
-              "outside"
-            ],
-            "example": "person"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "retired"
-            ],
-            "example": "active"
+            "example": "---\nrepository: acme/api\n---\nUploads retry in the request, not from a queue.\n",
+            "description": "The file’s text, frontmatter and all, byte for byte"
           },
           "scope": {
             "type": "string",
@@ -42548,15 +43138,7 @@
               "line",
               "station"
             ],
-            "example": "team"
-          },
-          "lineId": {
-            "type": "string",
-            "nullable": true
-          },
-          "stationId": {
-            "type": "string",
-            "nullable": true
+            "example": "line"
           },
           "repository": {
             "type": "string",
@@ -42564,484 +43146,109 @@
             "example": "acme/api"
           },
           "paths": {
+            "example": [
+              "src/uploads"
+            ],
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "approvedBy": {
-            "description": "Who approved or wrote it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryPersonResponseDto"
-              }
-            ]
-          },
-          "approvedAt": {
-            "type": "string",
-            "example": "2026-09-27T10:00:00.000Z"
-          },
-          "supersedes": {
-            "type": "string",
+          "file": {
             "nullable": true,
-            "description": "The memory it replaced"
-          },
-          "retirement": {
-            "nullable": true,
+            "description": "Its file in the source folder of its memory set; null when the set names no source folder or the memory no longer stands",
             "type": "object",
             "allOf": [
               {
-                "$ref": "#/components/schemas/MemoryRetirementResponseDto"
+                "$ref": "#/components/schemas/MemoryFilePlaceResponseDto"
               }
             ]
           },
-          "provenance": {
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the source folder of its memory set matches the set byte for byte, so Spotlight can propose changes there"
+          },
+          "stoodFrom": {
+            "type": "string",
+            "example": "2026-12-01T09:00:00.000Z",
+            "description": "When the apply that brought in this revision ran"
+          },
+          "stoodUntil": {
+            "type": "string",
             "nullable": true,
-            "description": "The task and run it cites; none where a person wrote it",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryProvenanceResponseDto"
-              }
-            ]
+            "example": null,
+            "description": "When an apply changed or removed it; null while it stands"
           },
           "runs": {
             "type": "number",
-            "example": 3,
-            "description": "How many runs were briefed with it or recalled it"
+            "example": 4,
+            "description": "How many runs were briefed with it, read it or recalled it"
           }
         },
         "required": [
-          "id",
-          "handle",
-          "kind",
+          "revisionId",
+          "setId",
+          "key",
           "body",
-          "source",
-          "status",
+          "content",
           "scope",
-          "lineId",
-          "stationId",
           "repository",
           "paths",
-          "approvedBy",
-          "approvedAt",
-          "supersedes",
-          "retirement",
-          "provenance",
+          "file",
+          "writable",
+          "stoodFrom",
+          "stoodUntil",
           "runs"
         ]
       },
-      "WriteMemoryRequestDto": {
+      "TeamMemorySetResponseDto": {
         "type": "object",
         "properties": {
-          "kind": {
+          "setId": {
             "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "preference"
+            "example": "7e4b1a9d-2c5f-4d3e-8b6a-0f9c2d7e5a18"
           },
-          "body": {
-            "type": "string",
-            "example": "Name branches after the ticket."
-          },
-          "lineId": {
+          "line": {
             "type": "string",
             "nullable": true,
-            "description": "The line it applies to; none for the whole team"
+            "example": "delivery",
+            "description": "The key of the line its memories apply to; null for the whole team"
           },
-          "stationId": {
+          "station": {
             "type": "string",
             "nullable": true,
-            "description": "The station of that line it applies to"
-          },
-          "repository": {
-            "type": "string",
-            "nullable": true,
-            "example": "acme/api"
-          },
-          "paths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "kind",
-          "body"
-        ]
-      },
-      "MemoryLinkResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "memory_1"
-          },
-          "handle": {
-            "type": "string",
-            "example": "M-7"
-          },
-          "body": {
-            "type": "string",
-            "example": "Name branches after the ticket."
-          }
-        },
-        "required": [
-          "id",
-          "handle",
-          "body"
-        ]
-      },
-      "TeamMemoryDetailResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "memory_1"
-          },
-          "handle": {
-            "type": "string",
-            "example": "M-12",
-            "description": "How runs and people name it, as in spotlight recall M-12"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "preference"
-          },
-          "body": {
-            "type": "string",
-            "example": "Name branches after the ticket."
+            "example": "implementation",
+            "description": "The key of the station of that line its memories apply to; null for the whole line"
           },
           "source": {
-            "type": "string",
-            "enum": [
-              "person",
-              "run",
-              "outside"
-            ],
-            "example": "person"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "retired"
-            ],
-            "example": "active"
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "team",
-              "line",
-              "station"
-            ],
-            "example": "team"
-          },
-          "lineId": {
-            "type": "string",
-            "nullable": true
-          },
-          "stationId": {
-            "type": "string",
-            "nullable": true
-          },
-          "repository": {
-            "type": "string",
             "nullable": true,
-            "example": "acme/api"
-          },
-          "paths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "approvedBy": {
-            "description": "Who approved or wrote it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryPersonResponseDto"
-              }
-            ]
-          },
-          "approvedAt": {
-            "type": "string",
-            "example": "2026-09-27T10:00:00.000Z"
-          },
-          "supersedes": {
-            "type": "string",
-            "nullable": true,
-            "description": "The memory it replaced"
-          },
-          "retirement": {
-            "nullable": true,
+            "description": "The folder its files are sent from; null when it names none",
             "type": "object",
             "allOf": [
               {
-                "$ref": "#/components/schemas/MemoryRetirementResponseDto"
+                "$ref": "#/components/schemas/MemorySetSourceResponseDto"
               }
             ]
           },
-          "provenance": {
-            "nullable": true,
-            "description": "The task and run it cites; none where a person wrote it",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryProvenanceResponseDto"
-              }
-            ]
-          },
-          "runs": {
-            "type": "number",
-            "example": 3,
-            "description": "How many runs were briefed with it or recalled it"
-          },
-          "superseded": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryLinkResponseDto"
-              }
-            ]
-          },
-          "successor": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryLinkResponseDto"
-              }
-            ]
-          },
-          "restorable": {
+          "writable": {
             "type": "boolean",
-            "example": false,
-            "description": "Whether a person can restore it: a person retired it and no newer memory replaced it"
+            "description": "Whether the source folder matches the files byte for byte, so Spotlight can propose memories there"
+          },
+          "warnings": {
+            "description": "What is wrong with it now, such as a line that no longer exists or a folder Spotlight cannot write to",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorResponseDto"
+            }
           }
         },
         "required": [
-          "id",
-          "handle",
-          "kind",
-          "body",
+          "setId",
+          "line",
+          "station",
           "source",
-          "status",
-          "scope",
-          "lineId",
-          "stationId",
-          "repository",
-          "paths",
-          "approvedBy",
-          "approvedAt",
-          "supersedes",
-          "retirement",
-          "provenance",
-          "runs",
-          "superseded",
-          "successor",
-          "restorable"
-        ]
-      },
-      "RetireMemoryRequestDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "example": "The retry worker was removed.",
-            "description": "Why it no longer applies"
-          }
-        },
-        "required": [
-          "reason"
-        ]
-      },
-      "RunProposalResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "memory_1"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "correction"
-          },
-          "body": {
-            "type": "string",
-            "example": "Never retry an upload the bucket rejected with a 403."
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "person",
-              "run",
-              "outside"
-            ],
-            "example": "person",
-            "description": "person: only notes by a teammate; outside: input the team does not control, approved one at a time; run: anything else"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "proposed",
-              "approved",
-              "rejected",
-              "lapsed"
-            ],
-            "example": "proposed"
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "team",
-              "line",
-              "station"
-            ],
-            "example": "station",
-            "description": "Where it applies: the whole team, its line, or its station"
-          },
-          "repository": {
-            "type": "string",
-            "nullable": true,
-            "example": "acme/api"
-          },
-          "paths": {
-            "example": [
-              "src/uploads.ts"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "supersedes": {
-            "type": "string",
-            "nullable": true,
-            "description": "The active memory it replaces after approval"
-          },
-          "retires": {
-            "nullable": true,
-            "description": "The active memory it retires after approval, and why; its kind, body and scope are that memory’s",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RetiringResponseDto"
-              }
-            ]
-          },
-          "editable": {
-            "type": "boolean",
-            "description": "Whether a person may change its body before approving; false once decided and for a retirement"
-          },
-          "inactiveMemories": {
-            "example": [
-              "M-3"
-            ],
-            "description": "The handles of memories it retires that are no longer active, so it can no longer be approved; empty once decided",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "similarTo": {
-            "nullable": true,
-            "description": "The active memory that a model found the proposal repeats, applying in the same place, so it may be a duplicate; null while unchecked and once decided",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SimilarMemoryResponseDto"
-              }
-            ]
-          },
-          "decision": {
-            "nullable": true,
-            "description": "Who approved or rejected it, and when",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryDecisionResponseDto"
-              }
-            ]
-          },
-          "harness": {
-            "type": "string",
-            "nullable": true,
-            "example": "claude-code",
-            "description": "The harness of the run whose steps it cites"
-          },
-          "steps": {
-            "description": "The steps of its run that it cites",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MemoryProvenanceStepResponseDto"
-            }
-          },
-          "notes": {
-            "description": "The notes on the task that it cites",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
-            }
-          },
-          "handle": {
-            "type": "string",
-            "nullable": true,
-            "example": "M-12",
-            "description": "Its handle once approved"
-          },
-          "status": {
-            "type": "string",
-            "nullable": true,
-            "example": "active",
-            "description": "After approval, whether it is still active: active or retired"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "body",
-          "source",
-          "state",
-          "scope",
-          "repository",
-          "paths",
-          "supersedes",
-          "retires",
-          "editable",
-          "inactiveMemories",
-          "similarTo",
-          "decision",
-          "harness",
-          "steps",
-          "notes",
-          "handle",
-          "status"
+          "writable",
+          "warnings"
         ]
       },
       "RunMemoriesResponseDto": {
@@ -43051,35 +43258,35 @@
             "description": "What the run was briefed with, in the order of the briefing",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TeamMemoryResponseDto"
+              "$ref": "#/components/schemas/MemoryResponseDto"
             }
           },
           "omitted": {
             "description": "What applied to the run but was left out of its briefing by the cap, the nearest first",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TeamMemoryResponseDto"
+              "$ref": "#/components/schemas/MemoryResponseDto"
             }
           },
           "recalled": {
             "description": "What the run looked up with spotlight recall, read from the memory folder in its working copy, or was given when it touched a path a memory is about",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TeamMemoryResponseDto"
+              "$ref": "#/components/schemas/MemoryResponseDto"
             }
           },
           "proposed": {
-            "description": "What the run proposed or remembered",
+            "description": "What the run proposed to remember or forget",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RunProposalResponseDto"
+              "$ref": "#/components/schemas/ProposedMemoryResponseDto"
             }
           },
           "reviewItemId": {
             "type": "string",
             "nullable": true,
             "example": "request_8f2c",
-            "description": "The inbox item where people approve or reject what the run proposed; null where it proposed nothing"
+            "description": "The inbox item that shows what the run proposed; null where it proposed nothing"
           }
         },
         "required": [
@@ -43106,11 +43313,11 @@
       "DeliveredMemoriesRequestDto": {
         "type": "object",
         "properties": {
-          "handles": {
+          "keys": {
             "example": [
-              "M-18"
+              "delivery/upload-retries"
             ],
-            "description": "Memories the run showed its agent because the agent used a path they are about",
+            "description": "Memories the run showed its agent because the agent used a path they are about, by key",
             "type": "array",
             "items": {
               "type": "string"
@@ -43118,199 +43325,25 @@
           }
         },
         "required": [
-          "handles"
+          "keys"
         ]
       },
-      "RecalledMemoryResponseDto": {
+      "ReadMemoryRequestDto": {
         "type": "object",
         "properties": {
-          "id": {
+          "key": {
             "type": "string",
-            "example": "memory_1"
-          },
-          "handle": {
-            "type": "string",
-            "example": "M-12",
-            "description": "How runs and people name it, as in spotlight recall M-12"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "preference"
-          },
-          "body": {
-            "type": "string",
-            "example": "Name branches after the ticket."
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "person",
-              "run",
-              "outside"
-            ],
-            "example": "person"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "retired"
-            ],
-            "example": "active"
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "team",
-              "line",
-              "station"
-            ],
-            "example": "team"
-          },
-          "lineId": {
-            "type": "string",
-            "nullable": true
-          },
-          "stationId": {
-            "type": "string",
-            "nullable": true
-          },
-          "repository": {
-            "type": "string",
-            "nullable": true,
-            "example": "acme/api"
-          },
-          "paths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "approvedBy": {
-            "description": "Who approved or wrote it",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryPersonResponseDto"
-              }
-            ]
-          },
-          "approvedAt": {
-            "type": "string",
-            "example": "2026-09-27T10:00:00.000Z"
-          },
-          "supersedes": {
-            "type": "string",
-            "nullable": true,
-            "description": "The memory it replaced"
-          },
-          "retirement": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryRetirementResponseDto"
-              }
-            ]
-          },
-          "provenance": {
-            "nullable": true,
-            "description": "The task and run it cites; none where a person wrote it",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryProvenanceResponseDto"
-              }
-            ]
-          },
-          "runs": {
-            "type": "number",
-            "example": 3,
-            "description": "How many runs were briefed with it or recalled it"
-          },
-          "superseded": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryLinkResponseDto"
-              }
-            ]
-          },
-          "successor": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MemoryLinkResponseDto"
-              }
-            ]
-          },
-          "restorable": {
-            "type": "boolean",
-            "example": false,
-            "description": "Whether a person can restore it: a person retired it and no newer memory replaced it"
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MemoryProvenanceStepResponseDto"
-            }
-          },
-          "notes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MemoryProvenanceNoteResponseDto"
-            }
+            "example": "delivery/upload-retries",
+            "description": "The memory to read, by its key"
           }
         },
         "required": [
-          "id",
-          "handle",
-          "kind",
-          "body",
-          "source",
-          "status",
-          "scope",
-          "lineId",
-          "stationId",
-          "repository",
-          "paths",
-          "approvedBy",
-          "approvedAt",
-          "supersedes",
-          "retirement",
-          "provenance",
-          "runs",
-          "superseded",
-          "successor",
-          "restorable",
-          "steps",
-          "notes"
+          "key"
         ]
       },
       "RememberRequestDto": {
         "type": "object",
         "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "rationale",
-              "rejected-approach",
-              "failure",
-              "environment",
-              "preference",
-              "correction"
-            ],
-            "example": "rationale"
-          },
           "body": {
             "type": "string",
             "example": "Uploads retry in the request, not from a queue."
@@ -43334,22 +43367,20 @@
             "items": {
               "type": "string"
             }
-          },
-          "supersedes": {
-            "type": "string",
-            "nullable": true,
-            "example": "M-7",
-            "description": "The active memory it corrects, by handle"
           }
         },
         "required": [
-          "kind",
           "body"
         ]
       },
       "ForgetRequestDto": {
         "type": "object",
         "properties": {
+          "key": {
+            "type": "string",
+            "example": "delivery/upload-retries",
+            "description": "The memory to forget, by its key"
+          },
           "because": {
             "type": "string",
             "example": "The uploads queue was removed in October.",
@@ -43357,6 +43388,7 @@
           }
         },
         "required": [
+          "key",
           "because"
         ]
       },
@@ -43382,16 +43414,18 @@
         "properties": {
           "path": {
             "type": "string",
-            "example": ".spotlight/memory/repositories/acme/api/src/uploads/M-18.md",
+            "example": ".spotlight/memory/delivery/upload-retries.md",
             "description": "Where to write it, relative to the run’s working copy"
           },
           "body": {
             "type": "string",
-            "example": "# M-18 · rationale\n\nUploads retry in the request.\n"
+            "example": "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request.\n",
+            "description": "The memory file’s text, byte for byte as its memory set sent it"
           },
-          "handle": {
+          "key": {
             "type": "string",
-            "example": "M-18"
+            "example": "delivery/upload-retries",
+            "description": "The memory’s key: its line and station when it has them, then its name"
           },
           "repository": {
             "nullable": true,
@@ -43425,180 +43459,11 @@
         "required": [
           "path",
           "body",
-          "handle",
+          "key",
           "repository",
           "paths",
           "briefed",
           "elsewhere"
-        ]
-      },
-      "UpkeepMemoryResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "memory_1"
-          },
-          "handle": {
-            "type": "string",
-            "example": "M-12"
-          },
-          "kind": {
-            "type": "string",
-            "example": "rationale"
-          },
-          "body": {
-            "type": "string",
-            "example": "Uploads retry in the request, not from a queue."
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "retired"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "handle",
-          "kind",
-          "body",
-          "status"
-        ]
-      },
-      "UpkeepPersonResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "user_1"
-          },
-          "name": {
-            "type": "string",
-            "nullable": true,
-            "example": "Ada"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "UpkeepProposalResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "proposal_1"
-          },
-          "change": {
-            "type": "string",
-            "enum": [
-              "retire",
-              "merge"
-            ],
-            "description": "retire ends the memory, merge replaces the memories with one new memory"
-          },
-          "finding": {
-            "type": "string",
-            "enum": [
-              "path-gone",
-              "repository-gone",
-              "unused",
-              "wrong",
-              "no-effect",
-              "overlap"
-            ],
-            "description": "Which check found it"
-          },
-          "reason": {
-            "type": "string",
-            "example": "`src/uploads` no longer exists on the default branch of acme/api."
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "applied",
-              "rejected",
-              "lapsed"
-            ]
-          },
-          "body": {
-            "type": "string",
-            "nullable": true,
-            "description": "The body of the memory a merge writes"
-          },
-          "memories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UpkeepMemoryResponseDto"
-            }
-          },
-          "decidedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/UpkeepPersonResponseDto"
-              }
-            ]
-          },
-          "decidedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "inactiveMemories": {
-            "description": "The handles of the memories of an undecided change that are no longer active, so the change no longer applies",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "change",
-          "finding",
-          "reason",
-          "state",
-          "body",
-          "memories",
-          "decidedBy",
-          "decidedAt",
-          "inactiveMemories"
-        ]
-      },
-      "MemoryUpkeepResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "upkeep_1"
-          },
-          "teamId": {
-            "type": "string",
-            "example": "team_1"
-          },
-          "sweptAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "proposals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UpkeepProposalResponseDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "teamId",
-          "sweptAt",
-          "proposals"
         ]
       },
       "ConfigProfileResponseDto": {
@@ -44888,12 +44753,11 @@
               "judging",
               "replays",
               "searches",
-              "memory",
               "maintenance",
               "other"
             ],
             "example": "change-review",
-            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs"
+            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, maintenance, or other runs"
           },
           "amount": {
             "type": "number",
@@ -47106,13 +46970,13 @@
       "CutMemoryResponseDto": {
         "type": "object",
         "properties": {
-          "memoryId": {
+          "revisionId": {
             "type": "string",
-            "example": "mem_1"
+            "example": "revision_1"
           },
-          "handle": {
+          "key": {
             "type": "string",
-            "example": "M-12"
+            "example": "delivery/implementation/uploads-retry"
           },
           "body": {
             "type": "string",
@@ -47125,22 +46989,22 @@
           }
         },
         "required": [
-          "memoryId",
-          "handle",
+          "revisionId",
+          "key",
           "body",
           "runs"
         ]
       },
-      "FlaggedMemoryResponseDto": {
+      "ForgottenMemoryResponseDto": {
         "type": "object",
         "properties": {
-          "memoryId": {
+          "revisionId": {
             "type": "string",
-            "example": "mem_1"
+            "example": "revision_1"
           },
-          "handle": {
+          "key": {
             "type": "string",
-            "example": "M-12"
+            "example": "delivery/implementation/uploads-retry"
           },
           "body": {
             "type": "string",
@@ -47148,32 +47012,20 @@
           },
           "reason": {
             "type": "string",
-            "nullable": true,
-            "example": "We stopped doing this in August",
-            "description": "Why the person said it was wrong"
-          },
-          "by": {
-            "type": "string",
-            "nullable": true,
-            "example": "user_ada"
-          },
-          "byName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Ada Lovelace"
+            "example": "Runs with it end no better than runs without it",
+            "description": "Why the team forgot it"
           },
           "at": {
             "type": "string",
-            "example": "2026-09-30T10:00:00.000Z"
+            "example": "2026-09-30T10:00:00.000Z",
+            "description": "When the pull request that deleted its file merged"
           }
         },
         "required": [
-          "memoryId",
-          "handle",
+          "revisionId",
+          "key",
           "body",
           "reason",
-          "by",
-          "byName",
           "at"
         ]
       },
@@ -47183,10 +47035,10 @@
           "period": {
             "$ref": "#/components/schemas/InsightsPeriodResponseDto"
           },
-          "activeCount": {
+          "standingCount": {
             "type": "number",
             "example": 14,
-            "description": "Approved memories the team has now"
+            "description": "Memory files that stand for the team now"
           },
           "memoriesBriefed": {
             "type": "number",
@@ -47245,11 +47097,11 @@
               "$ref": "#/components/schemas/CutMemoryResponseDto"
             }
           },
-          "flagged": {
-            "description": "Memories a person retired as wrong in the period, rather than a newer memory replacing them, the latest first",
+          "forgotten": {
+            "description": "Memories the team forgot in the period, by a merged pull request that deleted their file, the latest first",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FlaggedMemoryResponseDto"
+              "$ref": "#/components/schemas/ForgottenMemoryResponseDto"
             }
           },
           "withMemories": {
@@ -47278,7 +47130,7 @@
         },
         "required": [
           "period",
-          "activeCount",
+          "standingCount",
           "memoriesBriefed",
           "memoriesRead",
           "memoriesRecalled",
@@ -47290,7 +47142,7 @@
           "runsDelivered",
           "runsCutThenRead",
           "cutThenRead",
-          "flagged",
+          "forgotten",
           "withMemories",
           "withoutMemories",
           "verdicts"
@@ -50036,6 +49888,40 @@
           "key"
         ]
       },
+      "PlannedMemorySetRequestDto": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "example": "delivery",
+            "description": "The key of the line the set applies to; none for the team’s set"
+          },
+          "station": {
+            "type": "string",
+            "example": "build",
+            "description": "The key of the station the set applies to; none for a team or line set"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true,
+            "example": {
+              "upload-retries": "Uploads retry in the request.\n"
+            },
+            "description": "The set’s memory files as the plan would apply them, by name, byte for byte; candidate runs get them in place of the memories that stand at this scope. None when the plan removes the set here"
+          },
+          "removed": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether the plan leaves this scope with no memory set; candidate runs then get none of its memories"
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
       "PlannedChangesRequestDto": {
         "type": "object",
         "properties": {
@@ -50081,6 +49967,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlannedHookRequestDto"
+            }
+          },
+          "memories": {
+            "description": "The team’s memory sets the plan changes that apply at the station, each at most once per scope; candidate runs are briefed with them as planned",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedMemorySetRequestDto"
             }
           }
         }
@@ -50142,7 +50035,7 @@
             }
           },
           "changed": {
-            "description": "What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned",
+            "description": "What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; memory sets, and run.starting hooks whose steps call only read-only tools, are the exceptions, which candidate runs replay as planned",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PlannedChangesRequestDto"

@@ -26,7 +26,7 @@ export const UPSTREAM_CONTEXTS: Readonly<Record<string, readonly string[]>> = {
   work: ['catalog', 'github', 'runners', 'lines', 'runs'],
   configuration: ['work'],
   'change-review': ['work', 'assist'],
-  memory: ['work', 'lines', 'assist'],
+  memory: ['work', 'lines', 'configuration'],
   insights: ['change-review', 'memory', 'configuration'],
   replays: ['change-review', 'insights', 'configuration', 'assist'],
   integrations: ['configuration'],

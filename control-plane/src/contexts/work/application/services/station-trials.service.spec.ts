@@ -28,6 +28,7 @@ import type { HarnessCataloguePort } from '@work/application/ports/harness-catal
 import type { NamedMemory } from '@work/application/ports/memories-briefed-before.port';
 import type { RunEvidencePort } from '@work/application/ports/run-evidence.port';
 import { cannedReadyProfiles } from '@work/application/ports/runs.fake-spec';
+import type { PlannedMemorySet } from '@work/application/ports/station-memories.port';
 import type { TrialOrdering } from '@work/application/ports/station-trials.port';
 import type { BriefedContext } from '@work/application/ports/team-memories.port';
 import { candidateOf } from '@work/application/services/candidate-lines.fake-spec';
@@ -37,6 +38,7 @@ import { StationOrdering } from '@work/application/services/station-ordering';
 import type { StationSkills } from '@work/application/services/station-skills.service';
 import { StationTrials } from '@work/application/services/station-trials.service';
 import { TeamIntegrations } from '@work/application/services/team-integrations.service';
+import type { TouchedFiles } from '@work/application/services/touched-files';
 import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
@@ -57,6 +59,7 @@ import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -192,8 +195,8 @@ const BRIEFED = BriefedTask.of({
 });
 
 const ORIGINAL_MEMORIES = BriefedMemories.of({
-  briefed: [{ id: 'memory_1', handle: 'M-1' }],
-  omitted: [{ id: 'memory_2', handle: 'M-2' }],
+  briefed: [{ id: 'memory_1', key: 'memory-1' }],
+  omitted: [{ id: 'memory_2', key: 'memory-2' }],
 });
 
 const originalDispatch = (toolsOnMarks: readonly Tool[] = []) =>
@@ -274,7 +277,9 @@ let connected = true;
 let requestedAgain: {
   place: BriefedContext;
   briefed: readonly NamedMemory[];
+  planned: readonly PlannedMemorySet[] | null;
 }[] = [];
+let plannedAtStation: (readonly PlannedMemorySet[])[] = [];
 
 const trialsOf = () =>
   new StationTrials(
@@ -294,7 +299,14 @@ const trialsOf = () =>
       },
     },
     partial<TaskRepository>({
-      find: async () => (taskGone ? null : partial<Task>({ notes: taskNotes })),
+      find: async () =>
+        taskGone
+          ? null
+          : partial<Task>({
+              title: TaskTitle.of('Drain the queue'),
+              description: null,
+              notes: taskNotes,
+            }),
     }),
     partial<CandidateLines>({
       live: async () => ({ line: LINE, station: buildOf(LINE) }),
@@ -339,6 +351,15 @@ const trialsOf = () =>
         },
       },
       { isConnected: async () => connected },
+      {
+        problemsIn: () => [],
+        standingAt: async (_place, planned) => {
+          plannedAtStation.push(planned);
+          return planned.length > 0
+            ? [{ key: 'delivery/retries', digest: 'b'.repeat(64) }]
+            : [];
+        },
+      },
     ),
     new TeamIntegrations({
       provided: async (_team, tools) =>
@@ -351,14 +372,17 @@ const trialsOf = () =>
       },
     }),
     {
-      again: async (place, chosen) => {
-        requestedAgain.push({ place, briefed: chosen.briefed });
+      again: async (place, chosen, _asOf, planned) => {
+        requestedAgain.push({
+          place,
+          briefed: chosen.briefed,
+          planned: planned?.memories ?? null,
+        });
         return {
           briefed: [
             {
               id: 'memory_1',
-              handle: 'M-1',
-              kind: 'convention',
+              key: 'memory-1',
               body: 'Queues drain oldest first.',
             },
           ],
@@ -399,6 +423,7 @@ const trialsOf = () =>
       }),
     }),
     { now: () => NOW, sleep: async () => {} },
+    partial<TouchedFiles>({ onTask: async () => [] }),
   );
 
 const request = (
@@ -406,6 +431,7 @@ const request = (
     runId?: string;
     followUp?: 'accepted' | 'sent-back' | null;
     upToItsAsk?: boolean;
+    memories?: readonly PlannedMemorySet[];
   } = {},
 ) => ({
   runId: over.runId ?? 'run_2',
@@ -416,6 +442,7 @@ const request = (
   config: {},
   followUp: over.followUp ?? null,
   upToItsAsk: over.upToItsAsk ?? false,
+  memories: over.memories ?? [],
 });
 
 const ordered = (
@@ -438,6 +465,7 @@ describe('StationTrials', () => {
     candidate = LINE;
     trials = [];
     requestedAgain = [];
+    plannedAtStation = [];
     gone = [];
     taskGone = false;
     taskNotes = [];
@@ -647,12 +675,34 @@ describe('StationTrials', () => {
           stationId: 'station_build',
           repositories: [Repository.of('acme/api')],
         },
-        briefed: [{ id: 'memory_1', handle: 'M-1' }],
+        briefed: [{ id: 'memory_1', key: 'memory-1' }],
+        planned: null,
       },
     ]);
     expect(spec.briefing).toContain('Queues drain oldest first.');
     expect(trials[0]?.briefedMemories.value).toEqual(ORIGINAL_MEMORIES.value);
     expect(trials[0]?.pullEvents()).toEqual([]);
+  });
+
+  it('briefs a candidate’s trial with the memory sets its plan changes, and fingerprints it with them', async () => {
+    const memories = [
+      {
+        line: 'delivery',
+        station: null,
+        files: { retries: 'Uploads retry.\n' },
+      },
+    ];
+    const plain = ordered(await trialsOf().order(request()));
+    const planned = ordered(
+      await trialsOf().order(request({ runId: 'run_3', memories })),
+    );
+
+    expect(requestedAgain.map((each) => each.planned)).toEqual([
+      null,
+      memories,
+    ]);
+    expect(plannedAtStation).toContainEqual(memories);
+    expect(planned.fingerprint).not.toEqual(plain.fingerprint);
   });
 
   it.each([

@@ -1,5 +1,6 @@
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { ConfigChangeShape } from '@work/application/contracts/station-config.contract';
+import type { PlannedMemorySet } from '@work/application/ports/station-memories.port';
 
 export const STATION_CONFIG_CANDIDATES = Symbol('STATION_CONFIG_CANDIDATES');
 
@@ -49,6 +50,7 @@ export interface StationConfigCandidatesPort {
     stationId: string,
     station: unknown,
     repositories?: unknown,
+    memories?: readonly PlannedMemorySet[],
   ): Promise<ValidatedStationConfig | null>;
 
   live(lineId: string, stationId: string): Promise<LiveStationConfig | null>;

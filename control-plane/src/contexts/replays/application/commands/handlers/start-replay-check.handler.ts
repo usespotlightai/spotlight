@@ -458,6 +458,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       station.stationId,
       scored.block,
       planned.line,
+      planned.changed.memories,
     );
 
     if (!validated) {
@@ -682,6 +683,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       ref: planned.ref,
       line: planned.line,
       hooks,
+      memories: planned.changed.memories,
       at: this.clock.now(),
     });
   }

@@ -1,17 +1,9 @@
-import { ApproveMemoriesCommand } from '@memory/application/commands/approve-memories.command';
 import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
-import { RestoreMemoryCommand } from '@memory/application/commands/restore-memory.command';
 import type { MemoryReviewDto } from '@memory/application/dto/memory-review.dto';
 import { ReadMemoryReviewQuery } from '@memory/application/queries/read-memory-review.query';
+import { MemoryReviewResponseDto } from '@memory/presentation/http/dto/memory-review.response.dto';
 import {
-  ApproveMemoriesRequestDto,
-  type ApprovedMemoryRequestDto,
-  MemoryReviewResponseDto,
-} from '@memory/presentation/http/dto/memory-review.response.dto';
-import {
-  Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -21,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
-  ApiBody,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -29,18 +20,9 @@ import {
   ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
-  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
-
-const approvedIn = (body: ApproveMemoriesRequestDto | undefined) =>
-  (Array.isArray(body?.memories) ? body.memories : []).map(
-    (each: ApprovedMemoryRequestDto | undefined) => ({
-      id: typeof each?.id === 'string' ? each.id : '',
-      ...(typeof each?.body === 'string' ? { body: each.body } : {}),
-    }),
-  );
 
 @ApiTags('memories')
 @ApiUnauthorizedResponse({ description: 'No valid session' })
@@ -58,7 +40,7 @@ export class MemoryReviewController {
   @ApiOperation({
     operationId: 'readMemoryReview',
     summary:
-      'The memories a run proposed for the team to approve, each with what it cites',
+      'The memories a run proposed to remember or forget, each with what it cites, where it is written and its pull request',
   })
   @ApiOkResponse({ type: MemoryReviewResponseDto })
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
@@ -71,55 +53,19 @@ export class MemoryReviewController {
     return this.reviewOf(teamId, taskId, runId, user.id);
   }
 
-  @Post('approve')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    operationId: 'approveMemories',
-    summary:
-      'Make proposed memories active, as proposed or as edited, and keep what they cite',
-  })
-  @ApiBody({ type: ApproveMemoriesRequestDto })
-  @ApiOkResponse({ type: MemoryReviewResponseDto })
-  @ApiUnprocessableEntityResponse({
-    description:
-      'No memories named, one named twice, an edit too long, or one from outside the team approved with others',
-  })
-  @ApiNotFoundResponse({ description: 'No such memory for this caller' })
-  @ApiConflictResponse({
-    description: 'It was decided meanwhile',
-  })
-  async approve(
-    @Param('teamId') teamId: string,
-    @Param('taskId') taskId: string,
-    @Param('runId') runId: string,
-    @Body() body: ApproveMemoriesRequestDto,
-    @CurrentUser() user: AuthenticatedUser,
-  ): Promise<MemoryReviewResponseDto> {
-    await this.commandBus.execute<ApproveMemoriesCommand, void>(
-      new ApproveMemoriesCommand(
-        teamId,
-        taskId,
-        runId,
-        approvedIn(body),
-        user.id,
-      ),
-    );
-
-    return this.reviewOf(teamId, taskId, runId, user.id);
-  }
-
   @Post(':memoryId/reject')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     operationId: 'rejectMemory',
     summary:
-      'Turn a proposed memory down; it stays stored, never briefed, and not proposed again',
+      'Let a proposed memory go: it leaves its pull request, and a pull request left with nothing is closed',
   })
   @ApiParam({ name: 'memoryId', type: String })
   @ApiOkResponse({ type: MemoryReviewResponseDto })
   @ApiNotFoundResponse({ description: 'No such memory for this caller' })
   @ApiConflictResponse({
-    description: 'It was decided meanwhile',
+    description:
+      'It was merged or closed meanwhile, or it is in a pull request a person pushed to, which Spotlight no longer changes',
   })
   async reject(
     @Param('teamId') teamId: string,
@@ -130,31 +76,6 @@ export class MemoryReviewController {
   ): Promise<MemoryReviewResponseDto> {
     await this.commandBus.execute<RejectMemoryCommand, void>(
       new RejectMemoryCommand(teamId, taskId, runId, memoryId, user.id),
-    );
-
-    return this.reviewOf(teamId, taskId, runId, user.id);
-  }
-
-  @Delete(':memoryId/reject')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    operationId: 'restoreMemory',
-    summary:
-      'Take back the rejection of a proposed memory, so it waits for a decision again',
-  })
-  @ApiParam({ name: 'memoryId', type: String })
-  @ApiOkResponse({ type: MemoryReviewResponseDto })
-  @ApiNotFoundResponse({ description: 'No such memory for this caller' })
-  @ApiConflictResponse({ description: 'The memory is not rejected' })
-  async restore(
-    @Param('teamId') teamId: string,
-    @Param('taskId') taskId: string,
-    @Param('runId') runId: string,
-    @Param('memoryId') memoryId: string,
-    @CurrentUser() user: AuthenticatedUser,
-  ): Promise<MemoryReviewResponseDto> {
-    await this.commandBus.execute<RestoreMemoryCommand, void>(
-      new RestoreMemoryCommand(teamId, taskId, runId, memoryId, user.id),
     );
 
     return this.reviewOf(teamId, taskId, runId, user.id);

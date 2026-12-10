@@ -103,7 +103,7 @@ export interface MemoryRoute {
 export interface RetirementRoute {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
-  readonly memoryId: string;
+  readonly revisionId: string;
   readonly reason: string;
 }
 
@@ -115,7 +115,7 @@ interface Refused {
 export type RouteOutcome = { readonly outcome: 'requested' } | Refused;
 
 export type RetirementOutcome =
-  | { readonly outcome: 'proposed'; readonly upkeepId: string }
+  | { readonly outcome: 'proposed'; readonly retirementId: string }
   | Refused;
 
 export interface RoutesPort {

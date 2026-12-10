@@ -420,6 +420,10 @@ import {
 } from '@work/application/ports/savepoint.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
+import {
+  STATION_MEMORIES,
+  type StationMemoriesPort,
+} from '@work/application/ports/station-memories.port';
 import { STATION_PLACEMENTS } from '@work/application/ports/station-placements.port';
 import {
   STATION_PROFILES,
@@ -516,6 +520,10 @@ import {
   TRIAL_FACTS,
   type TrialFactsPort,
 } from '@work/application/ports/trial-facts.port';
+import {
+  TRIAL_PLANNED_MEMORIES,
+  type TrialPlannedMemoriesPort,
+} from '@work/application/ports/trial-planned-memories.port';
 import { TRIAL_START_HOOKS } from '@work/application/ports/trial-start-hooks.port';
 import { TRIALABLE_RUNS } from '@work/application/ports/trialable-runs.port';
 import {
@@ -857,6 +865,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       LINE_MAPS,
       RUN_JOURNAL_READER,
       RUN_JOURNAL_READINGS,
+      TRIAL_PLANNED_MEMORIES,
     ],
     useFactory: (
       facts: RunFactsPort,
@@ -867,6 +876,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       lines: LineMapsPort,
       journals: RunJournalReaderPort,
       readings: RunJournalReadingsPort,
+      plannedMemories: TrialPlannedMemoriesPort,
     ) =>
       new WorkRunLookup(
         facts,
@@ -877,6 +887,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         lines,
         journals,
         readings,
+        plannedMemories,
       ),
   },
 
@@ -1940,6 +1951,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       INSTALLATION_PERMISSIONS,
       LINE_MAPS,
       WORKSPACE_CONNECTIONS,
+      STATION_MEMORIES,
     ],
     useFactory: (
       ids: IdGeneratorPort,
@@ -1961,6 +1973,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       permissions: InstallationPermissionsPort,
       lines: LineMapsPort,
       connections: WorkspaceConnectionsPort,
+      stationMemories: StationMemoriesPort,
     ) =>
       new DispatchTask(
         ids,
@@ -1982,6 +1995,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         permissions,
         lines,
         connections,
+        stationMemories,
       ),
   },
 
@@ -2007,6 +2021,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_EVIDENCE,
       CLOCK,
       WORKSPACE_CONNECTIONS,
+      STATION_MEMORIES,
+      TouchedFiles,
     ],
     useFactory: (
       facts: RunFactsPort,
@@ -2028,6 +2044,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       evidence: RunEvidencePort,
       clock: ClockPort,
       connections: WorkspaceConnectionsPort,
+      stationMemories: StationMemoriesPort,
+      touched: TouchedFiles,
     ) =>
       new StationTrials(
         facts,
@@ -2044,6 +2062,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           hash,
           bound,
           connections,
+          stationMemories,
         ),
         integrations,
         memories,
@@ -2051,6 +2070,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         tracing,
         evidence,
         clock,
+        touched,
       ),
   },
 
@@ -2067,6 +2087,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       CONTENT_HASH,
       BOUND_SECRETS,
       WORKSPACE_CONNECTIONS,
+      STATION_MEMORIES,
     ],
     useFactory: (
       lines: LineMapsPort,
@@ -2079,6 +2100,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       hash: ContentHashPort,
       bound: BoundSecretsPort,
       connections: WorkspaceConnectionsPort,
+      stationMemories: StationMemoriesPort,
     ) =>
       new CandidateLines(
         lines,
@@ -2092,18 +2114,20 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           hash,
           bound,
           connections,
+          stationMemories,
         ),
       ),
   },
 
   {
     provide: STATION_CONFIG_CANDIDATES,
-    inject: [CandidateLines, TeamIntegrations, CONTENT_HASH],
+    inject: [CandidateLines, TeamIntegrations, CONTENT_HASH, STATION_MEMORIES],
     useFactory: (
       candidates: CandidateLines,
       integrations: TeamIntegrations,
       hash: ContentHashPort,
-    ) => new StationConfigCandidates(candidates, integrations, hash),
+      memories: StationMemoriesPort,
+    ) => new StationConfigCandidates(candidates, integrations, hash, memories),
   },
 
   {

@@ -120,7 +120,7 @@ const cutsReadIn = async (
   return {
     runs: total?.runs ?? 0,
     memories: total?.memories ?? 0,
-    most: most.rows.map((row) => ({ memoryId: row.memory, runs: row.runs })),
+    most: most.rows.map((row) => ({ revisionId: row.memory, runs: row.runs })),
   };
 };
 

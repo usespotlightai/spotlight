@@ -494,7 +494,14 @@ describe('PatternReview', () => {
     showing(
       usage({
         state: 'fixing',
-        route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+        route: {
+          kind: 'search',
+          taskId: null,
+          memoryId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
+        },
       }),
     );
 
@@ -508,7 +515,14 @@ describe('PatternReview', () => {
     showing(
       usage({
         state: 'fixing',
-        route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+        route: {
+          kind: 'search',
+          taskId: null,
+          memoryId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
+        },
         searchPullRequest: {
           pullRequest: 'https://github.com/acme/config/pull/573',
           number: 573,
@@ -532,7 +546,9 @@ describe('PatternReview', () => {
         kind: 'search',
         taskId: null,
         memoryId: null,
-        upkeepId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
       },
     } as const;
     const settled = (runs: number, waitingFor: UsageWaitingFor) =>
@@ -626,7 +642,9 @@ describe('PatternReview', () => {
             kind: 'team',
             taskId: null,
             memoryId: null,
-            upkeepId: null,
+            revisionId: null,
+            retirementId: null,
+            pullRequest: null,
           },
           settling: {
             window: 'time',
@@ -665,7 +683,9 @@ describe('PatternReview', () => {
             kind: 'task',
             taskId: 'task_fix',
             memoryId: null,
-            upkeepId: null,
+            revisionId: null,
+            retirementId: null,
+            pullRequest: null,
           },
           settling: {
             window: 'time',
@@ -1137,7 +1157,9 @@ describe('PatternReview', () => {
           kind: 'task',
           taskId: 'task_fix',
           memoryId: null,
-          upkeepId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
         },
       }),
     );
@@ -1149,29 +1171,39 @@ describe('PatternReview', () => {
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 
-  it('links a pattern about a memory to the memory review that holds its change', () => {
+  it('says a pattern about a memory waits for the pull request that forgets it, and links it', () => {
     showing(
       usage({
         type: 'memory',
         detector: 'ineffective-memory',
-        key: 'usage:ineffective-memory:station_build:memory_41',
-        summary: 'M-41 does not help runs at Implementation',
+        key: 'usage:ineffective-memory:station_build:delivery/uploads',
+        summary: 'delivery/uploads does not help runs at Implementation',
         state: 'fixing',
         fixingSince: '2026-11-28T10:00:00.000Z',
         route: {
           kind: 'memory-change',
           taskId: null,
-          memoryId: 'memory_41',
-          upkeepId: 'upkeep_1',
+          memoryId: null,
+          revisionId: 'revision_41',
+          retirementId: 'retirement_41',
+          pullRequest: {
+            url: 'https://github.com/acme/handbook/pull/41',
+            state: 'open',
+          },
         },
         settling: null,
       }),
     );
 
     expect(
+      screen.getByText(
+        'Filed, waiting for the team to merge the memory pull request',
+      ),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('link', {
-        name: 'Filed, waiting for the team to review the memory change',
+        name: 'Pull request 41 in acme/handbook, open',
       }),
-    ).toHaveAttribute('href', '/w/acme/team/team_1/memory/upkeep/upkeep_1');
+    ).toHaveAttribute('href', 'https://github.com/acme/handbook/pull/41');
   });
 });

@@ -1037,6 +1037,20 @@
       "when": 1796897290967,
       "tag": "20261210100810_r11_unfetched_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796924912103,
+      "tag": "20261210174832_memory_sets_replace_memories_and_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796924915738,
+      "tag": "20261210174835_memory_proposals_open_pull_requests",
+      "breakpoints": true
     }
   ]
 }

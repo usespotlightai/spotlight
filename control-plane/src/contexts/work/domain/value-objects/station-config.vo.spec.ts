@@ -21,6 +21,7 @@ const PARTS: StationConfigParts = {
   tools: ['github.comment'],
   decisions: true,
   memories: false,
+  memoryFiles: [],
 };
 
 const FINGERPRINT_BEFORE_JUDGES =

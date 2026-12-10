@@ -1,17 +1,34 @@
 import { randomUUID } from 'node:crypto';
 
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import {
+  MEMORY_PULL_REQUESTS,
+  type MemoryPullRequestDraft,
+  type MemoryPullRequestsPort,
+} from '@memory/application/ports/memory-pull-requests.port';
+import {
+  RETIREMENT_PROPOSALS,
+  type RetirementProposalsPort,
+} from '@memory/application/ports/retirement-proposals.port';
+import { DraftMemoryRetirements } from '@memory/application/services/draft-memory-retirements.service';
 import type { INestApplication } from '@nestjs/common';
+import { EventDelivery } from '@platform/events/event-delivery';
+import { EventOutbox } from '@platform/events/event-outbox';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  PULL_REQUEST_CLOSED,
+  type PullRequestClosedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
+import { seedMemory } from './support/memories';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -30,8 +47,12 @@ interface PatternBody {
   readonly tasks: number;
   readonly route: {
     readonly kind: string;
-    readonly memoryId: string | null;
-    readonly upkeepId: string | null;
+    readonly revisionId: string | null;
+    readonly retirementId: string | null;
+    readonly pullRequest: {
+      readonly url: string;
+      readonly state: string;
+    } | null;
   } | null;
   readonly finding: {
     readonly facts: readonly {
@@ -69,6 +90,24 @@ let reviewId: string;
 let memoryId: string;
 let keptId: string;
 let sharedId: string;
+const drafts: MemoryPullRequestDraft[] = [];
+
+const pullRequests: MemoryPullRequestsPort = {
+  draft: async (draft) => {
+    drafts.push(draft);
+    const number = drafts.length;
+
+    return {
+      kind: 'drafted',
+      number,
+      url: `https://github.com/${draft.repository.value}/pull/${number}`,
+    };
+  },
+  stateOf: async () => 'open',
+  close: async () => {},
+  closeOpenFrom: async () => {},
+  heldByAPerson: async () => false,
+};
 
 const ranAt = async (input: {
   stationId: string;
@@ -190,34 +229,66 @@ const filedNow = async (patternId: string): Promise<DetailBody> =>
       .expect(200),
   );
 
-const proposalOf = async (about: string) => {
-  const found = (
+const retirementOf = async (about: string) => {
+  const found = firstOf(
     await db
       .select()
-      .from(schema.memoryUpkeepProposal)
-      .innerJoin(
-        schema.memoryUpkeep,
-        eq(schema.memoryUpkeep.id, schema.memoryUpkeepProposal.upkeepId),
-      )
-      .where(eq(schema.memoryUpkeep.teamId, team.teamId.value))
-  ).find((each) => each.memory_upkeep_proposal.memoryIds.includes(about));
+      .from(schema.memoryRetirement)
+      .where(
+        and(
+          eq(schema.memoryRetirement.teamId, team.teamId.value),
+          eq(schema.memoryRetirement.revisionId, about),
+        ),
+      ),
+  );
 
   if (!found) {
-    throw new Error(`no proposal to retire ${about}`);
+    throw new Error(`no retirement of ${about}`);
   }
 
   return found;
 };
 
-const decided = async (about: string, verb: 'approve' | 'reject') => {
-  const proposal = await proposalOf(about);
+const opened = (about: string): Promise<string> =>
+  eventually(async () => {
+    await app.get(DraftMemoryRetirements).processDue();
+    const retirement = await retirementOf(about);
 
-  await served(app)
-    .post(
-      `/api/teams/${team.teamId.value}/memory-upkeep/${proposal.memory_upkeep.id}/proposals/${proposal.memory_upkeep_proposal.id}/${verb}`,
-    )
-    .set(TEST_USER_HEADER, team.owner.value)
-    .expect(200);
+    return retirement.state === 'opened' ? retirement.pullRequestUrl : null;
+  });
+
+const closed = async (about: string, merged: boolean) => {
+  const url = await opened(about);
+  const event: PullRequestClosedIntegrationEvent = merged
+    ? {
+        kind: PULL_REQUEST_CLOSED,
+        workspaceId: team.workspaceId.value,
+        pullRequest: url,
+        repository: 'acme/handbook',
+        gitHubId: null,
+        closedAt: new Date().toISOString(),
+        merged: true,
+        mergeCommit: 'abc123',
+      }
+    : {
+        kind: PULL_REQUEST_CLOSED,
+        workspaceId: team.workspaceId.value,
+        pullRequest: url,
+        repository: 'acme/handbook',
+        gitHubId: null,
+        closedAt: new Date().toISOString(),
+        merged: false,
+        mergeCommit: null,
+      };
+  await app.get(EventOutbox).record([event]);
+  await eventually(async () => {
+    await app.get(EventDelivery).drain(2_000);
+    const { state } = await retirementOf(about);
+
+    return state === (merged ? 'merged' : 'closed');
+  });
+
+  return retirementOf(about);
 };
 
 const versionOf = async (patternId: string): Promise<number | undefined> =>
@@ -229,7 +300,9 @@ const versionOf = async (patternId: string): Promise<number | undefined> =>
   )?.version;
 
 beforeAll(async () => {
-  app = await openApp();
+  app = await openApp((module) =>
+    module.overrideProvider(MEMORY_PULL_REQUESTS).useValue(pullRequests),
+  );
   detection = app.get(DetectUsagePatterns);
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -273,48 +346,28 @@ beforeAll(async () => {
       maintenance: { enabled: true, station: 'build', maxOpen: 2, file: 'ask' },
     })
     .where(eq(schema.line.id, lineId));
-  memoryId = randomUUID();
-  keptId = randomUUID();
-  sharedId = randomUUID();
-  for (const [id, body] of [
-    [sharedId, 'Run the linter before you hand over.'],
-    [
-      memoryId,
-      'Use pnpm, not npm, in the web folder.\nThe lockfile is pnpm-lock.yaml.',
-    ],
-    [keptId, 'Name branches after the task.'],
-  ]) {
-    await db.insert(schema.memory).values({
-      id,
-      handle: sql`nextval('memory_handle_seq')`,
-      workspaceId: team.workspaceId.value,
-      kind: 'preference',
-      body,
-      teamId: team.teamId.value,
-      paths: [],
-      source: 'person',
-      approvedById: team.owner.value,
-      approvedAt: new Date(Date.now() - 400 * HOUR_MS),
-    });
-  }
+  const remembered = async (name: string, body: string) =>
+    (
+      await seedMemory(db, {
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        name,
+        body,
+        stoodFrom: new Date(Date.now() - 400 * HOUR_MS),
+        source: { repository: 'acme/handbook', path: 'memory' },
+      })
+    ).revisionId;
+  sharedId = await remembered('lint', 'Run the linter before you hand over.');
+  memoryId = await remembered(
+    'pnpm',
+    'Use pnpm, not npm, in the web folder.\nThe lockfile is pnpm-lock.yaml.',
+  );
+  keptId = await remembered('branch-names', 'Name branches after the task.');
 });
 
 afterAll(async () => {
   await app.close();
 });
-
-const upkeepNotice = async (upkeepId: string) =>
-  firstOf(
-    await db
-      .select()
-      .from(schema.notice)
-      .where(
-        and(
-          eq(schema.notice.teamId, team.teamId.value),
-          eq(schema.notice.subject, `memory-upkeep ${upkeepId}`),
-        ),
-      ),
-  );
 
 describe('maintenance of a memory with no effect', () => {
   it('surfaces a memory that does not help, proposes retiring it to the team and follows the team’s decision', async () => {
@@ -338,9 +391,7 @@ describe('maintenance of a memory with no effect', () => {
       tasks: 4,
       settling: null,
     });
-    expect(surfaced.summary).toMatch(
-      /^M-\d+ does not help runs at Implementation$/,
-    );
+    expect(surfaced.summary).toBe('pnpm does not help runs at Implementation');
     expect(surfaced.finding?.facts).toEqual(
       expect.arrayContaining([
         {
@@ -372,30 +423,45 @@ describe('maintenance of a memory with no effect', () => {
       [kept, keptId],
     ] as const) {
       const filed = (await filedNow(pattern.id)).pattern;
-      const proposal = await proposalOf(about);
+      const retirement = await retirementOf(about);
 
       expect(filed).toMatchObject({
         state: 'fixing',
         route: {
           kind: 'memory-change',
-          memoryId: about,
-          upkeepId: proposal.memory_upkeep.id,
+          revisionId: about,
+          retirementId: retirement.id,
+          pullRequest: null,
         },
         settling: null,
       });
-      await eventually(() => upkeepNotice(proposal.memory_upkeep.id));
     }
 
-    const proposal = await proposalOf(memoryId);
-    expect(proposal.memory_upkeep_proposal).toMatchObject({
-      change: 'retire',
-      finding: 'no-effect',
-      memoryIds: [memoryId],
-      state: 'pending',
+    const retirement = await retirementOf(memoryId);
+    expect(retirement).toMatchObject({
+      key: 'pnpm',
+      state: 'proposed',
+      repository: 'acme/handbook',
+      path: 'memory/pnpm.md',
     });
-    expect(proposal.memory_upkeep_proposal.reason).toMatch(
-      /^M-\d+ does not help runs at Implementation\. Briefed: In 20 of the last 60 runs\. Read during the run: In 0 of the last 60 runs\.$/,
+    expect(retirement.reason).toBe(
+      'pnpm does not help runs at Implementation. Briefed: In 20 of the last 60 runs. Read during the run: In 0 of the last 60 runs.',
     );
+
+    const pullRequest = await opened(memoryId);
+    expect((await memoryPattern(memoryId)).route?.pullRequest).toEqual({
+      url: pullRequest,
+      state: 'open',
+    });
+    expect(
+      drafts.find((each) =>
+        each.files.some((file) => file.path === 'memory/pnpm.md'),
+      ),
+    ).toMatchObject({
+      branch: `spotlight/forget-${retirement.id.slice(0, 8)}`,
+      title: 'Forget: pnpm',
+      files: [{ path: 'memory/pnpm.md', content: null }],
+    });
 
     await ran({
       withIt: 20,
@@ -413,30 +479,21 @@ describe('maintenance of a memory with no effect', () => {
     await detection.sweep();
     expect(await versionOf(surfaced.id)).toBe(waiting);
 
-    await decided(memoryId, 'approve');
-    await eventually(async () =>
-      (await proposalOf(memoryId)).memory_upkeep_proposal.state === 'applied'
-        ? true
-        : undefined,
-    );
-    expect(
-      firstOf(
-        await db
-          .select({ status: schema.memory.status })
-          .from(schema.memory)
-          .where(eq(schema.memory.id, memoryId)),
-      )?.status,
-    ).toBe('retired');
-    await decided(keptId, 'reject');
-    const rejected = (await proposalOf(keptId)).memory_upkeep_proposal;
+    await closed(memoryId, true);
+    const rejected = await closed(keptId, false);
 
     await detection.sweep();
-    expect((await memoryPattern(memoryId)).state).toBe('resolved');
+    const resolved = await memoryPattern(memoryId);
+    expect(resolved.state).toBe('resolved');
+    expect(resolved.route?.pullRequest).toEqual({
+      url: pullRequest,
+      state: 'merged',
+    });
 
     const dismissed = await memoryPattern(keptId);
     expect(dismissed).toMatchObject({ state: 'dismissed', route: null });
     expect(Date.parse(dismissed.dismissedUntil ?? '')).toBe(
-      (rejected.decidedAt?.getTime() ?? 0) + 90 * 24 * HOUR_MS,
+      (rejected.settledAt?.getTime() ?? 0) + 90 * 24 * HOUR_MS,
     );
     expect(
       firstOf(
@@ -449,7 +506,7 @@ describe('maintenance of a memory with no effect', () => {
           .from(schema.pattern)
           .where(eq(schema.pattern.id, dismissed.id)),
       ),
-    ).toEqual({ by: team.owner.value, dismissed: 1, closed: 0 });
+    ).toEqual({ by: null, dismissed: 1, closed: 0 });
 
     await detection.sweep();
     expect((await memoryPattern(keptId)).state).toBe('dismissed');
@@ -483,9 +540,8 @@ describe('maintenance of a memory with no effect', () => {
     expect((await memoryPattern(sharedId)).state).toBe('fixing');
     expect((await memoryPattern(sharedId, reviewId)).state).toBe('watching');
 
-    await decided(sharedId, 'reject');
-    const rejected = (await proposalOf(sharedId)).memory_upkeep_proposal;
-    const heldUntil = (rejected.decidedAt?.getTime() ?? 0) + 90 * 24 * HOUR_MS;
+    const rejected = await closed(sharedId, false);
+    const heldUntil = (rejected.settledAt?.getTime() ?? 0) + 90 * 24 * HOUR_MS;
     await detection.sweep();
 
     for (const at of [stationId, reviewId]) {
@@ -503,7 +559,7 @@ describe('maintenance of a memory with no effect', () => {
             .from(schema.pattern)
             .where(eq(schema.pattern.id, dismissed.id)),
         ),
-      ).toEqual({ by: team.owner.value, dismissed: 1 });
+      ).toEqual({ by: null, dismissed: 1 });
     }
 
     const held = (await memoryPattern(sharedId, reviewId)).id;
@@ -514,7 +570,6 @@ describe('maintenance of a memory with no effect', () => {
 
   it('judges a memory on the runs a person corrected, against the station’s runs from before it on the same agent setup', async () => {
     const glossaryId = randomUUID();
-    const correctedId = randomUUID();
     const approvedAt = Date.now() - 50 * HOUR_MS;
 
     await db
@@ -535,18 +590,15 @@ describe('maintenance of a memory with no effect', () => {
       position: 3,
       kind: 'work',
     });
-    await db.insert(schema.memory).values({
-      id: correctedId,
-      handle: sql`nextval('memory_handle_seq')`,
-      workspaceId: team.workspaceId.value,
-      kind: 'preference',
-      body: 'Glossary entries for acronyms leave out the API section.',
-      teamId: team.teamId.value,
-      paths: [],
-      source: 'person',
-      approvedById: team.owner.value,
-      approvedAt: new Date(approvedAt),
-    });
+    const correctedId = (
+      await seedMemory(db, {
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        name: 'glossary-acronyms',
+        body: 'Glossary entries for acronyms leave out the API section.',
+        stoodFrom: new Date(approvedAt),
+      })
+    ).revisionId;
 
     const on = (input: {
       at: number;
@@ -642,4 +694,46 @@ describe('maintenance of a memory with no effect', () => {
       ]),
     );
   }, 120_000);
+});
+
+describe('retiring one memory from many places at once', () => {
+  it('proposes it once, and refuses the rest as already waiting', async () => {
+    const { revisionId } = await seedMemory(db, {
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      name: 'raced',
+      body: 'Raced from every station at once.',
+      stoodFrom: new Date(Date.now() - 400 * HOUR_MS),
+      source: { repository: 'acme/handbook', path: 'memory' },
+    });
+    const proposals = app.get<RetirementProposalsPort>(RETIREMENT_PROPOSALS);
+
+    const outcomes = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        proposals.propose({
+          workspaceId: team.workspaceId.value,
+          teamId: team.teamId.value,
+          revisionId,
+          reason: 'raced does not help runs at Implementation',
+        }),
+      ),
+    );
+
+    expect(outcomes.filter((each) => each.outcome === 'proposed')).toHaveLength(
+      1,
+    );
+    expect(outcomes.filter((each) => each.outcome === 'refused')).toEqual(
+      Array.from({ length: 5 }, () => ({
+        outcome: 'refused',
+        reason:
+          'a pull request that deletes this memory already waits for the team',
+      })),
+    );
+    expect(
+      await db
+        .select()
+        .from(schema.memoryRetirement)
+        .where(eq(schema.memoryRetirement.revisionId, revisionId)),
+    ).toHaveLength(1);
+  });
 });

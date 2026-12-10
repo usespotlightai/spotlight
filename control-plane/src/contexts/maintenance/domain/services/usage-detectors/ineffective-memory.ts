@@ -397,7 +397,7 @@ const findingOf = (input: {
     detector: 'ineffective-memory',
     stationId: station.id,
     subject: memory.id,
-    summary: `${memory.handle} does not help runs at ${station.name}`,
+    summary: `${memory.key} does not help runs at ${station.name}`,
     proposal: null,
     measure: {
       value: withIt.length,
@@ -413,7 +413,7 @@ const findingOf = (input: {
     facts: [
       {
         label: 'Memory',
-        value: `${memory.handle}: ${firstLineOf(memory.body)}`,
+        value: `${memory.key}: ${firstLineOf(memory.body)}`,
       },
       {
         label: 'Accepted with no correction when briefed with it',
@@ -493,14 +493,12 @@ export const memoryHoldOf = (
 ): MemoryHold => {
   switch (review?.state) {
     case 'pending':
-    case 'approved':
       return { kind: 'reviewing' };
     case 'rejected':
       return now.getTime() < review.heldUntil.getTime()
-        ? { kind: 'kept', by: review.decidedBy, until: review.heldUntil }
+        ? { kind: 'kept', until: review.heldUntil }
         : { kind: 'none' };
     case 'applied':
-    case 'lapsed':
     case undefined:
       return { kind: 'none' };
   }
@@ -522,13 +520,10 @@ export const ineffectiveMemorySettling = (input: {
 
   switch (review.state) {
     case 'pending':
-    case 'approved':
       return { kind: 'reviewing' };
     case 'applied':
       return { kind: 'under' };
     case 'rejected':
-      return { kind: 'kept', by: review.decidedBy, until: review.heldUntil };
-    case 'lapsed':
-      return { kind: 'incomparable' };
+      return { kind: 'kept', until: review.heldUntil };
   }
 };

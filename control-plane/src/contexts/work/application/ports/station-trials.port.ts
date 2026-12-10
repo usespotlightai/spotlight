@@ -1,5 +1,6 @@
 import type { RunOrderContract } from '@runs/application/contracts/run-order.contract';
 import type { UntrialableReasonCode } from '@work/application/contracts/untrialable-reason.contract';
+import type { PlannedMemorySet } from '@work/application/ports/station-memories.port';
 
 export const STATION_TRIALS = Symbol('STATION_TRIALS');
 
@@ -20,6 +21,7 @@ export interface TrialRequest {
   readonly stationId: string;
   readonly config: unknown;
   readonly repositories?: unknown;
+  readonly memories: readonly PlannedMemorySet[];
   readonly followUp: TrialFollowUp | null;
   // Replays the run only up to its first ask, as work people sent back by their reply.
   readonly upToItsAsk: boolean;

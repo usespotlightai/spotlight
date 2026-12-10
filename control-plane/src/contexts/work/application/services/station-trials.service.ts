@@ -27,8 +27,10 @@ import { Answered } from '@work/application/rendering/answered';
 import { RunRefused } from '@work/application/rendering/run-refused';
 import { TaskBriefing } from '@work/application/rendering/task-briefing';
 import type { CandidateLines } from '@work/application/services/candidate-lines.service';
+import { taskWords } from '@work/application/services/remembering-words';
 import type { StationOrdering } from '@work/application/services/station-ordering';
 import type { TeamIntegrations } from '@work/application/services/team-integrations.service';
+import type { TouchedFiles } from '@work/application/services/touched-files';
 import { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { DispatchVersionConflictError } from '@work/domain/exceptions/dispatch-version-conflict.error';
@@ -105,6 +107,7 @@ export class StationTrials implements StationTrialsPort {
     private readonly tracing: TraceParentPort,
     private readonly evidence: RunEvidencePort,
     private readonly clock: ClockPort,
+    private readonly touched: TouchedFiles,
   ) {}
 
   async followUpsOf(basedOn: string): Promise<TrialFollowUps | null> {
@@ -249,6 +252,7 @@ export class StationTrials implements StationTrialsPort {
       candidate,
       plan.at,
       original.dispatch.toolsOnMarks,
+      request.memories,
     );
 
     if (!found) {
@@ -278,6 +282,14 @@ export class StationTrials implements StationTrialsPort {
       },
       original.dispatch.briefedMemories.value,
       original.trial.startedAt,
+      request.memories.length > 0
+        ? {
+            workspaceId: original.facts.workspaceId,
+            about: taskWords(original.task),
+            touched: () => this.touched.onTask(original.task, candidate),
+            memories: request.memories,
+          }
+        : null,
     );
     const briefed = TaskBriefing.brief({
       task: original.briefed,

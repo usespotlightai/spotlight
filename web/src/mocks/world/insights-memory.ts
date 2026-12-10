@@ -1,9 +1,4 @@
-import type {
-  FlaggedMemoryResponseDto,
-  InsightsMemoryResponseDto,
-  TeamMemoryResponseDto,
-} from '@/lib/api';
-import { nonEmpty } from '@/lib/non-empty';
+import type { InsightsMemoryResponseDto, MemoryResponseDto } from '@/lib/api';
 import type { HistoryRun } from '@/mocks/world/insights-history';
 import {
   type PeriodName,
@@ -12,47 +7,43 @@ import {
 } from '@/mocks/world/insights-measures';
 import { profileOf } from '@/mocks/world/insights-profiles';
 import { runsIn, tallyOf, verdictsOf } from '@/mocks/world/insights-tally';
-import { teamMemories } from '@/mocks/world/team-memories';
+import {
+  FORGOTTEN_SEED,
+  placeOfMemory,
+  teamMemories,
+} from '@/mocks/world/team-memories';
 
-const activeAt = (memory: TeamMemoryResponseDto, at: number): boolean =>
-  Date.parse(memory.approvedAt) <= at &&
-  (memory.retirement === null || at < Date.parse(memory.retirement.at));
+const standingAt = (memory: MemoryResponseDto, at: number): boolean =>
+  Date.parse(memory.stoodFrom) <= at &&
+  (memory.stoodUntil === null || at < Date.parse(memory.stoodUntil));
 
 const writesCode = (run: HistoryRun): boolean =>
   profileOf(run.stationId)?.checks ?? false;
 
-const matches = (memory: TeamMemoryResponseDto, run: HistoryRun): boolean =>
-  (memory.lineId === null || memory.lineId === run.lineId) &&
-  (memory.stationId === null || memory.stationId === run.stationId) &&
-  (memory.repository === null ||
-    run.repositories.includes(memory.repository)) &&
-  (memory.kind !== 'preference' || memory.lineId !== null || writesCode(run));
+const matches = (memory: MemoryResponseDto, run: HistoryRun): boolean => {
+  const place = placeOfMemory(run.teamId, memory);
+
+  return (
+    (memory.scope === 'team' || place.lineId === run.lineId) &&
+    (memory.scope !== 'station' || place.stationId === run.stationId) &&
+    (memory.repository === null ||
+      run.repositories.includes(memory.repository)) &&
+    (memory.scope !== 'team' || writesCode(run))
+  );
+};
 
 const briefedWith = (
-  memories: readonly TeamMemoryResponseDto[],
+  memories: readonly MemoryResponseDto[],
   run: HistoryRun,
-): TeamMemoryResponseDto[] =>
-  memories.filter((memory) => activeAt(memory, run.at) && matches(memory, run));
+): MemoryResponseDto[] =>
+  memories.filter(
+    (memory) => standingAt(memory, run.at) && matches(memory, run),
+  );
 
 const recalled = (run: HistoryRun): boolean =>
   Array.from(run.runId).reduce((sum, letter) => sum + letter.charCodeAt(0), 0) %
     9 <
   2;
-
-const flaggedOf = (
-  memory: TeamMemoryResponseDto,
-): FlaggedMemoryResponseDto | null =>
-  memory.retirement?.by && !nonEmpty(memory.retirement.supersededBy)
-    ? {
-        memoryId: memory.id,
-        handle: memory.handle,
-        body: memory.body,
-        reason: memory.retirement.reason,
-        by: memory.retirement.by.id,
-        byName: memory.retirement.by.name,
-        at: memory.retirement.at,
-      }
-    : null;
 
 export const memoryOf = (
   teamId: string,
@@ -71,7 +62,7 @@ export const memoryOf = (
     .filter((each) => each.memories.length === 0)
     .map((each) => each.run);
   const briefedIds = new Set(
-    briefed.flatMap((each) => each.memories.map((memory) => memory.id)),
+    briefed.flatMap((each) => each.memories.map((memory) => memory.key)),
   );
   const recalledIds = new Set(
     briefed
@@ -79,23 +70,23 @@ export const memoryOf = (
       .flatMap((each) =>
         each.memories
           .filter((memory) => memory.scope !== 'team')
-          .map((memory) => memory.id),
+          .map((memory) => memory.key),
       ),
   );
 
   const cutThenRead = memories
-    .filter((memory) => recalledIds.has(memory.id))
+    .filter((memory) => recalledIds.has(memory.key))
     .slice(0, 2)
     .map((memory, index) => ({
-      memoryId: memory.id,
-      handle: memory.handle,
+      revisionId: memory.revisionId,
+      key: memory.key,
       body: memory.body,
       runs: 2 - index,
     }));
 
   return {
     period: span.period,
-    activeCount: memories.filter((memory) => memory.status === 'active').length,
+    standingCount: memories.length,
     memoriesBriefed: briefedIds.size,
     memoriesRead: recalledIds.size,
     memoriesRecalled: Math.min(recalledIds.size, 1),
@@ -107,13 +98,8 @@ export const memoryOf = (
     runsDelivered: Math.ceil(withMemories.filter(recalled).length / 2),
     runsCutThenRead: cutThenRead.reduce((sum, each) => sum + each.runs, 0),
     cutThenRead,
-    flagged: memories
-      .flatMap((memory) => {
-        const flagged = flaggedOf(memory);
-        return flagged && within(Date.parse(flagged.at), span.now)
-          ? [flagged]
-          : [];
-      })
+    forgotten: (memories.length === 0 ? [] : (FORGOTTEN_SEED()[teamId] ?? []))
+      .filter((each) => within(Date.parse(each.at), span.now))
       .sort((one, other) => other.at.localeCompare(one.at)),
     withMemories: tallyOf(withMemories),
     withoutMemories: tallyOf(withoutMemories),

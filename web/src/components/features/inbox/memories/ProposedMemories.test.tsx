@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
+import type { MemoryDraftFailureResponseDto } from '@/lib/api';
 import type { ProposedMemory } from '@/lib/memory';
 import { SettledPartContext } from '@/lib/settled-part';
 
@@ -15,9 +16,7 @@ const reviewState = {
   errorUpdateCount: 0,
   refetch,
 };
-const approve = { mutate: vi.fn(), isPending: false };
 const reject = { mutate: vi.fn(), isPending: false };
-const restore = { mutate: vi.fn(), isPending: false };
 
 vi.mock('@/hooks/api/useHarnesses', () => ({
   useHarnesses: () => ({ data: [{ id: 'claude-code', name: 'Claude Code' }] }),
@@ -25,36 +24,40 @@ vi.mock('@/hooks/api/useHarnesses', () => ({
 vi.mock('@/hooks/api/useMemoryReview', () => ({
   useMemoryReview: () => reviewState,
 }));
-vi.mock('@/hooks/api/useApproveMemories', () => ({
-  useApproveMemories: () => approve,
-}));
 vi.mock('@/hooks/api/useRejectMemory', () => ({
   useRejectMemory: () => reject,
-}));
-vi.mock('@/hooks/api/useRestoreMemory', () => ({
-  useRestoreMemory: () => restore,
 }));
 
 const memory = (over: Partial<ProposedMemory>): ProposedMemory => ({
   id: 'memory_1',
-  kind: 'preference',
   body: 'Name branches after the ticket.',
-  source: 'person',
   state: 'proposed',
   scope: 'team',
   repository: null,
   paths: [],
-  supersedes: null,
-  retires: null,
-  editable: true,
-  inactiveMemories: [],
-  similarTo: null,
-  decision: null,
+  forgets: null,
+  draft: {
+    key: 'branch-names',
+    folder: { repository: 'acme/handbook', path: 'memory/core' },
+    file: 'branch-names.md',
+    text: 'Name branches after the ticket.\n',
+    hcl: 'resource "spotlight_memories" "core" {}\n',
+    writable: true,
+  },
+  pullRequest: null,
+  closedBy: null,
+  settledAt: null,
   harness: null,
   steps: [],
   notes: [],
   ...over,
 });
+
+const PULL_REQUEST = {
+  url: 'https://github.com/acme/handbook/pull/88',
+  state: 'open',
+  held: false,
+} as const;
 
 const ABOUT = {
   slug: 'acme',
@@ -65,66 +68,107 @@ const ABOUT = {
 
 const RUN_TITLE = 'Add retries to the billing webhook';
 
-const showing = (memories: ProposedMemory[]) => {
-  reviewState.data = { taskId: 'task_1', runId: 'run_1', memories };
+const showing = (
+  memories: ProposedMemory[],
+  failures: MemoryDraftFailureResponseDto[] = [],
+) => {
+  reviewState.data = { taskId: 'task_1', runId: 'run_1', memories, failures };
   return render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {
     wrapper: MemoryRouter,
   });
 };
 
 beforeEach(() => {
-  approve.mutate.mockReset();
   reject.mutate.mockReset();
-  restore.mutate.mockReset();
   reviewState.isPending = false;
   reviewState.errorUpdateCount = 0;
 });
 
 describe('ProposedMemories', () => {
-  it('shows which memory a retirement ends and why, and offers no edit', () => {
+  it('shows which memory a forget ends and why', () => {
     showing([
       memory({
-        editable: false,
-        retires: {
-          memoryId: 'memory_9',
-          handle: 'M-9',
+        forgets: {
+          key: 'delivery/retries',
           reason: 'The code no longer does this.',
         },
       }),
     ]);
 
-    expect(screen.getByText('M-9')).toBeTruthy();
-    expect(screen.getByText('The code no longer does this.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Edit memory 1' })).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Forget delivery/retries?' }),
+    ).toBeVisible();
+    expect(screen.getByText('The code no longer does this.')).toBeVisible();
   });
 
-  it('offers no approval for a retirement whose memory is no longer active', () => {
-    showing([
-      memory({
-        editable: false,
-        inactiveMemories: ['M-9'],
-        retires: {
-          memoryId: 'memory_9',
-          handle: 'M-9',
-          reason: 'The code no longer does this.',
-        },
+  it('shows the pull request that writes a memory, and still takes a dismissal', () => {
+    showing([memory({ state: 'opened', pullRequest: PULL_REQUEST })]);
+
+    expect(
+      screen.getByRole('link', {
+        name: 'Pull request 88 in acme/handbook, open',
       }),
-    ]);
+    ).toHaveAttribute('href', PULL_REQUEST.url);
+    expect(
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
+    ).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+  });
+
+  it('says which repository Spotlight could not write to, and why', () => {
+    showing(
+      [memory({})],
+      [
+        {
+          repository: 'acme/api',
+          reason: 'Repository was archived so is read-only',
+          at: '2026-12-10T09:00:00.000Z',
+        },
+      ],
+    );
 
     expect(
       screen.getByText(
-        'M-9 is no longer active, so this retirement no longer applies.',
+        'Spotlight could not write to acme/api: Repository was archived so is read-only. It tries again each hour.',
       ),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('heading', { name: 'No longer applies' }),
     ).toBeVisible();
+  });
+
+  it('names a pull request a person pushed to, which Spotlight no longer changes', () => {
+    showing([
+      memory({
+        state: 'opened',
+        pullRequest: { ...PULL_REQUEST, held: true },
+      }),
+    ]);
+
     expect(
-      screen.queryByRole('button', { name: 'Approve memory 1' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('link', {
+        name: 'Pull request 88 in acme/handbook, open, changed by a person',
+      }),
+    ).toHaveAttribute('data-held', 'true');
+  });
+
+  it('offers the file and its Terraform to copy where Spotlight cannot write it', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    showing([memory({ draft: { ...memory({}).draft, writable: false } })]);
+
     expect(
-      screen.getByRole('button', { name: 'Dismiss memory 1' }),
-    ).toHaveProperty('disabled', false);
+      screen.getByText('memory/core/branch-names.md', { exact: false }),
+    ).toBeVisible();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Copy the file of memory 1' }),
+    );
+    expect(writeText).toHaveBeenCalledWith('Name branches after the ticket.\n');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Copy memory 1 as HCL' }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      'resource "spotlight_memories" "core" {}\n',
+    );
   });
 
   it('says a memory was not decided once its inbox item was resolved, and still takes a decision', () => {
@@ -132,6 +176,7 @@ describe('ProposedMemories', () => {
       taskId: 'task_1',
       runId: 'run_1',
       memories: [memory({ id: 'one', body: 'One.' })],
+      failures: [],
     };
     render(
       <SettledPartContext value>
@@ -143,8 +188,8 @@ describe('ProposedMemories', () => {
     expect(screen.getByText('Not decided')).toBeInTheDocument();
     expect(screen.queryByText('Remember this?')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /^Approve memory / }),
-    ).toBeInTheDocument();
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
+    ).toBeEnabled();
   });
 
   it('lists every memory the run proposed', () => {
@@ -163,7 +208,7 @@ describe('ProposedMemories', () => {
       memory({ id: 'two', body: 'Two.' }),
     ]);
 
-    expect(screen.getAllByRole('button', { name: /^Approve/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Dismiss/ })).toHaveLength(2);
   });
 
   it('links its source to the run that proposed it, in place of the notes and steps', () => {
@@ -191,108 +236,11 @@ describe('ProposedMemories', () => {
     expect(screen.queryByText('Keep the drain order.')).not.toBeInTheDocument();
   });
 
-  it('shows no warning on a memory from outside', () => {
-    showing([memory({ id: 'outside', body: 'Outside.', source: 'outside' })]);
-
-    expect(screen.queryByText(/outside the team/)).not.toBeInTheDocument();
-  });
-
-  it('approves an edited memory with its new body', async () => {
-    showing([memory({ id: 'one', body: 'One.' })]);
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Edit memory 1' }),
-    );
-    const editor = screen.getByRole('textbox', {
-      name: 'The memory as it should be',
-    });
-    await userEvent.clear(editor);
-    await userEvent.type(editor, 'One, edited.');
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Approve memory 1 as edited' }),
-    );
-
-    expect(approve.mutate).toHaveBeenCalledWith({
-      ...ABOUT,
-      memories: [{ id: 'one', body: 'One, edited.' }],
-    });
-  });
-
-  it('closes the editor once the edited memory is approved', async () => {
-    const { rerender } = showing([memory({ id: 'one', body: 'One.' })]);
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Edit memory 1' }),
-    );
-    reviewState.data = {
-      taskId: 'task_1',
-      runId: 'run_1',
-      memories: [
-        memory({
-          id: 'one',
-          body: 'One, edited.',
-          state: 'approved',
-          decision: { by: 'user_2', name: 'Maya Chen', at: '2026-09-27' },
-        }),
-      ],
-    };
-    rerender(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />);
-
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Memory approved' }),
-    ).toBeVisible();
-  });
-
-  it('cancels an edit without approving, putting the memory back as it was', async () => {
-    showing([memory({ id: 'one', body: 'One.' })]);
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Edit memory 1' }),
-    );
-    await userEvent.type(
-      screen.getByRole('textbox', { name: 'The memory as it should be' }),
-      ' More.',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    expect(approve.mutate).not.toHaveBeenCalled();
-    expect(screen.getByText('One.')).toBeVisible();
-  });
-
-  it('approves nothing while the edited memory is empty', async () => {
-    showing([memory({ id: 'one', body: 'One.' })]);
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Edit memory 1' }),
-    );
-    await userEvent.clear(
-      screen.getByRole('textbox', { name: 'The memory as it should be' }),
-    );
-
-    expect(
-      screen.getByRole('button', { name: 'Approve memory 1 as edited' }),
-    ).toBeDisabled();
-  });
-
-  it('explains what kind of memory it is on hover', async () => {
-    showing([memory({ id: 'one', kind: 'correction' })]);
-
-    await userEvent.hover(screen.getByText('Correction'));
-
-    expect(
-      await screen.findByText(
-        'A person correcting the agent, and what is right instead.',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('lays out what it is, what kind, where it applies and the files it is about', () => {
+  it('lays out what it is, its key, where it applies and the files it is about', () => {
     showing([
       memory({
         id: 'one',
         body: 'Retry 410s never.',
-        kind: 'rationale',
         scope: 'station',
         repository: 'acme/worker',
         paths: ['src/retries/deliver.ts'],
@@ -302,7 +250,7 @@ describe('ProposedMemories', () => {
     const [card] = screen.getAllByRole('listitem');
     const within_ = within(card);
     expect(within_.getByText('Retry 410s never.')).toBeVisible();
-    expect(within_.getByText('Rationale')).toBeVisible();
+    expect(within_.getByText('branch-names')).toBeVisible();
     expect(within_.getByText('this station')).toBeVisible();
     expect(within_.getByText('src/retries/deliver.ts')).toBeVisible();
     expect(within_.getByText('acme/worker')).toBeVisible();
@@ -313,7 +261,7 @@ describe('ProposedMemories', () => {
 
     const [card] = screen.getAllByRole('listitem');
     expect(card.querySelector('p')).toHaveTextContent(
-      /^Remember this \S+ for the whole team, learned in /,
+      /^Remember this as branch-names for the whole team, learned in /,
     );
   });
 
@@ -330,29 +278,13 @@ describe('ProposedMemories', () => {
     expect(reject.mutate).toHaveBeenCalledWith({ ...ABOUT, memoryId: 'one' });
   });
 
-  it('restores a rejected memory', async () => {
-    showing([
-      memory({
-        id: 'one',
-        state: 'rejected',
-        decision: { by: 'user_2', name: 'Maya Chen', at: '2026-09-27' },
-      }),
-    ]);
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Restore memory 1' }),
-    );
-
-    expect(restore.mutate).toHaveBeenCalledWith({ ...ABOUT, memoryId: 'one' });
-  });
-
-  it('folds a rejected memory into one line that can be shown again', async () => {
+  it('folds a dismissed memory into one line that can be shown again', async () => {
     showing([
       memory({
         id: 'one',
         body: 'Size disks at 200 GB.',
-        state: 'rejected',
-        decision: { by: 'user_2', name: 'Maya Chen', at: '2026-09-27' },
+        state: 'closed',
+        closedBy: { id: 'user_2', name: 'Maya Chen', image: null },
       }),
     ]);
 
@@ -369,38 +301,19 @@ describe('ProposedMemories', () => {
     ).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('offers to restore only a rejected memory', () => {
-    showing([
-      memory({ id: 'one' }),
-      memory({
-        id: 'two',
-        state: 'approved',
-        decision: { by: 'user_2', name: 'Maya Chen', at: '2026-09-27' },
-      }),
-    ]);
-
-    expect(
-      screen.queryByRole('button', { name: /^Restore memory/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('says how a memory was decided, without who, and keeps its buttons there but disabled', () => {
+  it('says a merged memory was remembered, and keeps its buttons there but disabled', () => {
     showing([
       memory({
         id: 'one',
-        state: 'approved',
-        decision: { by: 'user_2', name: 'Maya Chen', at: '2026-09-27' },
+        state: 'merged',
+        pullRequest: { ...PULL_REQUEST, state: 'merged' },
       }),
     ]);
 
     const [card] = screen.getAllByRole('listitem');
     expect(
-      within(card).getByRole('heading', { name: 'Memory approved' }),
+      within(card).getByRole('heading', { name: 'Remembered' }),
     ).toBeVisible();
-    expect(within(card).queryByText(/Maya Chen/)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Approve memory 1' }),
-    ).toBeDisabled();
     expect(
       screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeDisabled();
@@ -432,7 +345,7 @@ describe('ProposedMemories', () => {
       runId: 'run_1',
       memories: [
         memory({ id: 'one', harness: 'claude-code' }),
-        memory({ id: 'two', state: 'approved' }),
+        memory({ id: 'two', state: 'merged' }),
       ],
     };
     render(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />, {

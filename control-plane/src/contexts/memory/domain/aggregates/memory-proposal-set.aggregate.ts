@@ -1,20 +1,33 @@
-import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
-import type { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
-import { MemoryApproved } from '@memory/domain/events/memory-approved.event';
-import { MemoryRetirementApproved } from '@memory/domain/events/memory-retirement-approved.event';
-import { MemoryReviewReopened } from '@memory/domain/events/memory-review-reopened.event';
+import type {
+  MemoryProposal,
+  WrittenMemory,
+} from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
-import { MemoryRetirementLapsedError } from '@memory/domain/exceptions/memory-retirement-lapsed.error';
+import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
-import type { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
-import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import {
+  type MemoryDraftFailure,
+  memoryDraftFailureOf,
+} from '@memory/domain/value-objects/memory-draft-failure.vo';
+import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
+import {
+  type DraftedMemoryPullRequest,
+  MemoryPullRequests,
+} from '@memory/domain/value-objects/memory-pull-request.vo';
+import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const runsOf = (proposals: readonly MemoryProposal[]): RunId[] =>
@@ -24,16 +37,55 @@ const runsOf = (proposals: readonly MemoryProposal[]): RunId[] =>
       (runId, at, all) => all.findIndex((one) => one.equals(runId)) === at,
     );
 
-export class MemoryProposalSet extends EventRecorder {
-  private deleted = false;
+interface DraftedFiles {
+  readonly pullRequest: DraftedMemoryPullRequest;
+  readonly written: readonly {
+    readonly proposal: MemoryProposalId;
+    readonly setId: MemorySetId;
+    readonly name: MemoryName;
+  }[];
+}
 
-  private constructor(
-    readonly id: MemoryProposalSetId,
-    readonly taskId: TaskId,
-    readonly workspaceId: WorkspaceId,
-    readonly proposals: readonly MemoryProposal[],
-    readonly version: number,
-  ) {
+/** What one drafting did, repository by repository. */
+export interface MemoryDraftResult {
+  /** Each repository's pull request it wrote, and the proposals it holds. */
+  readonly opened: readonly DraftedFiles[];
+  /** Pull requests it found merged or closed before it wrote, with what it was writing there when its record was lost. */
+  readonly found: readonly (DraftedFiles & { readonly merged: boolean })[];
+  /** Repositories whose open pull request a person pushed to, which Spotlight leaves as it is. */
+  readonly held: readonly DraftedMemoryPullRequest[];
+  /** Repositories left with nothing to write. */
+  readonly emptied: readonly Repository[];
+  /** Repositories it could not reach, and why: it drafts them again later. */
+  readonly failed: readonly {
+    readonly repository: Repository;
+    readonly reason: string;
+  }[];
+  readonly at: Date;
+}
+
+interface State {
+  readonly id: MemoryProposalSetId;
+  readonly taskId: TaskId;
+  readonly workspaceId: WorkspaceId;
+  readonly proposals: readonly MemoryProposal[];
+  readonly pullRequests: MemoryPullRequests;
+  readonly job: PendingJob | null;
+  readonly version: number;
+  readonly discarded: boolean;
+  readonly failures: readonly MemoryDraftFailure[];
+  readonly deleted: boolean;
+}
+
+/**
+ * What the runs of one task asked the team to remember or forget, and the pull requests that write it into the
+ * folders the team's memory sets send: one per repository, redrafted whenever a proposal comes in or is rejected.
+ */
+export class MemoryProposalSet
+  extends EventRecorder
+  implements HasPendingJob<MemoryProposalSet>
+{
+  private constructor(private readonly state: State) {
     super();
   }
 
@@ -42,13 +94,16 @@ export class MemoryProposalSet extends EventRecorder {
     taskId: TaskId;
     workspaceId: WorkspaceId;
   }): MemoryProposalSet {
-    return new MemoryProposalSet(
-      input.id,
-      input.taskId,
-      input.workspaceId,
-      [],
-      0,
-    );
+    return new MemoryProposalSet({
+      ...input,
+      proposals: [],
+      pullRequests: MemoryPullRequests.none(),
+      job: null,
+      version: 0,
+      discarded: false,
+      failures: [],
+      deleted: false,
+    });
   }
 
   static rehydrate(input: {
@@ -56,7 +111,11 @@ export class MemoryProposalSet extends EventRecorder {
     taskId: TaskId;
     workspaceId: WorkspaceId;
     proposals: readonly MemoryProposal[];
+    pullRequests: MemoryPullRequests;
+    job: PendingJob | null;
     version: number;
+    discarded: boolean;
+    failures: readonly MemoryDraftFailure[];
   }): MemoryProposalSet {
     if (
       new Set(input.proposals.map((each) => each.id.value)).size !==
@@ -79,25 +138,117 @@ export class MemoryProposalSet extends EventRecorder {
       );
     }
 
-    return new MemoryProposalSet(
-      input.id,
-      input.taskId,
-      input.workspaceId,
-      input.proposals,
-      input.version,
+    if (
+      input.proposals.some(
+        (each) =>
+          each.state === 'opened' &&
+          each.written !== null &&
+          !input.pullRequests.isCurrent(each.written.pullRequest),
+      )
+    ) {
+      throw new InconsistentStateError(
+        'memory proposal set',
+        'has a proposal opened in a pull request that is not open',
+      );
+    }
+
+    if (input.discarded && input.proposals.some((each) => each.pending)) {
+      throw new InconsistentStateError(
+        'memory proposal set',
+        'still waits on a proposal after its task was deleted',
+      );
+    }
+
+    return new MemoryProposalSet({ ...input, deleted: false });
+  }
+
+  get id(): MemoryProposalSetId {
+    return this.state.id;
+  }
+
+  get taskId(): TaskId {
+    return this.state.taskId;
+  }
+
+  get workspaceId(): WorkspaceId {
+    return this.state.workspaceId;
+  }
+
+  get proposals(): readonly MemoryProposal[] {
+    return this.state.proposals;
+  }
+
+  get pullRequests(): MemoryPullRequests {
+    return this.state.pullRequests;
+  }
+
+  get job(): PendingJob | null {
+    return this.state.job;
+  }
+
+  get version(): number {
+    return this.state.version;
+  }
+
+  get isDeleted(): boolean {
+    return this.state.deleted;
+  }
+
+  /** Its task was deleted: it only closes the pull requests it still has open, then goes. */
+  get isDiscarded(): boolean {
+    return this.state.discarded;
+  }
+
+  /** The repositories the last drafting could not write to. */
+  get failures(): readonly MemoryDraftFailure[] {
+    return this.state.failures;
+  }
+
+  /**
+   * Has work its drafting gave up on: a repository it could not write to, a pull request still to close, or a
+   * deleted task's set still to go.
+   */
+  get stalled(): boolean {
+    return (
+      this.state.job === null &&
+      (this.state.failures.length > 0 ||
+        this.pullRequests.closing.length > 0 ||
+        this.isDiscarded)
     );
   }
 
+  /** Drafts again what its drafting gave up on. */
+  revive(): MemoryProposalSet {
+    return this.stalled ? this.redrafting() : this;
+  }
+
+  /**
+   * Notes that a person pushed to the open pull request at this address, as Spotlight found before a drafting did,
+   * so a reject of what it holds is refused.
+   */
+  pullRequestHeld(url: PullRequestUrl): MemoryProposalSet {
+    return this.with({ pullRequests: this.pullRequests.heldBy(url) });
+  }
+
+  /** Still waiting on a person: not written yet, or written into a pull request still open. */
+  get waiting(): readonly MemoryProposal[] {
+    return this.state.proposals.filter((each) => each.pending);
+  }
+
   remember(proposal: MemoryProposal): MemoryProposalSet {
-    if (!proposal.proposed) {
+    if (this.isDiscarded) {
       throw InvalidMemoryError.ofSet(
-        'takes in only a memory a run proposed itself',
+        'takes in nothing once its task is deleted',
       );
+    }
+
+    if (proposal.state !== 'proposed') {
+      throw InvalidMemoryError.ofSet('takes in only what a run just proposed');
     }
 
     if (!proposal.provenance.taskId.equals(this.taskId)) {
       throw InvalidMemoryError.ofSet(
-        'takes in only a memory that cites its own task',
+        'takes in only a proposal that cites its own task',
       );
     }
 
@@ -107,7 +258,8 @@ export class MemoryProposalSet extends EventRecorder {
 
     const remembered = this.with({
       proposals: [...this.proposals, proposal],
-    });
+    }).redrafting();
+
     remembered.record(
       new MemoryReviewRequested(
         this.id,
@@ -115,6 +267,7 @@ export class MemoryProposalSet extends EventRecorder {
         proposal.provenance.runId,
       ),
     );
+
     return remembered;
   }
 
@@ -129,17 +282,264 @@ export class MemoryProposalSet extends EventRecorder {
     return this.proposals.some((each) => each.proposedIn(runId));
   }
 
-  /** What the run proposed that is compared with the team's memories to see whether it repeats one. */
-  comparableIn(runId: RunId): readonly MemoryProposal[] {
-    return this.proposals.filter(
-      (each) => each.proposedIn(runId) && each.comparable,
-    );
-  }
-
   stepsRemembered(runId: RunId): readonly number[] {
     return this.proposals
       .filter((each) => each.provenance.runId.equals(runId))
       .flatMap((each) => each.provenance.steps);
+  }
+
+  /**
+   * Rejects a proposal: it closes, and its pull requests are redrafted without it. Always redrafted, since a drafting
+   * running now may be writing it. One in a pull request a person pushed to stays: Spotlight cannot take it out.
+   */
+  reject(input: {
+    runId: RunId;
+    id: MemoryProposalId;
+    by: UserId;
+    at: Date;
+  }): MemoryProposalSet {
+    const found = this.proposalNamed(input.id, input.runId);
+    const written = found.state === 'opened' ? found.written : null;
+    const held = written && this.pullRequests.heldAt(written.pullRequest);
+
+    if (held) {
+      throw new MemoryInHeldPullRequestError(held.url.value);
+    }
+
+    return this.settled([found.closed(input.at, input.by)]).redrafting();
+  }
+
+  /**
+   * Takes in what a drafting did. A proposal it wrote opens in its repository's pull request; one a redrafted pull
+   * request no longer holds, since its memory set stopped taking memories, goes back to wait, so neither a merge nor
+   * a close settles it. A repository left with nothing gets its pull request marked closing, closed by the next
+   * drafting; what it holds stays opened in it until then, so a person who pushed to it keeps it. A pull request found settled before its record was lost settles what was being written there. A
+   * repository it could not reach is drafted again later, while what it wrote elsewhere stands.
+   */
+  drafted(result: MemoryDraftResult): MemoryProposalSet {
+    const openedIn = (each: DraftedFiles): MemoryProposal[] =>
+      each.written.map((written) => {
+        const proposal = this.proposals.find((one) =>
+          one.id.equals(written.proposal),
+        );
+
+        if (!proposal?.pending) {
+          throw new InconsistentStateError(
+            'memory proposal set',
+            'drafted a proposal that no longer waits',
+          );
+        }
+
+        const at: WrittenMemory = {
+          setId: written.setId,
+          name: written.name,
+          repository: each.pullRequest.repository,
+          pullRequest: each.pullRequest.url,
+        };
+
+        return proposal.opened(at);
+      });
+    const opened = [...result.opened, ...result.found].flatMap(openedIn);
+    const redrafted = result.opened.flatMap(
+      (each) => this.pullRequests.in(each.pullRequest.repository) ?? [],
+    );
+    const withdrawn = this.proposals
+      .filter(
+        (each) =>
+          each.state === 'opened' &&
+          redrafted.some((one) => each.inPullRequest(one.url)) &&
+          !opened.some((one) => one.id.equals(each.id)),
+      )
+      .map((each) => each.withdrawn());
+    const written = [
+      ...result.opened.map((each) => ({
+        pullRequest: each.pullRequest,
+        held: false,
+      })),
+      ...result.found.map((each) => ({
+        pullRequest: each.pullRequest,
+        held: false,
+      })),
+      ...result.held.map((pullRequest) => ({ pullRequest, held: true })),
+    ].reduce(
+      (all, each) => all.drafted(each.pullRequest, each.held),
+      this.pullRequests,
+    );
+    const pullRequests = result.emptied.reduce(
+      (all, repository) => all.emptied(repository),
+      written,
+    );
+    const changed = [...opened, ...withdrawn];
+    const found = result.found.reduce<MemoryProposalSet>(
+      (set, each) =>
+        set.pullRequestSettled({
+          url: each.pullRequest.url,
+          merged: each.merged,
+          at: result.at,
+        }),
+      this.with({
+        proposals: this.proposals.map(
+          (each) => changed.find((one) => one.id.equals(each.id)) ?? each,
+        ),
+        pullRequests,
+      }),
+    );
+    const retry = (this.state.job ?? PendingJob.fresh()).scheduleRetry(
+      result.at,
+    );
+
+    return found.with({
+      failures: result.failed.map((each) =>
+        memoryDraftFailureOf({ ...each, at: result.at }),
+      ),
+      job:
+        result.failed.length > 0
+          ? retry.exhausted
+            ? null
+            : retry
+          : pullRequests.closing.length > 0 ||
+              (result.found.length > 0 &&
+                found.proposals.some((each) => each.state === 'proposed'))
+            ? PendingJob.fresh()
+            : null,
+    });
+  }
+
+  /**
+   * Settles what a pull request held once it merged or closed on the code host. What one marked closing held goes
+   * back to wait when it closes, since Spotlight closed it for having nothing left to write.
+   */
+  pullRequestSettled(input: {
+    url: PullRequestUrl;
+    merged: boolean;
+    at: Date;
+  }): MemoryProposalSet {
+    if (!this.pullRequests.holds(input.url)) {
+      return this;
+    }
+
+    const closing = this.pullRequests.closing.some((each) =>
+      each.url.equals(input.url),
+    );
+    const held = this.proposals.filter(
+      (each) => each.state === 'opened' && each.inPullRequest(input.url),
+    );
+    const withdrawn =
+      !input.merged && closing ? held.map((each) => each.withdrawn()) : [];
+    const settled =
+      !input.merged && closing
+        ? []
+        : held.map((each) =>
+            input.merged ? each.merged(input.at) : each.closed(input.at, null),
+          );
+
+    const next = this.with({
+      pullRequests: this.pullRequests.settled(input.url, input.merged),
+      proposals: this.proposals.map(
+        (each) => withdrawn.find((one) => one.id.equals(each.id)) ?? each,
+      ),
+    }).settled(settled);
+
+    return next.proposals.some((each) => each.state === 'proposed')
+      ? next.redrafting()
+      : next;
+  }
+
+  /** Settles the proposals an apply brought in: written keys that now stand, or forgotten ones that went. */
+  applied(input: {
+    setId: MemorySetId;
+    stood: readonly MemoryName[];
+    gone: readonly MemoryName[];
+    at: Date;
+  }): MemoryProposalSet {
+    const settled = this.proposals
+      .filter(
+        (each) =>
+          each.state === 'opened' &&
+          (each.forgets ? input.gone : input.stood).some((name) =>
+            each.writtenTo(input.setId, name),
+          ),
+      )
+      .map((each) => each.merged(input.at));
+
+    return settled.length === 0 ? this : this.settled(settled);
+  }
+
+  /**
+   * Its task was deleted: what still waits closes, and its open pull requests are marked closing. The next drafting
+   * closes them, and any a drafting running now opened, before the set goes.
+   */
+  discard(at: Date): MemoryProposalSet {
+    const pullRequests = this.pullRequests.open.reduce(
+      (all, each) => all.emptied(each.repository),
+      this.pullRequests,
+    );
+
+    return this.with({
+      proposals: this.proposals.map((each) =>
+        each.pending ? each.closed(at, null) : each,
+      ),
+      pullRequests,
+      discarded: true,
+      job: PendingJob.fresh(),
+    });
+  }
+
+  /** Goes, once its task was deleted and it has no pull request left open. */
+  closedOut(): MemoryProposalSet {
+    if (!this.isDiscarded || this.pullRequests.current.length > 0) {
+      throw new InconsistentStateError(
+        'memory proposal set',
+        'can go only once its task was deleted and its pull requests are closed',
+      );
+    }
+
+    return this.with({ deleted: true, job: null });
+  }
+
+  get hasPendingJob(): boolean {
+    return this.state.job !== null;
+  }
+
+  get jobExhausted(): boolean {
+    return this.state.job?.exhausted ?? false;
+  }
+
+  isDue(now: Date): boolean {
+    return this.state.job?.isDue(now) ?? false;
+  }
+
+  leaseJob(now: Date): MemoryProposalSet {
+    const { job } = this.state;
+
+    if (!job?.isDue(now) || job.exhausted) {
+      throw new InconsistentStateError(
+        'memory proposal set',
+        'leased a drafting that was not due',
+      );
+    }
+
+    return this.with({ job: job.lease(now) });
+  }
+
+  scheduleRetry(now: Date): MemoryProposalSet {
+    const { job } = this.state;
+
+    return job ? this.with({ job: job.scheduleRetry(now) }) : this;
+  }
+
+  waitJob(now: Date): MemoryProposalSet {
+    const { job } = this.state;
+
+    return job ? this.with({ job: job.wait(now) }) : this;
+  }
+
+  deadLetter(_now: Date): MemoryProposalSet {
+    return this.with({ job: null });
+  }
+
+  private redrafting(): MemoryProposalSet {
+    return this.with({ job: PendingJob.fresh() });
   }
 
   private twinOf(proposal: MemoryProposal): MemoryProposal | null {
@@ -151,123 +551,7 @@ export class MemoryProposalSet extends EventRecorder {
     );
   }
 
-  retiredBy(runId: RunId, ids: readonly MemoryId[]): readonly MemoryId[] {
-    return ids.flatMap((id) => {
-      const retires = this.proposalNamed(id, runId).retires;
-      return retires ? [retires.memory] : [];
-    });
-  }
-
-  approve(input: {
-    runId: RunId;
-    approving: readonly { id: MemoryId; body?: string }[];
-    decision: MemoryDecision;
-    current: readonly Memory[];
-  }): MemoryProposalSet {
-    const ids = input.approving.map((each) => each.id.value);
-
-    if (ids.length === 0 || new Set(ids).size !== ids.length) {
-      throw new InvalidMemoryError('approval must name each memory once');
-    }
-
-    const approving = input.approving.map((each) => ({
-      proposal: this.proposalNamed(each.id, input.runId),
-      body: each.body,
-    }));
-
-    if (
-      approving.length > 1 &&
-      approving.some(({ proposal }) => proposal.fromOutside)
-    ) {
-      throw new InvalidMemoryError(
-        'from outside the team must be approved on its own',
-      );
-    }
-
-    const lapsed = approving.flatMap(({ proposal }) =>
-      proposal.inactiveIn(input.current),
-    );
-
-    if (lapsed.length > 0) {
-      throw new MemoryRetirementLapsedError(lapsed);
-    }
-
-    const decided = approving.map(({ proposal, body }) =>
-      proposal.approve(input.decision, body),
-    );
-    const next = this.decided(decided);
-
-    for (const each of decided) {
-      if (each.retires) {
-        next.record(
-          new MemoryRetirementApproved(
-            this.id,
-            this.taskId,
-            each.scope.teamId,
-            each.id,
-            each.retires.memory,
-            each.retires.reason,
-            input.decision,
-          ),
-        );
-        continue;
-      }
-
-      next.record(
-        new MemoryApproved(
-          this.id,
-          this.taskId,
-          this.workspaceId,
-          each.id,
-          each.kind,
-          each.body,
-          each.scope,
-          each.provenance,
-          each.source,
-          each.supersedes,
-          input.decision,
-        ),
-      );
-    }
-
-    return next.resolveDecidedReviews(decided);
-  }
-
-  lapse(proposalId: MemoryId): MemoryProposalSet {
-    const found = this.proposals.find((each) => each.id.equals(proposalId));
-
-    if (!found) {
-      throw new UnknownMemoryError(proposalId.value);
-    }
-
-    return this.decided([found.lapse()]);
-  }
-
-  reject(input: {
-    runId: RunId;
-    id: MemoryId;
-    decision: MemoryDecision;
-  }): MemoryProposalSet {
-    const decided = [
-      this.proposalNamed(input.id, input.runId).reject(input.decision),
-    ];
-
-    return this.decided(decided).resolveDecidedReviews(decided);
-  }
-
-  restore(input: { runId: RunId; id: MemoryId }): MemoryProposalSet {
-    const restored = this.decided([
-      this.proposalNamed(input.id, input.runId).restore(),
-    ]);
-
-    restored.record(
-      new MemoryReviewReopened(this.id, this.taskId, input.runId),
-    );
-
-    return restored;
-  }
-
-  private proposalNamed(id: MemoryId, runId: RunId): MemoryProposal {
+  private proposalNamed(id: MemoryProposalId, runId: RunId): MemoryProposal {
     const found = this.proposals.find(
       (each) => each.id.equals(id) && each.provenance.runId.equals(runId),
     );
@@ -279,49 +563,27 @@ export class MemoryProposalSet extends EventRecorder {
     return found;
   }
 
-  private decided(decided: readonly MemoryProposal[]): MemoryProposalSet {
-    return this.with({
+  private settled(settled: readonly MemoryProposal[]): MemoryProposalSet {
+    const next = this.with({
       proposals: this.proposals.map(
-        (each) => decided.find((one) => one.id.equals(each.id)) ?? each,
+        (each) => settled.find((one) => one.id.equals(each.id)) ?? each,
       ),
     });
-  }
 
-  private resolveDecidedReviews(
-    decided: readonly MemoryProposal[],
-  ): MemoryProposalSet {
-    for (const runId of runsOf(decided)) {
-      if (!this.awaitsReviewIn(runId)) {
-        this.record(new MemoryReviewResolved(this.id, this.taskId, runId));
+    for (const runId of runsOf(settled)) {
+      if (!next.awaitsReviewIn(runId)) {
+        next.record(new MemoryReviewResolved(this.id, this.taskId, runId));
       }
     }
-
-    return this;
-  }
-
-  private with(change: {
-    proposals?: readonly MemoryProposal[];
-  }): MemoryProposalSet {
-    const next = new MemoryProposalSet(
-      this.id,
-      this.taskId,
-      this.workspaceId,
-      change.proposals ?? this.proposals,
-      this.version,
-    );
-
-    next.inheritEvents(this);
 
     return next;
   }
 
-  get isDeleted(): boolean {
-    return this.deleted;
-  }
+  private with(change: Partial<State>): MemoryProposalSet {
+    const next = new MemoryProposalSet({ ...this.state, ...change });
 
-  delete(): MemoryProposalSet {
-    const deleted = this.with({});
-    deleted.deleted = true;
-    return deleted;
+    next.inheritEvents(this);
+
+    return next;
   }
 }

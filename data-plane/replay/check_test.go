@@ -1270,3 +1270,184 @@ func TestEveryStatusHasAnExitCode(t *testing.T) {
 		}
 	}
 }
+
+func memorySet(address string, before, after map[string]any, actions ...any) map[string]any {
+	if len(actions) == 0 {
+		actions = []any{"update"}
+	}
+	return map[string]any{
+		"address": address, "mode": "managed", "type": "spotlight_memories",
+		"provider_name": "registry.terraform.io/usespotlightai/spotlight",
+		"change":        map[string]any{"actions": actions, "before": before, "after": after},
+	}
+}
+
+func memorySetAt(line, station any, files map[string]any) map[string]any {
+	return map[string]any{"team_id": coreTeam, "line": line, "station": station, "source": nil, "files": files}
+}
+
+func TestReadPlanSendsThePlannedMemoriesToTheStationsTheyApplyTo(t *testing.T) {
+	retries := map[string]any{"upload-retries": "Uploads retry in the request.\n"}
+	planned := map[string]string{"upload-retries": "Uploads retry in the request.\n"}
+
+	for name, tc := range map[string]struct {
+		resource  map[string]any
+		extra     map[string]any
+		changed   map[string][]plannedMemories
+		undecided string
+		contains  string
+		note      string
+	}{
+		"a team's memories": {
+			resource: memorySet("spotlight_memories.core", memorySetAt(nil, nil, map[string]any{}), memorySetAt(nil, nil, retries)),
+			changed: map[string][]plannedMemories{
+				"build":  {{Files: planned}},
+				"review": {{Files: planned}},
+			},
+		},
+		"a line's memories": {
+			resource: memorySet("spotlight_memories.delivery", memorySetAt("delivery", nil, map[string]any{}), memorySetAt("delivery", nil, retries)),
+			changed: map[string][]plannedMemories{
+				"build":  {{Line: "delivery", Files: planned}},
+				"review": {{Line: "delivery", Files: planned}},
+			},
+		},
+		"a station's memories": {
+			resource: memorySet("spotlight_memories.build", memorySetAt("delivery", "build", map[string]any{}), memorySetAt("delivery", "build", retries)),
+			changed:  map[string][]plannedMemories{"build": {{Line: "delivery", Station: "build", Files: planned}}},
+		},
+		"new memories for a station": {
+			resource: memorySet("spotlight_memories.build", nil, memorySetAt("delivery", "build", retries), "create"),
+			changed:  map[string][]plannedMemories{"build": {{Line: "delivery", Station: "build", Files: planned}}},
+		},
+		"memories the plan removes": {
+			resource: memorySet("spotlight_memories.review", memorySetAt("delivery", "review", retries), nil, "delete"),
+			changed:  map[string][]plannedMemories{"review": {{Line: "delivery", Station: "review", Removed: true}}},
+		},
+		"memories the plan moves to another station": {
+			resource: memorySet("spotlight_memories.moved", memorySetAt("delivery", "build", retries), memorySetAt("delivery", "review", retries), "delete", "create"),
+			changed: map[string][]plannedMemories{
+				"build":  {{Line: "delivery", Station: "build", Removed: true}},
+				"review": {{Line: "delivery", Station: "review", Files: planned}},
+			},
+		},
+		"memories the plan moves while another set takes their place": {
+			resource: memorySet("spotlight_memories.moved", memorySetAt("delivery", "build", retries), memorySetAt("delivery", "review", retries), "delete", "create"),
+			extra:    memorySet("spotlight_memories.replacing", nil, memorySetAt("delivery", "build", retries), "create"),
+			changed: map[string][]plannedMemories{
+				"build":  {{Line: "delivery", Station: "build", Files: planned}},
+				"review": {{Line: "delivery", Station: "review", Files: planned}},
+			},
+		},
+		"another line's memories": {
+			resource: memorySet("spotlight_memories.billing", memorySetAt("billing", nil, map[string]any{}), memorySetAt("billing", nil, retries)),
+			note:     "spotlight_memories.billing changes memories, but the plan holds no live line they apply to",
+		},
+		"another team's memories": {
+			resource: func() map[string]any {
+				other := map[string]any{"team_id": "another-team", "line": nil, "station": nil, "files": retries}
+				return memorySet("spotlight_memories.other", other, other)
+			}(),
+			note: "spotlight_memories.other changes memories, but the plan holds no live line they apply to",
+		},
+		"a line's memories whose files are known only after apply": {
+			resource: func() map[string]any {
+				set := memorySet("spotlight_memories.delivery", memorySetAt("delivery", nil, retries), memorySetAt("delivery", nil, nil))
+				set["change"].(map[string]any)["after_unknown"] = map[string]any{"files": true}
+				return set
+			}(),
+			undecided: "build,review", contains: "memory set spotlight_memories.delivery, which the CLI does not send to Spotlight since its planned files are known only after apply",
+		},
+		"a station's memories whose files are sensitive": {
+			resource: func() map[string]any {
+				set := memorySet("spotlight_memories.build", memorySetAt("delivery", "build", retries), memorySetAt("delivery", "build", retries))
+				set["change"].(map[string]any)["after_sensitive"] = map[string]any{"files": map[string]any{"upload-retries": true}}
+				return set
+			}(),
+			undecided: "build", contains: "since its planned files hold sensitive values",
+		},
+		"a station's memories too large to send": {
+			resource: memorySet("spotlight_memories.build", memorySetAt("delivery", "build", retries),
+				memorySetAt("delivery", "build", map[string]any{"long": strings.Repeat("x", maxMemoryBytes)})),
+			undecided: "build", contains: "since its planned files are larger than 256 KiB",
+		},
+		"memories whose station is known only after apply": {
+			resource: func() map[string]any {
+				set := memorySet("spotlight_memories.later", nil, memorySetAt("delivery", nil, retries), "create")
+				set["change"].(map[string]any)["after_unknown"] = map[string]any{"station": true}
+				return set
+			}(),
+			undecided: "build,review", contains: "memory set spotlight_memories.later, which Terraform names only after apply",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plan := mutated(t, withoutUnknowns(t, planFixture(t)), func(changes []any) []any {
+				changes = append(changes, tc.resource)
+				if tc.extra != nil {
+					changes = append(changes, tc.extra)
+				}
+				return changes
+			})
+
+			read := parsedFixture(t, plan)
+			if got := undecidedKeys(read.Stations); got != tc.undecided {
+				t.Fatalf("undecided = %q, want %q: %+v", got, tc.undecided, read.Stations)
+			}
+			got := map[string][]plannedMemories{}
+			for _, each := range read.Stations {
+				if each.Undecided {
+					if !strings.Contains(each.Because, tc.contains) {
+						t.Fatalf("%s: %s", each.Key, each.Because)
+					}
+					continue
+				}
+				if len(each.Changed.Memories) > 0 {
+					got[each.Key] = each.Changed.Memories
+				}
+			}
+			if tc.changed == nil {
+				tc.changed = map[string][]plannedMemories{}
+			}
+			if !reflect.DeepEqual(got, tc.changed) {
+				t.Fatalf("memories = %+v, want %+v", got, tc.changed)
+			}
+			if notes := strings.Join(read.Notes, "\n"); !strings.Contains(notes, tc.note) {
+				t.Fatalf("notes:\n%s", notes)
+			}
+		})
+	}
+}
+
+func TestCheckSendsThePlannedMemoriesOfTheStation(t *testing.T) {
+	plan := mutated(t, withoutUnknowns(t, planFixture(t)), func(changes []any) []any {
+		return append(changes,
+			memorySet("spotlight_memories.build", nil, memorySetAt("delivery", "build", map[string]any{"upload-retries": "---\nrepository: acme/api\n---\nUploads retry.\n"}), "create"),
+			memorySet("spotlight_memories.core", memorySetAt(nil, nil, map[string]any{"old": "Gone.\n"}), nil, "delete"),
+		)
+	})
+
+	s := &checkServer{t: t, result: []string{"passed", "passed"}}
+	server := s.serve()
+	defer server.Close()
+	runCheck(t, map[string]string{urlVar: server.URL, tokenVar: token}, plan)
+
+	if len(s.posted) != 2 {
+		t.Fatalf("posted = %+v", s.posted)
+	}
+	byStation := map[string]any{}
+	for _, body := range s.posted {
+		byStation[body["stationKey"].(string)] = body["changed"]
+	}
+	want := map[string]any{
+		"build": map[string]any{"memories": []any{
+			map[string]any{"files": nil, "removed": true},
+			map[string]any{"line": "delivery", "station": "build", "files": map[string]any{"upload-retries": "---\nrepository: acme/api\n---\nUploads retry.\n"}},
+		}},
+		"review": map[string]any{"memories": []any{
+			map[string]any{"files": nil, "removed": true},
+		}},
+	}
+	if !reflect.DeepEqual(byStation, want) {
+		t.Fatalf("posted changed = %+v", byStation)
+	}
+}

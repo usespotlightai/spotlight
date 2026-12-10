@@ -3,17 +3,19 @@ import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import { MemoryProposalSetAlreadyOpenError } from '@memory/domain/exceptions/memory-proposal-set-already-open.error';
 import { MemoryProposalSetVersionConflictError } from '@memory/domain/exceptions/memory-proposal-set-version-conflict.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import { MemoryPath } from '@memory/domain/value-objects/memory-path.vo';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
-import type { StationContext } from '@memory/domain/value-objects/run-context';
+import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import { DrizzleMemoryProposalSetRepository } from '@memory/infrastructure/persistence/drizzle/repositories/memory-proposal-set.repository';
-import { DrizzleMemoryRepository } from '@memory/infrastructure/persistence/drizzle/repositories/memory.repository';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -29,17 +31,11 @@ const NOW = new Date('2026-09-27T10:00:00.000Z');
 const FIRST = RunId.of('run_1');
 const TEAM = TeamId.of('team_1');
 const API = Repository.of('acme/api');
-
-const STATION_CONTEXT: StationContext = {
-  teamId: TEAM,
-  lineId: LineId.of('line_1'),
-  stationId: StationId.of('station_1'),
-  repositories: [API],
-};
+const HANDBOOK = Repository.of('acme/handbook');
+const URL = PullRequestUrl.of('https://github.com/acme/handbook/pull/7');
 
 let database: TestDatabase;
 let sets: DrizzleMemoryProposalSetRepository;
-let memories: DrizzleMemoryRepository;
 let next = 0;
 
 const newSet = () => {
@@ -51,41 +47,37 @@ const newSet = () => {
   });
 };
 
-const proposal = (set: MemoryProposalSet, id: string, notes: number[] = []) =>
-  MemoryProposal.of({
-    id: MemoryId.of(`${set.id.value}_${id}`),
-    kind: 'correction',
+const provenance = (set: MemoryProposalSet, notes: number[] = []) =>
+  MemoryProvenance.of({ taskId: set.taskId, runId: FIRST, steps: [5], notes });
+
+const remembering = (set: MemoryProposalSet, id: string, notes?: number[]) =>
+  MemoryProposal.remembering({
+    id: MemoryProposalId.of(`${set.id.value}_${id}`),
     body: MemoryBody.of(
-      'Never retry an upload the bucket rejected with a 403.',
+      `Never retry an upload the bucket rejected with a 403 (${id}).`,
     ),
     scope: MemoryScope.of({
       teamId: TEAM,
-      lineId: STATION_CONTEXT.lineId,
-      stationId: STATION_CONTEXT.stationId,
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_1'),
       repository: API,
       paths: [MemoryPath.of('src/uploads.ts')],
     }),
-    provenance: MemoryProvenance.of({
-      taskId: set.taskId,
-      runId: FIRST,
-      steps: [5],
-      notes,
-    }),
-    source: 'run',
-    supersedes: null,
+    provenance: provenance(set, notes),
     recordedAt: NOW,
   });
 
-const proposing = (
-  set: MemoryProposalSet,
-  proposals: readonly MemoryProposal[],
-): MemoryProposalSet =>
-  MemoryProposalSet.rehydrate({
-    id: set.id,
-    taskId: set.taskId,
-    workspaceId: set.workspaceId,
-    proposals: [...set.proposals, ...proposals],
-    version: set.version,
+const forgetting = (set: MemoryProposalSet, id: string) =>
+  MemoryProposal.forgetting({
+    id: MemoryProposalId.of(`${set.id.value}_${id}`),
+    forgotten: {
+      key: MemoryKey.parse('delivery/queues'),
+      body: MemoryBody.of('Queues drain oldest first.'),
+      scope: MemoryScope.of({ teamId: TEAM, lineId: LineId.of('line_1') }),
+    },
+    reason: 'The queue was removed.',
+    provenance: provenance(set),
+    recordedAt: NOW,
   });
 
 const stored = async (set: MemoryProposalSet): Promise<MemoryProposalSet> => {
@@ -96,13 +88,10 @@ const stored = async (set: MemoryProposalSet): Promise<MemoryProposalSet> => {
 
 beforeAll(async () => {
   database = await openDatabase('memory_proposal_sets');
-  const context = new DrizzleContext(database.db);
-  sets = new DrizzleMemoryProposalSetRepository(context, {
-    dispatch: async () => {},
-  });
-  memories = new DrizzleMemoryRepository(context, {
-    dispatch: async () => {},
-  });
+  sets = new DrizzleMemoryProposalSetRepository(
+    new DrizzleContext(database.db),
+    { dispatch: async () => {} },
+  );
 }, 60_000);
 
 afterAll(async () => {
@@ -115,12 +104,17 @@ describe('storing a task’s memory proposal set', () => {
     await sets.add(set);
 
     const read = await stored(set);
-    await sets.save(read.remember(proposal(read, 'remembered')));
+    await sets.save(
+      read
+        .remember(remembering(read, 'remembered', [4]))
+        .remember(forgetting(read, 'forgotten')),
+    );
 
-    const remembered = firstOf((await stored(set)).proposals);
-    expect(remembered?.kind).toBe('correction');
-    expect(remembered?.source).toBe('run');
-    expect(remembered?.scope.teamId.equals(TEAM)).toBe(true);
+    const { proposals } = await stored(set);
+    const remembered = itemAt(proposals, 0);
+    const forgotten = itemAt(proposals, 1);
+    expect(remembered?.state).toBe('proposed');
+    expect(remembered?.forgets).toBeNull();
     expect([
       remembered?.scope.lineId?.value,
       remembered?.scope.stationId?.value,
@@ -130,15 +124,62 @@ describe('storing a task’s memory proposal set', () => {
       'src/uploads.ts',
     ]);
     expect(remembered?.provenance.steps).toEqual([5]);
-    expect(remembered?.provenance.runId.equals(FIRST)).toBe(true);
+    expect(remembered?.provenance.notes).toEqual([4]);
+    expect(forgotten?.forgets?.key.value).toBe('delivery/queues');
+    expect(forgotten?.forgets?.reason).toBe('The queue was removed.');
+    expect((await stored(set)).hasPendingJob).toBe(true);
   });
 
-  it('still reads a proposal that cites notes, as drafted ones did', async () => {
+  it('stores the pull request a proposal was written in, and where, until it settles', async () => {
     const set = newSet();
-    await sets.add(proposing(set, [proposal(set, 'drafted', [4])]));
+    await sets.add(set);
+    const read = await stored(set);
+    await sets.save(read.remember(remembering(read, 'drafted')));
+    const waiting = await stored(set);
+    const proposal = firstOf(waiting.proposals);
 
-    const drafted = firstOf((await stored(set)).proposals);
-    expect(drafted?.provenance.notes).toEqual([4]);
+    await sets.save(
+      waiting.drafted({
+        opened: [
+          {
+            pullRequest: {
+              repository: HANDBOOK,
+              branch: 'spotlight/memory-task_2',
+              number: 7,
+              url: URL,
+            },
+            written: [
+              {
+                proposal: proposal?.id ?? MemoryProposalId.of('none'),
+                setId: MemorySetId.of('memory_set_1'),
+                name: MemoryName.of('upload-403'),
+              },
+            ],
+          },
+        ],
+        found: [],
+        held: [],
+        emptied: [],
+        failed: [],
+        at: new Date(),
+      }),
+    );
+
+    const drafted = await stored(set);
+    expect(drafted.hasPendingJob).toBe(false);
+    expect(firstOf(drafted.proposals)?.state).toBe('opened');
+    expect(drafted.pullRequests.holds(URL)).toBe(true);
+
+    await sets.save(
+      drafted.applied({
+        setId: MemorySetId.of('memory_set_1'),
+        stood: [MemoryName.of('upload-403')],
+        gone: [],
+        at: NOW,
+      }),
+    );
+
+    expect(firstOf((await stored(set)).proposals)?.state).toBe('merged');
   });
 
   it('refuses a second set for a task that already has one', async () => {
@@ -160,18 +201,26 @@ describe('storing a task’s memory proposal set', () => {
     const set = newSet();
     await sets.add(set);
     const read = await stored(set);
-    await sets.save(read.remember(proposal(read, 'first')));
+    await sets.save(read.remember(remembering(read, 'first')));
 
     await expect(
-      sets.save(read.remember(proposal(read, 'second'))),
+      sets.save(read.remember(remembering(read, 'second'))),
     ).rejects.toBeInstanceOf(MemoryProposalSetVersionConflictError);
   });
 
-  it('deletes the set of a deleted task, and its proposals with it', async () => {
+  it('keeps the set of a deleted task until its drafting closed out, then deletes it and its proposals with it', async () => {
     const set = newSet();
-    await sets.add(proposing(set, [proposal(set, 'remembered')]));
+    await sets.add(set);
+    const read = await stored(set);
+    await sets.save(read.remember(remembering(read, 'remembered')));
 
-    await sets.save((await stored(set)).delete());
+    await sets.save((await stored(set)).discard(new Date()));
+    const discarded = await stored(set);
+
+    expect(discarded.isDiscarded).toBe(true);
+    expect(discarded.hasPendingJob).toBe(true);
+
+    await sets.save(discarded.closedOut());
 
     expect(await sets.forTask(set.taskId)).toBeNull();
     const left = firstOf(
@@ -182,56 +231,5 @@ describe('storing a task’s memory proposal set', () => {
       ).rows,
     );
     expect(left?.n).toBe(0);
-  });
-});
-
-describe('reading what the team already knows', () => {
-  const approvedMemory = async (
-    id: string,
-    scope: {
-      team?: string;
-      line?: string | null;
-      station?: string | null;
-      repository?: string | null;
-      status?: 'active' | 'retired';
-    },
-  ) =>
-    database.db.execute(sql`
-      insert into memory (id, handle, workspace_id, kind, body, team_id, line_id, station_id, repository, paths,
-        task_id, run_id, steps, notes, source, status, approved_by_id, approved_at, retired_at, retired_by_id)
-      values (${id}, nextval('memory_handle_seq'), 'ws_1', 'preference', ${`Memory ${id}`}, ${scope.team ?? 'team_1'},
-        ${scope.line ?? null}, ${scope.station ?? null}, ${scope.repository ?? null}, '[]'::jsonb,
-        'task_1', 'run_1', '[]'::jsonb, '[2]'::jsonb, 'person',
-        ${scope.status ?? 'active'}, 'user_ada', ${NOW.toISOString()},
-        ${scope.status === 'retired' ? NOW.toISOString() : null}, ${scope.status === 'retired' ? 'user_ada' : null})
-    `);
-
-  it('reads the active memories that apply to this station, and none that do not', async () => {
-    await approvedMemory('team_wide', {});
-    await approvedMemory('this_line', { line: 'line_1' });
-    await approvedMemory('this_station', {
-      line: 'line_1',
-      station: 'station_1',
-    });
-    await approvedMemory('this_repository', { repository: 'acme/api' });
-    await approvedMemory('other_team', { team: 'team_2' });
-    await approvedMemory('other_line', { line: 'line_2' });
-    await approvedMemory('other_station', {
-      line: 'line_1',
-      station: 'station_2',
-    });
-    await approvedMemory('other_repository', { repository: 'acme/web' });
-    await approvedMemory('retired', { status: 'retired' });
-
-    const active = (await memories.mayApplyAt(STATION_CONTEXT)).filter((each) =>
-      each.appliesAt(STATION_CONTEXT, null),
-    );
-
-    expect(active.map((each) => each.id.value).sort()).toEqual([
-      'team_wide',
-      'this_line',
-      'this_repository',
-      'this_station',
-    ]);
   });
 });

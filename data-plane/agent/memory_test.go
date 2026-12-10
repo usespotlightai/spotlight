@@ -19,7 +19,7 @@ type memoryChannel struct {
 	remembered []protocol.RememberRequest
 }
 
-func remembering(t *testing.T, rejecting error) *memoryChannel {
+func remembering(t *testing.T, rejecting error, draft protocol.MemoryDraft) *memoryChannel {
 	t.Helper()
 
 	server, err := serveHandover([]string{"spec"}, nil)
@@ -29,37 +29,37 @@ func remembering(t *testing.T, rejecting error) *memoryChannel {
 	t.Cleanup(func() { _ = server.Close() })
 
 	seen := &memoryChannel{}
-	name := "Ada"
-	provenance := &protocol.MemoryProvenance{TaskID: "task_1", RunID: "run_1"}
 	repository := "acme/api"
+	memory := protocol.Memory{
+		RevisionID: "revision_1", SetID: "set_1", Key: "delivery/upload-retries",
+		Body:    "Uploads retry in the request,\nnot from a queue.\n",
+		Content: "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request,\nnot from a queue.\n",
+		Scope:   "line", Repository: &repository, Paths: []string{"src/uploads"},
+		StoodFrom: "2026-12-01T09:00:00.000Z", Runs: 4,
+	}
 
 	server.Memories(
 		func(received protocol.RecallRequest) (json.RawMessage, error) {
 			seen.recalled = append(seen.recalled, received)
-			memory := protocol.RecalledMemory{
-				Handle: "M-12", Kind: "rejected-approach", Status: "active",
-				Body: "Uploads retry in the request,\nnot from a queue.", Source: "run", Scope: "line",
-				Repository: &repository, Paths: []string{"src/uploads"},
-				ApprovedBy: protocol.MemoryPerson{ID: "user_1", Name: &name},
-				ApprovedAt: "2026-09-21T10:00:00.000Z", Provenance: provenance,
-				Steps:      []protocol.MemoryStep{{Index: 14, Kind: "thought", Text: "A queue needs a worker we do not run."}},
-				Superseded: &protocol.MemoryLink{Handle: "M-7", Body: "Uploads retry from a queue."},
-			}
-			if received.Handle != "" {
+			if received.Key != "" {
 				return json.Marshal(memory)
 			}
 			if received.Words == "nothing" {
-				return json.Marshal([]protocol.RecalledMemory{})
+				return json.Marshal([]protocol.Memory{})
 			}
-			return json.Marshal([]protocol.RecalledMemory{memory})
+			return json.Marshal([]protocol.Memory{memory})
 		},
 		func(received protocol.RememberRequest) (json.RawMessage, error) {
 			if rejecting != nil {
 				return nil, rejecting
 			}
 			seen.remembered = append(seen.remembered, received)
+			scope := received.Scope
+			if scope == "" {
+				scope = "line"
+			}
 			return json.Marshal(protocol.ProposedMemory{
-				Kind: received.Kind, Body: received.Body, Source: "run", Scope: "line",
+				ID: "memory_1", Body: received.Body, State: "proposed", Scope: scope, Paths: []string{}, Draft: draft,
 			})
 		},
 	)
@@ -70,30 +70,57 @@ func remembering(t *testing.T, rejecting error) *memoryChannel {
 	return seen
 }
 
+func writableDraft() protocol.MemoryDraft {
+	file := "memory/core/delivery/upload-retries.md"
+	return protocol.MemoryDraft{
+		Key:      "delivery/upload-retries",
+		Folder:   &protocol.MemoryFolder{Repository: "acme/handbook", Path: "memory/core/delivery"},
+		File:     &file,
+		Writable: true,
+	}
+}
+
+func TestARecallArgumentIsAKeyOnlyWhenItHasASlashAndTheShapeOfAKey(t *testing.T) {
+	for words, want := range map[string]protocol.RecallRequest{
+		"delivery/upload-retries":                {Key: "delivery/upload-retries"},
+		"delivery/implementation/upload-retries": {Key: "delivery/implementation/upload-retries"},
+		"upload-retries":                         {Words: "upload-retries"},
+		"upload retries":                         {Words: "upload retries"},
+		"src/uploads/retry.ts":                   {Words: "src/uploads/retry.ts"},
+		"a/b/c/d":                                {Words: "a/b/c/d"},
+		"Delivery/Upload-Retries":                {Words: "Delivery/Upload-Retries"},
+		"delivery/":                              {Words: "delivery/"},
+		"M-12":                                   {Words: "M-12"},
+	} {
+		if got := recallRequest(words); got != want {
+			t.Errorf("%q asked %+v, want %+v", words, got, want)
+		}
+	}
+}
+
 func TestRecallSearchesByWordsAndShowsEachMemoryBriefly(t *testing.T) {
-	seen := remembering(t, nil)
+	seen := remembering(t, nil, protocol.MemoryDraft{})
 	out := new(bytes.Buffer)
 
 	if err := run([]string{"recall", "upload", "retries"}, strings.NewReader(""), out); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
-	if len(seen.recalled) != 1 || seen.recalled[0].Words != "upload retries" {
+	if len(seen.recalled) != 1 || seen.recalled[0] != (protocol.RecallRequest{Words: "upload retries"}) {
 		t.Fatalf("received %+v", seen.recalled)
 	}
-	for _, want := range []string{
-		"M-12 · rejected approach · line, in acme/api at src/uploads",
-		"Uploads retry in the request, not from a queue.",
-		"From a run on task task_1, approved by Ada on 2026-09-21",
-	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("missing %q in %q", want, out.String())
-		}
+	want := "delivery/upload-retries\n" +
+		"  Uploads retry in the request, not from a queue.\n" +
+		"  Applies to the line, in acme/api at src/uploads.\n" +
+		"\n" +
+		"Read one in full with: spotlight recall <key>\n"
+	if out.String() != want {
+		t.Errorf("output %q", out.String())
 	}
 }
 
 func TestRecallSaysSoWhenNothingMatches(t *testing.T) {
-	remembering(t, nil)
+	remembering(t, nil, protocol.MemoryDraft{})
 	out := new(bytes.Buffer)
 
 	if err := run([]string{"recall", "nothing"}, strings.NewReader(""), out); err != nil {
@@ -105,36 +132,35 @@ func TestRecallSaysSoWhenNothingMatches(t *testing.T) {
 	}
 }
 
-func TestRecallByHandleShowsTheMemoryInFullWithItsProvenance(t *testing.T) {
-	seen := remembering(t, nil)
+func TestRecallByKeyShowsTheMemoryInFull(t *testing.T) {
+	seen := remembering(t, nil, protocol.MemoryDraft{})
 	out := new(bytes.Buffer)
 
-	if err := run([]string{"recall", "m-12"}, strings.NewReader(""), out); err != nil {
+	if err := run([]string{"recall", "delivery/upload-retries"}, strings.NewReader(""), out); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
-	if len(seen.recalled) != 1 || seen.recalled[0].Handle != "M-12" || seen.recalled[0].Words != "" {
+	if len(seen.recalled) != 1 || seen.recalled[0] != (protocol.RecallRequest{Key: "delivery/upload-retries"}) {
 		t.Fatalf("received %+v", seen.recalled)
 	}
-	for _, want := range []string{
-		"step 14, thought: A queue needs a worker we do not run.",
-		"It replaced M-7: Uploads retry from a queue.",
-		"spotlight trace --task task_1",
-	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("missing %q in %q", want, out.String())
-		}
+	want := "delivery/upload-retries\n\n" +
+		"Uploads retry in the request,\nnot from a queue.\n\n" +
+		"Applies to the line, in acme/api at src/uploads.\n" +
+		"It stands since 2026-12-01.\n" +
+		"Its file is .spotlight/memory/delivery/upload-retries.md.\n"
+	if out.String() != want {
+		t.Errorf("output %q", out.String())
 	}
 }
 
-func TestRememberProposesWithAbsolutePaths(t *testing.T) {
-	seen := remembering(t, nil)
+func TestRememberSendsTheBodyScopeAndAbsolutePaths(t *testing.T) {
+	seen := remembering(t, nil, writableDraft())
 	out := new(bytes.Buffer)
 	dir := t.TempDir()
 	t.Chdir(dir)
 
 	err := run([]string{
-		"remember", "--kind", "rationale", "--body", "-",
+		"remember", "--body", "-", "--scope", "team",
 		"--path", "api/src/uploads", "--path", "web",
 	}, strings.NewReader("Retry in the request.\n"), out)
 	if err != nil {
@@ -147,40 +173,92 @@ func TestRememberProposesWithAbsolutePaths(t *testing.T) {
 		t.Fatalf("remembered %+v", seen.remembered)
 	}
 	got := seen.remembered[0]
-	if got.Kind != "rationale" || got.Body != "Retry in the request." {
+	if got.Body != "Retry in the request." || got.Scope != "team" || got.Cwd != working {
 		t.Errorf("remembered %+v", got)
 	}
 	if len(got.Paths) != 2 || !filepath.IsAbs(got.Paths[0]) ||
 		(!strings.HasPrefix(got.Paths[0], working) && !strings.HasPrefix(got.Paths[0], resolved)) {
 		t.Errorf("paths %v", got.Paths)
 	}
-	if !strings.Contains(out.String(), "waits in the inbox for a person to approve it") {
+	want := "Proposed delivery/upload-retries for the team: Retry in the request.\n" +
+		"Spotlight opens a pull request in acme/handbook. Later runs get the memory when a person merges it.\n"
+	if out.String() != want {
+		t.Errorf("output %q", out.String())
+	}
+}
+
+func TestRememberSendsNoKindAndNoScopeWhenNoneIsGiven(t *testing.T) {
+	server, err := serveHandover([]string{"spec"}, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	var sent map[string]any
+	server.Memories(nil, func(received protocol.RememberRequest) (json.RawMessage, error) {
+		raw, _ := json.Marshal(received)
+		_ = json.Unmarshal(raw, &sent)
+		return json.Marshal(protocol.ProposedMemory{Body: received.Body, Scope: "line", Draft: protocol.MemoryDraft{Key: "delivery/x"}})
+	})
+	t.Setenv(protocol.AgentAPIURLVar, server.URL())
+	t.Setenv(protocol.AgentAPITokenVar, server.Token())
+
+	if err := run([]string{"remember", "--body", "Something."}, strings.NewReader(""), new(bytes.Buffer)); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	keys := make([]string, 0, len(sent))
+	for key := range sent {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	if !slices.Equal(keys, []string{"body", "cwd"}) {
+		t.Errorf("sent %v", sent)
+	}
+}
+
+func TestRememberSaysTheProposalWaitsInTheInboxWhereSpotlightCannotWriteIt(t *testing.T) {
+	remembering(t, nil, protocol.MemoryDraft{Key: "delivery/upload-retries"})
+	out := new(bytes.Buffer)
+
+	if err := run([]string{"remember", "--body", "Retry in the request."}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	want := "Proposed delivery/upload-retries for the line: Retry in the request.\n" +
+		"It waits in the inbox. Later runs get the memory when a person adds it to the team's memory set.\n"
+	if out.String() != want {
 		t.Errorf("output %q", out.String())
 	}
 }
 
 func TestRememberShowsWhySpotlightRejectedIt(t *testing.T) {
-	remembering(t, errors.New("A memory is one of rationale, rejected-approach, failure, environment, preference, correction, not gossip"))
+	remembering(t, errors.New("api/src/uploads is outside the repositories this run checked out"), protocol.MemoryDraft{})
 
-	err := run([]string{"remember", "--kind", "gossip", "--body", "Something."}, strings.NewReader(""), new(bytes.Buffer))
+	err := run([]string{"remember", "--body", "Something.", "--path", "/elsewhere"}, strings.NewReader(""), new(bytes.Buffer))
 
-	if err == nil || !strings.Contains(err.Error(), "one of rationale, rejected-approach") {
+	if err == nil || !strings.Contains(err.Error(), "outside the repositories") {
 		t.Fatalf("got %v", err)
 	}
 }
 
-func TestRememberRequiresAKindAndABody(t *testing.T) {
-	remembering(t, nil)
+func TestRememberRequiresABodyAndAKnownScope(t *testing.T) {
+	seen := remembering(t, nil, protocol.MemoryDraft{})
 
 	for _, args := range [][]string{
-		{"remember", "--body", "Something."},
-		{"remember", "--kind", "rationale"},
-		{"remember", "--kind", "rationale", "--body", "Something.", "stray"},
+		{"remember"},
+		{"remember", "--body", "Something.", "stray"},
+		{"remember", "--body", "Something.", "--scope", "workspace"},
+		{"remember", "--body", "Something.", "--kind", "rationale"},
+		{"remember", "--body", "Something.", "--supersedes", "delivery/upload-retries"},
 	} {
 		if err := run(args, strings.NewReader(""), new(bytes.Buffer)); err == nil ||
-			!strings.Contains(err.Error(), "spotlight remember --kind") {
+			!strings.Contains(err.Error(), "spotlight remember --body") {
 			t.Errorf("%v: got %v", args, err)
 		}
+	}
+	if len(seen.remembered) != 0 {
+		t.Errorf("remembered %+v", seen.remembered)
 	}
 }
 
@@ -198,7 +276,20 @@ func TestRememberHelpLeavesTheStateOfTheSandboxToTheNote(t *testing.T) {
 	}
 }
 
-func forgetting(t *testing.T) *[]protocol.ForgetRequest {
+func TestMemoryHelpNamesKeysAndNoKinds(t *testing.T) {
+	registry := help.NewRegistry(Commands)
+
+	for _, command := range []help.Command{recallHelp, rememberHelp, forgetHelp} {
+		rendered := registry.Render(command)
+		for _, gone := range []string{"--kind", "--supersedes", "M-12", "handle", "rationale"} {
+			if strings.Contains(rendered, gone) {
+				t.Errorf("%s --help still says %q:\n%s", command.Path, gone, rendered)
+			}
+		}
+	}
+}
+
+func forgetting(t *testing.T, draft protocol.MemoryDraft) *[]protocol.ForgetRequest {
 	t.Helper()
 
 	server, err := serveHandover([]string{"spec"}, nil)
@@ -210,7 +301,10 @@ func forgetting(t *testing.T) *[]protocol.ForgetRequest {
 	seen := []protocol.ForgetRequest{}
 	server.Forgetting(func(received protocol.ForgetRequest) (json.RawMessage, error) {
 		seen = append(seen, received)
-		return json.Marshal(protocol.ProposedMemory{Kind: "rationale", Body: "Uploads retry from a queue.", Scope: "line"})
+		return json.Marshal(protocol.ProposedMemory{
+			ID: "memory_2", Body: "Uploads retry from a queue.", State: "proposed", Scope: "line",
+			Forgets: &protocol.Forgetting{Key: received.Key, Reason: received.Because}, Draft: draft,
+		})
 	})
 	t.Setenv(protocol.AgentAPIURLVar, server.URL())
 	t.Setenv(protocol.AgentAPITokenVar, server.Token())
@@ -218,36 +312,60 @@ func forgetting(t *testing.T) *[]protocol.ForgetRequest {
 	return &seen
 }
 
-func TestForgetProposesToRetireAMemoryWithAReason(t *testing.T) {
-	seen := forgetting(t)
+func TestForgetSendsTheKeyAndTheReason(t *testing.T) {
+	seen := forgetting(t, writableDraft())
 	out := new(bytes.Buffer)
 
-	err := run([]string{"forget", "m-12", "--because", "The queue was removed."}, strings.NewReader(""), out)
+	err := run([]string{"forget", "delivery/upload-retries", "--because", "The queue was removed."}, strings.NewReader(""), out)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
-	if len(*seen) != 1 || (*seen)[0] != (protocol.ForgetRequest{Handle: "M-12", Because: "The queue was removed."}) {
+	if len(*seen) != 1 || (*seen)[0] != (protocol.ForgetRequest{Key: "delivery/upload-retries", Because: "The queue was removed."}) {
 		t.Errorf("forgot %+v", *seen)
 	}
-	if !strings.Contains(out.String(), "Proposed to retire M-12: Uploads retry from a queue.") {
+	want := "Proposed to forget delivery/upload-retries: Uploads retry from a queue.\n" +
+		"Spotlight opens a pull request in acme/handbook that deletes its file. The team keeps the memory until a person merges it.\n"
+	if out.String() != want {
 		t.Errorf("output %q", out.String())
 	}
 }
 
-func TestForgetRequiresAHandleAndAReason(t *testing.T) {
-	forgetting(t)
+func TestForgetTakesATeamKeyAndAReasonFromStandardInput(t *testing.T) {
+	seen := forgetting(t, protocol.MemoryDraft{Key: "upload-retries"})
+	out := new(bytes.Buffer)
+
+	err := run([]string{"forget", "--because", "-", "upload-retries"}, strings.NewReader("The queue was removed.\n"), out)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if len(*seen) != 1 || (*seen)[0] != (protocol.ForgetRequest{Key: "upload-retries", Because: "The queue was removed."}) {
+		t.Errorf("forgot %+v", *seen)
+	}
+	if !strings.Contains(out.String(), "It waits in the inbox. The team keeps the memory until a person removes it") {
+		t.Errorf("output %q", out.String())
+	}
+}
+
+func TestForgetRequiresAKeyAndAReason(t *testing.T) {
+	seen := forgetting(t, protocol.MemoryDraft{})
 
 	for _, args := range [][]string{
 		{"forget", "--because", "Gone."},
-		{"forget", "memory_1", "--because", "Gone."},
-		{"forget", "M-12"},
-		{"forget", "M-12", "M-13", "--because", "Gone."},
+		{"forget", "M-12", "--because", "Gone."},
+		{"forget", "delivery/upload-retries.md", "--because", "Gone."},
+		{"forget", "a/b/c/d", "--because", "Gone."},
+		{"forget", "delivery/upload-retries"},
+		{"forget", "delivery/upload-retries", "delivery/flaky-tests", "--because", "Gone."},
 	} {
 		if err := run(args, strings.NewReader(""), new(bytes.Buffer)); err == nil ||
-			!strings.Contains(err.Error(), "spotlight forget <handle>") {
+			!strings.Contains(err.Error(), "spotlight forget <key>") {
 			t.Errorf("%v: got %v", args, err)
 		}
+	}
+	if len(*seen) != 0 {
+		t.Errorf("forgot %+v", *seen)
 	}
 }
 

@@ -6,7 +6,7 @@ export interface MemoryFileRepositoryDto {
 export interface MemoryFileDto {
   readonly path: string;
   readonly body: string;
-  readonly handle: string;
+  readonly key: string;
   readonly repository: MemoryFileRepositoryDto | null;
   readonly paths: readonly string[];
   readonly briefed: boolean;

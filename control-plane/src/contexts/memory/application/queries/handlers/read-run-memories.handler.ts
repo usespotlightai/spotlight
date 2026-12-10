@@ -1,21 +1,18 @@
-import type {
-  RunMemoriesDto,
-  RunProposalDto,
-} from '@memory/application/dto/team-memory.dto';
+import type { RunMemoriesDto } from '@memory/application/dto/memory-review.dto';
 import type { MemoryUsesPort } from '@memory/application/ports/memory-uses.port';
 import type { ReviewsPort } from '@memory/application/ports/reviews.port';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import type { WorkPort } from '@memory/application/ports/work.port';
 import type { ReadRunMemoriesQuery } from '@memory/application/queries/read-run-memories.query';
 import type { MemoryAccess } from '@memory/application/services/memory-access.service';
 import type { MemoryReviews } from '@memory/application/services/memory-reviews.service';
-import type { TeamMemoryViews } from '@memory/application/services/team-memory-views.service';
-import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
+import type { MemoryViews } from '@memory/application/services/memory-views.service';
 import { UnknownRunError } from '@memory/domain/exceptions/unknown-run.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
-import type { MemoryRepository } from '@memory/domain/repositories/memory.repository';
 import type { TeamAccess } from '@memory/domain/services/team-access';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import { LOOKED_UP } from '@memory/domain/value-objects/memory-use';
+import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -30,11 +27,11 @@ export class ReadRunMemoriesHandler implements QueryHandlerPort<
   constructor(
     private readonly access: MemoryAccess,
     private readonly work: WorkPort,
-    private readonly memories: MemoryRepository,
+    private readonly standing: StandingMemoriesPort,
     private readonly sets: MemoryProposalSetRepository,
     private readonly uses: MemoryUsesPort,
     private readonly reviews: MemoryReviews,
-    private readonly views: TeamMemoryViews,
+    private readonly views: MemoryViews,
     private readonly reviewItems: ReviewsPort,
   ) {}
 
@@ -69,9 +66,9 @@ export class ReadRunMemoriesHandler implements QueryHandlerPort<
           : null;
 
       return {
-        briefed: await this.views.summaries(briefed),
-        omitted: await this.views.summaries(omitted),
-        recalled: await this.views.summaries(remembered),
+        briefed: await this.views.of(briefed),
+        omitted: await this.views.of(omitted),
+        recalled: await this.views.of(remembered),
         proposed,
         reviewItemId,
       };
@@ -83,39 +80,23 @@ export class ReadRunMemoriesHandler implements QueryHandlerPort<
   private async teamMemories(
     access: TeamAccess,
     ids: readonly string[],
-  ): Promise<readonly Memory[]> {
-    const found = await this.memories.findAll(
-      [...new Set(ids)].map((each) => MemoryId.of(each)),
+  ): Promise<readonly StandingMemory[]> {
+    const unique = [...new Set(ids)];
+    const found = await this.standing.withRevisions(
+      unique.map((each) => MemoryRevisionId.of(each)),
     );
 
-    return found.filter((each) => access.includes(each));
+    return unique.flatMap(
+      (id) =>
+        found.find(
+          (each) => each.revisionId.value === id && access.includes(each),
+        ) ?? [],
+    );
   }
 
-  private async proposedIn(
-    taskId: TaskId,
-    runId: RunId,
-  ): Promise<RunProposalDto[]> {
+  private async proposedIn(taskId: TaskId, runId: RunId) {
     const set = await this.sets.forTask(taskId);
 
-    if (!set) {
-      return [];
-    }
-
-    const review = await this.reviews.of(set, runId);
-
-    return Promise.all(
-      review.memories.map(async (proposal) => {
-        const memory =
-          proposal.state === 'approved'
-            ? await this.memories.find(MemoryId.of(proposal.id))
-            : null;
-
-        return {
-          ...proposal,
-          handle: memory?.handle.value ?? null,
-          status: memory?.status ?? null,
-        };
-      }),
-    );
+    return set ? (await this.reviews.of(set, runId)).memories : [];
   }
 }

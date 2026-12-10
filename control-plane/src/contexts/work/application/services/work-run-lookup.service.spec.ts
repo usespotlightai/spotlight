@@ -161,6 +161,11 @@ const lookingUp = (seen: Seen) => {
       attemptsOfRun: async () => [...(seen.attempts ?? [])],
     }),
     readings,
+    {
+      ofTrial: async () => [
+        { line: 'delivery', station: null, files: { retries: 'Retry.\n' } },
+      ],
+    },
   );
 };
 
@@ -262,6 +267,7 @@ describe('WorkRunLookup, finding the run a runner leases', () => {
     expect(found?.replayedTaskId).toBeNull();
     expect(found?.asOf).toBeNull();
     expect(found?.trial).toBe(false);
+    expect(found?.plannedMemories).toEqual([]);
   });
 
   it('names a trial’s team, repositories and the task it replays, as of when its original started, even once its station is gone', async () => {
@@ -289,6 +295,9 @@ describe('WorkRunLookup, finding the run a runner leases', () => {
     expect(found?.replayedTaskId?.value).toBe('task_1');
     expect(found?.trial).toBe(true);
     expect(found?.isolated).toBe(true);
+    expect(found?.plannedMemories).toEqual([
+      { line: 'delivery', station: null, files: { retries: 'Retry.\n' } },
+    ]);
   });
 
   it('says an isolated run without a dispatch works for its team, with no repositories', async () => {

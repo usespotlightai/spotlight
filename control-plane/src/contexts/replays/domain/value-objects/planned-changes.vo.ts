@@ -1,5 +1,9 @@
 import { InvalidCandidateError } from '@replays/domain/exceptions/invalid-candidate.error';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
+import {
+  type PlannedMemorySetInput,
+  PlannedMemorySets,
+} from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 
 type DependencyKind =
@@ -41,6 +45,7 @@ export interface PlannedChangesInput {
   readonly harnessProfiles?: readonly string[];
   readonly integrations?: readonly PlannedIntegration[];
   readonly hooks?: readonly PlannedHookInput[];
+  readonly memories?: readonly PlannedMemorySetInput[];
 }
 
 const MAX_KEYS = 256;
@@ -130,6 +135,7 @@ export class PlannedChanges {
     readonly harnessProfiles: readonly string[],
     readonly integrations: readonly PlannedIntegration[],
     readonly hooks: readonly PlannedHook[],
+    readonly memories: PlannedMemorySets,
   ) {}
 
   static none(): PlannedChanges {
@@ -143,6 +149,7 @@ export class PlannedChanges {
       keysOf('harness profile', input.harnessProfiles),
       integrationsOf(input.integrations),
       hooksOf(input.hooks),
+      PlannedMemorySets.of(input.memories ?? []),
     );
   }
 
@@ -162,6 +169,7 @@ export class PlannedChanges {
         ...each,
         definition: each.definition?.fields ?? null,
       })),
+      memories: this.memories.value,
     };
   }
 
@@ -172,6 +180,7 @@ export class PlannedChanges {
       this.harnessProfiles,
       this.integrations,
       this.hooks,
+      this.memories.value,
     ];
   }
 }

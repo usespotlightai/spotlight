@@ -1,21 +1,25 @@
 import { randomUUID } from 'node:crypto';
 
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
+import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import {
   MEMORY_PROPOSAL_SETS,
   type MemoryProposalSetRepository,
 } from '@memory/domain/repositories/memory-proposal-set.repository';
-import { Remembering } from '@memory/domain/services/remembering';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
+import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
+import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
-import { firstOf } from '@shared-kernel/domain/item-at';
-import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -28,16 +32,14 @@ import { createTeam } from './support/team';
 
 const NOW = new Date('2026-09-27T10:00:00.000Z');
 
-const API = Repository.of('acme/api');
-
 interface ReviewBody {
   readonly runId: string;
   readonly memories: readonly {
     readonly id: string;
     readonly body: string;
-    readonly source: string;
     readonly state: string;
-    readonly decision: { readonly by: string; readonly name: string } | null;
+    readonly closedBy: { readonly id: string; readonly name: string } | null;
+    readonly settledAt: string | null;
   }[];
 }
 
@@ -66,61 +68,58 @@ let team: Awaited<ReturnType<typeof createTeam>>;
 
 const proposing = async (
   bodies: readonly string[],
-  fromOutside = false,
-  kept: { readonly runId: RunId; readonly attempt: number } | null = null,
+  kept: RunId | null = null,
 ): Promise<RunId> => {
-  const runId = kept?.runId ?? RunId.of(`run_${randomUUID().slice(0, 8)}`);
+  const runId = kept ?? RunId.of(`run_${randomUUID().slice(0, 8)}`);
   const sets = app.get<MemoryProposalSetRepository>(MEMORY_PROPOSAL_SETS);
-  const existing = await sets.forTask(team.list.id);
-  const remembering = Remembering.of({
-    taskId: team.list.id,
-    runId,
-    asOf: null,
-    isolated: false,
-    trial: false,
-  });
-  const drafted = bodies.reduce(
-    (set, body) =>
-      set.remember(
-        remembering.proposalOf({
-          id: MemoryId.of(randomUUID()),
-          remembered: {
-            kind: 'preference',
-            body,
-            scope: 'team',
-            paths: [],
-            supersedes: null,
-          },
-          at: {
-            runContext: {
-              teamId: team.teamId,
-              lineId: LineId.of(team.line.id.value),
-              stationId: StationId.of(team.stationId.value),
-              repositories: [API],
-            },
-            steps: [{ index: 5, kind: 'remember' }],
-            cited: [],
-            fromOutside,
-          },
-          now: NOW,
+  await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
+    const existing = await sets.forTaskLocked(team.list.id);
+    const drafted = bodies.reduce(
+      (set, body) =>
+        set.remember(
+          MemoryProposal.remembering({
+            id: MemoryProposalId.of(randomUUID()),
+            body: MemoryBody.of(body),
+            scope: MemoryScope.of({ teamId: team.teamId }),
+            provenance: MemoryProvenance.of({
+              taskId: team.list.id,
+              runId,
+              steps: [5],
+              notes: [],
+            }),
+            recordedAt: NOW,
+          }),
+        ),
+      existing ??
+        MemoryProposalSet.create({
+          id: MemoryProposalSetId.of(randomUUID()),
+          taskId: team.list.id,
+          workspaceId: team.workspaceId,
         }),
-      ),
-    existing ??
-      MemoryProposalSet.create({
-        id: MemoryProposalSetId.of(randomUUID()),
-        taskId: team.list.id,
-        workspaceId: team.workspaceId,
-      }),
-  );
+    );
 
-  if (existing) {
-    await sets.save(drafted);
-  } else {
-    await sets.add(drafted);
-  }
+    if (existing) {
+      await sets.save(drafted);
+    } else {
+      await sets.add(drafted);
+    }
+  });
 
   return runId;
 };
+
+const rejecting = (runId: RunId, id: string | undefined) =>
+  served(app)
+    .post(`${reviewPath(runId)}/${id}/reject`)
+    .set(TEST_USER_HEADER, team.owner.value);
+
+const proposalsOf = async (runId: RunId) =>
+  bodyOf<ReviewBody>(
+    await served(app)
+      .get(reviewPath(runId))
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  ).memories;
 
 const reviewPath = (runId: RunId) =>
   `/api/teams/${team.teamId.value}/tasks/${team.list.id.value}/runs/${runId.value}/memories`;
@@ -193,56 +192,33 @@ describe('reviewing the memories a run proposed', () => {
     ).toEqual(['One.', 'Two.', 'Three.']);
   });
 
-  it('makes approved memories active, edited or not, and resolves the item once all are decided', async () => {
-    const runId = await proposing(['Approve me.', 'Edit me.', 'Drop me.']);
+  it('closes a rejected memory as the person’s decision, and resolves the item once nothing waits', async () => {
+    const runId = await proposing(['Keep me.', 'Drop me.']);
     await eventually(async () =>
       inboxRequestFor(await inbox(team.owner.value), runId),
     );
-    const [approve, edit, drop] = bodyOf<ReviewBody>(
-      await served(app)
-        .get(reviewPath(runId))
-        .set(TEST_USER_HEADER, team.owner.value),
-    ).memories;
+    const proposals = await proposalsOf(runId);
+    const keep = itemAt(proposals, 0);
+    const drop = itemAt(proposals, 1);
 
-    const approved = await served(app)
-      .post(`${reviewPath(runId)}/approve`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .send({
-        memories: [{ id: approve.id }, { id: edit.id, body: 'Edited.' }],
-      });
-    const rejected = await served(app)
-      .post(`${reviewPath(runId)}/${drop.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
+    const rejected = await rejecting(runId, drop?.id);
 
-    expect(approved.status).toBe(200);
     expect(rejected.status).toBe(200);
     expect(
       bodyOf<ReviewBody>(rejected).memories.map((each) => [
-        each.state,
         each.body,
-        each.decision?.name,
+        each.state,
+        each.closedBy?.name ?? null,
       ]),
     ).toEqual([
-      ['approved', 'Approve me.', 'Ada'],
-      ['approved', 'Edited.', 'Ada'],
-      ['rejected', 'Drop me.', 'Ada'],
+      ['Keep me.', 'proposed', null],
+      ['Drop me.', 'closed', 'Ada'],
     ]);
+    expect(
+      inboxRequestFor(await inbox(team.owner.value), runId)?.resolved,
+    ).toBe(false);
 
-    const active = await eventually(async () => {
-      const rows = await db
-        .select()
-        .from(schema.memory)
-        .where(eq(schema.memory.runId, runId.value));
-      return rows.length === 2 && rows;
-    });
-    expect(active.map((each) => each.body).sort()).toEqual([
-      'Approve me.',
-      'Edited.',
-    ]);
-    expect(active.every((each) => each.approvedById === team.owner.value)).toBe(
-      true,
-    );
-    expect(active.every((each) => each.steps?.join() === '5')).toBe(true);
+    await rejecting(runId, keep?.id).expect(200);
 
     const resolvedItem = await eventually(async () => {
       const item = inboxRequestFor(await inbox(team.owner.value), runId);
@@ -251,84 +227,15 @@ describe('reviewing the memories a run proposed', () => {
     expect(resolvedItem.resolved).toBe(true);
   });
 
-  it('never stores a rejected memory', async () => {
-    const runId = await proposing(['Never approve me.']);
-    const only = firstOf(
-      bodyOf<ReviewBody>(
-        await served(app)
-          .get(reviewPath(runId))
-          .set(TEST_USER_HEADER, team.owner.value),
-      ).memories,
-    );
-
-    await served(app)
-      .post(`${reviewPath(runId)}/${only?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
-    await eventually(async () => {
-      const item = inboxRequestFor(await inbox(team.owner.value), runId);
-      return item?.resolved;
-    });
-
-    const stored = await db
-      .select()
-      .from(schema.memory)
-      .where(eq(schema.memory.id, only?.id ?? ''));
-    expect(stored).toEqual([]);
-  });
-
-  it('restores a rejected memory, opening its inbox item again', async () => {
-    const runId = await proposing(['Bring me back.']);
-    const only = firstOf(
-      bodyOf<ReviewBody>(
-        await served(app)
-          .get(reviewPath(runId))
-          .set(TEST_USER_HEADER, team.owner.value),
-      ).memories,
-    );
-    await served(app)
-      .post(`${reviewPath(runId)}/${only?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
-    await eventually(async () => {
-      const item = inboxRequestFor(await inbox(team.owner.value), runId);
-      return item?.resolved;
-    });
-
-    const restored = await served(app)
-      .delete(`${reviewPath(runId)}/${only?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
-
-    expect(restored.status).toBe(200);
-    expect(
-      bodyOf<ReviewBody>(restored).memories.map((each) => [
-        each.state,
-        each.decision,
-      ]),
-    ).toEqual([['proposed', null]]);
-    const reopened = await eventually(async () => {
-      const item = inboxRequestFor(await inbox(team.owner.value), runId);
-      return item && !item.resolved && item;
-    });
-    expect(reopened.resolved).toBe(false);
-  });
-
-  it('opens the item of a run again when it proposes more after everything it proposed was decided', async () => {
+  it('opens the item of a run again when it proposes more after everything it proposed was settled', async () => {
     const runId = await proposing(['Decide me first.']);
-    const only = firstOf(
-      bodyOf<ReviewBody>(
-        await served(app)
-          .get(reviewPath(runId))
-          .set(TEST_USER_HEADER, team.owner.value),
-      ).memories,
-    );
-    await served(app)
-      .post(`${reviewPath(runId)}/${only?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
+    await rejecting(runId, firstOf(await proposalsOf(runId))?.id).expect(200);
     await eventually(async () => {
       const item = inboxRequestFor(await inbox(team.owner.value), runId);
       return item?.resolved;
     });
 
-    await proposing(['Ask me after the wait.'], false, { runId, attempt: 2 });
+    await proposing(['Ask me after the wait.'], runId);
 
     const reopened = await eventually(async () => {
       const item = inboxRequestFor(await inbox(team.owner.value), runId);
@@ -337,86 +244,21 @@ describe('reviewing the memories a run proposed', () => {
     expect(reopened.resolved).toBe(false);
   });
 
-  it('restores only a rejected memory', async () => {
-    const runId = await proposing(['Keep me.']);
-    const only = firstOf(
-      bodyOf<ReviewBody>(
-        await served(app)
-          .get(reviewPath(runId))
-          .set(TEST_USER_HEADER, team.owner.value),
-      ).memories,
-    );
-
-    const restored = await served(app)
-      .delete(`${reviewPath(runId)}/${only?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
-
-    expect(restored.status).toBe(409);
-  });
-
-  it('approves a memory from outside the team only on its own', async () => {
-    const runId = await proposing(['Outside one.', 'Outside two.'], true);
-    const [first, second] = bodyOf<ReviewBody>(
-      await served(app)
-        .get(reviewPath(runId))
-        .set(TEST_USER_HEADER, team.owner.value),
-    ).memories;
-
-    const together = await served(app)
-      .post(`${reviewPath(runId)}/approve`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .send({ memories: [{ id: first.id }, { id: second.id }] });
-    const alone = await served(app)
-      .post(`${reviewPath(runId)}/approve`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .send({ memories: [{ id: first.id }] });
-
-    expect(first.source).toBe('outside');
-    expect(together.status).toBe(422);
-    expect(alone.status).toBe(200);
-  });
-
-  it('answers a second decision on the same memory with a conflict', async () => {
+  it('answers a second rejection of the same memory with a conflict', async () => {
     const runId = await proposing(['Decide me once.']);
-    const only = firstOf(
-      bodyOf<ReviewBody>(
-        await served(app)
-          .get(reviewPath(runId))
-          .set(TEST_USER_HEADER, team.owner.value),
-      ).memories,
-    );
+    const only = firstOf(await proposalsOf(runId));
 
-    await served(app)
-      .post(`${reviewPath(runId)}/${only?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
-    const again = await served(app)
-      .post(`${reviewPath(runId)}/approve`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .send({ memories: [{ id: only?.id }] });
+    await rejecting(runId, only?.id).expect(200);
 
-    expect(again.status).toBe(409);
+    expect((await rejecting(runId, only?.id)).status).toBe(409);
   });
 
   it('decides a memory only under the run that proposed it', async () => {
     const first = await proposing(['From the first run.']);
-    const earlier = firstOf(
-      bodyOf<ReviewBody>(
-        await served(app)
-          .get(reviewPath(first))
-          .set(TEST_USER_HEADER, team.owner.value),
-      ).memories,
-    );
-    await served(app)
-      .post(`${reviewPath(first)}/approve`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .send({ memories: [{ id: earlier?.id }] });
+    const earlier = firstOf(await proposalsOf(first));
     const second = await proposing(['From the second run.']);
 
-    const elsewhere = await served(app)
-      .post(`${reviewPath(second)}/${earlier?.id}/reject`)
-      .set(TEST_USER_HEADER, team.owner.value);
-
-    expect(elsewhere.status).toBe(404);
+    expect((await rejecting(second, earlier?.id)).status).toBe(404);
   });
 
   it('shows nothing to anyone outside the task’s workspace', async () => {

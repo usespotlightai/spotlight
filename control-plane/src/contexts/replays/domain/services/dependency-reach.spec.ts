@@ -35,6 +35,17 @@ const reached = (
 const hook = (key: string) => ({ key, lines: [], stations: [] });
 
 describe('dependenciesChanged', () => {
+  it('never names a memory set, since candidate runs are briefed with the planned memories', () => {
+    expect(
+      reached({
+        memories: [
+          { files: null, removed: true },
+          { line: 'delivery', files: { retries: 'Uploads retry.\n' } },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
   it('names the harness profile and skills the station depends on', () => {
     expect(
       reached({ harnessProfiles: ['careful', 'other'], skills: ['tdd', 'x'] }),

@@ -220,6 +220,7 @@ describe('OrderTaskRun', () => {
         tools: [],
         decisions: false,
         memories: false,
+        memoryFiles: [],
       },
       'c'.repeat(64),
     );

@@ -30,6 +30,10 @@ import type {
   WorkedRunRow,
 } from '@work/application/ports/station-run-reader.port';
 import { BEFORE_ITS_WORK } from '@work/domain/services/trialability';
+import {
+  stationConfigPartsOf,
+  storedStationConfigPartsOf,
+} from '@work/infrastructure/persistence/drizzle/mappers/station-config-parts.mapper';
 import { stationsPerLine } from '@work/infrastructure/persistence/drizzle/readers/task-trail';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -126,6 +130,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
 
     return {
       ...ran,
+      config: storedStationConfigPartsOf(row.config),
       taskId: row.taskId,
       repositories: row.repositories.map((each) => Repository.of(each)),
       earlier: earlier.flatMap((each) => {
@@ -175,6 +180,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
         ? [
             {
               ...row,
+              config: storedStationConfigPartsOf(row.config),
               harness: run.harness.value,
               progress: RunReadingMapper.progress(run.progress),
               startedAt: run.spent.firstStartedAt,
@@ -201,7 +207,12 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
 
     return rows.flatMap((row) =>
       nonEmpty(row.fingerprint) && row.parts
-        ? [{ fingerprint: row.fingerprint, parts: row.parts }]
+        ? [
+            {
+              fingerprint: row.fingerprint,
+              parts: stationConfigPartsOf(row.parts),
+            },
+          ]
         : [],
     );
   }

@@ -1,6 +1,7 @@
 import type { OracleAnswer } from '@replays/domain/services/oracle-answer';
 import type { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import type { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
@@ -19,6 +20,7 @@ export interface TrialRequest {
   readonly stationId: StationId;
   readonly block: StationBlock;
   readonly line: PlannedLine | null;
+  readonly memories: PlannedMemorySets;
   readonly answer: OracleAnswer | null;
   readonly upToItsAsk: boolean;
 }

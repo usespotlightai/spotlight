@@ -17,6 +17,10 @@ import { UpdateHarnessProfileCommand } from '@configuration/application/commands
 import { UpdateSkillCommand } from '@configuration/application/commands/update-skill.command';
 import { WriteTerraformStateCommand } from '@configuration/application/commands/write-terraform-state.command';
 import {
+  EXPORTABLE_MEMORY_SETS,
+  type ExportableMemorySetsPort,
+} from '@configuration/application/ports/exportable-memory-sets.port';
+import {
   HARNESS_PROFILE_COMPILER,
   type HarnessProfileCompilerPort,
 } from '@configuration/application/ports/harness-profile-compiler.port';
@@ -323,6 +327,7 @@ const adapters: Provider[] = [
       TEAM_DIRECTORY,
       LINE_RESOURCES,
       SKILL_RESOURCES,
+      EXPORTABLE_MEMORY_SETS,
       INTEGRATION_CONFIGS,
       HOOK_CONFIGS,
       HARNESS_PROFILE_RESOURCES,
@@ -337,6 +342,7 @@ const adapters: Provider[] = [
       teams: TeamDirectoryPort,
       lines: LineResourcesPort,
       skills: SkillResourcesPort,
+      memorySets: ExportableMemorySetsPort,
       integrations: IntegrationConfigsPort,
       hooks: HookConfigsPort,
       profiles: HarnessProfileResourcesPort,
@@ -351,6 +357,7 @@ const adapters: Provider[] = [
         teams,
         lines,
         skills,
+        memorySets,
         integrations,
         hooks,
         profiles,
@@ -500,6 +507,7 @@ const handlers: Provider[] = [
       TEAM_DIRECTORY,
       LINE_RESOURCES,
       SKILL_RESOURCES,
+      EXPORTABLE_MEMORY_SETS,
       INTEGRATION_CONFIGS,
       HOOK_CONFIGS,
       HARNESS_PROFILE_RESOURCES,

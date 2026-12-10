@@ -7,6 +7,8 @@ import type {
   RepositoryContentsPort,
   RepositoryFileContent,
   RepositoryFileDto,
+  RepositoryFolderFile,
+  RepositoryHead,
 } from '@github/application/ports/repository-contents.port';
 import {
   answered,
@@ -46,6 +48,7 @@ interface Ref {
 
 interface Contents {
   readonly type?: string;
+  readonly name?: string;
   readonly path?: string;
   readonly encoding?: string;
   readonly content?: string;
@@ -62,7 +65,14 @@ interface BlobContents {
 
 interface Commit {
   readonly tree?: Sha;
+  readonly message?: string;
 }
+
+const messageOf = (commit: RepositoryCommit): string =>
+  commit.mark === null ? commit.message : `${commit.message}\n\n${commit.mark}`;
+
+const carries = (message: string | undefined, mark: string | null): boolean =>
+  mark !== null && (message ?? '').trimEnd().endsWith(`\n${mark}`);
 
 const decoded = (base64: string): string =>
   Buffer.from(base64, 'base64').toString('utf8');
@@ -129,6 +139,68 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
         : await this.blob(repository, found.sha, token);
 
     return { content, blobSha: found.sha, commit, defaultBranch };
+  }
+
+  async headOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+  ): Promise<RepositoryHead> {
+    const token = await this.tokenFor(workspaceId);
+    const defaultBranch = await this.defaultBranch(repository, token);
+    const commit = shaOf(
+      await answered<Sha>(
+        await call(
+          `${this.at(repository)}/commits/${encodeURIComponent(defaultBranch)}`,
+          token,
+        ),
+        `GitHub would not return the latest commit of ${defaultBranch} in ${repository.value}`,
+      ),
+      'reading a commit',
+    );
+
+    return { commit, defaultBranch };
+  }
+
+  async filesIn(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    directory: string,
+    ref: string,
+  ): Promise<readonly RepositoryFolderFile[]> {
+    const token = await this.tokenFor(workspaceId);
+    const response = await call(
+      `${this.at(repository)}/contents/${pathIn(directory)}?ref=${encodeURIComponent(ref)}`,
+      token,
+    );
+
+    if (response.status === NOT_FOUND) {
+      return [];
+    }
+
+    const found = await answered<Contents | Contents[]>(
+      response,
+      `GitHub would not list ${directory} in ${repository.value}`,
+    );
+
+    if (!Array.isArray(found)) {
+      return [];
+    }
+
+    return Promise.all(
+      found.flatMap(({ type, name, sha }) =>
+        type === 'dir' || !nonEmpty(name)
+          ? []
+          : [
+              (async () => ({
+                name,
+                content:
+                  type === 'file' && nonEmpty(sha)
+                    ? await this.blob(repository, sha, token)
+                    : null,
+              }))(),
+            ],
+      ),
+    );
   }
 
   async filesUnder(
@@ -208,7 +280,12 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       `GitHub would not return commit ${commit.base}`,
     );
     const baseTree = shaOf(base.tree ?? {}, 'reading the base tree');
-    const tree = [];
+    const tree: {
+      path: string;
+      mode: string;
+      type: 'blob';
+      sha: string | null;
+    }[] = [];
 
     for (const file of commit.files) {
       const mode = await this.modeOf(repository, baseTree, file.path, token);
@@ -235,6 +312,10 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       });
     }
 
+    for (const path of commit.deleting) {
+      tree.push({ path, mode: FILE_MODE, type: 'blob', sha: null });
+    }
+
     const written = shaOf(
       await answered<Sha>(
         await call(
@@ -252,7 +333,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
           `${this.at(repository)}/git/commits`,
           token,
           sending({
-            message: commit.message,
+            message: messageOf(commit),
             tree: written,
             parents: [commit.base],
           }),
@@ -299,6 +380,32 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     return null;
   }
 
+  async headCarries(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+    mark: string,
+  ): Promise<boolean | null> {
+    const token = await this.tokenFor(workspaceId);
+    const response = await call(
+      `${this.at(repository)}/git/ref/heads/${pathIn(branch)}`,
+      token,
+    );
+
+    if (response.status === NOT_FOUND) {
+      return null;
+    }
+
+    const head = (
+      await answered<Ref>(
+        response,
+        `GitHub would not return the latest commit of ${branch}`,
+      )
+    ).object?.sha;
+
+    return this.marked(repository, head, mark, token);
+  }
+
   private async pointed(
     repository: Repository,
     commit: RepositoryCommit,
@@ -327,7 +434,11 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       )
     ).object?.sha;
 
-    if (head !== commit.base && head !== commit.replacing) {
+    if (
+      head !== commit.base &&
+      head !== commit.replacing &&
+      !(await this.marked(repository, head, commit.mark, token))
+    ) {
       throw new BranchTakenError(branch);
     }
 
@@ -339,6 +450,24 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       ),
       `GitHub would not update branch ${branch}`,
     );
+  }
+
+  private async marked(
+    repository: Repository,
+    head: string | undefined,
+    mark: string | null,
+    token: string,
+  ): Promise<boolean> {
+    if (mark === null || !nonEmpty(head)) {
+      return false;
+    }
+
+    const found = await answered<Commit>(
+      await call(`${this.at(repository)}/git/commits/${head}`, token),
+      `GitHub would not return commit ${head}`,
+    );
+
+    return carries(found.message, mark);
   }
 
   private async blob(

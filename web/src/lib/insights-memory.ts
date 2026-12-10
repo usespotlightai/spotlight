@@ -1,13 +1,13 @@
 import type {
   CutMemoryResponseDto,
-  FlaggedMemoryResponseDto,
+  ForgottenMemoryResponseDto,
   InsightsMemoryResponseDto,
 } from '@/lib/api';
 import { formatCount } from '@/lib/insights';
 import { FIGURE, type NestedHeading } from '@/lib/nested-table';
 
 export type InsightsMemory = InsightsMemoryResponseDto;
-export type FlaggedMemory = FlaggedMemoryResponseDto;
+export type ForgottenMemory = ForgottenMemoryResponseDto;
 export type CutMemory = CutMemoryResponseDto;
 
 export type MemoryTile = {
@@ -20,12 +20,14 @@ export type MemoryTile = {
 const runs = (count: number): string =>
   `${formatCount(count)} ${count === 1 ? 'run' : 'runs'}`;
 
+export const STANDING_DETAIL = 'In the team’s memory sets';
+
 export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
   {
-    id: 'active',
-    label: 'Active memories',
-    value: formatCount(memory.activeCount),
-    detail: 'Approved by the team',
+    id: 'standing',
+    label: 'Standing memories',
+    value: formatCount(memory.standingCount),
+    detail: STANDING_DETAIL,
   },
   {
     id: 'briefed',
@@ -54,15 +56,15 @@ export const memoryTiles = (memory: InsightsMemory): MemoryTile[] => [
 ];
 
 export const usedNoMemory = (memory: InsightsMemory): boolean =>
-  memory.activeCount === 0 &&
+  memory.standingCount === 0 &&
   memory.memoriesBriefed === 0 &&
   memory.memoriesRead === 0 &&
   memory.memoriesRecalled === 0 &&
   memory.memoriesDelivered === 0 &&
-  memory.flagged.length === 0;
+  memory.forgotten.length === 0;
 
-export const FLAGGED_NOTE =
-  'Memories that people retired as wrong in this period. Replaced memories don’t count.';
+export const FORGOTTEN_NOTE =
+  'Memories that a merged pull request deleted in this period. Changed memories don’t count.';
 
 export const cutNote = (memory: InsightsMemory): string =>
   `Memories the cap left out of a brief that the run then read, recalled or was given. This happened in ${runs(memory.runsCutThenRead)}. A memory here may need a better rank.`;
@@ -77,10 +79,9 @@ export const MEMORY_COMPARISON_TITLE = 'Runs that used memories and other runs';
 export const MEMORY_COMPARISON_NOTE =
   'Runs that got a memory in their brief, read one or were given one, against the other runs in this period. A difference shows a link, not a cause.';
 
-export const FLAGGED_HEADINGS: readonly NestedHeading[] = [
+export const FORGOTTEN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Memory', indent: 'edge', size: 'minmax(16rem,3fr)' },
   { label: 'Reason', size: 'minmax(14rem,2fr)' },
-  { label: 'Flagged by', size: 'minmax(8rem,max-content)' },
   { label: 'Date', numeric: true, size: FIGURE },
 ];
 

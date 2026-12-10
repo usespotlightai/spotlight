@@ -11,6 +11,7 @@ import type {
   FixProofKind,
 } from '@maintenance/domain/services/fix-proof';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
+import type { MemoryChangePullRequest } from '@maintenance/domain/services/memory-change-pull-request';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
@@ -38,7 +39,9 @@ export interface PatternRouteDto {
   readonly kind: PatternFilingKind;
   readonly taskId: string | null;
   readonly memoryId: string | null;
-  readonly upkeepId: string | null;
+  readonly revisionId: string | null;
+  readonly retirementId: string | null;
+  readonly pullRequest: MemoryChangePullRequest | null;
 }
 
 export interface HistoryCheckDto {

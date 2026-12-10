@@ -161,7 +161,7 @@ export class Routes implements RoutesPort {
     return this.retirements.propose({
       workspaceId: route.workspaceId.value,
       teamId: route.teamId.value,
-      memoryId: route.memoryId,
+      revisionId: route.revisionId,
       reason: route.reason,
     });
   }

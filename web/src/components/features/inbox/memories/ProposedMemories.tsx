@@ -30,6 +30,7 @@ export function ProposedMemories({
   const review = useMemoryReview({ teamId, taskId, runId });
   const { data: harnesses } = useHarnesses();
   const memories = review.data?.memories ?? [];
+  const failures = review.data?.failures ?? [];
 
   if (loading(review)) {
     return <ProposedMemoriesSkeleton />;
@@ -71,6 +72,16 @@ export function ProposedMemories({
             runTitle={runTitle}
             memories={memories}
           />
+          {failures.map((failure) => (
+            <p
+              key={failure.repository}
+              data-slot="memory-draft-failure"
+              className="pt-3 text-sm text-muted-foreground"
+            >
+              Spotlight could not write to {failure.repository}:{' '}
+              {failure.reason}. It tries again each hour.
+            </p>
+          ))}
         </div>
       </Collapsible>
     </div>

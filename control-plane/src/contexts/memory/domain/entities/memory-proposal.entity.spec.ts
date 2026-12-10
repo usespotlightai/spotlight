@@ -1,131 +1,91 @@
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
-import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
+import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
-import { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const NOW = new Date('2026-11-21T10:00:00.000Z');
-const DECIDED = MemoryDecision.of({ by: UserId.of('user_ada'), at: NOW });
+const AT = new Date('2026-12-10T09:00:00Z');
+const SCOPE = MemoryScope.of({ teamId: TeamId.of('team_1') });
+const PROVENANCE = MemoryProvenance.of({
+  taskId: TaskId.of('task_1'),
+  runId: RunId.of('run_1'),
+  steps: [2],
+  notes: [],
+});
+const WRITTEN = {
+  setId: MemorySetId.of('set_1'),
+  name: MemoryName.of('queues'),
+  repository: Repository.of('acme/handbook'),
+  pullRequest: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
+};
 
-const stored = (
-  state: 'proposed' | 'approved' | 'lapsed',
-  retires: { memory: MemoryId; reason: string } | null,
-) =>
-  MemoryProposal.rehydrate({
-    id: MemoryId.of('memory_forget'),
-    kind: 'preference',
-    body: MemoryBody.of('Name branches after the ticket.'),
-    scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
-    provenance: MemoryProvenance.of({
-      taskId: TaskId.of('task_1'),
-      runId: RunId.of('run_1'),
-      steps: [],
-      notes: [1],
-    }),
-    source: 'run',
-    supersedes: null,
-    retires,
-    recordedAt: NOW,
-    stage:
-      state === 'proposed'
-        ? { kind: state }
-        : { kind: state, decision: DECIDED },
+const proposed = () =>
+  MemoryProposal.remembering({
+    id: MemoryProposalId.of('proposal_1'),
+    body: MemoryBody.of('Queues drain oldest first.'),
+    scope: SCOPE,
+    provenance: PROVENANCE,
+    recordedAt: AT,
   });
 
-describe('MemoryProposal', () => {
-  const RETIRES = { memory: MemoryId.of('memory_old'), reason: 'Gone.' };
+describe('a memory proposal', () => {
+  it('opens in a pull request, and merges or closes there', () => {
+    const opened = proposed().opened(WRITTEN);
 
-  it('proposes what a person noted as a correction, citing their notes', () => {
-    const proposal = MemoryProposal.citing({
-      id: MemoryId.of('memory_noted'),
-      body: MemoryBody.of('Name branches after the ticket.'),
-      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
-      taskId: TaskId.of('task_1'),
-      runId: RunId.of('run_1'),
-      cites: { from: 'person', notes: [2, 1] },
-      recordedAt: NOW,
-    });
-
-    expect(proposal.kind).toBe('correction');
-    expect(proposal.source).toBe('person');
-    expect(proposal.provenance.notes).toEqual([1, 2]);
-    expect(proposal.provenance.steps).toEqual([]);
-    expect(proposal.proposed).toBe(true);
-    expect(proposal.supersedes).toBeNull();
+    expect(opened.state).toBe('opened');
+    expect(opened.inPullRequest(WRITTEN.pullRequest)).toBe(true);
+    expect(opened.writtenTo(WRITTEN.setId, WRITTEN.name)).toBe(true);
+    expect(opened.merged(AT).state).toBe('merged');
+    expect(opened.closed(AT, null).settledAt).toEqual(AT);
   });
 
-  it('proposes what runs kept finding out as an environment fact, citing their steps', () => {
-    const proposal = MemoryProposal.citing({
-      id: MemoryId.of('memory_found'),
-      body: MemoryBody.of('The schema lives in drizzle/schema.ts.'),
-      scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
-      taskId: TaskId.of('task_1'),
-      runId: RunId.of('run_1'),
-      cites: { from: 'run', steps: [4, 3] },
-      recordedAt: NOW,
-    });
+  it('goes back to wait once its pull request no longer holds it, keeping no pull request', () => {
+    const withdrawn = proposed().opened(WRITTEN).withdrawn();
 
-    expect(proposal.kind).toBe('environment');
-    expect(proposal.source).toBe('run');
-    expect(proposal.provenance.steps).toEqual([3, 4]);
-    expect(proposal.provenance.notes).toEqual([]);
-    expect(proposal.proposed).toBe(true);
-    expect(proposal.supersedes).toBeNull();
+    expect(withdrawn.state).toBe('proposed');
+    expect(withdrawn.written).toBeNull();
+    expect(withdrawn.inPullRequest(WRITTEN.pullRequest)).toBe(false);
   });
 
-  it('refuses a proposal that cites nothing', () => {
-    expect(() =>
-      MemoryProposal.citing({
-        id: MemoryId.of('memory_empty'),
-        body: MemoryBody.of('The schema lives in drizzle/schema.ts.'),
-        scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
-        taskId: TaskId.of('task_1'),
-        runId: RunId.of('run_1'),
-        cites: { from: 'run', steps: [] },
-        recordedAt: NOW,
-      }),
-    ).toThrow(InvalidMemoryError);
+  it('is rejected by a person while it waits or is open, and decided only once', () => {
+    const rejected = proposed().closed(AT, UserId.of('user_1'));
+
+    expect(rejected.state).toBe('closed');
+    expect(() => rejected.closed(AT, null)).toThrow(MemoryAlreadyDecidedError);
+    expect(() => rejected.opened(WRITTEN)).toThrow(MemoryAlreadyDecidedError);
+    expect(() => proposed().merged(AT)).toThrow(MemoryAlreadyDecidedError);
+    expect(() => proposed().withdrawn()).toThrow(MemoryAlreadyDecidedError);
   });
 
-  it('can be edited only while proposed, and never when it retires a memory', () => {
-    expect(stored('proposed', null).editable).toBe(true);
-    expect(stored('approved', null).editable).toBe(false);
-    expect(stored('proposed', RETIRES).editable).toBe(false);
-  });
+  it('forgets a memory only for a reason of at most 500 characters', () => {
+    const forgetting = (reason: string) =>
+      MemoryProposal.forgetting({
+        id: MemoryProposalId.of('proposal_2'),
+        forgotten: {
+          key: MemoryKey.parse('queues'),
+          body: MemoryBody.of('Queues drain oldest first.'),
+          scope: SCOPE,
+        },
+        reason,
+        provenance: PROVENANCE,
+        recordedAt: AT,
+      });
 
-  it('names the memory it retires when that memory is no longer active', () => {
-    expect(stored('proposed', RETIRES).inactiveIn([])).toEqual(['memory_old']);
-    expect(stored('proposed', null).inactiveIn([])).toEqual([]);
-  });
-
-  it('is compared with the memories while it is proposed and retires nothing', () => {
-    expect(stored('proposed', null).comparable).toBe(true);
-    expect(stored('proposed', RETIRES).comparable).toBe(false);
-    expect(stored('approved', null).comparable).toBe(false);
-  });
-
-  it('lapses an approved retirement and keeps who approved it', () => {
-    const lapsed = stored('approved', RETIRES).lapse();
-
-    expect(lapsed.state).toBe('lapsed');
-    expect(lapsed.decision?.equals(DECIDED)).toBe(true);
-  });
-
-  it('lapses nothing but an approved retirement', () => {
-    expect(() => stored('approved', null).lapse()).toThrow(
-      InconsistentStateError,
+    expect(forgetting('  It is wrong now.  ').forgets?.reason).toBe(
+      'It is wrong now.',
     );
-  });
-
-  it('refuses a stored lapsed proposal that retires nothing', () => {
-    expect(() => stored('lapsed', null)).toThrow(InconsistentStateError);
+    expect(() => forgetting('   ')).toThrow('says why to forget');
+    expect(() => forgetting('x'.repeat(501))).toThrow('says why to forget');
   });
 });

@@ -1,44 +1,35 @@
 import type {
   LineResponseDto,
+  MemoryResponseDto,
   ProposedMemoryResponseDto,
   RunMemoriesResponseDto,
-  RunProposalResponseDto,
-  TeamMemoryResponseDto,
-  WriteMemoryRequestDto,
+  TeamMemorySetResponseDto,
 } from '@/lib/api';
-import {
-  type ApprovalStatus,
-  DISMISSED,
-  NO_LONGER_APPLIES,
-} from '@/lib/approval-status';
+import { type ApprovalStatus, DISMISSED } from '@/lib/approval-status';
 import { nonEmpty } from '@/lib/non-empty';
 import { teamSectionPath } from '@/lib/team';
 
-export type ProposedMemory = ProposedMemoryResponseDto;
+export type Memory = MemoryResponseDto;
 
-export type TeamMemory = TeamMemoryResponseDto;
+export type ProposedMemory = ProposedMemoryResponseDto;
 
 export type RunMemoriesData = RunMemoriesResponseDto;
 
-export type RunProposal = RunProposalResponseDto;
+export type MemorySet = TeamMemorySetResponseDto;
+
+export type MemorySource = NonNullable<MemorySet['source']>;
 
 export const FOCUS_PARAM = 'memory';
 
-export const WRITE_PARAM = 'write';
+export const memoryPath = (slug: string, teamId: string, key: string): string =>
+  `${teamSectionPath(slug, teamId, 'memory')}?${FOCUS_PARAM}=${encodeURIComponent(key)}`;
 
-export const memoryPath = (
-  slug: string,
-  teamId: string,
-  memoryId: string,
-): string =>
-  `${teamSectionPath(slug, teamId, 'memory')}?${FOCUS_PARAM}=${encodeURIComponent(memoryId)}`;
-
-export const suppliedMemories = (memories: RunMemoriesData): TeamMemory[] => {
-  const briefed = new Set(memories.briefed.map((memory) => memory.id));
+export const suppliedMemories = (memories: RunMemoriesData): Memory[] => {
+  const briefed = new Set(memories.briefed.map((memory) => memory.revisionId));
 
   return [
     ...memories.briefed,
-    ...memories.recalled.filter((memory) => !briefed.has(memory.id)),
+    ...memories.recalled.filter((memory) => !briefed.has(memory.revisionId)),
   ];
 };
 
@@ -47,56 +38,21 @@ export const hasNoMemories = (memories: RunMemoriesData): boolean =>
 
 export type SourceRun = { readonly path: string; readonly title: string };
 
-export const MAX_MEMORY_BODY = 1_000;
-
-export const MAX_RETIRE_REASON = 500;
-
-export const KIND_LABELS: Record<MemoryKind, string> = {
-  rationale: 'Rationale',
-  'rejected-approach': 'Rejected approach',
-  failure: 'Failure',
-  environment: 'Environment',
-  preference: 'Preference',
-  correction: 'Correction',
-};
-
-export const KIND_DESCRIPTIONS: Record<MemoryKind, string> = {
-  rationale:
-    "Why something was done a certain way. The reason isn't written down elsewhere.",
-  'rejected-approach':
-    'An approach set aside, and why. It stops anyone from trying it again.',
-  failure:
-    'Something that failed, and what it failed on. For example, a flaky test.',
-  environment:
-    'A quirk of where the work runs. For example, a service that must start first.',
-  preference: 'How someone on the team wants things done.',
-  correction: 'A person correcting the agent, and what is right instead.',
-};
-
 const SCOPE_LABELS: Record<ProposedMemory['scope'], string> = {
   team: 'the whole team',
   line: 'this line',
   station: 'this station',
 };
 
-export const undecided = (memory: ProposedMemory): boolean =>
-  memory.state === 'proposed';
-
-export const lapsedRetirementsOf = (memory: ProposedMemory): string[] =>
-  undecided(memory) ? memory.inactiveMemories : [];
-
-export const approvable = (memory: ProposedMemory): boolean =>
-  undecided(memory) && memory.inactiveMemories.length === 0;
-
-const stale = (memory: ProposedMemory): boolean =>
-  memory.state === 'lapsed' || lapsedRetirementsOf(memory).length > 0;
-
-export const dimmed = (memory: ProposedMemory): boolean =>
-  memory.state === 'rejected' || stale(memory);
-
-type Scoped = Pick<ProposedMemory, 'scope' | 'repository' | 'paths'>;
+type Scoped = Pick<ProposedMemory, 'scope'>;
 
 export const scopeOf = (memory: Scoped): string => SCOPE_LABELS[memory.scope];
+
+export const undecided = (memory: ProposedMemory): boolean =>
+  memory.state === 'proposed' || memory.state === 'opened';
+
+export const copyable = (memory: ProposedMemory): boolean =>
+  memory.state === 'proposed' && !memory.draft.writable;
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],
@@ -113,102 +69,71 @@ export const proposedSummary = (
 };
 
 export const proposalTitleOf = (memory: ProposedMemory): string => {
-  if (stale(memory)) {
-    return NO_LONGER_APPLIES;
-  }
-
-  if (undecided(memory)) {
-    return memory.retires
-      ? `Retire ${memory.retires.handle}?`
-      : 'Remember this?';
-  }
-
-  if (memory.state === 'rejected') {
+  if (memory.state === 'closed') {
     return DISMISSED;
   }
 
-  return memory.retires
-    ? `Retired ${memory.retires.handle}`
-    : 'Memory approved';
+  if (memory.state === 'merged') {
+    return memory.forgets ? `Forgot ${memory.forgets.key}` : 'Remembered';
+  }
+
+  return memory.forgets ? `Forget ${memory.forgets.key}?` : 'Remember this?';
 };
 
 export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
-  if (stale(memory) || memory.state === 'rejected') {
+  if (memory.state === 'closed') {
     return 'dismissed';
   }
 
-  return undecided(memory) ? 'pending' : 'approved';
+  return memory.state === 'merged' ? 'approved' : 'pending';
 };
 
-export type MemoryKind = WriteMemoryRequestDto['kind'];
+const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
+  proposed: 'Waiting for you',
+  opened: 'Pull request open',
+  merged: 'Merged',
+  closed: 'Rejected',
+};
 
-const KINDS: readonly MemoryKind[] = [
-  'rationale',
-  'rejected-approach',
-  'failure',
-  'environment',
-  'preference',
-  'correction',
-];
-
-export const kindOf = (raw: string | null): MemoryKind =>
-  KINDS.find((each) => each === raw) ?? 'preference';
-
-export const KIND_OPTIONS = KINDS.map((value) => ({
-  value,
-  label: KIND_LABELS[value],
-}));
-
-export const STATUS_VIEWS = [
-  { id: 'active', label: 'Active' },
-  { id: 'retired', label: 'Retired' },
-] as const;
-
-type MemoryStatus = (typeof STATUS_VIEWS)[number]['id'];
+export const proposalStateOf = (proposal: ProposedMemory): string =>
+  PROPOSAL_STATES[proposal.state];
 
 export type MemoryFilter = {
-  readonly status: MemoryStatus;
-  readonly kind: string | null;
-  readonly lineId: string | null;
-  readonly stationId: string | null;
+  readonly line: string | null;
+  readonly station: string | null;
   readonly repository: string | null;
-  readonly path: string | null;
+  readonly search: string | null;
 };
 
-const FILTERED = ['kind', 'lineId', 'stationId', 'repository', 'path'] as const;
+const FILTERED = ['line', 'station', 'repository', 'search'] as const;
 
 export const filterOf = (params: URLSearchParams): MemoryFilter => ({
-  status: params.get('status') === 'retired' ? 'retired' : 'active',
-  kind: params.get('kind'),
-  lineId: params.get('lineId'),
-  stationId: params.get('stationId'),
+  line: params.get('line'),
+  station: params.get('station'),
   repository: params.get('repository'),
-  path: params.get('path'),
+  search: params.get('search'),
 });
 
 export const paramsOf = (filter: MemoryFilter): Record<string, string> =>
-  Object.fromEntries([
-    ...(filter.status === 'retired' ? [['status', 'retired'] as const] : []),
-    ...FILTERED.flatMap((key) => {
+  Object.fromEntries(
+    FILTERED.flatMap((key) => {
       const value = filter[key];
       return nonEmpty(value) ? [[key, value] as const] : [];
     }),
-  ]);
+  );
 
 export const narrowedBy = (filter: MemoryFilter): number =>
-  FILTERED.filter((key) => Boolean(filter[key])).length;
+  FILTERED.filter((key) => nonEmpty(filter[key])).length;
 
 export const narrowed = (filter: MemoryFilter): boolean =>
   narrowedBy(filter) > 0;
 
-export const unnarrowed = (filter: MemoryFilter): MemoryFilter => ({
-  status: filter.status,
-  kind: null,
-  lineId: null,
-  stationId: null,
+export const UNNARROWED: MemoryFilter = {
+  line: null,
+  station: null,
   repository: null,
-  path: null,
-});
+  search: null,
+};
 
 export interface MemoryCount {
   readonly what: string;
@@ -221,28 +146,6 @@ export const memoryCounts = (memories: RunMemoriesData): MemoryCount[] =>
     { what: 'Proposed', count: memories.proposed.length },
   ].filter((each) => each.count > 0);
 
-export const proposalStateOf = (proposal: RunProposal): string => {
-  if (proposal.state === 'rejected') {
-    return 'Rejected';
-  }
-
-  if (proposal.state === 'lapsed') {
-    return 'No longer applies';
-  }
-
-  if (proposal.state === 'approved') {
-    return proposal.status === 'retired' ? 'Approved, now retired' : 'Approved';
-  }
-
-  return 'Waiting for you';
-};
-
-export const SOURCE_LABELS: Record<TeamMemory['source'], string> = {
-  person: 'Person',
-  run: 'Run',
-  outside: 'Outside the team',
-};
-
 export const memoryListPath = (
   slug: string,
   teamId: string,
@@ -254,17 +157,6 @@ export const memoryListPath = (
   return query ? `${base}?${query}` : base;
 };
 
-export const memoryPathsOf = (
-  memories: readonly Pick<TeamMemory, 'paths'>[],
-  chosen: string | null,
-): string[] =>
-  [
-    ...new Set([
-      ...memories.flatMap((memory) => memory.paths),
-      ...(nonEmpty(chosen) ? [chosen] : []),
-    ]),
-  ].sort();
-
 type PlaceKind = 'team' | 'line' | 'station' | 'repository' | 'path';
 
 export type PlaceNode = {
@@ -274,12 +166,27 @@ export type PlaceNode = {
   readonly children: readonly PlaceNode[];
 };
 
+type Placed = Pick<Memory, 'key' | 'scope' | 'repository' | 'paths'>;
+
+const scopeKeysOf = ({
+  key,
+  scope,
+}: Placed): { line: string | null; station: string | null } => {
+  const parts = key.split('/');
+
+  return {
+    line: scope === 'team' ? null : (parts.at(0) ?? null),
+    station: scope === 'station' ? (parts.at(1) ?? null) : null,
+  };
+};
+
 export const placeTreeOf = (
-  memory: Pick<TeamMemory, 'lineId' | 'stationId' | 'repository' | 'paths'>,
+  memory: Placed,
   lines: readonly LineResponseDto[],
 ): PlaceNode => {
-  const line = lines.find((each) => each.id === memory.lineId);
-  const station = line?.stations.find((each) => each.id === memory.stationId);
+  const keys = scopeKeysOf(memory);
+  const line = lines.find((each) => each.key === keys.line);
+  const station = line?.stations.find((each) => each.key === keys.station);
   const paths: PlaceNode[] = memory.paths.map((path) => ({
     kind: 'path',
     label: path,
@@ -296,29 +203,29 @@ export const placeTreeOf = (
         },
       ]
     : [];
-  const stations: PlaceNode[] = station
+  const stations: PlaceNode[] = nonEmpty(keys.station)
     ? [
         {
           kind: 'station',
-          label: station.name,
+          label: station?.name ?? keys.station,
           joinedBy: ' › ',
           children: repository,
         },
       ]
     : repository;
 
-  if (line) {
+  if (nonEmpty(keys.line)) {
     return {
       kind: 'line',
-      label: line.name,
+      label: line?.name ?? keys.line,
       joinedBy: null,
       children: stations,
     };
   }
 
   return {
-    kind: nonEmpty(memory.lineId) ? 'line' : 'team',
-    label: nonEmpty(memory.lineId) ? 'Line deleted' : 'The whole team',
+    kind: 'team',
+    label: 'The whole team',
     joinedBy: null,
     children: repository,
   };
@@ -340,38 +247,53 @@ export const repositoriesOf = (
   ),
 ];
 
-export const restoredMemory = <Review extends { memories: ProposedMemory[] }>(
+export const rejectedMemory = <Review extends { memories: ProposedMemory[] }>(
   review: Review,
   id: string,
 ): Review => ({
   ...review,
   memories: review.memories.map((memory) =>
-    memory.id === id
-      ? { ...memory, state: 'proposed', decision: null }
-      : memory,
+    memory.id === id ? { ...memory, state: 'closed' } : memory,
   ),
-});
-
-export const decidedMemories = <Review extends { memories: ProposedMemory[] }>(
-  review: Review,
-  decided: readonly { id: string; body?: string }[],
-  state: 'approved' | 'rejected',
-): Review => ({
-  ...review,
-  memories: review.memories.map((memory) => {
-    const decision = decided.find((each) => each.id === memory.id);
-
-    return decision
-      ? {
-          ...memory,
-          state,
-          body: decision.body ?? memory.body,
-          editable: false,
-          inactiveMemories: [],
-        }
-      : memory;
-  }),
 });
 
 export const memoryDecisionId = (memory: ProposedMemory): string =>
   `memory:${memory.id}`;
+
+export const setForScope = (
+  filter: Pick<MemoryFilter, 'line' | 'station'>,
+  sets: readonly MemorySet[],
+): MemorySet | null => {
+  const line = nonEmpty(filter.line) ? filter.line : null;
+  const station =
+    line !== null && nonEmpty(filter.station) ? filter.station : null;
+
+  return (
+    sets.find((each) => each.line === line && each.station === station) ?? null
+  );
+};
+
+export const writableSource = (set: MemorySet | null): MemorySource | null =>
+  set?.writable === true ? set.source : null;
+
+const GITHUB = 'https://github.com';
+
+const pathOnGitHub = (...parts: readonly string[]): string =>
+  parts
+    .flatMap((part) => part.split('/'))
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join('/');
+
+type FileAction = 'edit' | 'delete';
+
+export const memoryFileUrl = (
+  memory: Pick<Memory, 'file' | 'writable'>,
+  action: FileAction,
+): string | null =>
+  memory.writable && memory.file !== null
+    ? `${GITHUB}/${memory.file.repository}/${action}/HEAD/${pathOnGitHub(memory.file.path)}`
+    : null;
+
+export const newMemoryUrl = (source: MemorySource): string =>
+  `${GITHUB}/${source.repository}/new/HEAD/${pathOnGitHub(source.path)}`;

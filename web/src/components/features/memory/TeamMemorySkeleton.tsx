@@ -24,10 +24,9 @@ export function TeamMemorySkeleton() {
             )}
           >
             <SkeletonLine className={width} />
-            <SkeletonLine className="w-16 text-xs @md/pane:text-sm" />
+            <SkeletonLine className="w-24 text-xs @md/pane:text-sm" />
             <SkeletonLine className={cn('w-24 text-sm', WIDE)} />
             <SkeletonLine className={cn('w-12 text-sm', WIDE)} />
-            <SkeletonLine className={cn('w-16 text-sm', WIDE)} />
             <SkeletonLine className={cn('ml-auto w-6 text-sm', WIDE)} />
           </li>
         ))}

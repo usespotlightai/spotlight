@@ -130,12 +130,11 @@ const dispatching = (
           briefed: [
             {
               id: 'memory_1',
-              handle: 'M-3',
-              kind: 'preference',
+              key: 'memory-3',
               body: 'Name branches after the ticket.',
             },
           ],
-          omitted: [{ id: 'memory_2', handle: 'M-4' }],
+          omitted: [{ id: 'memory_2', key: 'memory-4' }],
           folder: {
             path: '.spotlight/memory',
             guide: '',
@@ -285,11 +284,11 @@ describe('DispatchChat', () => {
 
     expect(briefedAt[0]).toMatchObject({ lineId: null, stationId: null });
     expect(ordered.briefedMemories.value).toEqual({
-      briefed: [{ id: 'memory_1', handle: 'M-3' }],
-      omitted: [{ id: 'memory_2', handle: 'M-4' }],
+      briefed: [{ id: 'memory_1', key: 'memory-3' }],
+      omitted: [{ id: 'memory_2', key: 'memory-4' }],
     });
-    expect(run.spec.briefing).not.toContain('M-4');
-    expect(run.spec.briefing).toContain('M-3');
+    expect(run.spec.briefing).not.toContain('memory-4');
+    expect(run.spec.briefing).toContain('memory-3');
   });
 
   it('still starts a chat, told nothing remembered, when memory cannot be read', async () => {

@@ -79,7 +79,7 @@ export class PurposeSliceResponseDto {
     enum: SPEND_PURPOSES,
     example: 'change-review',
     description:
-      'What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs',
+      'What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, maintenance, or other runs',
   })
   readonly purpose: (typeof SPEND_PURPOSES)[number];
 

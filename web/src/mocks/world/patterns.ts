@@ -359,7 +359,9 @@ const seed = (): Record<string, PatternRecord> => ({
         kind: 'task',
         taskId: FIX_TASK_ID,
         memoryId: null,
-        upkeepId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
       },
       historyCheck: {
         command: 'npm run lint',
@@ -408,7 +410,9 @@ const seed = (): Record<string, PatternRecord> => ({
         kind: 'task',
         taskId: FILED_FIX_TASK_ID,
         memoryId: null,
-        upkeepId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
       },
       historyCheck: {
         command: 'npx vitest run test/migrations',

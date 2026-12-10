@@ -18,6 +18,6 @@ export type PatternRoute =
   | { readonly kind: 'team' }
   | {
       readonly kind: 'memory-change';
-      readonly memoryId: string;
-      readonly upkeepId: string;
+      readonly revisionId: string;
+      readonly retirementId: string;
     };

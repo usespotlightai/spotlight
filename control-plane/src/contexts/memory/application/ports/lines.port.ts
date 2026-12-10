@@ -7,9 +7,11 @@ export const LINES = Symbol('MEMORY_LINES');
 
 export interface TeamLine {
   readonly id: LineId;
+  readonly key: string;
   readonly name: string;
   readonly stations: readonly {
     readonly id: StationId;
+    readonly key: string;
     readonly name: string;
   }[];
   readonly repositories: readonly Repository[];

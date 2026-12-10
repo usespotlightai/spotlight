@@ -7,6 +7,7 @@ import type {
   PatternDto,
   PatternFromCorrectionsDto,
   PatternFromUsageDto,
+  PatternRouteDto,
   RateChangeDto,
   UsageFindingDto,
   PatternVerdictWaitDto,
@@ -14,6 +15,7 @@ import type {
 } from '@maintenance/application/dto/maintenance.dto';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import {
   addressedOf,
@@ -45,6 +47,7 @@ import {
   conclusionOf,
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
+import { memoryChangePullRequest } from '@maintenance/domain/services/memory-change-pull-request';
 import {
   filingKindOf,
   leadOf,
@@ -268,6 +271,7 @@ export class PatternViews {
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
     private readonly work: WorkPort,
+    private readonly memories: UsageMemoriesPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -296,11 +300,12 @@ export class PatternViews {
     const { evidence } = pattern;
     const onLine = await this.patterns.ofLine(pattern.lineId);
     const filingBlock = await this.filingBlockOf(pattern, now, onLine);
+    const route = await this.routeOf(pattern);
 
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
-        pattern: this.fromUsageOf(pattern, evidence, now, onLine),
+        pattern: this.fromUsageOf(pattern, evidence, now, onLine, route),
         filingBlock,
       };
     }
@@ -322,6 +327,7 @@ export class PatternViews {
         now,
         await addressedOf(this.work, pattern),
         onLine,
+        route,
       ),
       filingBlock,
       corrections: corrections.map((each): CorrectionDto => ({
@@ -460,16 +466,56 @@ export class PatternViews {
     onLine: readonly Pattern[],
   ): Promise<PatternDto> {
     const { evidence } = pattern;
+    const route = await this.routeOf(pattern);
 
     return evidence.source === 'usage'
-      ? this.fromUsageOf(pattern, evidence, now, onLine)
-      : this.fromCorrectionsOf(pattern, evidence, now, addressed, onLine);
+      ? this.fromUsageOf(pattern, evidence, now, onLine, route)
+      : this.fromCorrectionsOf(
+          pattern,
+          evidence,
+          now,
+          addressed,
+          onLine,
+          route,
+        );
   }
 
-  private baseOf(pattern: Pattern, now: Date, onLine: readonly Pattern[]) {
+  private async routeOf(pattern: Pattern): Promise<PatternRouteDto | null> {
+    const { route } = pattern;
+
+    if (!route) {
+      return null;
+    }
+
+    return {
+      kind: route.kind,
+      taskId: route.kind === 'task' ? route.taskId.value : null,
+      memoryId: route.kind === 'memory' ? route.memoryId : null,
+      revisionId: route.kind === 'memory-change' ? route.revisionId : null,
+      retirementId: route.kind === 'memory-change' ? route.retirementId : null,
+      pullRequest:
+        route.kind === 'memory-change'
+          ? memoryChangePullRequest(
+              await this.memories.reviewIn(
+                { workspaceId: pattern.workspaceId, teamId: pattern.teamId },
+                {
+                  revisionId: route.revisionId,
+                  retirementId: route.retirementId,
+                },
+              ),
+            )
+          : null,
+    };
+  }
+
+  private baseOf(
+    pattern: Pattern,
+    now: Date,
+    onLine: readonly Pattern[],
+    route: PatternRouteDto | null,
+  ) {
     const tally = pattern.tally;
     const recent = pattern.recentTally(now);
-    const route = pattern.route;
 
     return {
       id: pattern.id.value,
@@ -551,17 +597,7 @@ export class PatternViews {
       dismissedReason: pattern.dismissal?.reason ?? null,
       verdictWait: verdictWaitOf(pattern),
       changeVerdict: changeVerdictViewOf(pattern),
-      route: route
-        ? {
-            kind: route.kind,
-            taskId: route.kind === 'task' ? route.taskId.value : null,
-            memoryId:
-              route.kind === 'memory' || route.kind === 'memory-change'
-                ? route.memoryId
-                : null,
-            upkeepId: route.kind === 'memory-change' ? route.upkeepId : null,
-          }
-        : null,
+      route,
       filesTo: filingKindOf(pattern, onLine),
       stationIds: pattern.stations.map((each) => each.value),
       link: pattern.link
@@ -586,9 +622,10 @@ export class PatternViews {
     evidence: UsageEvidence,
     now: Date,
     onLine: readonly Pattern[],
+    route: PatternRouteDto | null,
   ): PatternFromUsageDto {
     return {
-      ...this.baseOf(pattern, now, onLine),
+      ...this.baseOf(pattern, now, onLine, route),
       source: 'usage',
       detector: evidence.detector,
       stationId: evidence.stationId.value,
@@ -603,11 +640,12 @@ export class PatternViews {
     now: Date,
     addressed: AddressedCorrections | null,
     onLine: readonly Pattern[],
+    route: PatternRouteDto | null,
   ): Promise<PatternFromCorrectionsDto> {
     const check = evidence.historyCheck;
 
     return {
-      ...this.baseOf(pattern, now, onLine),
+      ...this.baseOf(pattern, now, onLine, route),
       source: 'corrections',
       threshold: {
         seen: READY_AT.seen,

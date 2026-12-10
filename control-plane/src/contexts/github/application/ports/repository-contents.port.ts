@@ -19,6 +19,24 @@ export interface RepositoryCommit {
   readonly replacing: string | null;
   readonly message: string;
   readonly files: readonly RepositoryFileContent[];
+  /** Paths the commit deletes. */
+  readonly deleting: readonly string[];
+  /**
+   * A line the commit message ends with. A branch head whose message ends with the same line was written by the
+   * same writer, so the commit may replace it as well as `replacing`; null to replace only `replacing`.
+   */
+  readonly mark: string | null;
+}
+
+/** A file right inside a folder: its text, or null when it is not a regular file (a symlink or a submodule). */
+export interface RepositoryFolderFile {
+  readonly name: string;
+  readonly content: string | null;
+}
+
+export interface RepositoryHead {
+  readonly commit: string;
+  readonly defaultBranch: string;
 }
 
 export const REPOSITORY_CONTENTS = Symbol('REPOSITORY_CONTENTS');
@@ -30,6 +48,19 @@ export interface RepositoryContentsPort {
     path: string,
     ref?: string,
   ): Promise<RepositoryFileDto | null>;
+
+  headOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+  ): Promise<RepositoryHead>;
+
+  /** The files right inside a folder at a commit, leaving out the folders in it; empty when it has no such folder. */
+  filesIn(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    directory: string,
+    ref: string,
+  ): Promise<readonly RepositoryFolderFile[]>;
 
   filesUnder(
     workspaceId: WorkspaceId,
@@ -43,6 +74,14 @@ export interface RepositoryContentsPort {
     repository: Repository,
     ref: string,
   ): Promise<readonly string[] | null>;
+
+  /** Whether the head commit of the branch ends with the mark; null when there is no such branch. */
+  headCarries(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+    mark: string,
+  ): Promise<boolean | null>;
 
   committed(
     workspaceId: WorkspaceId,

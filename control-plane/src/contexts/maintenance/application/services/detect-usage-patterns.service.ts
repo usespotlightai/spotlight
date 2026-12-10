@@ -887,15 +887,9 @@ export class DetectUsagePatterns {
       return new Map();
     }
 
-    const active = new Map(
-      (
-        await this.memories.ofTeam(
-          owner,
-          remembered.map((each) => each.memoryId),
-        )
-      ).flatMap((each) =>
-        each.active ? [[each.id, each.activeSince] as const] : [],
-      ),
+    const active = await this.memories.standingSinceOf(
+      owner,
+      remembered.map((each) => each.memoryId),
     );
 
     return new Map(
@@ -1222,13 +1216,13 @@ export class DetectUsagePatterns {
       return;
     }
 
-    const memory = memories.get(route.memoryId) ?? null;
+    const memory = memories.get(route.revisionId) ?? null;
     const settling = ineffectiveMemorySettling({
       memory,
       review: memory?.active
         ? await this.memories.reviewIn(owner, {
-            memoryId: route.memoryId,
-            upkeepId: route.upkeepId,
+            revisionId: route.revisionId,
+            retirementId: route.retirementId,
           })
         : null,
     });

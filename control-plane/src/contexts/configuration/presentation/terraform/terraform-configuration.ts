@@ -86,6 +86,7 @@ type ResourceOf<K extends ExportableResourceDto['kind']> = Extract<
 
 interface ModuleIndex {
   readonly workspaceSlug: string;
+  readonly lines: ReadonlySet<string>;
   readonly skills: ReadonlySet<string>;
   readonly profiles: ReadonlySet<string>;
   readonly integrations: ReadonlySet<string>;
@@ -132,9 +133,10 @@ const PLACE: Readonly<Record<ExportableResourceDto['kind'], number>> = {
   team: 7,
   line: 8,
   skill: 9,
-  integration: 10,
-  hook: 11,
-  'harness-profile': 12,
+  'memory-set': 10,
+  integration: 11,
+  hook: 12,
+  'harness-profile': 13,
 };
 
 const teamOf = (resource: ExportableResourceDto): string => {
@@ -212,6 +214,7 @@ const moduleIndexOf = (
 
   return {
     workspaceSlug: configuration.workspaceSlug,
+    lines: of('line', (each) => inTeam(each.teamKey, each.key)),
     skills: of('skill', (each) => inTeam(each.teamKey, each.key)),
     profiles: of('harness-profile', (each) => inTeam(each.teamKey, each.key)),
     integrations: of('integration', (each) =>
@@ -255,6 +258,12 @@ const References = (moduleIndex: ModuleIndex) => ({
             referenceTo('workspace', nameOf(moduleIndex.workspaceSlug), 'id'),
           ),
         ];
+  },
+
+  line(teamKey: string, key: string): HclValue {
+    return moduleIndex.lines.has(inTeam(teamKey, key))
+      ? referenceTo('line', nameOf(teamKey, key), 'key')
+      : key;
   },
 
   skill(teamKey: string, key: string): HclValue {
@@ -696,6 +705,52 @@ const skill = (
             each.within,
             HclExpression.moduleFile(each.path),
           ]),
+        ),
+      ),
+    ],
+    { files: files.map(({ path, content }) => ({ path, content })) },
+  );
+};
+
+const memorySet = (
+  resource: ResourceOf<'memory-set'>,
+  importedAs: string,
+  refer: Referring,
+): Rendered => {
+  const scope = [resource.line, resource.station].filter(
+    (each): each is string => each !== null,
+  );
+  const files = Object.entries(resource.files)
+    .sort(inCodePointOrderOf(([name]: [string, string]) => name))
+    .map(([name, content]) => ({
+      name,
+      path: ['memory', resource.teamKey, ...scope, `${name}.md`].join('/'),
+      content,
+    }));
+  const { line, station, source } = resource;
+
+  return withImportBlock(
+    resource,
+    nameOf(resource.teamKey, ...(scope.length > 0 ? scope : ['team'])),
+    importedAs,
+    [
+      ...refer.owner(resource),
+      ...(line === null
+        ? []
+        : [attribute('line', refer.line(resource.teamKey, line))]),
+      ...(station === null ? [] : [attribute('station', station)]),
+      ...(source
+        ? [
+            attribute('source', {
+              repository: source.repository,
+              path: source.path,
+            }),
+          ]
+        : []),
+      attribute(
+        'files',
+        Object.fromEntries(
+          files.map((each) => [each.name, HclExpression.moduleFile(each.path)]),
         ),
       ),
     ],
@@ -1168,6 +1223,8 @@ const rendered = (
       return line(resource, importedAs, refer);
     case 'skill':
       return skill(resource, importedAs, refer);
+    case 'memory-set':
+      return memorySet(resource, importedAs, refer);
     case 'integration':
       return integration(resource, importedAs, refer);
     case 'hook':

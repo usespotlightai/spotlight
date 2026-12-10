@@ -16,6 +16,7 @@ describe('PlannedChanges', () => {
       harnessProfiles: [],
       integrations: [],
       hooks: [],
+      memories: [],
     });
   });
 
@@ -24,6 +25,9 @@ describe('PlannedChanges', () => {
     expect(
       PlannedChanges.of({ hooks: [{ key: 'notify', lines: [], stations: [] }] })
         .isEmpty,
+    ).toBe(false);
+    expect(
+      PlannedChanges.of({ memories: [{ files: null, removed: true }] }).isEmpty,
     ).toBe(false);
   });
 

@@ -72,7 +72,6 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -274,16 +273,26 @@ const detection = (input: {
       (input.memories ?? []).filter(
         (each) => team.teamId.equals(line.teamId) && ids.includes(each.id),
       ),
-    latestReviewsOf: async (_team, memoryIds) => {
-      input.reviewed?.push(`latest of ${memoryIds.join(', ')}`);
+    standingSinceOf: async (team, ids) =>
+      new Map(
+        (input.memories ?? []).flatMap((each) =>
+          team.teamId.equals(line.teamId) &&
+          ids.includes(each.id) &&
+          each.active
+            ? [[each.id, each.activeSince] as const]
+            : [],
+        ),
+      ),
+    latestReviewsOf: async (_team, revisionIds) => {
+      input.reviewed?.push(`latest of ${revisionIds.join(', ')}`);
       const { latest } = input;
 
       return new Map(
-        latest ? memoryIds.map((each) => [each, latest] as const) : [],
+        latest ? revisionIds.map((each) => [each, latest] as const) : [],
       );
     },
     reviewIn: async (_team, change) => {
-      input.reviewed?.push(`${change.memoryId} in ${change.upkeepId}`);
+      input.reviewed?.push(`${change.revisionId} in ${change.retirementId}`);
       return input.review ?? null;
     },
   };
@@ -510,6 +519,8 @@ const surfacedAt = async (
 
   return pattern;
 };
+
+const PULL_REQUEST = 'https://github.com/acme/config/pull/7';
 
 describe('detecting usage patterns', () => {
   it('adds a pattern for a station whose runs cost twice their baseline', async () => {
@@ -1918,7 +1929,7 @@ describe('detecting failing tool calls', () => {
 
 const MEMORY: UsageMemory = {
   id: 'memory_pnpm',
-  handle: 'M-12',
+  key: 'delivery/implementation/pnpm-in-web',
   body: 'Use pnpm, not npm.',
   active: true,
   activeSince: new Date(NOW.getTime() - 1000 * HOUR_MS),
@@ -2176,7 +2187,11 @@ describe('detecting memories with no effect', () => {
     patterns.stored.set(
       known.key,
       known.filed(
-        { kind: 'memory-change', memoryId: MEMORY.id, upkeepId: 'upkeep_1' },
+        {
+          kind: 'memory-change',
+          revisionId: MEMORY.id,
+          retirementId: 'retirement_1',
+        },
         NOW,
       ),
     );
@@ -2196,13 +2211,13 @@ describe('detecting memories with no effect', () => {
   };
 
   it('waits for the team while the change is open, with no time limit, and reads no run after the fix', async () => {
-    for (const state of ['pending', 'approved'] as const) {
+    for (const pullRequest of [null, PULL_REQUEST]) {
       const afterReads: RunsAfterRead[] = [];
       const reviewed: string[] = [];
       const patterns = new Patterns();
       const pattern = await fixingAt(patterns, {
         memory: MEMORY,
-        review: { state },
+        review: { state: 'pending', pullRequest },
         afterReads,
         reviewed,
       });
@@ -2212,7 +2227,7 @@ describe('detecting memories with no effect', () => {
       expect(afterReads).toEqual([]);
       expect(reviewed).toEqual([
         'latest of memory_pnpm',
-        'memory_pnpm in upkeep_1',
+        'memory_pnpm in retirement_1',
       ]);
       expect(patterns.saved).toEqual([]);
     }
@@ -2222,7 +2237,7 @@ describe('detecting memories with no effect', () => {
     const reviewed: string[] = [];
     const pattern = await fixingAt(new Patterns(), {
       memory: { ...MEMORY, active: false },
-      review: { state: 'pending' },
+      review: { state: 'pending', pullRequest: PULL_REQUEST },
       reviewed,
     });
 
@@ -2233,38 +2248,37 @@ describe('detecting memories with no effect', () => {
   it('resolves once the team applied the change', async () => {
     const pattern = await fixingAt(new Patterns(), {
       memory: MEMORY,
-      review: { state: 'applied' },
+      review: { state: 'applied', pullRequest: PULL_REQUEST },
     });
 
     expect(pattern?.state).toBe('resolved');
   });
 
-  it('is dismissed by the person who kept the memory, until the memory review holds it', async () => {
+  it('is dismissed by nobody in Spotlight once the team kept the memory, until the memory review holds it', async () => {
     const heldUntil = new Date(NOW.getTime() + 90 * 24 * HOUR_MS);
     const pattern = await fixingAt(new Patterns(), {
       memory: MEMORY,
       review: {
         state: 'rejected',
+        pullRequest: PULL_REQUEST,
         decidedAt: NOW,
-        decidedBy: UserId.of('user_maya'),
         heldUntil,
       },
     });
 
     expect(pattern).toMatchObject({
       state: 'dismissed',
-      dismissal: { by: UserId.of('user_maya'), until: heldUntil },
+      dismissal: { by: null, until: heldUntil },
       history: { dismissed: 1, closed: 0 },
     });
   });
 
   const REVIEW_KEY = 'usage:ineffective-memory:station_review:memory_pnpm';
-  const MAYA = UserId.of('user_maya');
   const HELD_UNTIL = new Date(NOW.getTime() + 90 * 24 * HOUR_MS);
   const KEPT: MemoryReview = {
     state: 'rejected',
+    pullRequest: PULL_REQUEST,
     decidedAt: NOW,
-    decidedBy: MAYA,
     heldUntil: HELD_UNTIL,
   };
   const atBoth = () => ({
@@ -2283,7 +2297,11 @@ describe('detecting memories with no effect', () => {
     patterns.stored.set(
       MEMORY_KEY,
       atBuild.filed(
-        { kind: 'memory-change', memoryId: MEMORY.id, upkeepId: 'upkeep_1' },
+        {
+          kind: 'memory-change',
+          revisionId: MEMORY.id,
+          retirementId: 'retirement_1',
+        },
         NOW,
       ),
     );
@@ -2299,8 +2317,8 @@ describe('detecting memories with no effect', () => {
       patterns,
       runs: atBoth(),
       memories: [MEMORY],
-      latest: { state: 'pending' },
-      review: { state: 'pending' },
+      latest: { state: 'pending', pullRequest: PULL_REQUEST },
+      review: { state: 'pending', pullRequest: PULL_REQUEST },
       reviewed,
       now: new Date(NOW.getTime() + HOUR_MS),
     }).sweep();
@@ -2309,7 +2327,7 @@ describe('detecting memories with no effect', () => {
     expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('watching');
     expect(reviewed).toEqual([
       'latest of memory_pnpm',
-      'memory_pnpm in upkeep_1',
+      'memory_pnpm in retirement_1',
     ]);
   });
 
@@ -2320,13 +2338,13 @@ describe('detecting memories with no effect', () => {
       patterns,
       runs: { station_build: memoryRuns(NO_BETTER) },
       memories: [MEMORY],
-      latest: { state: 'approved' },
+      latest: { state: 'pending', pullRequest: null },
     }).sweep();
 
     expect(patterns.stored.get(MEMORY_KEY)?.state).toBe('watching');
   });
 
-  it('dismisses the pattern of every station once the team kept the memory, by the same person, until the review holds it', async () => {
+  it('dismisses the pattern of every station once the team kept the memory, until the review holds it', async () => {
     const patterns = new Patterns();
     await filedAtBuild(patterns);
 
@@ -2342,7 +2360,7 @@ describe('detecting memories with no effect', () => {
     for (const key of [MEMORY_KEY, REVIEW_KEY]) {
       expect(patterns.stored.get(key)).toMatchObject({
         state: 'dismissed',
-        dismissal: { by: MAYA, until: HELD_UNTIL },
+        dismissal: { by: null, until: HELD_UNTIL },
         history: { dismissed: 1, closed: 0 },
       });
     }
@@ -2366,14 +2384,14 @@ describe('detecting memories with no effect', () => {
       patterns,
       runs: atBoth(),
       memories: [MEMORY],
-      latest: { state: 'pending' },
+      latest: { state: 'pending', pullRequest: PULL_REQUEST },
       review: KEPT,
       now: new Date(NOW.getTime() + HOUR_MS),
     }).sweep();
 
     expect(patterns.stored.get(MEMORY_KEY)).toMatchObject({
       state: 'dismissed',
-      dismissal: { by: MAYA, until: HELD_UNTIL },
+      dismissal: { by: null, until: HELD_UNTIL },
     });
     expect(patterns.stored.get(REVIEW_KEY)?.state).toBe('watching');
   });
@@ -2625,7 +2643,7 @@ const rediscoveryPatterns = (patterns: Patterns): Pattern[] =>
 
 const MAP_MEMORY: UsageMemory = {
   id: 'memory_map',
-  handle: 'M-40',
+  key: 'delivery/map-first',
   body: 'Routes live in repo/src/routes.ts.',
   active: true,
   activeSince: new Date(NOW.getTime() + DAY_MS),

@@ -19,9 +19,13 @@ import {
 } from '@replays/replays.wiring';
 import { RunsModule } from '@runs/runs.module';
 import { SecretsModule } from '@secrets/secrets.module';
+import { TRIAL_PLANNED_MEMORIES } from '@work/application/ports/trial-planned-memories.port';
 import { WorkModule } from '@work/work.module';
 
-const BINDINGS = contextBindings([STATION_CONFIG_PULL_REQUESTS]);
+const BINDINGS = contextBindings([
+  STATION_CONFIG_PULL_REQUESTS,
+  TRIAL_PLANNED_MEMORIES,
+]);
 
 @Module({
   imports: [

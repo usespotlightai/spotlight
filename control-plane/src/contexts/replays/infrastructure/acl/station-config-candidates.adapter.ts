@@ -9,6 +9,7 @@ import {
   stationHashesOf,
 } from '@replays/domain/services/station-identity';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import type { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -46,12 +47,14 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
     stationId: StationId,
     block: unknown,
     line: PlannedLine | null,
+    memories: PlannedMemorySets,
   ): Promise<CandidateValidation | null> {
     const validated = await this.candidates.validate(
       lineId.value,
       stationId.value,
       block,
       line ? line.repositories : undefined,
+      memories.value,
     );
 
     if (!validated?.ok) {

@@ -3,41 +3,65 @@ import { describe, expect, it } from 'vitest';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import {
   filterOf,
+  type Memory,
+  type MemorySet,
   memoryCounts,
+  memoryFileUrl,
   memoryPath,
   narrowed,
+  newMemoryUrl,
   type ProposedMemory,
   paramsOf,
-  scopeOf,
   placeTreeOf,
   proposalStateOf,
+  proposalStatusOf,
   proposalTitleOf,
   proposedSummary,
-  restoredMemory,
-  type RunProposal,
+  rejectedMemory,
+  scopeOf,
+  setForScope,
   suppliedMemories,
-  type TeamMemory,
+  writableSource,
 } from '@/lib/memory';
 import { partial } from '@/test/partial';
 
 const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   id: 'memory_1',
-  kind: 'preference',
   body: 'Name branches after the ticket.',
-  source: 'person',
   state: 'proposed',
   scope: 'team',
   repository: null,
   paths: [],
-  supersedes: null,
-  retires: null,
-  editable: true,
-  inactiveMemories: [],
-  similarTo: null,
-  decision: null,
+  forgets: null,
+  draft: {
+    key: 'branch-names',
+    folder: null,
+    file: null,
+    text: 'Name branches after the ticket.\n',
+    hcl: '',
+    writable: true,
+  },
+  pullRequest: null,
+  closedBy: null,
+  settledAt: null,
   harness: null,
   steps: [],
   notes: [],
+  ...over,
+});
+
+const FORGETTING = {
+  key: 'delivery/retries',
+  reason: 'The code no longer does this.',
+};
+
+const set = (over: Partial<MemorySet> = {}): MemorySet => ({
+  setId: 'set_team',
+  line: null,
+  station: null,
+  source: { repository: 'acme/handbook', path: 'memory/core' },
+  writable: true,
+  warnings: [],
   ...over,
 });
 
@@ -49,95 +73,70 @@ describe('scopeOf', () => {
 });
 
 describe('proposedSummary', () => {
-  it('counts what the agent proposed, and what still waits', () => {
+  it('counts what the agent proposed, and what still waits, a pull request included', () => {
     expect(
-      proposedSummary([memory(), memory({ id: 'memory_2' })], 'Claude Code'),
+      proposedSummary(
+        [memory(), memory({ id: 'memory_2', state: 'opened' })],
+        'Claude Code',
+      ),
     ).toBe('Claude Code proposed 2 memories, 2 to review');
-    expect(proposedSummary([memory({ state: 'approved' })])).toBe(
+    expect(proposedSummary([memory({ state: 'merged' })])).toBe(
       'The agent proposed 1 memory, all decided',
     );
   });
 });
 
 describe('proposalTitleOf', () => {
-  it('asks while it waits, then says how it was decided, without naming who', () => {
+  it('asks while it waits, then says how it was settled', () => {
     expect(proposalTitleOf(memory())).toBe('Remember this?');
-    expect(
-      proposalTitleOf(
-        memory({
-          state: 'rejected',
-          decision: { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' },
-        }),
-      ),
-    ).toBe('Dismissed');
-    expect(
-      proposalTitleOf(
-        memory({
-          state: 'approved',
-          decision: { by: 'user_1', name: null, at: '2026-09-27' },
-        }),
-      ),
-    ).toBe('Memory approved');
-    expect(
-      proposalTitleOf(
-        memory({
-          state: 'lapsed',
-          decision: { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' },
-        }),
-      ),
-    ).toBe('No longer applies');
+    expect(proposalTitleOf(memory({ state: 'opened' }))).toBe('Remember this?');
+    expect(proposalTitleOf(memory({ state: 'merged' }))).toBe('Remembered');
+    expect(proposalTitleOf(memory({ state: 'closed' }))).toBe('Dismissed');
   });
 
-  it('asks to retire a memory, and names it once retired', () => {
-    const retires = { memoryId: 'memory_9', handle: 'M-9', reason: 'Wrong.' };
-
-    expect(proposalTitleOf(memory({ retires }))).toBe('Retire M-9?');
-    expect(proposalTitleOf(memory({ retires, state: 'approved' }))).toBe(
-      'Retired M-9',
+  it('asks to forget a memory by its key, and names it once forgotten', () => {
+    expect(proposalTitleOf(memory({ forgets: FORGETTING }))).toBe(
+      'Forget delivery/retries?',
     );
     expect(
-      proposalTitleOf(memory({ retires, inactiveMemories: ['M-9'] })),
-    ).toBe('No longer applies');
+      proposalTitleOf(memory({ forgets: FORGETTING, state: 'merged' })),
+    ).toBe('Forgot delivery/retries');
+  });
+
+  it('waits while it is proposed or in a pull request', () => {
+    expect(proposalStatusOf(memory())).toBe('pending');
+    expect(proposalStatusOf(memory({ state: 'opened' }))).toBe('pending');
+    expect(proposalStatusOf(memory({ state: 'merged' }))).toBe('approved');
+    expect(proposalStatusOf(memory({ state: 'closed' }))).toBe('dismissed');
   });
 });
 
-describe('restoredMemory', () => {
-  it('puts one rejected memory back to wait, leaving the others as they are', () => {
-    const decision = { by: 'user_1', name: 'Maya Chen', at: '2026-09-27' };
+describe('rejectedMemory', () => {
+  it('closes one memory, leaving the others as they are', () => {
     const review = {
-      memories: [
-        memory({ id: 'one', state: 'rejected', decision }),
-        memory({ id: 'two', state: 'rejected', decision }),
-      ],
+      memories: [memory({ id: 'one' }), memory({ id: 'two' })],
     };
 
-    expect(restoredMemory(review, 'one').memories).toEqual([
-      memory({ id: 'one' }),
-      memory({ id: 'two', state: 'rejected', decision }),
-    ]);
+    expect(
+      rejectedMemory(review, 'one').memories.map((each) => each.state),
+    ).toEqual(['closed', 'proposed']);
   });
 });
 
 describe('filterOf and paramsOf', () => {
   it('reads a filter from the address and writes back only what narrows it', () => {
     const filter = filterOf(
-      new URLSearchParams('status=retired&kind=failure&path=src'),
+      new URLSearchParams('line=delivery&search=retries&kind=failure'),
     );
 
     expect(filter).toEqual({
-      status: 'retired',
-      kind: 'failure',
-      lineId: null,
-      stationId: null,
+      line: 'delivery',
+      station: null,
       repository: null,
-      path: 'src',
+      search: 'retries',
     });
     expect(narrowed(filter)).toBe(true);
-    expect(paramsOf(filter)).toEqual({
-      status: 'retired',
-      kind: 'failure',
-      path: 'src',
-    });
+    expect(paramsOf(filter)).toEqual({ line: 'delivery', search: 'retries' });
     expect(paramsOf(filterOf(new URLSearchParams()))).toEqual({});
   });
 });
@@ -146,22 +145,24 @@ describe('placeTreeOf', () => {
   const lines = [
     partial<LineResponseDto>({
       id: 'line_delivery',
+      key: 'delivery',
       name: 'Delivery',
       stations: [
         partial<StationResponseDto>({
           id: 'station_build',
+          key: 'implementation',
           name: 'Implementation',
         }),
       ],
     }),
   ];
 
-  it('nests the station, repository and each path under the line', () => {
+  it('nests the station, repository and each path under the line, read from the key', () => {
     expect(
       placeTreeOf(
         {
-          lineId: 'line_delivery',
-          stationId: 'station_build',
+          key: 'delivery/implementation/retries',
+          scope: 'station',
           repository: 'acme/worker',
           paths: ['src/retries/deliver.ts', 'src/queue/'],
         },
@@ -202,7 +203,7 @@ describe('placeTreeOf', () => {
     });
   });
 
-  it('says how each part joins the one before it on a single line', () => {
+  it('names a line or station that is gone by its key', () => {
     const joined = (node: ReturnType<typeof placeTreeOf>): string =>
       `${node.joinedBy ?? ''}${node.label}${node.children.map(joined).join('')}`;
 
@@ -210,30 +211,21 @@ describe('placeTreeOf', () => {
       joined(
         placeTreeOf(
           {
-            lineId: 'line_delivery',
-            stationId: 'station_build',
-            repository: 'acme/worker',
-            paths: ['src/a.ts', 'src/b.ts'],
+            key: 'gone/missing/retries',
+            scope: 'station',
+            repository: null,
+            paths: [],
           },
           lines,
         ),
       ),
-    ).toBe('Delivery › Implementation › acme/worker › src/a.ts › src/b.ts');
-  });
-
-  it('names a line that is gone rather than calling it the whole team', () => {
-    expect(
-      placeTreeOf(
-        { lineId: 'line_gone', stationId: null, repository: null, paths: [] },
-        [],
-      ).label,
-    ).toBe('Line deleted');
+    ).toBe('gone › missing');
   });
 
   it('roots a team-wide memory at the team', () => {
     expect(
       placeTreeOf(
-        { lineId: null, stationId: null, repository: 'acme/api', paths: [] },
+        { key: 'retries', scope: 'team', repository: 'acme/api', paths: [] },
         lines,
       ),
     ).toEqual({
@@ -252,23 +244,73 @@ describe('placeTreeOf', () => {
   });
 });
 
-describe('the memories of a run', () => {
-  const proposal = (over: Partial<RunProposal>): RunProposal => ({
-    ...memory(),
-    handle: null,
-    status: null,
-    ...over,
+describe('memory files on GitHub', () => {
+  it('finds the set of the scope a filter names', () => {
+    const sets = [
+      set(),
+      set({ setId: 'set_line', line: 'delivery' }),
+      set({
+        setId: 'set_station',
+        line: 'delivery',
+        station: 'implementation',
+      }),
+    ];
+
+    expect(setForScope({ line: null, station: null }, sets)?.setId).toBe(
+      'set_team',
+    );
+    expect(setForScope({ line: 'delivery', station: null }, sets)?.setId).toBe(
+      'set_line',
+    );
+    expect(
+      setForScope({ line: 'delivery', station: 'implementation' }, sets)?.setId,
+    ).toBe('set_station');
+    expect(
+      setForScope({ line: null, station: 'implementation' }, sets)?.setId,
+    ).toBe('set_team');
   });
 
+  it('links only to a source folder that Spotlight can write to', () => {
+    expect(writableSource(set())).toEqual({
+      repository: 'acme/handbook',
+      path: 'memory/core',
+    });
+    expect(writableSource(set({ writable: false }))).toBeNull();
+    expect(writableSource(set({ source: null, writable: false }))).toBeNull();
+    expect(writableSource(null)).toBeNull();
+  });
+
+  it('edits and deletes the file of a memory, and adds files, on the default branch', () => {
+    const file = {
+      repository: 'acme/handbook',
+      path: 'memory/delivery/retry uploads.md',
+    };
+    const source = { repository: 'acme/handbook', path: 'memory/core/' };
+
+    expect(memoryFileUrl({ file, writable: true }, 'edit')).toBe(
+      'https://github.com/acme/handbook/edit/HEAD/memory/delivery/retry%20uploads.md',
+    );
+    expect(memoryFileUrl({ file, writable: true }, 'delete')).toBe(
+      'https://github.com/acme/handbook/delete/HEAD/memory/delivery/retry%20uploads.md',
+    );
+    expect(memoryFileUrl({ file, writable: false }, 'edit')).toBeNull();
+    expect(memoryFileUrl({ file: null, writable: true }, 'edit')).toBeNull();
+    expect(newMemoryUrl(source)).toBe(
+      'https://github.com/acme/handbook/new/HEAD/memory/core',
+    );
+  });
+});
+
+describe('the memories of a run', () => {
   it('supplies what was briefed, then what was recalled on top of it, once each', () => {
-    const briefed = partial<TeamMemory>({ id: 'memory_b' });
-    const both = partial<TeamMemory>({ id: 'memory_both' });
-    const recalled = partial<TeamMemory>({ id: 'memory_r' });
+    const briefed = partial<Memory>({ revisionId: 'revision_b' });
+    const both = partial<Memory>({ revisionId: 'revision_both' });
+    const recalled = partial<Memory>({ revisionId: 'revision_r' });
 
     expect(
       suppliedMemories({
         briefed: [briefed, both],
-        omitted: [partial<TeamMemory>({ id: 'memory_c' })],
+        omitted: [partial<Memory>({ revisionId: 'revision_c' })],
         recalled: [both, recalled],
         proposed: [],
         reviewItemId: null,
@@ -282,29 +324,24 @@ describe('the memories of a run', () => {
         briefed: [],
         omitted: [],
         recalled: [],
-        proposed: [proposal({})],
+        proposed: [memory()],
         reviewItemId: null,
       }),
     ).toEqual([{ what: 'Proposed', count: 1 }]);
   });
 
   it('says the state of a proposal', () => {
-    expect(proposalStateOf(proposal({}))).toBe('Waiting for you');
-    expect(proposalStateOf(proposal({ state: 'rejected' }))).toBe('Rejected');
-    expect(
-      proposalStateOf(proposal({ state: 'approved', status: 'active' })),
-    ).toBe('Approved');
-    expect(
-      proposalStateOf(proposal({ state: 'approved', status: 'retired' })),
-    ).toBe('Approved, now retired');
-    expect(proposalStateOf(proposal({ state: 'lapsed' }))).toBe(
-      'No longer applies',
+    expect(proposalStateOf(memory())).toBe('Waiting for you');
+    expect(proposalStateOf(memory({ state: 'opened' }))).toBe(
+      'Pull request open',
     );
+    expect(proposalStateOf(memory({ state: 'merged' }))).toBe('Merged');
+    expect(proposalStateOf(memory({ state: 'closed' }))).toBe('Rejected');
   });
 
-  it('links to one memory on the team’s memory page', () => {
-    expect(memoryPath('acme', 'team_1', 'memory 1')).toBe(
-      '/w/acme/team/team_1/memory?memory=memory%201',
+  it('links to one memory on the team’s memory page by its key', () => {
+    expect(memoryPath('acme', 'team_1', 'delivery/retries')).toBe(
+      '/w/acme/team/team_1/memory?memory=delivery%2Fretries',
     );
   });
 });

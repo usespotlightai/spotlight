@@ -42,6 +42,7 @@ import {
   spent,
   toolChanged,
 } from './support/harness-events';
+import { seedMemory } from './support/memories';
 import { measuredUsageRow } from './support/run-usages';
 import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -548,8 +549,6 @@ describe('maintenance from reads the agents repeat before their first change', (
     const proposed = bodyOf<{
       memories: readonly {
         id: string;
-        kind: string;
-        source: string;
         state: string;
         body: string;
       }[];
@@ -559,11 +558,7 @@ describe('maintenance from reads the agents repeat before their first change', (
         .set(TEST_USER_HEADER, team.owner.value)
         .expect(200),
     ).memories.find((each) => each.id === memoryId);
-    expect(proposed).toMatchObject({
-      kind: 'environment',
-      source: 'run',
-      state: 'proposed',
-    });
+    expect(proposed).toMatchObject({ forgets: null, state: 'proposed' });
     expect(proposed?.body).toBe(
       'Before they change anything, runs usually check api/src/routes.ts. Start there.',
     );
@@ -587,12 +582,25 @@ describe('maintenance from reads the agents repeat before their first change', (
       runs: 0,
     });
 
-    await served(app)
-      .post(`${review}/approve`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .send({ memories: [{ id: memoryId }] })
-      .expect(200);
     const approvedAt = clock.now().getTime();
+    const written = await seedMemory(db, {
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      name: 'start-at-routes',
+      body: proposed?.body ?? '',
+      stoodFrom: new Date(approvedAt),
+    });
+    await db
+      .update(schema.memoryProposal)
+      .set({
+        state: 'merged',
+        writtenSetId: written.setId,
+        writtenName: 'start-at-routes',
+        pullRequestRepository: 'acme/handbook',
+        pullRequestUrl: 'https://github.com/acme/handbook/pull/1',
+        settledAt: new Date(approvedAt),
+      })
+      .where(eq(schema.memoryProposal.id, memoryId));
 
     for (const index of [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]) {
       await ranTask({

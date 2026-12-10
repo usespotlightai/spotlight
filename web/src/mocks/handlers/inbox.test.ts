@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptTaskProposal,
   answerInboxItem,
-  approveMemories,
   deleteReviewComment,
   disputeDecision,
   dismissTaskProposal,
@@ -573,15 +572,15 @@ describe('the mock inbox', () => {
     ]);
   });
 
-  it('shows the memory of the run as approved, and resolves the inbox request once the last is decided', async () => {
+  it('shows the memories of the run as merged, and resolves the inbox request once the last is rejected', async () => {
     const { data: review } = await readMemoryReview({
       path: RETRIES,
       throwOnError: true,
     });
 
     expect(review.memories.map((memory) => memory.state)).toEqual([
-      'approved',
-      'approved',
+      'merged',
+      'merged',
       'proposed',
     ]);
 
@@ -591,9 +590,9 @@ describe('the mock inbox', () => {
     });
 
     expect(decided.memories.map((memory) => memory.state)).toEqual([
-      'approved',
-      'approved',
-      'rejected',
+      'merged',
+      'merged',
+      'closed',
     ]);
     expect((await itemIn(MEMORIES_REQUEST_ID))?.resolved).toBe(true);
   });
@@ -605,8 +604,8 @@ describe('the mock inbox', () => {
     });
 
     expect(data.memories.map((memory) => memory.state)).toEqual([
-      'approved',
-      'rejected',
+      'merged',
+      'closed',
     ]);
     expect((await itemIn(DECIDED_MEMORIES_REQUEST_ID))?.resolved).toBe(true);
   });
@@ -667,20 +666,6 @@ describe('the mock inbox', () => {
     });
 
     expect(await proposalsPart()).toMatchObject({ asks: 1, open: true });
-  });
-
-  it('approves a proposed memory', async () => {
-    const { data: decided } = await approveMemories({
-      path: RETRIES,
-      body: { memories: [{ id: 'memory_redeploy_check' }] },
-      throwOnError: true,
-    });
-
-    expect(decided.memories.map((memory) => memory.state)).toEqual([
-      'approved',
-      'approved',
-      'approved',
-    ]);
   });
 });
 

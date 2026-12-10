@@ -33,6 +33,7 @@ const COLLECTION_OF: Readonly<Record<ExportableKind, string>> = {
   team: 'teams',
   line: 'lines',
   skill: 'skills',
+  'memory-set': 'memory-sets',
   integration: 'integrations',
   hook: 'hooks',
   'harness-profile': 'harness-profiles',

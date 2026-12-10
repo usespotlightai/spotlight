@@ -61,7 +61,7 @@ const tally = (over: Partial<RunTallyResponseDto> = {}): RunTallyResponseDto =>
 
 const MEMORY = partial<InsightsMemory>({
   period: partial<InsightsPeriodResponseDto>({ name: '30d' }),
-  activeCount: 12,
+  standingCount: 12,
   memoriesBriefed: 7,
   memoriesRead: 2,
   memoriesRecalled: 1,
@@ -74,20 +74,18 @@ const MEMORY = partial<InsightsMemory>({
   runsCutThenRead: 2,
   cutThenRead: [
     {
-      memoryId: 'memory_2',
-      handle: 'M-2',
+      revisionId: 'revision_2',
+      key: 'delivery/uploads',
       body: 'Uploads go through the signed URL.',
       runs: 2,
     },
   ],
-  flagged: [
+  forgotten: [
     {
-      memoryId: 'memory_1',
-      handle: 'M-1',
+      revisionId: 'revision_1',
+      key: 'migrations-first',
       body: 'Run the migrations first.',
       reason: 'Not any more',
-      by: 'user_1',
-      byName: 'Ada Lovelace',
       at: '2026-09-28T10:00:00.000Z',
     },
   ],
@@ -148,12 +146,12 @@ describe('memory in Insights', () => {
   it('leads to the team’s memory where it has none', () => {
     answer.memory = queried({
       ...MEMORY,
-      activeCount: 0,
+      standingCount: 0,
       memoriesBriefed: 0,
       memoriesRead: 0,
       memoriesRecalled: 0,
       memoriesDelivered: 0,
-      flagged: [],
+      forgotten: [],
     });
 
     showing();
@@ -163,13 +161,13 @@ describe('memory in Insights', () => {
     ).toHaveAttribute('href', '/w/acme/team/team_1/memory');
   });
 
-  it('shows how memories were used, cut then read, flagged, and how runs with them went against runs without', () => {
+  it('shows how memories were used, cut then read, forgotten, and how runs with them went against runs without', () => {
     showing();
 
     const tiles = screen.getByLabelText('Memory use');
     const active = htmlElement(
       within(tiles)
-        .getByText('Active memories')
+        .getByText('Standing memories')
         .closest('[data-slot="insights-tile"]'),
     );
     expect(active).toHaveTextContent('12');
@@ -184,19 +182,16 @@ describe('memory in Insights', () => {
       within(compared).getByText('Accepted rate').closest('li'),
     ).toHaveTextContent('Accepted rateWithout50%With80%ChangeToo few runs');
 
-    const flagged = screen.getByRole('list', {
-      name: 'Memories flagged wrong',
-    });
-    expect(within(flagged).getByRole('link', { name: 'M-1' })).toHaveAttribute(
-      'href',
-      '/w/acme/team/team_1/memory?memory=memory_1',
-    );
-    expect(flagged).toHaveTextContent('Ada Lovelace');
+    const forgotten = screen.getByRole('list', { name: 'Memories forgotten' });
+    expect(forgotten).toHaveTextContent('migrations-first');
+    expect(forgotten).toHaveTextContent('Not any more');
 
     const cut = screen.getByRole('list', { name: 'Memories cut, then read' });
-    expect(within(cut).getByRole('link', { name: 'M-2' })).toHaveAttribute(
+    expect(
+      within(cut).getByRole('link', { name: 'delivery/uploads' }),
+    ).toHaveAttribute(
       'href',
-      '/w/acme/team/team_1/memory?memory=memory_2',
+      '/w/acme/team/team_1/memory?memory=delivery%2Fuploads',
     );
     expect(screen.getByText(/This happened in 2 runs/)).toBeInTheDocument();
     expect(screen.queryByText('No benchmark yet')).not.toBeInTheDocument();

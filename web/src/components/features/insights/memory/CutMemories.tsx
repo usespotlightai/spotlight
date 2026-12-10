@@ -40,7 +40,7 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
         <NestedTable label="Memories cut, then read" headings={CUT_HEADINGS}>
           {cut.map((each) => (
             <li
-              key={each.memoryId}
+              key={each.revisionId}
               data-slot="cut-memory"
               className={cn(
                 'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2 pr-2 @4xl:grid-cols-subgrid',
@@ -54,10 +54,10 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
                 )}
               >
                 <TrailLink
-                  to={memoryPath(slug, teamId, each.memoryId)}
+                  to={memoryPath(slug, teamId, each.key)}
                   className="shrink-0 text-muted-foreground hover:underline"
                 >
-                  {each.handle}
+                  {each.key}
                 </TrailLink>
                 <span className="min-w-0 text-foreground">{each.body}</span>
               </p>

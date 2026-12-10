@@ -252,6 +252,7 @@ import { PairJudge } from '@replays/application/services/pair-judge.service';
 import { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
+import { PlannedRunMemories } from '@replays/application/services/planned-run-memories.service';
 import { PlannedStartHooks } from '@replays/application/services/planned-start-hooks.service';
 import { PurgeOrphanedReplayRunDecisions } from '@replays/application/services/purge-orphaned-replay-run-decisions.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
@@ -456,6 +457,7 @@ import {
   TRACE_SCOPES,
   type TraceScopesPort,
 } from '@work/application/ports/trace-scopes.port';
+import { TRIAL_PLANNED_MEMORIES } from '@work/application/ports/trial-planned-memories.port';
 import {
   TRIAL_START_HOOKS,
   type TrialStartHooksPort,
@@ -750,6 +752,14 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [SECRET_USES, TEAM_CONFIGURATION],
     useFactory: (uses: SecretUsesPort, configuration: TeamConfigurationPort) =>
       new DependencyFactsReader(uses, configuration),
+  },
+  {
+    provide: TRIAL_PLANNED_MEMORIES,
+    inject: [DrizzleReplayRepository, DrizzleCandidateRepository],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      candidates: DrizzleCandidateRepository,
+    ) => new PlannedRunMemories(replays, candidates),
   },
   {
     provide: PLANNED_HOOKS,

@@ -300,6 +300,12 @@ export interface StoredReplayedHook {
   readonly removed: boolean;
 }
 
+export interface StoredPlannedMemorySet {
+  readonly line: string | null;
+  readonly station: string | null;
+  readonly files: Readonly<Record<string, string>> | null;
+}
+
 export interface StoredSplitEntry {
   readonly runId: string;
   readonly taskId: string;
@@ -574,6 +580,10 @@ export const replayCandidate = pgTable(
     lineFields: jsonb('line_fields').$type<StoredPlannedLine>(),
     plannedHooks: jsonb('planned_hooks')
       .$type<StoredReplayedHook[]>()
+      .notNull()
+      .default([]),
+    plannedMemories: jsonb('planned_memories')
+      .$type<StoredPlannedMemorySet[]>()
       .notNull()
       .default([]),
     checksChanges: boolean('checks_changes').notNull(),

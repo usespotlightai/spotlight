@@ -19,18 +19,25 @@ export class MemoryFileRepositoryResponseDto {
 
 export class MemoryFileResponseDto {
   @ApiProperty({
-    example: '.spotlight/memory/repositories/acme/api/src/uploads/M-18.md',
+    example: '.spotlight/memory/delivery/upload-retries.md',
     description: 'Where to write it, relative to the run’s working copy',
   })
   readonly path: string;
 
   @ApiProperty({
-    example: '# M-18 · rationale\n\nUploads retry in the request.\n',
+    example:
+      '---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request.\n',
+    description:
+      'The memory file’s text, byte for byte as its memory set sent it',
   })
   readonly body: string;
 
-  @ApiProperty({ example: 'M-18' })
-  readonly handle: string;
+  @ApiProperty({
+    example: 'delivery/upload-retries',
+    description:
+      'The memory’s key: its line and station when it has them, then its name',
+  })
+  readonly key: string;
 
   @ApiProperty({
     type: MemoryFileRepositoryResponseDto,
@@ -61,7 +68,7 @@ export class MemoryFileResponseDto {
   constructor(file: MemoryFileDto) {
     this.path = file.path;
     this.body = file.body;
-    this.handle = file.handle;
+    this.key = file.key;
     this.repository = file.repository
       ? new MemoryFileRepositoryResponseDto(file.repository)
       : null;

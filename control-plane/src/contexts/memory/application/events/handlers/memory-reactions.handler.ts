@@ -1,24 +1,34 @@
 import type { ReviewsPort } from '@memory/application/ports/reviews.port';
-import { Memory } from '@memory/domain/aggregates/memory.aggregate';
-import type { MemoryApproved } from '@memory/domain/events/memory-approved.event';
-import type { MemoryCreated } from '@memory/domain/events/memory-created.event';
-import type { MemoryRetirementApproved } from '@memory/domain/events/memory-retirement-approved.event';
-import type { MemoryReviewReopened } from '@memory/domain/events/memory-review-reopened.event';
 import type { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import type { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
-import type { MemoryRepository } from '@memory/domain/repositories/memory.repository';
-import { inactiveOf } from '@memory/domain/services/memory-lapse';
+import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+
+/** What an apply of a memory set brought in and took out, by name. */
+export interface MemorySetApplied {
+  readonly id: MemorySetId;
+  readonly stood: readonly string[];
+  readonly gone: readonly string[];
+}
+
+export interface PullRequestSettled {
+  readonly pullRequest: string;
+  readonly merged: boolean;
+  readonly closedAt: string | null;
+}
 
 export class MemoryReactions {
   constructor(
     private readonly reviews: ReviewsPort,
     private readonly sets: MemoryProposalSetRepository,
-    private readonly memories: MemoryRepository,
+    private readonly retirements: MemoryRetirementRepository,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -31,8 +41,72 @@ export class MemoryReactions {
     return this.reviewed(event.taskId, event.runId);
   }
 
-  onReviewReopened(event: MemoryReviewReopened): Promise<void> {
-    return this.reviewed(event.taskId, event.runId);
+  async onApplied(event: MemorySetApplied): Promise<void> {
+    const at = this.clock.now();
+    const stood = event.stood.map((each) => MemoryName.of(each));
+    const gone = event.gone.map((each) => MemoryName.of(each));
+
+    for (const set of await this.sets.writtenTo(event.id)) {
+      await this.transaction.inTransaction(async () => {
+        const locked = await this.sets.forTaskLocked(set.taskId);
+
+        if (locked) {
+          const next = locked.applied({ setId: event.id, stood, gone, at });
+
+          if (next !== locked) {
+            await this.sets.save(next);
+          }
+        }
+      });
+    }
+
+    for (const retirement of await this.retirements.openedFor(event.id)) {
+      await this.transaction.inTransaction(async () => {
+        const next = retirement.gone(event.id, gone, at);
+
+        if (next !== retirement) {
+          await this.retirements.save(next);
+        }
+      });
+    }
+  }
+
+  async onPullRequestClosed(event: PullRequestSettled): Promise<void> {
+    const url = PullRequestUrl.of(event.pullRequest);
+    const at =
+      event.closedAt === null ? this.clock.now() : new Date(event.closedAt);
+
+    for (const set of await this.sets.holding(url)) {
+      await this.transaction.inTransaction(async () => {
+        const locked = await this.sets.forTaskLocked(set.taskId);
+
+        if (locked) {
+          const next = locked.pullRequestSettled({
+            url,
+            merged: event.merged,
+            at,
+          });
+
+          if (next !== locked) {
+            await this.sets.save(next);
+          }
+        }
+      });
+    }
+
+    for (const retirement of await this.retirements.openedIn(url)) {
+      await this.transaction.inTransaction(async () => {
+        const next = retirement.pullRequestSettled({
+          url,
+          merged: event.merged,
+          at,
+        });
+
+        if (next !== retirement) {
+          await this.retirements.save(next);
+        }
+      });
+    }
   }
 
   private reviewed(taskId: TaskId, runId: RunId): Promise<void> {
@@ -42,97 +116,6 @@ export class MemoryReactions {
       await (set?.awaitsReviewIn(runId)
         ? this.reviews.reopen(taskId, runId)
         : this.reviews.resolve(taskId, runId));
-    });
-  }
-
-  async onApproved(event: MemoryApproved): Promise<void> {
-    await this.transaction.inTransaction(async () => {
-      if (await this.memories.find(event.memoryId)) {
-        return;
-      }
-
-      const supersedes = event.supersedes
-        ? ((await this.memories.find(event.supersedes))?.asPredecessor ?? null)
-        : null;
-
-      await this.memories.add(
-        Memory.create({
-          id: event.memoryId,
-          handle: await this.memories.nextHandle(),
-          workspaceId: event.workspaceId,
-          kind: event.memoryKind,
-          body: event.body,
-          scope: event.scope,
-          provenance: event.provenance,
-          source: event.source,
-          supersedes,
-          approval: event.decision,
-        }),
-      );
-    });
-  }
-
-  async onRetirementApproved(event: MemoryRetirementApproved): Promise<void> {
-    const retired = await this.transaction.inTransaction(async () => {
-      const found = await this.memories.find(event.memoryId);
-      const retiring = {
-        by: event.decision.by,
-        reason: event.reason,
-        at: event.decision.at,
-      };
-
-      if (found?.retiredAs(retiring)) {
-        return true;
-      }
-
-      if (
-        !found ||
-        inactiveOf([event.memoryId], [found], event.teamId).length > 0
-      ) {
-        return false;
-      }
-
-      await this.memories.save(found.retire(retiring));
-      return true;
-    });
-
-    if (!retired) {
-      await this.transaction.inTransaction(async () => {
-        const set = await this.sets.forTask(event.taskId);
-        const proposal = set?.proposals.find((each) =>
-          each.id.equals(event.proposalId),
-        );
-
-        if (set && proposal?.state === 'approved') {
-          await this.sets.save(set.lapse(event.proposalId));
-        }
-      });
-    }
-  }
-
-  async onCreated(event: MemoryCreated): Promise<void> {
-    const { supersedes } = event;
-
-    if (!supersedes || event.creation === 'merged') {
-      return;
-    }
-
-    await this.transaction.inTransaction(async () => {
-      const superseded = await this.memories.find(supersedes);
-
-      if (superseded?.isActive) {
-        await this.memories.save(
-          superseded.supersedeWith(event.memoryId, this.clock.now()),
-        );
-        return;
-      }
-
-      const successor = await this.memories.find(event.memoryId);
-      const alone = successor?.afterPredecessor(superseded) ?? null;
-
-      if (successor && alone && alone !== successor) {
-        await this.memories.save(alone);
-      }
     });
   }
 }

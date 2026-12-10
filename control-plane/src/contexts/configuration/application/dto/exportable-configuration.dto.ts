@@ -15,6 +15,7 @@ export const EXPORTABLE_KINDS = [
   'team',
   'line',
   'skill',
+  'memory-set',
   'harness-profile',
   'integration',
   'hook',
@@ -120,6 +121,16 @@ export type ExportableResourceDto =
   | (TeamOwned & {
       readonly kind: 'skill';
       readonly key: string;
+      readonly files: Readonly<Record<string, string>>;
+    })
+  | (TeamOwned & {
+      readonly kind: 'memory-set';
+      readonly line: string | null;
+      readonly station: string | null;
+      readonly source: {
+        readonly repository: string;
+        readonly path: string;
+      } | null;
       readonly files: Readonly<Record<string, string>>;
     })
   | (TeamOwned & {

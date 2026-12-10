@@ -16,7 +16,7 @@ describe('spendPurposeOf', () => {
     ['assist.insights.judge', 'judging'],
     ['replays.replay', 'replays'],
     ['replays.search', 'searches'],
-    ['assist.memory.consolidate', 'memory'],
+    ['assist.memory.consolidate', 'other'],
     ['assist.maintenance.group-corrections', 'maintenance'],
     ['assist.session', 'other'],
     ['assist.replays.not-a-judge', 'other'],

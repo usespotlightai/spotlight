@@ -1,17 +1,11 @@
-import { DUPLICATE_CHECK_STATES } from '@memory/domain/lifecycles/duplicate-check.lifecycle';
 import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
-import { MEMORY_KINDS } from '@memory/domain/value-objects/memory-kind';
-import { MEMORY_SOURCES } from '@memory/domain/value-objects/memory-source';
-import { MEMORY_STATUSES } from '@memory/domain/value-objects/memory-status';
+import { MEMORY_PULL_REQUEST_STATES } from '@memory/domain/lifecycles/memory-pull-request.lifecycle';
+import { MEMORY_RETIREMENT_STATES } from '@memory/domain/lifecycles/memory-retirement.lifecycle';
 import { MEMORY_USES } from '@memory/domain/value-objects/memory-use';
-import {
-  UPKEEP_CHANGES,
-  UPKEEP_FINDINGS,
-  UPKEEP_PROPOSAL_STATES,
-} from '@memory/domain/value-objects/upkeep-change';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
@@ -20,17 +14,118 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-export const memoryKind = pgEnum('memory_kind', MEMORY_KINDS);
-export const memorySource = pgEnum('memory_source', MEMORY_SOURCES);
-export const memoryStatus = pgEnum('memory_status', MEMORY_STATUSES);
 export const memoryUseVia = pgEnum('memory_use_via', MEMORY_USES);
 export const memoryProposalState = pgEnum(
   'memory_proposal_state',
   MEMORY_PROPOSAL_STATES,
 );
+export const memoryPullRequestState = pgEnum(
+  'memory_pull_request_state',
+  MEMORY_PULL_REQUEST_STATES,
+);
+export const memoryRetirementState = pgEnum(
+  'memory_retirement_state',
+  MEMORY_RETIREMENT_STATES,
+);
+
+export const memorySet = pgTable(
+  'memory_set',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineKey: text('line_key'),
+    stationKey: text('station_key'),
+    lineId: text('line_id'),
+    stationId: text('station_id'),
+    sourceRepository: text('source_repository'),
+    sourcePath: text('source_path'),
+    writable: boolean('writable').notNull(),
+    appliedAt: timestamptz('applied_at').notNull(),
+    version: integer('version').notNull().default(1),
+  },
+  (table) => [
+    unique('memory_set_place_idx')
+      .on(table.teamId, table.lineKey, table.stationKey)
+      .nullsNotDistinct(),
+    check(
+      'memory_set_station_on_line',
+      sql`(${table.stationKey} is null or ${table.lineKey} is not null) and (${table.lineKey} is null) = (${table.lineId} is null) and (${table.stationKey} is null) = (${table.stationId} is null)`,
+    ),
+    check(
+      'memory_set_source_whole',
+      sql`(${table.sourceRepository} is null) = (${table.sourcePath} is null) and (not ${table.writable} or ${table.sourceRepository} is not null)`,
+    ),
+  ],
+);
+
+export const memoryRevision = pgTable(
+  'memory_revision',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    setId: text('set_id').notNull(),
+    lineKey: text('line_key'),
+    stationKey: text('station_key'),
+    lineId: text('line_id'),
+    stationId: text('station_id'),
+    name: text('name').notNull(),
+    digest: text('digest').notNull(),
+    content: text('content').notNull(),
+    body: text('body').notNull(),
+    repository: text('repository'),
+    paths: jsonb('paths').$type<string[]>().notNull(),
+    stoodFrom: timestamptz('stood_from').notNull(),
+    stoodUntil: timestamptz('stood_until'),
+  },
+  (table) => [
+    uniqueIndex('memory_revision_standing_idx')
+      .on(table.setId, table.name)
+      .where(sql`${table.stoodUntil} is null`),
+    index('memory_revision_team_idx').on(
+      table.teamId,
+      table.stoodFrom,
+      table.stoodUntil,
+    ),
+    index('memory_revision_set_idx').on(table.setId, table.name),
+    check(
+      'memory_revision_stood_in_order',
+      sql`${table.stoodUntil} is null or ${table.stoodUntil} >= ${table.stoodFrom}`,
+    ),
+    index('memory_revision_body_search_idx').using(
+      'gin',
+      sql`to_tsvector('english', ${table.body})`,
+    ),
+  ],
+);
+
+export const memoryUse = pgTable(
+  'memory_use',
+  {
+    revisionId: text('revision_id')
+      .notNull()
+      .references(() => memoryRevision.id, { onDelete: 'cascade' }),
+    runId: text('run_id').notNull(),
+    via: memoryUseVia('via').notNull(),
+    at: timestamptz('at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.revisionId, table.runId, table.via] }),
+    index('memory_use_run_idx').on(table.runId, table.at),
+  ],
+);
+
+/** A repository the last drafting could not write to; `at` is an ISO time. */
+export interface StoredDraftFailure {
+  readonly repository: string;
+  readonly reason: string;
+  readonly at: string;
+}
 
 export const memoryProposalSet = pgTable(
   'memory_proposal_set',
@@ -38,9 +133,54 @@ export const memoryProposalSet = pgTable(
     id: text('id').primaryKey(),
     taskId: text('task_id').notNull(),
     workspaceId: text('workspace_id').notNull(),
+    discarded: boolean('discarded').notNull().default(false),
+    drafting: boolean('drafting').notNull().default(false),
+    draftFailures: jsonb('draft_failures')
+      .$type<StoredDraftFailure[]>()
+      .notNull()
+      .default([]),
+    jobAttempts: integer('job_attempts').notNull().default(0),
+    jobDueAt: timestamptz('job_due_at'),
+    waitingSince: timestamptz('waiting_since'),
     version: integer('version').notNull().default(0),
   },
-  (table) => [uniqueIndex('memory_proposal_set_task_idx').on(table.taskId)],
+  (table) => [
+    uniqueIndex('memory_proposal_set_task_idx').on(table.taskId),
+    index('memory_proposal_set_drafting_idx')
+      .on(table.jobDueAt)
+      .where(sql`${table.drafting}`),
+    check(
+      'memory_proposal_set_attempts_not_negative',
+      sql`${table.jobAttempts} >= 0`,
+    ),
+  ],
+);
+
+export const memoryPullRequest = pgTable(
+  'memory_pull_request',
+  {
+    setId: text('set_id')
+      .notNull()
+      .references(() => memoryProposalSet.id, { onDelete: 'cascade' }),
+    repository: text('repository').notNull(),
+    branch: text('branch').notNull(),
+    number: integer('number').notNull(),
+    url: text('url').notNull(),
+    state: memoryPullRequestState('state').notNull(),
+    held: boolean('held').notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.setId, table.url] }),
+    uniqueIndex('memory_pull_request_branch_idx').on(
+      table.setId,
+      table.repository,
+      table.branch,
+    ),
+    uniqueIndex('memory_pull_request_current_idx')
+      .on(table.setId, table.repository)
+      .where(sql`${table.state} in ('open', 'closing')`),
+    index('memory_pull_request_url_idx').on(table.url),
+  ],
 );
 
 export const memoryProposal = pgTable(
@@ -51,7 +191,6 @@ export const memoryProposal = pgTable(
       .notNull()
       .references(() => memoryProposalSet.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
-    kind: memoryKind('kind').notNull(),
     body: text('body').notNull(),
     teamId: text('team_id').notNull(),
     lineId: text('line_id'),
@@ -62,225 +201,96 @@ export const memoryProposal = pgTable(
     runId: text('run_id').notNull(),
     steps: jsonb('steps').$type<number[]>().notNull(),
     notes: jsonb('notes').$type<number[]>().notNull(),
-    source: memorySource('source').notNull(),
-    supersedes: text('supersedes'),
-    retires: text('retires'),
-    retireReason: text('retire_reason'),
+    forgets: text('forgets'),
+    forgetReason: text('forget_reason'),
     recordedAt: timestamptz('recorded_at').notNull(),
     state: memoryProposalState('state').notNull().default('proposed'),
-    decidedById: text('decided_by_id'),
-    decidedAt: timestamptz('decided_at'),
+    pullRequestRepository: text('pull_request_repository'),
+    pullRequestUrl: text('pull_request_url'),
+    writtenSetId: text('written_set_id'),
+    writtenName: text('written_name'),
+    settledAt: timestamptz('settled_at'),
+    closedById: text('closed_by_id'),
   },
   (table) => [
     check('memory_proposal_position_not_negative', sql`${table.position} >= 0`),
     check(
-      'memory_proposal_lapses_only_a_retirement',
-      sql`${table.state}::text <> 'lapsed' or ${table.retires} is not null`,
+      'memory_proposal_forgets_with_reason',
+      sql`(${table.forgets} is null) = (${table.forgetReason} is null)`,
     ),
     check(
-      'memory_proposal_retires_with_reason',
-      sql`(${table.retires} is null) = (${table.retireReason} is null) and (${table.retires} is null or ${table.supersedes} is null)`,
+      'memory_proposal_written_whole',
+      sql`(${table.writtenSetId} is null) = (${table.writtenName} is null) and (${table.writtenSetId} is null) = (${table.pullRequestUrl} is null) and (${table.pullRequestUrl} is null) = (${table.pullRequestRepository} is null)`,
+    ),
+    check(
+      'memory_proposal_opened_has_pull_request',
+      sql`${table.state} <> 'opened' or ${table.pullRequestUrl} is not null`,
+    ),
+    check(
+      'memory_proposal_settled_matches_state',
+      sql`(${table.state} in ('merged', 'closed')) = (${table.settledAt} is not null) and (${table.closedById} is null or ${table.state} = 'closed')`,
     ),
     uniqueIndex('memory_proposal_position_idx').on(table.setId, table.position),
-    check(
-      'memory_proposal_decided_matches_state',
-      sql`(${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedById} is null) = (${table.decidedAt} is null)`,
-    ),
-    index('memory_proposal_decided_idx').on(
+    index('memory_proposal_settled_idx').on(
       table.teamId,
       table.state,
-      table.decidedAt,
+      table.settledAt,
     ),
+    index('memory_proposal_pull_request_idx').on(table.pullRequestUrl),
   ],
 );
 
-export const memory = pgTable(
-  'memory',
-  {
-    id: text('id').primaryKey(),
-    handle: integer('handle')
-      .notNull()
-      .generatedByDefaultAsIdentity({ name: 'memory_handle_seq' }),
-    workspaceId: text('workspace_id').notNull(),
-    kind: memoryKind('kind').notNull(),
-    body: text('body').notNull(),
-    teamId: text('team_id').notNull(),
-    lineId: text('line_id'),
-    stationId: text('station_id'),
-    repository: text('repository'),
-    paths: jsonb('paths').$type<string[]>().notNull(),
-    taskId: text('task_id'),
-    runId: text('run_id'),
-    steps: jsonb('steps').$type<number[]>(),
-    notes: jsonb('notes').$type<number[]>(),
-    source: memorySource('source').notNull(),
-    supersedes: text('supersedes'),
-    status: memoryStatus('status').notNull().default('active'),
-    approvedById: text('approved_by_id').notNull(),
-    approvedAt: timestamptz('approved_at').notNull(),
-    retiredAt: timestamptz('retired_at'),
-    retiredById: text('retired_by_id'),
-    retireReason: text('retire_reason'),
-    supersededBy: text('superseded_by'),
-    version: integer('version').notNull().default(0),
-  },
-  (table) => [
-    uniqueIndex('memory_handle_idx').on(table.handle),
-    index('memory_superseded_by_idx').on(table.supersededBy),
-    uniqueIndex('memory_supersedes_idx').on(table.supersedes),
-    index('memory_status_idx').on(table.teamId, table.status, table.approvedAt),
-    check(
-      'memory_retired_at_matches_status',
-      sql`(${table.status} = 'retired') = (${table.retiredAt} is not null)`,
-    ),
-    index('memory_body_search_idx').using(
-      'gin',
-      sql`to_tsvector('english', ${table.body})`,
-    ),
-  ],
-);
-
-export const memoryUse = pgTable(
-  'memory_use',
-  {
-    memoryId: text('memory_id')
-      .notNull()
-      .references(() => memory.id, { onDelete: 'cascade' }),
-    runId: text('run_id').notNull(),
-    via: memoryUseVia('via').notNull(),
-    at: timestamptz('at').notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.memoryId, table.runId, table.via] }),
-    index('memory_use_run_idx').on(table.runId, table.at),
-  ],
-);
-
-export const memoryUpkeepChange = pgEnum(
-  'memory_upkeep_change',
-  UPKEEP_CHANGES,
-);
-export const memoryUpkeepFinding = pgEnum(
-  'memory_upkeep_finding',
-  UPKEEP_FINDINGS,
-);
-export const memoryUpkeepProposalState = pgEnum(
-  'memory_upkeep_proposal_state',
-  UPKEEP_PROPOSAL_STATES,
-);
-
-export const memoryUpkeep = pgTable(
-  'memory_upkeep',
+export const memoryRetirement = pgTable(
+  'memory_retirement',
   {
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
-    sweptAt: timestamptz('swept_at').notNull(),
-    version: integer('version').notNull().default(0),
-  },
-  (table) => [index('memory_upkeep_team_idx').on(table.teamId, table.sweptAt)],
-);
-
-export const memoryUpkeepProposal = pgTable(
-  'memory_upkeep_proposal',
-  {
-    upkeepId: text('upkeep_id')
-      .notNull()
-      .references(() => memoryUpkeep.id, { onDelete: 'cascade' }),
-    id: text('id').notNull(),
-    position: integer('position').notNull(),
-    change: memoryUpkeepChange('change').notNull(),
-    finding: memoryUpkeepFinding('finding').notNull(),
-    memoryIds: jsonb('memory_ids').$type<string[]>().notNull(),
-    body: text('body'),
-    reason: text('reason').notNull(),
-    state: memoryUpkeepProposalState('state').notNull(),
-    decidedById: text('decided_by_id'),
-    decidedAt: timestamptz('decided_at'),
-  },
-  (table) => [primaryKey({ columns: [table.upkeepId, table.id] })],
-);
-
-export const memoryUpkeepSchedule = pgTable(
-  'memory_upkeep_schedule',
-  {
-    teamId: text('team_id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
-    dueAt: timestamptz('due_at').notNull(),
-    addedSince: integer('added_since').notNull().default(0),
-    jobAttempts: integer('job_attempts').notNull().default(0),
-    jobDueAt: timestamptz('job_due_at'),
-    waitingSince: timestamptz('waiting_since'),
-    version: integer('version').notNull().default(0),
-  },
-  (table) => [
-    check(
-      'memory_upkeep_schedule_counts_not_negative',
-      sql`${table.addedSince} >= 0 and ${table.jobAttempts} >= 0`,
-    ),
-    index('memory_upkeep_schedule_due_idx').on(table.dueAt),
-  ],
-);
-
-export const duplicateCheckState = pgEnum(
-  'duplicate_check_state',
-  DUPLICATE_CHECK_STATES,
-);
-
-/** One verdict of a duplicate check: the proposal, the memory it repeats or null, and why. */
-export interface DuplicateVerdictColumn {
-  readonly proposal: string;
-  readonly repeats: string | null;
-  readonly reason: string;
-}
-
-/** What a duplicate check asked the model: each proposal under its ref with its candidates, and the memories shown. */
-export interface DuplicateQuestionColumn {
-  readonly proposals: readonly {
-    readonly ref: string;
-    readonly proposal: string;
-    readonly kind: (typeof MEMORY_KINDS)[number];
-    readonly body: string;
-    readonly where: string;
-    readonly candidates: readonly string[];
-  }[];
-  readonly memories: readonly {
-    readonly memory: string;
-    readonly handle: number;
-    readonly kind: (typeof MEMORY_KINDS)[number];
-    readonly body: string;
-    readonly where: string;
-  }[];
-}
-
-export const duplicateCheck = pgTable(
-  'duplicate_check',
-  {
-    runId: text('run_id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
-    teamId: text('team_id').notNull(),
-    taskId: text('task_id').notNull(),
     setId: text('set_id').notNull(),
-    createdAt: timestamptz('created_at').notNull(),
-    state: duplicateCheckState('state').notNull().default('pending'),
+    name: text('name').notNull(),
+    key: text('key').notNull(),
+    revisionId: text('revision_id').notNull(),
+    reason: text('reason').notNull(),
+    proposedAt: timestamptz('proposed_at').notNull(),
+    state: memoryRetirementState('state').notNull().default('proposed'),
+    repository: text('repository').notNull(),
+    path: text('path').notNull(),
+    pullRequestNumber: integer('pull_request_number'),
+    pullRequestUrl: text('pull_request_url'),
+    settledAt: timestamptz('settled_at'),
     jobAttempts: integer('job_attempts').notNull().default(0),
     jobDueAt: timestamptz('job_due_at'),
     waitingSince: timestamptz('waiting_since'),
-    question: jsonb('question').$type<DuplicateQuestionColumn>(),
-    verdicts: jsonb('verdicts').$type<DuplicateVerdictColumn[]>().notNull(),
     version: integer('version').notNull().default(0),
   },
   (table) => [
+    index('memory_retirement_revision_idx').on(
+      table.teamId,
+      table.revisionId,
+      table.proposedAt,
+    ),
+    uniqueIndex('memory_retirement_waiting_idx')
+      .on(table.revisionId)
+      .where(sql`${table.state} in ('proposed', 'opened')`),
+    index('memory_retirement_due_idx')
+      .on(table.jobDueAt)
+      .where(sql`${table.state} = 'proposed'`),
+    index('memory_retirement_pull_request_idx').on(table.pullRequestUrl),
     check(
-      'duplicate_check_attempts_not_negative',
+      'memory_retirement_opened_has_pull_request',
+      sql`${table.state} <> 'opened' or ${table.pullRequestUrl} is not null`,
+    ),
+    check(
+      'memory_retirement_pull_request_whole',
+      sql`(${table.pullRequestNumber} is null) = (${table.pullRequestUrl} is null)`,
+    ),
+    check(
+      'memory_retirement_settled_matches_state',
+      sql`(${table.state} in ('merged', 'closed')) = (${table.settledAt} is not null)`,
+    ),
+    check(
+      'memory_retirement_attempts_not_negative',
       sql`${table.jobAttempts} >= 0`,
     ),
-    index('duplicate_check_due_idx').on(
-      table.state,
-      table.jobDueAt,
-      table.createdAt,
-    ),
-    index('duplicate_check_task_idx').on(table.taskId),
-    index('duplicate_check_team_idx').on(table.teamId),
   ],
 );

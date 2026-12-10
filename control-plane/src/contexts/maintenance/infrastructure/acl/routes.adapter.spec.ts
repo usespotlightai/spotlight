@@ -253,26 +253,26 @@ describe('the routes of a pattern', () => {
           proposed.push(retirement);
           return refused
             ? { outcome: 'refused', reason: 'the memory is already retired' }
-            : { outcome: 'proposed', upkeepId: 'upkeep_1' };
+            : { outcome: 'proposed', retirementId: 'retirement_1' };
         },
       }),
     );
     const route = {
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
-      memoryId: 'memory_12',
+      revisionId: 'revision_12',
       reason: 'Runs with it end no better.',
     };
 
     expect(await routes.retire(route)).toEqual({
       outcome: 'proposed',
-      upkeepId: 'upkeep_1',
+      retirementId: 'retirement_1',
     });
     expect(proposed).toEqual([
       {
         workspaceId: 'ws_1',
         teamId: 'team_1',
-        memoryId: 'memory_12',
+        revisionId: 'revision_12',
         reason: 'Runs with it end no better.',
       },
     ]);

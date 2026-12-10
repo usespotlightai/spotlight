@@ -47,7 +47,7 @@ describe('the reason to retire a memory with no effect', () => {
       station: { id: StationId.of('station_build'), name: 'Implementation' },
       memory: {
         id: 'memory_pnpm',
-        handle: 'M-12',
+        key: 'delivery/implementation/pnpm-in-web',
         body: 'Use pnpm, not npm.',
         active: true,
         activeSince: new Date(NOW.getTime() - 24 * 60 * 60 * 1000),
@@ -68,7 +68,7 @@ describe('the reason to retire a memory with no effect', () => {
         Pattern.ofFinding({ ...place, finding, now: NOW, surfaces: true }),
       ),
     ).toBe(
-      'M-12 does not help runs at Implementation. Briefed: In 20 of the last 40 runs. Read during the run: In 0 of the last 40 runs.',
+      'delivery/implementation/pnpm-in-web does not help runs at Implementation. Briefed: In 20 of the last 40 runs. Read during the run: In 0 of the last 40 runs.',
     );
   });
 

@@ -302,7 +302,7 @@ const routes: RoutesPort = {
     return { outcome: 'requested' };
   },
   remember: async () => randomUUID(),
-  retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
+  retire: async () => ({ outcome: 'proposed', retirementId: 'upkeep_1' }),
   progress: async () => ({ state: 'searching' }),
   withdraw: async (withdrawal) => {
     withdrawals.push(withdrawal);

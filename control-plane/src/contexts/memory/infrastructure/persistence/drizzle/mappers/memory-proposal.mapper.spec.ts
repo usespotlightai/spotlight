@@ -1,68 +1,125 @@
-import { toProposal } from '@memory/infrastructure/persistence/drizzle/mappers/memory-proposal.mapper';
+import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import { MemoryPath } from '@memory/domain/value-objects/memory-path.vo';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
+import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
+import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
+import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import {
+  proposalRowOf,
+  toProposal,
+} from '@memory/infrastructure/persistence/drizzle/mappers/memory-proposal.mapper';
 import type { memoryProposal } from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
 type Row = typeof memoryProposal.$inferSelect;
 
-const AT = new Date('2026-12-01T09:00:00.000Z');
+const AT = new Date('2026-12-10T09:00:00Z');
+const WRITTEN = {
+  setId: MemorySetId.of('set_1'),
+  name: MemoryName.of('queues'),
+  repository: Repository.of('acme/handbook'),
+  pullRequest: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
+};
 
-const NOT_DECIDED_WHEN = new InconsistentStateError(
-  'memory proposal',
-  'is decided without saying who decided it and when, or says so while still proposed',
-);
+const storedRow = (proposal: MemoryProposal): Row => {
+  const row = proposalRowOf('proposals_1', proposal, 0);
 
-const aRow = (over: Partial<Row> = {}): Row => ({
-  id: 'memory_1',
-  setId: 'set_1',
-  position: 0,
-  kind: 'rationale',
-  body: 'We keep the queue small.',
-  teamId: 'team_1',
-  lineId: null,
-  stationId: null,
-  repository: null,
-  paths: [],
-  taskId: 'task_1',
-  runId: 'run_1',
-  steps: [1],
-  notes: [],
-  source: 'run',
-  supersedes: null,
-  retires: null,
-  retireReason: null,
-  recordedAt: AT,
-  state: 'proposed',
-  decidedById: null,
-  decidedAt: null,
-  ...over,
-});
+  return {
+    ...row,
+    lineId: row.lineId ?? null,
+    stationId: row.stationId ?? null,
+    repository: row.repository ?? null,
+    forgets: row.forgets ?? null,
+    forgetReason: row.forgetReason ?? null,
+    state: row.state ?? 'proposed',
+    pullRequestRepository: row.pullRequestRepository ?? null,
+    pullRequestUrl: row.pullRequestUrl ?? null,
+    writtenSetId: row.writtenSetId ?? null,
+    writtenName: row.writtenName ?? null,
+    settledAt: row.settledAt ?? null,
+    closedById: row.closedById ?? null,
+  };
+};
 
-describe('toProposal', () => {
-  it('reads an approved proposal with who approved it and when', () => {
-    const proposal = toProposal(
-      aRow({ state: 'approved', decidedById: 'user_1', decidedAt: AT }),
+const remembering = () =>
+  MemoryProposal.remembering({
+    id: MemoryProposalId.of('proposal_1'),
+    body: MemoryBody.of('Uploads retry in the request.'),
+    scope: MemoryScope.of({
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      repository: Repository.of('acme/api'),
+      paths: [MemoryPath.of('src/uploads')],
+    }),
+    provenance: MemoryProvenance.of({
+      taskId: TaskId.of('task_1'),
+      runId: RunId.of('run_1'),
+      steps: [2, 5],
+      notes: [1],
+    }),
+    recordedAt: AT,
+  });
+
+describe('a stored memory proposal', () => {
+  it.each([
+    ['waiting', () => remembering()],
+    ['opened', () => remembering().opened(WRITTEN)],
+    ['merged', () => remembering().opened(WRITTEN).merged(AT)],
+    [
+      'rejected by a person',
+      () => remembering().closed(AT, UserId.of('user_1')),
+    ],
+    [
+      'closed on the code host',
+      () => remembering().opened(WRITTEN).closed(AT, null),
+    ],
+    [
+      'forgetting a memory',
+      () =>
+        MemoryProposal.forgetting({
+          id: MemoryProposalId.of('proposal_2'),
+          forgotten: {
+            key: MemoryKey.parse('delivery/queues'),
+            body: MemoryBody.of('Queues drain oldest first.'),
+            scope: MemoryScope.of({ teamId: TeamId.of('team_1') }),
+          },
+          reason: 'It is wrong now.',
+          provenance: MemoryProvenance.of({
+            taskId: TaskId.of('task_1'),
+            runId: RunId.of('run_1'),
+            steps: [3],
+            notes: [],
+          }),
+          recordedAt: AT,
+        }),
+    ],
+  ])('reads back as it was saved when %s', (_, made) => {
+    const proposal = made();
+
+    expect(toProposal(storedRow(proposal))).toEqual(proposal);
+  });
+
+  it('is never read in a state without what that state needs', () => {
+    const opened = storedRow(remembering().opened(WRITTEN));
+
+    expect(() => toProposal({ ...opened, pullRequestUrl: null })).toThrow(
+      'is opened without what that state needs',
     );
-
-    expect(proposal.state).toBe('approved');
-    expect(proposal.decision?.at).toEqual(AT);
-  });
-
-  it('rejects a decided proposal without a decision', () => {
-    expect(() => toProposal(aRow({ state: 'rejected' }))).toThrow(
-      NOT_DECIDED_WHEN,
+    expect(() =>
+      toProposal({ ...opened, state: 'merged', settledAt: null }),
+    ).toThrow('is merged without what that state needs');
+    expect(() => toProposal({ ...opened, state: 'closed' })).toThrow(
+      'is closed without what that state needs',
     );
-  });
-
-  it('rejects a decided proposal with half a decision', () => {
-    expect(() =>
-      toProposal(aRow({ state: 'rejected', decidedById: 'user_1' })),
-    ).toThrow(NOT_DECIDED_WHEN);
-  });
-
-  it('rejects a proposed proposal with a decision', () => {
-    expect(() =>
-      toProposal(aRow({ decidedById: 'user_1', decidedAt: AT })),
-    ).toThrow(NOT_DECIDED_WHEN);
   });
 });

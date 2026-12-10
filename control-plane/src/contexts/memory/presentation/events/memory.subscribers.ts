@@ -1,26 +1,12 @@
-import type { DuplicateCheckReactions } from '@memory/application/events/handlers/duplicate-check-reactions.handler';
 import type { MemoryReactions } from '@memory/application/events/handlers/memory-reactions.handler';
-import type { UpkeepReactions } from '@memory/application/events/handlers/upkeep-reactions.handler';
 import type { DeleteMemoryProposalSet } from '@memory/application/services/delete-memory-proposal-set.service';
 import type { DeleteTeamMemories } from '@memory/application/services/delete-team-memories.service';
 import type { RecordRunMemoryUses } from '@memory/application/services/record-run-memory-uses.service';
-import type { WakeDuplicateChecks } from '@memory/application/services/wake-duplicate-checks.service';
-import type { WakeUpkeepSweeps } from '@memory/application/services/wake-upkeep-sweeps.service';
-import type { MemoryApproved } from '@memory/domain/events/memory-approved.event';
-import type { MemoryCreated } from '@memory/domain/events/memory-created.event';
-import type { MemoryMerged } from '@memory/domain/events/memory-merged.event';
-import type { MemoryRetirementApproved } from '@memory/domain/events/memory-retirement-approved.event';
-import type { MemoryReviewReopened } from '@memory/domain/events/memory-review-reopened.event';
 import type { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import type { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
-import type { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
-import type { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
-import type { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
-import type { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
-import {
-  ASSIST_SESSION_SETTLED,
-  type AssistSessionSettledIntegrationEvent,
-} from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
+import type { MemorySetCreated } from '@memory/domain/events/memory-set-created.event';
+import type { MemorySetDeleted } from '@memory/domain/events/memory-set-deleted.event';
+import type { MemorySetUpdated } from '@memory/domain/events/memory-set-updated.event';
 import {
   DISPATCH_BRIEFED,
   type DispatchBriefedIntegrationEvent,
@@ -30,13 +16,13 @@ import {
   type DispatchEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/dispatch-ended.integration-event';
 import {
+  PULL_REQUEST_CLOSED,
+  type PullRequestClosedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
+import {
   TASK_DELETED,
   type TaskDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-deleted.integration-event';
-import {
-  TASK_TURN_AWAITED,
-  type TaskTurnAwaitedIntegrationEvent,
-} from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
@@ -56,71 +42,7 @@ export const memorySubscribers = (
   deletingMemories: DeleteTeamMemories,
   reactions: MemoryReactions,
   recording: RecordRunMemoryUses,
-  upkeep: UpkeepReactions,
-  waking: WakeUpkeepSweeps,
-  checking: DuplicateCheckReactions,
-  wakingChecks: WakeDuplicateChecks,
 ): readonly DomainEventSubscriber[] => [
-  subscribing<AssistSessionSettledIntegrationEvent>(
-    'memory.wake-on-assist-session-settled',
-    [ASSIST_SESSION_SETTLED],
-    (event) => waking.settled({ purpose: event.purpose, key: event.key }),
-  ),
-  subscribing<AssistSessionSettledIntegrationEvent>(
-    'memory.wake-duplicate-check-on-assist-session-settled',
-    [ASSIST_SESSION_SETTLED],
-    (event) => wakingChecks.settled({ purpose: event.purpose, key: event.key }),
-  ),
-  subscribing<DispatchEndedIntegrationEvent>(
-    'memory.check-proposed-memories-for-duplicates',
-    [DISPATCH_ENDED],
-    (event) =>
-      checking.onRunEnded({
-        id: RunId.of(event.runId),
-        taskId: nonEmpty(event.taskId) ? TaskId.of(event.taskId) : null,
-      }),
-  ),
-  subscribing<TaskTurnAwaitedIntegrationEvent>(
-    'memory.check-proposed-memories-for-duplicates-when-run-waits',
-    [TASK_TURN_AWAITED],
-    (event) =>
-      checking.onRunEnded({
-        id: RunId.of(event.runId),
-        taskId: TaskId.of(event.taskId),
-      }),
-  ),
-  subscribing<TaskDeletedIntegrationEvent>(
-    'memory.delete-duplicate-checks-of-deleted-task',
-    [TASK_DELETED],
-    (event) => checking.onTaskDeleted(TaskId.of(event.taskId)),
-  ),
-  subscribing<MemoryUpkeepSwept | MemoryUpkeepProposed>(
-    'memory.notify-upkeep',
-    ['memory-upkeep.swept', 'memory-upkeep.proposed'],
-    (event) => upkeep.onOpened(event),
-  ),
-  subscribing<MemoryUpkeepSettled>(
-    'memory.settle-upkeep-notice',
-    ['memory-upkeep.settled'],
-    (event) => upkeep.onSettled(event),
-  ),
-  subscribing<UpkeepProposalApproved>(
-    'memory.apply-upkeep',
-    ['memory-upkeep.approved'],
-    (event) => upkeep.onApproved(event),
-    { callsOut: true },
-  ),
-  subscribing<MemoryCreated>(
-    'memory.count-new-memory-for-upkeep',
-    ['memory.created'],
-    (event) => upkeep.onCreated(event),
-  ),
-  subscribing<MemoryMerged>(
-    'memory.supersede-merged-memories',
-    ['memory.merged'],
-    (event) => upkeep.onMerged(event),
-    { callsOut: true },
-  ),
   subscribing<DispatchBriefedIntegrationEvent>(
     'memory.record-briefed-memories',
     [DISPATCH_BRIEFED],
@@ -145,26 +67,31 @@ export const memorySubscribers = (
     ['memory-proposal-set.review-resolved'],
     (event) => reactions.onReviewResolved(event),
   ),
-  subscribing<MemoryReviewReopened>(
-    'memory.reopen-review',
-    ['memory-proposal-set.review-reopened'],
-    (event) => reactions.onReviewReopened(event),
+  subscribing<MemorySetCreated | MemorySetUpdated>(
+    'memory.settle-proposals-an-apply-brought-in',
+    ['memory-set.created', 'memory-set.updated'],
+    (event) =>
+      reactions.onApplied({
+        id: event.id,
+        stood: event.stood,
+        gone: 'gone' in event ? event.gone : [],
+      }),
   ),
-  subscribing<MemoryApproved>(
-    'memory.create-approved-memory',
-    ['memory-proposal-set.approved'],
-    (event) => reactions.onApproved(event),
+  subscribing<MemorySetDeleted>(
+    'memory.settle-retirements-of-deleted-memory-set',
+    ['memory-set.deleted'],
+    (event) =>
+      reactions.onApplied({ id: event.id, stood: [], gone: event.gone }),
   ),
-  subscribing<MemoryRetirementApproved>(
-    'memory.retire-approved-retirement',
-    ['memory-proposal-set.retirement-approved'],
-    (event) => reactions.onRetirementApproved(event),
-    { callsOut: true },
-  ),
-  subscribing<MemoryCreated>(
-    'memory.retire-superseded-memory',
-    ['memory.created'],
-    (event) => reactions.onCreated(event),
+  subscribing<PullRequestClosedIntegrationEvent>(
+    'memory.settle-closed-memory-pull-requests',
+    [PULL_REQUEST_CLOSED],
+    (event) =>
+      reactions.onPullRequestClosed({
+        pullRequest: event.pullRequest,
+        merged: event.merged,
+        closedAt: event.closedAt,
+      }),
   ),
   subscribing<DispatchEndedIntegrationEvent>(
     'memory.record-memories-read',
@@ -188,6 +115,5 @@ export const memorySubscribers = (
     'memory.delete-memories-of-deleted-team',
     [TEAM_DELETED],
     (event) => deletingMemories.deleteForTeam(TeamId.of(event.teamId)),
-    { callsOut: true },
   ),
 ];

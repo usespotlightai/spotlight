@@ -6,12 +6,12 @@ import type {
   MemoryReview,
   UsageMemory,
 } from '@maintenance/domain/value-objects/usage-run';
+import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type {
   RetirementProposalsPort,
   RetirementReview,
 } from '@memory/application/ports/retirement-proposals.port';
 import type { TeamMemoryUsePort } from '@memory/application/ports/team-memory-use.port';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const reviewOf = (review: RetirementReview): MemoryReview => {
   if (review.state !== 'rejected') {
@@ -20,8 +20,8 @@ const reviewOf = (review: RetirementReview): MemoryReview => {
 
   return {
     state: 'rejected',
+    pullRequest: review.pullRequest,
     decidedAt: review.decidedAt,
-    decidedBy: UserId.of(review.decidedBy),
     heldUntil: review.heldUntil,
   };
 };
@@ -29,49 +29,61 @@ const reviewOf = (review: RetirementReview): MemoryReview => {
 export class UsageMemories implements UsageMemoriesPort {
   constructor(
     private readonly memories: TeamMemoryUsePort,
+    private readonly proposals: ProposedMemoriesPort,
     private readonly retirements: RetirementProposalsPort,
   ) {}
 
   async ofTeam(
     owner: MemoryOwner,
-    memoryIds: readonly string[],
+    revisionIds: readonly string[],
   ): Promise<readonly UsageMemory[]> {
     return (
       await this.memories.standing(
         owner.workspaceId.value,
         owner.teamId.value,
-        memoryIds,
+        revisionIds,
       )
     ).map((each) => ({
-      id: each.memoryId,
-      handle: each.handle,
+      id: each.revisionId,
+      key: each.key,
       body: each.body,
-      active: each.active,
-      activeSince: each.activeSince,
+      active: each.standing,
+      activeSince: each.standingSince,
     }));
+  }
+
+  async standingSinceOf(
+    owner: MemoryOwner,
+    proposalIds: readonly string[],
+  ): Promise<ReadonlyMap<string, Date>> {
+    return new Map(
+      (await this.proposals.standingOf(owner.teamId.value, proposalIds)).map(
+        (each) => [each.proposalId, each.standingSince],
+      ),
+    );
   }
 
   async latestReviewsOf(
     owner: MemoryOwner,
-    memoryIds: readonly string[],
+    revisionIds: readonly string[],
   ): Promise<ReadonlyMap<string, MemoryReview>> {
     const latest = await this.retirements.latestReviewsOf(
       owner.teamId.value,
-      memoryIds,
+      revisionIds,
     );
 
     return new Map(
-      [...latest].map(([memoryId, each]) => [memoryId, reviewOf(each)]),
+      [...latest].map(([revisionId, each]) => [revisionId, reviewOf(each)]),
     );
   }
 
   async reviewIn(
     owner: MemoryOwner,
-    change: { readonly memoryId: string; readonly upkeepId: string },
+    change: { readonly revisionId: string; readonly retirementId: string },
   ): Promise<MemoryReview | null> {
     const review = await this.retirements.reviewIn(
-      { teamId: owner.teamId.value, memoryId: change.memoryId },
-      change.upkeepId,
+      { teamId: owner.teamId.value, revisionId: change.revisionId },
+      change.retirementId,
     );
 
     return review && reviewOf(review);

@@ -7,7 +7,7 @@ it('injects another context port only when its binding comes from upstream', () 
   expect(described(portBindingViolations())).toEqual([]);
 }, 60_000);
 
-it('checks the assist sessions port that change review, maintenance, memory and replays inject', () => {
+it('checks the assist sessions port that change review, maintenance and replays inject', () => {
   const assist = portBindings().filter((each) =>
     each.token.endsWith('assist-sessions.port#ASSIST_SESSIONS'),
   );
@@ -19,7 +19,6 @@ it('checks the assist sessions port that change review, maintenance, memory and 
   ).toEqual([
     'change-review ← assist',
     'maintenance ← assist',
-    'memory ← assist',
     'replays ← assist',
   ]);
 }, 60_000);
