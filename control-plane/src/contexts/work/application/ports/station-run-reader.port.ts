@@ -1,6 +1,5 @@
 import type { RunJournal } from '@runs/application/contracts/run-journal.contract';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { VariantArm } from '@work/domain/value-objects/dispatch-variant';
 import type { Progress } from '@work/domain/value-objects/progress';
@@ -61,6 +60,8 @@ export interface StationRunsWanted {
   readonly until: Date | null;
   readonly max: number;
   readonly excluding: readonly string[];
+  // Only runs that reached their work, leaving out those that failed before their agent started (R11-P3-1).
+  readonly workedOnly: boolean;
 }
 
 export interface StationRunRow {
@@ -69,7 +70,6 @@ export interface StationRunRow {
   readonly title: string;
   readonly fingerprint: string | null;
   readonly state: TaskRunState;
-  readonly failure: RunFailureCode | null;
   readonly attempt: number;
   readonly harness: string;
   readonly startedAt: Date;

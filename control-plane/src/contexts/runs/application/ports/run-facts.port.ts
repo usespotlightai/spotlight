@@ -3,7 +3,6 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
-import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
@@ -89,7 +88,6 @@ export interface RunFacts {
   readonly started: boolean;
   readonly askedAPerson: boolean;
   readonly failed: boolean;
-  readonly failure: RunFailureCode | null;
   readonly exitCode: number | null;
   readonly image: string | null;
   readonly ranOn: RunnerSourceFact | null;

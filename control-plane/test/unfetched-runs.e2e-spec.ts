@@ -60,19 +60,22 @@ const heartbeat = async () => {
 };
 
 const claimed = async (runId: string): Promise<string> => {
-  await db
-    .update(schema.sandbox)
-    .set({ state: 'gone', goneAt: new Date() })
-    .where(ne(schema.sandbox.state, 'gone'));
-  await heartbeat();
+  const assignment = await eventually(async () => {
+    await db
+      .update(schema.sandbox)
+      .set({ state: 'gone', goneAt: new Date() })
+      .where(ne(schema.sandbox.state, 'gone'));
+    await heartbeat();
 
-  const assignment = bodyOf<{ token: string; work: { run: { id: string } } }>(
-    await http()
+    const answer = await http()
       .post('/api/hosts/claim')
       .set('Authorization', `Bearer ${POOL_TOKEN}`)
-      .send({ host: HOST, image: IMAGE })
-      .expect(200),
-  );
+      .send({ host: HOST, image: IMAGE });
+
+    return answer.status === 200
+      ? bodyOf<{ token: string; work: { run: { id: string } } }>(answer)
+      : null;
+  });
 
   expect(assignment.work.run.id).toBe(runId);
 
@@ -280,11 +283,31 @@ describe('a run whose runner GitHub refused a fetch (R11-P3-1)', () => {
     });
   });
 
-  it('is none of the station’s runs to replay', async () => {
-    const recent = await app
-      .get<TrialableRunsPort>(TRIALABLE_RUNS, { strict: false })
-      .recentAt(team.workspaceId.value, BUILD, 30);
+  it('is none of the station’s recent runs, which still reach back to an earlier run that worked and failed', async () => {
+    const { taskId, runId: worked } = await aTaskWithQueuedRun();
+    const token = await claimed(worked);
 
-    expect(recent).toEqual([]);
+    await http()
+      .post(`/api/runs/${worked}/completion`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ exitCode: 1, outcome: 'failed', message: 'The tests failed.' })
+      .expect(204);
+    expect(await notesOn(taskId)).toEqual([
+      'The run failed: The tests failed.',
+    ]);
+    await db
+      .update(schema.dispatch)
+      .set({ orderedAt: new Date('2026-01-01T00:00:00.000Z') })
+      .where(eq(schema.dispatch.id, worked));
+
+    const recent = await eventually(async () => {
+      const found = await app
+        .get<TrialableRunsPort>(TRIALABLE_RUNS, { strict: false })
+        .recentAt(team.workspaceId.value, BUILD, 1);
+
+      return found.length > 0 ? found : null;
+    });
+
+    expect(recent.map((each) => each.runId)).toEqual([worked]);
   });
 });

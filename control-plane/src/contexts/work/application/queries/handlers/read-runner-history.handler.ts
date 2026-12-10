@@ -103,6 +103,7 @@ export class ReadRunnerHistoryHandler implements QueryHandlerPort<
           until: access.asOf,
           max: nonEmpty(wanted.outcome) ? HISTORY_RUNS.matched : last,
           excluding: access.hiddenTaskIds.map((each) => each.value),
+          workedOnly: false,
         })
       ).filter((each) => !access.hides(TaskId.of(each.taskId)));
       const outcomes = await this.outcomes.of(

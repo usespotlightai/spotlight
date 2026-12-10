@@ -13,16 +13,13 @@ import type { UntrialableReason } from '@work/domain/value-objects/untrialable-r
 
 export type TrialArchive = 'none' | 'stored' | 'gone';
 
-const BEFORE_ITS_WORK: readonly RunFailureCode[] = [
+// A run its runner never got ready did no work at its station, so it is none of the station's runs to replay (R11-P3-1).
+export const BEFORE_ITS_WORK: readonly RunFailureCode[] = [
   'unprepared',
   'unfetched',
   'unprovisioned',
   'start-gate-unanswered',
 ];
-
-// A run its runner never got ready did no work at its station, so it is none of the station's runs to replay (R11-P3-1).
-export const reachedItsWork = (failure: RunFailureCode | null): boolean =>
-  failure === null || !BEFORE_ITS_WORK.includes(failure);
 
 export interface TrialFacts {
   readonly inWorkspace: boolean;

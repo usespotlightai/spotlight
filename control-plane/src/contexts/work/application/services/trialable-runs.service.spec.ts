@@ -13,7 +13,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
   StationRunReaderPort,
-  StationRunRow,
+  StationRunsWanted,
 } from '@work/application/ports/station-run-reader.port';
 import type { TaskRunFacts } from '@work/application/ports/trial-facts.port';
 import { TrialableRuns } from '@work/application/services/trialable-runs.service';
@@ -164,44 +164,23 @@ describe('TrialableRuns', () => {
 });
 
 describe('TrialableRuns.recentAt', () => {
-  const endedRun = (
-    runId: string,
-    failure: StationRunRow['failure'],
-  ): StationRunRow => ({
-    runId,
-    taskId: `task_of_${runId}`,
-    title: `Task of ${runId}`,
-    fingerprint: null,
-    state: failure === null ? 'completed' : 'failed',
-    failure,
-    attempt: 1,
-    harness: 'claude-code',
-    startedAt: new Date('2026-12-10T09:00:00.000Z'),
-    endedAt: new Date('2026-12-10T09:05:00.000Z'),
-  });
+  it('reads only the runs that got to their work, so one GitHub refused a fetch for takes no place among the recent ones (R11-P3-1)', async () => {
+    const asked: StationRunsWanted[] = [];
 
-  it('leaves out the runs that never got to their work, such as one GitHub refused a fetch for (R11-P3-1)', async () => {
-    const recent = await new TrialableRuns(
-      {
-        of: async (ids: readonly RunId[]) =>
-          ids.map((id) => ({ ...factsOf(['api']), runId: id })),
-      },
+    await new TrialableRuns(
+      { of: async () => [] },
       { ofTaskRuns: async () => new Map() },
       partial<StationRunReaderPort>({
-        endedAt: async () => [
-          endedRun('run_done', null),
-          endedRun('run_exited', 'exited'),
-          endedRun('run_unprepared', 'unprepared'),
-          endedRun('run_unfetched', 'unfetched'),
-          endedRun('run_unprovisioned', 'unprovisioned'),
-        ],
+        endedAt: async (_station: string, wanted: StationRunsWanted) => {
+          asked.push(wanted);
+          return [];
+        },
       }),
       partial<LineMapsPort>({ findByStation: async () => null }),
     ).recentAt('ws_1', BUILD.value, 30);
 
-    expect(recent.map((each) => each.runId)).toEqual([
-      'run_done',
-      'run_exited',
+    expect(asked).toEqual([
+      expect.objectContaining({ max: 30, workedOnly: true }),
     ]);
   });
 });
