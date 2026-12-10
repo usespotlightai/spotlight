@@ -12,12 +12,17 @@ export const usageLimitHold = pgTable(
     strikes: integer('strikes').notNull(),
     probeRunId: text('probe_run_id'),
     probedAt: timestamptz('probed_at'),
+    probePassedAt: timestamptz('probe_passed_at'),
     opensAt: timestamptz('opens_at').notNull(),
     version: integer('version').notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.harness] }),
     check('usage_limit_hold_strikes_positive', sql`${table.strikes} >= 1`),
+    check(
+      'usage_limit_hold_passed_probe',
+      sql`${table.probePassedAt} is null or ${table.probeRunId} is not null`,
+    ),
     check(
       'usage_limit_hold_probe_whole',
       sql`(${table.probeRunId} is null) = (${table.probedAt} is null)`,

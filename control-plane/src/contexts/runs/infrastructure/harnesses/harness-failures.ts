@@ -79,6 +79,14 @@ const wallOf = (zone: string, at: number): Date | null => {
   return offset === null ? null : new Date(at + offset);
 };
 
+const nextYear = (wall: number): number => {
+  const at = new Date(wall);
+
+  at.setUTCFullYear(at.getUTCFullYear() + 1);
+
+  return at.getTime();
+};
+
 const hoursOf = (hour: string, half: string): number =>
   (Number(hour) % 12) + (half.toLowerCase() === 'pm' ? 12 : 0);
 
@@ -117,10 +125,13 @@ const resetIn = (said: RegExpExecArray, now: Date): Date | null => {
     return new Date(at);
   }
 
-  // A time with no date that passed today is tomorrow's.
-  const tomorrow = month === '' ? instantIn(zone, wall + DAY_MS) : null;
+  // A time with no date that passed today is tomorrow's; a date that passed this year is next year's.
+  const next =
+    month === ''
+      ? instantIn(zone, wall + DAY_MS)
+      : instantIn(zone, nextYear(wall));
 
-  return tomorrow === null ? null : new Date(tomorrow);
+  return next === null ? null : new Date(next);
 };
 
 export class HarnessFailures implements HarnessFailuresPort {

@@ -161,7 +161,10 @@ const runsAt = (at: number) => {
       partial<RunFileSources>({}),
       partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
       partial<PrepareFailuresPort>({ showsAPassingFetchFailure: () => false }),
-      partial<UsageLimitHolds>({ limited: async () => {} }),
+      partial<UsageLimitHolds>({
+        limited: async () => {},
+        ranPast: async () => {},
+      }),
     ),
   };
 };

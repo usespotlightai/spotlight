@@ -44,6 +44,9 @@ describe('HarnessFailures.usageLimitResetIn (R11-P3-4)', () => {
     expect(
       resetOf("You've hit your weekly limit · resets Dec 12, 9am (UTC)"),
     ).toBe('2026-12-12T09:00:00.000Z');
+    expect(
+      resetOf("You've hit your weekly limit · resets Jan 2, 9am (UTC)"),
+    ).toBe('2027-01-02T09:00:00.000Z');
   });
 
   it('reads the epoch an older harness appends', () => {

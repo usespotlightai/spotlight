@@ -334,12 +334,38 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     expect(await holdOf()).toMatchObject({ probeRunId: probe.work.run.id });
     expect(await claim()).toBeNull();
 
-    await db
-      .update(schema.usageLimitHold)
-      .set({ opensAt: new Date(Date.now() - 1_000) })
-      .where(eq(schema.usageLimitHold.workspaceId, team.workspaceId.value));
+    await http()
+      .post(`/api/runs/${probe.work.run.id}/completion`)
+      .set('Authorization', `Bearer ${probe.token}`)
+      .send({ exitCode: 1, outcome: 'failed', message: 'The tests failed.' })
+      .expect(204);
 
     expect((await eventually(claim)).work.run.id).not.toBe(probe.work.run.id);
+  });
+
+  it('lets only one of the claims racing for a hold that just expired through', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(60 * 60_000));
+    await aTaskWithQueuedRun();
+    await aTaskWithQueuedRun();
+    await resetCame();
+    await db
+      .update(schema.sandbox)
+      .set({ state: 'gone', goneAt: new Date() })
+      .where(ne(schema.sandbox.state, 'gone'));
+    await heartbeat();
+
+    const answers = await Promise.all(
+      [1, 2, 3].map(() =>
+        http()
+          .post('/api/hosts/claim')
+          .set('Authorization', `Bearer ${POOL_TOKEN}`)
+          .send({ host: HOST, image: IMAGE }),
+      ),
+    );
+
+    expect(answers.filter((each) => each.status === 200)).toHaveLength(1);
   });
 
   it('hands the task to a person in one sentence once the limit stopped every attempt', async () => {

@@ -6,6 +6,7 @@ import {
   orderedFor,
   workingCopyKeyOf,
 } from '@runs/domain/aggregates/run.fake-spec';
+import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import type { WorkingCopyArchiveRepository } from '@runs/domain/repositories/working-copy-archive.repository';
 import type { Claimant } from '@runs/domain/value-objects/claimant';
@@ -48,7 +49,14 @@ const avoiding = (keys: readonly WorkingCopyKey[]): Claimant => ({
   sandbox: { avoiding: keys },
 });
 
-const claimsOver = (waiting: readonly Run[]) => {
+const claimsOver = (
+  waiting: readonly Run[],
+  letsThrough: (run: Run) => boolean = () => true,
+) => {
+  const holds = {
+    letsThrough: vi.fn(async (run: Run) => letsThrough(run)),
+    unprobedBy: vi.fn(async () => {}),
+  };
   const waits = {
     note: vi.fn(async () => {}),
     clear: vi.fn(async () => {}),
@@ -70,11 +78,11 @@ const claimsOver = (waiting: readonly Run[]) => {
       completedKeysAmong: vi.fn(async () => []),
     }),
     waits,
-    partial<UsageLimitHolds>({ probedBy: vi.fn(async () => {}) }),
+    partial<UsageLimitHolds>(holds),
     partial<LoggerPort>(logger),
   );
 
-  return { claims, runs, waits, logger };
+  return { claims, runs, waits, logger, holds };
 };
 
 describe('RunClaims', () => {
@@ -85,6 +93,25 @@ describe('RunClaims', () => {
 
     expect(claimed).not.toBeNull();
     expect(waits.clear).toHaveBeenCalledExactlyOnceWith(claimed?.id);
+  });
+
+  it('passes over a run a usage-limit hold does not let through (R11-P3-4)', async () => {
+    const { claims } = claimsOver(
+      [queued('task_1'), queued('task_2')],
+      (run) => run.requester.id !== 'task_1',
+    );
+
+    const claimed = await claims.next(avoiding([]), NOW);
+
+    expect(claimed?.requester.id).toBe('task_2');
+  });
+
+  it('frees the hold for the next run when the run it let through was claimed elsewhere (R11-P3-4)', async () => {
+    const { claims, runs, holds } = claimsOver([queued('task_1')]);
+    runs.save.mockRejectedValue(new RunVersionConflictError('run_1'));
+
+    await expect(claims.next(avoiding([]), NOW)).resolves.toBeNull();
+    expect(holds.unprobedBy).toHaveBeenCalledOnce();
   });
 
   it('keeps the claim when forgetting the wait fails, and says so', async () => {

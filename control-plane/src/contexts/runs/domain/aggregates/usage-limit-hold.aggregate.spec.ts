@@ -10,6 +10,10 @@ const RESET = new Date('2026-12-10T14:20:00.000Z');
 const MINUTE = 60_000;
 const later = (ms: number, from = NOW) => new Date(from.getTime() + ms);
 
+const RUN = RunId.of('run_1');
+const PROBE = RunId.of('run_probe');
+const OTHER = RunId.of('run_other');
+
 const placed = (resetsAt: Date | null = RESET) =>
   UsageLimitHold.placed({
     workspaceId: WorkspaceId.of('ws_1'),
@@ -17,6 +21,16 @@ const placed = (resetsAt: Date | null = RESET) =>
     resetsAt,
     now: NOW,
   });
+
+const letThrough = (hold: UsageLimitHold, runId: RunId, at: Date) => {
+  const probing = hold.letThrough(runId, at);
+
+  if (!probing) {
+    throw new Error('the hold let no run through');
+  }
+
+  return probing;
+};
 
 describe('UsageLimitHold (R11-P3-4)', () => {
   it('holds every run until the limit resets', () => {
@@ -29,34 +43,30 @@ describe('UsageLimitHold (R11-P3-4)', () => {
 
   it('waits 15 min, then twice as long each time the run let through meets it again, at most 2 h, for a limit that names no reset', () => {
     const strike = (hold: UsageLimitHold) =>
-      hold
-        .probedBy(RunId.of('run_probe'), hold.until)
-        .limitedAgain(null, hold.until);
+      letThrough(hold, PROBE, hold.until).limitedAgain(null, hold.until, PROBE);
     const first = placed(null);
     const second = strike(first);
     const third = strike(second);
-    const fifth = strike(strike(third));
+    const fourth = strike(third);
+    const fifth = strike(fourth);
 
     expect(first.until).toEqual(later(15 * MINUTE));
     expect(second.until).toEqual(later(30 * MINUTE, first.until));
     expect(third.until).toEqual(later(60 * MINUTE, second.until));
     expect(fifth.strikes).toBe(5);
-    expect(fifth.until.getTime() - fifth.opensAt.getTime()).toBe(0);
-    expect(fifth.until.getTime() - strike(third).until.getTime()).toBe(
-      120 * MINUTE,
-    );
+    expect(fifth.until).toEqual(later(120 * MINUTE, fourth.until));
   });
 
   it('is not lengthened by runs that met the limit before it, though it takes a reset they name', () => {
     const hold = placed(null);
 
-    expect(hold.limitedAgain(null, later(MINUTE))).toEqual(hold);
-    expect(hold.limitedAgain(RESET, later(MINUTE)).until).toEqual(RESET);
-    expect(hold.limitedAgain(RESET, later(MINUTE)).strikes).toBe(1);
+    expect(hold.limitedAgain(null, later(MINUTE), RUN)).toEqual(hold);
+    expect(hold.limitedAgain(RESET, later(MINUTE), RUN).until).toEqual(RESET);
+    expect(hold.limitedAgain(RESET, later(MINUTE), RUN).strikes).toBe(1);
   });
 
   it('waits longer when a run meets the limit after the hold expired, before any was let through', () => {
-    const late = placed(null).limitedAgain(null, later(15 * MINUTE));
+    const late = placed(null).limitedAgain(null, later(15 * MINUTE), RUN);
 
     expect(late.strikes).toBe(2);
     expect(late.until).toEqual(later(45 * MINUTE));
@@ -69,38 +79,55 @@ describe('UsageLimitHold (R11-P3-4)', () => {
     );
   });
 
-  it('lets one run through once the limit resets, and holds the rest while that run may still meet it', () => {
+  it('lets one run through once the limit resets, and holds the rest until it ends past the limit', () => {
     const hold = placed();
 
-    expect(hold.letsAProbeAt(later(-MINUTE, RESET))).toBe(false);
-    expect(hold.letsAProbeAt(RESET)).toBe(true);
+    expect(hold.letThrough(PROBE, later(-MINUTE, RESET))).toBeNull();
 
-    const probed = hold.probedBy(RunId.of('run_probe'), RESET);
+    const probing = letThrough(hold, PROBE, RESET);
 
-    expect(probed.letsAProbeAt(RESET)).toBe(false);
-    expect(probed.probedBy(RunId.of('run_other'), RESET)).toBe(probed);
-    expect(probed.holdsAt(later(MINUTE, RESET))).toBe(true);
-    expect(probed.holdsAt(later(2 * MINUTE, RESET))).toBe(false);
-    expect(probed.liftedAt(later(2 * MINUTE, RESET))).toBe(true);
+    expect(probing.letThrough(OTHER, RESET)).toBeNull();
+    expect(probing.holdsAt(later(29 * MINUTE, RESET))).toBe(true);
+
+    const passed = probing.passedBy(PROBE, later(20 * MINUTE, RESET));
+
+    expect(passed.holdsAt(later(20 * MINUTE, RESET))).toBe(false);
+    expect(passed.liftedAt(later(20 * MINUTE, RESET))).toBe(true);
+    expect(probing.passedBy(OTHER, later(20 * MINUTE, RESET))).toBe(probing);
   });
 
-  it('holds again when the run let through meets the limit, waiting longer', () => {
-    const again = placed(null)
-      .probedBy(RunId.of('run_probe'), later(15 * MINUTE))
-      .limitedAgain(null, later(16 * MINUTE));
+  it('lets the others go 30 min after the run let through, should it never report', () => {
+    const probing = letThrough(placed(), PROBE, RESET);
 
-    expect(again.probe).toBeNull();
-    expect(again.strikes).toBe(2);
-    expect(again.until).toEqual(later(46 * MINUTE));
+    expect(probing.holdsAt(later(30 * MINUTE, RESET))).toBe(false);
   });
 
-  it('starts over when a run meets the limit after the hold lifted', () => {
-    const lifted = placed().probedBy(RunId.of('run_probe'), RESET);
-    const anew = lifted.limitedAgain(null, later(60 * MINUTE, RESET));
+  it('waits longer when the run let through meets the limit, even after the others went', () => {
+    const probing = letThrough(placed(null), PROBE, later(15 * MINUTE));
+    const late = probing.limitedAgain(null, later(50 * MINUTE), PROBE);
+
+    expect(late.strikes).toBe(2);
+    expect(late.probe).toBeNull();
+    expect(late.until).toEqual(later(80 * MINUTE));
+  });
+
+  it('starts over when another run meets a limit after the hold lifted', () => {
+    const lifted = letThrough(placed(), PROBE, RESET).passedBy(
+      PROBE,
+      later(5 * MINUTE, RESET),
+    );
+    const anew = lifted.limitedAgain(null, later(60 * MINUTE, RESET), OTHER);
 
     expect(anew.strikes).toBe(1);
     expect(anew.since).toEqual(later(60 * MINUTE, RESET));
     expect(anew.until).toEqual(later(75 * MINUTE, RESET));
+  });
+
+  it('lets the next run through when the one let through was not claimed after all', () => {
+    const probing = letThrough(placed(), PROBE, RESET);
+
+    expect(probing.unprobedBy(OTHER)).toBe(probing);
+    expect(probing.unprobedBy(PROBE).letThrough(OTHER, RESET)).not.toBeNull();
   });
 
   it('reads back only a hold that met the limit and ends after it began', () => {

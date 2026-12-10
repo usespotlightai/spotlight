@@ -91,20 +91,26 @@ export class RunClaims {
     now: Date,
   ): Promise<Run | null> {
     for (const run of await this.inOrder(page, by, now)) {
+      if (!(await this.holds.letsThrough(run, now))) {
+        continue;
+      }
+
       const claimed = run.claim(by, now);
 
-      if (await this.saved(claimed)) {
-        await this.forgetWait(claimed);
-        await this.probing(claimed, now);
-        await this.traces.linkActiveSpanTo(claimed.id);
-        this.telemetry.measure(
-          'spotlight.runs.claim_wait_seconds',
-          Math.max(0, (now.getTime() - run.queuedAt.getTime()) / 1000),
-          { 'spotlight.run.kind': claimed.requester.kind },
-        );
-
-        return claimed;
+      if (!(await this.saved(claimed))) {
+        await this.unprobed(run);
+        continue;
       }
+
+      await this.forgetWait(claimed);
+      await this.traces.linkActiveSpanTo(claimed.id);
+      this.telemetry.measure(
+        'spotlight.runs.claim_wait_seconds',
+        Math.max(0, (now.getTime() - run.queuedAt.getTime()) / 1000),
+        { 'spotlight.run.kind': claimed.requester.kind },
+      );
+
+      return claimed;
     }
 
     return null;
@@ -122,14 +128,14 @@ export class RunClaims {
     }
   }
 
-  // The first run claimed once a usage-limit hold expires is let through to see whether the limit reset; the claim stands even if this fails.
-  private async probing(claimed: Run, now: Date): Promise<void> {
+  // A run let through a usage-limit hold that another claim took first frees the hold for the next; should this fail, the hold opens after its probe timeout.
+  private async unprobed(run: Run): Promise<void> {
     try {
-      await this.holds.probedBy(claimed, claimed.id, now);
+      await this.holds.unprobedBy(run);
     } catch (error) {
       this.logger.warn(
-        { err: error, runId: claimed.id.value },
-        'Could not note the run let through a usage-limit hold',
+        { err: error, runId: run.id.value },
+        'Could not free the usage-limit hold a lost claim was let through',
       );
     }
   }

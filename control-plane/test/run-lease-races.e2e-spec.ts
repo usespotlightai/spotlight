@@ -165,7 +165,10 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     partial<RunFileSources>({}),
     partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
     partial<PrepareFailuresPort>({ showsAPassingFetchFailure: () => false }),
-    partial<UsageLimitHolds>({ limited: async () => {} }),
+    partial<UsageLimitHolds>({
+      limited: async () => {},
+      ranPast: async () => {},
+    }),
   );
 
   switch (each.kind) {

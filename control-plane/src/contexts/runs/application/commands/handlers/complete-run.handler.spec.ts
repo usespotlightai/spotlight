@@ -99,7 +99,11 @@ const completing = (
       showsAPassingFetchFailure: (message) =>
         message.includes('returned error: 403'),
     },
-    stored.holds ?? partial<UsageLimitHolds>({ limited: async () => {} }),
+    stored.holds ??
+      partial<UsageLimitHolds>({
+        limited: async () => {},
+        ranPast: async () => {},
+      }),
   );
 
 const chatRun = () =>
@@ -251,6 +255,7 @@ describe('CompleteRunHandler', () => {
       holds: partial<UsageLimitHolds>({
         limited: async (at, resetsAt, now) =>
           void limited.push([at.harness.value, resetsAt, now]),
+        ranPast: async () => {},
       }),
     }).execute(
       new CompleteRunCommand(
@@ -265,6 +270,19 @@ describe('CompleteRunHandler', () => {
     expect(limited).toEqual([['dev', RESET, NOW]]);
     expect(saved[0]?.state).toBe('queued');
     expect(saved[0]?.limitedAttempts.map((each) => each.number)).toEqual([1]);
+  });
+
+  it('lifts a hold the run let through when it ends past the limit (R11-P3-4)', async () => {
+    const ranPast: string[] = [];
+
+    await completing(async () => {}, {
+      holds: partial<UsageLimitHolds>({
+        limited: async () => {},
+        ranPast: async (run) => void ranPast.push(run.id.value),
+      }),
+    }).execute(new CompleteRunCommand('run_1', 'runner_1', 0, 'ended'));
+
+    expect(ranPast).toEqual(['run_1']);
   });
 
   it('puts a run back on the queue when its runner says GitHub refused the fetch, and fails one whose setup failed otherwise (R11-P3-1)', async () => {

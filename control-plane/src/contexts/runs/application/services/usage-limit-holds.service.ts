@@ -7,33 +7,68 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 const ATTEMPTS = 3;
 
-interface Harnessed {
+interface HarnessedRun {
+  readonly id: RunId;
   readonly workspaceId: WorkspaceId;
   readonly harness: HarnessId;
 }
 
-// Many runs meet a limit at once; when another of them changed the hold first, it holds already, so the change is let go after a few tries.
+// Many runs meet a limit at once; when another of them changed the hold first, the change is made again on what it saved, a few times at most.
 export class UsageLimitHolds {
   constructor(private readonly holds: UsageLimitHoldRepository) {}
 
-  limited(at: Harnessed, resetsAt: Date | null, now: Date): Promise<void> {
-    return this.changed(at, (found) =>
+  limited(run: HarnessedRun, resetsAt: Date | null, now: Date): Promise<void> {
+    return this.changed(run, (found) =>
       found
-        ? found.limitedAgain(resetsAt, now)
-        : UsageLimitHold.placed({ ...at, resetsAt, now }),
+        ? found.limitedAgain(resetsAt, now, run.id)
+        : UsageLimitHold.placed({
+            workspaceId: run.workspaceId,
+            harness: run.harness,
+            resetsAt,
+            now,
+          }),
     );
   }
 
-  probedBy(at: Harnessed, runId: RunId, now: Date): Promise<void> {
-    return this.changed(at, (found) => found?.probedBy(runId, now) ?? null);
+  ranPast(run: HarnessedRun, now: Date): Promise<void> {
+    return this.changed(run, (found) => found?.passedBy(run.id, now) ?? null);
+  }
+
+  unprobedBy(run: HarnessedRun): Promise<void> {
+    return this.changed(run, (found) => found?.unprobedBy(run.id) ?? null);
+  }
+
+  /** Whether a hold on its harness lets this run be claimed now. The first claim once the hold expired takes the one run it lets through; a claim that loses that race is turned away. */
+  async letsThrough(run: HarnessedRun, now: Date): Promise<boolean> {
+    const found = await this.holds.find(run.workspaceId, run.harness);
+
+    if (!found) {
+      return true;
+    }
+
+    const probing = found.letThrough(run.id, now);
+
+    if (!probing) {
+      return !found.holdsAt(now);
+    }
+
+    try {
+      await this.holds.save(probing);
+      return true;
+    } catch (error) {
+      if (error instanceof UsageLimitHoldVersionConflictError) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   private async changed(
-    at: Harnessed,
+    run: HarnessedRun,
     change: (found: UsageLimitHold | null) => UsageLimitHold | null,
   ): Promise<void> {
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      const found = await this.holds.find(at.workspaceId, at.harness);
+      const found = await this.holds.find(run.workspaceId, run.harness);
       const changed = change(found);
 
       if (changed === null || changed === found) {

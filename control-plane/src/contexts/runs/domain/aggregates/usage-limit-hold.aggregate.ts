@@ -5,8 +5,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 const MINUTE = 60_000;
 
-// After the first run let through once the hold expires, the others wait this long for it to meet the limit again.
-const PROBE_GRACE_MS = 2 * MINUTE;
+// The run let through when the hold expires keeps the others waiting until it ends without meeting the limit, or this long at most, should it never report.
+const PROBE_TIMEOUT_MS = 30 * MINUTE;
 
 // A limit that names no reset is waited out for 15 min, then 30, 60 and 120 at most.
 const FIRST_WAIT_MS = 15 * MINUTE;
@@ -15,9 +15,11 @@ const LONGEST_WAIT_MS = 120 * MINUTE;
 // A weekly limit resets within a week; a reset said to be further off is not believed.
 const LONGEST_RESET_MS = 7 * 24 * 60 * MINUTE;
 
-interface Probe {
+/** The run let through once the hold expired, and when it ended without meeting the limit, if it did. */
+export interface Probe {
   readonly runId: RunId;
   readonly at: Date;
+  readonly passedAt: Date | null;
 }
 
 const waitAfter = (strikes: number): number =>
@@ -95,59 +97,42 @@ export class UsageLimitHold {
     );
   }
 
-  /** Another run met the limit. One that started before the hold only confirms it, and a reset it names is believed; once the hold expired or let a run through, meeting the limit again waits longer, and after the hold lifted it starts over. */
-  limitedAgain(resetsAt: Date | null, now: Date): UsageLimitHold {
-    if (this.liftedAt(now)) {
-      return UsageLimitHold.placed({
-        workspaceId: this.workspaceId,
-        harness: this.harness,
-        resetsAt,
-        now,
-      }).at(this.version);
+  /** A run met the limit. One that started before the hold only confirms it, though a reset it names is believed. Once the hold expired, meeting the limit again waits longer, also for the run let through; a run meeting a new limit after the hold lifted starts it over. */
+  limitedAgain(resetsAt: Date | null, now: Date, by: RunId): UsageLimitHold {
+    if (this.liftedAt(now) && !this.probedBy(by)) {
+      return this.with({
+        since: now,
+        until: untilOf(resetsAt, 1, now),
+        strikes: 1,
+        probe: null,
+      });
     }
 
     if (this.probe === null && now.getTime() < this.until.getTime()) {
-      return new UsageLimitHold(
-        this.workspaceId,
-        this.harness,
-        this.since,
-        believed(resetsAt, now) ? resetsAt : this.until,
-        this.strikes,
-        null,
-        this.version,
-      );
+      return this.with({
+        until: believed(resetsAt, now) ? resetsAt : this.until,
+      });
     }
 
     const strikes = this.strikes + 1;
 
-    return new UsageLimitHold(
-      this.workspaceId,
-      this.harness,
-      this.since,
-      untilOf(resetsAt, strikes, now),
+    return this.with({
+      until: untilOf(resetsAt, strikes, now),
       strikes,
-      null,
-      this.version,
-    );
+      probe: null,
+    });
   }
 
-  private at(version: number): UsageLimitHold {
-    return new UsageLimitHold(
-      this.workspaceId,
-      this.harness,
-      this.since,
-      this.until,
-      this.strikes,
-      this.probe,
-      version,
-    );
-  }
-
-  /** When runs may start again: when the limit resets, or once the run let through has not met it for a while. */
+  /** When runs may start again: when the limit resets, or once the run let through ended without meeting it, or after a while should it never report. */
   get opensAt(): Date {
-    return this.probe
-      ? new Date(this.probe.at.getTime() + PROBE_GRACE_MS)
-      : this.until;
+    if (!this.probe) {
+      return this.until;
+    }
+
+    return (
+      this.probe.passedAt ??
+      new Date(this.probe.at.getTime() + PROBE_TIMEOUT_MS)
+    );
   }
 
   holdsAt(now: Date): boolean {
@@ -162,18 +147,41 @@ export class UsageLimitHold {
     return this.probe !== null && !this.holdsAt(now);
   }
 
-  probedBy(runId: RunId, now: Date): UsageLimitHold {
-    if (!this.letsAProbeAt(now)) {
-      return this;
-    }
+  probedBy(runId: RunId): boolean {
+    return this.probe?.runId.equals(runId) ?? false;
+  }
 
+  /** Lets this run through to see whether the limit reset; null when the hold lets none through now. */
+  letThrough(runId: RunId, now: Date): UsageLimitHold | null {
+    return this.letsAProbeAt(now)
+      ? this.with({ probe: { runId, at: now, passedAt: null } })
+      : null;
+  }
+
+  /** The run let through ended without meeting the limit: the others may start. */
+  passedBy(runId: RunId, now: Date): UsageLimitHold {
+    return this.probe && this.probedBy(runId) && this.probe.passedAt === null
+      ? this.with({ probe: { ...this.probe, passedAt: now } })
+      : this;
+  }
+
+  /** The run let through was never claimed after all, so the next run may be let through. */
+  unprobedBy(runId: RunId): UsageLimitHold {
+    return this.probedBy(runId) ? this.with({ probe: null }) : this;
+  }
+
+  private with(
+    part: Partial<
+      Pick<UsageLimitHold, 'since' | 'until' | 'strikes' | 'probe'>
+    >,
+  ): UsageLimitHold {
     return new UsageLimitHold(
       this.workspaceId,
       this.harness,
-      this.since,
-      this.until,
-      this.strikes,
-      { runId, at: now },
+      part.since ?? this.since,
+      part.until ?? this.until,
+      part.strikes ?? this.strikes,
+      part.probe === undefined ? this.probe : part.probe,
       this.version,
     );
   }

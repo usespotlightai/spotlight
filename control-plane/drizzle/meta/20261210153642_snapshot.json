@@ -1,5 +1,5 @@
 {
-  "id": "4dc3fa1d-2c96-47e6-b8ea-3d677c944d47",
+  "id": "56757824-5862-4034-b49f-9e2fcde6534b",
   "prevId": "de79afaf-2c26-42f5-92b0-7a5e42f58803",
   "version": "7",
   "dialect": "postgresql",
@@ -21401,6 +21401,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "probe_passed_at": {
+          "name": "probe_passed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "opens_at": {
           "name": "opens_at",
           "type": "timestamp (3) with time zone",
@@ -21432,6 +21438,10 @@
         "usage_limit_hold_strikes_positive": {
           "name": "usage_limit_hold_strikes_positive",
           "value": "\"usage_limit_hold\".\"strikes\" >= 1"
+        },
+        "usage_limit_hold_passed_probe": {
+          "name": "usage_limit_hold_passed_probe",
+          "value": "\"usage_limit_hold\".\"probe_passed_at\" is null or \"usage_limit_hold\".\"probe_run_id\" is not null"
         },
         "usage_limit_hold_probe_whole": {
           "name": "usage_limit_hold_probe_whole",

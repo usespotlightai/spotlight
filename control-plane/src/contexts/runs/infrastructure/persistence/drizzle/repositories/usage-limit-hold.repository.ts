@@ -21,7 +21,11 @@ const toHold = (row: Row): UsageLimitHold =>
     strikes: row.strikes,
     probe:
       row.probeRunId !== null && row.probedAt !== null
-        ? { runId: RunId.of(row.probeRunId), at: row.probedAt }
+        ? {
+            runId: RunId.of(row.probeRunId),
+            at: row.probedAt,
+            passedAt: row.probePassedAt,
+          }
         : null,
     version: row.version,
   });
@@ -32,6 +36,7 @@ const stateOf = (hold: UsageLimitHold) => ({
   strikes: hold.strikes,
   probeRunId: hold.probe?.runId.value ?? null,
   probedAt: hold.probe?.at ?? null,
+  probePassedAt: hold.probe?.passedAt ?? null,
   opensAt: hold.opensAt,
 });
 

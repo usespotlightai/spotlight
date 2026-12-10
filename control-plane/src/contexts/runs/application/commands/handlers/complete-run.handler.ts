@@ -13,6 +13,7 @@ import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
 import { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
 import { RunCompletion } from '@runs/domain/value-objects/run-completion.vo';
+import type { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -67,16 +68,6 @@ export class CompleteRunHandler implements CommandHandlerPort<
 
       const outcome = completion.turnOutcome();
       const run = await this.found(runId);
-
-      if (outcome.failure?.code === 'usage-limited') {
-        const now = this.clock.now();
-
-        await this.holds.limited(
-          run,
-          this.harnessFailures.usageLimitResetIn(command.message ?? '', now),
-          now,
-        );
-      }
       const files = outcome.handsOver
         ? await this.handedOverBy(run, command.handover?.attachments ?? [])
         : [];
@@ -99,12 +90,34 @@ export class CompleteRunHandler implements CommandHandlerPort<
         current.reportTurn(runnerId, outcome, report, this.clock.now()),
       );
 
+      await this.holdAfter(reported, outcome, command.message ?? null);
+
       if (reported.takesFilesAtCompletion && files.length > 0) {
         await this.files.take(reported, files);
       }
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  // Once the completion is saved, so that a retried save places no second hold: a usage limit holds the harness, and a run let through that ended past it lifts the hold (R11-P3-4).
+  private async holdAfter(
+    run: Run,
+    outcome: RunOutcome,
+    message: string | null,
+  ): Promise<void> {
+    const now = this.clock.now();
+
+    if (outcome.failure?.code === 'usage-limited') {
+      await this.holds.limited(
+        run,
+        this.harnessFailures.usageLimitResetIn(message ?? '', now),
+        now,
+      );
+      return;
+    }
+
+    await this.holds.ranPast(run, now);
   }
 
   private async handedOverBy(
