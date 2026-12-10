@@ -12,6 +12,7 @@ export const FAILURE_BLAME: Readonly<Record<RunFailureCode, Blame>> = {
   'usage-limited': 'infrastructure',
   refused: 'candidate',
   unprepared: 'infrastructure',
+  unfetched: 'infrastructure',
   unprovisioned: 'infrastructure',
   'start-gate-unanswered': 'infrastructure',
   'runner-lost': 'infrastructure',

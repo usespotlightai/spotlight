@@ -161,6 +161,15 @@ export const HandoverFor = {
       return refused(station, outcome.message);
     }
 
+    if (outcome.failure?.code === 'unfetched') {
+      return ResolvedHandover.failed(
+        TaskNoteBody.of(
+          'GitHub kept refusing the fetch; answer the task to try again.',
+        ),
+        TaskFailure.fromRun(outcome.failure.code),
+      );
+    }
+
     if (outcome.failure) {
       return ResolvedHandover.failed(
         TaskNoteBody.of(

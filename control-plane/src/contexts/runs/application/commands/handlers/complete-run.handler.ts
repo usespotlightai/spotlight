@@ -1,5 +1,6 @@
 import type { CompleteRunCommand } from '@runs/application/commands/runner.commands';
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
+import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
@@ -32,6 +33,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly clock: ClockPort,
     private readonly files: RunFileSources,
     private readonly harnessFailures: HarnessFailuresPort,
+    private readonly prepareFailures: PrepareFailuresPort,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -49,6 +51,9 @@ export class CompleteRunHandler implements CommandHandlerPort<
         usageLimited:
           nonEmpty(command.message) &&
           this.harnessFailures.showsAUsageLimit(command.message),
+        unfetched:
+          nonEmpty(command.message) &&
+          this.prepareFailures.showsAPassingFetchFailure(command.message),
       });
 
       if (completion.timedOut) {

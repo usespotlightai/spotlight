@@ -295,6 +295,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
             {
               ...row,
               state: RunReadingMapper.state(run.state, superseded),
+              failure: run.failure,
               attempt: run.attempt,
               harness: run.harness.value,
               endedAt: run.endedAt,

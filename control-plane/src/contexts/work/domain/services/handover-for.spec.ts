@@ -600,3 +600,26 @@ describe('HandoverFor.unopened', () => {
     expect(HandoverFor.unopened(asked, at(opening))).toBe(asked);
   });
 });
+
+describe('HandoverFor, for a run GitHub kept refusing to fetch for', () => {
+  const handover = HandoverFor.outcome(
+    RunResult.of({
+      exitCode: -1,
+      failure: 'unfetched',
+      message: 'GitHub refused the fetch 4 times.',
+      stopped: false,
+    }),
+  );
+
+  it('tells the team in one sentence how to try again, not git’s own words (R11-P3-1)', () => {
+    expect(handover.body.value).toBe(
+      'GitHub kept refusing the fetch; answer the task to try again.',
+    );
+  });
+
+  it('keeps the failure for those who read its code', () => {
+    expect(handover.kind === 'review' && handover.failure?.code).toBe(
+      'unfetched',
+    );
+  });
+});

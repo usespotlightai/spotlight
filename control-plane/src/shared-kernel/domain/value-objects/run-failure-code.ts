@@ -2,6 +2,7 @@ export const RUN_FAILURE_CODES = [
   'exited',
   'usage-limited',
   'unprepared',
+  'unfetched',
   'refused',
   'unprovisioned',
   'start-gate-unanswered',

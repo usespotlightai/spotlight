@@ -1,4 +1,5 @@
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -11,6 +12,17 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { UntrialableReason } from '@work/domain/value-objects/untrialable-reason';
 
 export type TrialArchive = 'none' | 'stored' | 'gone';
+
+const BEFORE_ITS_WORK: readonly RunFailureCode[] = [
+  'unprepared',
+  'unfetched',
+  'unprovisioned',
+  'start-gate-unanswered',
+];
+
+// A run its runner never got ready did no work at its station, so it is none of the station's runs to replay (R11-P3-1).
+export const reachedItsWork = (failure: RunFailureCode | null): boolean =>
+  failure === null || !BEFORE_ITS_WORK.includes(failure);
 
 export interface TrialFacts {
   readonly inWorkspace: boolean;

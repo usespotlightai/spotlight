@@ -14,6 +14,7 @@ import type { RunReservationDropped } from '@runs/domain/events/run-reservation-
 import type { RunResumed } from '@runs/domain/events/run-resumed.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
+import type { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
 import {
   callsIn,
   workIn,
@@ -30,7 +31,8 @@ type ClaimableChange =
   | RunEnded
   | RunCancelled
   | RunExhausted
-  | RunSuspended;
+  | RunSuspended
+  | RunUnfetched;
 
 export const RUNS_WORK_SIGNALS: readonly WorkSignalMapper[] = [
   signalling<ClaimableChange>(
@@ -47,6 +49,7 @@ export const RUNS_WORK_SIGNALS: readonly WorkSignalMapper[] = [
       'run.cancelled',
       'run.exhausted',
       'run.suspended',
+      'run.unfetched',
     ],
     (event) => workIn(event.workspaceId.value),
   ),

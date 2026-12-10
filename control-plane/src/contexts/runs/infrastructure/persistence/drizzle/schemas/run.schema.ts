@@ -146,6 +146,10 @@ export const run = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::integer[]`),
+    unfetchedAttempts: integer('unfetched_attempts')
+      .array()
+      .notNull()
+      .default(sql`'{}'::integer[]`),
     startedAt: timestamptz('started_at'),
     firstStartedAt: timestamptz('first_started_at'),
     queuedMs: bigint('queued_ms', { mode: 'number' }).notNull().default(0),

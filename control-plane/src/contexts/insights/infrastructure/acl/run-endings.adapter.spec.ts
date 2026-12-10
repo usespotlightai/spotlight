@@ -19,7 +19,7 @@ const BACKFILL = readFileSync(
 
 // No run had ended usage-limited when the backfill ran: Runs named that failure later (R10-36).
 const KNOWN_AT_BACKFILL = RUN_FAILURE_CODES.filter(
-  (each) => each !== 'usage-limited',
+  (each) => each !== 'usage-limited' && each !== 'unfetched',
 );
 
 const WHEN = /WHEN "(ended_as|failure)" = '([^']+)' THEN '([^']+)'/g;

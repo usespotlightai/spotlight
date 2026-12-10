@@ -35,6 +35,16 @@ describe('runOutcomeText', () => {
       }),
       'It exited.',
     ],
+    [
+      RunOutcome.of({
+        exitCode: ExitCode.notRun(),
+        failed: true,
+        setupFailed: true,
+        unfetched: true,
+        detail: 'fatal: The requested URL returned error: 403',
+      }).after(4),
+      'GitHub refused the fetch 4 times.',
+    ],
     [RunOutcome.of({ exitCode: ExitCode.clean(), failed: false }), null],
   ])('words %o from its code and facts', (outcome, text) => {
     expect(runOutcomeText(outcome)).toBe(text);

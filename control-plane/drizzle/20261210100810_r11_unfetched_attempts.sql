@@ -1,0 +1,1 @@
+ALTER TABLE "run" ADD COLUMN "unfetched_attempts" integer[] DEFAULT '{}'::integer[] NOT NULL;

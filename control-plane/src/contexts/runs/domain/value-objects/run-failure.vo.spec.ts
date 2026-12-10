@@ -15,6 +15,7 @@ describe('RunFailure', () => {
     ['start-gate-unanswered', true, 6],
     ['runner-lost', true, 3],
     ['timed-out', true, 3],
+    ['unfetched', true, 4],
   ])(
     'states whether a run that %s may be retried (%s, %i attempts in all)',
     (code, allowsRetry, maxAttempts) => {
@@ -35,6 +36,7 @@ describe('RunFailure', () => {
         'runner-lost',
         'timed-out',
         'unprepared',
+        'unfetched',
         'unprovisioned',
         'usage-limited',
       ].sort(),
@@ -50,6 +52,7 @@ describe('RunFailure', () => {
       'start-gate-unanswered',
       'runner-lost',
       'timed-out',
+      'unfetched',
       'cancelled',
     ].filter((code) => RunFailure.of(code).countsAttempts);
 
@@ -58,6 +61,7 @@ describe('RunFailure', () => {
       'start-gate-unanswered',
       'runner-lost',
       'timed-out',
+      'unfetched',
     ]);
   });
 
@@ -66,6 +70,7 @@ describe('RunFailure', () => {
     ['timed-out', 'work'],
     ['refused', 'refused'],
     ['unprepared', 'setup'],
+    ['unfetched', 'infrastructure'],
     ['unprovisioned', 'infrastructure'],
     ['start-gate-unanswered', 'infrastructure'],
     ['runner-lost', 'infrastructure'],

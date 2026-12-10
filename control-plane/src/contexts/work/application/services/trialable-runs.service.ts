@@ -20,6 +20,7 @@ import type {
   TrialableRunsPort,
 } from '@work/application/ports/trialable-runs.port';
 import {
+  reachedItsWork,
   type TrialRepositories,
   trialStandingOnLineOf,
   wentOnAfterAsking,
@@ -140,13 +141,15 @@ export class TrialableRuns implements TrialableRunsPort {
     stationId: string,
     max: number,
   ): Promise<readonly RecentTrialableRun[]> {
-    const ended = await this.stationRuns.endedAt(stationId, {
-      fingerprint: null,
-      since: null,
-      until: null,
-      max,
-      excluding: [],
-    });
+    const ended = (
+      await this.stationRuns.endedAt(stationId, {
+        fingerprint: null,
+        since: null,
+        until: null,
+        max,
+        excluding: [],
+      })
+    ).filter((each) => reachedItsWork(each.failure));
     const checked = new Map(
       (
         await this.summaries(

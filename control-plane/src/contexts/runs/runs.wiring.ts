@@ -145,6 +145,7 @@ import { HARNESS_PROFILE_REVIEW } from '@runs/application/ports/harness-profile-
 import { HARNESS_TOOL_NAMES } from '@runs/application/ports/harness-tool-names.port';
 import { HOOK_TRACES } from '@runs/application/ports/hook-traces.port';
 import { NETWORK_CALLS } from '@runs/application/ports/network-calls.port';
+import { PREPARE_FAILURES } from '@runs/application/ports/prepare-failures.port';
 import {
   QUEUED_PLACEMENTS,
   type QueuedPlacementsPort,
@@ -354,6 +355,7 @@ import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/d
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { DrizzleStartingPointHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/starting-point-hold.repository';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
+import { PrepareFailures } from '@runs/infrastructure/runners/prepare-failures';
 import { S3WorkingCopyArchiveStore } from '@runs/infrastructure/storage/s3-working-copy-archive.store';
 import { StorageHosts } from '@runs/infrastructure/storage/storage-hosts';
 import { InMemoryRunStream } from '@runs/infrastructure/streaming/in-memory-run-stream';
@@ -736,6 +738,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   { provide: HARNESS_TOOL_NAMES, useClass: HarnessToolNames },
   { provide: HARNESS_FAILURES, useClass: HarnessFailures },
+  { provide: PREPARE_FAILURES, useClass: PrepareFailures },
 
   { provide: HARNESS_PROFILE_REVIEW, useExisting: BuiltInHarnesses },
 
@@ -1405,6 +1408,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     CLOCK,
     RunFileSources,
     HARNESS_FAILURES,
+    PREPARE_FAILURES,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

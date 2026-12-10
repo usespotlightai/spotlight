@@ -244,6 +244,7 @@ export const leasedRun = (
   started: true,
   askedAPerson: false,
   failed: false,
+  failure: null,
   exitCode: null,
   image: null,
   ranOn: null,

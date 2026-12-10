@@ -9,6 +9,12 @@ export const RUN_FAILURES = {
   exited: Retry.never(),
   'usage-limited': Retry.never(),
   unprepared: Retry.never(),
+  // GitHub refused or dropped a fetch for a reason that passes, such as a 403, 429, 5xx or network error; tried four times over about three and a half minutes (R11-P3-1).
+  unfetched: Retry.backoff({
+    maxAttempts: 4,
+    initialDelayMs: 30_000,
+    maxDelayMs: 120_000,
+  }),
   refused: Retry.never(),
   unprovisioned: Retry.never(),
   'start-gate-unanswered': Retry.backoff({
@@ -45,6 +51,7 @@ const RUN_FAILURE_CAUSES = {
   'timed-out': 'work',
   refused: 'refused',
   unprepared: 'setup',
+  unfetched: 'infrastructure',
   unprovisioned: 'infrastructure',
   'start-gate-unanswered': 'infrastructure',
   'runner-lost': 'infrastructure',

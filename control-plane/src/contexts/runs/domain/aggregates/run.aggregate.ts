@@ -18,6 +18,7 @@ import { RunStartingPointRecorded } from '@runs/domain/events/run-starting-point
 import { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
+import { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
 import { InvalidRunOrderError } from '@runs/domain/exceptions/invalid-run-order.error';
 import { InvalidRunTransitionError } from '@runs/domain/exceptions/invalid-run-transition.error';
 import { InvalidStartingPointError } from '@runs/domain/exceptions/invalid-starting-point.error';
@@ -209,6 +210,8 @@ export class Run extends EventRecorder {
     readonly provisioning: Provisioning,
     readonly requeueCount: RequeueCount,
     readonly suspendedAttempts: readonly RunAttempt[],
+    // Attempts whose runner could not fetch from GitHub, each tried again after a wait (R11-P3-1).
+    readonly unfetchedAttempts: readonly RunAttempt[],
     readonly startedFrom: StartingPoint | null,
     readonly askedAPerson: boolean,
     readonly version: number,
@@ -269,6 +272,7 @@ export class Run extends EventRecorder {
       RunAttempt.first(input.id),
       Provisioning.none(),
       RequeueCount.none(),
+      [],
       [],
       null,
       false,
@@ -398,6 +402,7 @@ export class Run extends EventRecorder {
     provisioning: Provisioning;
     requeueCount?: RequeueCount;
     suspendedAttempts?: readonly number[];
+    unfetchedAttempts?: readonly number[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     version: number;
@@ -426,6 +431,9 @@ export class Run extends EventRecorder {
       input.provisioning,
       input.requeueCount ?? RequeueCount.none(),
       (input.suspendedAttempts ?? []).map((each) =>
+        RunAttempt.of(input.id, each),
+      ),
+      (input.unfetchedAttempts ?? []).map((each) =>
         RunAttempt.of(input.id, each),
       ),
       input.startedFrom ?? null,
@@ -948,7 +956,11 @@ export class Run extends EventRecorder {
   }
 
   private get expiredLeases(): number {
-    return this.attempt.number - this.suspendedAttempts.length;
+    return (
+      this.attempt.number -
+      this.suspendedAttempts.length -
+      this.unfetchedAttempts.length
+    );
   }
 
   private exhaust(outcome: RunOutcome, now: Date): Run {
@@ -1130,6 +1142,26 @@ export class Run extends EventRecorder {
     report: HandoverReport,
     now: Date,
   ): Run {
+    this.leasedTo(by, 'complete');
+
+    if (outcome.failure?.code !== 'unfetched' || this.stopRequested) {
+      return this.endedTurn(by, outcome, report, now);
+    }
+
+    const tries = this.unfetchedAttempts.length + 1;
+    const at = outcome.failure.retry.nextAttemptAt(tries, now);
+
+    return at === null
+      ? this.endedTurn(by, outcome.after(tries), report, now)
+      : this.fetchedAgainAt(at, by, now);
+  }
+
+  private endedTurn(
+    by: RunnerId,
+    outcome: RunOutcome,
+    report: HandoverReport,
+    now: Date,
+  ): Run {
     const stage = this.leasedTo(by, 'complete');
 
     const ended = this.with({
@@ -1157,6 +1189,19 @@ export class Run extends EventRecorder {
     );
 
     return ended;
+  }
+
+  private fetchedAgainAt(at: Date, by: RunnerId, now: Date): Run {
+    const again = this.backOnTheQueue('requeue', now).with({
+      unfetchedAttempts: [...this.unfetchedAttempts, this.attempt],
+      requeueCount: RequeueCount.heldUntil(at),
+    });
+
+    again.record(
+      new RunUnfetched(this.id, this.workspaceId, by, now, this.attempt, at),
+    );
+
+    return again;
   }
 
   mayActBeyondItself(what: string): void {
@@ -1828,6 +1873,7 @@ export class Run extends EventRecorder {
     requeueCount?: RequeueCount;
     spec?: RunSpec;
     suspendedAttempts?: readonly RunAttempt[];
+    unfetchedAttempts?: readonly RunAttempt[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     queuedAt?: Date;
@@ -1848,6 +1894,7 @@ export class Run extends EventRecorder {
       part.provisioning ?? this.provisioning,
       part.requeueCount ?? this.requeueCount,
       part.suspendedAttempts ?? this.suspendedAttempts,
+      part.unfetchedAttempts ?? this.unfetchedAttempts,
       part.startedFrom !== undefined ? part.startedFrom : this.startedFrom,
       part.askedAPerson ?? this.askedAPerson,
       this.version,

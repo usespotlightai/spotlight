@@ -8,6 +8,7 @@ import { RecordRunUsage } from '@runs/application/events/handlers/record-run-usa
 import type { ContentHashPort } from '@runs/application/ports/content-hash.port';
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
+import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
@@ -158,6 +159,7 @@ const runsAt = (at: number) => {
       clockAt(at),
       partial<RunFileSources>({}),
       partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
+      partial<PrepareFailuresPort>({ showsAPassingFetchFailure: () => false }),
     ),
   };
 };

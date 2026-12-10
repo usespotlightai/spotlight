@@ -58,6 +58,7 @@ const ran = (runId: string): StationRunRow => ({
   title: `Task of ${runId}`,
   fingerprint: FP,
   state: 'completed',
+  failure: null,
   attempt: 1,
   harness: 'claude-code',
   startedAt: new Date('2026-09-30T10:00:00Z'),
