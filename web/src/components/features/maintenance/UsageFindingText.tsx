@@ -51,8 +51,30 @@ function Part({ part }: { part: FindingPart }) {
   return <span className={valueClassOf(part.text)}>{part.text}</span>;
 }
 
+const keyedOf = <T,>(
+  items: readonly T[],
+  textOf: (item: T) => string,
+): { key: string; item: T }[] => {
+  const seen = new Map<string, number>();
+
+  return items.map((item) => {
+    const text = textOf(item);
+    const times = (seen.get(text) ?? 0) + 1;
+    seen.set(text, times);
+
+    return { key: `${text}#${times}`, item };
+  });
+};
+
+const textOfPart = (part: FindingPart): string => `${part.kind}:${part.text}`;
+
+const textOfParagraph = (parts: readonly FindingPart[]): string =>
+  parts.map(textOfPart).join('');
+
 function Parts({ parts }: { parts: readonly FindingPart[] }) {
-  return parts.map((part, index) => <Part key={index} part={part} />);
+  return keyedOf(parts, textOfPart).map(({ key, item }) => (
+    <Part key={key} part={item} />
+  ));
 }
 
 function ShareBar({ share }: { share: FindingShare }) {
@@ -170,22 +192,21 @@ export function UsageFindingText({
 }: UsageFindingTextProps) {
   const proposalId = useId();
   const { prose } = finding;
-  const [first, ...rest] = prose.paragraphs;
+  const paragraphs = keyedOf(prose.paragraphs, textOfParagraph);
   const lead = prose.examplesLead ?? 'Example runs';
   const { examples } = finding;
 
   return (
     <div data-slot="usage-finding" className="flex max-w-prose flex-col gap-3">
-      {first !== undefined && (
-        <Sentence>
-          <Parts parts={first} />
-        </Sentence>
-      )}
-      {prose.share !== null && <ShareBar share={prose.share} />}
-      {rest.map((paragraph, index) => (
-        <Sentence key={index}>
-          <Parts parts={paragraph} />
-        </Sentence>
+      {paragraphs.map(({ key, item }, position) => (
+        <Fragment key={key}>
+          <Sentence>
+            <Parts parts={item} />
+          </Sentence>
+          {position === 0 && prose.share !== null && (
+            <ShareBar share={prose.share} />
+          )}
+        </Fragment>
       ))}
       {examples.length > 0 &&
         (quotesOutput(finding) ? (

@@ -26,7 +26,7 @@ export type ProsePart =
 
 export type ProseParagraph = readonly ProsePart[];
 
-export interface ProseShare {
+interface ProseShare {
   readonly part: string;
   readonly rest: string;
   readonly percent: number;
