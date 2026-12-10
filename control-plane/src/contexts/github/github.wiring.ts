@@ -71,6 +71,7 @@ import { ReadGitHubQuery } from '@github/application/queries/read-github.query';
 import { ReadSpotlightStarQuery } from '@github/application/queries/read-spotlight-star.query';
 import { GitHubWebhooks } from '@github/application/services/github-webhooks.service';
 import { HookRedeliveries } from '@github/application/services/hook-redeliveries.service';
+import { InfrastructureReruns } from '@github/application/services/infrastructure-reruns.service';
 import { Installations } from '@github/application/services/installations.service';
 import { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
 import { PullRequestReconciliation } from '@github/application/services/pull-request-reconciliation.service';
@@ -108,6 +109,7 @@ import { githubSubscribers } from '@github/presentation/events/github.subscriber
 import { GitHubConnectionController } from '@github/presentation/http/controllers/github-connection.controller';
 import { RepositoryController } from '@github/presentation/http/controllers/repository.controller';
 import { SpotlightStarController } from '@github/presentation/http/controllers/spotlight-star.controller';
+import { InfrastructureRerunsWorker } from '@github/presentation/workers/infrastructure-reruns.worker';
 import { PurgePullRequestsWorker } from '@github/presentation/workers/purge-pull-requests.worker';
 import { RedeliverHookDeliveriesWorker } from '@github/presentation/workers/redeliver-hook-deliveries.worker';
 import {
@@ -259,6 +261,35 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [PullRequestSync, LOGGER],
     useFactory: (sync: PullRequestSync, logger: LoggerPort) =>
       new PurgePullRequestsWorker(sync, logger),
+  },
+
+  {
+    provide: InfrastructureReruns,
+    inject: [DrizzlePullRequests, CHECK_RUNS, TRANSACTION, CLOCK, LOGGER],
+    useFactory: (
+      pullRequests: DrizzlePullRequests,
+      checkRuns: CheckRunsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new InfrastructureReruns(
+        pullRequests,
+        checkRuns,
+        transaction,
+        clock,
+        logger,
+      ),
+  },
+
+  {
+    provide: InfrastructureRerunsWorker,
+    inject: [InfrastructureReruns, Leadership, LOGGER],
+    useFactory: (
+      reruns: InfrastructureReruns,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new InfrastructureRerunsWorker(reruns, leadership, logger),
   },
 
   {

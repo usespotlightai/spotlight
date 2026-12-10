@@ -23,6 +23,8 @@ type Markdown = string;
 
 interface MessagePayload {
   readonly body: Markdown;
+  // Whether Spotlight wrote all of the body, with no text from outside such as a log or a comment.
+  readonly spotlightAuthored?: boolean;
   readonly path?: string | null;
   readonly from?: number | null;
   readonly to?: number | null;

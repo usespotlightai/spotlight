@@ -1,6 +1,8 @@
 import {
   type CheckSuiteReport,
   HeadCheckSuites,
+  type ScheduledRerun,
+  type SuiteRerun,
 } from '@github/domain/value-objects/head-check-suites.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -103,5 +105,131 @@ describe('HeadCheckSuites', () => {
         report({ completedAt: later(5) }),
       ).failed,
     ).toEqual(['GitHub Actions']);
+  });
+
+  describe('running again checks that failed on GitHub', () => {
+    const rerun = (over: Partial<SuiteRerun> = {}): SuiteRerun => ({
+      suite: 1,
+      runs: [7],
+      checks: ['api / test'],
+      failedAt: AT,
+      dueAt: later(1),
+      ...over,
+    });
+    const scheduled = (over: Partial<ScheduledRerun> = {}): ScheduledRerun => ({
+      ...rerun(),
+      requestedAt: null,
+      ...over,
+    });
+
+    it('is due once its wait is over, and not before', () => {
+      const checks = HeadCheckSuites.first(report()).rerunning(
+        'b0236dc6',
+        rerun(),
+      );
+
+      expect(checks.rerunsDueBy(AT)).toEqual([]);
+      expect(checks.rerunsDueBy(later(1))).toEqual([scheduled()]);
+    });
+
+    it('is no longer due once requested', () => {
+      const checks = HeadCheckSuites.first(report())
+        .rerunning('b0236dc6', rerun())
+        .rerunsRequested([1], later(1));
+
+      expect(checks.rerunsDueBy(later(5))).toEqual([]);
+    });
+
+    it('is not scheduled again when GitHub delivers the same failure again after the request', () => {
+      const requested = HeadCheckSuites.first(report())
+        .rerunning('b0236dc6', rerun())
+        .rerunsRequested([1], later(1));
+
+      expect(requested.rerunning('b0236dc6', rerun())).toBe(requested);
+      expect(requested.rerunsDueBy(later(9))).toEqual([]);
+    });
+
+    it('is not scheduled for a failure older than a completion of the suite it knows', () => {
+      const checks = HeadCheckSuites.first(report({ completedAt: later(3) }));
+
+      expect(checks.rerunning('b0236dc6', rerun())).toBe(checks);
+    });
+
+    it('keeps one rerun per suite: a later failure of the suite replaces it', () => {
+      const checks = HeadCheckSuites.first(report())
+        .rerunning('b0236dc6', rerun())
+        .rerunsRequested([1], later(1))
+        .rerunning('b0236dc6', rerun({ failedAt: later(4), dueAt: later(9) }));
+
+      expect(checks.reruns).toEqual([
+        scheduled({ failedAt: later(4), dueAt: later(9) }),
+      ]);
+    });
+
+    it('gives back and forgets a requested rerun GitHub refused', () => {
+      const checks = HeadCheckSuites.first(report())
+        .rerunning('b0236dc6', rerun())
+        .rerunsRequested([1], later(1));
+      const { next, refused } = checks.rerunRefused(rerun());
+
+      expect(refused?.checks).toEqual(['api / test']);
+      expect(next.reruns).toEqual([]);
+    });
+
+    it('refuses nothing that it did not request, or a later failure of the suite', () => {
+      const checks = HeadCheckSuites.first(report()).rerunning(
+        'b0236dc6',
+        rerun(),
+      );
+
+      expect(checks.rerunRefused(rerun()).refused).toBeNull();
+      expect(
+        checks
+          .rerunsRequested([1], later(1))
+          .rerunRefused(rerun({ failedAt: later(4) })).refused,
+      ).toBeNull();
+    });
+
+    it('runs nothing again for a commit a push left behind', () => {
+      const checks = HeadCheckSuites.pushedTo('c1').rerunning(
+        'b0236dc6',
+        rerun(),
+      );
+
+      expect(checks.reruns).toEqual([]);
+    });
+
+    it('forgets the rerun once the head is pushed', () => {
+      expect(HeadCheckSuites.pushedTo('c1').reruns).toEqual([]);
+    });
+
+    it('starts on a newer head that no push named yet', () => {
+      const checks = HeadCheckSuites.first(report()).rerunning(
+        'c1',
+        rerun({ failedAt: later(2) }),
+      );
+
+      expect(checks.head).toBe('c1');
+      expect(checks.reruns).toEqual([scheduled({ failedAt: later(2) })]);
+    });
+
+    it('keeps the rerun when the failure it reruns is reported', () => {
+      const checks = HeadCheckSuites.of({
+        head: 'b0236dc6',
+        pushed: false,
+        suites: [],
+        reruns: [scheduled()],
+      }).reported(report());
+
+      expect(checks.reruns).toEqual([scheduled()]);
+    });
+
+    it('drops the rerun once the suite completed again, as when a person ran it again', () => {
+      const checks = HeadCheckSuites.first(report())
+        .rerunning('b0236dc6', rerun())
+        .reported(report({ conclusion: 'success', completedAt: later(1) }));
+
+      expect(checks.reruns).toEqual([]);
+    });
   });
 });

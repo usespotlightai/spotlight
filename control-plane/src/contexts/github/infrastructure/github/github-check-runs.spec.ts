@@ -1,3 +1,4 @@
+import type { SuiteFailedCheckDto } from '@github/application/ports/check-runs.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { GitHubCheckRuns } from '@github/infrastructure/github/github-check-runs';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
@@ -642,6 +643,111 @@ describe('GitHubCheckRuns', () => {
           'gone',
         ),
       ).rejects.toThrow('GitHub would not return the branch gone of acme/api');
+    });
+  });
+
+  describe('how a failed check began', () => {
+    const begun = async (
+      job: object,
+      conclusion = 'failure',
+    ): Promise<SuiteFailedCheckDto | undefined> => {
+      vi.stubGlobal('fetch', async (url: string) =>
+        url.includes('/check-suites/42/check-runs')
+          ? answering(200, {
+              total_count: 1,
+              check_runs: [
+                {
+                  id: 21,
+                  name: 'api-test',
+                  status: 'completed',
+                  conclusion,
+                  app: { slug: 'github-actions' },
+                },
+              ],
+            })
+          : url.endsWith('/actions/jobs/21')
+            ? answering(200, job)
+            : answering(404, { message: 'Not Found' }),
+      );
+
+      const [failed] = await new GitHubCheckRuns(access).failedInSuite(
+        WORKSPACE,
+        Repository.of('acme/api'),
+        42,
+      );
+
+      return failed;
+    };
+
+    it('reads a job that GitHub ended before any step as run with no step, in its attempt of the workflow run', async () => {
+      expect(
+        await begun({ run_id: 5, run_attempt: 2, steps: [] }),
+      ).toMatchObject({
+        start: { kind: 'ran', steps: 0 },
+        workflowRun: { id: 5, attempt: 2 },
+      });
+    });
+
+    it('counts no skipped or unfinished step as run', async () => {
+      expect(
+        await begun({
+          run_id: 5,
+          steps: [
+            { name: 'Set up job', conclusion: 'skipped' },
+            { name: 'Test', conclusion: null },
+          ],
+        }),
+      ).toMatchObject({ start: { kind: 'ran', steps: 0 } });
+    });
+
+    it('reads a startup failure as not started, whatever its job says', async () => {
+      expect(await begun({}, 'startup_failure')).toMatchObject({
+        start: { kind: 'not-started' },
+      });
+    });
+
+    it('reads a job whose steps GitHub did not say as unread', async () => {
+      expect(await begun({ run_id: 5 })).toMatchObject({
+        start: { kind: 'unread' },
+      });
+    });
+  });
+
+  describe('running failed jobs again', () => {
+    it('asks GitHub to run the failed jobs of the workflow run again', async () => {
+      const sent: { url: string; method: string | undefined }[] = [];
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        sent.push({ url, method: init.method });
+
+        return new Response(null, { status: 201 });
+      });
+
+      await new GitHubCheckRuns(access).rerunFailedJobs(
+        WORKSPACE,
+        Repository.of('acme/api'),
+        5,
+      );
+
+      expect(sent).toEqual([
+        {
+          url: 'https://api.github.com/repos/acme/api/actions/runs/5/rerun-failed-jobs',
+          method: 'POST',
+        },
+      ]);
+    });
+
+    it('fails when GitHub refuses, as without the permission Actions: write', async () => {
+      vi.stubGlobal('fetch', async () =>
+        answering(403, { message: 'Resource not accessible by integration' }),
+      );
+
+      await expect(
+        new GitHubCheckRuns(access).rerunFailedJobs(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          5,
+        ),
+      ).rejects.toThrow('Resource not accessible by integration');
     });
   });
 

@@ -83,6 +83,7 @@ export const HappenedMapper = {
         happening: Happening.of(happened.happening),
         summary: happened.summary,
         answers: happened.answers,
+        spotlightAuthored: happened.message?.spotlightAuthored === true,
         state: happened.state,
         closedPullRequest: nonEmpty(happened.closedPullRequest)
           ? PullRequestUrl.of(happened.closedPullRequest)

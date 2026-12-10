@@ -8,9 +8,14 @@ import type { LifecycleHookTriggers } from '@integrations/application/services/l
 import type { MemberConnections } from '@integrations/application/services/member-connections.service';
 import type { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
 import type { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
+import type { RefusedRerunReactions } from '@integrations/application/services/refused-rerun-reactions.service';
 import type { IntegrationConnected } from '@integrations/domain/events/integration-connected.event';
 import type { IntegrationDeleted } from '@integrations/domain/events/integration-deleted.event';
 import type { IntegrationUpdated } from '@integrations/domain/events/integration-updated.event';
+import {
+  CHECKS_RERUN_REFUSED,
+  type ChecksRerunRefusedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/checks-rerun-refused.integration-event';
 import {
   DISPATCH_ENDED,
   type DispatchEndedIntegrationEvent,
@@ -60,6 +65,7 @@ export const integrationsSubscribers = (
   memberConnections: MemberConnections,
   conflicts: PullRequestConflictReactions,
   reconciledCloses: ReconciledCloseReactions,
+  refusedReruns: RefusedRerunReactions,
 ): readonly DomainEventSubscriber[] => [
   subscribing<WorkspaceMemberAccessEndedIntegrationEvent>(
     'integrations.disconnect-connections-of-member-without-access',
@@ -233,6 +239,21 @@ export const integrationsSubscribers = (
           base: event.base,
         },
         `github-conflict:${record.id}`,
+      ),
+    { callsOut: true },
+  ),
+  subscribing<ChecksRerunRefusedIntegrationEvent>(
+    'integrations.react-to-checks-github-would-not-run-again',
+    [CHECKS_RERUN_REFUSED],
+    (event, record) =>
+      refusedReruns.refused(
+        WorkspaceId.of(event.workspaceId),
+        {
+          pullRequest: event.pullRequest,
+          branch: event.branch,
+          checks: event.checks,
+        },
+        `github-rerun-refused:${record.id}`,
       ),
     { callsOut: true },
   ),

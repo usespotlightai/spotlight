@@ -1,12 +1,15 @@
 import type {
   CheckRunsPort,
   FailedCheckDto,
+  SuiteFailedCheckDto,
+  WorkflowRunAttempt,
   HeadChecksDto,
   HeadStateDto,
   PublishedCheckRunDto,
   TestedCommit,
 } from '@github/application/ports/check-runs.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
+import type { CheckRunStart } from '@github/domain/services/check-failure-cause';
 import { HeadChecks } from '@github/domain/services/head-checks';
 import {
   answered,
@@ -36,6 +39,12 @@ const SUITE_TIMEOUT_MS = 5_000;
 const SUITE_DETAILS_TIMEOUT_MS = 30_000;
 
 const LOGS_READ = 5;
+
+const JOBS_READ = 20;
+
+const STARTUP_FAILURE = 'startup_failure';
+
+const SKIPPED = 'skipped';
 
 const LOG_LINES = 200;
 
@@ -70,6 +79,7 @@ interface CheckRuns {
 
 const JOB = z.object({
   run_id: z.number().optional(),
+  run_attempt: z.number().optional(),
   steps: z
     .array(z.object({ name: z.string(), conclusion: z.string().nullish() }))
     .optional(),
@@ -88,6 +98,8 @@ const TESTED: Readonly<Record<string, TestedCommit>> = {
 interface JobRead {
   readonly step: string | null;
   readonly run: number | null;
+  readonly workflowRun: WorkflowRunAttempt | null;
+  readonly stepsRun: number | null;
 }
 
 interface LogRead {
@@ -118,12 +130,38 @@ const stateOf = (commit: string, runs: readonly CheckRun[]): HeadStateDto => ({
   })),
 });
 
-const withLogs = (
-  runs: readonly CheckRun[],
-): readonly { run: CheckRun; withLog: boolean }[] => {
-  const logged = runs.filter(fromActions).slice(0, LOGS_READ);
+interface Reading {
+  readonly run: CheckRun;
+  readonly withJob: boolean;
+  readonly withLog: boolean;
+}
 
-  return runs.map((run) => ({ run, withLog: logged.includes(run) }));
+const readingsOf = (runs: readonly CheckRun[]): readonly Reading[] => {
+  const actions = runs.filter(fromActions);
+  const jobbed = actions.slice(0, JOBS_READ);
+  const logged = actions.slice(0, LOGS_READ);
+
+  return runs.map((run) => ({
+    run,
+    withJob: jobbed.includes(run),
+    withLog: logged.includes(run),
+  }));
+};
+
+const checkOf = ({
+  start: _start,
+  workflowRun: _workflowRun,
+  ...check
+}: SuiteFailedCheckDto): FailedCheckDto => check;
+
+const startOf = (run: CheckRun, job: JobRead | null): CheckRunStart => {
+  if (run.conclusion === STARTUP_FAILURE) {
+    return { kind: 'not-started' };
+  }
+
+  return job !== null && job.stepsRun !== null
+    ? { kind: 'ran', steps: job.stepsRun }
+    : { kind: 'unread' };
 };
 
 const summaryOf = (run: CheckRun): string | null =>
@@ -190,8 +228,8 @@ export class GitHubCheckRuns implements CheckRunsPort {
     return {
       ...stateOf(commit, runs),
       failed: await Promise.all(
-        withLogs(failed(runs)).map(({ run, withLog }) =>
-          this.detailed(repository, run, token, withLog),
+        readingsOf(failed(runs)).map(async (reading) =>
+          checkOf(await this.detailed(repository, reading, token)),
         ),
       ),
     };
@@ -261,7 +299,7 @@ export class GitHubCheckRuns implements CheckRunsPort {
     workspaceId: WorkspaceId,
     repository: Repository,
     suite: number,
-  ): Promise<readonly FailedCheckDto[]> {
+  ): Promise<readonly SuiteFailedCheckDto[]> {
     const token = await this.tokenFor(workspaceId);
     const runs = failed(
       await this.runs(
@@ -274,8 +312,8 @@ export class GitHubCheckRuns implements CheckRunsPort {
     const details = { signal: AbortSignal.timeout(SUITE_DETAILS_TIMEOUT_MS) };
 
     return Promise.all(
-      withLogs(runs).map(({ run, withLog }) =>
-        this.detailed(repository, run, token, withLog, details),
+      readingsOf(runs).map((reading) =>
+        this.detailed(repository, reading, token, details),
       ),
     );
   }
@@ -312,19 +350,20 @@ export class GitHubCheckRuns implements CheckRunsPort {
 
   private async detailed(
     repository: Repository,
-    run: CheckRun,
+    { run, withJob, withLog }: Reading,
     token: string,
-    withLog: boolean,
     init: RequestInit = {},
-  ): Promise<FailedCheckDto> {
-    const [job, log] = withLog
-      ? await Promise.all([
-          this.job(repository, run.id, token, init).catch(() => null),
-          this.log(repository, run.id, token, init).catch(() => null),
-        ])
-      : [null, null];
+  ): Promise<SuiteFailedCheckDto> {
+    const [job, log] = await Promise.all([
+      withJob
+        ? this.job(repository, run.id, token, init).catch(() => null)
+        : null,
+      withLog
+        ? this.log(repository, run.id, token, init).catch(() => null)
+        : null,
+    ]);
     const tested =
-      job !== null && job.run !== null
+      withLog && job !== null && job.run !== null
         ? await this.tested(repository, job.run, token, init).catch(() => null)
         : null;
 
@@ -338,6 +377,8 @@ export class GitHubCheckRuns implements CheckRunsPort {
       tests: log?.tests ?? [],
       failures: log?.failures ?? [],
       tested,
+      start: startOf(run, job),
+      workflowRun: job?.workflowRun ?? null,
     };
   }
 
@@ -363,7 +404,7 @@ export class GitHubCheckRuns implements CheckRunsPort {
       return null;
     }
 
-    const { steps, run_id } = answer.data;
+    const { steps, run_id, run_attempt } = answer.data;
     const step =
       steps?.find((each) =>
         HeadChecks.failed({
@@ -372,7 +413,21 @@ export class GitHubCheckRuns implements CheckRunsPort {
         }),
       )?.name ?? null;
 
-    return { step, run: run_id ?? null };
+    return {
+      step,
+      run: run_id ?? null,
+      workflowRun:
+        run_id === undefined ? null : { id: run_id, attempt: run_attempt ?? 1 },
+      stepsRun:
+        steps === undefined
+          ? null
+          : steps.filter(
+              (each) =>
+                each.conclusion !== null &&
+                each.conclusion !== undefined &&
+                each.conclusion !== SKIPPED,
+            ).length,
+    };
   }
 
   private async tested(
@@ -409,6 +464,21 @@ export class GitHubCheckRuns implements CheckRunsPort {
     );
 
     return response.ok ? readOf(await lastOf(response.body)) : null;
+  }
+
+  async rerunFailedJobs(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    run: number,
+  ): Promise<void> {
+    await answered(
+      await call(
+        `${this.at(repository)}/actions/runs/${run}/rerun-failed-jobs`,
+        await this.tokenFor(workspaceId),
+        sending({}),
+      ),
+      `GitHub would not run again the failed jobs of run ${run} in ${repository.value}`,
+    );
   }
 
   async publish(

@@ -7,6 +7,8 @@ export interface HappeningPayload {
   readonly happening: Happening;
   readonly summary: string;
   readonly answers: boolean;
+  /** Whether Spotlight wrote all of the happening's message, so that it may answer what a run asks. */
+  readonly spotlightAuthored?: boolean;
   readonly state: HappeningState;
   readonly closedPullRequest?: PullRequestUrl | null;
   readonly closedUnmerged?: boolean;

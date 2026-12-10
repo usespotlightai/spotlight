@@ -16,6 +16,7 @@ const check = (over: Partial<FailedCheck> = {}): FailedCheck => ({
   tests: [],
   failures: [],
   tested: 'head',
+  cause: 'code',
   ...over,
 });
 
@@ -46,8 +47,28 @@ describe('failedChecksMessage', () => {
 
   it('names only the checks when it knows nothing more', () => {
     expect(message([check(), check({ name: 'gitleaks' })])).toBe(
-      `Failed: web, gitleaks.\n\n${OUTSIDE_THE_CHANGE}`,
+      `Failed: web, gitleaks.\n\nSpotlight could not read the logs of these checks.\n\n${OUTSIDE_THE_CHANGE}`,
     );
+  });
+
+  it('says GitHub stopped the checks before any step ran, when it did so for every one', () => {
+    expect(
+      message([
+        check({ cause: 'infrastructure' }),
+        check({ name: 'gitleaks', cause: 'infrastructure' }),
+      ]),
+    ).toBe(
+      `Failed: web, gitleaks.\n\nGitHub stopped these checks before any step ran.\n\n${OUTSIDE_THE_CHANGE}`,
+    );
+  });
+
+  it('does not say GitHub stopped the checks when one ran on the code', () => {
+    expect(
+      message([
+        check({ cause: 'infrastructure' }),
+        check({ name: 'gitleaks' }),
+      ]),
+    ).not.toContain('GitHub stopped');
   });
 
   it('says what a check ran on next to its step', () => {

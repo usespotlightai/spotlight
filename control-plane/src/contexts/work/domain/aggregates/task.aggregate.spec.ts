@@ -1108,6 +1108,7 @@ describe('Task, what it is doing', () => {
             line: LINE,
             body: newNote.body,
             anchor: null,
+            aside: null,
           },
           {
             at: NOW,

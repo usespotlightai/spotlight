@@ -212,6 +212,7 @@ import { PullRequestConflictReactions } from '@integrations/application/services
 import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
 import { RecoverMissedDeliveries } from '@integrations/application/services/recover-missed-deliveries.service';
 import { RefreshConnections } from '@integrations/application/services/refresh-connections.service';
+import { RefusedRerunReactions } from '@integrations/application/services/refused-rerun-reactions.service';
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
 import { RunSchedules } from '@integrations/application/services/run-schedules.service';
@@ -487,6 +488,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       LOGGER,
       PullRequestConflictReactions,
       ReconciledCloseReactions,
+      RefusedRerunReactions,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -507,6 +509,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
       conflicts: PullRequestConflictReactions,
       reconciledCloses: ReconciledCloseReactions,
+      refusedReruns: RefusedRerunReactions,
     ) => {
       types.register('integrations', INTEGRATIONS_PAYLOAD_TYPES);
       subscribers.register(
@@ -528,6 +531,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
           new MemberConnections(connections, logger),
           conflicts,
           reconciledCloses,
+          refusedReruns,
         ),
       );
       return true;
@@ -986,6 +990,16 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       reactions: DeliveryReactionsPort,
       logger: LoggerPort,
     ) => new PullRequestConflictReactions(happenings, reactions, logger),
+  },
+
+  {
+    provide: RefusedRerunReactions,
+    inject: [GITHUB_HAPPENINGS, DELIVERY_REACTIONS, LOGGER],
+    useFactory: (
+      happenings: GitHubHappeningsPort,
+      reactions: DeliveryReactionsPort,
+      logger: LoggerPort,
+    ) => new RefusedRerunReactions(happenings, reactions, logger),
   },
 
   {

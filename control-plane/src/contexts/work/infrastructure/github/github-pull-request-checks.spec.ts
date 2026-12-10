@@ -12,6 +12,7 @@ const checkRuns: CheckRunsPort = {
   onHead: vi.fn(),
   failedInSuite: vi.fn(),
   branchState: vi.fn(),
+  rerunFailedJobs: vi.fn(),
   publish: vi.fn(),
   headState: vi.fn(
     async (_workspaceId: WorkspaceId, pullRequest: PullRequestUrl) => {

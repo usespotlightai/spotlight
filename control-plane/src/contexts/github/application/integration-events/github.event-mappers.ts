@@ -1,3 +1,4 @@
+import type { ChecksRerunRefused } from '@github/domain/events/checks-rerun-refused.event';
 import type { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import type { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
 import type { PullRequestPurged } from '@github/domain/events/pull-request-purged.event';
@@ -7,6 +8,10 @@ import type { PullRequestReviewSubmitted } from '@github/domain/events/pull-requ
 import type { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import type { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
 import type { WorkspaceConnected } from '@github/domain/events/workspace-connected.event';
+import {
+  CHECKS_RERUN_REFUSED,
+  type ChecksRerunRefusedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/checks-rerun-refused.integration-event';
 import {
   PULL_REQUEST_CLOSED,
   type PullRequestClosedIntegrationEvent,
@@ -140,6 +145,17 @@ export const GITHUB_EVENT_MAPPERS = [
       repository: event.repository.value,
       branch: event.branch,
       base: event.base,
+    }),
+  ),
+  mapping<ChecksRerunRefused>(
+    'pull-request.checks-rerun-refused',
+    (event): ChecksRerunRefusedIntegrationEvent => ({
+      kind: CHECKS_RERUN_REFUSED,
+      workspaceId: event.workspaceId.value,
+      pullRequest: event.pullRequest.value,
+      repository: event.repository.value,
+      branch: event.branch,
+      checks: [...event.checks],
     }),
   ),
   mapping<PullRequestPushed>(
