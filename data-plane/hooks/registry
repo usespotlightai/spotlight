@@ -4,6 +4,9 @@
 # volume, so every open from a snapshot or a base downloads and unpacks all of it. Set working-copy-hook to this
 # file's absolute path.
 #
+# A snapshot packs the volume while the sandbox may still run: a file written during the pack may be kept half
+# written, and a file that shrinks during the pack can fail the snapshot.
+#
 # The host needs docker, oras and jq on its PATH, a user in the group docker, and a login to the registry (oras login
 # or docker login as that user) that needs no environment variables. The registry must allow deleting manifests.
 # Settings for each store, in ~/.spotlight/working-copy-stores/<store>.env of that user:
@@ -154,7 +157,7 @@ unpack() {
   run "$work/$layer" docker run --rm -i --init --name "$helper" --network none -v "$volume:/workspace" "$tar_image" \
     tar --numeric-owner -xzf - -C /workspace || {
     reason="unpack $repository:$1: $(ran_said)"
-    release "$volume" 0
+    release "$volume" 10
     return 1
   }
   rm -f "$work/$layer"
@@ -176,7 +179,10 @@ open)
   from=$(field from)
   base=$(field base)
 
-  release "$volume" 0
+  if exists "$volume"; then
+    printf 'removes the volume %s, which an earlier open of %s left\n' "$volume" "$name" >&2
+    release "$volume" 0
+  fi
   tar_image_ready
   scratch
   reason=
