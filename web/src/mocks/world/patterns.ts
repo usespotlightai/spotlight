@@ -1037,9 +1037,9 @@ const seed = (): Record<string, PatternRecord> => ({
       key: `usage:slow-setup:${BUILD_STATION_ID}`,
       summary:
         'Implementation runs spend 64% of their time in setup, 2m 41s per run over the last 20 runs',
-      type: 'process',
+      type: 'codebase',
       detector: 'slow-setup',
-      filesTo: 'team',
+      filesTo: 'task',
       stationId: BUILD_STATION_ID,
       state: 'surfaced',
       rank: 64 / 50,

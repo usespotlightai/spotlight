@@ -11,8 +11,14 @@ import {
   type UsageDigestsRead,
 } from '@maintenance/application/ports/usage-digests.port';
 import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
-import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
+import {
+  type CorrectedTask,
+  type FiledMaintenanceTask,
+  WORK,
+  type WorkPort,
+} from '@maintenance/application/ports/work.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { FAILING_TOOL_CALL_DETECTION } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { setupTimesReadOf } from '@maintenance/domain/services/usage-detectors/slow-setup';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
@@ -59,6 +65,8 @@ const HOUR_MS = 60 * 60 * SECOND_MS;
 
 const DAY_MS = 24 * HOUR_MS;
 
+const PULL_REQUEST = 'https://github.com/acme/api/pull/9';
+
 interface PatternBody {
   readonly id: string;
   readonly source: string;
@@ -69,7 +77,10 @@ interface PatternBody {
   readonly seen: number;
   readonly tasks: number;
   readonly fixingSince: string | null;
-  readonly route: { readonly kind: string } | null;
+  readonly route: {
+    readonly kind: string;
+    readonly taskId?: string;
+  } | null;
   readonly finding: {
     readonly facts: readonly {
       readonly label: string;
@@ -107,8 +118,20 @@ class ShiftedClock implements ClockPort {
 
 const clock = new ShiftedClock();
 
+const filed: FiledMaintenanceTask[] = [];
+
+const tasks = new Map<string, CorrectedTask>();
+
+const withPullRequest = new Map<string, TaskId>();
+
 const work = partial<WorkPort>({
-  file: async () => TaskId.of(randomUUID()),
+  file: async (task) => {
+    filed.push(task);
+    return TaskId.of(randomUUID());
+  },
+  task: async (taskId) => tasks.get(taskId.value) ?? null,
+  taskWithPullRequest: async (_workspaceId, pullRequest) =>
+    withPullRequest.get(pullRequest) ?? null,
   note: async () => {},
   taskNames: async () => new Map(),
 });
@@ -437,7 +460,7 @@ afterAll(async () => {
 });
 
 describe('maintenance from runs that spend most of their time in setup', () => {
-  it('digests the setup time of each run, surfaces the station, tells the team on File and settles on the next 10 runs', async () => {
+  it('digests the setup time of each run, surfaces the station, files a task with the setup times and settles on the next 10 runs', async () => {
     const start = new Date(clock.now().getTime() - 3 * DAY_MS);
     const slowRuns = await ranMany({
       count: 12,
@@ -474,7 +497,7 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     const surfaced = await setupPattern();
     expect(surfaced).toMatchObject({
       source: 'usage',
-      type: 'process',
+      type: 'codebase',
       state: 'surfaced',
       summary:
         'Implementation runs spend 75% of their time in setup, 2m 30s per run over the last 12 runs',
@@ -496,7 +519,7 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     );
     expect(surfaced.finding?.examples).toHaveLength(3);
 
-    const filed = bodyOf<{ pattern: PatternBody }>(
+    const filing = bodyOf<{ pattern: PatternBody }>(
       await served(app)
         .post(
           `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
@@ -504,12 +527,41 @@ describe('maintenance from runs that spend most of their time in setup', () => {
         .set(TEST_USER_HEADER, team.owner.value)
         .expect(200),
     );
-    expect(filed.pattern).toMatchObject({
+    expect(filing.pattern).toMatchObject({
+      state: 'filed',
+      route: { kind: 'task' },
+    });
+    const [task] = filed;
+    expect(filed).toHaveLength(1);
+    expect(task.stationId).toEqual(StationId.of(stationId));
+    expect(task.title).toBe(`Make setup faster: ${surfaced.summary}`);
+    expect(task.description).toContain(
+      '- Slowest setup steps: setup 2m, restore 30s',
+    );
+    expect(task.description).toContain('Setup took 2m 30s of 3m 20s, 75%');
+
+    const fixTask = TaskId.of(filing.pattern.route?.taskId ?? '');
+    withPullRequest.set(PULL_REQUEST, fixTask);
+    tasks.set(fixTask.value, {
+      id: fixTask,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: team.line.id,
+      title: task.title,
+      pullRequests: [{ url: PULL_REQUEST, merged: false, closed: false }],
+    });
+    await app.get(FollowThrough).closed({
+      workspaceId: team.workspaceId,
+      pullRequest: PULL_REQUEST,
+      merged: true,
+      recordedAt: new Date(),
+    });
+    const fixing = await setupPattern();
+    expect(fixing).toMatchObject({
       state: 'fixing',
-      route: { kind: 'team' },
       settling: { window: 'runs', runs: 0, needs: 10 },
     });
-    const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
+    const fixedAt = Date.parse(fixing.fixingSince ?? '');
 
     await ranMany({
       count: 4,

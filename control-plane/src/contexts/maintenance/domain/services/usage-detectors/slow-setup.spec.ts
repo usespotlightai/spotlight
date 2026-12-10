@@ -1,4 +1,8 @@
 import { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import {
+  usageMaintenanceBrief,
+  usageMaintenanceTitle,
+} from '@maintenance/domain/services/maintenance-brief';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import {
   durationOf,
@@ -598,6 +602,27 @@ describe('the setup times read from the run digests', () => {
     expect(setupTimesReadOf(read, since)).toEqual({ kind: 'cut', cap });
     expect(setupTimesReadOf(read, new Date(NOW.getTime() - DAY_MS)).kind).toBe(
       'read',
+    );
+  });
+});
+
+describe('the task filed for slow setup', () => {
+  it('asks for faster setup and carries the setup times of the runs', () => {
+    const finding = slow();
+    const brief = usageMaintenanceBrief('slow-setup', finding, null, null);
+
+    expect(usageMaintenanceTitle('slow-setup', finding)).toBe(
+      `Make setup faster: ${finding.summary}`,
+    );
+    expect(brief).toContain(
+      '- Slowest setup steps: setup 1m 36s, prepare 18s, restore 6s',
+    );
+    expect(brief).toContain(
+      '- Share of wall time: 60% per run, median over the last 20 runs',
+    );
+    expect(brief).toContain('Setup took 2m of 3m 20s, 60%');
+    expect(brief).toContain(
+      'The pattern settles when those runs spend less than 50% of their time in setup',
     );
   });
 });

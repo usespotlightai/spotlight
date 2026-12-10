@@ -1838,6 +1838,61 @@ const bounceOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
     ...change,
   });
 
+const slowSetupOf = (): UsageFinding =>
+  UsageFinding.of({
+    detector: 'slow-setup',
+    stationId: STATION,
+    subject: null,
+    summary:
+      'Implementation runs spend 75% of their time in setup, 2m 30s per run over the last 12 runs',
+    proposal:
+      'Make setup faster with a warm image, a cached install or a smaller checkout',
+    measure: {
+      value: 75,
+      threshold: 50,
+      unit: '% of wall time in setup',
+      currency: null,
+    },
+    runs: 12,
+    tasks: 3,
+    from: at(-5),
+    to: at(-1),
+    agentFingerprint: null,
+    facts: [{ label: 'Slowest setup steps', value: 'setup 2m, restore 30s' }],
+    examples: [
+      {
+        runId: RunId.of('run_9'),
+        taskId: TaskId.of('task_9'),
+        beganAt: at(-1),
+        note: 'Setup took 2m 30s of 3m 20s, 75%',
+        output: null,
+        steps: [],
+      },
+    ],
+    namedTasks: [],
+  });
+
+describe('a slow-setup pattern', () => {
+  it('is about the code and goes to a task, not to the team', () => {
+    const pattern = found(slowSetupOf());
+
+    expect(pattern.type).toBe('codebase');
+    expect(pattern.filesTo).toBe('task');
+    expect(pattern.filesAutomatically).toBe(true);
+  });
+
+  it('goes to a station search once the agent of its task finds the slow setup in the station config', () => {
+    const note =
+      'Station config: cache the npm install in the setup of acme/api.';
+    const pattern = found(slowSetupOf())
+      .filed(TASK_ROUTE, NOW)
+      .handedBack(TaskId.of('task_fix'), note, at(1));
+
+    expect(pattern).toMatchObject({ type: 'station', state: 'surfaced' });
+    expect(pattern.filesTo).toBe('search');
+  });
+});
+
 const takenByTeam = () => found(bounceOf()).filed({ kind: 'team' }, NOW);
 
 describe('a hand-off bounce pattern', () => {

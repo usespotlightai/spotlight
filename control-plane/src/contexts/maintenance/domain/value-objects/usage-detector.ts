@@ -157,7 +157,7 @@ export const USAGE_DETECTOR_RULES = {
     digestShape: DIGEST_PART_SHAPES.loops,
   },
   'slow-setup': {
-    type: 'process',
+    type: 'codebase',
     subject: 'none',
     evidence: { runs: 10, tasks: 3 },
     settle: { kind: 'runs', runs: 10, onNewConfigWithinMs: 0 },

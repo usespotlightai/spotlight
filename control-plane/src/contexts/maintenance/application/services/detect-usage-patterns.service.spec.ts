@@ -1776,7 +1776,12 @@ describe('detecting failing tool calls', () => {
     if (!slow) {
       throw new Error('no slow-setup pattern');
     }
-    patterns.stored.set(slow.key, slow.filed({ kind: 'team' }, fixedAt));
+    patterns.stored.set(
+      slow.key,
+      slow
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, fixedAt)
+        .merged(fixedAt),
+    );
     const digestReads: UsageDigestsRead[] = [];
 
     await detection({
