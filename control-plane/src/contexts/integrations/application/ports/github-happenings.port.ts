@@ -15,8 +15,17 @@ export interface ReconciledClose {
   readonly closedAt: Date | null;
 }
 
+// Checks that GitHub failed before any step ran, and would not run again.
+export interface RefusedRerun {
+  readonly pullRequest: string;
+  readonly branch: string | null;
+  readonly checks: readonly string[];
+}
+
 export interface GitHubHappeningsPort {
   conflicted(conflict: ConflictedPullRequest): readonly Happened[];
+
+  rerunRefused(refused: RefusedRerun): readonly Happened[];
 
   reconciledClose(close: ReconciledClose): readonly Happened[];
 }

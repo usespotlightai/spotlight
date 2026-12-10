@@ -50,6 +50,7 @@ const opened = (): PullRequest => {
 const RERUN = {
   suite: 42,
   runs: [7, 8],
+  checks: ['api / test'],
   failedAt: new Date('2026-12-10T09:49:00Z'),
   dueAt: NOW,
 };
@@ -61,7 +62,7 @@ const reruns = (
   let stored = pullRequest;
   const pullRequests = partial<PullRequestRepository>({
     withInfrastructureRerunsDueBy: vi.fn(async (now: Date) =>
-      stored.infrastructureRerunsDueBy(now).length > 0 ? [stored] : [],
+      stored.dueReruns(now).length > 0 ? [stored] : [],
     ),
     lockedAt: vi.fn(async () => stored),
     save: vi.fn(async (saved: PullRequest) => {
@@ -95,7 +96,7 @@ const reruns = (
 describe('InfrastructureReruns', () => {
   it('runs the failed jobs of each run again once due, and only once', async () => {
     const { service, checkRuns, stored } = reruns(
-      opened().rerunAfterInfrastructureFailure(HEAD, RERUN),
+      opened().scheduleRerun(HEAD, RERUN),
     );
 
     expect(await service.rerunDue()).toBe(2);
@@ -110,12 +111,12 @@ describe('InfrastructureReruns', () => {
       Repository.of('acme/api'),
       8,
     );
-    expect(stored().infrastructureRerunsDueBy(NOW)).toEqual([]);
+    expect(stored().dueReruns(NOW)).toEqual([]);
   });
 
   it('runs nothing again before it is due', async () => {
     const { service, checkRuns } = reruns(
-      opened().rerunAfterInfrastructureFailure(HEAD, {
+      opened().scheduleRerun(HEAD, {
         ...RERUN,
         dueAt: new Date(NOW.getTime() + 60_000),
       }),
@@ -125,9 +126,9 @@ describe('InfrastructureReruns', () => {
     expect(checkRuns.rerunFailedJobs).not.toHaveBeenCalled();
   });
 
-  it('gives up a rerun GitHub refuses, as without the permission Actions: write', async () => {
+  it('says the checks failed after all when GitHub refuses the rerun, as without the permission Actions: write', async () => {
     const { service, logger, stored } = reruns(
-      opened().rerunAfterInfrastructureFailure(HEAD, RERUN),
+      opened().scheduleRerun(HEAD, RERUN),
       {
         rerunFailedJobs: async () => {
           throw new Error('Resource not accessible by integration');
@@ -136,7 +137,14 @@ describe('InfrastructureReruns', () => {
     );
 
     expect(await service.rerunDue()).toBe(0);
-    expect(logger.warn).toHaveBeenCalledTimes(2);
-    expect(stored().infrastructureRerunsDueBy(NOW)).toEqual([]);
+    expect(await service.rerunDue()).toBe(0);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(stored().dueReruns(NOW)).toEqual([]);
+    expect(stored().headChecks?.reruns).toEqual([]);
+    expect(
+      stored()
+        .pullEvents()
+        .filter((each) => each.kind === 'pull-request.checks-rerun-refused'),
+    ).toEqual([expect.objectContaining({ checks: ['api / test'] })]);
   });
 });

@@ -1368,38 +1368,60 @@ describe('PullRequest', () => {
   });
 
   describe('running again checks that failed on GitHub', () => {
+    const HEAD = 'a'.repeat(40);
     const RERUN = {
       suite: 42,
       runs: [7],
+      checks: ['api / test'],
       failedAt: at(2),
       dueAt: at(3),
     };
 
     it('keeps the rerun of the head until it is due, without saying anything', () => {
-      const rerunning = stored(opened()).rerunAfterInfrastructureFailure(
-        'a'.repeat(40),
-        RERUN,
-      );
+      const rerunning = stored(opened()).scheduleRerun(HEAD, RERUN);
 
-      expect(rerunning.infrastructureRerunsDueBy(at(2))).toEqual([]);
-      expect(rerunning.infrastructureRerunsDueBy(at(3))).toEqual([RERUN]);
+      expect(rerunning.dueReruns(at(2))).toEqual([]);
+      expect(rerunning.dueReruns(at(3))).toEqual([
+        { ...RERUN, requestedAt: null },
+      ]);
       expect(kinds(rerunning)).toEqual([]);
     });
 
     it('has nothing due once the rerun was requested', () => {
       const requested = stored(
-        stored(opened()).rerunAfterInfrastructureFailure('a'.repeat(40), RERUN),
-      ).infrastructureRerunsRequested([42]);
+        stored(opened()).scheduleRerun(HEAD, RERUN),
+      ).requestReruns([42], at(3));
 
-      expect(requested.infrastructureRerunsDueBy(at(9))).toEqual([]);
+      expect(requested.dueReruns(at(9))).toEqual([]);
     });
 
     it('runs nothing again for a pull request that is no longer open', () => {
       const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
 
-      expect(
-        closed.rerunAfterInfrastructureFailure('a'.repeat(40), RERUN),
-      ).toBe(closed);
+      expect(closed.scheduleRerun(HEAD, RERUN)).toBe(closed);
+    });
+
+    it('says the checks failed after all when GitHub refuses to run them again', () => {
+      const refused = stored(
+        stored(stored(opened()).scheduleRerun(HEAD, RERUN)).requestReruns(
+          [42],
+          at(3),
+        ),
+      ).refuseRerun(RERUN);
+
+      expect(refused.pullEvents()).toEqual([
+        expect.objectContaining({
+          kind: 'pull-request.checks-rerun-refused',
+          checks: ['api / test'],
+        }),
+      ]);
+      expect(refused.headChecks?.reruns).toEqual([]);
+    });
+
+    it('says nothing for a rerun it never requested', () => {
+      const scheduled = stored(stored(opened()).scheduleRerun(HEAD, RERUN));
+
+      expect(scheduled.refuseRerun(RERUN)).toBe(scheduled);
     });
   });
 });

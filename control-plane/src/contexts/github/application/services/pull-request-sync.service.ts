@@ -195,7 +195,7 @@ export class PullRequestSync {
 
     if (url) {
       await this.changing(from, url, null, (known) =>
-        known.rerunAfterInfrastructureFailure(head, rerun),
+        known.scheduleRerun(head, rerun),
       );
     }
   }

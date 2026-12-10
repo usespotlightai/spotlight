@@ -42,6 +42,8 @@ export interface FailedCheck {
   readonly tests: readonly string[];
   readonly failures: readonly string[];
   readonly tested: TestedCommit | null;
+  /** Whether GitHub failed the check before any step ran, or the check failed on the code it ran. */
+  readonly cause: 'infrastructure' | 'code';
 }
 
 /** The checks on the latest commit of the base branch when a pull request's checks failed. */

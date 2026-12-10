@@ -48,6 +48,9 @@ const INSTALLATION = randomInt(1_000_000, 9_000_000);
 const REPOSITORY_ID = randomInt(1_000_000, 9_000_000);
 const NEVER_STARTED_SUITE = 9101;
 const FAILING_SUITE = 9102;
+const LAST_RUN_SUITE = 9103;
+const REFUSED_SUITE = 9104;
+const REFUSED_RUN = 66;
 
 let app: INestApplication;
 let db: DrizzleDatabase;
@@ -62,6 +65,7 @@ const failedCheck = (
   name: string,
   steps: number,
   run: number,
+  attempt = 1,
 ): SuiteFailedCheckDto => ({
   name,
   conclusion: 'failure',
@@ -73,7 +77,7 @@ const failedCheck = (
   failures: [],
   tested: 'merge',
   start: { kind: 'ran', steps },
-  workflowRun: { id: run, attempt: 1 },
+  workflowRun: { id: run, attempt },
 });
 
 const FAILED_IN: Readonly<Record<number, readonly SuiteFailedCheckDto[]>> = {
@@ -83,6 +87,8 @@ const FAILED_IN: Readonly<Record<number, readonly SuiteFailedCheckDto[]>> = {
     failedCheck('ci-ok', 0, 8),
   ],
   [FAILING_SUITE]: [failedCheck('api-test (1)', 3, 9)],
+  [LAST_RUN_SUITE]: [failedCheck('api-test (1)', 0, 10, 4)],
+  [REFUSED_SUITE]: [failedCheck('api-test (1)', 0, REFUSED_RUN)],
 };
 
 const checkRuns: CheckRunsPort = {
@@ -100,6 +106,12 @@ const checkRuns: CheckRunsPort = {
   failedInSuite: async (_workspaceId, _repository, suite) =>
     FAILED_IN[suite] ?? [],
   rerunFailedJobs: async (_workspaceId, _repository, run) => {
+    if (run === REFUSED_RUN) {
+      throw new Error(
+        'GitHub would not run again the failed jobs: Resource not accessible by integration',
+      );
+    }
+
     rerun.push(run);
   },
   publish: async () => {},
@@ -262,9 +274,8 @@ describe('checks that failed on GitHub before they started (e2e)', () => {
   it('sends the task back for none of them, and runs their failed jobs again once', async () => {
     const task = await inReview(606);
 
-    const happened = await received(
-      suiteFailed(NEVER_STARTED_SUITE, 606, task.branch.value),
-    );
+    const failed = suiteFailed(NEVER_STARTED_SUITE, 606, task.branch.value);
+    const happened = await received(failed);
 
     expect(happened).not.toContain('github.checks.failed');
     expect((await found(task.id)).stationId).toEqual(
@@ -274,7 +285,47 @@ describe('checks that failed on GitHub before they started (e2e)', () => {
     await app.get(InfrastructureReruns).rerunDue();
     expect(await eventually(async () => rerun.length === 2)).toBe(true);
     await app.get(InfrastructureReruns).rerunDue();
+    expect(await received(failed)).not.toContain('github.checks.failed');
+    await app.get(InfrastructureReruns).rerunDue();
     expect([...rerun].sort((a, b) => a - b)).toEqual([7, 8]);
+  });
+
+  it('sends the task back, saying GitHub stopped the checks, after the last run again', async () => {
+    const task = await inReview(610);
+
+    const happened = await received(
+      suiteFailed(LAST_RUN_SUITE, 610, task.branch.value),
+    );
+
+    expect(happened).toContain('github.checks.failed');
+    const after = await found(task.id);
+    expect(after.stationId).toEqual(stationKeyed('implementation').id);
+    expect(after.notes.map((each) => each.body.value).join('\n')).toContain(
+      'GitHub stopped these checks before any step ran.',
+    );
+    expect(rerun).not.toContain(10);
+  });
+
+  it('sends the task back when GitHub refuses to run the checks again, as without Actions: read and write', async () => {
+    const task = await inReview(612);
+
+    expect(
+      await received(suiteFailed(REFUSED_SUITE, 612, task.branch.value)),
+    ).not.toContain('github.checks.failed');
+
+    await app.get(InfrastructureReruns).rerunDue();
+
+    expect(
+      await eventually(
+        async () =>
+          (await found(task.id)).stationId.equals(
+            stationKeyed('implementation').id,
+          ),
+        30_000,
+      ),
+    ).toBe(true);
+    await app.get(InfrastructureReruns).rerunDue();
+    expect(rerun).not.toContain(REFUSED_RUN);
   });
 
   it('still sends the task back when a check failed on a step it ran', async () => {

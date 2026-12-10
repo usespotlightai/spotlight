@@ -233,7 +233,7 @@ export class DrizzlePullRequests implements PullRequestRepository {
       .where(
         and(
           eq(githubPullRequest.state, 'open'),
-          sql`jsonb_path_exists(${githubPullRequest.headChecks}, '$.reruns[*] ? (@.dueAt <= $now)', jsonb_build_object('now', ${now.toISOString()}::text))`,
+          sql`jsonb_path_exists(${githubPullRequest.headChecks}, '$.reruns[*] ? (@.dueAt <= $now && !exists(@.requestedAt))', jsonb_build_object('now', ${now.toISOString()}::text))`,
         ),
       )
       .orderBy(asc(githubPullRequest.workspaceId), asc(githubPullRequest.url))

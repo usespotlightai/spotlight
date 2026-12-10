@@ -159,6 +159,8 @@ const mergeInstruction = (base: string | null, ran: Ran): string => {
 
 const UNREAD = 'Spotlight could not read the logs of these checks.';
 
+const STOPPED = 'GitHub stopped these checks before any step ran.';
+
 const OUTSIDE_THE_CHANGE =
   'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.';
 
@@ -195,7 +197,11 @@ export const failedChecksMessage = ({
   return [
     `Failed: ${checks.map((check) => check.name).join(', ')}.`,
     ...withinBudget(details.slice(0, CHECKS_DETAILED)),
-    details.length === 0 ? UNREAD : null,
+    checks.every((each) => each.cause === 'infrastructure')
+      ? STOPPED
+      : details.length === 0
+        ? UNREAD
+        : null,
     baseChecks ? baseStateOf(baseChecks) : null,
     ran === 'head' ? OUTSIDE_THE_CHANGE : mergeInstruction(base, ran),
   ]

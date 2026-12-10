@@ -62,8 +62,11 @@ export interface StoredHeadChecks {
 export interface StoredSuiteRerun {
   readonly suite: number;
   readonly runs: readonly number[];
+  readonly checks?: readonly string[];
   readonly failedAt: string;
   readonly dueAt: string;
+  // Set once Spotlight asked GitHub to run the suite again.
+  readonly requestedAt?: string;
 }
 
 export const githubPullRequestState = pgEnum(

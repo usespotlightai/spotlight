@@ -25,8 +25,15 @@ export interface ReportedSuite {
 export interface SuiteRerun {
   readonly suite: number;
   readonly runs: readonly number[];
+  /** The names of the failed checks, as in api / test. */
+  readonly checks: readonly string[];
   readonly failedAt: Date;
   readonly dueAt: Date;
+}
+
+/** A run again of a suite, and when Spotlight asked GitHub for it: null until it asks. A rerun it asked for stays, so that a webhook GitHub delivers again does not ask twice. */
+export interface ScheduledRerun extends SuiteRerun {
+  readonly requestedAt: Date | null;
 }
 
 /**
@@ -39,7 +46,7 @@ export class HeadCheckSuites {
     readonly head: string,
     readonly pushed: boolean,
     readonly suites: readonly ReportedSuite[],
-    readonly reruns: readonly SuiteRerun[] = [],
+    readonly reruns: readonly ScheduledRerun[] = [],
   ) {}
 
   static pushedTo(head: string): HeadCheckSuites {
@@ -50,7 +57,7 @@ export class HeadCheckSuites {
     head: string;
     pushed: boolean;
     suites: readonly ReportedSuite[];
-    reruns?: readonly SuiteRerun[];
+    reruns?: readonly ScheduledRerun[];
   }): HeadCheckSuites {
     return new HeadCheckSuites(
       input.head,
@@ -65,7 +72,7 @@ export class HeadCheckSuites {
   }
 
   static rerunFirst(head: string, rerun: SuiteRerun): HeadCheckSuites {
-    return new HeadCheckSuites(head, false, [], [rerun]);
+    return new HeadCheckSuites(head, false, [], [scheduled(rerun)]);
   }
 
   /** Where the reported suites put the head: none until a suite completed on it. */
@@ -127,26 +134,75 @@ export class HeadCheckSuites {
         : HeadCheckSuites.rerunFirst(head, rerun);
     }
 
-    const known = this.reruns.find((each) => each.suite === rerun.suite);
-
-    return known && sameRerun(known, rerun)
+    return this.knowsAtOrAfter(rerun)
       ? this
       : new HeadCheckSuites(this.head, this.pushed, this.suites, [
           ...this.reruns.filter((each) => each.suite !== rerun.suite),
-          rerun,
+          scheduled(rerun),
         ]);
   }
 
   rerunsDueBy(now: Date): readonly SuiteRerun[] {
-    return this.reruns.filter((each) => each.dueAt.getTime() <= now.getTime());
+    return this.reruns.filter(
+      (each) =>
+        each.requestedAt === null && each.dueAt.getTime() <= now.getTime(),
+    );
   }
 
-  rerunsRequested(suites: readonly number[]): HeadCheckSuites {
-    const left = this.reruns.filter((each) => !suites.includes(each.suite));
+  rerunsRequested(suites: readonly number[], at: Date): HeadCheckSuites {
+    const asked = (each: ScheduledRerun): boolean =>
+      each.requestedAt === null && suites.includes(each.suite);
 
-    return left.length === this.reruns.length
-      ? this
-      : new HeadCheckSuites(this.head, this.pushed, this.suites, left);
+    return this.reruns.some(asked)
+      ? new HeadCheckSuites(
+          this.head,
+          this.pushed,
+          this.suites,
+          this.reruns.map((each) =>
+            asked(each) ? { ...each, requestedAt: at } : each,
+          ),
+        )
+      : this;
+  }
+
+  /** Forgets the rerun that GitHub would not run, and gives it back; a later failure of the suite has its own rerun. */
+  rerunRefused(rerun: SuiteRerun): {
+    readonly next: HeadCheckSuites;
+    readonly refused: SuiteRerun | null;
+  } {
+    const refused =
+      this.reruns.find(
+        (each) =>
+          each.suite === rerun.suite &&
+          each.requestedAt !== null &&
+          each.failedAt.getTime() === rerun.failedAt.getTime(),
+      ) ?? null;
+
+    return {
+      next: refused
+        ? new HeadCheckSuites(
+            this.head,
+            this.pushed,
+            this.suites,
+            this.reruns.filter((each) => each !== refused),
+          )
+        : this,
+      refused,
+    };
+  }
+
+  // A delivery of a completion that is already known, or older than one, changes nothing.
+  private knowsAtOrAfter(rerun: SuiteRerun): boolean {
+    const at = rerun.failedAt.getTime();
+
+    return (
+      this.reruns.some(
+        (each) => each.suite === rerun.suite && each.failedAt.getTime() >= at,
+      ) ||
+      this.suites.some(
+        (each) => each.id === rerun.suite && each.completedAt.getTime() > at,
+      )
+    );
   }
 
   private before(at: Date): boolean {
@@ -177,11 +233,14 @@ const suiteOf = (
   };
 };
 
-const sameRerun = (one: SuiteRerun, other: SuiteRerun): boolean =>
-  one.failedAt.getTime() === other.failedAt.getTime() &&
-  one.dueAt.getTime() === other.dueAt.getTime() &&
-  one.runs.length === other.runs.length &&
-  one.runs.every((run, at) => other.runs[at] === run);
+const scheduled = (rerun: SuiteRerun): ScheduledRerun => ({
+  suite: rerun.suite,
+  runs: [...rerun.runs],
+  checks: [...rerun.checks],
+  failedAt: rerun.failedAt,
+  dueAt: rerun.dueAt,
+  requestedAt: null,
+});
 
 const sameSuite = (one: ReportedSuite, other: ReportedSuite): boolean =>
   one.app === other.app &&

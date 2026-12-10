@@ -1,3 +1,4 @@
+import { ChecksRerunRefused } from '@github/domain/events/checks-rerun-refused.event';
 import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
@@ -42,4 +43,5 @@ export const GITHUB_PAYLOAD_TYPES = [
   PullRequestPurged,
   PullRequestBaseMoved,
   PullRequestConflicted,
+  ChecksRerunRefused,
 ] as const;

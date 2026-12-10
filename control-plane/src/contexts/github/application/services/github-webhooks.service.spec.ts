@@ -304,6 +304,7 @@ describe('GitHubWebhooks', () => {
           tests: [],
           failures: ['src/app.ts(3,1): error TS2322'],
           tested: 'merge',
+          cause: 'code',
         },
       ]);
       expect(checkRuns.failedInSuite).toHaveBeenCalledWith(
@@ -490,6 +491,7 @@ describe('GitHubWebhooks', () => {
           {
             suite: 42,
             runs: [7, 8],
+            checks: ['api-test (1)', 'api-test (2)', 'check'],
             failedAt: suite.completedAt,
             dueAt: new Date('2026-12-10T09:50:00Z'),
           },
@@ -514,15 +516,39 @@ describe('GitHubWebhooks', () => {
         );
       });
 
-      it('neither hands it to the line nor runs it again past the last run', async () => {
+      it('hands it to the line, saying GitHub stopped it, past the last run again', async () => {
         const { service, sync, logger } = hooks(
           { installation: '158876513', events: [FAILED, COMPLETED] },
           { failedInSuite: async () => [NEVER_STARTED('check', 8, 4)] },
         );
 
-        expect(await service.activityIn(DELIVERY)).toEqual([]);
+        const read = firstOf(await service.activityIn(DELIVERY));
+
+        expect(read?.activity).toBe('checks-failed');
+        expect(read?.failedChecks.map((each) => each.cause)).toEqual([
+          'infrastructure',
+        ]);
         expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
         expect(logger.warn).toHaveBeenCalled();
+      });
+
+      it('hands it to the line when it cannot tell which run to run again', async () => {
+        const { service, sync } = hooks(
+          { installation: '158876513', events: [FAILED, COMPLETED] },
+          {
+            failedInSuite: async () => [
+              { ...NEVER_STARTED('check', 8), workflowRun: null },
+            ],
+          },
+        );
+
+        const read = firstOf(await service.activityIn(DELIVERY));
+
+        expect(read?.activity).toBe('checks-failed');
+        expect(read?.failedChecks.map((each) => each.cause)).toEqual([
+          'infrastructure',
+        ]);
+        expect(sync.rerunAfterInfrastructureFailure).not.toHaveBeenCalled();
       });
 
       it('hands the failure to the line when one check ran a step', async () => {

@@ -178,19 +178,12 @@ export const ReactionFor = {
       };
     }
 
+    // What a rule keeps here, or what answers, answers the question the run waits on. A tool approval or a connection needs a person, so it only keeps the note.
     const pending = input.task.pendingConversation;
-    if (
-      here &&
-      pending &&
-      input.task.waitsOnAQuestion &&
-      (input.payload.answers || rule) &&
-      input.anchor
-    ) {
-      return {
-        kind: 'answers',
-        to: pending.from,
-        ...note(),
-      };
+    if (here && pending && (input.payload.answers || rule) && input.anchor) {
+      return input.task.waitsOnAQuestion
+        ? { kind: 'answers', to: pending.from, ...note() }
+        : { kind: 'stays', ...note() };
     }
 
     return rule && here && !(input.payload.answers && !input.anchor)

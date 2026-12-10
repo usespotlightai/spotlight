@@ -2063,7 +2063,8 @@ export class Task extends EventRecorder {
           newNote,
         ).movedOnClose(outcome.closed);
       case 'answers':
-        if (this.holdsAside(on.voice)) {
+        // A happening answers only a question: a tool approval or a connection waits for a person.
+        if (this.holdsAside(on.voice) || !this.waitsOnAQuestion) {
           return this.addMessage(newNote);
         }
 

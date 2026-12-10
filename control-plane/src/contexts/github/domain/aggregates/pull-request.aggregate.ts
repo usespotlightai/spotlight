@@ -1,3 +1,4 @@
+import { ChecksRerunRefused } from '@github/domain/events/checks-rerun-refused.event';
 import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
@@ -744,10 +745,8 @@ export class PullRequest extends EventRecorder {
       : this.withoutEvent({ ...this.props, headChecks: next });
   }
 
-  rerunAfterInfrastructureFailure(
-    head: string,
-    rerun: SuiteRerun,
-  ): PullRequest {
+  // Keeps when to run again the checks GitHub failed before they started on the head, while the pull request is open.
+  scheduleRerun(head: string, rerun: SuiteRerun): PullRequest {
     if (this.state !== 'open') {
       return this;
     }
@@ -762,19 +761,42 @@ export class PullRequest extends EventRecorder {
       : this.withoutEvent({ ...this.props, headChecks: next });
   }
 
-  infrastructureRerunsDueBy(now: Date): readonly SuiteRerun[] {
+  dueReruns(now: Date): readonly SuiteRerun[] {
     return this.state === 'open'
       ? (this.props.headChecks?.rerunsDueBy(now) ?? [])
       : [];
   }
 
-  infrastructureRerunsRequested(suites: readonly number[]): PullRequest {
+  requestReruns(suites: readonly number[], at: Date): PullRequest {
     const known = this.props.headChecks;
-    const next = known?.rerunsRequested(suites) ?? null;
+    const next = known?.rerunsRequested(suites, at) ?? null;
 
     return next === known
       ? this
       : this.withoutEvent({ ...this.props, headChecks: next });
+  }
+
+  // GitHub would not run the checks again, so they reach the change as failed after all.
+  refuseRerun(rerun: SuiteRerun): PullRequest {
+    const known = this.props.headChecks;
+
+    if (!known) {
+      return this;
+    }
+
+    const { next, refused } = known.rerunRefused(rerun);
+
+    return refused
+      ? this.withoutEvent({ ...this.props, headChecks: next }).noticed(
+          new ChecksRerunRefused(
+            this.workspaceId,
+            this.url,
+            this.repository,
+            this.props.branch,
+            refused.checks,
+          ),
+        )
+      : this;
   }
 
   dismissReview(id: number): PullRequest {

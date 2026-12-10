@@ -28,10 +28,8 @@ export class InfrastructureReruns {
     let requested = 0;
 
     for (const pullRequest of due) {
-      const claimed = await this.claimed(pullRequest, now);
-
-      for (const run of claimed.flatMap((each) => each.runs)) {
-        requested += (await this.rerun(pullRequest, run)) ? 1 : 0;
+      for (const rerun of await this.claimed(pullRequest, now)) {
+        requested += await this.rerun(pullRequest, rerun);
       }
     }
 
@@ -47,12 +45,13 @@ export class InfrastructureReruns {
         pullRequest.workspaceId,
         pullRequest.url,
       );
-      const reruns = locked?.infrastructureRerunsDueBy(now) ?? [];
+      const reruns = locked?.dueReruns(now) ?? [];
 
       if (locked && reruns.length > 0) {
         await this.pullRequests.save(
-          locked.infrastructureRerunsRequested(
+          locked.requestReruns(
             reruns.map((each) => each.suite),
+            now,
           ),
         );
       }
@@ -61,26 +60,49 @@ export class InfrastructureReruns {
     });
   }
 
-  private async rerun(pullRequest: PullRequest, run: number): Promise<boolean> {
-    try {
-      await this.checkRuns.rerunFailedJobs(
-        pullRequest.workspaceId,
-        pullRequest.repository,
-        run,
-      );
+  // Asks GitHub to run each workflow run again. When GitHub refuses one, as without the App permission Actions: read and write, the checks reach the change as failed.
+  private async rerun(
+    pullRequest: PullRequest,
+    rerun: SuiteRerun,
+  ): Promise<number> {
+    let requested = 0;
 
-      return true;
-    } catch (error) {
-      this.logger.warn(
-        {
-          pullRequest: pullRequest.url.value,
+    for (const run of rerun.runs) {
+      try {
+        await this.checkRuns.rerunFailedJobs(
+          pullRequest.workspaceId,
+          pullRequest.repository,
           run,
-          reason: error instanceof Error ? error.message : String(error),
-        },
-        'Could not run again checks that failed on GitHub before they started',
+        );
+        requested += 1;
+      } catch (error) {
+        this.logger.warn(
+          {
+            pullRequest: pullRequest.url.value,
+            run,
+            reason: error instanceof Error ? error.message : String(error),
+          },
+          'GitHub would not run again checks that failed before they started; the GitHub App needs Actions: read and write',
+        );
+        await this.refused(pullRequest, rerun);
+
+        return requested;
+      }
+    }
+
+    return requested;
+  }
+
+  private refused(pullRequest: PullRequest, rerun: SuiteRerun): Promise<void> {
+    return this.transaction.inTransaction(async () => {
+      const locked = await this.pullRequests.lockedAt(
+        pullRequest.workspaceId,
+        pullRequest.url,
       );
 
-      return false;
-    }
+      if (locked) {
+        await this.pullRequests.save(locked.refuseRerun(rerun));
+      }
+    });
   }
 }

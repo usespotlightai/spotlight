@@ -16,8 +16,11 @@ export const headChecksOf = (
         reruns: (stored.reruns ?? []).map((each) => ({
           suite: each.suite,
           runs: [...each.runs],
+          checks: [...(each.checks ?? [])],
           failedAt: new Date(each.failedAt),
           dueAt: new Date(each.dueAt),
+          requestedAt:
+            each.requestedAt === undefined ? null : new Date(each.requestedAt),
         })),
       })
     : null;
@@ -37,8 +40,12 @@ export const storedHeadChecksOf = (
         reruns: headChecks.reruns.map((each) => ({
           suite: each.suite,
           runs: [...each.runs],
+          checks: [...each.checks],
           failedAt: each.failedAt.toISOString(),
           dueAt: each.dueAt.toISOString(),
+          ...(each.requestedAt
+            ? { requestedAt: each.requestedAt.toISOString() }
+            : {}),
         })),
       }
     : null;

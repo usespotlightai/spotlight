@@ -102,7 +102,7 @@ class PullRequestsInMemory implements PullRequestRepository {
 
   async withInfrastructureRerunsDueBy(now: Date, max: number) {
     return [...this.rows.values()]
-      .filter((each) => each.infrastructureRerunsDueBy(now).length > 0)
+      .filter((each) => each.dueReruns(now).length > 0)
       .slice(0, max);
   }
 
@@ -336,6 +336,7 @@ describe('PullRequestSync', () => {
     const rerun = {
       suite: 42,
       runs: [7],
+      checks: ['api / test'],
       failedAt: NOW,
       dueAt: new Date(NOW.getTime() + 60_000),
     };
@@ -354,10 +355,8 @@ describe('PullRequestSync', () => {
     );
 
     expect(
-      pullRequests.rows
-        .get(urlOf(7).value)
-        ?.infrastructureRerunsDueBy(rerun.dueAt),
-    ).toEqual([rerun]);
+      pullRequests.rows.get(urlOf(7).value)?.dueReruns(rerun.dueAt),
+    ).toEqual([{ ...rerun, requestedAt: null }]);
     expect(pullRequests.rows.has(urlOf(8).value)).toBe(false);
   });
 

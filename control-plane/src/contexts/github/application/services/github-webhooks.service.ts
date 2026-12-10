@@ -22,7 +22,10 @@ import type { WebhookSignaturePort } from '@github/application/ports/webhook-sig
 import type { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
 import type { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
-import { failedOnInfrastructure } from '@github/domain/services/check-failure-cause';
+import {
+  checkFailureCauseOf,
+  failedOnInfrastructure,
+} from '@github/domain/services/check-failure-cause';
 import { infrastructureRerunOf } from '@github/domain/services/infrastructure-rerun';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
@@ -224,21 +227,22 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
         failed.map((each) => each.name),
       );
 
-      if (failedOnInfrastructure(failed.map((each) => each.start))) {
-        await this.rerunningOnInfrastructure(
+      if (
+        failedOnInfrastructure(failed.map((each) => each.start)) &&
+        (await this.rerunningOnInfrastructure(
           delivery,
           workspaceId,
           suite.id,
           failed,
-        );
-
+        ))
+      ) {
         return null;
       }
 
       return {
         ...activity,
         failedChecks: failed.map(
-          ({ name, step, summary, log, tests, failures, tested }) => ({
+          ({ name, step, summary, log, tests, failures, tested, start }) => ({
             name,
             step,
             summary,
@@ -246,6 +250,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
             tests,
             failures,
             tested,
+            cause: checkFailureCauseOf(start),
           }),
         ),
         baseChecks,
@@ -264,20 +269,24 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
   }
 
+  // Whether the checks run again later. They do not after the last run again, or when Spotlight cannot tell which runs to run again: then they reach the change.
   private async rerunningOnInfrastructure(
     delivery: GitHubDelivery,
     workspaceId: WorkspaceId,
     suite: number,
     failed: readonly SuiteFailedCheckDto[],
-  ): Promise<void> {
+  ): Promise<boolean> {
     const installation = this.installationIn(delivery);
     const completed = this.completedSuite(delivery, suite);
     const runs = failed.flatMap((each) => each.workflowRun ?? []);
-    const fields = { suite, failed: failed.map((each) => each.name) };
+    const checks = failed.map((each) => each.name);
 
     if (!installation || !completed || runs.length === 0) {
-      this.logger.warn(fields, 'Checks failed on GitHub before they started');
-      return;
+      this.logger.warn(
+        { suite, failed: checks },
+        'Checks failed on GitHub before they started, and Spotlight cannot tell which runs to run again',
+      );
+      return false;
     }
 
     const rerun = infrastructureRerunOf(
@@ -287,10 +296,10 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
     if (rerun.kind === 'exhausted') {
       this.logger.warn(
-        fields,
+        { suite, failed: checks },
         'Checks failed on GitHub before they started, after the last run again',
       );
-      return;
+      return false;
     }
 
     await this.sync.rerunAfterInfrastructureFailure(
@@ -300,10 +309,13 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       {
         suite,
         runs: [...new Set(runs.map((each) => each.id))],
+        checks,
         failedAt: completed.suite.completedAt,
         dueAt: rerun.at,
       },
     );
+
+    return true;
   }
 
   private completedSuite(delivery: GitHubDelivery, suite: number) {

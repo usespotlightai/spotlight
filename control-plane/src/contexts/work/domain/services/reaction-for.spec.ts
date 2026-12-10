@@ -12,6 +12,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { type Outcome, ReactionFor } from '@work/domain/services/reaction-for';
@@ -19,7 +20,9 @@ import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { Approval } from '@work/domain/value-objects/approval.vo';
+import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import type { HappeningPayload } from '@work/domain/value-objects/happening-payload';
+import { IntegrationName } from '@work/domain/value-objects/integration-name.vo';
 import {
   lineMapOf,
   stationOf,
@@ -184,6 +187,23 @@ const approving = (stationId: string) =>
       null,
     ),
   });
+
+const connecting = (stationId: string) =>
+  handed(stationId).askToConnect(
+    RUN,
+    {
+      line: null,
+      body: TaskNoteBody.of('Connect Linear and I will carry on.'),
+      at: NOW,
+      voice: Voice.station(RUN),
+    },
+    ConnectionAsk.of({
+      teamId: TeamId.of('team_1'),
+      integration: IntegrationName.of('linear'),
+      providedBy: 'Linear',
+      personId: UserId.of('user_1'),
+    }),
+  ).task;
 
 const API = PullRequestUrl.of('https://github.com/acme/api/pull/7');
 const DOCS = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
@@ -465,6 +485,12 @@ describe('ReactionFor.happened', () => {
       );
     });
 
+    it('answers no connection ask, which needs a person to connect', () => {
+      expect(reaction(connecting('station_1'), conflicted, rebase).kind).toBe(
+        'stays',
+      );
+    });
+
     it('only adds the note while the run works', () => {
       expect(reaction(handed('station_1'), conflicted, rebase).kind).toBe(
         'stays',
@@ -480,6 +506,41 @@ describe('ReactionFor.happened', () => {
         ).kind,
       ).toBe('nothing');
     });
+  });
+
+  it('keeps, and answers not, a comment that no rule names while the run waits on an approval or a connection', () => {
+    const anchor = Anchor.of({ body: 'Pin it to a version.' });
+    const unruled = { ...commented, happening: UNRULED, answers: true };
+
+    expect(reaction(paused('station_1'), unruled, anchor).kind).toBe('answers');
+    expect(reaction(approving('station_1'), unruled, anchor).kind).toBe(
+      'stays',
+    );
+    expect(reaction(connecting('station_1'), unruled, anchor).kind).toBe(
+      'stays',
+    );
+  });
+
+  it('leaves a tool approval waiting when an answer reaches the task, and keeps the note', () => {
+    const task = approving('station_1');
+    const answered = reacted(
+      task.reactTo(
+        {
+          kind: 'answers',
+          to: present(task.pendingConversation).from,
+          line: LINE,
+          body: TaskNoteBody.of('Approve it.'),
+          anchor: null,
+        },
+        ON,
+      ),
+    );
+
+    expect(answered.decisionPending).toBe(true);
+    expect(answered.awaitingReview).toBe(true);
+    expect(itemAt(answered.notes, answered.notes.length - 1)?.body.value).toBe(
+      'Approve it.',
+    );
   });
 
   it('answers no tool approval with a comment on the pull request', () => {
