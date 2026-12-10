@@ -196,7 +196,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
   }
 
-  // Checks that failed on GitHub's side are not the change's to fix, so they run again instead of reaching the line.
+  // Checks that failed on GitHub's side are not the change's to fix, so they run again before they reach the line.
   private async withFailedChecks(
     delivery: GitHubDelivery,
     activity: PullRequestActivity,
