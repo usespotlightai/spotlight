@@ -274,6 +274,7 @@ describe('waitReason', () => {
     reason: 'no-pool-has-room',
     since: '2026-08-30T12:00:00.000Z',
     quiet: null,
+    until: null,
   } as const;
 
   it('says why a queued run waits', () => {
@@ -308,6 +309,7 @@ describe('waitReason', () => {
           reason: 'hosts-offline',
           since: waiting.since,
           quiet: { hosts: ['dev-host'], since: waiting.since },
+          until: null,
         },
       }),
     ).toBeNull();

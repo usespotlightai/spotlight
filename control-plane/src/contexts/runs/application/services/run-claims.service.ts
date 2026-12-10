@@ -1,6 +1,7 @@
 import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-claim-locks.port';
 import type { RunTraceLinksPort } from '@runs/application/ports/run-trace-links.port';
 import type { RunWaitsPort } from '@runs/application/ports/run-waits.port';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -24,6 +25,7 @@ export class RunClaims {
     private readonly locks: ExclusiveClaimLocksPort,
     private readonly archives: WorkingCopyArchiveRepository,
     private readonly waits: RunWaitsPort,
+    private readonly holds: UsageLimitHolds,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -93,6 +95,7 @@ export class RunClaims {
 
       if (await this.saved(claimed)) {
         await this.forgetWait(claimed);
+        await this.probing(claimed, now);
         await this.traces.linkActiveSpanTo(claimed.id);
         this.telemetry.measure(
           'spotlight.runs.claim_wait_seconds',
@@ -115,6 +118,18 @@ export class RunClaims {
       this.logger.warn(
         { err: error, runId: claimed.id.value },
         'Could not forget why a claimed run waited',
+      );
+    }
+  }
+
+  // The first run claimed once a usage-limit hold expires is let through to see whether the limit reset; the claim stands even if this fails.
+  private async probing(claimed: Run, now: Date): Promise<void> {
+    try {
+      await this.holds.probedBy(claimed, claimed.id, now);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, runId: claimed.id.value },
+        'Could not note the run let through a usage-limit hold',
       );
     }
   }

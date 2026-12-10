@@ -2,17 +2,20 @@ import type { RunFactsReaderPort } from '@runs/application/ports/run-facts-reade
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
+import { UsageLimitHold } from '@runs/domain/aggregates/usage-limit-hold.aggregate';
 import type { WorkingCopyArchive } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import {
   aCompletedArchive,
   anArchive,
 } from '@runs/domain/aggregates/working-copy-archive.fake-spec';
+import type { UsageLimitHoldRepository } from '@runs/domain/repositories/usage-limit-hold.repository';
 import { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { StartingPoint } from '@runs/domain/value-objects/starting-point.vo';
 import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
@@ -58,6 +61,8 @@ const reading = ({
         archives.filter((each) => ids.some((id) => id.equals(each.id))),
       newestArchiveOf: async () => newest,
     }),
+    partial<UsageLimitHoldRepository>({ in: async () => [] }),
+    partial<ClockPort>({ now: () => new Date('2026-11-01T00:00:00.000Z') }),
   );
 
 const RUN = RunId.of('run_1');
@@ -129,6 +134,33 @@ describe('RunReadModel.of', () => {
       }),
     });
 
+  it('says a queued run waits for the usage limit on its harness to reset (R11-P3-4)', async () => {
+    const hold = UsageLimitHold.placed({
+      workspaceId: WorkspaceId.of('ws_1'),
+      harness: HarnessId.of('dev'),
+      resetsAt: new Date('2026-11-01T02:20:00.000Z'),
+      now: NOW,
+    });
+    const model = new RunReadModel(
+      partial<RunFactsReaderPort>({
+        runs: async () => [queued('run_held')],
+        waits: async () => [],
+        archives: async () => [],
+      }),
+      partial<UsageLimitHoldRepository>({ in: async () => [hold] }),
+      partial<ClockPort>({ now: () => NOW }),
+    );
+
+    const [facts] = await model.of([RunId.of('run_held')]);
+
+    expect(facts.waiting).toEqual({
+      reason: 'usage-limit',
+      quiet: null,
+      since: NOW,
+      until: new Date('2026-11-01T02:20:00.000Z'),
+    });
+  });
+
   it('reads the archives runs started from and the waits of queued runs one at a time, as one transaction’s client needs', async () => {
     const started = queued('run_started')
       .claim(claimer(RUNNER), NOW)
@@ -162,6 +194,8 @@ describe('RunReadModel.of', () => {
         archives: async () => read([]),
         waits: async () => read([]),
       }),
+      partial<UsageLimitHoldRepository>({ in: async () => read([]) }),
+      partial<ClockPort>({ now: () => NOW }),
     );
 
     const facts = await model.of(runs.map((each) => each.id));

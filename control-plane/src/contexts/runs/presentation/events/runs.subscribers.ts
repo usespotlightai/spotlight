@@ -16,6 +16,7 @@ import type { RunProvisionFailed } from '@runs/domain/events/run-provision-faile
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import type { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
+import type { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
 import {
   LINE_CHANGED,
   type LineChangedIntegrationEvent,
@@ -33,11 +34,16 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 
 const ENDED = ['run.ended', 'run.exhausted', 'run.cancelled'];
 
-const LEFT = ['run.lease-expired', 'run.suspended', 'run.unfetched'];
+const LEFT = [
+  'run.lease-expired',
+  'run.suspended',
+  'run.unfetched',
+  'run.usage-limited',
+];
 
 type Ended = RunEnded | RunExhausted | RunCancelled;
 
-type Left = RunLeaseExpired | RunSuspended | RunUnfetched;
+type Left = RunLeaseExpired | RunSuspended | RunUnfetched | RunUsageLimited;
 
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;

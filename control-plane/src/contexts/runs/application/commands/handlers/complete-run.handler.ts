@@ -3,6 +3,7 @@ import type { HarnessFailuresPort } from '@runs/application/ports/harness-failur
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
@@ -34,6 +35,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly files: RunFileSources,
     private readonly harnessFailures: HarnessFailuresPort,
     private readonly prepareFailures: PrepareFailuresPort,
+    private readonly holds: UsageLimitHolds,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -65,6 +67,16 @@ export class CompleteRunHandler implements CommandHandlerPort<
 
       const outcome = completion.turnOutcome();
       const run = await this.found(runId);
+
+      if (outcome.failure?.code === 'usage-limited') {
+        const now = this.clock.now();
+
+        await this.holds.limited(
+          run,
+          this.harnessFailures.usageLimitResetIn(command.message ?? '', now),
+          now,
+        );
+      }
       const files = outcome.handsOver
         ? await this.handedOverBy(run, command.handover?.attachments ?? [])
         : [];

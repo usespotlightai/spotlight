@@ -5,6 +5,7 @@ import type {
   RunFileFacts,
   RunFileSource,
 } from '@runs/application/ports/run-files.port';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
@@ -26,6 +27,7 @@ import { describe, expect, it } from 'vitest';
 const FIRST = RunAttempt.of(RunId.of('run_1'), 1);
 
 const NOW = new Date('2026-09-17T09:00:00.000Z');
+const RESET = new Date('2026-09-17T14:20:00.000Z');
 
 const leased = () =>
   Run.enqueue({
@@ -72,7 +74,11 @@ const attaching = (owner = 'requester') => {
 
 const completing = (
   save: (run: Run) => Promise<void>,
-  stored: { run?: () => Run; files?: RunFileSource } = {},
+  stored: {
+    run?: () => Run;
+    files?: RunFileSource;
+    holds?: UsageLimitHolds;
+  } = {},
 ) =>
   new CompleteRunHandler(
     partial<RunRepository>({
@@ -84,11 +90,16 @@ const completing = (
     }),
     { now: () => NOW, sleep: async () => {} },
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
-    { showsAUsageLimit: (message) => message.includes('usage limit') },
+    {
+      showsAUsageLimit: (message) => message.includes('usage limit'),
+      usageLimitResetIn: (message) =>
+        message.includes('resets') ? RESET : null,
+    },
     {
       showsAPassingFetchFailure: (message) =>
         message.includes('returned error: 403'),
     },
+    stored.holds ?? partial<UsageLimitHolds>({ limited: async () => {} }),
   );
 
 const chatRun = () =>
@@ -217,7 +228,9 @@ describe('CompleteRunHandler', () => {
     const failedWith = async (message: string) => {
       const saved: Run[] = [];
 
-      await completing(async (run) => void saved.push(run)).execute(
+      await completing(async (run) => void saved.push(run), {
+        run: chatRun,
+      }).execute(
         new CompleteRunCommand('run_1', 'runner_1', 1, 'failed', message),
       );
 
@@ -228,6 +241,30 @@ describe('CompleteRunHandler', () => {
       'usage-limited',
     );
     expect(await failedWith('boom')).toBe('exited');
+  });
+
+  it('holds the harness until the limit resets and puts a task’s run back on the queue to wait it out (R11-P3-4)', async () => {
+    const saved: Run[] = [];
+    const limited: [string, Date | null, Date][] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      holds: partial<UsageLimitHolds>({
+        limited: async (at, resetsAt, now) =>
+          void limited.push([at.harness.value, resetsAt, now]),
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        'Claude AI usage limit reached · resets 2:20pm (UTC)',
+      ),
+    );
+
+    expect(limited).toEqual([['dev', RESET, NOW]]);
+    expect(saved[0]?.state).toBe('queued');
+    expect(saved[0]?.limitedAttempts.map((each) => each.number)).toEqual([1]);
   });
 
   it('puts a run back on the queue when its runner says GitHub refused the fetch, and fails one whose setup failed otherwise (R11-P3-1)', async () => {

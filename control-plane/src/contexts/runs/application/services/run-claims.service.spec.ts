@@ -1,5 +1,6 @@
 import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-claim-locks.port';
 import { RunClaims } from '@runs/application/services/run-claims.service';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import {
   orderedFor,
@@ -69,6 +70,7 @@ const claimsOver = (waiting: readonly Run[]) => {
       completedKeysAmong: vi.fn(async () => []),
     }),
     waits,
+    partial<UsageLimitHolds>({ probedBy: vi.fn(async () => {}) }),
     partial<LoggerPort>(logger),
   );
 

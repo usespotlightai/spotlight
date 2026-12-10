@@ -218,6 +218,7 @@ import {
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
+import { USAGE_LIMITS } from '@runs/application/ports/usage-limits.port';
 import {
   WARM_LINES,
   type WarmLinesPort,
@@ -307,6 +308,7 @@ import { SandboxArchives } from '@runs/application/services/sandbox-archives.ser
 import { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
 import { SpecRunLabels } from '@runs/application/services/spec-run-labels';
 import { ToolMeters } from '@runs/application/services/tool-meters.service';
+import { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { WarmSandboxKeeping } from '@runs/application/services/warm-sandbox-keeping.service';
 import { WatchRunStream } from '@runs/application/services/watch-run-stream.service';
 import {
@@ -321,6 +323,10 @@ import {
   STARTING_POINT_HOLD_REPOSITORY,
   type StartingPointHoldRepository,
 } from '@runs/domain/repositories/starting-point-hold.repository';
+import {
+  USAGE_LIMIT_HOLD_REPOSITORY,
+  type UsageLimitHoldRepository,
+} from '@runs/domain/repositories/usage-limit-hold.repository';
 import {
   WORKING_COPY_ARCHIVE_REPOSITORY,
   type WorkingCopyArchiveRepository,
@@ -354,6 +360,7 @@ import { DrizzleWorkingCopyImages } from '@runs/infrastructure/persistence/drizz
 import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/drizzle/repositories/network-call.repository';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { DrizzleStartingPointHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/starting-point-hold.repository';
+import { DrizzleUsageLimitHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/usage-limit-hold.repository';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import { PrepareFailures } from '@runs/infrastructure/runners/prepare-failures';
 import { S3WorkingCopyArchiveStore } from '@runs/infrastructure/storage/s3-working-copy-archive.store';
@@ -545,14 +552,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunReadModel,
-    inject: [RUN_FACTS_READER],
-    useFactory: (reader: RunFactsReaderPort) => new RunReadModel(reader),
+    inject: [RUN_FACTS_READER, USAGE_LIMIT_HOLD_REPOSITORY, CLOCK],
+    useFactory: (
+      reader: RunFactsReaderPort,
+      holds: UsageLimitHoldRepository,
+      clock: ClockPort,
+    ) => new RunReadModel(reader, holds, clock),
   },
 
   { provide: RUN_FACTS_READER, useClass: DrizzleRunFactsReader },
 
   { provide: RUN_FACTS, useExisting: RunReadModel },
   { provide: TEAM_RUNS, useExisting: RunReadModel },
+  { provide: USAGE_LIMITS, useExisting: RunReadModel },
 
   {
     provide: RunViewing,
@@ -876,6 +888,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       EXCLUSIVE_CLAIM_LOCKS,
       WORKING_COPY_ARCHIVE_REPOSITORY,
       RUN_WAITS,
+      UsageLimitHolds,
       LOGGER,
     ],
     useFactory: (
@@ -885,8 +898,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       locks: ExclusiveClaimLocksPort,
       archives: WorkingCopyArchiveRepository,
       waits: RunWaitsPort,
+      holds: UsageLimitHolds,
       logger: LoggerPort,
-    ) => new RunClaims(runs, telemetry, traces, locks, archives, waits, logger),
+    ) =>
+      new RunClaims(
+        runs,
+        telemetry,
+        traces,
+        locks,
+        archives,
+        waits,
+        holds,
+        logger,
+      ),
   },
 
   {
@@ -916,6 +940,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   BuiltInHarnesses,
 
   { provide: CONTENT_HASH, useClass: Sha256ContentHash },
+
+  DrizzleUsageLimitHoldRepository,
+
+  {
+    provide: USAGE_LIMIT_HOLD_REPOSITORY,
+    useExisting: DrizzleUsageLimitHoldRepository,
+  },
+
+  {
+    provide: UsageLimitHolds,
+    inject: [USAGE_LIMIT_HOLD_REPOSITORY],
+    useFactory: (holds: UsageLimitHoldRepository) => new UsageLimitHolds(holds),
+  },
 
   DrizzleStartingPointHoldRepository,
 
@@ -1409,6 +1446,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     RunFileSources,
     HARNESS_FAILURES,
     PREPARE_FAILURES,
+    UsageLimitHolds,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

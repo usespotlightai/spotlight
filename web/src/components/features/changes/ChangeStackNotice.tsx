@@ -25,6 +25,16 @@ export function ChangeStackNotice({
     </ButtonLink>
   );
 
+  if (stack?.state === 'generating' && stack.waiting !== null) {
+    return (
+      <Notice>
+        <EmptyState icon={CircleDashed} title="Change stack on hold">
+          {stack.waiting}
+        </EmptyState>
+      </Notice>
+    );
+  }
+
   if (stack?.state === 'generating') {
     const hunks = stack.files.reduce(
       (total, file) => total + file.hunks.length,

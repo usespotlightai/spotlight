@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
-import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { runReadModelIn } from './support/run-facts';
 import { requestedBySpec } from './support/runs';
 import * as schema from './support/schema';
 
@@ -24,7 +24,7 @@ beforeAll(async () => {
   database = await openDatabase('run_waits');
   const context = new DrizzleContext(database.db);
   waits = new DrizzleRunWaits(context);
-  facts = new RunReadModel(new DrizzleRunFactsReader(context));
+  facts = runReadModelIn(context);
 }, 60_000);
 
 afterAll(async () => {
@@ -72,6 +72,7 @@ describe('why a queued run waits', () => {
       reason: 'no-pool-has-room',
       since: NOTED_AT,
       quiet: null,
+      until: null,
     });
   });
 
@@ -91,6 +92,7 @@ describe('why a queued run waits', () => {
       reason: 'hosts-pull',
       since: LATER,
       quiet: null,
+      until: null,
     });
   });
 
@@ -114,6 +116,7 @@ describe('why a queued run waits', () => {
       reason: 'no-pool-matches',
       since: LATER,
       quiet: null,
+      until: null,
     });
   });
 
@@ -141,6 +144,7 @@ describe('why a queued run waits', () => {
       reason: 'hosts-offline',
       since: NOTED_AT,
       quiet: { hosts: ['dev-host', 'ci-host'], since: NOTED_AT },
+      until: null,
     });
   });
 

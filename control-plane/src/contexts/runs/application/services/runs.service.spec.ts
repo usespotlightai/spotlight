@@ -63,6 +63,7 @@ const ORDER: RunOrderContract = {
     asks: 'requester',
     listed: true,
     exclusive: true,
+    waitsOutUsageLimits: false,
   },
   workingCopy: {
     key: 'work/task-task_1',
@@ -92,6 +93,7 @@ const ISOLATED: RunOrderContract = {
     asks: 'recorded',
     listed: false,
     exclusive: false,
+    waitsOutUsageLimits: false,
   },
   workingCopy: {
     key: 'replays/replay-run_1',

@@ -157,6 +157,7 @@ describe('runsSubscribers', () => {
       'run.lease-expired',
       'run.suspended',
       'run.unfetched',
+      'run.usage-limited',
     ]);
     expect(leaseLost.mock.calls).toEqual([
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 1 }],
@@ -256,6 +257,7 @@ describe('runsSubscribers', () => {
       'run.lease-expired',
       'run.suspended',
       'run.unfetched',
+      'run.usage-limited',
     ]);
     expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);

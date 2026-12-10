@@ -992,6 +992,7 @@ describe('an order under a run id Runs already knows', () => {
         asks: 'recorded',
         listed: false,
         exclusive: false,
+        waitsOutUsageLimits: false,
       },
       workingCopy: null,
       restore: null,

@@ -16,6 +16,7 @@ describe('RunFailure', () => {
     ['runner-lost', true, 3],
     ['timed-out', true, 3],
     ['unfetched', true, 4],
+    ['usage-limited', true, 6],
   ])(
     'states whether a run that %s may be retried (%s, %i attempts in all)',
     (code, allowsRetry, maxAttempts) => {
