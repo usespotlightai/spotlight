@@ -22,7 +22,7 @@ const fieldOf = (made: () => unknown): string | null => {
 };
 
 describe('LineSearchPolicy', () => {
-  it('is on by default, with a monthly ceiling and search ceilings Spotlight sizes, four searches a month for canaries, a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
+  it('is on by default, with a monthly ceiling and search ceilings Spotlight sizes, a canary month sized to what canaries need, a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
     expect(LineSearchPolicy.DEFAULT.toPrimitives()).toEqual({
       enabled: true,
       monthlyCeiling: null,
@@ -162,7 +162,7 @@ describe('LineSearchPolicy', () => {
     expect(resolved).toMatchObject({
       enabled: false,
       monthlyCeiling: null,
-      canaryMonthlyCeiling: { amount: 80, currency: 'USD' },
+      canaryMonthlyCeiling: null,
       ceiling: { amount: 20, currency: 'USD' },
       period: { text: '7d' },
       onAlert: true,
@@ -216,7 +216,7 @@ describe('LineSearchPolicy', () => {
     ).toBeNull();
   });
 
-  it('keeps a search ceiling within the least monthly ceiling Spotlight sizes, and leaves canaries four searches a month', () => {
+  it('keeps a search ceiling within the least monthly ceiling Spotlight sizes, and leaves the canary month to sizing', () => {
     expect(
       LineSearchPolicy.DEFAULT.overrideProblem(
         StationSearchOverride.of({ ceiling: 151 }),
@@ -234,8 +234,8 @@ describe('LineSearchPolicy', () => {
       LineSearchPolicy.of({ ceiling: 60 }).resolvedFor({
         kind: 'work',
         search: StationSearchOverride.of({ ceiling: 100 }),
-      })?.canaryMonthlyCeiling.amount,
-    ).toBe(400);
+      })?.canaryMonthlyCeiling,
+    ).toBeNull();
     expect(() => LineSearchPolicy.of({ canaryMonthlyCeiling: 0 })).toThrow(
       'Search canary_monthly_ceiling must be above 0.',
     );

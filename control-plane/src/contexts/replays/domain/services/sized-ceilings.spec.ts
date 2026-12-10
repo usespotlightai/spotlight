@@ -7,10 +7,12 @@ import {
 } from '@replays/domain/services/comparable-sample';
 import {
   calibrationCeilingOf,
+  canaryMonthCeilingOf,
   checkThresholdOf,
   searchBudgetOf,
   searchNeedOf,
 } from '@replays/domain/services/sized-ceilings';
+import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
@@ -36,9 +38,15 @@ const priced = (perRun: number, judging: number | null): ConfigPrice => ({
 
 const ASKED = aBudget({ ceiling: 10 });
 
-const policyOf = (ceilingSized: boolean, month = usd(150)) => ({
+const policyOf = (
+  ceilingSized: boolean,
+  month = usd(150),
+  canaryMonth: CanaryMonth = { kind: 'written', ceiling: month },
+) => ({
   ceilingSized,
-  monthFor: () => month,
+  monthlyCeiling: month,
+  canaryMonth,
+  currency: 'USD',
 });
 
 const thresholdOf = (ceilingSized: boolean) =>
@@ -155,6 +163,47 @@ describe('the budget of a search whose line leaves its ceiling out (R11 F1)', ()
 
   it('keeps the ceiling it was asked with until a run is priced', () => {
     expect(sized(null)).toEqual(usd(10));
+  });
+
+  const aimedAtCanary = (canaryMonth: CanaryMonth) =>
+    searchBudgetOf(policyOf(true, usd(150), canaryMonth), {
+      budget: ASKED,
+      split: SPLIT,
+      calibrates: false,
+      price: priced(2, 0.5),
+      calibrationTasks: null,
+      patternTasks: 0,
+      provesOnCanary: true,
+    }).ceiling;
+
+  it('sizes a canary-aimed search within a left-out canary month up to the search month, and a written one exactly (R11 F19)', () => {
+    const need = wholeCeilingOf(
+      searchNeedOf({
+        budget: ASKED,
+        split: SPLIT,
+        calibrates: false,
+        price: priced(2, 0.5),
+        calibrationTasks: null,
+        patternTasks: 0,
+      }) ?? usd(0),
+    );
+
+    expect(need.amount).toBeGreaterThan(40);
+    expect(aimedAtCanary({ kind: 'sized' })).toEqual(
+      need.isWithin(usd(150)) ? need : usd(150),
+    );
+    expect(aimedAtCanary({ kind: 'written', ceiling: usd(40) })).toEqual(
+      usd(40),
+    );
+  });
+});
+
+describe('the canary month of a line (R11 F19)', () => {
+  it('is the one the line writes, or, left out, its search month', () => {
+    expect(
+      canaryMonthCeilingOf({ kind: 'written', ceiling: usd(30) }, usd(400)),
+    ).toEqual(usd(30));
+    expect(canaryMonthCeilingOf({ kind: 'sized' }, usd(400))).toEqual(usd(400));
   });
 });
 

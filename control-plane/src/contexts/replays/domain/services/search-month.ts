@@ -1,6 +1,8 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { ReplayJudgeSpend } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpend } from '@replays/domain/repositories/search-judge-spend.repository';
+import { canaryMonthCeilingOf } from '@replays/domain/services/sized-ceilings';
+import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -20,6 +22,8 @@ const NEARLY_SPENT = 0.8;
 export interface MonthCeilings {
   readonly search: Money;
   readonly canary: Money;
+  // Whether the line writes its canary month, or Spotlight sizes it within the search month.
+  readonly canaryMonth: CanaryMonth['kind'];
   // What the line's task runs cost over the sizing window, when the search ceiling was sized from it.
   readonly sizedFrom: Money | null;
 }
@@ -33,12 +37,19 @@ export const sizedSearchCeiling = (liveSpend: Money): Money => {
   );
 };
 
+const searchMonthOf = (policy: SearchPolicy, liveSpend: Money): Money =>
+  policy.monthlyCeiling ?? sizedSearchCeiling(liveSpend);
+
 export const monthCeilingsOf = (
   policy: SearchPolicy,
   liveSpend: Money,
 ): MonthCeilings => ({
-  search: policy.monthlyCeiling ?? sizedSearchCeiling(liveSpend),
-  canary: policy.canaryMonthlyCeiling,
+  search: searchMonthOf(policy, liveSpend),
+  canary: canaryMonthCeilingOf(
+    policy.canaryMonth,
+    searchMonthOf(policy, liveSpend),
+  ),
+  canaryMonth: policy.canaryMonth.kind,
   sizedFrom: policy.monthlyCeiling ? null : liveSpend,
 });
 

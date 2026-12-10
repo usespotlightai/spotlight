@@ -1,3 +1,4 @@
+import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
@@ -6,10 +7,6 @@ import {
   DEFAULT_GATE_WAIT_DAYS,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
-import {
-  canaryMonthlyCeilingOf,
-  SIZED_SEARCH_MONTH,
-} from '@shared-kernel/domain/sized-search-month';
 
 export const DEFAULT_CATASTROPHE_MARGIN = 0.25;
 
@@ -18,7 +15,7 @@ export class SearchPolicy {
     readonly enabled: boolean,
     // Null when Spotlight sizes it from the line's live spend.
     readonly monthlyCeiling: Money | null,
-    readonly canaryMonthlyCeiling: Money,
+    readonly canaryMonth: CanaryMonth,
     readonly ceiling: Money,
     // True when neither the station nor the line writes the ceiling: each search's is sized from its plan.
     readonly ceilingSized: boolean,
@@ -42,7 +39,8 @@ export class SearchPolicy {
   static of(input: {
     enabled: boolean;
     monthlyCeiling: number | null;
-    canaryMonthlyCeiling?: number;
+    // Null or left out: Spotlight sizes it.
+    canaryMonthlyCeiling?: number | null;
     currency: string;
     ceiling: number;
     ceilingSized?: boolean;
@@ -68,10 +66,13 @@ export class SearchPolicy {
       input.monthlyCeiling === null
         ? null
         : Money.of(input.monthlyCeiling, input.currency),
-      Money.of(
-        input.canaryMonthlyCeiling ?? canaryMonthlyCeilingOf(input.ceiling),
-        input.currency,
-      ),
+      input.canaryMonthlyCeiling === undefined ||
+        input.canaryMonthlyCeiling === null
+        ? { kind: 'sized' }
+        : {
+            kind: 'written',
+            ceiling: Money.of(input.canaryMonthlyCeiling, input.currency),
+          },
       Money.of(input.ceiling, input.currency),
       input.ceilingSized ?? false,
       input.ceilingOnStation ?? false,
@@ -108,13 +109,5 @@ export class SearchPolicy {
           written: this.ceiling,
           needed,
         });
-  }
-
-  // What one search may take of the month it draws from: a canary's proposals the canary month, others the line's.
-  monthFor(provesOnCanary: boolean): Money {
-    return provesOnCanary
-      ? this.canaryMonthlyCeiling
-      : (this.monthlyCeiling ??
-          Money.of(SIZED_SEARCH_MONTH.least, this.currency));
   }
 }

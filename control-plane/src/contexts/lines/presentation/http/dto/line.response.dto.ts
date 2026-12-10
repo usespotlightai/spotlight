@@ -124,7 +124,7 @@ export class LineSearchResponseDto {
     nullable: true,
     type: Number,
     description:
-      'The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search',
+      'The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: Spotlight sizes it to what the line’s canary proposals and canaries need, up to the line’s monthly ceiling',
   })
   readonly canaryMonthlyCeiling: number | null;
 

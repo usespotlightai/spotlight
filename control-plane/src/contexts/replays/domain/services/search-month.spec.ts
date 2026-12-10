@@ -22,11 +22,14 @@ import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
 
-const policyOf = (monthlyCeiling: number | null) =>
+const policyOf = (
+  monthlyCeiling: number | null,
+  canaryMonthlyCeiling: number | null = 40,
+) =>
   SearchPolicy.of({
     enabled: true,
     monthlyCeiling,
-    canaryMonthlyCeiling: 40,
+    canaryMonthlyCeiling,
     currency: 'USD',
     ceiling: 10,
     periodMilliseconds: 1_000,
@@ -71,13 +74,48 @@ describe('the month ceilings of a line', () => {
     expect(monthCeilingsOf(policyOf(50), usd(2_000))).toEqual({
       search: usd(50),
       canary: usd(40),
+      canaryMonth: 'written',
       sizedFrom: null,
     });
     expect(monthCeilingsOf(policyOf(null), usd(2_000))).toEqual({
       search: usd(400),
       canary: usd(40),
+      canaryMonth: 'written',
       sizedFrom: usd(2_000),
     });
+  });
+
+  it('sizes a left-out canary month to what the line’s canaries need, up to its search month (R11 F19)', () => {
+    expect(monthCeilingsOf(policyOf(null, null), usd(2_000))).toMatchObject({
+      canary: usd(400),
+      canaryMonth: 'sized',
+    });
+    expect(monthCeilingsOf(policyOf(100, null), usd(0))).toMatchObject({
+      canary: usd(100),
+      canaryMonth: 'sized',
+    });
+  });
+
+  it('lets a second canary-aimed search in the month in while the canaries’ need fits the search month (R11 F19)', () => {
+    const first = monthTallyOf(
+      spending({
+        searches: [
+          search('a', {
+            holdsStation: true,
+            spent: usd(0),
+            budget: { ceiling: usd(60) },
+            spendPool: 'canary',
+          }),
+        ],
+      }),
+      'USD',
+    );
+    const sized = monthCeilingsOf(policyOf(null, null), usd(0));
+    const written = monthCeilingsOf(policyOf(null, 40), usd(0));
+
+    expect(fitsMonth(sized, first, 'canary', usd(60))).toBe(true);
+    expect(fitsMonth(sized, first, 'canary', usd(91))).toBe(false);
+    expect(fitsMonth(written, first, 'canary', usd(1))).toBe(false);
   });
 
   it('sends a change proposed for a canary to the canary pool, but keeps a search whose seed replayed the pattern’s tasks in the search pool (DOP-59)', () => {

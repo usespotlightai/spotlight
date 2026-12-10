@@ -5,9 +5,3 @@ export const SIZED_SEARCH_MONTH = {
   most: 1_000,
   overDays: 30,
 } as const;
-
-// A line that leaves its monthly canary ceiling out may spend as much as this many searches at its search ceiling on canary proposals and canaries.
-const CANARY_MONTH_SEARCHES = 4;
-
-export const canaryMonthlyCeilingOf = (searchCeiling: number): number =>
-  CANARY_MONTH_SEARCHES * searchCeiling;
