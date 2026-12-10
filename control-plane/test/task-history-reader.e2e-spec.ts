@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type {
   LinesPort,
   MaintainedLine,
@@ -291,6 +292,7 @@ const recordingOver = (
         added.push(correction);
       },
     }),
+    partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => randomUUID() },
     { inTransaction: (unit) => unit() },

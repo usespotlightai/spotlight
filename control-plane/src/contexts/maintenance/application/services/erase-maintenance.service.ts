@@ -1,3 +1,4 @@
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import { ESTIMATED } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
@@ -30,6 +31,7 @@ const removedAll = async <T>(
 export class EraseMaintenance {
   constructor(
     private readonly corrections: CorrectionRepository,
+    private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly patterns: PatternRepository,
     private readonly groupings: TaskGroupingRepository,
     private readonly spends: GroupingSpendRepository,
@@ -43,6 +45,7 @@ export class EraseMaintenance {
     return this.transaction.inTransaction(async () => {
       await this.withdrawn(await this.patterns.ofLine(lineId));
       await removedAll(this.corrections, await this.corrections.ofLine(lineId));
+      await this.withoutRun.remove({ lineId });
       await this.ungrouped(await this.groupings.ofLine(lineId));
     });
   }
@@ -50,6 +53,7 @@ export class EraseMaintenance {
   teamDeleted(teamId: TeamId): Promise<void> {
     return this.transaction.inTransaction(async () => {
       await removedAll(this.corrections, await this.corrections.ofTeam(teamId));
+      await this.withoutRun.remove({ teamId });
       await this.withdrawn(await this.patterns.ofTeam(teamId));
       await removedAll(this.groupings, await this.groupings.ofTeam(teamId));
       await removedAll(this.spends, await this.spends.ofTeam(teamId));
@@ -64,6 +68,7 @@ export class EraseMaintenance {
         this.corrections,
         await this.corrections.ofWorkspace(workspaceId),
       );
+      await this.withoutRun.remove({ workspaceId });
       await this.withdrawn(await this.patterns.ofWorkspace(workspaceId));
       await removedAll(
         this.groupings,
@@ -96,6 +101,7 @@ export class EraseMaintenance {
       }
 
       await removedAll(this.corrections, await this.corrections.ofTask(taskId));
+      await this.withoutRun.remove({ taskId });
       await removedAll(this.digests, await this.digests.ofTask(taskId));
 
       const grouping = await this.groupings.ofTask(taskId);

@@ -12,6 +12,7 @@ import type {
   PatternVerdictWaitDto,
   UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
@@ -63,6 +64,7 @@ import type { UsageFinding } from '@maintenance/domain/value-objects/usage-findi
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
@@ -264,6 +266,7 @@ const sum = (values: readonly number[]): number =>
 export class PatternViews {
   constructor(
     private readonly corrections: CorrectionRepository,
+    private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly patterns: PatternRepository,
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
@@ -340,6 +343,17 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  // The corrections on the line in the last 30 days that no run could take.
+  async lineWithoutRun(lineId: LineId): Promise<number> {
+    const now = this.clock.now();
+
+    return this.withoutRun.countOnLine(
+      lineId,
+      new Date(now.getTime() - RESOLVED_AFTER_MS),
+      now,
+    );
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {

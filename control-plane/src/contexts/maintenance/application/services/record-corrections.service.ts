@@ -1,4 +1,5 @@
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
@@ -15,6 +16,7 @@ import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import {
   correctedWorkOf,
   producingRunOf,
+  withoutRunReasonOf,
 } from '@maintenance/domain/services/producing-run';
 import {
   passedBackWordsOf,
@@ -132,6 +134,7 @@ export class RecordCorrections {
     private readonly people: PeoplePort,
     private readonly lines: LinesPort,
     private readonly corrections: CorrectionRepository,
+    private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly groupings: TaskGroupingRepository,
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
@@ -506,7 +509,39 @@ export class RecordCorrections {
 
     if (run) {
       await this.recordedOn(task, run, recorded);
+      return;
     }
+
+    const reason = withoutRunReasonOf(
+      await this.work.producingRuns(task.id),
+      correctedWorkOf(recorded),
+    );
+
+    if (reason === null) {
+      return;
+    }
+
+    this.logger.warn(
+      {
+        taskId: task.id.value,
+        source: recorded.source,
+        key: recorded.key,
+        reviewedHead: recorded.reviewedHead,
+        reason,
+      },
+      'Kept a correction no run could take',
+    );
+    await this.withoutRun.add({
+      workspaceId: task.workspaceId,
+      teamId: task.teamId,
+      lineId: task.lineId,
+      taskId: task.id,
+      source: recorded.source,
+      key: recorded.key,
+      reviewedHead: recorded.reviewedHead,
+      reason,
+      at: recorded.at,
+    });
   }
 
   private async recordedOn(
@@ -530,6 +565,11 @@ export class RecordCorrections {
         ...recorded,
       }),
     );
+
+    await this.withoutRun.remove({
+      taskId: task.id,
+      key: recorded.key,
+    });
 
     const grouping = await this.groupings.ofTask(task.id);
 
