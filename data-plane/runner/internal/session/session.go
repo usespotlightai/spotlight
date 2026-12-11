@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -1136,10 +1137,26 @@ func (p *progress) report(ctx context.Context, reporter Journal, runID string, r
 	return errors.Join(p.lease.reported(), p.advance(Sent()))
 }
 
+var fullCommit = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+
 // pastOf has a replay fetch from and push to a local copy of its remotes as they were when the replayed run started.
 func pastOf(run protocol.Run, serving *gitproxy.Serving) (*prepare.Past, error) {
 	if !replays(run) || serving == nil {
 		return nil, nil
+	}
+
+	var bases map[string]string
+	for _, checkout := range run.Spec.Replay.Checkouts {
+		if checkout.Base == "" {
+			continue
+		}
+		if !fullCommit.MatchString(checkout.Base) {
+			return nil, fmt.Errorf("the replay names the base commit of %s as %q, not a full SHA", checkout.Path, checkout.Base)
+		}
+		if bases == nil {
+			bases = map[string]string{}
+		}
+		bases[checkout.Path] = checkout.Base
 	}
 
 	root, err := os.MkdirTemp("", "spotlight-past-remotes-")
@@ -1151,14 +1168,7 @@ func pastOf(run protocol.Run, serving *gitproxy.Serving) (*prepare.Past, error) 
 	if run.Spec.Replay.AsOf != nil {
 		past.At = *run.Spec.Replay.AsOf
 	}
-	for _, checkout := range run.Spec.Replay.Checkouts {
-		if checkout.Base != "" {
-			if past.Bases == nil {
-				past.Bases = map[string]string{}
-			}
-			past.Bases[checkout.Path] = checkout.Base
-		}
-	}
+	past.Bases = bases
 	return past, nil
 }
 

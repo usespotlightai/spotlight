@@ -398,3 +398,28 @@ func TestAReplayServesItsBaseBranchAtTheCommitTheReplayedRunSawEvenWhenTheBranch
 		t.Errorf("origin/release is at %s, want the commit the replayed run saw, %s", got, seen)
 	}
 }
+
+func TestAReplayWhoseBaseCommitTheRemoteNoLongerHasPutsItsBaseBranchBackByTimeAndSaysSo(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	seen := f.commitAt(t, now.Add(time.Hour), "seen.md")
+	f.commitAt(t, now.Add(2*time.Hour), "after.md")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+	gone := strings.Repeat("cd", 20)
+
+	replayed, options := f.throughProxy(t, now.Add(90*time.Minute))
+	replayed.Ref = seen
+	options.Past.Bases = map[string]string{"acme/api": gone}
+	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, done.Output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != seen {
+		t.Errorf("origin/main is at %s, want it put back by time to %s", got, seen)
+	}
+	if !strings.Contains(strings.Join(done.Notes, "\n"), gone) {
+		t.Errorf("the notes %q do not name the base commit the remote lacks", done.Notes)
+	}
+}

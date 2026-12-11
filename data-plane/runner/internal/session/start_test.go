@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
 type recordedStarts struct {
@@ -123,5 +124,16 @@ func TestRecordsTheCommitEachCheckoutsBaseBranchWasAtAsTheRunFetchedIt(t *testin
 	want := protocol.CheckoutHead{Path: "api", Commit: head, Base: api}
 	if len(to.points) != 1 || len(to.points[0].Checkouts) != 1 || to.points[0].Checkouts[0] != want {
 		t.Errorf("recorded %+v, want %+v", to.points, want)
+	}
+}
+
+func TestAReplayRefusesABaseCommitThatIsNotAFullSHA(t *testing.T) {
+	for _, base := range []string{"--upload-pack=touch /tmp/owned", "main", "abc123"} {
+		run := protocol.Run{Spec: protocol.Spec{Replay: &protocol.Replay{
+			Checkouts: []protocol.CheckoutHead{{Path: "acme/api", Commit: strings.Repeat("a", 40), Base: base}},
+		}}}
+		if past, err := pastOf(run, &gitproxy.Serving{Remote: "http://127.0.0.1:1"}); err == nil {
+			t.Errorf("pastOf took the base %q as %v, want it refused", base, past)
+		}
 	}
 }

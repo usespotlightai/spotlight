@@ -72,7 +72,8 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 	base := o.Past.Bases[checkout.Path]
 	if base != "" && !past.has(base+"^{commit}") {
 		if err := past.git("fetch", "--quiet", checkout.Remote, base); err != nil {
-			return fmt.Errorf("the remote of %s does not have %s, the commit its base branch was at: %w", checkout.Path, base, err)
+			out.tell("The remote of %s no longer has %s, where its base branch was, so it is put back by time.", checkout.Path, base)
+			base = ""
 		}
 	}
 
