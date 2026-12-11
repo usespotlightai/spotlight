@@ -255,28 +255,27 @@ export interface CalibrationOriginals {
   readonly sentBack: ReadonlySet<string>;
 }
 
-// The first runs whose own change is the one people accepted at the station,
-// with no correction faulting it: a replay sees all a person said to them.
+// The first runs of tasks people accepted at the station: sent back when people sent them back or a correction faults their own work, accepted otherwise. One with a correction grouping has yet to classify is on neither side until it does.
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],
-  acceptedRunOf: ReadonlyMap<string, RunId>,
-  corrected: ReadonlySet<string>,
+  accepted: ReadonlySet<string>,
+  faulted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
+  awaiting: ReadonlySet<string>,
 ): CalibrationOriginals => {
-  const known = originals.filter(
-    (each) => firstRuns.has(each.value) && acceptedRunOf.has(each.value),
-  );
-  const isUncorrected = (each: RunId): boolean =>
-    acceptedRunOf.get(each.value)?.equals(each) === true &&
-    !corrected.has(each.value);
+  const known = originals
+    .map((each) => each.value)
+    .filter(
+      (each) =>
+        firstRuns.has(each) &&
+        accepted.has(each) &&
+        (faulted.has(each) || !awaiting.has(each)),
+    );
 
   return {
     firstRuns,
-    uncorrected: new Set(known.filter(isUncorrected).map((each) => each.value)),
-    // People accepted a later round, or corrected this one.
-    sentBack: new Set(
-      known.filter((each) => !isUncorrected(each)).map((each) => each.value),
-    ),
+    uncorrected: new Set(known.filter((each) => !faulted.has(each))),
+    sentBack: new Set(known.filter((each) => faulted.has(each))),
   };
 };
 

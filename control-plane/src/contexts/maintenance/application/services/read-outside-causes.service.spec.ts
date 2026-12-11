@@ -1,0 +1,422 @@
+import type {
+  CorrectedTask,
+  ProducingRun,
+} from '@maintenance/application/ports/work.port';
+import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
+import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import type {
+  OutsideCause,
+  PushOnBase,
+} from '@maintenance/domain/services/outside-cause';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it, vi } from 'vitest';
+
+const NOW = new Date('2026-12-11T10:00:00.000Z');
+
+const WORKSPACE = WorkspaceId.of('ws_1');
+
+const LINE = LineId.of('line_1');
+
+const STATION = StationId.of('station_review');
+
+const TASK = TaskId.of('task_1');
+
+const RUN = RunId.of('run_2');
+
+const TASK_ROUTE = { kind: 'task', taskId: TaskId.of('task_fix') } as const;
+
+const conflictOf = (id: string, taskId = TASK) =>
+  Correction.noted({
+    id: CorrectionId.of(id),
+    workspaceId: WORKSPACE,
+    teamId: TeamId.of('team_1'),
+    lineId: LINE,
+    stationId: STATION,
+    taskId,
+    runId: RUN,
+    source: 'agent-review',
+    key: 'agent-review:run_2',
+    text: 'The branch conflicts with main again. Rebase it.',
+    place: null,
+    pair: null,
+    reviewedHead: null,
+    notePosition: null,
+    author: null,
+    at: NOW,
+  }).classifiedAs(
+    patternClassification({
+      key: 'unrebased-branch',
+      summary: 'Branches are handed over behind main.',
+      type: 'station',
+    }),
+  );
+
+const conflict = conflictOf('corr_1');
+
+const memberOf = (correction: Correction) => ({
+  correctionId: correction.id,
+  taskId: correction.taskId,
+  stationId: correction.stationId,
+  at: correction.at,
+  by: 'agent' as const,
+});
+
+const patternOf = (lead: Correction, ...corrections: Correction[]) =>
+  corrections.map(memberOf).reduce(
+    (pattern, each) => pattern.joined(each, true),
+    Pattern.ofCorrection({
+      id: PatternId.of('pattern_1'),
+      workspaceId: WORKSPACE,
+      teamId: TeamId.of('team_1'),
+      lineId: LINE,
+      key: 'unrebased-branch',
+      summary: 'Branches are handed over behind main.',
+      type: 'station',
+      member: memberOf(lead),
+      surfaces: true,
+    }),
+  );
+
+const TASK_READ: CorrectedTask = {
+  id: TASK,
+  workspaceId: WORKSPACE,
+  teamId: TeamId.of('team_1'),
+  lineId: LINE,
+  title: 'Add a team filter',
+  pullRequests: [
+    { url: 'https://github.com/acme/api/pull/7', merged: true, closed: true },
+  ],
+};
+
+const REVIEWED: ProducingRun = {
+  runId: RUN,
+  lineId: LINE,
+  stationId: STATION,
+  orderedAt: NOW,
+  heads: [{ folder: 'api', started: 'aaa1111', ended: 'abc1234' }],
+  changed: [],
+  pullRequestWrites: [],
+};
+
+const MOVED: readonly PushOnBase[] = [
+  {
+    head: 'abc1234',
+    heldBase: true,
+    changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
+    baseChangedSince: ['CHANGELOG.md'],
+  },
+];
+
+// Three corrections on two tasks surface it, so it can be filed.
+const surfacedWith = (correction: Correction) =>
+  patternOf(
+    correction,
+    conflictOf('corr_2', TaskId.of('task_2')),
+    conflictOf('corr_3'),
+  );
+
+const reading = (
+  over: {
+    pushes?: () => Promise<readonly PushOnBase[] | null>;
+    patterns?: readonly Pattern[];
+    due?: readonly Correction[];
+  } = {},
+) => {
+  const unread = new Map<string, OutsideCause | null>(
+    (over.due ?? [conflict]).map((each) => [each.id.value, null]),
+  );
+  const due = over.due ?? [conflict];
+  const saved: Correction[] = [];
+  const savedPatterns: Pattern[] = [];
+  const groupings: TaskGrouping[] = [];
+  const asked = { count: 0 };
+  const putOff = new Map<string, Date>();
+  const notices: string[] = [];
+  let now = NOW;
+  const grouping = TaskGrouping.decided({
+    taskId: TASK,
+    workspaceId: WORKSPACE,
+    teamId: TeamId.of('team_1'),
+    lineId: LINE,
+  }).grouped();
+  const patterns = over.patterns ?? [patternOf(conflict)];
+
+  const job = new ReadOutsideCauses(
+    partial<CorrectionRepository>({
+      causeUnread: async (limit, after, at) =>
+        due
+          .filter((each) => unread.has(each.id.value))
+          .filter(
+            (each) =>
+              (putOff.get(each.id.value)?.getTime() ?? 0) <= at.getTime(),
+          )
+          .filter((each) => !after || each.id.value > after.id.value)
+          .slice(0, limit)
+          .map((correction) => ({
+            correction,
+            found: unread.get(correction.id.value) ?? null,
+          })),
+      causeFound: async (id, cause) => {
+        unread.set(id.value, cause);
+      },
+      causeUnreadUntil: async (id, at) => {
+        putOff.set(id.value, at);
+      },
+      causeRead: async (ids) => {
+        ids.forEach((each) => unread.delete(each.value));
+      },
+      save: async (correction) => {
+        saved.push(correction);
+      },
+    }),
+    partial<PatternRepository>({
+      ofLineLocked: async () => [...patterns],
+      save: async (pattern) => {
+        savedPatterns.push(pattern);
+      },
+    }),
+    partial<TaskGroupingRepository>({
+      ofTask: async () => grouping,
+      save: async (each) => {
+        groupings.push(each);
+      },
+    }),
+    { task: async () => TASK_READ },
+    new BaseMovedCauses(
+      { producingRuns: async () => [REVIEWED] },
+      {
+        of: async () => {
+          asked.count += 1;
+          return (over.pushes ?? (async () => MOVED))();
+        },
+      },
+    ),
+    {
+      causesUnreadable: async ({ teamId }) => {
+        notices.push(`unreadable:${teamId.value}`);
+      },
+      causesReadable: async (teamId) => {
+        notices.push(`readable:${teamId.value}`);
+      },
+    },
+    { now: () => now, sleep: async () => {} },
+    { inTransaction: (work) => work() },
+    { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  );
+  const later = (ms: number) => {
+    now = new Date(now.getTime() + ms);
+  };
+
+  return {
+    job,
+    unread,
+    saved,
+    savedPatterns,
+    groupings,
+    asked,
+    later,
+    putOff,
+    notices,
+  };
+};
+
+describe('reading the outside cause of review feedback recorded earlier (R11-P3-13)', () => {
+  it('takes a conflict the base’s later work caused out of its pattern, and groups its task again with the cause known', async () => {
+    const other = conflictOf('corr_2');
+    const { job, unread, saved, savedPatterns, groupings } = reading({
+      patterns: [patternOf(conflict, other)],
+    });
+
+    await job.processDue();
+
+    expect(saved).toMatchObject([
+      { outside: 'base-moved', classified: false, faultsItsRun: false },
+    ]);
+    expect(
+      savedPatterns.flatMap((each) =>
+        each.members.map((member) => member.correctionId),
+      ),
+    ).toEqual([other.id]);
+    expect(groupings.map((each) => each.hasPendingJob)).toEqual([true]);
+    expect(unread.size).toBe(0);
+  });
+
+  it('leaves a send-back as it was when the run pushed behind its base, or the base’s later work touched none of its files', async () => {
+    const behind = reading({
+      pushes: async () => [{ ...MOVED[0], heldBase: false }],
+    });
+    const elsewhere = reading({
+      pushes: async () => [{ ...MOVED[0], baseChangedSince: ['docs/a.md'] }],
+    });
+
+    await behind.job.processDue();
+    await elsewhere.job.processDue();
+
+    expect([...behind.saved, ...elsewhere.saved]).toEqual([]);
+    expect(behind.unread.size + elsewhere.unread.size).toBe(0);
+  });
+
+  it('keeps it in a dismissed pattern’s history, and still groups it again', async () => {
+    const dismissed = surfacedWith(conflict).dismissed(
+      UserId.of('user_1'),
+      NOW,
+    );
+    const { job, saved, savedPatterns } = reading({ patterns: [dismissed] });
+
+    await job.processDue();
+
+    expect(savedPatterns).toEqual([]);
+    expect(saved).toMatchObject([{ outside: 'base-moved', classified: false }]);
+  });
+
+  it('tries it again while a pattern being filed holds it, without asking GitHub twice', async () => {
+    const { job, unread, saved, asked, later } = reading({
+      patterns: [surfacedWith(conflict).filed(TASK_ROUTE, NOW)],
+    });
+
+    await job.processDue();
+    later(11 * 60_000);
+    await job.processDue();
+
+    expect(saved).toEqual([]);
+    expect(unread.get(conflict.id.value)).toBe('base-moved');
+    expect(asked.count).toBe(1);
+  });
+
+  it('holds it while its pattern’s search has a config change open, so the pattern and its canary are not withdrawn under it', async () => {
+    const searched = patternOf(conflict).filed({ kind: 'search' }, NOW);
+    const { job, unread, saved, savedPatterns } = reading({
+      patterns: [searched],
+    });
+
+    expect(searched.awaitsConfigChange).toBe(true);
+    expect(searched.keepsMembers).toBe(false);
+
+    await job.processDue();
+
+    expect(saved).toEqual([]);
+    expect(savedPatterns).toEqual([]);
+    expect(unread.get(conflict.id.value)).toBe('base-moved');
+  });
+
+  it('reads at most a page a pass', async () => {
+    const due = Array.from({ length: 25 }, (_, at) =>
+      conflictOf(`corr_${String(at).padStart(2, '0')}`),
+    );
+    const { job, unread } = reading({
+      due,
+      pushes: async () => [{ ...MOVED[0], heldBase: false }],
+    });
+
+    await job.processDue();
+
+    expect(unread.size).toBe(5);
+
+    await job.processDue();
+
+    expect(unread.size).toBe(0);
+  });
+
+  it('rests the pass at the first correction GitHub does not answer for', async () => {
+    const { job, unread, asked } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => {
+        throw new UpstreamError('GitHub', 'rate limited', 403, true);
+      },
+    });
+
+    await job.processDue();
+    await job.processDue();
+
+    expect(asked.count).toBe(1);
+    expect(unread.size).toBe(2);
+  });
+
+  it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub refuses', async () => {
+    const unanswered = reading({
+      pushes: async () => {
+        throw new UpstreamError('GitHub', 'busy', 502, true);
+      },
+    });
+    const refused = reading({
+      pushes: async () => {
+        throw new UpstreamError('GitHub', 'not found', 404, false);
+      },
+    });
+
+    await unanswered.job.processDue();
+    await refused.job.processDue();
+
+    expect(unanswered.unread.size).toBe(1);
+    expect(refused.unread.size).toBe(0);
+    expect(refused.saved).toEqual([]);
+  });
+
+  it('leaves it unread and reads it a day later when GitHub’s activity does not reach the run’s pushes, never guessing it the run’s', async () => {
+    const { job, unread, saved, asked, later } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => null,
+    });
+
+    await job.processDue();
+
+    expect(asked.count).toBe(2);
+    expect(unread.size).toBe(2);
+    expect(saved).toEqual([]);
+
+    later(60 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(2);
+
+    later(24 * 60 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(4);
+  });
+
+  it('stops asking when GitHub refuses Spotlight the repository, tells the team once, and resolves that once GitHub answers', async () => {
+    let refusing = true;
+    const { job, unread, asked, later, notices } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => {
+        if (refusing) {
+          throw new UpstreamError('GitHub', 'Bad credentials', 401, false);
+        }
+        return [{ ...MOVED[0], heldBase: false }];
+      },
+    });
+
+    await job.processDue();
+    later(11 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(2);
+    expect(unread.size).toBe(2);
+    expect(notices).toEqual(['unreadable:team_1']);
+
+    refusing = false;
+    later(60 * 60_000);
+    await job.processDue();
+
+    expect(unread.size).toBe(0);
+    expect(notices).toEqual(['unreadable:team_1', 'readable:team_1']);
+  });
+});

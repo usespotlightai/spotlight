@@ -1,6 +1,6 @@
 {
-  "id": "1d149990-4c75-467e-8508-95b78921b715",
-  "prevId": "080856fa-e3e8-45ea-b845-fd9ff126dfdd",
+  "id": "ac379550-df1d-4def-a268-d121dd52e60e",
+  "prevId": "8d96b97d-1575-439a-a8a5-81a3c761c438",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3340,12 +3340,6 @@
         "mergeable": {
           "name": "mergeable",
           "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "clean_head": {
-          "name": "clean_head",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -10705,6 +10699,52 @@
           "value": "\"station_variant\".\"share\" >= 0.2 and \"station_variant\".\"share\" <= 0.5"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.cause_unread_correction": {
+      "name": "cause_unread_correction",
+      "schema": "",
+      "columns": {
+        "correction_id": {
+          "name": "correction_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "found": {
+          "name": "found",
+          "type": "outside_cause",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "cause_unread_correction_correction_id_correction_id_fk": {
+          "name": "cause_unread_correction_correction_id_correction_id_fk",
+          "tableFrom": "cause_unread_correction",
+          "tableTo": "correction",
+          "columnsFrom": [
+            "correction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.correction": {

@@ -1,10 +1,14 @@
 import type {
+  CausesUnreadableNotice,
   GroupingHeldNotice,
   GroupingNoticesPort,
 } from '@maintenance/application/ports/grouping-notices.port';
 import { GROUPING_CAP_PER_LINE_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { NoticesPort } from '@work/application/ports/notices.port';
+
+const CAUSES_UNREADABLE = 'outside causes unreadable';
 
 const usd = (amount: number): string => `${amount.toFixed(2)} USD`;
 
@@ -31,6 +35,35 @@ export class GroupingNotices implements GroupingNoticesPort {
         `The cap is ${usd(GROUPING_CAP_PER_LINE_USD)} a month for each line of the team, ${counted(notice.lines, 'line', 'lines')} now. No setting changes it yet, and a line added this month does not release what waits.`,
       ],
       autoResolve: false,
+    });
+  }
+
+  causesUnreadable(notice: CausesUnreadableNotice): Promise<void> {
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'advice',
+      subject: CAUSES_UNREADABLE,
+      link: 'insights?tab=patterns',
+      linkLabel: 'Open the patterns',
+      externalLink: null,
+      headline:
+        'GitHub refuses Spotlight the team’s pushes, so send-backs after the base moved count against the agent.',
+      points: [
+        'Check that the Spotlight GitHub App is installed with access to the team’s repositories.',
+      ],
+      autoResolve: true,
+      cameBackAt: null,
+    });
+  }
+
+  causesReadable(teamId: TeamId): Promise<void> {
+    return this.notices.resolve({
+      teamId,
+      form: 'advice',
+      subject: CAUSES_UNREADABLE,
+      endedAt: null,
     });
   }
 }

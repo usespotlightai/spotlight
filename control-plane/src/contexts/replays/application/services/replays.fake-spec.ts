@@ -1,5 +1,8 @@
 import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
-import type { CorrectedRunsPort } from '@replays/application/ports/corrected-runs.port';
+import type {
+  CorrectedRunsDto,
+  CorrectedRunsPort,
+} from '@replays/application/ports/corrected-runs.port';
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type {
   JudgedRun,
@@ -1128,12 +1131,19 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
 
   readonly replies = new Map<string, readonly number[]>();
 
-  async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
-    return new Set(
-      runs
-        .map((each) => each.value)
-        .filter((each) => this.corrected.has(each) || this.replies.has(each)),
-    );
+  readonly awaiting = new Set<string>();
+
+  async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
+    const values = runs.map((each) => each.value);
+
+    return {
+      faulted: new Set(
+        values.filter(
+          (each) => this.corrected.has(each) || this.replies.has(each),
+        ),
+      ),
+      awaiting: new Set(values.filter((each) => this.awaiting.has(each))),
+    };
   }
 
   async correctingRepliesAmong(
