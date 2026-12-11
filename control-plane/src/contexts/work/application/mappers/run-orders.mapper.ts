@@ -181,6 +181,9 @@ const runCheckoutOf = (value: JsonValue): RunCheckoutShape => {
 
   return {
     remote: textAt(checkout.remote, 'spec checkout remote'),
+    ...present('repository', checkout.repository, (each) =>
+      textAt(each, 'spec checkout repository'),
+    ),
     ...present('path', checkout.path, (each) =>
       textAt(each, 'spec checkout path'),
     ),
@@ -438,6 +441,7 @@ const policyJson = (policy: RunPolicyContract): JsonObject => ({
   asks: policy.asks,
   listed: policy.listed,
   exclusive: policy.exclusive,
+  waitsOutUsageLimits: policy.waitsOutUsageLimits,
 });
 
 const asksOf = (value: JsonValue | undefined): RunPolicyContract['asks'] =>
@@ -455,6 +459,10 @@ const policyOf = (value: JsonValue | undefined): RunPolicyContract => {
     asks: asksOf(policy.asks),
     listed: flagAt(policy.listed, 'policy listed'),
     exclusive: flagAt(policy.exclusive, 'policy exclusive'),
+    // An order written before R11-P3-4 does not say; it waits out no limit.
+    waitsOutUsageLimits:
+      'waitsOutUsageLimits' in policy &&
+      flagAt(policy.waitsOutUsageLimits, 'policy waitsOutUsageLimits'),
   };
 };
 
@@ -544,6 +552,7 @@ const checkoutJson = (checkout: TrialCheckout): JsonObject => ({
   path: checkout.path,
   repository: checkout.repository,
   commit: checkout.commit,
+  ...(checkout.base === undefined ? {} : { base: checkout.base }),
 });
 
 const checkoutOf = (value: JsonValue): TrialCheckout => {
@@ -553,6 +562,9 @@ const checkoutOf = (value: JsonValue): TrialCheckout => {
     path: textAt(checkout.path, 'checkout path'),
     repository: textAt(checkout.repository, 'checkout repository'),
     commit: textAt(checkout.commit, 'checkout commit'),
+    ...('base' in checkout
+      ? { base: textAt(checkout.base, 'checkout base') }
+      : {}),
   };
 };
 

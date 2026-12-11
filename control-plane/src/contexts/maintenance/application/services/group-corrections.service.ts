@@ -33,6 +33,7 @@ import {
   type CorrectionClassification,
   NOT_A_PATTERN,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { makerOf } from '@maintenance/domain/value-objects/correction-source';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -52,6 +53,11 @@ const MAX_GROUPINGS_AT_ONCE = 1;
 const MAX_EXAMPLES = 3;
 
 const MAX_EXAMPLE_TEXT = 600;
+
+// A correction recorded within the day waits this long while Spotlight reads on GitHub whether the base moved under it, so it is grouped once with its cause known. An older one is grouped as it is.
+const CAUSE_READ_WAIT_MS = 60_000;
+
+const CAUSE_READ_FOR_MS = 24 * 60 * 60_000;
 
 const placeOf = (correction: Correction): string | null => {
   const place = correction.place;
@@ -75,6 +81,7 @@ const groupedOf = (correction: Correction): GroupedCorrection => ({
   commits: correction.pair
     ? { before: correction.pair.before, after: correction.pair.after }
     : null,
+  outside: correction.outside,
 });
 
 const exampleOf = (correction: Correction): PatternExample => ({
@@ -273,6 +280,16 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.grouped();
     }
 
+    const reading = await this.corrections.causeBeingRead(
+      open
+        .filter((each) => now.getTime() - each.at.getTime() < CAUSE_READ_FOR_MS)
+        .map((each) => each.id),
+    );
+
+    if (reading.size > 0) {
+      return grouping.heldUntil(new Date(now.getTime() + CAUSE_READ_WAIT_MS));
+    }
+
     const task = await this.work.task(grouping.taskId);
     const known = (await this.patterns.ofLine(grouping.lineId)).filter(
       (each) => each.source === 'corrections',
@@ -437,7 +454,7 @@ export class GroupCorrections implements PendingJobsPort {
           each.why ?? null,
         ),
       );
-      await this.patterns.save(absorption.absorbed.withdrawn());
+      await this.patterns.save(absorption.absorbed.withdrawn(now));
       absorbedInto.set(absorption.absorbed.key, absorption.kept.key);
       this.logger.info(
         {
@@ -552,6 +569,7 @@ export class GroupCorrections implements PendingJobsPort {
           pullRequest: writer?.stationId ?? null,
         }),
         at: correction.at,
+        by: makerOf(correction.source),
       };
 
       if (!found) {

@@ -34,7 +34,7 @@ const keepingWith = (over: { requestFails?: boolean } = {}) => {
     error: vi.fn(),
   });
   const keeping = new WarmSandboxKeeping(
-    { keepingWarmSandboxes: async () => [line] },
+    { keepingWarmSandboxes: async () => [line], at: async () => null },
     sandboxes,
     { now: () => NOW, sleep: async () => {} },
     logger,

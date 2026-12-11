@@ -47,7 +47,12 @@ describe('the run a runner claims', () => {
       extensions: RunExtensions.of({ replay }),
       spec: RunSpec.of({
         checkouts: [
-          { remote: 'spotlight:repository', path: 'api', ref: COMMIT },
+          {
+            remote: 'spotlight:repository',
+            repository: 'acme/api',
+            path: 'api',
+            ref: COMMIT,
+          },
         ],
         command: { executable: 'sh', args: [] },
         briefing: 'Fix the queue.',
@@ -55,6 +60,10 @@ describe('the run a runner claims', () => {
         resume: {},
       }),
     }).claim(claimer(RunnerId.of('runner_1')), NOW);
+
+    expect(wire(run).run?.spec).toHaveProperty('checkouts', [
+      { remote: 'spotlight:repository', path: 'api', ref: COMMIT },
+    ]);
 
     expect(wire(run)).toMatchObject({
       kind: 'run',

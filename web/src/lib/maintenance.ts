@@ -42,6 +42,17 @@ export type UsageFinding = UsageFindingResponseDto;
 
 export type UsageExample = UsageFinding['examples'][number];
 
+export type FindingProse = NonNullable<UsageFinding['prose']>;
+
+export type FindingPart = FindingProse['paragraphs'][number][number];
+
+export type FindingShare = NonNullable<FindingProse['share']>;
+
+export const quotesOutput = (finding: UsageFinding): boolean =>
+  finding.examples.some(
+    (each) => nonEmpty(each.output) || each.failedTests.length > 0,
+  );
+
 type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
 export type PatternDecision = 'file' | 'dismiss';
@@ -120,7 +131,7 @@ const dayOf = (at: string): string =>
   formatDate(new Date(at), { month: 'short', day: 'numeric' });
 
 const fixedOf = (pattern: Pattern): string =>
-  pattern.route?.kind === 'team' ? 'The team took it' : 'Fixed';
+  pattern.route?.kind === 'team' ? 'Shown to the team' : 'Fixed';
 
 const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
   const fixed = fixedOf(pattern);
@@ -134,6 +145,16 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
   }
 
   const runs = `${settling.runs} of ${settling.needs}`;
+
+  if (
+    pattern.route?.kind === 'team' &&
+    (settling.waitingFor === 'runs' ||
+      settling.waitingFor === 'runs-on-new-config')
+  ) {
+    return settling.runs === 0
+      ? `${fixed}, waiting for runs`
+      : `${fixed}, ${runs} runs since then`;
+  }
 
   switch (settling.waitingFor) {
     case 'runs-on-new-config':
@@ -262,21 +283,29 @@ const CAUSES: Record<Pattern['type'], string> = {
 export const causeOf = (pattern: Pattern): string =>
   pattern.configFix === null ? CAUSES[pattern.type] : CAUSES.station;
 
-const FILE_LABELS: Record<Pattern['filesTo'], string> = {
+type FiledTo = Exclude<Pattern['filesTo'], 'team'>;
+
+const FILE_LABELS: Record<FiledTo, string> = {
   task: 'File a task',
   search: 'Search the station',
   memory: 'Propose a memory',
-  team: 'Take it as a team',
   'memory-change': 'Propose retiring the memory',
 };
 
-export const fileLabelOf = (pattern: Pattern): string => {
+// Null for a pattern about how the team works, which is never filed.
+export const fileLabelOf = (pattern: Pattern): string | null => {
+  const { filesTo } = pattern;
+
+  if (filesTo === 'team') {
+    return null;
+  }
+
   if (searchEndedOf(pattern) !== null) {
     return 'Search the station again';
   }
 
   return fixRevertedOf(pattern) === null
-    ? FILE_LABELS[pattern.filesTo]
+    ? FILE_LABELS[filesTo]
     : 'File a new task';
 };
 
@@ -364,6 +393,10 @@ export const failedFixOf = (pattern: Pattern): boolean =>
 
 export const waitsForTeam = (pattern: Pattern): boolean =>
   pattern.state === 'surfaced';
+
+// A pattern about how the team works has nothing to file: it settles from when it surfaces, and the team can still dismiss it.
+export const settlesByItself = (pattern: Pattern): boolean =>
+  pattern.state === 'fixing' && pattern.route?.kind === 'team';
 
 const SOURCES: Record<Correction['source'], string> = {
   message: 'Message',
@@ -466,6 +499,14 @@ export const historyCheckOf = (pattern: Pattern): string | null => {
     ? checked
     : `${checked}, ${notCheckable} not checkable`;
 };
+
+// Corrections no run could take, which the rate leaves out; null when there are none.
+export const withoutRunOf = (
+  line: Pick<LineMaintenance, 'withoutRun'>,
+): string | null =>
+  line.withoutRun === 0
+    ? null
+    : `${line.withoutRun} not linked to a run, so not counted`;
 
 export const closedOf = (line: LineMaintenance): string =>
   `${line.measures.closed} closed without a merge`;

@@ -7292,6 +7292,167 @@
         ]
       }
     },
+    "/hosts/bases": {
+      "post": {
+        "description": "A host of the same pool or trust takes the order like a warm sandbox of the line: it opens the working copy from `from`, or an empty one, clones the line’s repositories from its mirrors and runs their setup, then snapshots the working copy as `name` and reports the build. A failed setup fails the build. Poll GET /api/hosts/bases/{id} for the outcome.",
+        "operationId": "buildBase",
+        "parameters": [
+          {
+            "name": "Spotlight-Trust",
+            "in": "header",
+            "description": "The runner trust to claim through; the bearer is then the workload’s token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildBaseRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseBuildResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, rotated or unknown pool token, or a workload the trust does not match"
+          },
+          "422": {
+            "description": "The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last 24 hours"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Order a base: a snapshot in the store of the pool or trust of a line’s repositories, cloned and set up",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/hosts/bases/{id}": {
+      "get": {
+        "operationId": "readBaseBuild",
+        "parameters": [
+          {
+            "name": "Spotlight-Trust",
+            "in": "header",
+            "description": "The runner trust to claim through; the bearer is then the workload’s token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseBuildResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, rotated or unknown pool token, or a workload the trust does not match"
+          },
+          "404": {
+            "description": "No such build ordered through the host’s pool or trust"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A base build that this pool or trust ordered",
+        "tags": [
+          "runners"
+        ]
+      },
+      "put": {
+        "description": "The host the build is placed on reports it once the snapshot is made and the working copy is closed, or once a step failed. Spotlight then drains the sandbox.",
+        "operationId": "reportBaseBuild",
+        "parameters": [
+          {
+            "name": "Spotlight-Trust",
+            "in": "header",
+            "description": "The runner trust to claim through; the bearer is then the workload’s token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportBaseBuildRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, rotated or unknown pool token, or a workload the trust does not match"
+          },
+          "404": {
+            "description": "No such build ordered through the host’s pool or trust, or one that is not placed on the host the report names"
+          },
+          "409": {
+            "description": "The build is already built or failed"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Say whether the host made the snapshot of a base build",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/hosts/claim": {
       "post": {
         "description": "Each claim starts a one-run runner through the pool or trust. The host passes its credential into the sandbox and never its own; the runner there carries it on every later call. A run of a working copy key that a ready sandbox keeps goes only to that sandbox: its host claims it with `sandbox`, and the run reuses the sandbox. Other runs start a new sandbox. When no run waits, the claim can start a requested sandbox with no run (`work.kind` is `sandbox`): it restores the newest archive of its working copy key and waits for runs. A warm sandbox (`work.warm`) has no key: the host clones the line’s repositories from its mirrors and runs their setup, then claims with `sandbox` like any live sandbox, and a task’s first run on that line is claimed into it.",
@@ -17010,7 +17171,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/file": {
       "post": {
-        "description": "For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.",
+        "description": "For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused. A pattern about how the team works is never filed. It goes to the team when it surfaces, and this request is refused for it.",
         "operationId": "filePattern",
         "parameters": [
           {
@@ -17078,10 +17239,10 @@
             "description": "The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line"
           },
           "422": {
-            "description": "The pattern does not wait for the team, or the title or description is not valid for a task"
+            "description": "The pattern does not wait for the team, the pattern is about how the team works, or the title or description is not valid for a task"
           }
         },
-        "summary": "Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory",
+        "summary": "File a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, and a process pattern from corrections a proposed memory",
         "tags": [
           "maintenance"
         ]
@@ -17089,7 +17250,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/dismiss": {
       "post": {
-        "description": "A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.",
+        "description": "A pattern filed to a maintenance task can be dismissed too. Its slot frees and the task gets a note about it. After that, what happens to the task no longer moves the pattern. The task itself stays where it is for the person to move or delete. A pattern about how the team works can be dismissed while it settles too. Its inbox notice then resolves.",
         "operationId": "dismissPattern",
         "parameters": [
           {
@@ -17154,7 +17315,7 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "422": {
-            "description": "The pattern neither waits for the team nor for its maintenance task, or the reason is too long"
+            "description": "The pattern cannot be dismissed in its state, or the reason is too long. A pattern is dismissed while it waits for the team or for its maintenance task. A pattern about how the team works is also dismissed while it settles"
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
@@ -30384,6 +30545,24 @@
           "path"
         ]
       },
+      "WarmBaseResponseDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "base-v1",
+            "description": "The snapshot to make of the working copy once its repositories are set up"
+          },
+          "from": {
+            "type": "string",
+            "example": "base-v0",
+            "description": "The snapshot to open the working copy from. Absent when it starts empty"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "WarmSandboxResponseDto": {
         "type": "object",
         "properties": {
@@ -30397,6 +30576,14 @@
             "items": {
               "$ref": "#/components/schemas/WarmCheckoutResponseDto"
             }
+          },
+          "base": {
+            "description": "Present when the sandbox builds a base: the host snapshots the working copy once the runner has set it up and exits, and reports the build. It takes no runs",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WarmBaseResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -30580,6 +30767,11 @@
             "type": "string",
             "example": "4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a",
             "description": "The commit HEAD was at when the runner read it, as its full SHA-1 or SHA-256. For a starting point, after the working copy was restored and the checkout prepared. For a completion, at the end of the turn."
+          },
+          "base": {
+            "type": "string",
+            "example": "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d",
+            "description": "For a starting point, the commit the checkout’s base branch was at as the run fetched it, as its full SHA. A replay of the run serves its base branch at this commit."
           }
         },
         "required": [
@@ -31311,6 +31503,173 @@
         "required": [
           "store",
           "removals"
+        ]
+      },
+      "BuildBaseRequestDto": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "example": "acme/delivery",
+            "description": "The line, as team key and line key, whose repositories the base checks out and sets up"
+          },
+          "name": {
+            "type": "string",
+            "example": "base-v1",
+            "description": "The name of the snapshot to make in the store of the pool or trust: 1 to 128 letters, digits, dots, dashes or underscores, starting with a letter or digit, and not starting with spotlight-"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "example": "base-v0",
+            "description": "The snapshot to open the working copy from, such as the base this one replaces. Null or left out to start from an empty working copy"
+          }
+        },
+        "required": [
+          "line",
+          "name"
+        ]
+      },
+      "BaseTimingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "openMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 1200,
+            "description": "Milliseconds to open the working copy"
+          },
+          "warmMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 723000,
+            "description": "Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up"
+          },
+          "snapshotMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 241000,
+            "description": "Milliseconds to snapshot the working copy"
+          },
+          "closeMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 2000,
+            "description": "Milliseconds to close the working copy"
+          }
+        },
+        "required": [
+          "openMs",
+          "warmMs",
+          "snapshotMs",
+          "closeMs"
+        ]
+      },
+      "BaseBuildResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b6f4f62-3a8e-4c38-9d0e-6a2f6f1c7d21",
+            "description": "The build, which is also the sandbox that builds it"
+          },
+          "name": {
+            "type": "string",
+            "example": "base-v1"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "example": "base-v0"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "building",
+              "built",
+              "failed"
+            ],
+            "example": "building",
+            "description": "A build fails when no host of the pool or trust takes it within 15 minutes, or when no host reports it within 2 hours of taking it"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Why the build failed"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/BaseTimingsResponseDto"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "from",
+          "state",
+          "error",
+          "timings"
+        ]
+      },
+      "BaseTimingsRequestDto": {
+        "type": "object",
+        "properties": {
+          "openMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 1200,
+            "description": "Milliseconds to open the working copy"
+          },
+          "warmMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 723000,
+            "description": "Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up"
+          },
+          "snapshotMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 241000,
+            "description": "Milliseconds to snapshot the working copy"
+          },
+          "closeMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 2000,
+            "description": "Milliseconds to close the working copy"
+          }
+        }
+      },
+      "ReportBaseBuildRequestDto": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "example": "K7Q2M4ZC3VYH6N5RB8WX1TDJ9P",
+            "description": "The host reporting, as it names itself in its heartbeat. Spotlight takes the report only when it names the host the build is placed on, and the credential is of that pool or trust"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "built",
+              "failed"
+            ],
+            "example": "built",
+            "description": "Whether the host made the snapshot"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": "The setup of spotlight exited with code 1.",
+            "description": "Why the build failed. Only with failed. Spotlight keeps at most 2000 characters and cuts a longer error"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/BaseTimingsRequestDto"
+          }
+        },
+        "required": [
+          "host",
+          "outcome"
         ]
       },
       "ClaimHostWorkRequestDto": {
@@ -32494,6 +32853,12 @@
             "example": null,
             "description": "The line whose first run it waits for, when it is a warm sandbox"
           },
+          "baseName": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "The base it builds, when it is a warm sandbox that builds a base and takes no runs"
+          },
           "image": {
             "type": "string",
             "nullable": true,
@@ -32523,6 +32888,7 @@
           "id",
           "workingCopyKey",
           "warmLineId",
+          "baseName",
           "image",
           "status",
           "idleSince",
@@ -34738,10 +35104,11 @@
               "no-pool-has-room",
               "platform-pool-not-allowed",
               "no-pool-keeps-its-working-copies",
-              "no-pool-matches"
+              "no-pool-matches",
+              "usage-limit"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)"
+            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)"
           },
           "since": {
             "type": "string",
@@ -34757,12 +35124,19 @@
                 "$ref": "#/components/schemas/QuietHostsResponseDto"
               }
             ]
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-10T14:20:00.000Z",
+            "description": "When the usage limit resets and the run may start; set for usage-limit"
           }
         },
         "required": [
           "reason",
           "since",
-          "quiet"
+          "quiet",
+          "until"
         ]
       },
       "InboxChatResponseDto": {
@@ -40305,7 +40679,7 @@
           },
           "route": {
             "nullable": true,
-            "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
+            "description": "Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then",
             "type": "object",
             "allOf": [
               {
@@ -40314,7 +40688,7 @@
             ]
           },
           "filesTo": {
-            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config",
+            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternFilingKind"
@@ -40568,7 +40942,7 @@
             ],
             "nullable": true,
             "example": "slots-full",
-            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
           "corrections": {
             "type": "array",
@@ -40685,6 +41059,145 @@
           "wasted-order"
         ]
       },
+      "ProsePartKind": {
+        "type": "string",
+        "enum": [
+          "text",
+          "value",
+          "station"
+        ],
+        "description": "What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station"
+      },
+      "ProseStationIconResponseDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number",
+            "example": 2,
+            "description": "Where the station sits on its line"
+          },
+          "count": {
+            "type": "number",
+            "example": 4,
+            "description": "How many stations the line has"
+          },
+          "color": {
+            "type": "string",
+            "example": "blue"
+          }
+        },
+        "required": [
+          "position",
+          "count",
+          "color"
+        ]
+      },
+      "ProsePartResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProsePartKind"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "example": "41s",
+            "description": "The text to show, or the name of the station"
+          },
+          "icon": {
+            "nullable": true,
+            "description": "The icon of the station. None for text and values, and when the station is gone",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProseStationIconResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "icon"
+        ]
+      },
+      "ProseShareResponseDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "Setup"
+          },
+          "rest": {
+            "type": "string",
+            "example": "Rest of the run"
+          },
+          "percent": {
+            "type": "number",
+            "example": 53,
+            "description": "The whole percent of a run the part takes"
+          }
+        },
+        "required": [
+          "part",
+          "rest",
+          "percent"
+        ]
+      },
+      "FindingProseResponseDto": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "example": "Review runs spend more than 50% of their time in setup"
+          },
+          "paragraphs": {
+            "type": "array",
+            "description": "What the runs show, as paragraphs of parts",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProsePartResponseDto"
+              }
+            }
+          },
+          "share": {
+            "nullable": true,
+            "description": "The share of a run the finding is about, when it is about one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProseShareResponseDto"
+              }
+            ]
+          },
+          "proposal": {
+            "nullable": true,
+            "description": "The change the finding proposes, or none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProsePartResponseDto"
+            }
+          },
+          "examplesLead": {
+            "type": "string",
+            "nullable": true,
+            "example": "Slowest runs",
+            "description": "The label before the example runs, or none when it shows none"
+          }
+        },
+        "required": [
+          "headline",
+          "paragraphs",
+          "share",
+          "proposal",
+          "examplesLead"
+        ]
+      },
       "UsageFactResponseDto": {
         "type": "object",
         "properties": {
@@ -40708,6 +41221,12 @@
           "runId": {
             "type": "string",
             "example": "run_1"
+          },
+          "taskTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Fix login redirect",
+            "description": "The title of the task the run worked on, or none when the task is gone"
           },
           "beganAt": {
             "type": "string",
@@ -40736,6 +41255,7 @@
         },
         "required": [
           "runId",
+          "taskTitle",
           "beganAt",
           "note",
           "output",
@@ -40750,6 +41270,16 @@
             "nullable": true,
             "example": "Agree on what work from Implementation must have before Review takes it",
             "description": "The change it proposes to the team, when it goes to the team"
+          },
+          "prose": {
+            "nullable": true,
+            "description": "How the finding reads to a person, as text from its detector",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FindingProseResponseDto"
+              }
+            ]
           },
           "facts": {
             "description": "What the runs show: the measure against its baseline, the token split, model and effort",
@@ -40768,6 +41298,7 @@
         },
         "required": [
           "proposal",
+          "prose",
           "facts",
           "examples"
         ]
@@ -40951,7 +41482,7 @@
           },
           "route": {
             "nullable": true,
-            "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
+            "description": "Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then",
             "type": "object",
             "allOf": [
               {
@@ -40960,7 +41491,7 @@
             ]
           },
           "filesTo": {
-            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config",
+            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternFilingKind"
@@ -41103,7 +41634,7 @@
             ],
             "nullable": true,
             "example": "slots-full",
-            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           }
         },
         "required": [
@@ -41230,6 +41761,10 @@
               }
             ]
           },
+          "withoutRun": {
+            "type": "number",
+            "description": "Corrections on the line in the last 30 days that no run could take"
+          },
           "measures": {
             "$ref": "#/components/schemas/MaintenanceMeasuresResponseDto"
           },
@@ -41267,6 +41802,7 @@
           "stationWarning",
           "stationDelivers",
           "correctionRate",
+          "withoutRun",
           "measures",
           "patterns"
         ]
@@ -46883,6 +47419,91 @@
           "changes"
         ]
       },
+      "JudgeReadingResponseDto": {
+        "type": "object",
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "sent-back",
+              "discordance"
+            ],
+            "description": "Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance"
+          },
+          "before": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.79,
+            "description": "The share with the station’s claims; none where nothing was read"
+          },
+          "after": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.32,
+            "description": "The share with the proposed claims; none where nothing was read"
+          },
+          "bar": {
+            "type": "number",
+            "example": 0.3,
+            "description": "The bar the share is held to"
+          },
+          "atMost": {
+            "type": "boolean",
+            "description": "Whether the bar is a most rather than a least"
+          },
+          "meets": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the share with the proposed claims meets the bar; none where nothing was read"
+          }
+        },
+        "required": [
+          "side",
+          "before",
+          "after",
+          "bar",
+          "atMost",
+          "meets"
+        ]
+      },
+      "JudgeChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "b0c7e1f4-1a2b-4c3d-9e8f-7a6b5c4d3e2f"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "d41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80"
+          },
+          "appliedAt": {
+            "type": "string",
+            "example": "2026-12-11T10:30:47.000Z",
+            "description": "When the merged change was applied to the line"
+          },
+          "pullRequest": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/infra/pull/705"
+          },
+          "readings": {
+            "description": "The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgeReadingResponseDto"
+            }
+          }
+        },
+        "required": [
+          "lineId",
+          "stationId",
+          "appliedAt",
+          "pullRequest",
+          "readings"
+        ]
+      },
       "InsightsChangesResponseDto": {
         "type": "object",
         "properties": {
@@ -46895,11 +47516,19 @@
             "items": {
               "$ref": "#/components/schemas/ChangeMarkerResponseDto"
             }
+          },
+          "judgeChanges": {
+            "description": "Every change to a station’s judge alone applied in the period, the oldest first, with its re-judging as its result",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgeChangeResponseDto"
+            }
           }
         },
         "required": [
           "period",
-          "markers"
+          "markers",
+          "judgeChanges"
         ]
       },
       "SizeBoundResponseDto": {
@@ -54987,6 +55616,12 @@
                 "$ref": "#/components/schemas/PushOriginResponseDto"
               }
             ]
+          },
+          "waiting": {
+            "type": "string",
+            "nullable": true,
+            "example": "Waiting for the usage limit to reset.",
+            "description": "What the stack still drafting waits for, in one sentence, or null"
           }
         },
         "required": [
@@ -54999,7 +55634,8 @@
           "removed",
           "check",
           "runId",
-          "push"
+          "push",
+          "waiting"
         ]
       },
       "ChangeStacksResponseDto": {

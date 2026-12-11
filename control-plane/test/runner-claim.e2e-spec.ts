@@ -17,10 +17,12 @@ import { DrizzleStackCheckRepository } from '@change-review/infrastructure/persi
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunClaims } from '@runs/application/services/run-claims.service';
+import { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { DrizzleExclusiveClaimLocks } from '@runs/infrastructure/persistence/drizzle/exclusive-claim-locks';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
+import { DrizzleUsageLimitHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/usage-limit-hold.repository';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -67,6 +69,9 @@ beforeAll(async () => {
       dispatch: async () => {},
     }),
     new DrizzleRunWaits(new DrizzleContext(db)),
+    new UsageLimitHolds(
+      new DrizzleUsageLimitHoldRepository(new DrizzleContext(db)),
+    ),
     {
       info: () => {},
       warn: () => {},

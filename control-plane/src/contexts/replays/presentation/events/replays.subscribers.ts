@@ -764,6 +764,11 @@ export const replaysSubscribers = (
     (event) => reactions.turningOff.lineChanged(LineId.of(event.lineId)),
     { callsOut: true },
   ),
+  subscribing<ReplaySetEntriesChanged>(
+    'replays.wake-search-schedule-of-changed-set',
+    ['replay-set.entries-changed'],
+    (event) => reactions.schedules.setChanged(event.setId),
+  ),
   subscribing<ReplaySetDeleted | ReplaySetStationGone>(
     'replays.delete-search-schedule-of-gone-set',
     ['replay-set.deleted', 'replay-set.station-gone'],

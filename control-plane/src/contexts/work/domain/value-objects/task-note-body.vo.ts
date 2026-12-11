@@ -74,6 +74,13 @@ export class TaskNoteBody {
     return TaskNoteBody.of(anchored || summary);
   }
 
+  /** What answers a run's question for a happening whose message has text from outside: that text is the note before it. */
+  static wokenByHappening(): TaskNoteBody {
+    return TaskNoteBody.of(
+      'A happening arrived while the run waited; its text is in the note before this one.',
+    );
+  }
+
   static closedUnmerged(account: TaskNoteBody): TaskNoteBody {
     return TaskNoteBody.of(
       `${account.value}\n\nThe line does not move the task for this. To continue, reopen the pull request, send the task back to a station, or complete the task.`,

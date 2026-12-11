@@ -1,4 +1,5 @@
 import type { SessionCharge } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
@@ -14,6 +15,8 @@ export interface GroupedCorrection {
   readonly text: string | null;
   readonly place: string | null;
   readonly commits: { readonly before: string; readonly after: string } | null;
+  // Why part of it is no mistake of the agent, as when the base moved after the agent pushed.
+  readonly outside: OutsideCause | null;
 }
 
 export interface PatternExample {

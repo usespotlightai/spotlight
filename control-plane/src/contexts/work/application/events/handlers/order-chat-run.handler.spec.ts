@@ -65,6 +65,7 @@ const order = (resume: RunOrderContract['spec']['resume']) =>
       asks: 'requester',
       listed: true,
       exclusive: true,
+      waitsOutUsageLimits: false,
     },
     workingCopy: {
       key: 'work/chat-chat_1',

@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { signalOfCode } from '@maintenance/domain/services/pattern-signal';
+import { errorOf } from '@maintenance/domain/services/run-digests';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { LIVE_ONLY_REFUSALS } from '@maintenance/domain/value-objects/failure-mode';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
   UsageFinding,
@@ -146,6 +151,66 @@ describe('what a station search compares on for a pattern', () => {
     ).toBe(false);
   });
 
+  it('proposes a failing call only a live run refuses for a canary from the start, since no replay can make it fail', () => {
+    const refused = found({
+      subject: JSON.stringify([
+        'Bash',
+        'spotlight handover',
+        'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again.',
+      ]),
+    });
+
+    expect(searchEvidenceOf(refused)).toMatchObject({
+      gate: 'yes',
+      proof: 'canary',
+      countsToolErrors: true,
+    });
+    expect(searchEvidenceOf(found())?.proof).toBe('replay');
+  });
+
+  it('knows the runner’s live-only refusals word for word', () => {
+    const runner = readFileSync(
+      join(
+        __dirname,
+        '../../../../../../data-plane/runner/internal/agentapi/agentapi.go',
+      ),
+      'utf8',
+    ).replace(/"\s*\+\s*"/g, '');
+
+    for (const refusal of LIVE_ONLY_REFUSALS) {
+      expect(runner).toContain(refusal);
+    }
+  });
+
+  it('keeps the live-only refusal in the error kind a failing handover is digested to', () => {
+    const refusal =
+      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again. If nothing needs to land, hand over with --next review --suggest done instead';
+    const { kind } = errorOf({
+      head: refusal,
+      omittedLines: 0,
+      tail: '',
+      failureLines: [],
+    });
+
+    for (const live of LIVE_ONLY_REFUSALS) {
+      expect(kind).toContain(live);
+    }
+  });
+
+  it('knows the runner owes a pull request on live runs only', () => {
+    const session = readFileSync(
+      join(
+        __dirname,
+        '../../../../../../data-plane/runner/internal/session/session.go',
+      ),
+      'utf8',
+    ).replace(/\s+/g, ' ');
+
+    expect(session).toMatch(
+      /if run\.Spec\.Handover\.OwesPullRequest [^{]*!replays\(run\) && !searches\(run\)[^{]*\{ channel\.OwePullRequest\(\) \}/,
+    );
+  });
+
   it('gives none for a pattern found on no named task', () => {
     expect(
       searchEvidenceOf(found({ examples: [], namedTasks: [] })),
@@ -164,6 +229,7 @@ describe('what a station search compares on for a pattern', () => {
       taskId: TaskId.of(task),
       stationId: at,
       at: new Date(NOW.getTime() - daysAgo * DAY),
+      by: 'person' as const,
     });
     const corrected = Pattern.ofCorrection({
       ...PLACE,

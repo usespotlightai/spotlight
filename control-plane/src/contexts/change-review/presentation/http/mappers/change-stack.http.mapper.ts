@@ -150,6 +150,7 @@ const toStack = (stack: ChangeStackDto): ChangeStackResponseDto =>
     stack.runId,
     stack.push &&
       new PushOriginResponseDto(stack.push.head, stack.push.pushedBy),
+    stack.waiting && USAGE_LIMIT_WAIT,
   );
 
 const toPublicStack = (
@@ -191,6 +192,8 @@ const toPublicStack = (
     ),
     removedOf(stack.removed),
   );
+
+const USAGE_LIMIT_WAIT = 'Waiting for the usage limit to reset.';
 
 export const ChangeStackHttpMapper = {
   toAnswer: answerOf,

@@ -23,6 +23,7 @@ import {
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -178,19 +179,19 @@ const filing = (pattern: Pattern) => {
   };
 };
 
-describe('filing a pattern the team takes', () => {
-  it('sends it to fixing by the team at once, with no task, search or memory, and holds no slot', async () => {
+describe('a pattern about how the team works', () => {
+  it('is fixing by the team from when it surfaces, and refuses to be filed', async () => {
     const pattern = bounced();
     const { filing: files, saved, asked } = filing(pattern);
 
     expect(pattern.filesTo).toBe('team');
+    expect(pattern.state).toBe('fixing');
+    expect(pattern.route).toEqual({ kind: 'team' });
 
-    const filed = await files.file(pattern.id, UserId.of('user_1'));
-
-    expect(filed.state).toBe('fixing');
-    expect(filed.route).toEqual({ kind: 'team' });
-    expect(filed.fixingSince).toEqual(NOW);
-    expect(saved).toEqual([filed]);
+    await expect(files.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
+      InvalidPatternError,
+    );
+    expect(saved).toEqual([]);
     expect(asked).toEqual([]);
   });
 
@@ -204,7 +205,7 @@ describe('filing a pattern the team takes', () => {
         description: null,
         stationId: null,
       }),
-    ).rejects.toThrow(PatternNotRoutableError);
+    ).rejects.toThrow(InvalidPatternError);
     await expect(files.draft(pattern.id)).rejects.toThrow(
       PatternNotRoutableError,
     );
@@ -750,6 +751,7 @@ const watchedCorrections = (): Pattern =>
       taskId: TaskId.of('task_a'),
       stationId: BUILD.id,
       at: NOW,
+      by: 'person' as const,
     },
     surfaces: true,
   });
@@ -843,6 +845,7 @@ describe('filing a pattern of corrections that is still watched', () => {
           taskId: TaskId.of('task_a'),
           stationId: BUILD.id,
           at: NOW,
+          by: 'person' as const,
         },
         surfaces: true,
       }).linkedTo(pattern, 'The same null check', NOW),
@@ -1349,6 +1352,50 @@ describe('filing station patterns to searches by itself', () => {
     await proposing.service.fillSlots(CHECKS_LINE.id);
 
     expect(proposing.asked.map((each) => each.patternId)).toEqual([bash.id]);
+  });
+
+  it('asks a failing call only a live run refuses as a canary proposal, in the canary slot, beside a search a replay can prove', async () => {
+    const refusal =
+      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request`.';
+    const unopened = Pattern.ofFinding({
+      id: PatternId.of('pattern_unopened'),
+      workspaceId: CHECKS_LINE.workspaceId,
+      teamId: CHECKS_LINE.teamId,
+      lineId: CHECKS_LINE.id,
+      finding: UsageFinding.found({
+        detector: 'failing-tool-call',
+        stationId: BUILD.id,
+        subject: JSON.stringify(['Bash', 'spotlight handover', refusal]),
+        summary: `Code Review runs fail spotlight handover on 3 tasks: ${refusal}`,
+        proposal: null,
+        measure: { value: 3, threshold: 3, unit: 'tasks', currency: null },
+        runs: 3,
+        tasks: 3,
+        from: new Date(NOW.getTime() - 60 * 60_000),
+        to: NOW,
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [{ taskId: TaskId.of('task_unopened'), name: 'A' }],
+      }),
+      now: NOW,
+      surfaces: true,
+    });
+    const bash = missingBash();
+    const { service, asked } = searchFiling({
+      patterns: [unopened, bash],
+      line: { searchMaxOpen: 1 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => [each.patternId, each.evidence?.proof])).toEqual(
+      expect.arrayContaining([
+        [bash.id, undefined],
+        [unopened.id, 'canary'],
+      ]),
+    );
+    expect(asked).toHaveLength(2);
   });
 
   it('asks again at once for a search a station refused when the line changes (DOP-12)', async () => {

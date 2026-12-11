@@ -20,6 +20,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { perRunOf } from '@replays/domain/services/comparable-sample';
+import { calibratesStationNow } from '@replays/domain/services/kept-calibration';
 import { replayCheckPlanOf } from '@replays/domain/services/replay-check-plan';
 import {
   type SearchPlan,
@@ -153,12 +154,16 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     };
   }
 
-  // The station's newest calibration outside a search while it replays.
+  // The station's newest calibration while it replays: one outside a search, or a seed its search kept.
   private async calibrationAt(
     stationId: StationId,
   ): Promise<RunningCalibrationDto | null> {
-    const calibrating = (await this.replays.dispatchingAtStation(stationId))
-      .filter((each) => each.calibratesOutsideSearchNow)
+    const dispatching = await this.replays.dispatchingAtStation(stationId);
+    const searches = await this.searches.findMany(
+      dispatching.flatMap((each) => (each.searchId ? [each.searchId] : [])),
+    );
+    const calibrating = dispatching
+      .filter((each) => calibratesStationNow(each, searches))
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 
     if (calibrating.length === 0) {

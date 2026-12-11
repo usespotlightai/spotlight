@@ -5,6 +5,7 @@ import type {
   ConflictedPullRequest,
   GitHubHappeningsPort,
   ReconciledClose,
+  RefusedRerun,
 } from '@integrations/application/ports/github-happenings.port';
 import type {
   Delivered,
@@ -113,6 +114,7 @@ const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
 
 const conflictOf = (conflict: ConflictedPullRequest): Happened['message'] => ({
   body: `The pull request conflicts with ${conflict.base}. Rebase the branch on ${conflict.base} and push it.`,
+  spotlightAuthored: true,
 });
 
 const messageOf = (
@@ -335,6 +337,46 @@ export class GitHubWebhookProvider
         ? [
             reported(happening.activity, correlationOf(happening), {
               message: conflictOf(conflict),
+              ourOwn: false,
+              closedPullRequest: null,
+              occurrence: null,
+            }),
+          ]
+        : [],
+    );
+  }
+
+  // The failed checks that the webhook of the suite would have raised, had GitHub not been asked to run them again.
+  rerunRefused(refused: RefusedRerun): readonly Happened[] {
+    const message = failedChecksMessage({
+      checks: refused.checks.map((name) => ({
+        name,
+        step: null,
+        summary: null,
+        log: null,
+        tests: [],
+        failures: [],
+        tested: null,
+        cause: 'infrastructure',
+      })),
+      base: null,
+      baseChecks: null,
+    });
+
+    return PullRequestHappenings.of({
+      activity: 'checks-failed',
+      pullRequest: PullRequestUrl.of(refused.pullRequest),
+      branch: refused.branch,
+      labelled: false,
+      openingLabel: null,
+      described: false,
+      body: null,
+      comment: null,
+    }).flatMap((happening) =>
+      happening.kind === 'activity'
+        ? [
+            reported(happening.activity, correlationOf(happening), {
+              message: nonEmpty(message) ? { body: message } : null,
               ourOwn: false,
               closedPullRequest: null,
               occurrence: null,

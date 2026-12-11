@@ -1,4 +1,5 @@
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
@@ -13,8 +14,13 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import {
+  type OutsideCause,
+  outsideCauseOfAnswer,
+} from '@maintenance/domain/services/outside-cause';
+import {
   correctedWorkOf,
   producingRunOf,
+  withoutRunReasonOf,
 } from '@maintenance/domain/services/producing-run';
 import {
   passedBackWordsOf,
@@ -109,6 +115,7 @@ interface Recorded {
   readonly notePosition: number | null;
   readonly author: UserId | null;
   readonly at: Date;
+  readonly outside?: OutsideCause | null;
 }
 
 // What a person writes on a task: a message, or an answer to what its agent asked.
@@ -132,6 +139,7 @@ export class RecordCorrections {
     private readonly people: PeoplePort,
     private readonly lines: LinesPort,
     private readonly corrections: CorrectionRepository,
+    private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly groupings: TaskGroupingRepository,
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
@@ -155,7 +163,12 @@ export class RecordCorrections {
       return;
     }
 
-    await this.recorded(task, this.fromNote(note, 'message'));
+    const outside =
+      noteKind === 'answered'
+        ? outsideCauseOfAnswer(await this.work.stopAnswered(taskId, position))
+        : null;
+
+    await this.recorded(task, { ...this.fromNote(note, 'message'), outside });
   }
 
   async actedOn(input: {
@@ -375,21 +388,33 @@ export class RecordCorrections {
       return;
     }
 
-    await this.recordedOn(
-      task,
-      { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
-      {
-        source: 'agent-review',
-        key: `agent-review:${pass.runId.value}`,
-        text: note.text,
-        place: null,
-        pair: null,
-        reviewedHead: null,
-        notePosition: note.position,
-        author: null,
-        at: note.at,
-      },
-    );
+    // Whether the base moved under it is read by commit order on GitHub afterwards, so recording never waits on GitHub.
+    await this.transaction.inTransaction(async () => {
+      const added = await this.recordedOn(
+        task,
+        {
+          runId: reviewed.runId,
+          lineId: line.id,
+          stationId: reviewed.stationId,
+        },
+        {
+          outside: null,
+          source: 'agent-review',
+          key: `agent-review:${pass.runId.value}`,
+          text: note.text,
+          place: null,
+          pair: null,
+          reviewedHead: null,
+          notePosition: note.position,
+          author: null,
+          at: note.at,
+        },
+      );
+
+      if (added) {
+        await this.corrections.readCauseLater(added.id);
+      }
+    });
   }
 
   // A person's words that the station passed on back up the line correct the work of the station it passed them to, as a send-back does.
@@ -506,36 +531,75 @@ export class RecordCorrections {
 
     if (run) {
       await this.recordedOn(task, run, recorded);
+      return;
     }
+
+    const reason = withoutRunReasonOf(
+      await this.work.producingRuns(task.id),
+      correctedWorkOf(recorded),
+    );
+
+    if (reason === null) {
+      return;
+    }
+
+    this.logger.warn(
+      {
+        taskId: task.id.value,
+        source: recorded.source,
+        key: recorded.key,
+        reviewedHead: recorded.reviewedHead,
+        reason,
+      },
+      'Kept a correction no run could take',
+    );
+    await this.withoutRun.add({
+      workspaceId: task.workspaceId,
+      teamId: task.teamId,
+      lineId: task.lineId,
+      taskId: task.id,
+      source: recorded.source,
+      key: recorded.key,
+      reviewedHead: recorded.reviewedHead,
+      reason,
+      at: recorded.at,
+    });
   }
 
   private async recordedOn(
     task: CorrectedTask,
     run: CorrectedRun,
     recorded: Recorded,
-  ): Promise<void> {
+  ): Promise<Correction | null> {
     if (await this.corrections.withKey(task.id, recorded.key)) {
-      return;
+      return null;
     }
 
-    await this.corrections.add(
-      Correction.noted({
-        id: CorrectionId.of(this.ids.generate()),
-        workspaceId: task.workspaceId,
-        teamId: task.teamId,
-        lineId: run.lineId,
-        stationId: run.stationId,
-        taskId: task.id,
-        runId: run.runId,
-        ...recorded,
-      }),
-    );
+    const added = Correction.noted({
+      id: CorrectionId.of(this.ids.generate()),
+      workspaceId: task.workspaceId,
+      teamId: task.teamId,
+      lineId: run.lineId,
+      stationId: run.stationId,
+      taskId: task.id,
+      runId: run.runId,
+      ...recorded,
+    });
+
+    await this.corrections.add(added);
+
+    await this.withoutRun.remove({
+      taskId: task.id,
+      key: recorded.key,
+    });
 
     const grouping = await this.groupings.ofTask(task.id);
 
     if (grouping && !grouping.pending) {
       await this.groupings.save(grouping.decidedAgain());
     }
+
+    return added;
   }
 
   // A send-back with a move corrects the last run of the station the task was moved to.

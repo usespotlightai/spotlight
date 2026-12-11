@@ -1,8 +1,18 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import { digestedRunsOf } from '@maintenance/domain/services/digested-runs';
-import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  counted,
+  plural,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
+import {
+  type FindingProse,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import type {
   SetupRun,
   SetupStepTime,
@@ -168,6 +178,89 @@ const unmeasuredFactOf = (input: {
         },
       ];
 
+const causeOf = (runs: readonly MeasuredRun[]): ProsePart[] | null => {
+  const steps = slowestStepsOf(runs);
+  const slowest = firstOf(steps);
+  const others = steps.slice(1);
+
+  if (slowest === undefined) {
+    return null;
+  }
+
+  return [
+    text('The slowest setup step is '),
+    value(slowest.name),
+    text(' at '),
+    value(durationOf(slowest.ms)),
+    ...others.flatMap((each, index) => [
+      text(index === 0 ? ', then ' : ' and '),
+      value(each.name),
+      text(' at '),
+      value(durationOf(each.ms)),
+    ]),
+    text('.'),
+  ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  runs: readonly MeasuredRun[];
+  read: number;
+  threshold: number;
+  share: number;
+  setup: string;
+  wall: string;
+  over: number;
+  which: string;
+}): FindingProse => {
+  const { runs, threshold, share } = input;
+  const left = input.read - runs.length;
+  const slowest = firstOf(slowestStepsOf(runs));
+  const cause = causeOf(runs);
+
+  return {
+    headline: `${input.station.name} runs spend ${share > threshold ? 'more than' : 'at least'} ${threshold}% of their time in setup`,
+    paragraphs: [
+      [
+        text('Setup takes '),
+        value(input.setup),
+        text(' of a '),
+        value(input.wall),
+        text(' run at '),
+        stationPart(input.station),
+        text(`, median over ${input.which}. The limit is `),
+        value(`${threshold}%`),
+        text(' of the run, and '),
+        value(input.over),
+        text(
+          ` of ${counted(runs.length, 'run', 'runs')} ${plural(input.over, 'reaches', 'reach')} it.`,
+        ),
+        ...(left > 0
+          ? [
+              text(' '),
+              value(left),
+              text(
+                ` more ${plural(left, 'run', 'runs')} never reached the agent or could not be read, so the median leaves ${plural(left, 'it', 'them')} out.`,
+              ),
+            ]
+          : []),
+      ],
+      ...(cause ? [cause] : []),
+    ],
+    share: { part: 'Setup', rest: 'Rest of the run', percent: share },
+    proposal: [
+      text('Make '),
+      ...(slowest
+        ? [text('the '), value(slowest.name), text(' step')]
+        : [text('setup')]),
+      text(
+        ' faster with a warm image, a cached install or a smaller checkout.',
+      ),
+    ],
+    examplesLead: 'Slowest runs',
+  };
+};
+
 const findingOf = (input: {
   station: UsageStation;
   runs: readonly MeasuredRun[];
@@ -225,6 +318,17 @@ const findingOf = (input: {
       },
       ...unmeasuredFactOf({ measured: runs.length, read: input.read }),
     ],
+    prose: proseOf({
+      station,
+      runs,
+      read: input.read,
+      threshold,
+      share,
+      setup,
+      wall,
+      over,
+      which,
+    }),
     examples: slowest.map((each) => ({
       runId: each.runId,
       taskId: each.taskId,

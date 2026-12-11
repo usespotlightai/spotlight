@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type {
   LinesPort,
   MaintainedLine,
@@ -290,7 +291,9 @@ const recordingOver = (
       add: async (correction) => {
         added.push(correction);
       },
+      readCauseLater: async () => {},
     }),
+    partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => randomUUID() },
     { inTransaction: (unit) => unit() },
@@ -472,5 +475,37 @@ describe('the history of a task', () => {
     expect(
       added.map((each) => [each.source, each.runId.value, each.text]),
     ).toEqual([['message', asked, 'Run, never job. Fix WRITING.md too.']]);
+  });
+
+  it('keeps a person’s answer to a run that hit its usage limit out of what corrects the station (R11-P3-7)', async () => {
+    const { lineId, taskId, implementation, review, run, note } =
+      await taskOnLine();
+    const stopped = await run(implementation, at(1));
+    await note({
+      stationId: implementation,
+      body: 'The run failed: You have hit your 5-hour limit.',
+      at: at(2),
+      voice: 'station',
+      runId: stopped,
+      kind: 'asked',
+      failure: { source: 'run', code: 'usage-limited', occurrences: 1 },
+    });
+    await note({
+      stationId: implementation,
+      body: 'The limit has reset; try again.',
+      at: at(3),
+      voice: 'person',
+      authorId: 'user_1',
+      kind: 'answered',
+    });
+    const { service, added } = recordingOver(lineId, implementation, review);
+
+    await service.noted(TaskId.of(taskId), 1, 'answered');
+
+    expect(
+      added.map((each) => [each.text, each.outside, each.faultsItsRun]),
+    ).toEqual([
+      ['The limit has reset; try again.', 'infrastructure-stop', false],
+    ]);
   });
 });

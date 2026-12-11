@@ -139,6 +139,7 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
       taskId: TaskId.of('task_1'),
       stationId: StationId.of('station_build'),
       at: AT,
+      by: 'person' as const,
     });
     const held = ids
       .slice(1, 200)
@@ -228,6 +229,7 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
         taskId: TaskId.of('task_1'),
         stationId: StationId.of('station_build'),
         at: AT,
+        by: 'person' as const,
       },
       surfaces: true,
     });

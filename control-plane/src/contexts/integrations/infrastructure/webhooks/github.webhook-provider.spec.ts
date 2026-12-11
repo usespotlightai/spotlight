@@ -150,10 +150,36 @@ describe('GitHubWebhookProvider', () => {
       },
       message: {
         body: 'The pull request conflicts with main. Rebase the branch on main and push it.',
+        spotlightAuthored: true,
       },
       ourOwn: false,
       closedPullRequest: null,
     });
+  });
+
+  it('raises the failed checks GitHub stopped before any step ran and would not run again on the task of the pull request', () => {
+    const [raised] = providerOver([]).provider.rerunRefused({
+      pullRequest: 'https://github.com/acme/api/pull/18',
+      branch: 'spotlight/fix-the-queue',
+      checks: ['api / test'],
+    });
+
+    expect(raised).toEqual(
+      expect.objectContaining({
+        happening: 'github.checks.failed',
+        answers: false,
+        correlationKeys: {
+          branch: 'spotlight/fix-the-queue',
+          marks: [
+            {
+              kind: PULL_REQUEST_MARK,
+              value: 'https://github.com/acme/api/pull/18',
+            },
+          ],
+        },
+        ourOwn: false,
+      }),
+    );
   });
 
   it('raises a merge whose webhook never came on the task and the reviews of the pull request', () => {
@@ -259,6 +285,7 @@ describe('GitHubWebhookProvider', () => {
               tests: [],
               failures: [],
               tested: 'head',
+              cause: 'code',
             },
             {
               name: 'gitleaks / secret scan',
@@ -268,6 +295,7 @@ describe('GitHubWebhookProvider', () => {
               tests: [],
               failures: [],
               tested: 'head',
+              cause: 'code',
             },
           ],
         })
@@ -299,6 +327,7 @@ describe('GitHubWebhookProvider', () => {
               tests: ['test/route-order.test.ts > registers routes'],
               failures: ['AssertionError: expected 100 to be 98'],
               tested: 'merge',
+              cause: 'code',
             },
           ],
           baseChecks: {

@@ -148,6 +148,7 @@ describe('DrizzleNoticeRepository, for a notice about the whole workspace', () =
         points: ['Start a host.'],
       }),
       autoResolve: true,
+      causeSince: null,
       at: RAISED_AT,
     });
     const about = (inWorkspace: WorkspaceId) =>

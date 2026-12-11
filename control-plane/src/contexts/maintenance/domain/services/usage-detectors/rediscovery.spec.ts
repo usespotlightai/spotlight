@@ -26,6 +26,7 @@ import type {
   EarlyReadsRead,
   RunEarlyReads,
 } from '@maintenance/domain/value-objects/early-reads-run';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import {
   comebackMeasureOf,
   USAGE_DETECTOR_RULES,
@@ -128,7 +129,48 @@ const findingsOf = (
 const repeating = (share: number, of = REDISCOVERY_WINDOW_RUNS) =>
   runs(of, (index) => (index < share ? [ROUTES] : [GREP]));
 
+const shownOf = (paragraph: ProseParagraph | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the rediscovery detector', () => {
+  it('reads as the reads the runs repeat before their first change, against the limit', () => {
+    const [{ prose }] = findingsOf(
+      runs(30, (index) =>
+        index < 24 ? [ROUTES, SCHEMA, GREP] : index < 27 ? [SCHEMA] : [],
+      ),
+    );
+
+    expect(prose?.headline).toBe(
+      'Implementation runs read the same things before they change anything',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'Runs at Implementation read repo/src/schema.ts, repo/src/routes.ts and Grep "createRoute" before their first change. The most repeated read is in 90% of the last 30 runs, and 27 of 30 runs make one or more of these reads. The limit is 60% of the runs on 3 tasks.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'Before their first change, these runs make 12 calls, median. That costs $0.25 per run, median.',
+    );
+    expect(shownOf(prose?.proposal ?? undefined)).toBe(
+      'Add what these reads find to the team memory, so that the runs know where to start. Check the draft before you approve it.',
+    );
+    expect([prose?.share, prose?.examplesLead]).toEqual([
+      null,
+      'Runs that read them first',
+    ]);
+  });
+
+  it('names files in the headline and the proposal when every repeated read is a file', () => {
+    const [{ prose }] = findingsOf(
+      runs(30, (index) => (index < 24 ? [ROUTES, SCHEMA] : [])),
+    );
+
+    expect([prose?.headline, shownOf(prose?.proposal ?? undefined)]).toEqual([
+      'Implementation runs read the same files before they change anything',
+      'Add what these files hold to the team memory, so that the runs know where to start. Check the draft before you approve it.',
+    ]);
+  });
+
   it('names its numbers as constants, and routes the pattern to a memory', () => {
     expect(REDISCOVERY_WINDOW_RUNS).toBe(30);
     expect(REDISCOVERY_SHARE_PERCENT).toBe(60);

@@ -8,7 +8,7 @@ const NOTICE_FORMS = ['ended', 'advice', 'pattern'] as const;
 
 export type NoticeFormName = (typeof NOTICE_FORMS)[number];
 
-export interface NoticeOf {
+export interface NoticeContent {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly addressee: UserId | null;
@@ -22,20 +22,29 @@ export interface NoticeOf {
   } | null;
   readonly headline: string;
   readonly points: readonly string[];
-  // With autoResolve, Spotlight resolves the notice once its cause ends, and no person resolves or reopens it.
-  readonly autoResolve: boolean;
 }
 
+// With autoResolve, Spotlight resolves the notice once its cause ends, and no person resolves or reopens it.
+// CameBackAt: when its cause came back, for a notice shown again each time it does. A stored notice whose cause ended before then is raised again with this wording. Null keeps a stored notice as it is.
+export type NoticeResolving =
+  | { readonly autoResolve: false }
+  | { readonly autoResolve: true; readonly cameBackAt: Date | null };
+
+export type NoticeOf = NoticeContent & NoticeResolving;
+
 // A notice about the whole workspace, for its owners and admins: it has no team and no addressee.
-export type WorkspaceNoticeOf = Omit<NoticeOf, 'teamId' | 'addressee'>;
+export type WorkspaceNoticeOf = Omit<NoticeContent, 'teamId' | 'addressee'> &
+  NoticeResolving;
 
 export interface NoticesPort {
   create(notice: NoticeOf): Promise<void>;
 
+  // EndedAt: when the cause of the notice ended, so that an end from before its cause came back leaves it open. Null when not known.
   resolve(notice: {
     readonly teamId: TeamId;
     readonly form: NoticeFormName;
     readonly subject: string;
+    readonly endedAt: Date | null;
   }): Promise<void>;
 
   allowsExternalLink(url: string): boolean;

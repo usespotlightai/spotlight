@@ -8,7 +8,9 @@ import type {
   ChangeVerdictConfidence,
 } from '@maintenance/domain/services/config-change-verdict';
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
+import { OUTSIDE_CAUSES } from '@maintenance/domain/services/outside-cause';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
+import { WITHOUT_RUN_REASONS } from '@maintenance/domain/value-objects/correction-without-run';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
 import {
   LESSON_COMPONENTS,
@@ -155,7 +157,30 @@ export interface UsageFindingColumn {
   readonly configCause?:
     | { readonly kind: 'prompt'; readonly quote: string }
     | { readonly kind: 'hand-back'; readonly note: string };
+  readonly prose?: ProseColumn;
 }
+
+type ProsePartColumn =
+  | { readonly kind: 'text' | 'value'; readonly text: string }
+  | {
+      readonly kind: 'station';
+      readonly stationId: string;
+      readonly name: string;
+    };
+
+export interface ProseColumn {
+  readonly headline: string;
+  readonly paragraphs: readonly (readonly ProsePartColumn[])[];
+  readonly share: {
+    readonly part: string;
+    readonly rest: string;
+    readonly percent: number;
+  } | null;
+  readonly proposal: readonly ProsePartColumn[] | null;
+  readonly examplesLead: string | null;
+}
+
+export const outsideCause = pgEnum('outside_cause', OUTSIDE_CAUSES);
 
 export const correction = pgTable(
   'correction',
@@ -182,6 +207,8 @@ export const correction = pgTable(
     notePosition: integer('note_position'),
     authorId: text('author_id'),
     at: timestamptz('at').notNull(),
+    // Why it is no mistake of its run, as when the base moved after the run pushed.
+    outsideCause: outsideCause('outside_cause'),
     verdict: classificationVerdict('verdict'),
     patterns: jsonb('patterns').$type<PatternNamingColumn[]>(),
     version: integer('version').notNull().default(0),
@@ -213,6 +240,42 @@ export const unattributedCorrection = pgTable('unattributed_correction', {
     .primaryKey()
     .references(() => correction.id, { onDelete: 'cascade' }),
 });
+
+// A correction whose outside cause Spotlight has not read by commit order yet, with the cause found while a pattern holds it, and when to read again one GitHub could not say for.
+export const causeUnreadCorrection = pgTable('cause_unread_correction', {
+  correctionId: text('correction_id')
+    .primaryKey()
+    .references(() => correction.id, { onDelete: 'cascade' }),
+  found: outsideCause('found'),
+  dueAt: timestamptz('due_at'),
+});
+
+export const correctionWithoutRunReason = pgEnum(
+  'correction_without_run_reason',
+  WITHOUT_RUN_REASONS,
+);
+
+// A correction no run of its task could take, kept with why so the line still counts it.
+export const correctionWithoutRun = pgTable(
+  'correction_without_run',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    taskId: text('task_id').notNull(),
+    source: correctionSource('source').notNull(),
+    key: text('key').notNull(),
+    reviewedHead: text('reviewed_head'),
+    reason: correctionWithoutRunReason('reason').notNull(),
+    at: timestamptz('at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.key] }),
+    index('correction_without_run_line_at_idx').on(table.lineId, table.at),
+    index('correction_without_run_team_idx').on(table.teamId),
+    index('correction_without_run_workspace_idx').on(table.workspaceId),
+  ],
+);
 
 export const patternConcern = pgEnum('pattern_concern', PATTERN_CONCERNS);
 
@@ -396,6 +459,8 @@ export const patternMember = pgTable(
     taskId: text('task_id').notNull(),
     stationId: text('station_id').notNull(),
     at: timestamptz('at').notNull(),
+    // Whether an agent, such as the line's own review station, made the correction rather than a person.
+    byAgent: boolean('by_agent').notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.patternId, table.correctionId] }),

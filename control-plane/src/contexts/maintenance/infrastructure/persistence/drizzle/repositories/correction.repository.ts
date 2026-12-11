@@ -1,6 +1,10 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
-import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type {
+  CorrectionRepository,
+  UnreadCause,
+} from '@maintenance/domain/repositories/correction.repository';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
   NOT_A_PATTERN,
@@ -12,6 +16,7 @@ import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-conc
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import {
   correction,
+  causeUnreadCorrection,
   unattributedCorrection,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Injectable } from '@nestjs/common';
@@ -39,6 +44,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
 } from 'drizzle-orm';
@@ -113,6 +119,7 @@ const toCorrection = (row: Row): Correction =>
     author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
     at: row.at,
     classification: classificationOf(row),
+    outside: row.outsideCause,
     version: row.version,
   });
 
@@ -140,6 +147,7 @@ const columnsOf = (each: Correction) => {
     notePosition: each.notePosition,
     authorId: each.author?.value ?? null,
     at: each.at,
+    outsideCause: each.outside,
     verdict: classification?.verdict ?? null,
     patterns:
       classification?.verdict === 'pattern'
@@ -153,8 +161,11 @@ const faultingAtStation = (stationId: string, from: Date, to: Date) =>
     eq(correction.stationId, stationId),
     gte(correction.at, from),
     lt(correction.at, to),
-    // As Correction.faultsItsRun: a message counts once it names a pattern.
-    or(ne(correction.source, 'message'), eq(correction.verdict, 'pattern')),
+    // As Correction.faultsItsRun: a message, or one caused outside the station, once it names a pattern.
+    or(
+      and(ne(correction.source, 'message'), isNull(correction.outsideCause)),
+      eq(correction.verdict, 'pattern'),
+    ),
   );
 
 @Injectable()
@@ -261,31 +272,6 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .where(faultingAtStation(stationId, from, to));
 
     return firstOf(rows)?.runs ?? 0;
-  }
-
-  async runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]> {
-    if (runIds.length === 0) {
-      return [];
-    }
-
-    const rows = await this.context.db
-      .selectDistinct({ runId: correction.runId })
-      .from(correction)
-      .where(
-        and(
-          inArray(
-            correction.runId,
-            runIds.map((each) => each.value),
-          ),
-          or(
-            ne(correction.source, 'message'),
-            isNull(correction.verdict),
-            eq(correction.verdict, 'pattern'),
-          ),
-        ),
-      );
-
-    return rows.map((row) => RunId.of(row.runId));
   }
 
   async ofRuns(runIds: readonly RunId[]): Promise<Correction[]> {
@@ -416,6 +402,101 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .insert(unattributedCorrection)
       .values(ids.map((each) => ({ correctionId: each.value })))
       .onConflictDoNothing();
+  }
+
+  async causeUnread(
+    limit: number,
+    after: Pick<Correction, 'at' | 'id'> | null,
+    now: Date,
+  ): Promise<UnreadCause[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .innerJoin(
+        causeUnreadCorrection,
+        eq(causeUnreadCorrection.correctionId, correction.id),
+      )
+      .where(
+        and(
+          or(
+            isNull(causeUnreadCorrection.dueAt),
+            lte(causeUnreadCorrection.dueAt, now),
+          ),
+          after
+            ? or(
+                gt(correction.at, after.at),
+                and(
+                  eq(correction.at, after.at),
+                  gt(correction.id, after.id.value),
+                ),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(asc(correction.at), asc(correction.id))
+      .limit(limit);
+
+    return rows.map((row) => ({
+      correction: toCorrection(row.correction),
+      found: row.cause_unread_correction.found,
+    }));
+  }
+
+  async causeFound(id: CorrectionId, cause: OutsideCause): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({ found: cause })
+      .where(eq(causeUnreadCorrection.correctionId, id.value));
+  }
+
+  async causeBeingRead(
+    ids: readonly CorrectionId[],
+  ): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+
+    const rows = await this.context.db
+      .select({ id: causeUnreadCorrection.correctionId })
+      .from(causeUnreadCorrection)
+      .where(
+        and(
+          inArray(
+            causeUnreadCorrection.correctionId,
+            ids.map((each) => each.value),
+          ),
+          isNull(causeUnreadCorrection.dueAt),
+        ),
+      );
+
+    return new Set(rows.map((row) => row.id));
+  }
+
+  async causeUnreadUntil(id: CorrectionId, at: Date): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({ dueAt: at })
+      .where(eq(causeUnreadCorrection.correctionId, id.value));
+  }
+
+  async readCauseLater(id: CorrectionId): Promise<void> {
+    await this.context.db
+      .insert(causeUnreadCorrection)
+      .values({ correctionId: id.value })
+      .onConflictDoNothing();
+  }
+
+  async causeRead(ids: readonly CorrectionId[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    await this.context.db.delete(causeUnreadCorrection).where(
+      inArray(
+        causeUnreadCorrection.correctionId,
+        ids.map((each) => each.value),
+      ),
+    );
   }
 
   async remove(removed: Correction): Promise<void> {

@@ -1,5 +1,8 @@
 import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
-import type { CorrectedRunsPort } from '@replays/application/ports/corrected-runs.port';
+import type {
+  CorrectedRunsDto,
+  CorrectedRunsPort,
+} from '@replays/application/ports/corrected-runs.port';
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type {
   JudgedRun,
@@ -129,6 +132,7 @@ import type {
   JudgedHandover,
   JudgedHunk,
 } from '@replays/domain/services/judge-evidence';
+import { isDueForRefresh } from '@replays/domain/services/replay-set-refresh';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
@@ -666,13 +670,9 @@ export class InMemoryReplays {
       null,
     atLiveStations: async () =>
       [...this.sets.values()].filter((each) => !each.isAtGoneStation),
-    atLiveStationsRefreshedBefore: async (at) =>
+    dueForRefresh: async (cutoff) =>
       [...this.sets.values()]
-        .filter(
-          (each) =>
-            !each.isAtGoneStation &&
-            (each.refreshedAt === null || each.refreshedAt < at),
-        )
+        .filter((each) => isDueForRefresh(each, cutoff))
         .sort(
           (one, other) =>
             (one.refreshedAt?.getTime() ?? -1) -
@@ -1131,12 +1131,19 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
 
   readonly replies = new Map<string, readonly number[]>();
 
-  async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
-    return new Set(
-      runs
-        .map((each) => each.value)
-        .filter((each) => this.corrected.has(each) || this.replies.has(each)),
-    );
+  readonly awaiting = new Set<string>();
+
+  async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
+    const values = runs.map((each) => each.value);
+
+    return {
+      faulted: new Set(
+        values.filter(
+          (each) => this.corrected.has(each) || this.replies.has(each),
+        ),
+      ),
+      awaiting: new Set(values.filter((each) => this.awaiting.has(each))),
+    };
   }
 
   async correctingRepliesAmong(

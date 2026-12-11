@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import {
@@ -12,6 +12,10 @@ import {
   type LinesPort,
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import {
+  PUSHES_ON_BASE,
+  type PushesOnBasePort,
+} from '@maintenance/application/ports/pushes-on-base.port';
 import {
   ROUTES,
   type RoutesPort,
@@ -34,6 +38,7 @@ import { EraseMaintenance } from '@maintenance/application/services/erase-mainte
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
@@ -54,6 +59,7 @@ import type {
   MergedPullRequest,
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
+import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
 import {
   NOT_A_PATTERN,
   patternClassification,
@@ -159,6 +165,10 @@ class FakeWork implements WorkPort {
 
   async saidWith(taskId: TaskId, position: number): Promise<PersonNote | null> {
     return this.said.get(`${taskId.value}:${position}`) ?? null;
+  }
+
+  async stopAnswered(): Promise<null> {
+    return null;
   }
 
   async personNoteAt(): Promise<PersonNote | null> {
@@ -282,6 +292,18 @@ let behaviour: 'groups' | 'waits' | 'fails' | 'throws' = 'groups';
 
 let classifiedAs = 'missing-null-check';
 
+let pushes: readonly PushOnBase[] = [];
+
+// While set, a read of commit order waits for it, as one GitHub has not answered yet.
+let pushesAnswered: Promise<void> | null = null;
+
+const pushesOnBase: PushesOnBasePort = {
+  of: async () => {
+    await pushesAnswered;
+    return pushes;
+  },
+};
+
 let classifiedType: 'codebase' | 'station' = 'codebase';
 
 let classifiedConcerns: 'change' | 'pull-request' = 'change';
@@ -333,17 +355,27 @@ const answered = (
 ): Awaited<ReturnType<CorrectionGrouperPort['group']>> => ({
   status: 'grouped',
   classifications: new Map(
-    request.corrections.map((each) => [
-      each.id,
-      patternClassification(
-        [classifiedAs, ...alsoClassifiedAs].map((key) => ({
-          key,
-          summary: 'Agents forget the null check on optional settings',
-          type: classifiedType,
-          concerns: classifiedConcerns,
-        })),
-      ),
-    ]),
+    request.corrections.map((each) => {
+      // As the briefing asks: after the base moved, only the findings beside the conflict.
+      const keys =
+        each.outside === 'base-moved'
+          ? alsoClassifiedAs
+          : [classifiedAs, ...alsoClassifiedAs];
+
+      return [
+        each.id,
+        keys.length === 0
+          ? NOT_A_PATTERN
+          : patternClassification(
+              keys.map((key) => ({
+                key,
+                summary: 'Agents forget the null check on optional settings',
+                type: classifiedType,
+                concerns: classifiedConcerns,
+              })),
+            ),
+      ];
+    }),
   ),
   sameMistakes,
   charge: reported({ amount: 0.01, currency: 'USD' }),
@@ -390,7 +422,13 @@ const said = async (
   await recording.noted(taskId, position, 'message');
 };
 
+// Reads first whether the base moved under agent-review feedback just recorded, which its grouping waits for.
+let readsCausesFirst = true;
+
 const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
+  if (readsCausesFirst) {
+    await app.get(ReadOutsideCauses).processDue();
+  }
   for (const each of tasks) {
     await recording.decided(each);
   }
@@ -481,7 +519,9 @@ beforeAll(async () => {
       .overrideProvider(CORRECTION_GROUPER)
       .useValue(grouper)
       .overrideProvider(ROUTES)
-      .useValue(routes),
+      .useValue(routes)
+      .overrideProvider(PUSHES_ON_BASE)
+      .useValue(pushesOnBase),
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -1322,15 +1362,16 @@ describe('maintenance from corrections', () => {
     }
 
     const placed = async (...tasks: readonly TaskId[]) =>
-      (await corrections.ofTasks(tasks)).map((each) => [
-        each.runId.value,
-        each.stationId.value,
-      ]);
-    expect(await placed(first, second)).toEqual([
-      [`build-of-${first.value}`, implementation.value],
-      [`build-of-${first.value}`, implementation.value],
-      [`build-of-${second.value}`, implementation.value],
-    ]);
+      (await corrections.ofTasks(tasks))
+        .map((each) => [each.runId.value, each.stationId.value])
+        .sort((a, b) => a.join().localeCompare(b.join()));
+    expect(await placed(first, second)).toEqual(
+      [
+        [`build-of-${first.value}`, implementation.value],
+        [`build-of-${first.value}`, implementation.value],
+        [`build-of-${second.value}`, implementation.value],
+      ].sort((a, b) => a.join().localeCompare(b.join())),
+    );
     expect(await placed(relayed)).toEqual([
       [`run-of-${relayed.value}`, work.stationId.value],
     ]);
@@ -1592,6 +1633,253 @@ describe('maintenance from corrections', () => {
         classified: 'pattern',
       },
     ]);
+  });
+
+  describe('what a reviewing agent sent back (R11-P3-6)', () => {
+    const reviewOf = async (
+      taskId: TaskId,
+      note = 'high: the branch conflicts with its base in CHANGELOG.md. Rebase it.',
+      beside: readonly string[] = [],
+    ) => {
+      const reviewing = RunId.of(`review-of-${taskId.value}`);
+      const review = {
+        id: StationId.of(randomUUID()),
+        name: 'Code Review',
+        prompt: null,
+        delivers: 'itself' as const,
+        deliveryNote: null,
+      };
+      const maintained = lines.maintained ?? never();
+      lines.maintained = {
+        ...maintained,
+        stations: [...maintained.stations, review],
+      };
+      work.handoverNotesOf.set(reviewing.value, note);
+      classifiedAs = 'branch-conflicts-with-base';
+      alsoClassifiedAs = beside;
+
+      try {
+        await recording.passed({
+          taskId,
+          runId: reviewing,
+          from: review.id,
+          to: work.stationId,
+          at: AT,
+        });
+        await grouped(taskId);
+      } finally {
+        lines.maintained = maintained;
+        classifiedAs = 'missing-null-check';
+        alsoClassifiedAs = [];
+        pushes = [];
+      }
+    };
+
+    const withPullRequest = (): TaskId => {
+      const taskId = correctedTask();
+      const task = work.tasks.get(taskId.value) ?? never();
+      work.tasks.set(taskId.value, {
+        ...task,
+        pullRequests: [
+          {
+            url: `https://github.com/acme/api/pull/${randomInt(1, 100_000)}`,
+            merged: false,
+            closed: false,
+          },
+        ],
+      });
+      work.runs.set(taskId.value, [
+        {
+          runId: RunId.of(`run-of-${taskId.value}`),
+          lineId: LineId.of(lineId),
+          stationId: work.stationId,
+          orderedAt: AT,
+          heads: [{ folder: 'api', started: 'aaa1111', ended: 'abc1234' }],
+          changed: [],
+          pullRequestWrites: [],
+        },
+      ]);
+      return taskId;
+    };
+
+    it('keeps a conflict that later merges to the base caused out of patterns and the rate', async () => {
+      const taskId = withPullRequest();
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+      seenRequests.length = 0;
+
+      await reviewOf(taskId);
+
+      expect(
+        seenRequests.flatMap((each) =>
+          each.corrections.map((corrected) => corrected.outside),
+        ),
+      ).toEqual(['base-moved']);
+      const [kept] = await corrections.ofTask(taskId);
+      expect(kept).toMatchObject({
+        outside: 'base-moved',
+        faultsItsRun: false,
+      });
+      expect(kept.classification).toEqual({ verdict: 'none' });
+      expect(
+        (await app.get<PatternRepository>(PATTERNS).ofLine(LineId.of(lineId)))
+          .flatMap((each) => each.members)
+          .some((each) => each.taskId.equals(taskId)),
+      ).toBe(false);
+    });
+
+    it('still counts the findings a send-back names beside a conflict the base caused', async () => {
+      const taskId = withPullRequest();
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+
+      await reviewOf(
+        taskId,
+        'high: the branch conflicts with its base in CHANGELOG.md. Rebase it.\nhigh: the new endpoint has no tests.',
+        ['endpoint-without-tests'],
+      );
+
+      const [kept] = await corrections.ofTask(taskId);
+      expect(kept).toMatchObject({ outside: 'base-moved', faultsItsRun: true });
+      expect(
+        kept.classification?.verdict === 'pattern'
+          ? kept.classification.patterns.map((each) => each.key)
+          : [],
+      ).toEqual(['endpoint-without-tests']);
+    });
+
+    it('takes a conflict recorded before commit order was read out of its pattern once the base is found to have moved (R11-P3-13)', async () => {
+      const taskId = withPullRequest();
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: false,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      expect(recorded).toMatchObject({ outside: null, faultsItsRun: true });
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value });
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+
+      try {
+        await app.get(ReadOutsideCauses).processDue();
+        await grouped(taskId);
+      } finally {
+        pushes = [];
+      }
+
+      const [kept] = await corrections.ofTask(taskId);
+      expect(kept).toMatchObject({
+        outside: 'base-moved',
+        faultsItsRun: false,
+      });
+      expect(kept.classification).toEqual({ verdict: 'none' });
+      expect(
+        (await app.get<PatternRepository>(PATTERNS).ofLine(LineId.of(lineId)))
+          .flatMap((each) => each.members)
+          .some((each) => each.taskId.equals(taskId)),
+      ).toBe(false);
+      expect(
+        await db
+          .select()
+          .from(schema.causeUnreadCorrection)
+          .where(eq(schema.causeUnreadCorrection.correctionId, kept.id.value)),
+      ).toEqual([]);
+    });
+
+    it('groups agent-review feedback only once it read on GitHub whether the base moved under it (R11-P3-13)', async () => {
+      const taskId = withPullRequest();
+      const moved = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+      let answer = (): void => {};
+      pushesAnswered = new Promise((resolve) => {
+        answer = resolve;
+      });
+      readsCausesFirst = false;
+
+      try {
+        await reviewOf(taskId);
+
+        const [waiting] = await corrections.ofTask(taskId);
+        expect(waiting).toMatchObject({ outside: null, classified: false });
+        // Its grouping waits a minute for the read: let that minute pass.
+        await db
+          .update(schema.taskGrouping)
+          .set({ jobDueAt: null })
+          .where(eq(schema.taskGrouping.taskId, taskId.value));
+      } finally {
+        readsCausesFirst = true;
+        pushes = moved;
+        pushesAnswered = null;
+        answer();
+      }
+
+      try {
+        await grouped(taskId);
+      } finally {
+        pushes = [];
+      }
+
+      const [kept] = await corrections.ofTask(taskId);
+      expect(kept).toMatchObject({
+        outside: 'base-moved',
+        faultsItsRun: false,
+      });
+      expect(kept.classification).toEqual({ verdict: 'none' });
+    });
+
+    it('marks the pattern member it joins as an agent’s', async () => {
+      const taskId = withPullRequest();
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: false,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+
+      await reviewOf(taskId);
+
+      const members = (
+        await app.get<PatternRepository>(PATTERNS).ofLine(LineId.of(lineId))
+      )
+        .flatMap((each) => each.members)
+        .filter((each) => each.taskId.equals(taskId));
+      expect(members.map((each) => each.by)).toEqual(['agent']);
+    });
   });
 
   it('folds patterns named as the same mistake and counts a correction toward each mistake it names', async () => {

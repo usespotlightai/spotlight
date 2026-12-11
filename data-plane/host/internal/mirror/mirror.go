@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,18 +21,18 @@ type Mirrors struct {
 	root string
 
 	mu    sync.Mutex
-	locks map[string]*sync.Mutex
+	locks map[string]chan struct{}
 }
 
 func At(root string) *Mirrors {
-	return &Mirrors{root: root, locks: map[string]*sync.Mutex{}}
+	return &Mirrors{root: root, locks: map[string]chan struct{}{}}
 }
 
 type Fetch struct {
 	Workspace  string
 	Repository string
 	Remote     string
-	Token      string
+	Headers    []string
 }
 
 func (m *Mirrors) Dir(workspace, repository string) (string, bool) {
@@ -54,8 +55,12 @@ func (m *Mirrors) Refresh(ctx context.Context, fetch Fetch) (string, error) {
 
 	key := fetch.Workspace + "/" + fetch.Repository
 	lock := m.lock(key)
-	lock.Lock()
-	defer lock.Unlock()
+	select {
+	case lock <- struct{}{}:
+	case <-ctx.Done():
+		return "", fmt.Errorf("mirror %s: wait for another refresh: %w", key, ctx.Err())
+	}
+	defer func() { <-lock }()
 
 	dir := filepath.Join(m.root, fetch.Workspace, fetch.Repository+".git")
 	if _, err := os.Stat(filepath.Join(dir, "objects")); err == nil {
@@ -90,11 +95,10 @@ func (m *Mirrors) Refresh(ctx context.Context, fetch Fetch) (string, error) {
 }
 
 func (m *Mirrors) fetch(ctx context.Context, dir string, fetch Fetch) error {
-	// Put the one-run credential in the environment, not in argv. Any process can read argv.
-	env := []string{
-		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=http.extraHeader",
-		"GIT_CONFIG_VALUE_0=Authorization: Bearer " + fetch.Token,
+	// Put the credential in the environment, not in argv. Any process can read argv.
+	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(fetch.Headers))}
+	for at, header := range fetch.Headers {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=http.extraHeader", at), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", at, header))
 	}
 
 	out, err := git(ctx, env, "--git-dir", dir, "fetch", "--quiet", "--prune", "--no-tags",
@@ -177,12 +181,12 @@ func (m *Mirrors) Prune() error {
 	return errors.Join(problems...)
 }
 
-func (m *Mirrors) lock(key string) *sync.Mutex {
+func (m *Mirrors) lock(key string) chan struct{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if m.locks[key] == nil {
-		m.locks[key] = &sync.Mutex{}
+		m.locks[key] = make(chan struct{}, 1)
 	}
 
 	return m.locks[key]

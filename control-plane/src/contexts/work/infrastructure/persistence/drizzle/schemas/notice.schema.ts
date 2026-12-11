@@ -33,6 +33,9 @@ export const notice = pgTable(
     points: jsonb('points').$type<string[]>().notNull(),
     // True when Spotlight resolves the notice once its cause ends; then no person resolves or reopens it.
     autoResolve: boolean('auto_resolve').notNull().default(false),
+    // For a notice shown again each time its cause comes back: when the cause last came back, and when it last ended.
+    causeSince: timestamptz('cause_since'),
+    causeEndedAt: timestamptz('cause_ended_at'),
     createdAt: timestamptz('created_at').notNull(),
     resolvedAt: timestamptz('resolved_at'),
     version: integer('version').notNull().default(0),

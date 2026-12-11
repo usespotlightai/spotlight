@@ -136,6 +136,15 @@ export class IdleSandboxResponseDto {
   @ApiProperty({
     type: String,
     nullable: true,
+    example: null,
+    description:
+      'The base it builds, when it is a warm sandbox that builds a base and takes no runs',
+  })
+  readonly baseName: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
     example: 'ghcr.io/acme/api-runner:main',
     description:
       'The runner image it runs. A warm sandbox runs the image its line asks for, or the host’s default one. Any other sandbox runs the image of its last run. Null when the image is not known',
@@ -160,6 +169,7 @@ export class IdleSandboxResponseDto {
     this.id = fields.id;
     this.workingCopyKey = fields.workingCopyKey;
     this.warmLineId = fields.warmLineId;
+    this.baseName = fields.baseName;
     this.image = fields.image;
     this.status = fields.status;
     this.idleSince = fields.idleSince;

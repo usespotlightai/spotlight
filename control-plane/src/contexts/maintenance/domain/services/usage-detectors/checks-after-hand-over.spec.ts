@@ -10,6 +10,7 @@ import type {
   ChecksRead,
   FailedCheck,
 } from '@maintenance/domain/value-objects/failed-check';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -128,7 +129,27 @@ const afterFix = (
   change: Partial<FailedCheck> = {},
 ): FailedCheck[] => onTasks(tasks, change, (index) => -24 * (index + 1));
 
+const proseText = (paragraph: ProseParagraph | null | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the checks after hand-over detector', () => {
+  it('reads as the station handing over work that fails its check, with the limit', () => {
+    const finding = foundOn(onTasks(['task_a', 'task_b', 'task_c']));
+
+    expect(finding.prose?.headline).toBe(
+      'Implementation hands over work that fails npm test',
+    );
+    expect(proseText(finding.prose?.paragraphs[0])).toBe(
+      'Work that Implementation hands over fails npm test in acme/api. The check failed after hand-over in 3 runs on 3 tasks in 14 days. The limit is 3 tasks.',
+    );
+    expect(proseText(finding.prose?.proposal)).toBe(
+      'Make the agents pass npm test before they hand over their work.',
+    );
+    expect(finding.prose?.examplesLead).toBe('Runs that failed the check');
+  });
+
   it('finds the same check failing after hand-over on 3 tasks within 14 days', () => {
     const finding = foundOn(onTasks(['task_a', 'task_b', 'task_c']));
     const subject = '["acme/api","npm test"]';

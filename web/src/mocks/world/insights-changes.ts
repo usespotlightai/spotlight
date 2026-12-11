@@ -59,6 +59,7 @@ export const changesOf = (
   return {
     period: span.period,
     markers,
+    judgeChanges: [],
   };
 };
 

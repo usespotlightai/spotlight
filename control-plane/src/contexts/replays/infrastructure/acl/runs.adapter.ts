@@ -41,6 +41,7 @@ const RUN_POLICY: RunPolicyContract = {
   asks: 'recorded',
   listed: false,
   exclusive: false,
+  waitsOutUsageLimits: false,
 };
 
 const TRIAL_POLICY: RunPolicyContract = { ...RUN_POLICY, gated: true };
@@ -96,6 +97,7 @@ const trialOrderOf = (run: RunId, trial: WorkTrialRun): RunOrderContract => {
           path: each.path,
           commit: each.commit,
           repository: each.repository,
+          ...(each.base === undefined ? {} : { base: each.base }),
         })),
         movesOnAfter: [...trial.movesOnAfter.words],
         asOf: trial.asOf?.toISOString() ?? null,

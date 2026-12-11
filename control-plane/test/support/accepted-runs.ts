@@ -53,42 +53,51 @@ export const acceptedByAPerson = (
 export const decidedByAPerson = async (
   app: INestApplication,
   run: AcceptedRun,
-  action: 'accepted' | 'sent-back',
+  action: 'accepted' | 'sent-back' | 'passed-on',
   at = new Date(),
   runNumber = 1,
 ): Promise<void> => {
   const taskId = TaskId.of(run.taskId);
-
-  await app.get(DrizzleRunRecordRepository).add(
-    RunRecord.empty(RunId.of(run.runId), run.workspaceId, taskId)
-      .recordEnd(
-        RunEnd.of({
-          location: RunLocation.of({
-            teamId: run.teamId,
-            lineId: LineId.of(run.lineId),
-            stationId: StationId.of(run.stationId),
-            taskId,
-          }),
-          fingerprint: null,
-          agentFingerprint: null,
-          agentConfig: RunAgentConfig.of({
-            harness: 'claude-code',
-            model: null,
-            effort: null,
-            profileKey: null,
-            repositories: [],
-            skills: [],
-          }),
-          queuedAt: null,
-          startedAt: null,
-          endedAt: at,
-          ending: 'completed',
-          failure: null,
-          runNumber,
-          queuedMs: 0,
-          runningMs: 0,
-        }),
-      )
-      .recordAction(PersonAction.of(action, at, UserId.of('user_actor'))),
+  const ended = RunRecord.empty(
+    RunId.of(run.runId),
+    run.workspaceId,
+    taskId,
+  ).recordEnd(
+    RunEnd.of({
+      location: RunLocation.of({
+        teamId: run.teamId,
+        lineId: LineId.of(run.lineId),
+        stationId: StationId.of(run.stationId),
+        taskId,
+      }),
+      fingerprint: null,
+      agentFingerprint: null,
+      agentConfig: RunAgentConfig.of({
+        harness: 'claude-code',
+        model: null,
+        effort: null,
+        profileKey: null,
+        repositories: [],
+        skills: [],
+      }),
+      queuedAt: null,
+      startedAt: null,
+      endedAt: at,
+      ending: 'completed',
+      failure: null,
+      runNumber,
+      queuedMs: 0,
+      runningMs: 0,
+    }),
   );
+
+  await app
+    .get(DrizzleRunRecordRepository)
+    .add(
+      action === 'passed-on'
+        ? ended
+        : ended.recordAction(
+            PersonAction.of(action, at, UserId.of('user_actor')),
+          ),
+    );
 };

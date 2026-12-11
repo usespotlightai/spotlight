@@ -26,6 +26,7 @@ const memberAt = (task: string) => ({
   taskId: TaskId.of(task),
   stationId: STATION,
   at: new Date(NOW.getTime() - 60_000),
+  by: 'person' as const,
 });
 
 const pattern = Pattern.ofCorrection({

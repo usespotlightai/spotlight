@@ -19,6 +19,7 @@ export const memberOf = (
   taskId: TaskId.of(task),
   stationId: StationId.of('station_build'),
   at,
+  by: 'person' as const,
 });
 
 export const aSurfacedPattern = (id: string, at: Date): Pattern =>

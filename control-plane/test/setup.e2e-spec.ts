@@ -135,6 +135,7 @@ describe('the open setup lists of a team', () => {
         line,
         body: TaskNoteBody.of('Working on it.'),
         anchor: null,
+        aside: null,
       },
       {
         at: NOW,

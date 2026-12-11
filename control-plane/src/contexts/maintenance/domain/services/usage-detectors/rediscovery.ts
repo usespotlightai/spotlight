@@ -11,6 +11,7 @@ import {
   cut,
   listed,
   medianOf,
+  plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
@@ -18,6 +19,14 @@ import type {
   EarlyReadsRead,
   RunEarlyReads,
 } from '@maintenance/domain/value-objects/early-reads-run';
+import {
+  type FindingProse,
+  listedParts,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import { addedCosts } from '@maintenance/domain/value-objects/run-trail';
 import {
   DAY_MS,
@@ -205,7 +214,13 @@ const stepsOf = (run: MeasuredRun, found: readonly RepeatedRead[]): number[] =>
     .sort((a, b) => a - b)
     .slice(0, MAX_EXAMPLE_STEPS);
 
-const costFactOf = (runs: readonly MeasuredRun[]): UsageFact[] => {
+interface MedianCost {
+  readonly amount: number;
+  readonly currency: string;
+  readonly runs: number;
+}
+
+const medianCostOf = (runs: readonly MeasuredRun[]): MedianCost | null => {
   const costs = runs.flatMap((each) =>
     each.early.cost ? [each.early.cost] : [],
   );
@@ -213,22 +228,30 @@ const costFactOf = (runs: readonly MeasuredRun[]): UsageFact[] => {
   const currency = firstOf([...currencies]);
 
   if (costs.length === 0 || currencies.size !== 1 || currency === undefined) {
-    return [];
+    return null;
   }
 
   const amounts = costs.map((each) => each.amount).sort((a, b) => a - b);
   const middle = Math.floor(amounts.length / 2);
-  const median =
+  const amount =
     amounts.length % 2 === 1
       ? (amounts[middle] ?? 0)
       : ((amounts[middle - 1] ?? 0) + (amounts[middle] ?? 0)) / 2;
 
-  return [
-    {
-      label: 'Cost before the first change',
-      value: `${moneyOf(median, currency)} per run, median over ${counted(costs.length, 'run', 'runs')}`,
-    },
-  ];
+  return { amount, currency, runs: costs.length };
+};
+
+const costFactOf = (runs: readonly MeasuredRun[]): UsageFact[] => {
+  const cost = medianCostOf(runs);
+
+  return cost === null
+    ? []
+    : [
+        {
+          label: 'Cost before the first change',
+          value: `${moneyOf(cost.amount, cost.currency)} per run, median over ${counted(cost.runs, 'run', 'runs')}`,
+        },
+      ];
 };
 
 const unmeasuredFactOf = (input: {
@@ -258,6 +281,107 @@ const droppedFactOf = (
           value: `${over} of ${which} read more than ${DIGEST_LIMITS.earlyReads} things before their first change. Only their first ${DIGEST_LIMITS.earlyReads} count, so the shares can be higher`,
         },
       ];
+};
+
+const unmeasuredProseOf = (input: {
+  readonly measured: number;
+  readonly read: number;
+}): ProsePart[] => {
+  const left = input.read - input.measured;
+
+  return left === 0
+    ? []
+    : [
+        text(' '),
+        value(left),
+        text(' of '),
+        value(input.read),
+        text(
+          ` ${plural(input.read, 'run', 'runs')} could not be read, so Spotlight leaves ${plural(left, 'it', 'them')} out.`,
+        ),
+      ];
+};
+
+const detailProseOf = (
+  runs: readonly MeasuredRun[],
+  repeating: readonly MeasuredRun[],
+): ProsePart[] => {
+  const cost = medianCostOf(repeating);
+  const dropped = runs.filter((each) => each.early.droppedReads > 0).length;
+  const calls = medianOf(repeating.map((each) => each.early.calls));
+
+  return [
+    text('Before their first change, these runs make '),
+    value(calls),
+    text(` ${plural(calls, 'call', 'calls')}, median.`),
+    ...(cost === null
+      ? []
+      : [
+          text(' That costs '),
+          value(moneyOf(cost.amount, cost.currency)),
+          text(' per run, median.'),
+        ]),
+    ...(dropped === 0
+      ? []
+      : [
+          text(' '),
+          value(dropped),
+          text(
+            ` ${plural(dropped, 'run reads', 'runs read')} more than ${DIGEST_LIMITS.earlyReads} things first. Only the first ${DIGEST_LIMITS.earlyReads} count, so the shares can be higher.`,
+          ),
+        ]),
+  ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  runs: readonly MeasuredRun[];
+  found: readonly RepeatedRead[];
+  repeating: readonly MeasuredRun[];
+  read: number;
+  threshold: number;
+  share: number;
+  which: string;
+}): FindingProse => {
+  const { runs, found, threshold } = input;
+  const shown = found.slice(0, SHOWN_READS);
+  const more = found.length - shown.length;
+  const files = found.every((each) => each.read.kind === 'read');
+
+  return {
+    headline: `${input.station.name} runs read the same ${files ? 'files' : 'things'} before they change anything`,
+    paragraphs: [
+      [
+        text('Runs at '),
+        stationPart(input.station),
+        text(' read '),
+        ...listedParts([
+          ...shown.map((each) => [value(shownOf(each.read))]),
+          ...(more > 0 ? [[value(more), text(' more')]] : []),
+        ]),
+        text(' before their first change. The most repeated read is in '),
+        value(`${input.share}%`),
+        text(` of ${input.which}, and `),
+        value(input.repeating.length),
+        text(
+          ` of ${counted(runs.length, 'run', 'runs')} ${plural(input.repeating.length, 'makes', 'make')} one or more of these reads. The limit is `,
+        ),
+        value(`${threshold}%`),
+        text(' of the runs on '),
+        value(RULE.evidence.tasks),
+        text(` ${plural(RULE.evidence.tasks, 'task', 'tasks')}.`),
+        ...unmeasuredProseOf({ measured: runs.length, read: input.read }),
+      ],
+      detailProseOf(runs, input.repeating),
+    ],
+    share: null,
+    proposal: [
+      text(
+        `Add what these ${files ? 'files hold' : 'reads find'} to the team memory, so that the runs know where to start. Check the draft before you approve it.`,
+      ),
+    ],
+    examplesLead: 'Runs that read them first',
+  };
 };
 
 const exampleNoteOf = (
@@ -344,6 +468,16 @@ const findingOf = (input: {
       ...droppedFactOf(runs, which),
       ...unmeasuredFactOf({ measured: runs.length, read: input.read }),
     ],
+    prose: proseOf({
+      station,
+      runs,
+      found,
+      repeating,
+      read: input.read,
+      threshold,
+      share,
+      which,
+    }),
     examples: examples.map((each) => ({
       runId: each.runId,
       taskId: each.taskId,

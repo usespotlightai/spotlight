@@ -38,7 +38,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -112,6 +112,10 @@ class FakeWork implements WorkPort {
   }
 
   async saidWith(): Promise<PersonNote | null> {
+    return null;
+  }
+
+  async stopAnswered(): Promise<null> {
     return null;
   }
 
@@ -488,6 +492,20 @@ describe('maintenance after a person reverts the fix of a pattern', () => {
         REASON,
         'The pattern waits for the team again. File a new task, or dismiss the pattern.',
       ]);
+      expect(
+        (
+          await db
+            .select({ subject: schema.notice.subject })
+            .from(schema.notice)
+            .where(
+              and(
+                eq(schema.notice.teamId, team.teamId.value),
+                eq(schema.notice.link, notice.link),
+                isNull(schema.notice.resolvedAt),
+              ),
+            )
+        ).map((each) => each.subject),
+      ).toEqual([notice.subject]);
 
       const revert = await drained(async () =>
         (

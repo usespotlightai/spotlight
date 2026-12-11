@@ -1,6 +1,16 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { reviewsTheHandOver } from '@maintenance/domain/services/agent-review';
-import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  counted,
+  plural,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  type FindingProse,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import type {
   HandOffRun,
   SendBackReason,
@@ -18,7 +28,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -265,6 +275,85 @@ const examplesOf = (
   );
 };
 
+const reasonProseOf = (
+  bounces: readonly HandOffBounce[],
+  said: ReadonlyMap<string, string>,
+): ProsePart[] => {
+  const runs = bounces.length;
+  const given = bounces.filter((each) => said.has(each.runId.value));
+  const relayed = bounces.filter((each) => each.relayed).length;
+  const latest = firstOf(
+    [...given].sort(
+      (a, b) =>
+        b.sentBackAt.getTime() - a.sentBackAt.getTime() ||
+        a.runId.value.localeCompare(b.runId.value),
+    ),
+  );
+  const reason =
+    latest === undefined ? undefined : said.get(latest.runId.value);
+
+  return [
+    ...(reason === undefined
+      ? [text('No run gives a reason.')]
+      : [
+          value(given.length),
+          text(
+            ` of ${counted(runs, 'run', 'runs')} ${plural(given.length, 'gives', 'give')} a reason. The latest reason is `,
+          ),
+          value(quoted(reason)),
+          text('.'),
+        ]),
+    ...(relayed > 0
+      ? [
+          text(' '),
+          value(relayed),
+          text(
+            ` of ${counted(runs, 'run', 'runs')} went back because a person asked for it.`,
+          ),
+        ]
+      : []),
+  ];
+};
+
+const proseOf = (input: {
+  pair: HandOffPair;
+  bounces: readonly HandOffBounce[];
+  said: ReadonlyMap<string, string>;
+  tasks: number;
+  when: string;
+}): FindingProse => {
+  const { pair, bounces, tasks } = input;
+  const runs = bounces.length;
+
+  return {
+    headline: `${pair.to.name} sends work from ${pair.from.name} back`,
+    paragraphs: [
+      [
+        stationPart(pair.to),
+        text(' sent work from '),
+        stationPart(pair.from),
+        text(' back on '),
+        value(tasks),
+        text(` ${plural(tasks, 'task', 'tasks')} ${input.when}. It sent back `),
+        value(runs),
+        text(` ${plural(runs, 'run', 'runs')} in all. The limit is `),
+        value(RULE.evidence.tasks),
+        text(` ${plural(RULE.evidence.tasks, 'task', 'tasks')}.`),
+      ],
+      reasonProseOf(bounces, input.said),
+    ],
+    share: null,
+    proposal: [
+      text('Agree on what work from '),
+      value(pair.from.name),
+      text(' must have before '),
+      value(pair.to.name),
+      text(' takes it.'),
+    ],
+    examplesLead: 'Runs sent back',
+  };
+};
+
 const findingOf = (input: {
   pair: HandOffPair;
   bounces: readonly HandOffBounce[];
@@ -312,6 +401,7 @@ const findingOf = (input: {
           ]
         : []),
     ],
+    prose: proseOf({ pair, bounces, said, tasks, when }),
     examples: examplesOf(bounces, said).map((each) => {
       const reason = said.get(each.runId.value);
 

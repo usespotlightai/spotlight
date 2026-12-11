@@ -20,6 +20,7 @@ import { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
+import { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
 import { RunUsageRecorded } from '@runs/domain/events/run-usage-recorded.event';
 import { ArchiveDigest } from '@runs/domain/value-objects/archive-digest.vo';
 import { ArchiveGrantee } from '@runs/domain/value-objects/archive-grantee.vo';
@@ -111,6 +112,7 @@ export const RUNS_PAYLOAD_TYPES = [
   RunLeaseExpired,
   RunSuspended,
   RunUnfetched,
+  RunUsageLimited,
   RunPaused,
   RunBriefed,
   RunStartHooksSkipped,

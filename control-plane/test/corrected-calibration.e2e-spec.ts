@@ -40,6 +40,7 @@ const FULL = randomUUID();
 const NEWEST_BACK = randomUUID();
 const MOSTLY_BACK = randomUUID();
 const REPLIED = randomUUID();
+const REBASED = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -91,7 +92,7 @@ const aTask = async (stationId = BUILD): Promise<string> => {
 // `runNumber` above 1 is a later round at the station: a send-back, rebase or retry.
 const aRun = async (
   taskId: string,
-  accepted: boolean,
+  accepted: boolean | 'passed-on',
   at = new Date(),
   { stationId = BUILD, runNumber = 1 } = {},
 ): Promise<string> => {
@@ -167,7 +168,7 @@ const aRun = async (
       taskId,
       runId,
     },
-    accepted ? 'accepted' : 'sent-back',
+    accepted === 'passed-on' ? accepted : accepted ? 'accepted' : 'sent-back',
     at,
     runNumber,
   );
@@ -177,9 +178,10 @@ const aRun = async (
 
 const correctedBy = async (
   runId: string,
-  source: 'review-comment' | 'message',
+  source: 'review-comment' | 'message' | 'agent-review',
   verdict: 'none' | 'pattern' | null = null,
   stationId = BUILD,
+  outsideCause: 'base-moved' | null = null,
 ) => {
   await db.insert(schema.correction).values({
     id: randomUUID(),
@@ -193,8 +195,9 @@ const correctedBy = async (
     key: `note:${randomUUID()}`,
     text: 'This needs a test that fails without the change.',
     notePosition: 1,
-    authorId: team.owner.value,
+    authorId: source === 'agent-review' ? null : team.owner.value,
     at: new Date(),
+    outsideCause,
     verdict,
     patterns:
       verdict === 'pattern'
@@ -372,6 +375,7 @@ beforeAll(async () => {
       { id: NEWEST_BACK, key: 'newest-back', name: 'Newest back' },
       { id: MOSTLY_BACK, key: 'mostly-back', name: 'Mostly back' },
       { id: REPLIED, key: 'replied', name: 'Replied' },
+      { id: REBASED, key: 'rebased', name: 'Rebased' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -389,7 +393,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 9,
+      position: 10,
       kind: 'completed',
     },
   ]);
@@ -467,7 +471,7 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
 
   it('reads newly corrected tasks on the sent-back side once a calibration measures again (DOP-61)', async () => {
     await correctedBy(present(uncorrected[0]), 'review-comment');
-    await correctedBy(present(uncorrected[1]), 'message');
+    await correctedBy(present(uncorrected[1]), 'message', 'pattern');
 
     const started = bodyOf<{ measuringReplayId: string }>(
       await bearing(planToken).post(calibrationPath()).expect(201),
@@ -710,6 +714,80 @@ describe('a first run people corrected by reply after it asked (R10-18)', () => 
 
     expect([...sides.sentBack]).toEqual([corrected]);
     expect([...sides.uncorrected]).toEqual([accepted]);
+  }, 120_000);
+});
+
+describe('a station whose tasks go round again only to rebase onto a moved base (R11-P3-13)', () => {
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+
+  it('keeps the first run on the accepted side when no round after it was faulted for its work', async () => {
+    const rebased = await aTask(REBASED);
+    const first = await aRun(rebased, 'passed-on', minutesAgo(90), {
+      stationId: REBASED,
+    });
+
+    for (let round = 2; round <= 6; round += 1) {
+      const rebase = await aRun(
+        rebased,
+        'passed-on',
+        minutesAgo(90 - round * 10),
+        {
+          stationId: REBASED,
+          runNumber: round,
+        },
+      );
+
+      if (round === 2) {
+        await correctedBy(rebase, 'agent-review', 'pattern', REBASED);
+      }
+    }
+    await aRun(rebased, true, minutesAgo(5), {
+      stationId: REBASED,
+      runNumber: 7,
+    });
+
+    const conflicted = await aTask(REBASED);
+    const conflictedFirst = await aRun(
+      conflicted,
+      'passed-on',
+      minutesAgo(60),
+      {
+        stationId: REBASED,
+      },
+    );
+
+    await correctedBy(
+      conflictedFirst,
+      'agent-review',
+      'none',
+      REBASED,
+      'base-moved',
+    );
+    await aRun(conflicted, true, minutesAgo(4), {
+      stationId: REBASED,
+      runNumber: 2,
+    });
+
+    const faulted = await aTask(REBASED);
+    const faultedFirst = await aRun(faulted, 'passed-on', minutesAgo(50), {
+      stationId: REBASED,
+    });
+
+    await correctedBy(faultedFirst, 'review-comment', null, REBASED);
+    await aRun(faulted, true, minutesAgo(3), {
+      stationId: REBASED,
+      runNumber: 2,
+    });
+
+    const sides = await app
+      .get(UncorrectedRuns)
+      .among([first, conflictedFirst, faultedFirst].map(RunId.of));
+
+    expect([...sides.uncorrected].sort()).toEqual(
+      [first, conflictedFirst].sort(),
+    );
+    expect([...sides.sentBack]).toEqual([faultedFirst]);
   }, 120_000);
 });
 

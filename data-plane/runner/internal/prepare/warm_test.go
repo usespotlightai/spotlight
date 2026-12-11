@@ -3,6 +3,7 @@ package prepare_test
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,5 +95,120 @@ func TestAWarmCheckoutRefusesAPathOutsideTheWorkspace(t *testing.T) {
 		if err := prepare.FromMirror(context.Background(), t.TempDir(), t.TempDir(), protocol.WarmCheckout{Path: path}); err == nil {
 			t.Errorf("the path %q was taken", path)
 		}
+	}
+}
+
+func TestALatestCheckoutMovesToTheMirrorsHeadAndKeepsOnlyIgnoredFiles(t *testing.T) {
+	source, mirrors, dir := t.TempDir(), t.TempDir(), t.TempDir()
+	git(t, source, "init", "--quiet", "--initial-branch", "trunk")
+	write(t, filepath.Join(source, ".gitignore"), "node_modules/\n")
+	write(t, filepath.Join(source, "README"), "one\n")
+	git(t, source, "add", ".")
+	git(t, source, "commit", "--quiet", "-m", "one")
+	mirror := filepath.Join(mirrors, "web.git")
+	git(t, mirrors, "clone", "--quiet", "--bare", source, mirror)
+	checkout := protocol.WarmCheckout{Path: "web"}
+	if err := prepare.FromMirror(context.Background(), mirrors, dir, checkout); err != nil {
+		t.Fatal(err)
+	}
+	tree := filepath.Join(dir, "web")
+	write(t, filepath.Join(tree, "README"), "edited\n")
+	write(t, filepath.Join(tree, "notes.txt"), "untracked\n")
+	write(t, filepath.Join(tree, "node_modules", "kept.js"), "installed\n")
+
+	write(t, filepath.Join(source, "README"), "two\n")
+	git(t, source, "commit", "--quiet", "-am", "two")
+	git(t, mirror, "fetch", "--quiet", source, "+refs/heads/*:refs/heads/*")
+	head := git(t, source, "rev-parse", "HEAD")
+
+	if err := prepare.FromMirror(context.Background(), mirrors, dir, checkout); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, tree, "rev-parse", "HEAD"); got == head {
+		t.Error("a plain warm checkout moved to the mirror's head")
+	}
+
+	if err := prepare.LatestFromMirror(context.Background(), mirrors, dir, checkout); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, tree, "rev-parse", "HEAD"); got != head {
+		t.Errorf("the checkout is at %s, want the mirror's head %s", got, head)
+	}
+	if got := git(t, tree, "branch", "--show-current"); got != "trunk" {
+		t.Errorf("the checkout is on %q, want trunk", got)
+	}
+	if body, _ := os.ReadFile(filepath.Join(tree, "README")); string(body) != "two\n" {
+		t.Errorf("README holds %q", body)
+	}
+	if _, err := os.Stat(filepath.Join(tree, "notes.txt")); !os.IsNotExist(err) {
+		t.Errorf("an untracked file is left: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, "node_modules", "kept.js")); err != nil {
+		t.Errorf("the installed dependencies are gone: %v", err)
+	}
+}
+
+func latestFixture(t *testing.T) (source, mirror, mirrors, dir, tree string) {
+	t.Helper()
+	source, mirrors, dir = t.TempDir(), t.TempDir(), t.TempDir()
+	git(t, source, "init", "--quiet", "--initial-branch", "trunk")
+	write(t, filepath.Join(source, "README"), "one\n")
+	git(t, source, "add", ".")
+	git(t, source, "commit", "--quiet", "-m", "one")
+	mirror = filepath.Join(mirrors, "web.git")
+	git(t, mirrors, "clone", "--quiet", "--bare", source, mirror)
+	if err := prepare.FromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+		t.Fatal(err)
+	}
+	return source, mirror, mirrors, dir, filepath.Join(dir, "web")
+}
+
+func advance(t *testing.T, source, mirror, readme string) string {
+	t.Helper()
+	write(t, filepath.Join(source, "README"), readme)
+	git(t, source, "commit", "--quiet", "-am", readme)
+	git(t, mirror, "fetch", "--quiet", source, "+refs/heads/*:refs/heads/*")
+	return git(t, source, "rev-parse", "HEAD")
+}
+
+func TestALatestCheckoutFindsTheDefaultBranchBesideATagOfItsName(t *testing.T) {
+	source, mirror, mirrors, dir, tree := latestFixture(t)
+	git(t, mirror, "tag", "trunk")
+	head := advance(t, source, mirror, "two\n")
+
+	if err := prepare.LatestFromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, tree, "rev-parse", "HEAD"); got != head {
+		t.Errorf("the checkout is at %s, want %s", got, head)
+	}
+	if got := git(t, tree, "branch", "--show-current"); got != "trunk" {
+		t.Errorf("the checkout is on %q, want trunk", got)
+	}
+}
+
+func TestALatestCheckoutEndsARebaseInProgress(t *testing.T) {
+	source, mirror, mirrors, dir, tree := latestFixture(t)
+	write(t, filepath.Join(tree, "README"), "mine\n")
+	git(t, tree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-am", "mine")
+	head := advance(t, source, mirror, "theirs\n")
+	git(t, tree, "fetch", "--quiet", mirror, "trunk")
+	rebase := exec.Command("git", "-c", "user.name=t", "-c", "user.email=t@t", "rebase", "FETCH_HEAD")
+	rebase.Dir = tree
+	if err := rebase.Run(); err == nil {
+		t.Fatal("the rebase had no conflict")
+	}
+
+	if err := prepare.LatestFromMirror(context.Background(), mirrors, dir, protocol.WarmCheckout{Path: "web"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, ".git", "rebase-merge")); !os.IsNotExist(err) {
+		t.Errorf("the rebase is still in progress: %v", err)
+	}
+	if got := git(t, tree, "status", "--porcelain"); got != "" {
+		t.Errorf("the checkout has changes: %q", got)
+	}
+	if got := git(t, tree, "rev-parse", "HEAD"); got != head {
+		t.Errorf("the checkout is at %s, want %s", got, head)
 	}
 }

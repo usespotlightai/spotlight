@@ -320,9 +320,11 @@ describe('RefreshReplaySets', () => {
 
   it('keeps the few first runs people accepted at a station that sends most back, so a calibration reads both sides (DOP-61)', async () => {
     await memory.setRepository.add(unrefreshed());
-    const sentBack = Array.from({ length: 33 }, (_, at) =>
-      recent(`sent_back_${at}`),
-    );
+    const sentBack = Array.from({ length: 33 }, (_, at) => {
+      insights.sentBack.add(`sent_back_${at}`);
+
+      return recent(`sent_back_${at}`);
+    });
     // Accepted as they left the station, but unlabelled: insights gives them no outcome.
     const accepted = ['accepted_0', 'accepted_1'].map((run) => {
       insights.acceptedLater.set(run, run);
@@ -366,7 +368,7 @@ describe('RefreshReplaySets', () => {
     );
   });
 
-  it('refreshes a set that is not full a day after its last refresh', async () => {
+  it('takes in, within 15 minutes, a task merged since a set that is not full was refreshed', async () => {
     suppliers.trialableRuns.recent = [recent('run_1')];
     await memory.setRepository.add(unrefreshed(NOW));
 
@@ -375,7 +377,7 @@ describe('RefreshReplaySets', () => {
     expect(runsOfSet()).toEqual([]);
 
     await memory.setRepository.save(
-      unrefreshed(new Date(NOW.getTime() - 2 * DAY_MS)),
+      unrefreshed(new Date(NOW.getTime() - 16 * 60_000)),
     );
     await refreshing().processDue();
 
@@ -388,7 +390,7 @@ describe('RefreshReplaySets', () => {
     suppliers.trialableRuns.recent = [recent('run_1')];
     const repository = {
       ...memory.setRepository,
-      atLiveStationsRefreshedBefore: async () => [fresh],
+      dueForRefresh: async () => [fresh],
     };
 
     await new RefreshReplaySets(
@@ -523,9 +525,7 @@ describe('RefreshReplaySets', () => {
       );
     }
 
-    const due = await memory.setRepository.atLiveStationsRefreshedBefore(
-      refreshCutoff(NOW).unfilledBefore,
-    );
+    const due = await memory.setRepository.dueForRefresh(refreshCutoff(NOW));
 
     expect(due.map((each) => each.id.value)).toEqual([
       'set_a',

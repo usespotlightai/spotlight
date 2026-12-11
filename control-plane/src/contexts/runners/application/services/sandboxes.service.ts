@@ -411,7 +411,7 @@ export class Sandboxes
       ? await this.hosts.find(HostId.of(hostId))
       : null;
 
-    if (!found?.warm || !host) {
+    if (!found?.warm || !host || !found.warmFitsOn(host, offer, at)) {
       return null;
     }
 
@@ -443,6 +443,12 @@ export class Sandboxes
           path: each.path,
           setup: each.setup,
         })),
+        base: found.base
+          ? {
+              name: found.base.name.value,
+              from: found.base.from?.value ?? null,
+            }
+          : null,
       },
     };
   }

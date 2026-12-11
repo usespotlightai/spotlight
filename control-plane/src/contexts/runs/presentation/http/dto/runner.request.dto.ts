@@ -157,6 +157,14 @@ export class CheckoutHeadRequestDto {
       'The commit HEAD was at when the runner read it, as its full SHA-1 or SHA-256. For a starting point, after the working copy was restored and the checkout prepared. For a completion, at the end of the turn.',
   })
   readonly commit!: string;
+
+  @ApiProperty({
+    required: false,
+    example: '9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d',
+    description:
+      'For a starting point, the commit the checkout’s base branch was at as the run fetched it, as its full SHA. A replay of the run serves its base branch at this commit.',
+  })
+  readonly base?: string;
 }
 
 export class RevealSandboxEnvRequestDto {

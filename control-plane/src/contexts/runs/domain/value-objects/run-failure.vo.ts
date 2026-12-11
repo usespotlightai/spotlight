@@ -7,7 +7,12 @@ import {
 
 export const RUN_FAILURES = {
   exited: Retry.never(),
-  'usage-limited': Retry.never(),
+  // A run that waits out usage limits runs six times at most; the limit's hold, not this backoff, sets each wait (R11-P3-4).
+  'usage-limited': Retry.backoff({
+    maxAttempts: 6,
+    initialDelayMs: 0,
+    maxDelayMs: 0,
+  }),
   unprepared: Retry.never(),
   // GitHub refused or dropped a fetch for a reason that passes, such as a 403, 429, 5xx or network error; tried four times over about three and a half minutes (R11-P3-1).
   unfetched: Retry.backoff({

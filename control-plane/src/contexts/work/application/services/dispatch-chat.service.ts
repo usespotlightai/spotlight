@@ -149,6 +149,7 @@ export class DispatchChat implements ChatDispatching {
           const setup = chatSetupOf(repository, lines);
 
           return RunSpecPartsMapper.proxiedCheckout({
+            repository,
             path: checkoutPathOf(repository),
             branch: null,
             ref: null,

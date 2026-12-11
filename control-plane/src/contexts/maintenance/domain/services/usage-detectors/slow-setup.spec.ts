@@ -15,6 +15,7 @@ import {
   slowSetupSettling,
 } from '@maintenance/domain/services/usage-detectors/slow-setup';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import type {
   SetupRun,
   SetupTime,
@@ -130,7 +131,35 @@ const afterFix = (count: number, setup: (index: number) => SetupTime) =>
     (index) => new Date(FIXED_AT.getTime() + (index + 1) * HOUR_MS),
   );
 
+const shownOf = (paragraph: ProseParagraph | null | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the slow setup detector', () => {
+  it('reads as the median setup time against the limit, with the slowest steps and the setup share', () => {
+    const { prose } = slow();
+
+    expect(prose?.headline).toBe(
+      'Implementation runs spend more than 50% of their time in setup',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'Setup takes 2m of a 3m 20s run at Implementation, median over the last 20 runs. The limit is 50% of the run, and 20 of 20 runs reach it.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'The slowest setup step is setup at 1m 36s, then prepare at 18s and restore at 6s.',
+    );
+    expect(prose?.share).toEqual({
+      part: 'Setup',
+      rest: 'Rest of the run',
+      percent: 60,
+    });
+    expect(shownOf(prose?.proposal)).toBe(
+      'Make the setup step faster with a warm image, a cached install or a smaller checkout.',
+    );
+    expect(prose?.examplesLead).toBe('Slowest runs');
+  });
+
   it('finds a station whose runs spend half or more of their wall time in setup', () => {
     const finding = slow();
 

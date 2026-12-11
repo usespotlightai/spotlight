@@ -144,6 +144,7 @@ describe('Notices', () => {
       teamId: TeamId.of('team_1'),
       form: 'advice',
       subject: team.subject,
+      endedAt: null,
     });
 
     expect(
@@ -161,6 +162,7 @@ describe('Notices', () => {
     headline: 'dev-host, the only host of the pool default, is offline',
     points: ['Start a host.'],
     autoResolve: true,
+    cameBackAt: null,
   };
 
   describe('resolved by an admin', () => {
@@ -227,6 +229,151 @@ describe('Notices', () => {
       await reopen(id);
       expect(onlyOf(memory).resolvedAt).toBeNull();
     });
+  });
+
+  describe('a notice shown again each time its cause comes back, with the handling clock frozen', () => {
+    const cause = (minutes: number, skewMs: number) =>
+      new Date(NOW.getTime() + skewMs + minutes * 60_000);
+    const SKEWS = [
+      ['the same as the clock', 0],
+      ['ahead of the clock', 2 * 60 * 60_000],
+      ['behind the clock', -90_000],
+    ] as const;
+    const surfaced = (headline: string, cameBackAt: Date | null): NoticeOf => ({
+      ...STALLED,
+      addressee: null,
+      form: 'pattern',
+      subject: 'pattern pattern_1',
+      headline,
+      autoResolve: true,
+      cameBackAt,
+    });
+    const over = () => {
+      const memory = new InMemoryNotices();
+      const notices = noticesOver(memory);
+      const settled = (endedAt: Date | null) =>
+        notices.resolve({
+          teamId: TeamId.of('team_1'),
+          form: 'pattern',
+          subject: 'pattern pattern_1',
+          endedAt,
+        });
+      const states = () =>
+        [...memory.stored.values()].map((each) => [
+          each.wording.headline,
+          each.resolvedAt === null ? 'open' : 'resolved',
+        ]);
+
+      return { notices, settled, states };
+    };
+
+    for (const [name, skew] of SKEWS) {
+      it(`is raised again when it comes back after it settled, with the cause times ${name}`, async () => {
+        const { notices, settled, states } = over();
+
+        await notices.create(surfaced('It surfaced', cause(0, skew)));
+        await settled(cause(10, skew));
+        await notices.create(surfaced('It came back', cause(20, skew)));
+
+        expect(states()).toEqual([['It came back', 'open']]);
+      });
+
+      it(`stays open when the settling from before it came back arrives after the comeback, with the cause times ${name}`, async () => {
+        const { notices, settled, states } = over();
+
+        await notices.create(surfaced('It surfaced', cause(0, skew)));
+        await notices.create(surfaced('It came back', cause(20, skew)));
+        await settled(cause(10, skew));
+
+        expect(states()).toEqual([['It surfaced', 'open']]);
+
+        await settled(cause(30, skew));
+
+        expect(states()).toEqual([['It surfaced', 'resolved']]);
+      });
+
+      it(`stays resolved for a comeback from before it settled, as one delivered late, with the cause times ${name}`, async () => {
+        const { notices, settled, states } = over();
+
+        await notices.create(surfaced('It surfaced', cause(0, skew)));
+        await settled(cause(10, skew));
+        await notices.create(surfaced('It surfaced', cause(0, skew)));
+        await notices.create(surfaced('Late', cause(5, skew)));
+
+        expect(states()).toEqual([['It surfaced', 'resolved']]);
+      });
+    }
+
+    it('keeps one open notice, its wording as it was, for a comeback delivered twice', async () => {
+      const { notices, states } = over();
+
+      await notices.create(surfaced('It surfaced', cause(0, 0)));
+      await notices.create(surfaced('It came back', cause(20, 0)));
+      await notices.create(surfaced('It came back', cause(20, 0)));
+
+      expect(states()).toEqual([['It surfaced', 'open']]);
+    });
+
+    it('stays resolved once a later settling arrived, when a comeback from between the two arrives last', async () => {
+      const { notices, settled, states } = over();
+
+      await notices.create(surfaced('It surfaced', cause(0, 0)));
+      await settled(cause(10, 0));
+      await settled(cause(30, 0));
+      await notices.create(surfaced('Late', cause(20, 0)));
+
+      expect(states()).toEqual([['It surfaced', 'resolved']]);
+    });
+
+    it('settles a tie as resolved: a settling at the time it came back resolves it, and a comeback at the time it settled leaves it resolved', async () => {
+      const settledLast = over();
+
+      await settledLast.notices.create(surfaced('It surfaced', cause(10, 0)));
+      await settledLast.settled(cause(10, 0));
+
+      expect(settledLast.states()).toEqual([['It surfaced', 'resolved']]);
+
+      const cameBackLast = over();
+
+      await cameBackLast.notices.create(surfaced('It surfaced', cause(0, 0)));
+      await cameBackLast.settled(cause(10, 0));
+      await cameBackLast.notices.create(surfaced('Again', cause(10, 0)));
+
+      expect(cameBackLast.states()).toEqual([['It surfaced', 'resolved']]);
+    });
+  });
+
+  it('keeps the old behaviour for producers that do not say when the cause came back: a notice on the same subject is never raised again', async () => {
+    const memory = new InMemoryNotices();
+    const notices = noticesOver(memory);
+    const states = () =>
+      [...memory.stored.values()].map((each) => [
+        each.wording.headline,
+        each.resolvedAt === null ? 'open' : 'resolved',
+      ]);
+
+    await notices.createAboutWorkspace(OUTAGE);
+    await notices.resolveInWorkspace({
+      workspaceId: OUTAGE.workspaceId,
+      form: 'advice',
+      subject: OUTAGE.subject,
+    });
+    await notices.createAboutWorkspace({ ...OUTAGE, headline: 'Again' });
+
+    const advice = { ...STALLED, addressee: null, form: 'advice' as const };
+    await notices.create(advice);
+    await notices.resolve({
+      teamId: TeamId.of('team_1'),
+      form: 'advice',
+      subject: advice.subject,
+      endedAt: null,
+    });
+    await notices.create({ ...advice, headline: 'Again' });
+
+    expect(states()).toEqual([
+      ['dev-host, the only host of the pool default, is offline', 'resolved'],
+      ['The search stalled', 'resolved'],
+    ]);
   });
 
   it('creates one notice about the whole workspace, with no team and no addressee, and resolves it', async () => {

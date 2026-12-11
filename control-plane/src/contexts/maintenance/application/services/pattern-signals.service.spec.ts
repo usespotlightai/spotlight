@@ -244,6 +244,7 @@ describe('scoring runs on a pattern signal', () => {
         taskId: TaskId.of('task'),
         stationId: partial({}),
         at: NOW,
+        by: 'person' as const,
       })),
     });
     const { signals, read } = setup({

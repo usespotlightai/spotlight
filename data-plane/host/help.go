@@ -15,6 +15,7 @@ var hostHelp = help.Command{
 	Examples: []help.Example{
 		{Comment: "Connect this machine and install the host as a service", Command: "spotlight host init"},
 		{Command: "spotlight host status"},
+		{Comment: "Build a base for the working copies of the pool or trust", Command: "spotlight host base base-v1 --line acme/delivery"},
 		{Comment: "Open the dashboard for the host and the login", Command: "spotlight"},
 	},
 	Notes: []string{
@@ -77,6 +78,30 @@ var statusHelp = help.Command{
 	Flags:    []help.Flag{{Name: "json", Usage: "Print the status as JSON."}},
 	Examples: []help.Example{{Command: "spotlight host status"}},
 	Docs:     docs + "#spotlight-host-status",
+}
+
+var baseHelp = help.Command{
+	Path:    "host base",
+	Summary: "Build a base for the working copies of the pool or trust: a snapshot of a line's checkouts, set up.",
+	Usage:   []string{"spotlight host base <name> --line <team/line> [--from <base>] [--wait <duration>]"},
+	Flags: []help.Flag{
+		{Name: "line", Value: "<team/line>", Usage: "The line whose repositories and setup the base holds."},
+		{Name: "from", Value: "<base>", Usage: "A base in the store to build on. Default: an empty working copy."},
+		{Name: "wait", Value: "<duration>", Usage: "How long to wait for the build, such as 30m. Default: 2h30m."},
+	},
+	Examples: []help.Example{
+		{Command: "spotlight host base base-v1 --line acme/delivery"},
+		{Comment: "Refresh a base: build a new one from the old one, then set the new name in Terraform", Command: "spotlight host base base-v2 --line acme/delivery --from base-v1"},
+	},
+	Exits: []help.Exit{
+		{Code: 0, Means: "The base is built."},
+		{Code: 1, Means: "Spotlight refused the order, the build failed, or it did not finish within --wait."},
+	},
+	Notes: []string{
+		"It uses this host's settings, so it needs no login. A host of the same pool or trust builds the base. The pool or trust must keep working copies in a store.",
+		"When the base is built, it prints the line to set on the pool or trust in Terraform: base = \"<name>\".",
+	},
+	Docs: docs + "#spotlight-host-base",
 }
 
 var configHelp = help.Command{
@@ -198,6 +223,6 @@ var updateHelp = help.Command{
 }
 
 var Commands = []help.Command{
-	hostHelp, serveHelp, initHelp, statusHelp, configHelp, configGetHelp, configSetHelp, configUnsetHelp, configKeysHelp,
+	hostHelp, serveHelp, initHelp, statusHelp, baseHelp, configHelp, configGetHelp, configSetHelp, configUnsetHelp, configKeysHelp,
 	startHelp, stopHelp, reloadHelp, restartHelp, logsHelp, uninstallHelp, updateHelp, homeHelp,
 }

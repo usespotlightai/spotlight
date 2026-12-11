@@ -91,10 +91,15 @@ const archiveIdIn = (
   return archiveId;
 };
 
-const startedCheckoutOf = (raw: unknown) => ({
-  path: textAt(raw, 'path'),
-  commit: textAt(raw, 'commit'),
-});
+const startedCheckoutOf = (raw: unknown) => {
+  const base = textAt(raw, 'base');
+
+  return {
+    path: textAt(raw, 'path'),
+    commit: textAt(raw, 'commit'),
+    ...(base === '' ? {} : { base }),
+  };
+};
 
 interface Answerable {
   status(code: number): unknown;

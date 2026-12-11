@@ -7,6 +7,10 @@ import {
   type RunCheckFailuresPort,
 } from '@change-review/application/ports/run-check-failures.port';
 import {
+  BRANCH_PUSHES,
+  type BranchPushesPort,
+} from '@github/application/ports/branch-pushes.port';
+import {
   CHECK_RUNS,
   type CheckRunsPort,
 } from '@github/application/ports/check-runs.port';
@@ -64,6 +68,10 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import {
+  CORRECTIONS_WITHOUT_RUN,
+  type CorrectionsWithoutRunPort,
+} from '@maintenance/application/ports/corrections-without-run.port';
+import {
   FIX_CHANGES,
   type FixChangesPort,
 } from '@maintenance/application/ports/fix-changes.port';
@@ -100,6 +108,10 @@ import {
   type PeoplePort,
 } from '@maintenance/application/ports/people.port';
 import {
+  PUSHES_ON_BASE,
+  type PushesOnBasePort,
+} from '@maintenance/application/ports/pushes-on-base.port';
+import {
   ROUTES,
   type RoutesPort,
 } from '@maintenance/application/ports/routes.port';
@@ -123,6 +135,10 @@ import {
   SEARCH_OUTCOMES as MAINTENANCE_SEARCH_OUTCOMES,
   type SearchOutcomesPort as MaintenanceSearchOutcomesPort,
 } from '@maintenance/application/ports/search-outcomes.port';
+import {
+  STATION_ICONS,
+  type StationIconsPort,
+} from '@maintenance/application/ports/station-icons.port';
 import {
   STATION_RUNS,
   type StationRunsPort,
@@ -157,6 +173,7 @@ import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
 import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
+import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
 import { CanaryPatternReadings } from '@maintenance/application/services/canary-pattern-readings.service';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
@@ -175,6 +192,7 @@ import { PatternLinking } from '@maintenance/application/services/pattern-linkin
 import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
+import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
@@ -222,6 +240,7 @@ import { PatternAims } from '@maintenance/infrastructure/acl/pattern-aims.adapte
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
+import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
@@ -230,6 +249,7 @@ import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { SearchAskTitles } from '@maintenance/infrastructure/acl/search-ask-titles.adapter';
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
+import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
@@ -237,6 +257,7 @@ import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
+import { DrizzleCorrectionsWithoutRun } from '@maintenance/infrastructure/persistence/drizzle/ledgers/corrections-without-run.ledger';
 import { DrizzleUsageDigests } from '@maintenance/infrastructure/persistence/drizzle/readers/usage-digests.reader';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
@@ -381,6 +402,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (lines: LinesViewPort) => new Lines(lines),
   },
   {
+    provide: STATION_ICONS,
+    inject: [LINES_VIEW],
+    useFactory: (lines: LinesViewPort) => new StationIcons(lines),
+  },
+  {
     provide: PATTERN_NOTICES,
     inject: [NOTICES],
     useFactory: (notices: NoticesPort) => new PatternNotices(notices),
@@ -506,6 +532,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: PUSHES_ON_BASE,
+    inject: [BRANCH_PUSHES],
+    useFactory: (pushes: BranchPushesPort) => new PushesOnBase(pushes),
+  },
+  {
     provide: FIX_CHECKS,
     inject: [CHECK_RUNS, PULL_REQUESTS],
     useFactory: (checkRuns: CheckRunsPort, pullRequests: PullRequestPort) =>
@@ -555,6 +586,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new AssistCorrectionGrouper(sessions),
   },
   { provide: CORRECTIONS, useClass: DrizzleCorrectionRepository },
+  { provide: CORRECTIONS_WITHOUT_RUN, useClass: DrizzleCorrectionsWithoutRun },
   {
     provide: PATTERNS,
     useClass: DrizzlePatternRepository,
@@ -648,15 +680,42 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, WORK, CLOCK],
+    inject: [
+      CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
+      PATTERNS,
+      LINES,
+      RUN_COUNTS,
+      WORK,
+      STATION_ICONS,
+      CLOCK,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
       patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
       work: WorkPort,
+      icons: StationIconsPort,
       clock: ClockPort,
-    ) => new PatternViews(corrections, patterns, lines, runs, work, clock),
+    ) =>
+      new PatternViews(
+        corrections,
+        withoutRun,
+        patterns,
+        lines,
+        runs,
+        work,
+        icons,
+        clock,
+      ),
+  },
+  {
+    provide: BaseMovedCauses,
+    inject: [WORK, PUSHES_ON_BASE],
+    useFactory: (work: WorkPort, pushes: PushesOnBasePort) =>
+      new BaseMovedCauses(work, pushes),
   },
   {
     provide: RecordCorrections,
@@ -665,6 +724,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PEOPLE,
       LINES,
       CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
       TASK_GROUPINGS,
       ID_GENERATOR,
       TRANSACTION,
@@ -676,6 +736,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       people: PeoplePort,
       lines: LinesPort,
       corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
       groupings: TaskGroupingRepository,
       ids: IdGeneratorPort,
       transaction: TransactionPort,
@@ -687,6 +748,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         people,
         lines,
         corrections,
+        withoutRun,
         groupings,
         ids,
         transaction,
@@ -831,6 +893,42 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         patterns,
         work,
         lines,
+        clock,
+        transaction,
+        logger,
+      ),
+  },
+  {
+    provide: ReadOutsideCauses,
+    inject: [
+      CORRECTIONS,
+      PATTERNS,
+      TASK_GROUPINGS,
+      WORK,
+      BaseMovedCauses,
+      GROUPING_NOTICES,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      corrections: CorrectionRepository,
+      patterns: PatternRepository,
+      groupings: TaskGroupingRepository,
+      work: WorkPort,
+      causes: BaseMovedCauses,
+      notices: GroupingNoticesPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new ReadOutsideCauses(
+        corrections,
+        patterns,
+        groupings,
+        work,
+        causes,
+        notices,
         clock,
         transaction,
         logger,
@@ -1035,6 +1133,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: EraseMaintenance,
     inject: [
       CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
       PATTERNS,
       TASK_GROUPINGS,
       GROUPING_SPENDS,
@@ -1045,6 +1144,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
       patterns: PatternRepository,
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
@@ -1055,6 +1155,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ) =>
       new EraseMaintenance(
         corrections,
+        withoutRun,
         patterns,
         groupings,
         spends,
@@ -1136,6 +1237,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [
       CatchUpRunDigests,
       AttributeCorrections,
+      ReadOutsideCauses,
       GroupCorrections,
       FollowThrough,
       UsageDetectionSchedules,
@@ -1146,6 +1248,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (
       catchingUp: CatchUpRunDigests,
       attributing: AttributeCorrections,
+      reading: ReadOutsideCauses,
       grouping: GroupCorrections,
       following: FollowThrough,
       detecting: UsageDetectionSchedules,
@@ -1157,6 +1260,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         [
           catchingUp,
           attributing,
+          reading,
           grouping,
           following,
           detecting,

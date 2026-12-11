@@ -286,6 +286,28 @@ describe('ChatOutcomes', () => {
       ]);
     });
 
+    it('says in one sentence that the usage limit kept stopping it, not the harness’s words (R11-P3-4)', async () => {
+      const { outcomes, save } = outcomesOf(working());
+
+      await outcomes.onRunEnded(
+        runFailed({
+          requester: IN_CHAT,
+          session: 'session_1',
+          failure: 'usage-limited',
+          message: "Internal error: You've hit your 5-hour limit",
+          endedAt: '2026-09-14T09:07:00.000Z',
+        }),
+      );
+
+      expect(failuresIn(firstOf(save.mock.calls)?.[0])).toEqual([
+        {
+          body: 'The usage limit kept stopping the run; send it again later.',
+          runId: 'run_1',
+          at: new Date('2026-09-14T09:07:00.000Z'),
+        },
+      ]);
+    });
+
     it('records the exit code of a run that gave no reason', async () => {
       const { outcomes, save } = outcomesOf(working());
 

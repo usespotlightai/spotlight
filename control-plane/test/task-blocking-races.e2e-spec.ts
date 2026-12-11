@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { RunReadModel } from '@runs/application/services/run-read-model.service';
-import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { TranslatedDomainError } from '@shared-kernel/application/errors/translated-domain-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -41,6 +39,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { eventually } from './support/eventually';
+import { runReadModelIn } from './support/run-facts';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { createTeam } from './support/team';
@@ -379,7 +378,7 @@ describe('what blocks what, against Postgres (e2e)', () => {
     const inbox = new DrizzleInboxReader(
       database.db,
       partial<PersonReaderPort>({ findMany: async () => new Map() }),
-      new RunReadModel(new DrizzleRunFactsReader(context)),
+      runReadModelIn(context),
     );
 
     await block(web, [api]);

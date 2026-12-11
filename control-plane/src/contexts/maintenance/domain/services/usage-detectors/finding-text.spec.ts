@@ -1,6 +1,7 @@
 import {
   counted,
   cut,
+  plural,
   sentence,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +16,14 @@ describe('a count in the text of maintenance', () => {
       '0 runs',
       '3 runs',
     ]);
+  });
+
+  it('gives the word that agrees with a count', () => {
+    expect([
+      plural(1, 'was', 'were'),
+      plural(0, 'was', 'were'),
+      plural(2, 'was', 'were'),
+    ]).toEqual(['was', 'were', 'were']);
   });
 });
 

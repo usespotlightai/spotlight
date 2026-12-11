@@ -1,4 +1,7 @@
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  type Pattern,
+  teamPatternUnfiled,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
@@ -281,6 +284,20 @@ export const filingKindOf = (
     takes(lead, pattern)
     ? lead.filesTo
     : pattern.filesTo;
+};
+
+// Where filing sends it, for a pattern that is filed at all.
+export const fileableKindOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): Exclude<PatternFilingKind, 'team'> => {
+  const kind = filingKindOf(pattern, patterns);
+
+  if (kind === 'team') {
+    throw teamPatternUnfiled();
+  }
+
+  return kind;
 };
 
 // The pattern a task for this one is filed under: its lead, when its link goes to a task, else itself.

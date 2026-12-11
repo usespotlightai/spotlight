@@ -18,7 +18,10 @@ import {
   resolvedRevertTarget,
 } from '@github/domain/services/revert-convention';
 import type { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
-import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
+import type {
+  CheckSuiteReport,
+  SuiteRerun,
+} from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -178,6 +181,21 @@ export class PullRequestSync {
     if (url) {
       await this.changing(from, url, null, (known) =>
         known.reportCheckSuite(report),
+      );
+    }
+  }
+
+  async rerunAfterInfrastructureFailure(
+    from: DeliveryOrigin,
+    pullRequest: string,
+    head: string,
+    rerun: SuiteRerun,
+  ): Promise<void> {
+    const url = urlOf(pullRequest);
+
+    if (url) {
+      await this.changing(from, url, null, (known) =>
+        known.scheduleRerun(head, rerun),
       );
     }
   }

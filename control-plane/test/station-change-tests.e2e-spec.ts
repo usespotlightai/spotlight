@@ -1173,7 +1173,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'set-too-small',
       reason:
-        'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Let 2 more tasks be accepted at this station. Once the set has 5, searches can start again.',
+        'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Merge or accept 2 more tasks at this station. Once the set has 5, searches can start again.',
     });
   });
 

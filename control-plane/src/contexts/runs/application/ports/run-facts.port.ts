@@ -33,6 +33,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
+  'usage-limit',
 ] as const;
 
 type RunWaitReasonFact = (typeof RUN_WAIT_REASON_FACTS)[number];
@@ -58,6 +59,8 @@ export interface RunWaitFact {
   readonly reason: RunWaitReasonFact;
   readonly since: Date;
   readonly quiet: QuietHostsFact | null;
+  // Until when its harness's model account is held at a usage limit; set for usage-limit.
+  readonly until: Date | null;
 }
 
 export interface RunFacts {
@@ -112,6 +115,7 @@ interface RunStartedFromFact {
   readonly checkouts: readonly {
     readonly path: string;
     readonly commit: string;
+    readonly base?: string;
   }[];
 }
 

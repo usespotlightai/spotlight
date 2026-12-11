@@ -96,10 +96,34 @@ describe('a waiting run', () => {
       reason: 'no-pool-has-room',
       quiet: null,
       since: NOW,
+      until: null,
     });
     expect(currentWait(facts, null)).toBeNull();
     expect(currentWait({ ...facts, queuedAt: LATER }, wait)).toBeNull();
     expect(currentWait({ ...facts, reserved: true }, wait)).toBeNull();
     expect(currentWait({ ...facts, state: 'claimed' }, wait)).toBeNull();
+  });
+
+  it('waits out a usage-limit hold on its harness before any other reason (R11-P3-4)', () => {
+    const wait = {
+      reason: 'no-pool-has-room' as const,
+      quiet: null,
+      since: NOW,
+      queuedAt: EARLIER,
+    };
+    const facts = {
+      state: 'queued' as const,
+      queuedAt: EARLIER,
+      reserved: true,
+    };
+    const held = { since: EARLIER, until: LATER };
+
+    expect(currentWait(facts, wait, held)).toEqual({
+      reason: 'usage-limit',
+      quiet: null,
+      since: EARLIER,
+      until: LATER,
+    });
+    expect(currentWait({ ...facts, state: 'claimed' }, wait, held)).toBeNull();
   });
 });

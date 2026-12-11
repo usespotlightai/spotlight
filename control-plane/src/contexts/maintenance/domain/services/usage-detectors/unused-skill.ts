@@ -1,5 +1,8 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
-import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  counted,
+  plural,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
   inStartOrder,
   tasksOf,
@@ -10,6 +13,12 @@ import {
   partOfSubject,
   subjectOfPart,
 } from '@maintenance/domain/value-objects/config-part';
+import {
+  type FindingProse,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
@@ -42,6 +51,8 @@ interface PartUse {
   readonly usedBy: string;
   readonly notUsed: string;
   readonly noneUsed: string;
+  readonly unusedInHeadline: string;
+  readonly noneUsedSentence: string;
 }
 
 const PART_USES: Readonly<Record<PartKind, PartUse>> = {
@@ -52,6 +63,8 @@ const PART_USES: Readonly<Record<PartKind, PartUse>> = {
     usedBy: 'Runs that read it',
     notUsed: 'did not read',
     noneUsed: 'none of them read it',
+    unusedInHeadline: 'do not read',
+    noneUsedSentence: ', and none of them read it.',
   },
   tool: {
     configured: (run) => run.tools,
@@ -60,6 +73,9 @@ const PART_USES: Readonly<Record<PartKind, PartUse>> = {
     usedBy: 'Runs where it ran',
     notUsed: 'did not run',
     noneUsed: 'it ran in none of them (a call that was denied does not count)',
+    unusedInHeadline: 'do not use',
+    noneUsedSentence:
+      ', and it ran in none of them. A call that was denied does not count.',
   },
 };
 
@@ -108,6 +124,57 @@ const unusedStreakOf = (
 const meetsEvidence = (runs: readonly UsageRun[]): boolean =>
   runs.length >= EVIDENCE.runs && tasksOf(runs) >= EVIDENCE.tasks;
 
+const proseOf = (input: {
+  station: UsageStation;
+  part: ConfigPart;
+  runs: readonly UsageRun[];
+  afterFix: boolean;
+}): FindingProse => {
+  const { station, part, runs } = input;
+  const use = PART_USES[part.kind];
+  const accepted = runs.filter((each) => each.accepted === true).length;
+
+  return {
+    headline: `${station.name} runs ${use.unusedInHeadline} the ${part.name} ${part.kind}`,
+    paragraphs: [
+      [
+        ...(input.afterFix
+          ? [
+              text('After the fix, '),
+              value(runs.length),
+              text(` ${plural(runs.length, 'run', 'runs')} in a row at `),
+              stationPart(station),
+              text(` still had the ${part.kind} `),
+            ]
+          : [
+              text('The last '),
+              value(runs.length),
+              text(` ${plural(runs.length, 'run', 'runs')} at `),
+              stationPart(station),
+              text(` had the ${part.kind} `),
+            ]),
+        value(part.name),
+        text(`${use.noneUsedSentence} The limit is `),
+        value(EVIDENCE.runs),
+        text(` ${plural(EVIDENCE.runs, 'run', 'runs')} in a row on `),
+        value(EVIDENCE.tasks),
+        text(` ${plural(EVIDENCE.tasks, 'task', 'tasks')}.`),
+      ],
+      accepted === 0
+        ? [text('No run of these has an accepted label.')]
+        : [
+            value(accepted),
+            text(
+              ` of these ${counted(runs.length, 'run', 'runs')} ${plural(accepted, 'was', 'were')} accepted without it.`,
+            ),
+          ],
+    ],
+    share: null,
+    proposal: null,
+    examplesLead: 'Latest runs',
+  };
+};
+
 const findingOf = (input: {
   station: UsageStation;
   part: ConfigPart;
@@ -147,6 +214,7 @@ const findingOf = (input: {
       },
       { label: use.usedBy, value: `0 of ${runs.length}` },
     ],
+    prose: proseOf(input),
     examples: [...runs]
       .reverse()
       .slice(0, MAX_FINDING_EXAMPLES)

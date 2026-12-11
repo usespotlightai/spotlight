@@ -8,12 +8,19 @@ import type {
   PatternFromCorrectionsDto,
   PatternFromUsageDto,
   RateChangeDto,
+  FindingProseDto,
+  ProsePartDto,
   UsageFindingDto,
   PatternVerdictWaitDto,
   UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
+import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type {
+  StationIcon,
+  StationIconsPort,
+} from '@maintenance/application/ports/station-icons.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import {
   addressedOf,
@@ -52,6 +59,10 @@ import {
   linkRouteOf,
 } from '@maintenance/domain/services/pattern-links';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import type {
+  FindingProse,
+  ProsePart,
+} from '@maintenance/domain/value-objects/finding-prose';
 import {
   DAY_MS,
   everyRunCountsAt,
@@ -63,6 +74,7 @@ import type { UsageFinding } from '@maintenance/domain/value-objects/usage-findi
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
@@ -83,11 +95,44 @@ const revertLinkOf = (
   return { pullRequest: link.value, number: link.number };
 };
 
-const findingOf = (finding: UsageFinding): UsageFindingDto => ({
+interface ProseLookup {
+  readonly icons: ReadonlyMap<string, StationIcon>;
+  readonly titles: ReadonlyMap<string, string>;
+}
+
+const prosePartOf = (part: ProsePart, lookup: ProseLookup): ProsePartDto =>
+  part.kind === 'station'
+    ? {
+        kind: 'station',
+        text: part.name,
+        icon: lookup.icons.get(part.stationId.value) ?? null,
+      }
+    : { kind: part.kind, text: part.text };
+
+const proseOf = (
+  prose: FindingProse,
+  lookup: ProseLookup,
+): FindingProseDto => ({
+  headline: prose.headline,
+  paragraphs: prose.paragraphs.map((each) =>
+    each.map((part) => prosePartOf(part, lookup)),
+  ),
+  share: prose.share && { ...prose.share },
+  proposal:
+    prose.proposal && prose.proposal.map((part) => prosePartOf(part, lookup)),
+  examplesLead: prose.examplesLead,
+});
+
+const findingOf = (
+  finding: UsageFinding,
+  lookup: ProseLookup,
+): UsageFindingDto => ({
   proposal: finding.proposal,
+  prose: finding.prose && proseOf(finding.prose, lookup),
   facts: finding.shownFacts.map((each) => ({ ...each })),
   examples: finding.examples.map((each) => ({
     runId: each.runId.value,
+    taskTitle: lookup.titles.get(each.taskId.value) ?? null,
     beganAt: each.beganAt.toISOString(),
     note: each.note,
     output: each.output,
@@ -264,10 +309,12 @@ const sum = (values: readonly number[]): number =>
 export class PatternViews {
   constructor(
     private readonly corrections: CorrectionRepository,
+    private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly patterns: PatternRepository,
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
     private readonly work: WorkPort,
+    private readonly icons: StationIconsPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -275,6 +322,7 @@ export class PatternViews {
     const now = this.clock.now();
     const addressed = await addressedOfEach(this.work, patterns);
     const onLines = await this.onLinesOf(patterns);
+    const lookup = await this.lookupOf(patterns);
     const viewed = await Promise.all(
       patterns.map((each) =>
         this.summaryOf(
@@ -282,6 +330,7 @@ export class PatternViews {
           now,
           addressed.get(each.id.value) ?? null,
           onLines.get(each.lineId.value) ?? patterns,
+          lookup,
         ),
       ),
     );
@@ -300,7 +349,13 @@ export class PatternViews {
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
-        pattern: this.fromUsageOf(pattern, evidence, now, onLine),
+        pattern: this.fromUsageOf(
+          pattern,
+          evidence,
+          now,
+          onLine,
+          await this.lookupOf([pattern]),
+        ),
         filingBlock,
       };
     }
@@ -340,6 +395,17 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  // The corrections on the line in the last 30 days that no run could take.
+  async lineWithoutRun(lineId: LineId): Promise<number> {
+    const now = this.clock.now();
+
+    return this.withoutRun.countOnLine(
+      lineId,
+      new Date(now.getTime() - RESOLVED_AFTER_MS),
+      now,
+    );
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {
@@ -394,6 +460,42 @@ export class PatternViews {
         ),
       ),
     );
+  }
+
+  private async lookupOf(patterns: readonly Pattern[]): Promise<ProseLookup> {
+    const findings = patterns.flatMap((each) =>
+      each.evidence.source === 'usage' ? [each] : [],
+    );
+
+    if (findings.length === 0) {
+      return { icons: new Map(), titles: new Map() };
+    }
+
+    const lineIds = [
+      ...new Map(
+        findings.map((each) => [each.lineId.value, each.lineId]),
+      ).values(),
+    ];
+    const taskIds = [
+      ...new Map(
+        findings.flatMap((each) =>
+          each.evidence.source === 'usage'
+            ? each.evidence.finding.examples.map(
+                (example) => [example.taskId.value, example.taskId] as const,
+              )
+            : [],
+        ),
+      ).values(),
+    ];
+
+    const [icons, titles] = await Promise.all([
+      this.icons.ofLines(lineIds),
+      taskIds.length === 0
+        ? new Map<string, string>()
+        : this.work.taskNames(taskIds),
+    ]);
+
+    return { icons, titles };
   }
 
   private async filingBlockOf(
@@ -458,11 +560,12 @@ export class PatternViews {
     now: Date,
     addressed: AddressedCorrections | null,
     onLine: readonly Pattern[],
+    lookup: ProseLookup,
   ): Promise<PatternDto> {
     const { evidence } = pattern;
 
     return evidence.source === 'usage'
-      ? this.fromUsageOf(pattern, evidence, now, onLine)
+      ? this.fromUsageOf(pattern, evidence, now, onLine, lookup)
       : this.fromCorrectionsOf(pattern, evidence, now, addressed, onLine);
   }
 
@@ -586,13 +689,14 @@ export class PatternViews {
     evidence: UsageEvidence,
     now: Date,
     onLine: readonly Pattern[],
+    lookup: ProseLookup,
   ): PatternFromUsageDto {
     return {
       ...this.baseOf(pattern, now, onLine),
       source: 'usage',
       detector: evidence.detector,
       stationId: evidence.stationId.value,
-      finding: findingOf(evidence.finding),
+      finding: findingOf(evidence.finding, lookup),
       settling: settlingOf(pattern, evidence),
     };
   }

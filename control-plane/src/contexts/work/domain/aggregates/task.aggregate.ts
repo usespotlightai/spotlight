@@ -854,7 +854,7 @@ export class Task extends EventRecorder {
     return finished;
   }
 
-  private get waitsOnAQuestion(): boolean {
+  get waitsOnAQuestion(): boolean {
     return ConversationAudience.asksAQuestion(this.pendingAsk);
   }
 
@@ -2062,15 +2062,24 @@ export class Task extends EventRecorder {
           outcome.to.id,
           newNote,
         ).movedOnClose(outcome.closed);
-      case 'answers':
-        if (this.holdsAside(on.voice)) {
-          return this.addMessage(newNote);
+      case 'answers': {
+        const aside = outcome.aside
+          ? this.addMessage({
+              ...newNote,
+              body: outcome.aside.body,
+              anchor: outcome.aside.anchor,
+            })
+          : this;
+
+        // A happening answers only a question: a tool approval or a connection waits for a person.
+        if (aside.holdsAside(on.voice) || !aside.waitsOnAQuestion) {
+          return outcome.aside ? aside : aside.addMessage(newNote);
         }
 
-        return this.answer(outcome.to, newNote).claimedOnAnswer(
-          on.voice.author,
-          on.members,
-        );
+        return aside
+          .answer(outcome.to, newNote)
+          .claimedOnAnswer(on.voice.author, on.members);
+      }
       case 'moves': {
         const moved = this.react(
           outcome.line,

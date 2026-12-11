@@ -19,6 +19,7 @@ import { RunStopRequested } from '@runs/domain/events/run-stop-requested.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
+import { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
 import { InvalidRunOrderError } from '@runs/domain/exceptions/invalid-run-order.error';
 import { InvalidRunTransitionError } from '@runs/domain/exceptions/invalid-run-transition.error';
 import { InvalidStartingPointError } from '@runs/domain/exceptions/invalid-starting-point.error';
@@ -212,6 +213,8 @@ export class Run extends EventRecorder {
     readonly suspendedAttempts: readonly RunAttempt[],
     // Attempts whose runner could not fetch from GitHub, each tried again after a wait (R11-P3-1).
     readonly unfetchedAttempts: readonly RunAttempt[],
+    // Attempts that met the model account's usage limit, each run again once the limit's hold lifted (R11-P3-4).
+    readonly limitedAttempts: readonly RunAttempt[],
     readonly startedFrom: StartingPoint | null,
     readonly askedAPerson: boolean,
     readonly version: number,
@@ -272,6 +275,7 @@ export class Run extends EventRecorder {
       RunAttempt.first(input.id),
       Provisioning.none(),
       RequeueCount.none(),
+      [],
       [],
       [],
       null,
@@ -403,6 +407,7 @@ export class Run extends EventRecorder {
     requeueCount?: RequeueCount;
     suspendedAttempts?: readonly number[];
     unfetchedAttempts?: readonly number[];
+    limitedAttempts?: readonly number[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     version: number;
@@ -434,6 +439,9 @@ export class Run extends EventRecorder {
         RunAttempt.of(input.id, each),
       ),
       (input.unfetchedAttempts ?? []).map((each) =>
+        RunAttempt.of(input.id, each),
+      ),
+      (input.limitedAttempts ?? []).map((each) =>
         RunAttempt.of(input.id, each),
       ),
       input.startedFrom ?? null,
@@ -959,7 +967,8 @@ export class Run extends EventRecorder {
     return (
       this.attempt.number -
       this.suspendedAttempts.length -
-      this.unfetchedAttempts.length
+      this.unfetchedAttempts.length -
+      this.limitedAttempts.length
     );
   }
 
@@ -1144,7 +1153,15 @@ export class Run extends EventRecorder {
   ): Run {
     this.leasedTo(by, 'complete');
 
-    if (outcome.failure?.code !== 'unfetched' || this.stopRequested) {
+    if (this.stopRequested) {
+      return this.endedTurn(by, outcome, report, now);
+    }
+
+    if (outcome.failure?.code === 'usage-limited') {
+      return this.afterTheLimit(by, outcome, report, now);
+    }
+
+    if (outcome.failure?.code !== 'unfetched') {
       return this.endedTurn(by, outcome, report, now);
     }
 
@@ -1154,6 +1171,34 @@ export class Run extends EventRecorder {
     return at === null
       ? this.endedTurn(by, outcome.after(tries), report, now)
       : this.fetchedAgainAt(at, by, now);
+  }
+
+  // A run that waits out usage limits goes back on the queue, where the limit's hold keeps it until the limit resets, a few times at most.
+  private afterTheLimit(
+    by: RunnerId,
+    outcome: RunOutcome,
+    report: HandoverReport,
+    now: Date,
+  ): Run {
+    if (!this.policy.waitsOutUsageLimits || !outcome.failure) {
+      return this.endedTurn(by, outcome, report, now);
+    }
+
+    const tries = this.limitedAttempts.length + 1;
+
+    if (outcome.failure.retry.exhaustedAfter(tries)) {
+      return this.endedTurn(by, outcome.after(tries), report, now);
+    }
+
+    const again = this.backOnTheQueue('requeue', now).with({
+      limitedAttempts: [...this.limitedAttempts, this.attempt],
+    });
+
+    again.record(
+      new RunUsageLimited(this.id, this.workspaceId, by, now, this.attempt),
+    );
+
+    return again;
   }
 
   private endedTurn(
@@ -1874,6 +1919,7 @@ export class Run extends EventRecorder {
     spec?: RunSpec;
     suspendedAttempts?: readonly RunAttempt[];
     unfetchedAttempts?: readonly RunAttempt[];
+    limitedAttempts?: readonly RunAttempt[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     queuedAt?: Date;
@@ -1895,6 +1941,7 @@ export class Run extends EventRecorder {
       part.requeueCount ?? this.requeueCount,
       part.suspendedAttempts ?? this.suspendedAttempts,
       part.unfetchedAttempts ?? this.unfetchedAttempts,
+      part.limitedAttempts ?? this.limitedAttempts,
       part.startedFrom !== undefined ? part.startedFrom : this.startedFrom,
       part.askedAPerson ?? this.askedAPerson,
       this.version,

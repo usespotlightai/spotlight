@@ -1,0 +1,2 @@
+ALTER TABLE "sandbox" ADD COLUMN "base" jsonb;--> statement-breakpoint
+CREATE UNIQUE INDEX "sandbox_base_building_idx" ON "sandbox" USING btree ("workspace_id",("base"->>'store'),("base"->>'name')) WHERE "sandbox"."base"->>'state' = 'building';

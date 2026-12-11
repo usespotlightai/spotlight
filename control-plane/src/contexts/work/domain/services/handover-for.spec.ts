@@ -623,3 +623,24 @@ describe('HandoverFor, for a run GitHub kept refusing to fetch for', () => {
     );
   });
 });
+
+describe('HandoverFor.outcome of a run the usage limit kept stopping', () => {
+  const handover = HandoverFor.outcome(
+    RunResult.of({
+      exitCode: 1,
+      failure: 'usage-limited',
+      message:
+        "Internal error: You've hit your 5-hour limit · resets 2:20pm (UTC)",
+      stopped: false,
+    }),
+  );
+
+  it('says in one sentence how to try again, not the harness’s own words (R11-P3-4)', () => {
+    expect(handover.body.value).toBe(
+      'The usage limit kept stopping the run; answer the task to try again.',
+    );
+    expect(handover.kind === 'review' && handover.failure?.code).toBe(
+      'usage-limited',
+    );
+  });
+});

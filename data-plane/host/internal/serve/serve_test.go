@@ -26,6 +26,7 @@ import (
 
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/host/internal/images"
+	"usespotlight.ai/data-plane/host/internal/mirror"
 	"usespotlight.ai/data-plane/host/internal/sandbox"
 	"usespotlight.ai/data-plane/host/internal/serve"
 	"usespotlight.ai/data-plane/protocol"
@@ -76,6 +77,7 @@ type fakeEngine struct {
 	put       map[string]map[string]sandbox.File
 	signals   map[string][]string
 	keepsFile bool
+	says      string
 	execs     map[string][][]string
 	created   map[string]time.Time
 	followed  map[string][]time.Time
@@ -361,7 +363,11 @@ func (e *fakeEngine) Follow(_ context.Context, id string, since time.Time, out i
 		return json.NewEncoder(out).Encode(reported)
 	}
 
-	return nil
+	e.mu.Lock()
+	says := e.says
+	e.mu.Unlock()
+	_, err := io.WriteString(out, says)
+	return err
 }
 
 func (e *fakeEngine) Wait(ctx context.Context, id string) (int, error) {
@@ -716,6 +722,9 @@ type pool struct {
 	asked         []protocol.Assignment
 	removals      protocol.SnapshotRemovals
 	forgotten     []string
+	baseReports   map[string]protocol.BaseBuildReport
+	reporting     chan string
+	reportsWait   chan struct{}
 }
 
 func newPool() *pool {
@@ -780,6 +789,27 @@ func (p *pool) ForgetSnapshotRemoval(_ context.Context, archiveID string) error 
 	}
 	p.removals.Removals = kept
 	return nil
+}
+
+func (p *pool) ReportBaseBuild(_ context.Context, id string, report protocol.BaseBuildReport) error {
+	if p.reporting != nil {
+		p.reporting <- id
+		<-p.reportsWait
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.baseReports == nil {
+		p.baseReports = map[string]protocol.BaseBuildReport{}
+	}
+	p.baseReports[id] = report
+	return nil
+}
+
+func (p *pool) baseReport(id string) (protocol.BaseBuildReport, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	report, ok := p.baseReports[id]
+	return report, ok
 }
 
 func (p *pool) minimumOr() string {
@@ -997,12 +1027,19 @@ func serving(t *testing.T, opts serve.Options, engine *fakeEngine, pool *pool) (
 
 func servingWithin(t *testing.T, parent context.Context, opts serve.Options, engine *fakeEngine, pool *pool) (context.CancelFunc, func() error) {
 	t.Helper()
+	return servingFrom(t, parent, opts, engine, pool, nil)
+}
+
+func servingFrom(
+	t *testing.T, parent context.Context, opts serve.Options, engine *fakeEngine, pool *pool, mirrors *mirror.Mirrors,
+) (context.CancelFunc, func() error) {
+	t.Helper()
 
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
 	var served error
 	go func() {
-		served = serve.New(opts, pool, engine, nil, quiet).Serve(ctx)
+		served = serve.New(opts, pool, engine, mirrors, quiet).Serve(ctx)
 		close(done)
 	}()
 

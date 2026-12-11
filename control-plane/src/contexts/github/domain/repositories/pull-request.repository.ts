@@ -27,6 +27,11 @@ export interface PullRequestRepository {
     max: number,
   ): Promise<readonly PullRequest[]>;
 
+  withInfrastructureRerunsDueBy(
+    now: Date,
+    max: number,
+  ): Promise<readonly PullRequest[]>;
+
   ofWorkspace(
     workspaceId: WorkspaceId,
     after: PullRequestUrl | null,

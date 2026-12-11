@@ -1,4 +1,8 @@
 import {
+  TEAM_DIRECTORY,
+  type TeamDirectoryPort,
+} from '@identity/application/ports/team-directory.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -24,6 +28,10 @@ import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
 import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import {
+  BASE_BUILDS,
+  type BaseBuildsPort,
+} from '@runners/application/ports/base-builds.port';
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { RUNNER_AUTHENTICATOR } from '@runners/application/ports/runner-authenticator.port';
@@ -53,6 +61,10 @@ import {
   type WorkingCopyStoresPort,
 } from '@runners/application/ports/working-copy-stores.port';
 import {
+  BuildBaseCommand,
+  ReportBaseBuildCommand,
+} from '@runs/application/commands/base-build.commands';
+import {
   FetchRunSecretsCommand,
   FetchSharedRunSecretsCommand,
   RecordEgressConnectionsCommand,
@@ -60,6 +72,7 @@ import {
 import { AnnounceRunUsageHandler } from '@runs/application/commands/handlers/announce-run-usage.handler';
 import { AppendRunJournalHandler } from '@runs/application/commands/handlers/append-run-journal.handler';
 import { AppendSandboxArchiveJournalHandler } from '@runs/application/commands/handlers/append-sandbox-archive-journal.handler';
+import { BuildBaseHandler } from '@runs/application/commands/handlers/build-base.handler';
 import { ClaimHostCallHandler } from '@runs/application/commands/handlers/claim-host-call.handler';
 import { ClaimHostWorkHandler } from '@runs/application/commands/handlers/claim-host-work.handler';
 import { ClaimRunHandler } from '@runs/application/commands/handlers/claim-run.handler';
@@ -81,6 +94,7 @@ import { RedeemCallSecretsHandler } from '@runs/application/commands/handlers/re
 import { ReleaseSandboxArchiveHandler } from '@runs/application/commands/handlers/release-sandbox-archive.handler';
 import { RenewLeaseHandler } from '@runs/application/commands/handlers/renew-lease.handler';
 import { RenewReviewWorkLeaseHandler } from '@runs/application/commands/handlers/renew-review-work-lease.handler';
+import { ReportBaseBuildHandler } from '@runs/application/commands/handlers/report-base-build.handler';
 import { RevealSandboxEnvHandler } from '@runs/application/commands/handlers/reveal-sandbox-env.handler';
 import {
   ClaimHostCallCommand,
@@ -123,6 +137,7 @@ import {
   AWAITING_PROVISION,
   type AwaitingProvisionPort,
 } from '@runs/application/ports/awaiting-provision.port';
+import { BASE_BUILD_ORDERS } from '@runs/application/ports/base-build-orders.port';
 import {
   CONTENT_HASH,
   type ContentHashPort,
@@ -218,6 +233,7 @@ import {
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
+import { USAGE_LIMITS } from '@runs/application/ports/usage-limits.port';
 import {
   WARM_LINES,
   type WarmLinesPort,
@@ -240,6 +256,7 @@ import {
 } from '@runs/application/queries/egress.queries';
 import { ActiveRunsHandler } from '@runs/application/queries/handlers/active-runs.handler';
 import { AuthorizeRunnerHandler } from '@runs/application/queries/handlers/authorize-runner.handler';
+import { BaseBuildHandler } from '@runs/application/queries/handlers/base-build.handler';
 import { HarnessKeysHandler } from '@runs/application/queries/handlers/harness-keys.handler';
 import { HostRequirementsHandler } from '@runs/application/queries/handlers/host-requirements.handler';
 import {
@@ -255,6 +272,7 @@ import { StoredSandboxArchiveHandler } from '@runs/application/queries/handlers/
 import { StoredWorkingCopyArchiveHandler } from '@runs/application/queries/handlers/stored-working-copy-archive.handler';
 import {
   SnapshotRemovalsQuery,
+  BaseBuildQuery,
   HarnessKeysQuery,
   HostRequirementsQuery,
 } from '@runs/application/queries/host.queries';
@@ -307,6 +325,7 @@ import { SandboxArchives } from '@runs/application/services/sandbox-archives.ser
 import { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
 import { SpecRunLabels } from '@runs/application/services/spec-run-labels';
 import { ToolMeters } from '@runs/application/services/tool-meters.service';
+import { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { WarmSandboxKeeping } from '@runs/application/services/warm-sandbox-keeping.service';
 import { WatchRunStream } from '@runs/application/services/watch-run-stream.service';
 import {
@@ -322,11 +341,16 @@ import {
   type StartingPointHoldRepository,
 } from '@runs/domain/repositories/starting-point-hold.repository';
 import {
+  USAGE_LIMIT_HOLD_REPOSITORY,
+  type UsageLimitHoldRepository,
+} from '@runs/domain/repositories/usage-limit-hold.repository';
+import {
   WORKING_COPY_ARCHIVE_REPOSITORY,
   type WorkingCopyArchiveRepository,
 } from '@runs/domain/repositories/working-copy-archive.repository';
 import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapter';
 import { LinesWorkingCopyStoreSources } from '@runs/infrastructure/acl/lines-working-copy-store-sources.adapter';
+import { RunnersBaseBuildOrders } from '@runs/infrastructure/acl/runners-base-build-orders.adapter';
 import { RunnersWarmSandboxKeeping } from '@runs/infrastructure/acl/runners-warm-sandboxes.adapter';
 import { RunsQueuedWork } from '@runs/infrastructure/acl/runs-queued-work.adapter';
 import { RUNS_PAYLOAD_TYPES } from '@runs/infrastructure/events/runs-payload-types';
@@ -354,6 +378,7 @@ import { DrizzleWorkingCopyImages } from '@runs/infrastructure/persistence/drizz
 import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/drizzle/repositories/network-call.repository';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { DrizzleStartingPointHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/starting-point-hold.repository';
+import { DrizzleUsageLimitHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/usage-limit-hold.repository';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import { PrepareFailures } from '@runs/infrastructure/runners/prepare-failures';
 import { S3WorkingCopyArchiveStore } from '@runs/infrastructure/storage/s3-working-copy-archive.store';
@@ -510,9 +535,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: WARM_LINES,
-    inject: [LINES, WORKING_COPY_STORES],
-    useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
-      new LinesWarmLines(lines, stores),
+    inject: [LINES, WORKING_COPY_STORES, TEAM_DIRECTORY],
+    useFactory: (
+      lines: LinesPort,
+      stores: WorkingCopyStoresPort,
+      teams: TeamDirectoryPort,
+    ) => new LinesWarmLines(lines, stores, teams),
   },
 
   {
@@ -520,6 +548,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     inject: [WARM_SANDBOXES],
     useFactory: (sandboxes: WarmSandboxesPort) =>
       new RunnersWarmSandboxKeeping(sandboxes),
+  },
+
+  {
+    provide: BASE_BUILD_ORDERS,
+    inject: [BASE_BUILDS],
+    useFactory: (builds: BaseBuildsPort) => new RunnersBaseBuildOrders(builds),
   },
 
   {
@@ -545,14 +579,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunReadModel,
-    inject: [RUN_FACTS_READER],
-    useFactory: (reader: RunFactsReaderPort) => new RunReadModel(reader),
+    inject: [RUN_FACTS_READER, USAGE_LIMIT_HOLD_REPOSITORY, CLOCK],
+    useFactory: (
+      reader: RunFactsReaderPort,
+      holds: UsageLimitHoldRepository,
+      clock: ClockPort,
+    ) => new RunReadModel(reader, holds, clock),
   },
 
   { provide: RUN_FACTS_READER, useClass: DrizzleRunFactsReader },
 
   { provide: RUN_FACTS, useExisting: RunReadModel },
   { provide: TEAM_RUNS, useExisting: RunReadModel },
+  { provide: USAGE_LIMITS, useExisting: RunReadModel },
 
   {
     provide: RunViewing,
@@ -805,6 +844,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL,
       RUN_STREAM,
       QueuedRunStores,
+      UsageLimitHolds,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -822,6 +862,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       journal: RunJournalPort,
       stream: RunStreamPort,
       queuedRunStores: QueuedRunStores,
+      usageLimitHolds: UsageLimitHolds,
     ) => {
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
@@ -838,6 +879,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
           provisionFailures: new ProvisionFailureMarks(journal, stream),
           usages,
           queuedRunStores,
+          usageLimitHolds,
         }),
       );
       return true;
@@ -876,6 +918,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       EXCLUSIVE_CLAIM_LOCKS,
       WORKING_COPY_ARCHIVE_REPOSITORY,
       RUN_WAITS,
+      UsageLimitHolds,
       LOGGER,
     ],
     useFactory: (
@@ -885,8 +928,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       locks: ExclusiveClaimLocksPort,
       archives: WorkingCopyArchiveRepository,
       waits: RunWaitsPort,
+      holds: UsageLimitHolds,
       logger: LoggerPort,
-    ) => new RunClaims(runs, telemetry, traces, locks, archives, waits, logger),
+    ) =>
+      new RunClaims(
+        runs,
+        telemetry,
+        traces,
+        locks,
+        archives,
+        waits,
+        holds,
+        logger,
+      ),
   },
 
   {
@@ -916,6 +970,19 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   BuiltInHarnesses,
 
   { provide: CONTENT_HASH, useClass: Sha256ContentHash },
+
+  DrizzleUsageLimitHoldRepository,
+
+  {
+    provide: USAGE_LIMIT_HOLD_REPOSITORY,
+    useExisting: DrizzleUsageLimitHoldRepository,
+  },
+
+  {
+    provide: UsageLimitHolds,
+    inject: [USAGE_LIMIT_HOLD_REPOSITORY],
+    useFactory: (holds: UsageLimitHoldRepository) => new UsageLimitHolds(holds),
+  },
 
   DrizzleStartingPointHoldRepository,
 
@@ -1135,6 +1202,25 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     ForgetSnapshotRemovalHandler,
     [RUNNER_AUTHENTICATOR, SNAPSHOT_REMOVALS],
   ),
+
+  ...bindCommandHandler(BuildBaseCommand, BuildBaseHandler, [
+    RUNNER_AUTHENTICATOR,
+    WARM_LINES,
+    BASE_BUILD_ORDERS,
+    CLOCK,
+  ]),
+
+  ...bindQueryHandler(BaseBuildQuery, BaseBuildHandler, [
+    RUNNER_AUTHENTICATOR,
+    BASE_BUILD_ORDERS,
+    CLOCK,
+  ]),
+
+  ...bindCommandHandler(ReportBaseBuildCommand, ReportBaseBuildHandler, [
+    RUNNER_AUTHENTICATOR,
+    BASE_BUILD_ORDERS,
+    CLOCK,
+  ]),
 
   ...bindCommandHandler(AnnounceRunUsageCommand, AnnounceRunUsageHandler, [
     RUN_USAGE_WRITER,
@@ -1409,6 +1495,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     RunFileSources,
     HARNESS_FAILURES,
     PREPARE_FAILURES,
+    UsageLimitHolds,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

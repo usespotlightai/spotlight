@@ -45,6 +45,7 @@ export class UpkeepNotices implements UpkeepNoticesPort {
       teamId,
       form: 'advice',
       subject: subjectOf(upkeepId),
+      endedAt: null,
     });
   }
 }

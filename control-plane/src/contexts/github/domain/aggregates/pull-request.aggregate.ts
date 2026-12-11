@@ -1,3 +1,4 @@
+import { ChecksRerunRefused } from '@github/domain/events/checks-rerun-refused.event';
 import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
@@ -34,6 +35,7 @@ import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import {
   type CheckSuiteReport,
   HeadCheckSuites,
+  type SuiteRerun,
 } from '@github/domain/value-objects/head-check-suites.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
 import {
@@ -741,6 +743,60 @@ export class PullRequest extends EventRecorder {
     return next === known
       ? this
       : this.withoutEvent({ ...this.props, headChecks: next });
+  }
+
+  // Keeps when to run again the checks GitHub failed before they started on the head, while the pull request is open.
+  scheduleRerun(head: string, rerun: SuiteRerun): PullRequest {
+    if (this.state !== 'open') {
+      return this;
+    }
+
+    const known = this.props.headChecks;
+    const next = known
+      ? known.rerunning(head, rerun)
+      : HeadCheckSuites.rerunFirst(head, rerun);
+
+    return next === known
+      ? this
+      : this.withoutEvent({ ...this.props, headChecks: next });
+  }
+
+  dueReruns(now: Date): readonly SuiteRerun[] {
+    return this.state === 'open'
+      ? (this.props.headChecks?.rerunsDueBy(now) ?? [])
+      : [];
+  }
+
+  requestReruns(suites: readonly number[], at: Date): PullRequest {
+    const known = this.props.headChecks;
+    const next = known?.rerunsRequested(suites, at) ?? null;
+
+    return next === known
+      ? this
+      : this.withoutEvent({ ...this.props, headChecks: next });
+  }
+
+  // GitHub would not run the checks again, so they reach the change as failed after all.
+  refuseRerun(rerun: SuiteRerun): PullRequest {
+    const known = this.props.headChecks;
+
+    if (!known) {
+      return this;
+    }
+
+    const { next, refused } = known.rerunRefused(rerun);
+
+    return refused
+      ? this.withoutEvent({ ...this.props, headChecks: next }).noticed(
+          new ChecksRerunRefused(
+            this.workspaceId,
+            this.url,
+            this.repository,
+            this.props.branch,
+            refused.checks,
+          ),
+        )
+      : this;
   }
 
   dismissReview(id: number): PullRequest {

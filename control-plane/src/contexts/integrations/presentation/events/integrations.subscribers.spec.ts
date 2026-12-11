@@ -7,12 +7,17 @@ import type { LifecycleHookTriggers } from '@integrations/application/services/l
 import type { MemberConnections } from '@integrations/application/services/member-connections.service';
 import type { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
 import type { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
+import type { RefusedRerunReactions } from '@integrations/application/services/refused-rerun-reactions.service';
 import { IntegrationConnection } from '@integrations/domain/aggregates/integration-connection.aggregate';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { OAuthTokens } from '@integrations/domain/value-objects/oauth-tokens.vo';
 import { OAuth2ClientId } from '@integrations/domain/value-objects/oauth2-client-id.vo';
 import { integrationsSubscribers } from '@integrations/presentation/events/integrations.subscribers';
+import {
+  CHECKS_RERUN_REFUSED,
+  type ChecksRerunRefusedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/checks-rerun-refused.integration-event';
 import {
   PULL_REQUEST_CLOSED,
   type PullRequestClosedIntegrationEvent,
@@ -60,6 +65,7 @@ const subscribersWith = (
     partial<MemberConnections>({}),
     partial<PullRequestConflictReactions>({}),
     partial<ReconciledCloseReactions>({}),
+    partial<RefusedRerunReactions>({}),
   );
 
 const handledBy = async (
@@ -142,6 +148,7 @@ describe('integrationsSubscribers', () => {
       partial<MemberConnections>({ disconnect }),
       partial<PullRequestConflictReactions>({}),
       partial<ReconciledCloseReactions>({}),
+      partial<RefusedRerunReactions>({}),
     ).find((each) => each.kinds.includes(WORKSPACE_MEMBER_ACCESS_ENDED));
 
     const ended: WorkspaceMemberAccessEndedIntegrationEvent = {
@@ -171,6 +178,7 @@ describe('integrationsSubscribers', () => {
       partial<MemberConnections>({}),
       partial<PullRequestConflictReactions>({ conflicted }),
       partial<ReconciledCloseReactions>({}),
+      partial<RefusedRerunReactions>({}),
     ).find((each) => each.kinds.includes(PULL_REQUEST_CONFLICTED));
 
     const event: PullRequestConflictedIntegrationEvent = {
@@ -208,6 +216,7 @@ describe('integrationsSubscribers', () => {
       partial<MemberConnections>({}),
       partial<PullRequestConflictReactions>({}),
       partial<ReconciledCloseReactions>({ closed }),
+      partial<RefusedRerunReactions>({}),
     ).find(
       (each) =>
         each.name === 'integrations.react-to-a-reconciled-pull-request-close',
@@ -240,6 +249,43 @@ describe('integrationsSubscribers', () => {
         closedAt: new Date('2026-11-30T22:59:00.000Z'),
       },
       'github-reconciled-close:evt_2',
+    );
+  });
+  it('hands work the checks GitHub would not run again, once for its record', async () => {
+    const refused = vi.fn(async () => {});
+    const subscriber = integrationsSubscribers(
+      partial<DeleteTeamIntegrations>({}),
+      partial<LifecycleHookTriggers>({}),
+      partial<RefreshIntegrationSpecHandler>({}),
+      partial<InferOutputSchemas>({}),
+      { answer: vi.fn() },
+      partial<IntegrationCursors>({}),
+      partial<InboundDeliveryRetention>({}),
+      partial<MemberConnections>({}),
+      partial<PullRequestConflictReactions>({}),
+      partial<ReconciledCloseReactions>({}),
+      partial<RefusedRerunReactions>({ refused }),
+    ).find((each) => each.kinds.includes(CHECKS_RERUN_REFUSED));
+
+    const event: ChecksRerunRefusedIntegrationEvent = {
+      kind: CHECKS_RERUN_REFUSED,
+      workspaceId: 'ws_1',
+      pullRequest: 'https://github.com/acme/api/pull/66',
+      repository: 'acme/api',
+      branch: 'fix-the-queue',
+      checks: ['api / test'],
+    };
+
+    await subscriber?.handle(event, anOutboxRecord('evt_1'));
+
+    expect(refused).toHaveBeenCalledExactlyOnceWith(
+      WorkspaceId.of('ws_1'),
+      {
+        pullRequest: 'https://github.com/acme/api/pull/66',
+        branch: 'fix-the-queue',
+        checks: ['api / test'],
+      },
+      'github-rerun-refused:evt_1',
     );
   });
 });

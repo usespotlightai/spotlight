@@ -256,6 +256,7 @@ import {
 import { REVIEW_WORK_PROVISIONING } from '@runs/application/ports/review-work-provisioning.port';
 import { REVIEW_WORK } from '@runs/application/ports/review-work.port';
 import { RUN_LEASES } from '@runs/application/ports/run-leases.port';
+import { USAGE_LIMITS } from '@runs/application/ports/usage-limits.port';
 import {
   CLOCK,
   type ClockPort,
@@ -1011,11 +1012,13 @@ const handlers: Provider[] = [
     TeamWorkAccess,
     CHANGE_STACK_READER,
     CLOCK,
+    USAGE_LIMITS,
   ]),
   ...bindQueryHandler(ListTaskChangeStacksQuery, ListTaskChangeStacksHandler, [
     TeamWorkAccess,
     CHANGE_STACK_READER,
     CLOCK,
+    USAGE_LIMITS,
   ]),
   ...bindQueryHandler(
     ListPublicRunChangeStacksQuery,

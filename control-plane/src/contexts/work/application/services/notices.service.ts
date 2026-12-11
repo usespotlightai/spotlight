@@ -4,8 +4,10 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
+  NoticeContent,
   NoticeFormName,
   NoticeOf,
+  NoticeResolving,
   NoticesPort,
   WorkspaceNoticeOf,
 } from '@work/application/ports/notices.port';
@@ -18,6 +20,9 @@ import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
 import { NoticeLink } from '@work/domain/value-objects/notice-link.vo';
 import { NoticeSubject } from '@work/domain/value-objects/notice-subject.vo';
 import { NoticeWording } from '@work/domain/value-objects/notice-wording.vo';
+
+const cameBackOf = (input: NoticeResolving): Date | null =>
+  input.autoResolve ? input.cameBackAt : null;
 
 const FORMS: Readonly<Record<NoticeFormName, NoticeForm>> = {
   ended: 'ended',
@@ -35,13 +40,14 @@ export class Notices implements NoticesPort {
   ) {}
 
   async create(input: NoticeOf): Promise<void> {
-    return this.added(this.noticeOf(input));
+    return this.added(this.noticeOf(input), cameBackOf(input));
   }
 
   // A notice about the whole workspace, for its owners and admins: it has no team and no addressee, and its link leads within the workspace.
   async createAboutWorkspace(input: WorkspaceNoticeOf): Promise<void> {
     return this.added(
       this.noticeOf({ ...input, teamId: null, addressee: null }),
+      cameBackOf(input),
     );
   }
 
@@ -49,6 +55,7 @@ export class Notices implements NoticesPort {
     teamId: TeamId;
     form: NoticeFormName;
     subject: string;
+    endedAt: Date | null;
   }): Promise<void> {
     return this.resolved(null, input.teamId, input);
   }
@@ -59,17 +66,36 @@ export class Notices implements NoticesPort {
     form: NoticeFormName;
     subject: string;
   }): Promise<void> {
-    return this.resolved(input.workspaceId, null, input);
+    return this.resolved(input.workspaceId, null, { ...input, endedAt: null });
   }
 
-  private async added(created: Notice): Promise<void> {
+  private async added(created: Notice, cameBackAt: Date | null): Promise<void> {
     if (!(await this.deliverable(created))) {
       return;
     }
 
     return this.transaction.inTransaction(async () => {
-      if (!(await this.storedLike(created))) {
+      const stored = await this.storedLike(created);
+
+      if (!stored) {
         await this.notices.add(created);
+        return;
+      }
+
+      if (cameBackAt === null) {
+        return;
+      }
+
+      const back = stored.cameBack({
+        link: created.link,
+        externalLink: created.externalLink,
+        wording: created.wording,
+        cameBackAt,
+        at: created.createdAt,
+      });
+
+      if (back !== stored) {
+        await this.notices.save(back);
       }
     });
   }
@@ -77,7 +103,11 @@ export class Notices implements NoticesPort {
   private resolved(
     workspaceId: WorkspaceId | null,
     teamId: TeamId | null,
-    input: { readonly form: NoticeFormName; readonly subject: string },
+    input: {
+      readonly form: NoticeFormName;
+      readonly subject: string;
+      readonly endedAt: Date | null;
+    },
   ): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const notice = await this.notices.about({
@@ -88,17 +118,22 @@ export class Notices implements NoticesPort {
         subject: NoticeSubject.of(input.subject),
       });
 
-      if (notice) {
-        await this.notices.save(notice.resolve(this.clock.now()));
+      if (!notice) {
+        return;
+      }
+
+      const resolved = notice.resolve(this.clock.now(), input.endedAt);
+
+      if (resolved !== notice) {
+        await this.notices.save(resolved);
       }
     });
   }
 
   private noticeOf(
-    input: Omit<NoticeOf, 'teamId'> & {
+    input: Omit<NoticeContent, 'teamId'> & {
       readonly teamId: TeamId | null;
-      readonly autoResolve: boolean;
-    },
+    } & NoticeResolving,
   ): Notice {
     return Notice.create({
       id: NoticeId.of(this.ids.generate()),
@@ -116,6 +151,7 @@ export class Notices implements NoticesPort {
         points: input.points,
       }),
       autoResolve: input.autoResolve,
+      causeSince: cameBackOf(input),
       at: this.clock.now(),
     });
   }

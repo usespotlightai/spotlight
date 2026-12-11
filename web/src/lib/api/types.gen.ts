@@ -1316,12 +1316,27 @@ export type WarmCheckoutResponseDto = {
   setup?: string;
 };
 
+export type WarmBaseResponseDto = {
+  /**
+   * The snapshot to make of the working copy once its repositories are set up
+   */
+  name: string;
+  /**
+   * The snapshot to open the working copy from. Absent when it starts empty
+   */
+  from?: string;
+};
+
 export type WarmSandboxResponseDto = {
   /**
    * The line the warm sandbox is kept for
    */
   line: string;
   checkouts: Array<WarmCheckoutResponseDto>;
+  /**
+   * Present when the sandbox builds a base: the host snapshots the working copy once the runner has set it up and exits, and reports the build. It takes no runs
+   */
+  base?: WarmBaseResponseDto;
 };
 
 export type ClaimedWorkResponseDto = {
@@ -1396,6 +1411,10 @@ export type CheckoutHeadRequestDto = {
    * The commit HEAD was at when the runner read it, as its full SHA-1 or SHA-256. For a starting point, after the working copy was restored and the checkout prepared. For a completion, at the end of the turn.
    */
   commit: string;
+  /**
+   * For a starting point, the commit the checkout’s base branch was at as the run fetched it, as its full SHA. A replay of the run serves its base branch at this commit.
+   */
+  base?: string;
 };
 
 export type RecordStartingPointRequestDto = {
@@ -1734,6 +1753,93 @@ export type SnapshotRemovalsResponseDto = {
    */
   store: string | null;
   removals: Array<SnapshotRemovalResponseDto>;
+};
+
+export type BuildBaseRequestDto = {
+  /**
+   * The line, as team key and line key, whose repositories the base checks out and sets up
+   */
+  line: string;
+  /**
+   * The name of the snapshot to make in the store of the pool or trust: 1 to 128 letters, digits, dots, dashes or underscores, starting with a letter or digit, and not starting with spotlight-
+   */
+  name: string;
+  /**
+   * The snapshot to open the working copy from, such as the base this one replaces. Null or left out to start from an empty working copy
+   */
+  from?: string | null;
+};
+
+export type BaseTimingsResponseDto = {
+  /**
+   * Milliseconds to open the working copy
+   */
+  openMs: number | null;
+  /**
+   * Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up
+   */
+  warmMs: number | null;
+  /**
+   * Milliseconds to snapshot the working copy
+   */
+  snapshotMs: number | null;
+  /**
+   * Milliseconds to close the working copy
+   */
+  closeMs: number | null;
+};
+
+export type BaseBuildResponseDto = {
+  /**
+   * The build, which is also the sandbox that builds it
+   */
+  id: string;
+  name: string;
+  from: string | null;
+  /**
+   * A build fails when no host of the pool or trust takes it within 15 minutes, or when no host reports it within 2 hours of taking it
+   */
+  state: 'building' | 'built' | 'failed';
+  /**
+   * Why the build failed
+   */
+  error: string | null;
+  timings: BaseTimingsResponseDto;
+};
+
+export type BaseTimingsRequestDto = {
+  /**
+   * Milliseconds to open the working copy
+   */
+  openMs?: number | null;
+  /**
+   * Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up
+   */
+  warmMs?: number | null;
+  /**
+   * Milliseconds to snapshot the working copy
+   */
+  snapshotMs?: number | null;
+  /**
+   * Milliseconds to close the working copy
+   */
+  closeMs?: number | null;
+};
+
+export type ReportBaseBuildRequestDto = {
+  /**
+   * The host reporting, as it names itself in its heartbeat. Spotlight takes the report only when it names the host the build is placed on, and the credential is of that pool or trust
+   */
+  host: string;
+  /**
+   * Whether the host made the snapshot
+   */
+  outcome: 'built' | 'failed';
+  /**
+   * Why the build failed. Only with failed. Spotlight keeps at most 2000 characters and cuts a longer error
+   */
+  error?: string | null;
+  timings?: BaseTimingsRequestDto;
 };
 
 export type ClaimHostWorkRequestDto = {
@@ -2323,6 +2429,10 @@ export type IdleSandboxResponseDto = {
    * The line whose first run it waits for, when it is a warm sandbox
    */
   warmLineId: string | null;
+  /**
+   * The base it builds, when it is a warm sandbox that builds a base and takes no runs
+   */
+  baseName: string | null;
   /**
    * The runner image it runs. A warm sandbox runs the image its line asks for, or the host’s default one. Any other sandbox runs the image of its last run. Null when the image is not known
    */
@@ -3268,9 +3378,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches';
+  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -3279,6 +3389,10 @@ export type RunWaitingResponseDto = {
    * The offline hosts it waits for; set for hosts-offline
    */
   quiet: QuietHostsResponseDto | null;
+  /**
+   * When the usage limit resets and the run may start; set for usage-limit
+   */
+  until: string | null;
 };
 
 export type InboxChatResponseDto = {
@@ -5588,11 +5702,11 @@ export type PatternFromCorrectionsResponseDto = {
    */
   changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
-   * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
+   * Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then
    */
   route: PatternRouteResponseDto | null;
   /**
-   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config
+   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces
    */
   filesTo: PatternFilingKind;
   /**
@@ -5669,7 +5783,7 @@ export type PatternFromCorrectionsDetailResponseDto = {
   source: 'corrections';
   pattern: PatternFromCorrectionsResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
   corrections: Array<CorrectionResponseDto>;
@@ -5724,6 +5838,67 @@ export type UsageSettlingByTimeResponseDto = {
 
 export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop' | 'slow-setup' | 'rediscovery' | 'wasted-order';
 
+/**
+ * What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station
+ */
+export type ProsePartKind = 'text' | 'value' | 'station';
+
+export type ProseStationIconResponseDto = {
+  /**
+   * Where the station sits on its line
+   */
+  position: number;
+  /**
+   * How many stations the line has
+   */
+  count: number;
+  color: string;
+};
+
+export type ProsePartResponseDto = {
+  /**
+   * What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station
+   */
+  kind: ProsePartKind;
+  /**
+   * The text to show, or the name of the station
+   */
+  text: string;
+  /**
+   * The icon of the station. None for text and values, and when the station is gone
+   */
+  icon: ProseStationIconResponseDto | null;
+};
+
+export type ProseShareResponseDto = {
+  part: string;
+  rest: string;
+  /**
+   * The whole percent of a run the part takes
+   */
+  percent: number;
+};
+
+export type FindingProseResponseDto = {
+  headline: string;
+  /**
+   * What the runs show, as paragraphs of parts
+   */
+  paragraphs: Array<Array<ProsePartResponseDto>>;
+  /**
+   * The share of a run the finding is about, when it is about one
+   */
+  share: ProseShareResponseDto | null;
+  /**
+   * The change the finding proposes, or none
+   */
+  proposal: Array<ProsePartResponseDto> | null;
+  /**
+   * The label before the example runs, or none when it shows none
+   */
+  examplesLead: string | null;
+};
+
 export type UsageFactResponseDto = {
   label: string;
   value: string;
@@ -5731,6 +5906,10 @@ export type UsageFactResponseDto = {
 
 export type UsageExampleResponseDto = {
   runId: string;
+  /**
+   * The title of the task the run worked on, or none when the task is gone
+   */
+  taskTitle: string | null;
   beganAt: string;
   note: string;
   /**
@@ -5748,6 +5927,10 @@ export type UsageFindingResponseDto = {
    * The change it proposes to the team, when it goes to the team
    */
   proposal: string | null;
+  /**
+   * How the finding reads to a person, as text from its detector
+   */
+  prose: FindingProseResponseDto | null;
   /**
    * What the runs show: the measure against its baseline, the token split, model and effort
    */
@@ -5834,11 +6017,11 @@ export type PatternFromUsageResponseDto = {
    */
   changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
-   * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
+   * Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then
    */
   route: PatternRouteResponseDto | null;
   /**
-   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config
+   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces
    */
   filesTo: PatternFilingKind;
   /**
@@ -5881,7 +6064,7 @@ export type PatternFromUsageDetailResponseDto = {
   source: 'usage';
   pattern: PatternFromUsageResponseDto;
   /**
-   * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
+   * What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
 };
@@ -5961,6 +6144,10 @@ export type LineMaintenanceResponseDto = {
    * Corrections per run on the line in the last 30 days against the 30 before
    */
   correctionRate: CorrectionRateChangeResponseDto;
+  /**
+   * Corrections on the line in the last 30 days that no run could take
+   */
+  withoutRun: number;
   measures: MaintenanceMeasuresResponseDto;
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
 };
@@ -8219,12 +8406,57 @@ export type ChangeMarkerResponseDto = {
   changes: Array<InsightsConfigChangeResponseDto>;
 };
 
+export type JudgeReadingResponseDto = {
+  /**
+   * Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance
+   */
+  side: 'accepted' | 'sent-back' | 'discordance';
+  /**
+   * The share with the station’s claims; none where nothing was read
+   */
+  before: number | null;
+  /**
+   * The share with the proposed claims; none where nothing was read
+   */
+  after: number | null;
+  /**
+   * The bar the share is held to
+   */
+  bar: number;
+  /**
+   * Whether the bar is a most rather than a least
+   */
+  atMost: boolean;
+  /**
+   * Whether the share with the proposed claims meets the bar; none where nothing was read
+   */
+  meets: boolean | null;
+};
+
+export type JudgeChangeResponseDto = {
+  lineId: string;
+  stationId: string;
+  /**
+   * When the merged change was applied to the line
+   */
+  appliedAt: string;
+  pullRequest: string | null;
+  /**
+   * The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result
+   */
+  readings: Array<JudgeReadingResponseDto>;
+};
+
 export type InsightsChangesResponseDto = {
   period: InsightsPeriodResponseDto;
   /**
    * Every station config change in the period, the oldest first, with the station’s tally before and after it
    */
   markers: Array<ChangeMarkerResponseDto>;
+  /**
+   * Every change to a station’s judge alone applied in the period, the oldest first, with its re-judging as its result
+   */
+  judgeChanges: Array<JudgeChangeResponseDto>;
 };
 
 export type SizeBoundResponseDto = {
@@ -11697,6 +11929,10 @@ export type ChangeStackResponseDto = {
    * The push to the pull request that the stack shows, or null for a run
    */
   push: PushOriginResponseDto | null;
+  /**
+   * What the stack still drafting waits for, in one sentence, or null
+   */
+  waiting: string | null;
 };
 
 export type ChangeStacksResponseDto = {
@@ -16514,6 +16750,104 @@ export type ForgetSnapshotRemovalResponses = {
 };
 
 export type ForgetSnapshotRemovalResponse = ForgetSnapshotRemovalResponses[keyof ForgetSnapshotRemovalResponses];
+
+export type BuildBaseData = {
+  body: BuildBaseRequestDto;
+  headers?: {
+    /**
+     * The runner trust to claim through; the bearer is then the workload’s token
+     */
+    'Spotlight-Trust'?: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/hosts/bases';
+};
+
+export type BuildBaseErrors = {
+  /**
+   * Missing, rotated or unknown pool token, or a workload the trust does not match
+   */
+  401: unknown;
+  /**
+   * The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last 24 hours
+   */
+  422: unknown;
+};
+
+export type BuildBaseResponses = {
+  202: BaseBuildResponseDto;
+};
+
+export type BuildBaseResponse = BuildBaseResponses[keyof BuildBaseResponses];
+
+export type ReadBaseBuildData = {
+  body?: never;
+  headers?: {
+    /**
+     * The runner trust to claim through; the bearer is then the workload’s token
+     */
+    'Spotlight-Trust'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/hosts/bases/{id}';
+};
+
+export type ReadBaseBuildErrors = {
+  /**
+   * Missing, rotated or unknown pool token, or a workload the trust does not match
+   */
+  401: unknown;
+  /**
+   * No such build ordered through the host’s pool or trust
+   */
+  404: unknown;
+};
+
+export type ReadBaseBuildResponses = {
+  200: BaseBuildResponseDto;
+};
+
+export type ReadBaseBuildResponse = ReadBaseBuildResponses[keyof ReadBaseBuildResponses];
+
+export type ReportBaseBuildData = {
+  body: ReportBaseBuildRequestDto;
+  headers?: {
+    /**
+     * The runner trust to claim through; the bearer is then the workload’s token
+     */
+    'Spotlight-Trust'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/hosts/bases/{id}';
+};
+
+export type ReportBaseBuildErrors = {
+  /**
+   * Missing, rotated or unknown pool token, or a workload the trust does not match
+   */
+  401: unknown;
+  /**
+   * No such build ordered through the host’s pool or trust, or one that is not placed on the host the report names
+   */
+  404: unknown;
+  /**
+   * The build is already built or failed
+   */
+  409: unknown;
+};
+
+export type ReportBaseBuildResponses = {
+  204: void;
+};
+
+export type ReportBaseBuildResponse = ReportBaseBuildResponses[keyof ReportBaseBuildResponses];
 
 export type ClaimHostWorkData = {
   body: ClaimHostWorkRequestDto;
@@ -21824,7 +22158,7 @@ export type FilePatternErrors = {
    */
   409: unknown;
   /**
-   * The pattern does not wait for the team, or the title or description is not valid for a task
+   * The pattern does not wait for the team, the pattern is about how the team works, or the title or description is not valid for a task
    */
   422: unknown;
 };
@@ -21863,7 +22197,7 @@ export type DismissPatternErrors = {
    */
   404: unknown;
   /**
-   * The pattern neither waits for the team nor for its maintenance task, or the reason is too long
+   * The pattern cannot be dismissed in its state, or the reason is too long. A pattern is dismissed while it waits for the team or for its maintenance task. A pattern about how the team works is also dismissed while it settles
    */
   422: unknown;
 };

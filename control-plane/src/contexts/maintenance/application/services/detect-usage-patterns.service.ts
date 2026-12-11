@@ -283,13 +283,17 @@ export class DetectUsagePatterns {
             pattern,
           ]);
         } else {
-          await this.reported(() => this.patterns.save(pattern.withdrawn()));
+          await this.reported(() =>
+            this.patterns.save(pattern.withdrawn(this.clock.now())),
+          );
         }
       } else if (!isUsageRunsDetector(detector)) {
         if (handOffPairOf(line, pattern)) {
           handOffs.push(pattern);
         } else {
-          await this.reported(() => this.patterns.save(pattern.withdrawn()));
+          await this.reported(() =>
+            this.patterns.save(pattern.withdrawn(this.clock.now())),
+          );
         }
       } else if (onLine) {
         known.set(evidence.stationId.value, [
@@ -297,7 +301,9 @@ export class DetectUsagePatterns {
           { pattern, detector },
         ]);
       } else {
-        await this.reported(() => this.patterns.save(pattern.withdrawn()));
+        await this.reported(() =>
+          this.patterns.save(pattern.withdrawn(this.clock.now())),
+        );
       }
     }
 

@@ -13,6 +13,7 @@ import {
   signalCodeOf,
   signalOfCode,
 } from '@maintenance/domain/services/pattern-signal';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import {
   FAILURE_MODES,
@@ -241,6 +242,35 @@ describe('the per-run signal of a pattern', () => {
       },
     });
   });
+
+  it.each([
+    [['agent', 'agent'], 'a review station of the line'],
+    [['person', 'agent'], 'people and a review station of the line'],
+    [['person'], 'people'],
+  ] as const)(
+    'names who kept correcting in its claim, from who made the corrections: %j (R11-P3-6)',
+    (makers, who) => {
+      const members = makers.map((by, index) => ({
+        correctionId: CorrectionId.of(`corr_${index}`),
+        taskId: TaskId.of(`task_${index}`),
+        stationId: StationId.of('station_build'),
+        at: new Date('2026-12-01T00:00:00.000Z'),
+        by,
+      }));
+
+      expect(
+        patternSignalOf({
+          id: ID,
+          summary: 'The agent leaves its branch unrebased',
+          evidence: { source: 'corrections', members, historyCheck: null },
+        }),
+      ).toMatchObject({
+        signal: {
+          claim: `The run does the work its task asks for, without this mistake ${who} kept correcting in this station's work: The agent leaves its branch unrebased`,
+        },
+      });
+    },
+  );
 
   it('shows a failing tool call only on the same error signature, in any attempt', () => {
     const signal: PatternSignal = {

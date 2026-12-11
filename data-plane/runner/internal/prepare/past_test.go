@@ -305,3 +305,121 @@ func (f fixture) commitIn(t *testing.T, name string) {
 	git(t, f.tree(), "add", "--all")
 	git(t, f.tree(), "commit", "--quiet", "--message", name)
 }
+
+func TestAReplayServesItsBaseBranchAtTheCommitTheReplayedRunSawWhateverTheControlPlanesClockSays(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(10*time.Minute), "task.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	seen := f.commitAt(t, now.Add(time.Hour), "seen.md")
+	mergedAfter := f.commitAt(t, now.Add(2*time.Hour), "after.md")
+	git(t, f.origin, "branch", "spotlight/later")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+	replayed, options := f.throughProxy(t, now.Add(29*24*time.Hour))
+	replayed.Ref = task
+	options.Past.Bases = map[string]string{"acme/api": seen}
+	output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != seen {
+		t.Errorf("origin/main is at %s, want the commit the replayed run saw, %s", got, seen)
+	}
+	if exec.Command("git", "-C", f.tree(), "cat-file", "-e", mergedAfter).Run() == nil {
+		t.Errorf("the checkout holds %s, merged after the commit the run saw", mergedAfter)
+	}
+	if refs := git(t, f.tree(), "for-each-ref", "--format=%(refname)"); strings.Contains(refs, "spotlight/later") {
+		t.Errorf("spotlight/later shows, made after the run's commits:\n%s", refs)
+	}
+}
+
+func TestAReplayServesABaseBranchThatIsNotTheDefaultAtTheCommitTheReplayedRunSaw(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "develop")
+	seen := f.commitAt(t, now.Add(time.Hour), "seen.md")
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(90*time.Minute), "task.md")
+	git(t, f.origin, "switch", "--quiet", "develop")
+	mergedAfter := f.commitAt(t, now.Add(2*time.Hour), "after.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	mainAfter := f.commitAt(t, now.Add(3*time.Hour), "main-after.md")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+	replayed, options := f.throughProxy(t, now.Add(29*24*time.Hour))
+	replayed.Ref = task
+	replayed.Base = "develop"
+	options.Past.Bases = map[string]string{"acme/api": seen}
+	output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/develop"); got != seen {
+		t.Errorf("origin/develop is at %s, want the commit the replayed run saw, %s", got, seen)
+	}
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got == mainAfter {
+		t.Errorf("origin/main is at %s, made after the run's commits", got)
+	}
+	for _, later := range []string{mergedAfter, mainAfter} {
+		if exec.Command("git", "-C", f.tree(), "cat-file", "-e", later).Run() == nil {
+			t.Errorf("the checkout holds %s, made after the commits the run saw", later)
+		}
+	}
+}
+
+func TestAReplayServesItsBaseBranchAtTheCommitTheReplayedRunSawEvenWhenTheBranchIsGoneSince(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "release")
+	seen := f.commitAt(t, now.Add(time.Hour), "seen.md")
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(90*time.Minute), "task.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	git(t, f.origin, "branch", "--quiet", "-D", "release")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+	replayed, options := f.throughProxy(t, now.Add(29*24*time.Hour))
+	replayed.Ref = task
+	replayed.Base = "release"
+	options.Past.Bases = map[string]string{"acme/api": seen}
+	output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/release"); got != seen {
+		t.Errorf("origin/release is at %s, want the commit the replayed run saw, %s", got, seen)
+	}
+}
+
+func TestAReplayWhoseBaseCommitTheRemoteNoLongerHasPutsItsBaseBranchBackByTimeAndSaysSo(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	seen := f.commitAt(t, now.Add(time.Hour), "seen.md")
+	f.commitAt(t, now.Add(2*time.Hour), "after.md")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+	gone := strings.Repeat("cd", 20)
+
+	replayed, options := f.throughProxy(t, now.Add(90*time.Minute))
+	replayed.Ref = seen
+	options.Past.Bases = map[string]string{"acme/api": gone}
+	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, done.Output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != seen {
+		t.Errorf("origin/main is at %s, want it put back by time to %s", got, seen)
+	}
+	if !strings.Contains(strings.Join(done.Notes, "\n"), gone) {
+		t.Errorf("the notes %q do not name the base commit the remote lacks", done.Notes)
+	}
+}

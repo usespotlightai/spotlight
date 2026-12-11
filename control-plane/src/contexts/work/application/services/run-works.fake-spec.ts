@@ -142,6 +142,7 @@ const policyFor = (requested: RunRequested): RunPolicyContract => {
     asks: isolated ? 'recorded' : 'requester',
     listed: !isolated,
     exclusive: requested === 'task' || requested === 'chat',
+    waitsOutUsageLimits: false,
   };
 };
 

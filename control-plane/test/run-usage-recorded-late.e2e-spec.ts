@@ -18,7 +18,6 @@ import {
 } from '@runs/domain/value-objects/run-usage.vo';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
-import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -33,6 +32,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type TestDatabase } from './support/database';
 import { insertRuns } from './support/ended-runs';
 import { silentLogger } from './support/logger';
+import { runReadModelIn } from './support/run-facts';
 import { measuredUsageRow } from './support/run-usages';
 import { requestedByChat } from './support/runs';
 import * as schema from './support/schema';
@@ -56,7 +56,7 @@ beforeAll(async () => {
     dispatch: async (events) =>
       context.afterCommit(() => raised.push(...events)),
   });
-  facts = new RunReadModel(new DrizzleRunFactsReader(context));
+  facts = runReadModelIn(context);
   announcing = new AnnounceRunUsageHandler(usages, silentLogger);
   recording = new RecordRunUsage(
     usages,

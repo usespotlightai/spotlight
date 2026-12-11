@@ -146,6 +146,23 @@ export class SearchSchedules {
     });
   }
 
+  async setChanged(setId: ReplaySetId): Promise<void> {
+    const schedule = await this.schedules.ofSet(setId);
+
+    if (!schedule) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const locked = await this.schedules.locked(schedule.stationId);
+      const woken = locked?.setChanged(this.clock.now());
+
+      if (woken && woken !== locked) {
+        await this.schedules.save(woken);
+      }
+    });
+  }
+
   async setGone(setId: ReplaySetId): Promise<void> {
     const schedule = await this.schedules.ofSet(setId);
 

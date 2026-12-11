@@ -132,3 +132,50 @@ func TestAReplayRemembersNothing(t *testing.T) {
 		t.Errorf("a replay remembered %+v", written.remembered)
 	}
 }
+
+func TestAReplayWhoseTurnEndsWithoutAHandoverIsAskedOnceForOneAsALiveRunIs(t *testing.T) {
+	written := run(t, harness(t, handingOverWhen(`prompt.includes("without a handover")`), "end_turn"),
+		replaying(nil), func(o *runOptions) {
+			o.briefing = "do the work"
+			o.handover = []string{"code-review", "review"}
+		})
+
+	if got := prompts(t, written); len(got) != 2 || !strings.Contains(got[1], "without a handover") {
+		t.Fatalf("the replay's agent got %q", got)
+	}
+	if handover := written.done.Handover; handover == nil || handover.Next != "review" {
+		t.Fatalf("handover %+v", handover)
+	}
+}
+
+func TestAReplayWaitsForTheBackgroundWorkThatWakesItsAgentAsALiveRunDoes(t *testing.T) {
+	written := run(t, backgrounding(t, "wakes"), backgroundOptions, replaying(nil))
+
+	if got := said(t, written); got != "started the tests|the tests passed|" {
+		t.Fatalf("the replay's agent said %q", got)
+	}
+	if handover := written.done.Handover; handover == nil || handover.Note != "tests passed" {
+		t.Fatalf("handover %+v", handover)
+	}
+}
+
+func TestASearchOrAnAssistWhoseTurnEndsWithoutAHandoverIsNotAskedForOne(t *testing.T) {
+	for name, kind := range map[string]func(*runOptions){
+		"search": searching,
+		"assist": assisting(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			written := run(t, harness(t, handingOverWhen("false"), "end_turn"), kind, func(o *runOptions) {
+				o.briefing = "do the work"
+				o.handover = []string{"code-review", "review"}
+			})
+
+			if got := prompts(t, written); len(got) != 1 {
+				t.Fatalf("the agent got %q", got)
+			}
+			if reminded := written.typed(protocol.EventAgentReminded); len(reminded) != 0 {
+				t.Errorf("reminded %+v", reminded)
+			}
+		})
+	}
+}

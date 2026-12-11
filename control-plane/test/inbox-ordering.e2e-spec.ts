@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import type { PersonReaderPort } from '@identity/application/ports/person-reader.port';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { RunReadModel } from '@runs/application/services/run-read-model.service';
-import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -22,6 +20,7 @@ import { DrizzleNoticeRepository } from '@work/infrastructure/persistence/drizzl
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { runReadModelIn } from './support/run-facts';
 
 let database: TestDatabase;
 let notices: DrizzleNoticeRepository;
@@ -35,7 +34,7 @@ beforeAll(async () => {
   reader = new DrizzleInboxReader(
     database.db,
     partial<PersonReaderPort>({ findMany: async () => new Map() }),
-    new RunReadModel(new DrizzleRunFactsReader(context)),
+    runReadModelIn(context),
   );
 }, 60_000);
 
@@ -73,6 +72,7 @@ const noticeFor = (viewer: string, raisedAt: Date) =>
       points: ['Fix the claims.'],
     }),
     autoResolve: false,
+    causeSince: null,
     at: raisedAt,
   });
 
@@ -101,8 +101,8 @@ describe('the order of inbox notices', () => {
 
     await notices.add(early);
     await notices.add(late);
-    await notices.save(late.resolve(at(10)));
-    await notices.save(early.resolve(at(20)));
+    await notices.save(late.resolve(at(10), null));
+    await notices.save(early.resolve(at(20), null));
 
     const page = await reader.resolved(scopeOf(viewer), {
       before: null,
@@ -126,7 +126,7 @@ describe('the order of inbox notices', () => {
     for (const [turn, place] of resolveOrder.entries()) {
       const found = raised[place];
 
-      await notices.save(found.resolve(at(30 + turn)));
+      await notices.save(found.resolve(at(30 + turn), null));
     }
 
     const seen: string[] = [];
@@ -151,7 +151,7 @@ describe('the order of inbox notices', () => {
 
     await notices.add(early);
     await notices.add(late);
-    await notices.save(early.resolve(at(10)));
+    await notices.save(early.resolve(at(10), null));
     const resolved = present(await notices.find(early.id));
 
     await notices.save(resolved.reopen(at(20)));

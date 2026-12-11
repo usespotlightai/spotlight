@@ -2,6 +2,7 @@ package serve
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"strings"
 	"sync"
@@ -23,6 +24,13 @@ type echo struct {
 
 	mu      sync.Mutex
 	pending []byte
+	failure string
+}
+
+func (e *echo) lastFailure() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.failure
 }
 
 func (e *echo) Write(p []byte) (int, error) {
@@ -38,6 +46,13 @@ func (e *echo) Write(p []byte) (int, error) {
 
 		if line := strings.TrimSpace(string(e.pending[:end])); line != "" {
 			e.log.Info("sandbox", "line", line)
+			var logged struct {
+				Level string `json:"level"`
+				Error string `json:"error"`
+			}
+			if json.Unmarshal([]byte(line), &logged) == nil && logged.Level == "ERROR" && logged.Error != "" {
+				e.failure = logged.Error
+			}
 		}
 		e.pending = e.pending[end+1:]
 	}

@@ -4,6 +4,7 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
   type DigestFindingInput,
+  type ReadCounts,
   digestDetection,
   knownCostOf,
   latestTasksOf,
@@ -16,10 +17,18 @@ import {
   counted,
   cut,
   medianOf,
+  plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import type { RunIdentity } from '@maintenance/domain/value-objects/digest-read';
 import type { FailedToolCall } from '@maintenance/domain/value-objects/failed-tool-call';
+import {
+  type FindingProse,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
 import { addedCosts } from '@maintenance/domain/value-objects/run-trail';
 import {
@@ -31,6 +40,7 @@ import {
   type UsageFact,
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { UsageStation } from '@maintenance/domain/value-objects/usage-run';
 
 const DETECTOR = 'failing-tool-call';
 
@@ -111,6 +121,91 @@ const noteOf = (failure: FailedToolCall): string => {
   return `Failed, then ${counted(failure.stepsAfter, 'more step', 'more steps')}${cost}`;
 };
 
+const unreadProseOf = (counts: ReadCounts): ProsePart[] =>
+  counts.unread === 0
+    ? []
+    : [
+        text(' '),
+        value(counts.unread),
+        text(' of '),
+        value(counts.attempts),
+        text(
+          ` ${plural(counts.attempts, 'run attempt', 'run attempts')} could not be read. Spotlight counts ${plural(counts.unread, 'it', 'them')} as not failing.`,
+        ),
+      ];
+
+const afterProseOf = (failures: readonly FailedToolCall[]): ProsePart[] => {
+  const known = knownCostOf(failures.map((each) => each.costAfter));
+  const steps = medianOf(failures.map((each) => each.stepsAfter));
+
+  return [
+    text(' After the first failure, the median run takes '),
+    value(steps),
+    text(` more ${plural(steps, 'step', 'steps')}.`),
+    ...(known === null
+      ? []
+      : [
+          text(' These steps cost '),
+          value(moneyOf(known.cost.amount, known.cost.currency)),
+          text(' in '),
+          value(known.runs),
+          text(` ${plural(known.runs, 'run', 'runs')}.`),
+        ]),
+  ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  failures: readonly FailedToolCall[];
+  counts: ReadCounts;
+  called: string;
+  shownError: string;
+  tasks: number;
+  calls: number;
+  which: string;
+}): FindingProse => {
+  const { failures, called, tasks, calls } = input;
+
+  return {
+    headline: `${input.station.name} runs fail ${called} on ${counted(tasks, 'task', 'tasks')}`,
+    paragraphs: [
+      [
+        text('Runs at '),
+        stationPart(input.station),
+        text(' call '),
+        value(called),
+        text(' and it fails '),
+        value(calls),
+        text(` ${plural(calls, 'time', 'times')} in `),
+        value(failures.length),
+        text(` ${plural(failures.length, 'run', 'runs')} on `),
+        value(tasks),
+        text(
+          ` ${plural(tasks, 'task', 'tasks')} ${input.which}. The limit is `,
+        ),
+        value(RULE.evidence.tasks),
+        text(` ${plural(RULE.evidence.tasks, 'task', 'tasks')}.`),
+        ...unreadProseOf(input.counts),
+      ],
+      [
+        text('The last error is '),
+        value(input.shownError),
+        text('.'),
+        ...afterProseOf(failures),
+      ],
+    ],
+    share: null,
+    proposal: [
+      text('Fix what makes '),
+      value(called),
+      text(
+        ' fail in the runs. Look at the tool config, a setup step, or how the repository says to use it.',
+      ),
+    ],
+    examplesLead: 'Runs that failed',
+  };
+};
+
 const examplesOf = (failures: readonly FailedToolCall[]): UsageExample[] =>
   latestTasksOf(failures)
     .slice(0, QUOTED_EXAMPLES)
@@ -172,6 +267,16 @@ const findingOf = ({
       ...costFactOf(failures),
       ...unreadFactOf(counts, 'not failing'),
     ],
+    prose: proseOf({
+      station,
+      failures,
+      counts,
+      called,
+      shownError,
+      tasks,
+      calls,
+      which,
+    }),
     examples: examplesOf(failures),
     namedTasks: namedTasksOf(failures, names),
   });

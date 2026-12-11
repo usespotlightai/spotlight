@@ -3,12 +3,21 @@ import {
   counted,
   cut,
   listed,
+  plural,
   sentence,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   ChecksRead,
   FailedCheck,
 } from '@maintenance/domain/value-objects/failed-check';
+import {
+  type FindingProse,
+  listedParts,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import {
   DAY_MS,
   settlesAt,
@@ -126,7 +135,7 @@ const failedTestsOf = (failures: readonly FailedCheck[]): FailedTest[] => {
 };
 
 const onTasksOf = (count: number): string =>
-  count === 1 ? 'on 1 task' : `on ${count} tasks`;
+  `on ${counted(count, 'task', 'tasks')}`;
 
 const failedTestsFactOf = (tests: readonly FailedTest[]): UsageFact[] => {
   if (tests.length === 0) {
@@ -166,6 +175,100 @@ const proposalOf = (command: string, tests: readonly FailedTest[]): string => {
       : '';
 
   return `${sentence(`Find out why the same tests fail on different tasks, and fix the tests or the code they test: ${names}${more}`)} Tests that fail on work that does not touch them often depend on time, order or machine load`;
+};
+
+const testsProseOf = (tests: readonly FailedTest[]): ProsePart[] | null => {
+  if (tests.length === 0) {
+    return null;
+  }
+
+  const shown = tests
+    .slice(0, SHOWN_TESTS)
+    .map((each) => [
+      value(cut(each.name, MAX_SHOWN_TEST)),
+      text(' on '),
+      value(each.tasks),
+      text(` ${plural(each.tasks, 'task', 'tasks')}`),
+    ]);
+  const more = tests.length - shown.length;
+
+  return [
+    text(plural(tests.length, 'The failed test is ', 'The failed tests are ')),
+    ...listedParts(more > 0 ? [...shown, [value(more), text(' more')]] : shown),
+    text('.'),
+  ];
+};
+
+const proposalProseOf = (
+  command: string,
+  tests: readonly FailedTest[],
+): ProsePart[] => {
+  const repeated = tests.filter((each) => each.tasks >= REPEATED_ON_TASKS);
+
+  if (repeated.length === 0) {
+    return [
+      text('Make the agents pass '),
+      value(cut(command, MAX_SHOWN_COMMAND)),
+      text(' before they hand over their work.'),
+    ];
+  }
+
+  const names = repeated
+    .slice(0, SHOWN_TESTS)
+    .map((each) => [value(cut(each.name, MAX_SHOWN_TEST))]);
+  const more = repeated.length - names.length;
+
+  return [
+    text(
+      'Find out why the same tests fail on different tasks, and fix the tests or the code they test. ',
+    ),
+    text(plural(repeated.length, 'The test is ', 'The tests are ')),
+    ...listedParts(more > 0 ? [...names, [value(more), text(' more')]] : names),
+    text(
+      '. Tests that fail on work that does not touch them often depend on time, order or machine load.',
+    ),
+  ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  failures: readonly FailedCheck[];
+  tasks: number;
+  which: string;
+  tests: readonly FailedTest[];
+}): FindingProse => {
+  const { station, failures, tasks, tests } = input;
+  const [first] = failures;
+  const command = cut(first.command, MAX_SHOWN_COMMAND);
+  const detail = testsProseOf(tests);
+
+  return {
+    headline: `${station.name} hands over work that fails ${command}`,
+    paragraphs: [
+      [
+        text('Work that '),
+        stationPart(station),
+        text(' hands over fails '),
+        value(command),
+        ...(first.repository === null
+          ? []
+          : [text(' in '), value(first.repository)]),
+        text('. The check failed after hand-over in '),
+        value(failures.length),
+        text(` ${plural(failures.length, 'run', 'runs')} on `),
+        value(tasks),
+        text(
+          ` ${plural(tasks, 'task', 'tasks')} ${input.which}. The limit is `,
+        ),
+        value(RULE.evidence.tasks),
+        text(` ${plural(RULE.evidence.tasks, 'task', 'tasks')}.`),
+      ],
+      ...(detail ? [detail] : []),
+    ],
+    share: null,
+    proposal: proposalProseOf(first.command, tests),
+    examplesLead: 'Runs that failed the check',
+  };
 };
 
 const inStartOrder = (failures: readonly FailedCheck[]): FailedCheck[] =>
@@ -261,6 +364,7 @@ const findingOf = (input: {
       },
       ...failedTestsFactOf(tests),
     ],
+    prose: proseOf({ station, failures, tasks, which, tests }),
     examples: examplesOf(failures),
     namedTasks: namedTasksOf(failures, input.names),
   });
