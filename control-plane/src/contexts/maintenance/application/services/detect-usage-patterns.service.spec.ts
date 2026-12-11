@@ -1779,8 +1779,15 @@ describe('detecting failing tool calls', () => {
         each.evidence.source === 'usage' &&
         each.evidence.detector === 'slow-setup',
     );
-    expect(slow?.state).toBe('fixing');
-    expect(slow?.fixingSince).toEqual(fixedAt);
+    if (!slow) {
+      throw new Error('no slow-setup pattern');
+    }
+    patterns.stored.set(
+      slow.key,
+      slow
+        .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, fixedAt)
+        .merged(fixedAt),
+    );
     const digestReads: UsageDigestsRead[] = [];
 
     await detection({

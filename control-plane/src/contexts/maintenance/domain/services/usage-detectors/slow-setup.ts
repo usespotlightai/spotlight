@@ -48,6 +48,24 @@ const SHOWN_STEPS = 3;
 
 const PERCENT = 100;
 
+const SETTLE_DAYS = Math.round(SLOW_SETUP_SETTLE_WITHIN_MS / DAY_MS);
+
+export const SLOW_SETUP_TASK = {
+  title: 'Make setup faster',
+  quotes:
+    'Each run below is one of the slowest example runs, with how long its setup took.',
+  change: [
+    'Make the slowest setup steps above faster, in this order of preference:',
+    '1. Remove work that the runs do not need: a smaller checkout, fewer repositories, or no install of what the station never uses.',
+    '2. Keep what setup makes from one run to the next: a cached dependency install, a warm image, or a prebuilt artifact.',
+    '3. Make the step itself faster: run independent steps at the same time, or use a faster install command.',
+  ],
+  doneWhen: [
+    'The slowest steps take less time on your change, and you say in your hand-over what made them slow and how long they take now.',
+    `After the fix is merged, Spotlight reads the runs after the merge until it has ${RULE.settle.runs} or more on ${RULE.evidence.tasks} or more tasks, for up to ${SETTLE_DAYS} days. The pattern settles when those runs spend less than ${SLOW_SETUP_SHARE_PERCENT}% of their time in setup, median, and opens again when they spend ${SLOW_SETUP_SHARE_PERCENT}% or more.`,
+  ],
+} as const;
+
 export const keepsSetupTimesFor = (retentionMs: number): boolean =>
   retentionMs >= SLOW_SETUP_RECENT_WITHIN_MS &&
   retentionMs >= SLOW_SETUP_SETTLE_WITHIN_MS;
