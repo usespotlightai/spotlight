@@ -216,6 +216,17 @@ const SIDE_TASKS = [
   },
 ] as const;
 
+// A change that removes claims loosens the judge: without work people sent back, nothing shows it still fails that work (R11-P3-20).
+const unreadSentBackLine = (
+  before: CalibrationFigures,
+  removed: readonly RemovedClaim[],
+): readonly string[] =>
+  removed.length > 0 && before.sentBackTasks === 0
+    ? [
+        'Spotlight could not check that the judge still fails work people send back: it read none.',
+      ]
+    : [];
+
 // A side with too few tasks does not decide the reading, but no proposed change makes it worse.
 const thinLines = (
   before: CalibrationFigures,
@@ -251,7 +262,10 @@ export const JudgeProposalBody = {
 
   of(facts: JudgeProposalFacts): string {
     const leftOut = facts.effects.filter((each) => !each.taken);
-    const thin = thinLines(facts.before, facts.standard);
+    const thin = [
+      ...unreadSentBackLine(facts.before, facts.removed),
+      ...thinLines(facts.before, facts.standard),
+    ];
     const rewrites = rewriteRows(facts);
 
     return [
@@ -308,7 +322,7 @@ export const JudgeProposalBody = {
         : []),
       `## Evidence\n\nSpotlight judged the station's existing calibration replays again with the proposed claims: judge sessions only, no new agent runs${facts.marked > 0 ? `, ${facts.marked} marks of the ${facts.tightened.length > 0 ? 'added and reworded' : 'added'} claims` : ''}${facts.spent === null ? '' : ` for ${facts.spent}`}. With the proposed changes, ${
         facts.added.length + facts.hardened.length + facts.removed.length > 0
-          ? 'the reading moves toward live and no side gets worse'
+          ? `the reading moves toward live and no side ${facts.before.sentBackTasks === 0 ? 'it read ' : ''}gets worse`
           : 'no side of the reading gets worse'
       }:\n\n${readingRows(facts.before, facts.after, facts.standard)}${facts.agreement ? `\n\n${agreementLine(facts.agreement)}` : ''}${thin.length > 0 ? `\n\n${thin.join('\n\n')}` : ''}`,
       '## After merge\n\nThe judge changes, so the station calibrates again as usual, on new replays of the live config.',

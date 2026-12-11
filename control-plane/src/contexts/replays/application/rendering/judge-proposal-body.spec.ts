@@ -78,6 +78,46 @@ describe('the body of a judge proposal (DOP-67)', () => {
   });
 });
 
+describe('the body of a judge proposal that only loosens the judge, with no work people sent back read (R11-P3-20)', () => {
+  // r11-a Code Review, as qa-tidepool#723 read: two claims removed, the sent-back side "not read (0 of 0)".
+  const unread = (succeeded: number) =>
+    figuresOf({
+      runs: 17,
+      succeeded,
+      uncorrectedTasks: 17,
+      pairedTasks: 17,
+      discordantTasks: 0,
+    });
+  const loosening = JudgeProposalBody.of({
+    stationKey: 'code-review',
+    lineKey: 'r11-a',
+    added: [],
+    removed: [{ claim: REBASE, failed: 7 }],
+    kept: [],
+    hardened: [],
+    tightened: [],
+    effects: [
+      { claim: REBASE, change: 'remove', after: unread(13), taken: true },
+    ],
+    before: unread(10),
+    after: unread(13),
+    agreement: null,
+    standard: CalibrationStandard.of({}),
+    marked: 0,
+    spent: null,
+  });
+
+  it('says in one sentence that it could not check the judge still fails work people send back, and claims no more than the sides it read', () => {
+    expect(loosening).toContain(
+      'Spotlight could not check that the judge still fails work people send back: it read none.',
+    );
+    expect(loosening).toContain(
+      'the reading moves toward live and no side it read gets worse:',
+    );
+    expect(body).not.toContain('could not check');
+  });
+});
+
 describe('the body of a judge proposal that rewords claims (DOP-71)', () => {
   const FINDINGS =
     'The note lists each finding with its severity, its file and line, what goes wrong and what would fix it, or says plainly that it found nothing.';
