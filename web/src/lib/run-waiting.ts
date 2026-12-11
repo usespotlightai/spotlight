@@ -22,6 +22,27 @@ const offlineAt = (at: string): string => {
     : formatDate(since, { month: 'short', day: 'numeric' });
 };
 
+const resetAt = (at: string): string => {
+  const until = new Date(at);
+
+  return sameDay(until, new Date())
+    ? formatDate(until, { hour: '2-digit', minute: '2-digit' })
+    : formatDate(until, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+};
+
+// A queued run whose model account met its usage limit says when it starts by itself.
+export const pausedWordsOf = (
+  waiting: RunWaiting | null | undefined,
+): string | null =>
+  waiting?.reason === 'usage-limit' && waiting.until !== null
+    ? `Paused: usage limit until ${resetAt(waiting.until)}.`
+    : null;
+
 export const offlineWordsOf = (
   quiet: QuietHosts,
   what: 'chat' | 'run',

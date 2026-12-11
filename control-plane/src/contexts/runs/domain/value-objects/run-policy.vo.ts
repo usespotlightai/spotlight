@@ -9,6 +9,8 @@ interface RunPolicyParts {
   readonly asks: RunAsks;
   readonly listed: boolean;
   readonly exclusive: boolean;
+  // A run that meets its model account's usage limit waits for it to reset and runs again, rather than failing (R11-P3-4).
+  readonly waitsOutUsageLimits: boolean;
 }
 
 export class RunPolicy implements RunPolicyParts {
@@ -19,6 +21,7 @@ export class RunPolicy implements RunPolicyParts {
     readonly asks: RunAsks,
     readonly listed: boolean,
     readonly exclusive: boolean,
+    readonly waitsOutUsageLimits: boolean,
   ) {}
 
   static of(parts: RunPolicyParts): RunPolicy {
@@ -29,6 +32,7 @@ export class RunPolicy implements RunPolicyParts {
       parts.asks,
       parts.listed,
       parts.exclusive,
+      parts.waitsOutUsageLimits,
     );
   }
 
@@ -40,6 +44,7 @@ export class RunPolicy implements RunPolicyParts {
       asks: this.asks,
       listed: this.listed,
       exclusive: this.exclusive,
+      waitsOutUsageLimits: this.waitsOutUsageLimits,
     };
   }
 }

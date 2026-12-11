@@ -17,7 +17,7 @@ import { nonEmpty } from '@/lib/non-empty';
 import type { Person } from '@/lib/person';
 import { plainPreview } from '@/lib/plain-preview';
 import type { ShownProgress } from '@/lib/run';
-import { offlineWordsOf, quietHostsOf } from '@/lib/run-waiting';
+import { offlineWordsOf, pausedWordsOf, quietHostsOf } from '@/lib/run-waiting';
 import { teamPath } from '@/lib/team';
 import { workspacePath } from '@/lib/workspace';
 
@@ -417,7 +417,13 @@ export const entryKey = (entry: InboxEntry): string =>
   `${entry.kind}:${entry.id}`;
 
 export const runPreviewOf = (run: InboxRun): string => {
-  const quiet = run.progress === 'queued' ? quietHostsOf(run.waiting) : null;
+  const queued = run.progress === 'queued';
+  const quiet = queued ? quietHostsOf(run.waiting) : null;
+  const paused = queued ? pausedWordsOf(run.waiting) : null;
+
+  if (paused !== null) {
+    return paused;
+  }
 
   return quiet
     ? offlineWordsOf(quiet, 'run')
@@ -425,8 +431,13 @@ export const runPreviewOf = (run: InboxRun): string => {
 };
 
 export const chatPreviewOf = (chat: InboxChat): string => {
-  const quiet = chat.progress === 'queued' ? quietHostsOf(chat.waiting) : null;
+  const queued = chat.progress === 'queued';
+  const quiet = queued ? quietHostsOf(chat.waiting) : null;
+  const paused = queued ? pausedWordsOf(chat.waiting) : null;
 
+  if (paused !== null) {
+    return paused;
+  }
   if (quiet) {
     return offlineWordsOf(quiet, 'chat');
   }

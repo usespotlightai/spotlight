@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatDate } from '@/lib/date-format';
-import { offlineWordsOf, quietHostsOf } from '@/lib/run-waiting';
+import { offlineWordsOf, pausedWordsOf, quietHostsOf } from '@/lib/run-waiting';
 
 const SINCE = '2026-11-27T20:00:00.000Z';
 
@@ -9,11 +9,21 @@ describe('quietHostsOf', () => {
   it('names the offline hosts only for a run that waits for them', () => {
     const quiet = { hosts: ['dev-host'], since: SINCE };
 
-    expect(quietHostsOf({ reason: 'hosts-offline', since: SINCE, quiet })).toBe(
-      quiet,
-    );
     expect(
-      quietHostsOf({ reason: 'hosts-pull', since: SINCE, quiet: null }),
+      quietHostsOf({
+        reason: 'hosts-offline',
+        since: SINCE,
+        quiet,
+        until: null,
+      }),
+    ).toBe(quiet);
+    expect(
+      quietHostsOf({
+        reason: 'hosts-pull',
+        since: SINCE,
+        quiet: null,
+        until: null,
+      }),
     ).toBeNull();
     expect(quietHostsOf(null)).toBeNull();
   });
@@ -60,5 +70,32 @@ describe('offlineWordsOf', () => {
     expect(
       offlineWordsOf({ hosts: ['dev-host', 'ci-host'], since: null }, 'chat'),
     ).toBe('Queued: the 2 hosts that can take this chat have been offline.');
+  });
+});
+
+describe('pausedWordsOf (R11-P3-4)', () => {
+  it('says until when a run waits out its usage limit, and nothing for other waits', () => {
+    const until = new Date();
+    until.setHours(14, 20, 0, 0);
+
+    expect(
+      pausedWordsOf({
+        reason: 'usage-limit',
+        since: SINCE,
+        quiet: null,
+        until: until.toISOString(),
+      }),
+    ).toBe(
+      `Paused: usage limit until ${formatDate(until, { hour: '2-digit', minute: '2-digit' })}.`,
+    );
+    expect(
+      pausedWordsOf({
+        reason: 'hosts-pull',
+        since: SINCE,
+        quiet: null,
+        until: null,
+      }),
+    ).toBeNull();
+    expect(pausedWordsOf(null)).toBeNull();
   });
 });

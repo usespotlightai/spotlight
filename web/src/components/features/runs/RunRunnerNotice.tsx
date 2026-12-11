@@ -1,6 +1,7 @@
 import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Run, waitReason } from '@/lib/run';
+import { pausedWordsOf } from '@/lib/run-waiting';
 import { since } from '@/lib/since';
 
 type RunRunnerNoticeProps = {
@@ -9,6 +10,20 @@ type RunRunnerNoticeProps = {
 
 export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
   const reason = waitReason(run);
+  const paused = run.state === 'queued' ? pausedWordsOf(run.waiting) : null;
+
+  if (nonEmpty(paused)) {
+    return (
+      <p
+        role="status"
+        aria-label="Why the run waits"
+        data-slot="run-runner"
+        className="px-3 pb-2 text-muted-foreground text-xs"
+      >
+        {paused}
+      </p>
+    );
+  }
 
   if (nonEmpty(reason) && run.waiting) {
     return (

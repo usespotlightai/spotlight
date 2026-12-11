@@ -32,6 +32,7 @@ const stack = (over: Partial<ChangeStack> = {}): ChangeStack => ({
   id: 'stack_1',
   runId: 'run_1',
   push: null,
+  waiting: null,
   repository: null,
   state: 'ready',
   failure: null,

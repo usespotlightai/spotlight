@@ -2,11 +2,13 @@ import type { QueuedRunStores } from '@runs/application/services/queued-run-stor
 import { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
+import { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { runsSubscribers } from '@runs/presentation/events/runs.subscribers';
 import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
@@ -157,11 +159,36 @@ describe('runsSubscribers', () => {
       'run.lease-expired',
       'run.suspended',
       'run.unfetched',
+      'run.usage-limited',
     ]);
     expect(leaseLost.mock.calls).toEqual([
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 1 }],
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 2 }],
     ]);
+  });
+
+  it('frees the usage-limit probe of a run that left its attempt, or was never taken, short of the limit (R11-P3-4)', async () => {
+    const probeLeft = vi.fn(async () => {});
+    const freeing = runsSubscribers(
+      partial<Parameters<typeof runsSubscribers>[0]>({
+        usageLimitHolds: partial<UsageLimitHolds>({ probeLeft }),
+      }),
+    ).find((each) => each.name === 'runs.free-usage-limit-probe-of-left-run');
+    const run = RunId.of('run_1');
+    const workspace = WorkspaceId.of('ws_1');
+
+    await freeing?.handle(
+      new RunUnclaimed(run, workspace, RunnerId.of('runner_1')),
+      anOutboxRecord(),
+    );
+
+    expect(freeing?.kinds).toEqual([
+      'run.lease-expired',
+      'run.suspended',
+      'run.unfetched',
+      'run.unclaimed',
+    ]);
+    expect(probeLeft).toHaveBeenCalledWith(workspace, run);
   });
 
   it('tells Runners of the runner whose lease expired, the runner that suspended a run, and the runner a run no longer waits for', async () => {
@@ -256,6 +283,7 @@ describe('runsSubscribers', () => {
       'run.lease-expired',
       'run.suspended',
       'run.unfetched',
+      'run.usage-limited',
     ]);
     expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);

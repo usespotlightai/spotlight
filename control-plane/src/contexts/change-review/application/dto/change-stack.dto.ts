@@ -145,6 +145,8 @@ export interface ChangeStackDto {
   readonly check: StackCheckDto | null;
   readonly runId: string | null;
   readonly push: PushOriginDto | null;
+  // What a stack still drafting waits for: the usage limit on the model account that drafts it (R11-P3-4).
+  readonly waiting: 'usage-limit' | null;
 }
 
 interface PushOriginDto {

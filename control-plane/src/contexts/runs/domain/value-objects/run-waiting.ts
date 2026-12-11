@@ -88,14 +88,26 @@ export const WaitCauses = {
   },
 };
 
-// Why a queued run waits, and since when.
-export interface RunWait extends WaitCause {
-  readonly since: Date;
-}
+// Why a queued run waits, and since when; or that its harness's model account is held at a usage limit until a time (R11-P3-4).
+export type RunWait =
+  | (WaitCause & { readonly since: Date; readonly until: null })
+  | {
+      readonly reason: 'usage-limit';
+      readonly quiet: null;
+      readonly since: Date;
+      readonly until: Date;
+    };
 
 // A wait as Spotlight keeps it: it belongs to one queueing of the run.
-export interface QueuedRunWait extends RunWait {
+export interface QueuedRunWait extends WaitCause {
+  readonly since: Date;
   readonly queuedAt: Date;
+}
+
+// A usage-limit hold on the run's harness, from when it began until runs may start again.
+export interface UsageLimitWait {
+  readonly since: Date;
+  readonly until: Date;
 }
 
 interface WaitFacts {
@@ -104,14 +116,28 @@ interface WaitFacts {
   readonly reserved: boolean;
 }
 
-// A wait holds while the run is queued and no runner is reserved for it. A wait from an earlier queueing of the run no longer holds.
+// A queued run waits out a usage-limit hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it, and a wait from an earlier queueing of the run no longer holds.
 export const currentWait = (
   run: WaitFacts,
   wait: QueuedRunWait | null,
-): RunWait | null =>
-  wait &&
-  run.state === 'queued' &&
-  !run.reserved &&
-  wait.queuedAt.getTime() === run.queuedAt.getTime()
-    ? { reason: wait.reason, quiet: wait.quiet, since: wait.since }
+  held: UsageLimitWait | null = null,
+): RunWait | null => {
+  if (run.state !== 'queued') {
+    return null;
+  }
+
+  if (held) {
+    return {
+      reason: 'usage-limit',
+      quiet: null,
+      since: held.since,
+      until: held.until,
+    };
+  }
+
+  return wait &&
+    !run.reserved &&
+    wait.queuedAt.getTime() === run.queuedAt.getTime()
+    ? { reason: wait.reason, quiet: wait.quiet, since: wait.since, until: null }
     : null;
+};

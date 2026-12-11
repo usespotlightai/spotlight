@@ -34738,10 +34738,11 @@
               "no-pool-has-room",
               "platform-pool-not-allowed",
               "no-pool-keeps-its-working-copies",
-              "no-pool-matches"
+              "no-pool-matches",
+              "usage-limit"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)"
+            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)"
           },
           "since": {
             "type": "string",
@@ -34757,12 +34758,19 @@
                 "$ref": "#/components/schemas/QuietHostsResponseDto"
               }
             ]
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-10T14:20:00.000Z",
+            "description": "When the usage limit resets and the run may start; set for usage-limit"
           }
         },
         "required": [
           "reason",
           "since",
-          "quiet"
+          "quiet",
+          "until"
         ]
       },
       "InboxChatResponseDto": {
@@ -54992,6 +55000,12 @@
                 "$ref": "#/components/schemas/PushOriginResponseDto"
               }
             ]
+          },
+          "waiting": {
+            "type": "string",
+            "nullable": true,
+            "example": "Waiting for the usage limit to reset.",
+            "description": "What the stack still drafting waits for, in one sentence, or null"
           }
         },
         "required": [
@@ -55004,7 +55018,8 @@
           "removed",
           "check",
           "runId",
-          "push"
+          "push",
+          "waiting"
         ]
       },
       "ChangeStacksResponseDto": {
