@@ -326,7 +326,7 @@ func earliest(a, b time.Time) time.Time {
 	return b
 }
 
-// A replay owes the handover its replayed run owed, so it waits and is reminded as that run was.
+// A replay waits and is reminded as a live run is, or calibration compares replays with runs unlike them.
 func (c *conversation) owesHandover() bool {
 	return len(c.run.Spec.Handover.Options) > 0 && !searches(c.run) && !assists(c.run) && !c.handedOver()
 }
