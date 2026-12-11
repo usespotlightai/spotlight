@@ -1,4 +1,5 @@
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -7,6 +8,12 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const CORRECTIONS = Symbol('CORRECTIONS');
+
+// A correction whose outside cause is unread, with the cause once found while a pattern held it.
+export interface UnreadCause {
+  readonly correction: Correction;
+  readonly found: OutsideCause | null;
+}
 
 export interface CorrectionRepository {
   ofTask(taskId: TaskId): Promise<Correction[]>;
@@ -41,6 +48,7 @@ export interface CorrectionRepository {
   causeUnread(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
-  ): Promise<Correction[]>;
+  ): Promise<UnreadCause[]>;
+  causeFound(id: CorrectionId, cause: OutsideCause): Promise<void>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;
 }

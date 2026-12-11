@@ -6,40 +6,37 @@ import {
 import { describe, expect, it } from 'vitest';
 
 describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => {
-  it('is a send-back of a head the run pushed while it held its base, once the base took work after', () => {
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ head: 'abc1234', heldBase: true, baseMovedSince: true }],
-      ),
-    ).toBe('base-moved');
+  const held = {
+    head: 'abc1234',
+    heldBase: true,
+    changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
+    baseChangedSince: ['CHANGELOG.md', 'api/src/routes/oncall.ts'],
+  };
+
+  it('is a send-back of a head the run pushed while it held its base, once the base’s later work touched a file it changed', () => {
+    expect(outsideCauseOf(['abc1234'], [held])).toBe('base-moved');
   });
 
   it('is the run’s own when its head was pushed already behind its base', () => {
     expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ head: 'abc1234', heldBase: false, baseMovedSince: true }],
-      ),
+      outsideCauseOf(['abc1234'], [{ ...held, heldBase: false }]),
     ).toBeNull();
   });
 
-  it('is the run’s own when the base took nothing after the push', () => {
+  it('is the run’s own when the base’s later work touched none of its files, or there was none by the send-back', () => {
     expect(
       outsideCauseOf(
         ['abc1234'],
-        [{ head: 'abc1234', heldBase: true, baseMovedSince: false }],
+        [{ ...held, baseChangedSince: ['docs/a.md'] }],
       ),
+    ).toBeNull();
+    expect(
+      outsideCauseOf(['abc1234'], [{ ...held, baseChangedSince: [] }]),
     ).toBeNull();
   });
 
   it('is the run’s own when the head that held its base is another run’s', () => {
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ head: 'bcd2345', heldBase: true, baseMovedSince: true }],
-      ),
-    ).toBeNull();
+    expect(outsideCauseOf(['bcd2345'], [held])).toBeNull();
   });
 });
 

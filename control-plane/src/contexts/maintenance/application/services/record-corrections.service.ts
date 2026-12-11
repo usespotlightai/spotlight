@@ -394,7 +394,7 @@ export class RecordCorrections {
       task,
       { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
       {
-        outside: await this.causes.of(task, reviewed.runId),
+        outside: await this.causes.of(task, reviewed.runId, note.at),
         source: 'agent-review',
         key: `agent-review:${pass.runId.value}`,
         text: note.text,

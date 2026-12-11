@@ -1,23 +1,26 @@
 export const OUTSIDE_CAUSES = ['base-moved', 'infrastructure-stop'] as const;
 
-// Why a correction is no mistake of the run it corrects: the base branch gained conflicting work after the run pushed, or the person answered a run that stopped for a reason outside its station.
+// Why a correction is no mistake of the run it corrects: the base branch's later work touched what the run pushed, or the person answered a run that stopped for a reason outside its station.
 export type OutsideCause = (typeof OUTSIDE_CAUSES)[number];
 
-// What commit order says of a head pushed to the task's branch: whether it held its base branch's tip when it was pushed, and whether the base took work after that push, before the branch's next.
+// What commit order says of a head pushed to the task's branch: whether it held its base's tip when pushed, the files it changed from that tip, and those the base changed after it, by the send-back.
 export interface PushOnBase {
   readonly head: string;
   readonly heldBase: boolean;
-  readonly baseMovedSince: boolean;
+  readonly changed: readonly string[];
+  readonly baseChangedSince: readonly string[];
 }
 
-// A send-back of a head the reviewed run pushed while it held its base, once the base took work after: a conflict it names came from those later merges, and no change at the station prevents that.
+// A send-back of a head the reviewed run pushed while it held its base, once the base's later work touched a file the head changed: a conflict it names came from those merges.
 export const outsideCauseOf = (
   pushed: readonly string[],
   pushes: readonly PushOnBase[],
 ): OutsideCause | null =>
   pushes.some(
     (each) =>
-      pushed.includes(each.head) && each.heldBase && each.baseMovedSince,
+      pushed.includes(each.head) &&
+      each.heldBase &&
+      each.baseChangedSince.some((file) => each.changed.includes(file)),
   )
     ? 'base-moved'
     : null;

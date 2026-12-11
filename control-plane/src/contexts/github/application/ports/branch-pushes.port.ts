@@ -5,8 +5,10 @@ export interface PushOnBaseDto {
   readonly head: string;
   // Whether the head held its base branch's tip as it was when the head was pushed.
   readonly heldBase: boolean;
-  // Whether the base branch took a push after the head's and before the branch's next.
-  readonly baseMovedSince: boolean;
+  // The files the head changed from that tip.
+  readonly changed: readonly string[];
+  // The files the base changed after that tip, by the branch's next push or `until`.
+  readonly baseChangedSince: readonly string[];
 }
 
 export const BRANCH_PUSHES = Symbol('BRANCH_PUSHES');
@@ -17,5 +19,6 @@ export interface BranchPushesPort {
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
     heads: readonly string[],
+    until: Date,
   ): Promise<readonly PushOnBaseDto[]>;
 }

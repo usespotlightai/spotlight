@@ -1,0 +1,99 @@
+import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
+import { GitHubBranchActivity } from '@github/infrastructure/github/github-branch-activity';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('node:timers/promises', () => ({
+  setTimeout: vi.fn(async () => undefined),
+}));
+
+const WORKSPACE = WorkspaceId.of('ws_1');
+
+const REPOSITORY = Repository.of('acme/api');
+
+const access = partial<RepositoryAccessPort>({
+  credential: vi.fn(async () => ({
+    username: 'x-access-token',
+    password: 'tok_1',
+  })),
+});
+
+const json = (body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status: 200, headers });
+
+const NEXT =
+  '<https://api.github.com/repos/acme/api/activity?ref=refs%2Fheads%2Fmain&per_page=100&page=2>; rel="next"';
+
+let asked: string[] = [];
+
+beforeEach(() => {
+  asked = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    asked.push(url);
+
+    if (url.includes('/activity') && url.includes('page=2')) {
+      return json([
+        { id: 10, after: 'm1', timestamp: '2026-12-10T10:01:00Z' },
+        {
+          id: 5,
+          after: '0000000000000000000000000000000000000000',
+          timestamp: '2026-12-10T10:00:00Z',
+        },
+      ]);
+    }
+    if (url.includes('/activity')) {
+      return json(
+        [
+          { id: 50, after: 'm3', timestamp: '2026-12-10T10:05:00Z' },
+          { id: 30, after: 'm2', timestamp: '2026-12-10T10:03:00Z' },
+        ],
+        { link: NEXT },
+      );
+    }
+    if (url.includes('/compare/m1...h1')) {
+      return json({
+        status: 'ahead',
+        files: [{ filename: 'CHANGELOG.md' }, { filename: 'api/src/a.ts' }],
+      });
+    }
+    return json({ status: 'diverged', files: [] });
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('GitHubBranchActivity', () => {
+  const activity = new GitHubBranchActivity(access);
+
+  it('lists a branch’s pushes page by page, without deletions, back to the first one before the given push', async () => {
+    expect(await activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 20)).toEqual([
+      { id: 50, after: 'm3', at: new Date('2026-12-10T10:05:00Z') },
+      { id: 30, after: 'm2', at: new Date('2026-12-10T10:03:00Z') },
+      { id: 10, after: 'm1', at: new Date('2026-12-10T10:01:00Z') },
+    ]);
+    expect(asked[0]).toContain(
+      '/repos/acme/api/activity?ref=refs%2Fheads%2Fmain',
+    );
+  });
+
+  it('stops at the first page that reaches before the given push', async () => {
+    await activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 40);
+
+    expect(asked).toHaveLength(1);
+  });
+
+  it('says whether a head holds the base it is compared with, and the files it changed', async () => {
+    expect(await activity.compared(WORKSPACE, REPOSITORY, 'm1', 'h1')).toEqual({
+      headHoldsBase: true,
+      changed: ['CHANGELOG.md', 'api/src/a.ts'],
+    });
+    expect(await activity.compared(WORKSPACE, REPOSITORY, 'm2', 'h2')).toEqual({
+      headHoldsBase: false,
+      changed: [],
+    });
+  });
+});

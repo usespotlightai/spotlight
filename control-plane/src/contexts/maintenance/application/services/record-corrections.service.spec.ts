@@ -604,7 +604,14 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     it('is caused outside the station when the pushed head held its base and the base took work after, and is still grouped for its other findings', async () => {
       const { service, added } = recording({
         runs: [BUILT],
-        pushes: [{ head: 'abc1234', heldBase: true, baseMovedSince: true }],
+        pushes: [
+          {
+            head: 'abc1234',
+            heldBase: true,
+            changed: ['CHANGELOG.md'],
+            baseChangedSince: ['CHANGELOG.md'],
+          },
+        ],
       });
 
       await service.passed(SENT_BACK);
@@ -617,7 +624,14 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     it('is the station’s when the run pushed its head already behind its base', async () => {
       const { service, added } = recording({
         runs: [BUILT],
-        pushes: [{ head: 'abc1234', heldBase: false, baseMovedSince: true }],
+        pushes: [
+          {
+            head: 'abc1234',
+            heldBase: false,
+            changed: ['CHANGELOG.md'],
+            baseChangedSince: ['CHANGELOG.md'],
+          },
+        ],
       });
 
       await service.passed(SENT_BACK);

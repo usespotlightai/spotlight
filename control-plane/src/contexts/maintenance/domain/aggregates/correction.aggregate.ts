@@ -341,7 +341,7 @@ export class Correction {
 
   // A cause outside the station found after it was recorded: it is classified again with the cause known.
   causedOutside(outside: OutsideCause): Correction {
-    if (this.s.outside === outside) {
+    if (this.s.outside !== null) {
       return this;
     }
 

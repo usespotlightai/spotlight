@@ -1690,7 +1690,14 @@ describe('maintenance from corrections', () => {
 
     it('keeps a conflict that later merges to the base caused out of patterns and the rate', async () => {
       const taskId = withPullRequest();
-      pushes = [{ head: 'abc1234', heldBase: true, baseMovedSince: true }];
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
       seenRequests.length = 0;
 
       await reviewOf(taskId);
@@ -1715,7 +1722,14 @@ describe('maintenance from corrections', () => {
 
     it('still counts the findings a send-back names beside a conflict the base caused', async () => {
       const taskId = withPullRequest();
-      pushes = [{ head: 'abc1234', heldBase: true, baseMovedSince: true }];
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
 
       await reviewOf(
         taskId,
@@ -1734,7 +1748,14 @@ describe('maintenance from corrections', () => {
 
     it('takes a conflict recorded before commit order was read out of its pattern once the base is found to have moved (R11-P3-13)', async () => {
       const taskId = withPullRequest();
-      pushes = [{ head: 'abc1234', heldBase: false, baseMovedSince: true }];
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: false,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
 
       await reviewOf(taskId);
 
@@ -1743,7 +1764,14 @@ describe('maintenance from corrections', () => {
       await db
         .insert(schema.causeUnreadCorrection)
         .values({ correctionId: recorded.id.value });
-      pushes = [{ head: 'abc1234', heldBase: true, baseMovedSince: true }];
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
 
       try {
         await app.get(ReadOutsideCauses).processDue();
@@ -1773,7 +1801,14 @@ describe('maintenance from corrections', () => {
 
     it('marks the pattern member it joins as an agent’s', async () => {
       const taskId = withPullRequest();
-      pushes = [{ head: 'abc1234', heldBase: false, baseMovedSince: true }];
+      pushes = [
+        {
+          head: 'abc1234',
+          heldBase: false,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
 
       await reviewOf(taskId);
 

@@ -1,16 +1,17 @@
-// A push GitHub took on a branch: its place in GitHub's order of pushes, and the commit it left the branch at.
+// A push GitHub took on a branch: its place in GitHub's order of pushes, the commit it left the branch at, and when.
 export interface BranchPush {
   readonly id: number;
   readonly after: string;
+  readonly at: Date;
 }
 
-// Where a head stood against its base branch, by the order GitHub took the pushes in, not by any clock.
+// Where a head stood against its base branch, by the order GitHub took the pushes in.
 export interface HeadAgainstBase {
   readonly head: string;
-  // The base branch's tip as of the push that left the branch at the head.
+  // The base's tip as of the push that left the branch at the head.
   readonly baseTip: string;
-  // Whether the base took a push after that one and before the branch's next.
-  readonly baseMovedSince: boolean;
+  // The base's tip by the branch's next push or `until`, whichever came first.
+  readonly baseThen: string;
 }
 
 const latest = (pushes: readonly BranchPush[]): BranchPush | null =>
@@ -23,6 +24,7 @@ export const headsAgainstBase = (
   heads: readonly string[],
   branch: readonly BranchPush[],
   base: readonly BranchPush[],
+  until: Date,
 ): readonly HeadAgainstBase[] =>
   heads.flatMap((head) => {
     const pushed = latest(branch.filter((each) => each.after === head));
@@ -35,14 +37,14 @@ export const headsAgainstBase = (
     const next = branch
       .filter((each) => each.id > pushed.id)
       .reduce((least, each) => Math.min(least, each.id), Infinity);
+    const then = latest(
+      base.filter(
+        (each) =>
+          each.id > pushed.id &&
+          each.id < next &&
+          each.at.getTime() <= until.getTime(),
+      ),
+    );
 
-    return [
-      {
-        head,
-        baseTip: tip.after,
-        baseMovedSince: base.some(
-          (each) => each.id > pushed.id && each.id < next,
-        ),
-      },
-    ];
+    return [{ head, baseTip: tip.after, baseThen: then?.after ?? tip.after }];
   });

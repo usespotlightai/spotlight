@@ -255,27 +255,21 @@ export interface CalibrationOriginals {
   readonly sentBack: ReadonlySet<string>;
 }
 
-// The first runs of tasks people accepted at the station, on the side their
-// own work earned: sent back when people sent it back or a correction faults
-// it, accepted otherwise. A later round that only rebased onto a moved base,
-// or ran again after an outage, faults nothing of the first run's work.
+// The first runs of tasks people accepted at the station: sent back when people sent them back or a correction faults their own work, accepted otherwise.
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],
-  acceptedRunOf: ReadonlyMap<string, RunId>,
+  accepted: ReadonlySet<string>,
   faulted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
 ): CalibrationOriginals => {
-  const known = originals.filter(
-    (each) => firstRuns.has(each.value) && acceptedRunOf.has(each.value),
-  );
-  const isFaulted = (each: RunId): boolean => faulted.has(each.value);
+  const known = originals
+    .map((each) => each.value)
+    .filter((each) => firstRuns.has(each) && accepted.has(each));
 
   return {
     firstRuns,
-    uncorrected: new Set(
-      known.filter((each) => !isFaulted(each)).map((each) => each.value),
-    ),
-    sentBack: new Set(known.filter(isFaulted).map((each) => each.value)),
+    uncorrected: new Set(known.filter((each) => !faulted.has(each))),
+    sentBack: new Set(known.filter((each) => faulted.has(each))),
   };
 };
 

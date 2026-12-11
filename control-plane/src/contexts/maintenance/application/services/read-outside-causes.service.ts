@@ -1,26 +1,31 @@
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
+import type {
+  CorrectionRepository,
+  UnreadCause,
+} from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
-import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
-const MAX_AT_ONCE = 50;
+const AT_ONCE = 20;
 
 const RETRY_MS = 10 * 60_000;
 
-type Read =
-  | { readonly kind: 'read'; readonly cause: OutsideCause | null }
-  | { readonly kind: 'unread' };
+type Read = OutsideCause | null | 'unanswered';
 
-// Reads by commit order whether review feedback recorded before Spotlight did so was caused by its base moving. One that was leaves its patterns and is grouped again with the cause known, so it faults its run only for what it names beside the conflict.
+type Outcome = 'own' | 'moved' | 'held' | 'unread';
+
+// Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and groups one that did again with the cause known.
 export class ReadOutsideCauses implements PendingJobsPort {
   readonly name = 'Outside cause reading';
 
@@ -35,6 +40,10 @@ export class ReadOutsideCauses implements PendingJobsPort {
     private readonly logger: LoggerPort,
   ) {}
 
+  #after: Correction | null = null;
+
+  #leftThisPass = 0;
+
   #restsUntil: Date | null = null;
 
   async processDue(): Promise<void> {
@@ -44,51 +53,71 @@ export class ReadOutsideCauses implements PendingJobsPort {
       return;
     }
 
-    let moved = 0;
-    let unread = 0;
-    let after: Correction | null = null;
+    const due = await this.corrections.causeUnread(AT_ONCE, this.#after);
+    const outcomes: Outcome[] = [];
 
-    for (;;) {
-      const due = await this.corrections.causeUnread(MAX_AT_ONCE, after);
-      const last = itemAt(due, due.length - 1);
-
-      if (!last) {
-        break;
-      }
-
-      for (const correction of due) {
-        const read = await this.read(correction);
-
-        if (read.kind === 'unread') {
-          unread += 1;
-          continue;
-        }
-
-        const held = await this.transaction.inTransaction(() =>
-          this.recorded(correction, read.cause),
-        );
-
-        if (held) {
-          unread += 1;
-        } else if (read.cause !== null) {
-          moved += 1;
-        }
-      }
-
-      after = last;
-
-      if (due.length < MAX_AT_ONCE) {
-        break;
-      }
+    for (const each of due) {
+      outcomes.push(await this.outcomeOf(each));
     }
 
-    this.#restsUntil = unread > 0 ? new Date(now.getTime() + RETRY_MS) : null;
+    const left = outcomes.filter(
+      (each) => each === 'held' || each === 'unread',
+    ).length;
 
-    if (moved > 0 || unread > 0) {
+    this.#leftThisPass += left;
+
+    if (due.length < AT_ONCE) {
+      this.#restsUntil =
+        this.#leftThisPass > 0 ? new Date(now.getTime() + RETRY_MS) : null;
+      this.#after = null;
+      this.#leftThisPass = 0;
+    } else {
+      this.#after = itemAt(due, due.length - 1)?.correction ?? null;
+    }
+
+    if (due.length > 0) {
       this.logger.info(
-        { moved, unread },
-        'Read whether review feedback recorded earlier was caused by its base moving',
+        {
+          read: due.length,
+          moved: outcomes.filter((each) => each === 'moved').length,
+          left,
+        },
+        'Read whether agent-review feedback recorded earlier came of its base moving',
       );
+    }
+  }
+
+  private async outcomeOf(unread: UnreadCause): Promise<Outcome> {
+    const { correction } = unread;
+    const read = unread.found ?? (await this.read(correction));
+
+    if (read === 'unanswered') {
+      return 'unread';
+    }
+
+    if (read === null) {
+      await this.corrections.causeRead([correction.id]);
+      return 'own';
+    }
+
+    try {
+      const held = await this.transaction.inTransaction(() =>
+        this.recorded(correction, read),
+      );
+
+      if (held && unread.found === null) {
+        await this.corrections.causeFound(correction.id, read);
+      }
+      return held ? 'held' : 'moved';
+    } catch (error) {
+      if (
+        error instanceof CorrectionVersionConflictError ||
+        error instanceof PatternVersionConflictError ||
+        error instanceof TaskGroupingVersionConflictError
+      ) {
+        return 'unread';
+      }
+      throw error;
     }
   }
 
@@ -96,40 +125,25 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const task = await this.work.task(correction.taskId);
 
     if (!task) {
-      return { kind: 'read', cause: null };
+      return null;
     }
 
     try {
-      return {
-        kind: 'read',
-        cause: await this.causes.of(task, correction.runId),
-      };
+      return await this.causes.of(task, correction.runId, correction.at);
     } catch (error) {
-      if (error instanceof UpstreamError && !error.retryable) {
-        return { kind: 'read', cause: null };
-      }
-
       this.logger.warn(
         { err: error, correctionId: correction.id.value },
-        'Could not read whether review feedback was caused by its base moving',
+        'Could not read whether agent-review feedback came of its base moving',
       );
-      return { kind: 'unread' };
+      return 'unanswered';
     }
   }
 
-  // Whether a pattern being filed or fixed holds the correction, so it is read again later.
+  // Whether a pattern being filed or fixed holds the correction, so it is tried again later.
   private async recorded(
     correction: Correction,
-    cause: OutsideCause | null,
+    cause: OutsideCause,
   ): Promise<boolean> {
-    const caused =
-      cause === null ? correction : correction.causedOutside(cause);
-
-    if (caused === correction) {
-      await this.corrections.causeRead([correction.id]);
-      return false;
-    }
-
     const holding = (
       await this.patterns.ofLineLocked(correction.lineId)
     ).filter((each) => each.has(correction.id));
@@ -139,10 +153,18 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     for (const pattern of holding) {
-      await this.patterns.save(pattern.without(correction.id));
+      const without = pattern.without(correction.id);
+
+      if (without !== pattern) {
+        await this.patterns.save(without);
+      }
     }
 
-    await this.corrections.save(caused);
+    const caused = correction.causedOutside(cause);
+
+    if (caused !== correction) {
+      await this.corrections.save(caused);
+    }
     await this.corrections.causeRead([correction.id]);
 
     const grouping = await this.groupings.ofTask(correction.taskId);

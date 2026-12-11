@@ -30,7 +30,7 @@ export class UncorrectedRuns {
 
     return calibrationOriginalsOf(
       runs,
-      await this.insights.acceptedChangesOf(runs),
+      new Set((await this.insights.acceptedChangesOf(runs)).keys()),
       new Set([
         ...sentBackByPeople,
         ...(await this.corrections.correctedAmong(runs)),

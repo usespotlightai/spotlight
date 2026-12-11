@@ -1,6 +1,10 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
-import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type {
+  CorrectionRepository,
+  UnreadCause,
+} from '@maintenance/domain/repositories/correction.repository';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
   NOT_A_PATTERN,
@@ -402,7 +406,7 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
   async causeUnread(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
-  ): Promise<Correction[]> {
+  ): Promise<UnreadCause[]> {
     const rows = await this.context.db
       .select()
       .from(correction)
@@ -424,7 +428,17 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .orderBy(asc(correction.at), asc(correction.id))
       .limit(limit);
 
-    return rows.map((row) => toCorrection(row.correction));
+    return rows.map((row) => ({
+      correction: toCorrection(row.correction),
+      found: row.cause_unread_correction.found,
+    }));
+  }
+
+  async causeFound(id: CorrectionId, cause: OutsideCause): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({ found: cause })
+      .where(eq(causeUnreadCorrection.correctionId, id.value));
   }
 
   async causeRead(ids: readonly CorrectionId[]): Promise<void> {

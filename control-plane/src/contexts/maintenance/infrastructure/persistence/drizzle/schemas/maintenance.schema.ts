@@ -220,11 +220,12 @@ export const unattributedCorrection = pgTable('unattributed_correction', {
     .references(() => correction.id, { onDelete: 'cascade' }),
 });
 
-// A correction recorded before Spotlight read its outside cause by commit order, until it does.
+// A correction recorded before Spotlight read its outside cause by commit order, until it does, with the cause found while a pattern holds it.
 export const causeUnreadCorrection = pgTable('cause_unread_correction', {
   correctionId: text('correction_id')
     .primaryKey()
     .references(() => correction.id, { onDelete: 'cascade' }),
+  found: outsideCause('found'),
 });
 
 export const correctionWithoutRunReason = pgEnum(

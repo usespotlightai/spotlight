@@ -351,11 +351,7 @@ describe('calibrationOriginalsOf', () => {
     expect(
       calibrationOriginalsOf(
         runs,
-        new Map([
-          ['first', run('first')],
-          ['sent_back', run('second_round')],
-          ['commented', run('commented')],
-        ]),
+        new Set(['first', 'sent_back', 'commented']),
         new Set(['sent_back', 'commented']),
         new Set(runs.map((each) => each.value)),
       ),
@@ -371,7 +367,7 @@ describe('calibrationOriginalsOf', () => {
     expect(
       calibrationOriginalsOf(
         [run('first')],
-        new Map([['first', run('seventh_round')]]),
+        new Set(['first']),
         new Set(),
         new Set(['first']),
       ),
@@ -387,10 +383,7 @@ describe('calibrationOriginalsOf', () => {
     expect(
       calibrationOriginalsOf(
         [run('first'), run('rebased')],
-        new Map([
-          ['first', run('first')],
-          ['rebased', run('rebased')],
-        ]),
+        new Set(['first', 'rebased']),
         new Set(),
         new Set(['first']),
       ),

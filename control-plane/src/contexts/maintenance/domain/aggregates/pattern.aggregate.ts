@@ -2344,9 +2344,11 @@ export class Pattern extends EventRecorder {
     return this.keeping((each) => !each.taskId.equals(taskId));
   }
 
-  // One of its corrections turned out to be caused outside the station: it is grouped again with that cause known.
+  // One of its corrections turned out to be caused outside the station: it is grouped again with that cause known. A resolved or dismissed pattern keeps it as history.
   without(correctionId: CorrectionId): Pattern {
-    return this.keeping((each) => !each.correctionId.equals(correctionId));
+    return this.state === 'resolved' || this.state === 'dismissed'
+      ? this
+      : this.keeping((each) => !each.correctionId.equals(correctionId));
   }
 
   private keeping(kept: (member: PatternMember) => boolean): Pattern {

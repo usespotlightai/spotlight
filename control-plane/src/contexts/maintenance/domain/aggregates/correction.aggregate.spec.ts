@@ -309,6 +309,7 @@ describe('a correction', () => {
         faultsItsRun: false,
       });
       expect(caused.causedOutside('base-moved')).toBe(caused);
+      expect(caused.causedOutside('infrastructure-stop')).toBe(caused);
     });
 
     it('is never grouped as an answer to a stop outside the run’s work', () => {

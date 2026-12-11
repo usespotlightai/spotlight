@@ -10,7 +10,10 @@ import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggre
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
+import type {
+  OutsideCause,
+  PushOnBase,
+} from '@maintenance/domain/services/outside-cause';
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -21,6 +24,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -38,14 +42,14 @@ const RUN = RunId.of('run_2');
 
 const TASK_ROUTE = { kind: 'task', taskId: TaskId.of('task_fix') } as const;
 
-const conflictOf = (id: string) =>
+const conflictOf = (id: string, taskId = TASK) =>
   Correction.noted({
     id: CorrectionId.of(id),
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     lineId: LINE,
     stationId: STATION,
-    taskId: TASK,
+    taskId,
     runId: RUN,
     source: 'agent-review',
     key: 'agent-review:run_2',
@@ -111,28 +115,61 @@ const REVIEWED: ProducingRun = {
   pullRequestWrites: [],
 };
 
+const MOVED: readonly PushOnBase[] = [
+  {
+    head: 'abc1234',
+    heldBase: true,
+    changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
+    baseChangedSince: ['CHANGELOG.md'],
+  },
+];
+
+// Three corrections on two tasks surface it, so it can be filed.
+const surfacedWith = (correction: Correction) =>
+  patternOf(
+    correction,
+    conflictOf('corr_2', TaskId.of('task_2')),
+    conflictOf('corr_3'),
+  );
+
 const reading = (
   over: {
     pushes?: () => Promise<readonly PushOnBase[]>;
-    pattern?: Pattern;
+    patterns?: readonly Pattern[];
+    due?: readonly Correction[];
   } = {},
 ) => {
-  const unread = new Set([conflict.id.value]);
+  const unread = new Map<string, OutsideCause | null>(
+    (over.due ?? [conflict]).map((each) => [each.id.value, null]),
+  );
+  const due = over.due ?? [conflict];
   const saved: Correction[] = [];
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
+  const asked = { count: 0 };
+  let now = NOW;
   const grouping = TaskGrouping.decided({
     taskId: TASK,
     workspaceId: WORKSPACE,
     teamId: TeamId.of('team_1'),
     lineId: LINE,
   }).grouped();
-  const patterns = [over.pattern ?? patternOf(conflict)];
+  const patterns = over.patterns ?? [patternOf(conflict)];
 
   const job = new ReadOutsideCauses(
     partial<CorrectionRepository>({
-      causeUnread: async () =>
-        unread.has(conflict.id.value) ? [conflict] : [],
+      causeUnread: async (limit, after) =>
+        due
+          .filter((each) => unread.has(each.id.value))
+          .filter((each) => !after || each.id.value > after.id.value)
+          .slice(0, limit)
+          .map((correction) => ({
+            correction,
+            found: unread.get(correction.id.value) ?? null,
+          })),
+      causeFound: async (id, cause) => {
+        unread.set(id.value, cause);
+      },
       causeRead: async (ids) => {
         ids.forEach((each) => unread.delete(each.value));
       },
@@ -141,7 +178,7 @@ const reading = (
       },
     }),
     partial<PatternRepository>({
-      ofLineLocked: async () => patterns,
+      ofLineLocked: async () => [...patterns],
       save: async (pattern) => {
         savedPatterns.push(pattern);
       },
@@ -156,26 +193,28 @@ const reading = (
     new BaseMovedCauses(
       { producingRuns: async () => [REVIEWED] },
       {
-        of:
-          over.pushes ??
-          (async () => [
-            { head: 'abc1234', heldBase: true, baseMovedSince: true },
-          ]),
+        of: async () => {
+          asked.count += 1;
+          return (over.pushes ?? (async () => MOVED))();
+        },
       },
     ),
-    { now: () => NOW, sleep: async () => {} },
+    { now: () => now, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   );
+  const later = (ms: number) => {
+    now = new Date(now.getTime() + ms);
+  };
 
-  return { job, unread, saved, savedPatterns, groupings };
+  return { job, unread, saved, savedPatterns, groupings, asked, later };
 };
 
 describe('reading the outside cause of review feedback recorded earlier (R11-P3-13)', () => {
-  it('takes a conflict on a head that held its base out of its pattern, and groups its task again with the cause known', async () => {
+  it('takes a conflict the base’s later work caused out of its pattern, and groups its task again with the cause known', async () => {
     const other = conflictOf('corr_2');
     const { job, unread, saved, savedPatterns, groupings } = reading({
-      pattern: patternOf(conflict, other),
+      patterns: [patternOf(conflict, other)],
     });
 
     await job.processDue();
@@ -184,39 +223,75 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
       { outside: 'base-moved', classified: false, faultsItsRun: false },
     ]);
     expect(
-      savedPatterns.flatMap((each) => each.members.map((m) => m.correctionId)),
+      savedPatterns.flatMap((each) =>
+        each.members.map((member) => member.correctionId),
+      ),
     ).toEqual([other.id]);
     expect(groupings.map((each) => each.hasPendingJob)).toEqual([true]);
     expect(unread.size).toBe(0);
   });
 
-  it('leaves a conflict the run pushed already behind its base as it was', async () => {
-    const { job, unread, saved } = reading({
-      pushes: async () => [
-        { head: 'abc1234', heldBase: false, baseMovedSince: true },
-      ],
+  it('leaves a send-back as it was when the run pushed behind its base, or the base’s later work touched none of its files', async () => {
+    const behind = reading({
+      pushes: async () => [{ ...MOVED[0], heldBase: false }],
+    });
+    const elsewhere = reading({
+      pushes: async () => [{ ...MOVED[0], baseChangedSince: ['docs/a.md'] }],
+    });
+
+    await behind.job.processDue();
+    await elsewhere.job.processDue();
+
+    expect([...behind.saved, ...elsewhere.saved]).toEqual([]);
+    expect(behind.unread.size + elsewhere.unread.size).toBe(0);
+  });
+
+  it('keeps it in a dismissed pattern’s history, and still groups it again', async () => {
+    const dismissed = surfacedWith(conflict).dismissed(
+      UserId.of('user_1'),
+      NOW,
+    );
+    const { job, saved, savedPatterns } = reading({ patterns: [dismissed] });
+
+    await job.processDue();
+
+    expect(savedPatterns).toEqual([]);
+    expect(saved).toMatchObject([{ outside: 'base-moved', classified: false }]);
+  });
+
+  it('tries it again while a pattern being filed holds it, without asking GitHub twice', async () => {
+    const { job, unread, saved, asked, later } = reading({
+      patterns: [surfacedWith(conflict).filed(TASK_ROUTE, NOW)],
+    });
+
+    await job.processDue();
+    later(11 * 60_000);
+    await job.processDue();
+
+    expect(saved).toEqual([]);
+    expect(unread.get(conflict.id.value)).toBe('base-moved');
+    expect(asked.count).toBe(1);
+  });
+
+  it('reads at most a page a pass', async () => {
+    const due = Array.from({ length: 25 }, (_, at) =>
+      conflictOf(`corr_${String(at).padStart(2, '0')}`),
+    );
+    const { job, unread } = reading({
+      due,
+      pushes: async () => [{ ...MOVED[0], heldBase: false }],
     });
 
     await job.processDue();
 
-    expect(saved).toEqual([]);
+    expect(unread.size).toBe(5);
+
+    await job.processDue();
+
     expect(unread.size).toBe(0);
   });
 
-  it('reads it again later while a pattern being filed holds it', async () => {
-    const { job, unread, saved } = reading({
-      pattern: patternOf(conflict)
-        .joined(memberOf(conflict), true)
-        .filed(TASK_ROUTE, NOW),
-    });
-
-    await job.processDue();
-
-    expect(saved).toEqual([]);
-    expect(unread.size).toBe(1);
-  });
-
-  it('reads it again later when GitHub does not answer, and gives up when GitHub refuses', async () => {
+  it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub refuses', async () => {
     const unanswered = reading({
       pushes: async () => {
         throw new UpstreamError('GitHub', 'busy', 502, true);
