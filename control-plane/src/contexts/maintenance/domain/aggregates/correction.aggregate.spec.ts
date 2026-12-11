@@ -268,4 +268,39 @@ describe('a correction', () => {
       }).classifiedAs(NOT_A_PATTERN).faultsItsRun,
     ).toBe(true);
   });
+
+  describe('caused outside the station (R11-P3-6, R11-P3-7)', () => {
+    const pattern = patternClassification({
+      key: 'missing-tests',
+      summary: 'Endpoints are handed over without tests.',
+      type: 'station',
+    });
+    const sentBack = noted({
+      source: 'agent-review',
+      key: 'agent-review:run_9',
+      text: 'Rebase onto main to clear the CHANGELOG conflict, and add the missing endpoint tests.',
+      author: null,
+      outside: 'base-moved',
+    });
+
+    it('keeps a send-back after the base moved open for grouping, since it may name findings beside the conflict', () => {
+      expect(sentBack.classified).toBe(false);
+      expect(sentBack.faultsItsRun).toBe(false);
+    });
+
+    it('faults its run for the findings grouping still finds beside the conflict', () => {
+      expect(sentBack.classifiedAs(pattern).faultsItsRun).toBe(true);
+      expect(sentBack.classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(false);
+    });
+
+    it('is never grouped as an answer to a stop outside the run’s work', () => {
+      const answer = noted({
+        text: 'The limit has reset; try again.',
+        outside: 'infrastructure-stop',
+      });
+
+      expect(answer.classification).toBe(NOT_A_PATTERN);
+      expect(answer.faultsItsRun).toBe(false);
+    });
+  });
 });

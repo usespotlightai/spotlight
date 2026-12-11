@@ -164,6 +164,7 @@ describe('what a station search compares on for a pattern', () => {
       taskId: TaskId.of(task),
       stationId: at,
       at: new Date(NOW.getTime() - daysAgo * DAY),
+      by: 'person' as const,
     });
     const corrected = Pattern.ofCorrection({
       ...PLACE,

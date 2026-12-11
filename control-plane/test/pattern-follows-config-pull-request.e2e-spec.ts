@@ -124,6 +124,7 @@ const aSearchedPattern = async (stationId: typeof BUILD): Promise<Pattern> => {
     taskId: TaskId.of(task),
     stationId: StationId.of(stationId),
     at: new Date(Date.now() - 60_000),
+    by: 'person' as const,
   });
   const now = new Date();
   const surfaced = Pattern.ofCorrection({
@@ -545,6 +546,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       taskId: TaskId.of(`task_${randomUUID()}`),
       stationId: StationId.of(BUILD),
       at,
+      by: 'person' as const,
     });
     const now = new Date();
     let seen = Pattern.ofCorrection({

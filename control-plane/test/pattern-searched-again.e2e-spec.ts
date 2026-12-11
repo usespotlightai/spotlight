@@ -108,6 +108,7 @@ const memberOf = (task: string, at: Date): PatternMember => ({
   taskId: TaskId.of(task),
   stationId: STATION.id,
   at,
+  by: 'person' as const,
 });
 
 // A pattern of corrections whose search ended with a verdict before Spotlight kept what searches compared on.

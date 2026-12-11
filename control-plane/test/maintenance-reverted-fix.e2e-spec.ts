@@ -115,6 +115,10 @@ class FakeWork implements WorkPort {
     return null;
   }
 
+  async stopAnswered(): Promise<null> {
+    return null;
+  }
+
   async personNoteAt(): Promise<PersonNote | null> {
     return null;
   }

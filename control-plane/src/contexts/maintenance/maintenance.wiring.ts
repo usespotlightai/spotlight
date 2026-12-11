@@ -11,6 +11,10 @@ import {
   type CheckRunsPort,
 } from '@github/application/ports/check-runs.port';
 import {
+  PULL_REQUEST_SUMMARIES,
+  type PullRequestSummariesPort,
+} from '@github/application/ports/pull-request-summaries.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -103,6 +107,10 @@ import {
   PEOPLE,
   type PeoplePort,
 } from '@maintenance/application/ports/people.port';
+import {
+  PULL_REQUEST_MERGINGS,
+  type PullRequestMergingsPort,
+} from '@maintenance/application/ports/pull-request-mergings.port';
 import {
   ROUTES,
   type RoutesPort,
@@ -226,6 +234,7 @@ import { PatternAims } from '@maintenance/infrastructure/acl/pattern-aims.adapte
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
+import { PullRequestMergings } from '@maintenance/infrastructure/acl/pull-request-mergings.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
@@ -511,6 +520,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: PULL_REQUEST_MERGINGS,
+    inject: [PULL_REQUEST_SUMMARIES],
+    useFactory: (summaries: PullRequestSummariesPort) =>
+      new PullRequestMergings(summaries),
+  },
+  {
     provide: FIX_CHECKS,
     inject: [CHECK_RUNS, PULL_REQUESTS],
     useFactory: (checkRuns: CheckRunsPort, pullRequests: PullRequestPort) =>
@@ -695,6 +710,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTIONS,
       CORRECTIONS_WITHOUT_RUN,
       TASK_GROUPINGS,
+      PULL_REQUEST_MERGINGS,
       ID_GENERATOR,
       TRANSACTION,
       LOGGER,
@@ -707,6 +723,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       corrections: CorrectionRepository,
       withoutRun: CorrectionsWithoutRunPort,
       groupings: TaskGroupingRepository,
+      mergings: PullRequestMergingsPort,
       ids: IdGeneratorPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -719,6 +736,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         corrections,
         withoutRun,
         groupings,
+        mergings,
         ids,
         transaction,
         logger,

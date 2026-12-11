@@ -42,3 +42,12 @@ const isTransientSkip = (reason: SearchSkipReason): boolean =>
 export const isLastingSkip = (
   reason: SearchSkipReason,
 ): reason is LastingSkipReason => !isTransientSkip(reason);
+
+const SET_WAITING_SKIP_REASONS = [
+  'set-too-small',
+  'no-fresh-held-out',
+  'replay-uncalibrated',
+] as const satisfies readonly SearchSkipReason[];
+
+export const waitsOnSetTasks = (reason: SearchSkipReason): boolean =>
+  (SET_WAITING_SKIP_REASONS as readonly SearchSkipReason[]).includes(reason);

@@ -592,11 +592,16 @@ describe('isDueForRefresh', () => {
     expect(isDueForRefresh(setOf(full, daysAgo(8)), cutoff)).toBe(true);
   });
 
-  it(`makes a set that is not full due ${UNFILLED_SET_REFRESH_EVERY_MS / DAY_MS} day after its last refresh`, () => {
+  it('makes a set that is not full due 15 minutes after its last refresh, so tasks merged since count soon', () => {
     const unfilled = [entry('run_1', NOW)];
+    const minutesAgo = (minutes: number) =>
+      new Date(NOW.getTime() - minutes * 60_000);
 
-    expect(isDueForRefresh(setOf(unfilled, NOW), cutoff)).toBe(false);
-    expect(isDueForRefresh(setOf(unfilled, daysAgo(2)), cutoff)).toBe(true);
+    expect(UNFILLED_SET_REFRESH_EVERY_MS).toBe(15 * 60_000);
+    expect(isDueForRefresh(setOf(unfilled, minutesAgo(14)), cutoff)).toBe(
+      false,
+    );
+    expect(isDueForRefresh(setOf(unfilled, minutesAgo(16)), cutoff)).toBe(true);
   });
 
   it('never makes a set at a gone station due', () => {

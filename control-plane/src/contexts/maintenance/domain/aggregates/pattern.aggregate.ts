@@ -43,6 +43,7 @@ import {
 } from '@maintenance/domain/services/usage-pattern-type';
 import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { CorrectionMaker } from '@maintenance/domain/value-objects/correction-source';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -120,6 +121,8 @@ export interface PatternMember {
   readonly taskId: TaskId;
   readonly stationId: StationId;
   readonly at: Date;
+  // Who made the correction: a person, or an agent such as the line's own review station.
+  readonly by: CorrectionMaker;
 }
 
 export interface PatternDismissal {
@@ -420,6 +423,12 @@ const tallyOf = (members: readonly PatternMember[]): PatternTally => ({
   seen: members.length,
   tasks: new Set(members.map((each) => each.taskId.value)).size,
 });
+
+// A person's correction is the stronger signal, so it ranks a pattern first. An agent's still counts toward surfacing in full: on a line no person reviews, the line's own review station is the only one that corrects.
+const MAKER_WEIGHT: Readonly<Record<CorrectionMaker, number>> = {
+  person: 1,
+  agent: 0.5,
+};
 
 const readyBy = (tally: PatternTally, times = 1): boolean =>
   tally.seen >= READY_CORRECTIONS * times && tally.tasks >= READY_TASKS;
@@ -1207,15 +1216,15 @@ export class Pattern extends EventRecorder {
   }
 
   recentTally(now: Date): PatternTally {
-    const { evidence } = this.s;
-
-    return evidence.source === 'corrections'
-      ? tallyOf(
-          evidence.members.filter(
-            (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
-          ),
-        )
+    return this.s.evidence.source === 'corrections'
+      ? tallyOf(this.recentMembers(now))
       : this.tally;
+  }
+
+  private recentMembers(now: Date): readonly PatternMember[] {
+    return this.members.filter(
+      (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+    );
   }
 
   rank(now: Date): number {
@@ -1227,9 +1236,15 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const recent = this.recentTally(now);
+    const recent = this.recentMembers(now);
+    const weighed = recent.reduce(
+      (sum, each) => sum + MAKER_WEIGHT[each.by],
+      0,
+    );
 
-    return (recent.seen / READY_CORRECTIONS) * (recent.tasks / READY_TASKS);
+    return (
+      (weighed / READY_CORRECTIONS) * (tallyOf(recent).tasks / READY_TASKS)
+    );
   }
 
   has(correctionId: CorrectionId): boolean {

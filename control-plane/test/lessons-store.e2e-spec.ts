@@ -88,6 +88,7 @@ const aSearchedPattern = async (): Promise<Pattern> => {
     taskId: TaskId.of(task),
     stationId: StationId.of(BUILD),
     at: new Date(Date.now() - 60_000),
+    by: 'person' as const,
   });
   const now = new Date();
   const filed = Pattern.ofCorrection({

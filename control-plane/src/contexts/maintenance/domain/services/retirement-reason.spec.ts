@@ -83,6 +83,7 @@ describe('the reason to retire a memory with no effect', () => {
         taskId: TaskId.of('task_1'),
         stationId: StationId.of('station_build'),
         at: NOW,
+        by: 'person' as const,
       },
       surfaces: false,
     });

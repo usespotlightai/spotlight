@@ -32,6 +32,7 @@ const correction = (task: string, hours: number): PatternMember => {
     taskId: TaskId.of(task),
     stationId: StationId.of('station_build'),
     at: at(hours),
+    by: 'person' as const,
   };
 };
 

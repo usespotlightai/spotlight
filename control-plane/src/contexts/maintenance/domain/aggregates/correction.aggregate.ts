@@ -1,5 +1,9 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
 import {
+  explainsAll,
+  type OutsideCause,
+} from '@maintenance/domain/services/outside-cause';
+import {
   type CorrectionClassification,
   NOT_A_PATTERN,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
@@ -57,10 +61,17 @@ interface CorrectionFields {
   readonly author: UserId | null;
   readonly at: Date;
   readonly classification: CorrectionClassification | null;
+  // Why it is no mistake of its run, as when the base moved after the run pushed; null when it is.
+  readonly outside: OutsideCause | null;
   readonly version: number;
 }
 
-type Noted = Omit<CorrectionFields, 'classification' | 'version'>;
+type Noted = Omit<
+  CorrectionFields,
+  'classification' | 'version' | 'outside'
+> & {
+  readonly outside?: OutsideCause | null;
+};
 
 const textOf = (raw: string | null): string | null => {
   if (raw === null) {
@@ -123,6 +134,8 @@ export class Correction {
   private constructor(private readonly s: CorrectionFields) {}
 
   static noted(input: Noted): Correction {
+    const outside = input.outside ?? null;
+
     return new Correction(
       checked({
         ...input,
@@ -131,7 +144,10 @@ export class Correction {
             ? null
             : commitOf(input.reviewedHead, 'reviewed commit'),
         text: textOf(input.text),
-        classification: null,
+        outside,
+        // One the cause explains whole is no pattern of the station, so it is never grouped.
+        classification:
+          outside !== null && explainsAll(outside) ? NOT_A_PATTERN : null,
         version: 0,
       }),
     );
@@ -197,6 +213,10 @@ export class Correction {
     return this.s.reviewedHead;
   }
 
+  get outside(): OutsideCause | null {
+    return this.s.outside;
+  }
+
   // Why a history check cannot check it, or null when it has a commit pair.
   get uncheckable(): CorrectionUncheckable | null {
     if (this.s.pair) {
@@ -256,8 +276,10 @@ export class Correction {
   // counting it would let a finding appear and vanish between passes.
   // Classification follows within minutes, so a real correction counts on the
   // next pass.
+  // One caused outside the station counts as a message does: only for the
+  // mistakes its classification still found beside that cause.
   get faultsItsRun(): boolean {
-    if (this.s.source !== 'message') {
+    if (this.s.source !== 'message' && this.s.outside === null) {
       return true;
     }
 

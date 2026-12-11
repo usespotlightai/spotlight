@@ -3,6 +3,7 @@ import type { PullRequestPort } from '@github/application/ports/pull-request.por
 import type { DeliveryOrigin } from '@github/application/services/pull-request-sync.service';
 import type { PullRequest } from '@github/domain/aggregates/pull-request.aggregate';
 import type { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
+import type { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
@@ -47,24 +48,51 @@ export class PullRequestMergeability {
   }
 
   async check(moved: PullRequestBaseMoved): Promise<void> {
+    await this.read(moved, moved.number, moved.base);
+  }
+
+  // Reads it after a push too, so a head that merges cleanly when pushed is known as clean before the base moves.
+  async pushed(pushed: PullRequestPushed): Promise<void> {
+    const number = pushed.pullRequest.number;
+
+    if (number !== null) {
+      await this.read(pushed, number, null);
+    }
+  }
+
+  private async read(
+    at: {
+      readonly workspaceId: WorkspaceId;
+      readonly pullRequest: PullRequestUrl;
+      readonly repository: Repository;
+    },
+    number: number,
+    base: string | null,
+  ): Promise<void> {
     const answered = await this.github.mergeabilityOf({
-      workspaceId: moved.workspaceId,
-      repository: moved.repository,
-      number: moved.number,
+      workspaceId: at.workspaceId,
+      repository: at.repository,
+      number,
     });
+    const named = answered.base ?? base;
+
+    if (named === null) {
+      throw new MergeabilityUnknownError(at.pullRequest.value);
+    }
 
     const read = MergeabilityRead.of({
       state: answered.state,
       mergeable: answered.mergeable,
       branch: answered.branch,
-      base: answered.base ?? moved.base,
+      base: named,
+      head: answered.head,
     });
 
     if (read.pending) {
-      throw new MergeabilityUnknownError(moved.pullRequest.value);
+      throw new MergeabilityUnknownError(at.pullRequest.value);
     }
 
-    await this.changing(moved.workspaceId, moved.pullRequest, (known) =>
+    await this.changing(at.workspaceId, at.pullRequest, (known) =>
       known.readMergeability(read),
     );
   }

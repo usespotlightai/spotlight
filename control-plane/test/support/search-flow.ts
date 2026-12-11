@@ -325,6 +325,7 @@ const pullRequests: PullRequestPort = {
     mergeable: true,
     branch: null,
     base: null,
+    head: null,
   }),
   retarget: async () => {},
   close: async (at) => {
