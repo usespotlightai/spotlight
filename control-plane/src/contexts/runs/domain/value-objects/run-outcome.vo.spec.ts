@@ -42,6 +42,30 @@ describe('RunOutcome', () => {
     );
   });
 
+  it('holds a run its provider both limited and turned away for the credential, since no reset time frees a rejected credential (R11-P3-14)', () => {
+    const failedWith = (input: {
+      readonly usageLimited?: boolean;
+      readonly credentialRejected?: boolean;
+      readonly setupFailed?: boolean;
+    }) =>
+      RunOutcome.of({
+        exitCode: ExitCode.of(input.setupFailed ? -1 : 1),
+        failed: true,
+        detail: 'API Error: 401 Invalid bearer token',
+        ...input,
+      }).failure?.code;
+
+    expect(failedWith({ credentialRejected: true })).toBe(
+      'credential-rejected',
+    );
+    expect(failedWith({ credentialRejected: true, usageLimited: true })).toBe(
+      'credential-rejected',
+    );
+    expect(failedWith({ credentialRejected: true, setupFailed: true })).toBe(
+      'unprepared',
+    );
+  });
+
   it('hands over only what a run finished of its own accord', () => {
     expect(
       RunOutcome.of({ exitCode: ExitCode.of(0), failed: false }).handsOver,

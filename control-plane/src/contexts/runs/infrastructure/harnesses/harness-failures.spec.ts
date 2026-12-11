@@ -88,6 +88,16 @@ describe('HarnessFailures.showsARejectedCredential (R11-P3-14)', () => {
         'Error: expected the endpoint to return 401 for a missing session',
       ),
     ).toBe(false);
+    expect(
+      failures.showsARejectedCredential(
+        "fatal: Authentication failed for 'https://github.com/acme/app.git/'",
+      ),
+    ).toBe(false);
+    expect(
+      failures.showsARejectedCredential(
+        'error: RPC failed; HTTP 401 curl 22 The requested URL returned error: 401',
+      ),
+    ).toBe(false);
     expect(failures.showsARejectedCredential('Internal error: ENOSPC')).toBe(
       false,
     );

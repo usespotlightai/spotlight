@@ -7,14 +7,15 @@ const SAYINGS: readonly RegExp[] = [
   /\brate_limit_error\b/i,
 ];
 
-// What a harness says when its model provider turned the runner's credential away. Claude Code relays the API's 401 "Invalid bearer token" or authentication_error, says "Invalid API key · Please run /login" or "OAuth token has expired"; other harnesses say 401 Unauthorized.
+// What a harness says when its model provider turned the runner's credential away. Claude Code relays the API's 401 "Invalid bearer token" or authentication_error, says "Invalid API key · Please run /login" or "OAuth token has expired"; other harnesses say 401 Unauthorized. Git's own "Authentication failed for '…'" and "HTTP 401" are a forge token, not the provider's, so they stay the agent's.
 const REJECTIONS: readonly RegExp[] = [
-  /\b(?:api error|status|http)[: ]*401\b/i,
+  /\b(?:api error|status)[: ]*401\b/i,
   /\b401 unauthori[sz]ed\b/i,
   /\bauthentication_error\b/i,
   /\binvalid (?:bearer token|api[ _-]?key|x-api-key|access token|oauth token)\b/i,
   /\boauth token (?:has )?expired\b/i,
-  /\bauthentication (?:required|failed)\b/i,
+  /\bauthentication required\b(?! for )/i,
+  /\bfailed to authenticate\b/i,
   /\bplease run \/login\b/i,
 ];
 
