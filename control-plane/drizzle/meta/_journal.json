@@ -1086,6 +1086,13 @@
       "when": 1797011409538,
       "tag": "20261211175009_r11_harness_hold",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1797022714105,
+      "tag": "20261211205834_r11_planned_rate_mispriced",
+      "breakpoints": true
     }
   ]
 }
