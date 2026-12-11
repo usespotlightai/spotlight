@@ -43,6 +43,12 @@ func recordStart(ctx context.Context, to startingPoints, run protocol.Run, dir, 
 	if err != nil {
 		return err
 	}
+	for at, checkout := range run.Spec.Checkouts {
+		// The base branch as the run fetched it: a replay serves it at this commit, whatever either clock says.
+		if base, err := gitIn(ctx, filepath.Join(dir, checkout.Path))("rev-parse", "--verify", "--quiet", baseBranchOf(checkout)+"^{commit}"); err == nil {
+			checkouts[at].Base = base
+		}
+	}
 
 	point := protocol.StartingPoint{Attempt: run.Attempt, Checkouts: checkouts}
 	if restoredFrom != "" {

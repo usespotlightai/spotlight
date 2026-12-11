@@ -305,3 +305,37 @@ func (f fixture) commitIn(t *testing.T, name string) {
 	git(t, f.tree(), "add", "--all")
 	git(t, f.tree(), "commit", "--quiet", "--message", name)
 }
+
+// R11-P3-12: dev's control plane ran 29 days ahead of git's commit times, so a replay rewound by its clock served a
+// main 88 commits newer than the replayed run saw.
+func TestAReplayServesItsBaseBranchAtTheCommitTheReplayedRunSawWhateverTheControlPlanesClockSays(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(10*time.Minute), "task.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	seen := f.commitAt(t, now.Add(time.Hour), "seen.md")
+	mergedAfter := f.commitAt(t, now.Add(2*time.Hour), "after.md")
+	git(t, f.origin, "branch", "spotlight/later")
+	git(t, f.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+	// The control plane's clock says the run started a month after either commit.
+	replayed, options := f.throughProxy(t, now.Add(29*24*time.Hour))
+	replayed.Ref = task
+	options.Past.Bases = map[string]string{"acme/api": seen}
+	output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != seen {
+		t.Errorf("origin/main is at %s, want the commit the replayed run saw, %s", got, seen)
+	}
+	if exec.Command("git", "-C", f.tree(), "cat-file", "-e", mergedAfter).Run() == nil {
+		t.Errorf("the checkout holds %s, merged after the commit the run saw", mergedAfter)
+	}
+	if refs := git(t, f.tree(), "for-each-ref", "--format=%(refname)"); strings.Contains(refs, "spotlight/later") {
+		t.Errorf("spotlight/later shows, made after the run's commits:\n%s", refs)
+	}
+}

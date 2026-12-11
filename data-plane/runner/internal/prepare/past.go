@@ -16,8 +16,13 @@ import (
 // Past has a replay's checkouts work against their remote as it was when the replayed run started: a local bare
 // copy that the run fetches from and pushes to, while the real remote never sees the replay.
 type Past struct {
-	// At is when the replayed run started. When zero, the commit a checkout starts from tells.
+	// At is when the replayed run started, by the control plane's clock. When zero, the commit a checkout starts from
+	// tells.
 	At time.Time
+	// Bases holds, by checkout path, the commit the replayed run's base branch was at when it started. Where one is
+	// known, the base branch is served at exactly that commit and the other branches are put back by git's commit
+	// times, so a control plane whose clock runs ahead of git's does not serve commits the run never saw (R11-P3-12).
+	Bases map[string]string
 	// Root holds the copies, outside the workspace.
 	Root string
 	// Via is the remote of the git proxy. Only checkouts fetched through it get a copy.
@@ -64,8 +69,18 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 		}
 	}
 
+	base := o.Past.Bases[checkout.Path]
+	if base != "" && !past.has(base+"^{commit}") {
+		if err := past.git("fetch", "--quiet", checkout.Remote, base); err != nil {
+			return fmt.Errorf("the remote of %s does not have %s, the commit its base branch was at: %w", checkout.Path, base, err)
+		}
+	}
+
 	at := o.Past.At
-	if at.IsZero() {
+	if base != "" {
+		// Both by git's clock: the later of the base branch's commit and the one the run started from.
+		at = time.Unix(max(committed(past, base), committed(past, checkout.Ref)), 0)
+	} else if at.IsZero() {
 		started, err := tree.output("log", "-1", "--format=%cI", checkout.Ref)
 		if err != nil {
 			started, err = past.output("log", "-1", "--format=%cI", checkout.Ref)
@@ -78,7 +93,15 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 		}
 	}
 
-	head, err := rewind(past, at)
+	pinned := ""
+	if base != "" {
+		pinned = checkout.Base
+		if pinned == "" {
+			pinned, _ = past.output("symbolic-ref", "--quiet", "--short", "HEAD")
+		}
+	}
+
+	head, err := rewind(past, at, pinned, base)
 	if err != nil {
 		return err
 	}
@@ -94,8 +117,8 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 
 // rewind puts each branch where it was at the time: the last commit its first-parent history had by then, or the
 // branch as the restored checkout last fetched it, whichever came later. A branch holding nothing of its own then
-// is left out, as is a tag made after.
-func rewind(past repository, at time.Time) (string, error) {
+// is left out, as is a tag made after. The pinned branch, when named, goes to exactly its commit.
+func rewind(past repository, at time.Time, pinned, pinnedAt string) (string, error) {
 	until := "--until=" + at.UTC().Format(time.RFC3339)
 	asOf := func(ref string) string {
 		commit, _ := past.output("rev-list", "-1", "--first-parent", until, ref)
@@ -106,6 +129,9 @@ func rewind(past repository, at time.Time) (string, error) {
 	defaultAt := ""
 	if defaultBranch != "" {
 		defaultAt = asOf("refs/heads/" + defaultBranch)
+	}
+	if pinned != "" && pinned == defaultBranch {
+		defaultAt = pinnedAt
 	}
 
 	listed, err := past.output("for-each-ref", "--format=%(refname)", "refs/heads", kept)
@@ -131,6 +157,9 @@ func rewind(past repository, at time.Time) (string, error) {
 		}
 		if fetched, _ := past.output("rev-parse", "--verify", "--quiet", kept+name+"^{commit}"); fetched != "" {
 			then = later(past, fetched, then)
+		}
+		if name == pinned {
+			then = pinnedAt
 		}
 
 		if then == "" {

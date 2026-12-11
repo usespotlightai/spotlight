@@ -123,6 +123,24 @@ describe('trialPlanFor', () => {
     ]);
   });
 
+  it('serves each checkout’s base branch where the original saw it start, by the recorded commit (R11-P3-12)', () => {
+    const BASE = 'b'.repeat(40);
+    const started = original(FORK_API);
+    const plan = trialPlanFor({
+      original: {
+        ...started,
+        checkouts: started.checkouts.map((each) => ({ ...each, base: BASE })),
+      },
+      briefed: briefed(FORK_API),
+      task: TASK,
+      candidate: LINE,
+    });
+
+    expect(plan.checkouts).toEqual([
+      { repository: FORK_API, commit: COMMIT, base: BASE },
+    ]);
+  });
+
   it('starts every repository of the line where the original started each of them', () => {
     const plan = trialPlanFor({
       original: original(FORK_API, ACME_API),

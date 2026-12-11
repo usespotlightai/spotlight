@@ -1151,6 +1151,14 @@ func pastOf(run protocol.Run, serving *gitproxy.Serving) (*prepare.Past, error) 
 	if run.Spec.Replay.AsOf != nil {
 		past.At = *run.Spec.Replay.AsOf
 	}
+	for _, checkout := range run.Spec.Replay.Checkouts {
+		if checkout.Base != "" {
+			if past.Bases == nil {
+				past.Bases = map[string]string{}
+			}
+			past.Bases[checkout.Path] = checkout.Base
+		}
+	}
 	return past, nil
 }
 

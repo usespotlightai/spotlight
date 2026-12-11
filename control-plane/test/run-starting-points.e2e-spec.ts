@@ -163,7 +163,11 @@ describe('a task run’s starting point', () => {
 
     const archive = WorkingCopyArchiveId.of(randomUUID());
     const checkouts = [
-      CheckoutHead.of({ path: 'api', commit: 'e'.repeat(40) }),
+      CheckoutHead.of({
+        path: 'api',
+        commit: 'e'.repeat(40),
+        base: 'f'.repeat(40),
+      }),
     ];
     await runs.save(
       present(await runs.findById(run.id)).startsFrom(
@@ -189,5 +193,9 @@ describe('a task run’s starting point', () => {
     expect(found.startedFrom?.sameAs({ archive, checkouts })).toBe(true);
     expect(found.startedFrom?.attempt).toBe(1);
     expect(found.startedFrom?.at).toEqual(NOW);
+    // Where its base branch was, so a replay serves it there (R11-P3-12).
+    expect(found.startedFrom?.checkouts.map((each) => each.base)).toEqual([
+      'f'.repeat(40),
+    ]);
   });
 });

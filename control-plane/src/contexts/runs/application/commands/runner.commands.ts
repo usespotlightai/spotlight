@@ -34,6 +34,7 @@ export class RecordRunImageCommand {
 export interface ReportedCheckout {
   readonly path: string;
   readonly commit: string;
+  readonly base?: string;
 }
 
 export class RevealSandboxEnvCommand {

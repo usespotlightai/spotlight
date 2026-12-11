@@ -57,7 +57,7 @@ const TRIAL = new WorkTrialRun(
     refusal: null,
     team: 'team_1',
   },
-  [{ path: 'api', repository: 'acme/api', commit: 'abc' }],
+  [{ path: 'api', repository: 'acme/api', commit: 'abc', base: 'def' }],
   null,
   MovesOnWords.of(['Ship', 'done']),
   new Date('2026-11-27T19:39:33.394Z'),
@@ -91,7 +91,10 @@ describe('Runs (Replays ACL)', () => {
     expect(order.workingCopy?.key).toBe(`replays/replay-${RUN.value}`);
     expect(order.extensions.replay).toEqual({
       archive: 'archive_1',
-      checkouts: [{ path: 'api', commit: 'abc', repository: 'acme/api' }],
+      // The runner serves the base branch at the commit the original saw (R11-P3-12).
+      checkouts: [
+        { path: 'api', commit: 'abc', repository: 'acme/api', base: 'def' },
+      ],
       movesOnAfter: ['ship', 'done'],
       asOf: '2026-11-27T19:39:33.394Z',
     });

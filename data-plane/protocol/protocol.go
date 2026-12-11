@@ -109,7 +109,8 @@ type ChangedTools struct {
 type Replay struct {
 	Archive   *string        `json:"archive"`
 	Checkouts []CheckoutHead `json:"checkouts"`
-	// AsOf is when the replayed run started: the replay works against its remotes as they were then.
+	// AsOf is when the replayed run started: the replay works against its remotes as they were then. Where a
+	// checkout names its base commit, that commit and git's own commit times tell instead.
 	AsOf *time.Time `json:"asOf,omitempty"`
 }
 
@@ -416,6 +417,9 @@ type StoredSnapshot struct {
 type CheckoutHead struct {
 	Path   string `json:"path"`
 	Commit string `json:"commit"`
+	// Base is the commit the checkout's base branch was at, as the run fetched it, when the run started. A replay
+	// serves its base branch at exactly that commit.
+	Base string `json:"base,omitempty"`
 }
 
 type StartingPoint struct {

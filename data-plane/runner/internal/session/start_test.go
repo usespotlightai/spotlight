@@ -99,3 +99,28 @@ func TestTellsNothingWhenACheckoutHasNoCommitToName(t *testing.T) {
 		t.Errorf("recorded %+v, want nothing", to.points)
 	}
 }
+
+func TestRecordsTheCommitEachCheckoutsBaseBranchWasAtAsTheRunFetchedIt(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+
+	dir := t.TempDir()
+	api := committed(t, dir, "api")
+	repository := filepath.Join(dir, "api")
+	git(t, repository, "update-ref", "refs/remotes/origin/develop", api)
+	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "task")
+	head := git(t, repository, "rev-parse", "HEAD")
+
+	to := &recordedStarts{}
+	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api", Base: "develop"}}}}
+
+	if err := recordStart(context.Background(), to, run, dir, ""); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+
+	want := protocol.CheckoutHead{Path: "api", Commit: head, Base: api}
+	if len(to.points) != 1 || len(to.points[0].Checkouts) != 1 || to.points[0].Checkouts[0] != want {
+		t.Errorf("recorded %+v, want %+v (R11-P3-12)", to.points, want)
+	}
+}
