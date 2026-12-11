@@ -637,9 +637,12 @@ export const claimedChecksIn = (note: string): readonly ClaimedCheck[] => {
   return [...claimed];
 };
 
-// "Merged main into the branch" brings the base in; it says nothing of the pull request.
+// "Merged main into the branch" or "merged in the latest main" brings the base in; "merged into main" is the change.
 const MERGED =
-  /\bmerged\b(?!\s+(?:the\s+|latest\s+)*(?:main|master|develop|trunk|base|origin|upstream|into|in|with|from)\b)/;
+  /\bmerged\b(?!\s+(?:in\s+|with\s+|from\s+)?(?:the\s+|latest\s+|recent\s+)*(?:main|master|develop|trunk|base|origin|upstream)\b)/;
+
+// A merge is of the change itself where the clause names a pull request, the task, or the work just added.
+const OF_THE_CHANGE = /\b(?:task|change)\b|\band merged\b/;
 
 const CLOSED = /\bclosed\b/;
 
@@ -647,7 +650,7 @@ const PULL_REQUEST_WORD = /\b(?:pr|pull request)s?\b|#\d+|\/pull\/\d+/;
 
 // A clause about what is still to come, or about an issue, claims no state the pull request is in now.
 const STATE_DOUBTED =
-  /n't\b|\b(?:not|never|yet|once|after|before|until|when|if|unless|ready|awaiting|waiting|pending|should|will|can|could|would|to be|issues?)\b/;
+  /n't\b|\b(?:not|never|yet|once|until|when|if|unless|ready|awaiting|waiting|pending|should|will|could|would|to be|issues?)\b/;
 
 const NAMED_NUMBERS = /(?:#|\/pull\/)(\d+)\b/g;
 
@@ -665,11 +668,13 @@ const stateClaimsIn = (
         return [];
       }
 
-      const claim: ClaimedState | null = MERGED.test(clause)
-        ? 'merged'
-        : CLOSED.test(clause) && PULL_REQUEST_WORD.test(clause)
-          ? 'closed'
-          : null;
+      const claim: ClaimedState | null =
+        MERGED.test(clause) &&
+        (PULL_REQUEST_WORD.test(clause) || OF_THE_CHANGE.test(clause))
+          ? 'merged'
+          : CLOSED.test(clause) && PULL_REQUEST_WORD.test(clause)
+            ? 'closed'
+            : null;
       const numbers = [...clause.matchAll(NAMED_NUMBERS)].map((each) =>
         Number(each[1]),
       );

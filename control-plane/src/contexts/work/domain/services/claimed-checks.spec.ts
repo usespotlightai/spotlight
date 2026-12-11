@@ -453,6 +453,25 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
     ]);
   });
 
+  it('flags a merge into the base, or one said after review', () => {
+    const open = [pullRequest(699, 'open')];
+
+    for (const note of [
+      'PR #699 merged into main.',
+      'PR #699 was merged after review.',
+      'The change was merged in.',
+    ]) {
+      expect(misstatedPullRequests(note, open)).toEqual([
+        {
+          claim: 'merged',
+          why: 'pull-request-state',
+          pullRequest: '#699',
+          seen: 'open',
+        },
+      ]);
+    }
+  });
+
   it('takes a claim Spotlight saw hold, or cannot check', () => {
     expect(
       misstatedPullRequests(RUN_067EE5DC, [pullRequest(699, 'merged')]),
@@ -480,6 +499,8 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
       'Branch merges cleanly with main.',
       'This closed issue #12.',
       'Closed the file handle in the reporter.',
+      'Merged in the latest main.',
+      'Merged the dependency bump into the lockfile.',
     ]) {
       expect(misstatedPullRequests(note, open)).toEqual([]);
     }
