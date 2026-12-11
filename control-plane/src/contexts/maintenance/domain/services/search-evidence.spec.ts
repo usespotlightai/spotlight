@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { signalOfCode } from '@maintenance/domain/services/pattern-signal';
+import { errorOf } from '@maintenance/domain/services/run-digests';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { LIVE_ONLY_REFUSALS } from '@maintenance/domain/value-objects/failure-mode';
@@ -178,6 +179,21 @@ describe('what a station search compares on for a pattern', () => {
 
     for (const refusal of LIVE_ONLY_REFUSALS) {
       expect(runner).toContain(refusal);
+    }
+  });
+
+  it('keeps the live-only refusal in the error kind a failing handover is digested to', () => {
+    const refusal =
+      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again. If nothing needs to land, hand over with --next review --suggest done instead';
+    const { kind } = errorOf({
+      head: refusal,
+      omittedLines: 0,
+      tail: '',
+      failureLines: [],
+    });
+
+    for (const live of LIVE_ONLY_REFUSALS) {
+      expect(kind).toContain(live);
     }
   });
 
