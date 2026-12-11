@@ -30,7 +30,7 @@ const COLUMNS = {
   asks: run.asks,
   listed: run.listed,
   exclusive: run.exclusive,
-  waitsOutUsageLimits: run.waitsOutUsageLimits,
+  waitsOutHolds: run.waitsOutHolds,
 };
 
 type ActivityColumns = Pick<typeof run.$inferSelect, keyof typeof COLUMNS>;
@@ -53,7 +53,7 @@ const activityRunOf = (row: ActivityColumns): ActivityRunRow => ({
     asks: row.asks,
     listed: row.listed,
     exclusive: row.exclusive,
-    waitsOutUsageLimits: row.waitsOutUsageLimits,
+    waitsOutHolds: row.waitsOutHolds,
   },
   teamId: row.teamId,
 });

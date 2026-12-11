@@ -95,7 +95,9 @@ import { ReleaseSandboxArchiveHandler } from '@runs/application/commands/handler
 import { RenewLeaseHandler } from '@runs/application/commands/handlers/renew-lease.handler';
 import { RenewReviewWorkLeaseHandler } from '@runs/application/commands/handlers/renew-review-work-lease.handler';
 import { ReportBaseBuildHandler } from '@runs/application/commands/handlers/report-base-build.handler';
+import { RetryHeldHarnessesHandler } from '@runs/application/commands/handlers/retry-held-harnesses.handler';
 import { RevealSandboxEnvHandler } from '@runs/application/commands/handlers/reveal-sandbox-env.handler';
+import { RetryHeldHarnessesCommand } from '@runs/application/commands/harness-hold.commands';
 import {
   ClaimHostCallCommand,
   RecordHostCallResponseCommand,
@@ -158,6 +160,7 @@ import {
 } from '@runs/application/ports/harness-launch.port';
 import { HARNESS_PROFILE_REVIEW } from '@runs/application/ports/harness-profile-review.port';
 import { HARNESS_TOOL_NAMES } from '@runs/application/ports/harness-tool-names.port';
+import { HELD_HARNESSES } from '@runs/application/ports/held-harnesses.port';
 import { HOOK_TRACES } from '@runs/application/ports/hook-traces.port';
 import { NETWORK_CALLS } from '@runs/application/ports/network-calls.port';
 import { PREPARE_FAILURES } from '@runs/application/ports/prepare-failures.port';
@@ -233,7 +236,6 @@ import {
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
-import { USAGE_LIMITS } from '@runs/application/ports/usage-limits.port';
 import {
   WARM_LINES,
   type WarmLinesPort,
@@ -294,6 +296,7 @@ import { BriefingMarks } from '@runs/application/services/briefing-marks.service
 import { ClaimGate } from '@runs/application/services/claim-gate.service';
 import { ClaimsTaken } from '@runs/application/services/claims-taken.service';
 import { EgressSecretFetches } from '@runs/application/services/egress-secret-fetches.service';
+import { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { HoldStartingPoints } from '@runs/application/services/hold-starting-points.service';
 import { HookTraces } from '@runs/application/services/hook-traces.service';
@@ -325,9 +328,12 @@ import { SandboxArchives } from '@runs/application/services/sandbox-archives.ser
 import { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
 import { SpecRunLabels } from '@runs/application/services/spec-run-labels';
 import { ToolMeters } from '@runs/application/services/tool-meters.service';
-import { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { WarmSandboxKeeping } from '@runs/application/services/warm-sandbox-keeping.service';
 import { WatchRunStream } from '@runs/application/services/watch-run-stream.service';
+import {
+  HARNESS_HOLD_REPOSITORY,
+  type HarnessHoldRepository,
+} from '@runs/domain/repositories/harness-hold.repository';
 import {
   NETWORK_CALL_REPOSITORY,
   type NetworkCallRepository,
@@ -340,10 +346,6 @@ import {
   STARTING_POINT_HOLD_REPOSITORY,
   type StartingPointHoldRepository,
 } from '@runs/domain/repositories/starting-point-hold.repository';
-import {
-  USAGE_LIMIT_HOLD_REPOSITORY,
-  type UsageLimitHoldRepository,
-} from '@runs/domain/repositories/usage-limit-hold.repository';
 import {
   WORKING_COPY_ARCHIVE_REPOSITORY,
   type WorkingCopyArchiveRepository,
@@ -375,10 +377,10 @@ import { DrizzleRunJournals } from '@runs/infrastructure/persistence/drizzle/rea
 import { DrizzleRunUsagesReader } from '@runs/infrastructure/persistence/drizzle/readers/run-usages.reader';
 import { DrizzleRunnerActivityReader } from '@runs/infrastructure/persistence/drizzle/readers/runner-activity.reader';
 import { DrizzleWorkingCopyImages } from '@runs/infrastructure/persistence/drizzle/readers/working-copy-images.reader';
+import { DrizzleHarnessHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/harness-hold.repository';
 import { DrizzleNetworkCallRepository } from '@runs/infrastructure/persistence/drizzle/repositories/network-call.repository';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import { DrizzleStartingPointHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/starting-point-hold.repository';
-import { DrizzleUsageLimitHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/usage-limit-hold.repository';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import { PrepareFailures } from '@runs/infrastructure/runners/prepare-failures';
 import { S3WorkingCopyArchiveStore } from '@runs/infrastructure/storage/s3-working-copy-archive.store';
@@ -579,10 +581,10 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RunReadModel,
-    inject: [RUN_FACTS_READER, USAGE_LIMIT_HOLD_REPOSITORY, CLOCK],
+    inject: [RUN_FACTS_READER, HARNESS_HOLD_REPOSITORY, CLOCK],
     useFactory: (
       reader: RunFactsReaderPort,
-      holds: UsageLimitHoldRepository,
+      holds: HarnessHoldRepository,
       clock: ClockPort,
     ) => new RunReadModel(reader, holds, clock),
   },
@@ -591,7 +593,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   { provide: RUN_FACTS, useExisting: RunReadModel },
   { provide: TEAM_RUNS, useExisting: RunReadModel },
-  { provide: USAGE_LIMITS, useExisting: RunReadModel },
+  { provide: HELD_HARNESSES, useExisting: RunReadModel },
 
   {
     provide: RunViewing,
@@ -844,7 +846,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL,
       RUN_STREAM,
       QueuedRunStores,
-      UsageLimitHolds,
+      HarnessHolds,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -862,7 +864,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       journal: RunJournalPort,
       stream: RunStreamPort,
       queuedRunStores: QueuedRunStores,
-      usageLimitHolds: UsageLimitHolds,
+      harnessHolds: HarnessHolds,
     ) => {
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
@@ -879,7 +881,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
           provisionFailures: new ProvisionFailureMarks(journal, stream),
           usages,
           queuedRunStores,
-          usageLimitHolds,
+          harnessHolds,
         }),
       );
       return true;
@@ -918,7 +920,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       EXCLUSIVE_CLAIM_LOCKS,
       WORKING_COPY_ARCHIVE_REPOSITORY,
       RUN_WAITS,
-      UsageLimitHolds,
+      HarnessHolds,
       LOGGER,
     ],
     useFactory: (
@@ -928,7 +930,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       locks: ExclusiveClaimLocksPort,
       archives: WorkingCopyArchiveRepository,
       waits: RunWaitsPort,
-      holds: UsageLimitHolds,
+      holds: HarnessHolds,
       logger: LoggerPort,
     ) =>
       new RunClaims(
@@ -971,17 +973,18 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   { provide: CONTENT_HASH, useClass: Sha256ContentHash },
 
-  DrizzleUsageLimitHoldRepository,
+  DrizzleHarnessHoldRepository,
 
   {
-    provide: USAGE_LIMIT_HOLD_REPOSITORY,
-    useExisting: DrizzleUsageLimitHoldRepository,
+    provide: HARNESS_HOLD_REPOSITORY,
+    useExisting: DrizzleHarnessHoldRepository,
   },
 
   {
-    provide: UsageLimitHolds,
-    inject: [USAGE_LIMIT_HOLD_REPOSITORY],
-    useFactory: (holds: UsageLimitHoldRepository) => new UsageLimitHolds(holds),
+    provide: HarnessHolds,
+    inject: [HARNESS_HOLD_REPOSITORY, HARNESS_LAUNCH],
+    useFactory: (holds: HarnessHoldRepository, launch: HarnessLaunchPort) =>
+      new HarnessHolds(holds, launch),
   },
 
   DrizzleStartingPointHoldRepository,
@@ -1172,6 +1175,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   ...bindQueryHandler(RunStopRequestedQuery, RunStopRequestedHandler, [
     RUN_LEASES,
+  ]),
+
+  ...bindCommandHandler(RetryHeldHarnessesCommand, RetryHeldHarnessesHandler, [
+    WORKSPACE_ACCESS,
+    HarnessHolds,
+    CLOCK,
   ]),
 
   ...bindQueryHandler(ListHarnessesQuery, ListHarnessesHandler, [
@@ -1495,7 +1504,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     RunFileSources,
     HARNESS_FAILURES,
     PREPARE_FAILURES,
-    UsageLimitHolds,
+    HarnessHolds,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

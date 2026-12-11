@@ -52,7 +52,7 @@ const ORDER: RunOrderContract = {
     asks: 'requester',
     listed: true,
     exclusive: true,
-    waitsOutUsageLimits: false,
+    waitsOutHolds: false,
   },
   workingCopy: {
     key: 'work/task-task_1',

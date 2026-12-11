@@ -146,7 +146,7 @@ type Requested = Pick<
   | 'asks'
   | 'listed'
   | 'exclusive'
-  | 'waitsOutUsageLimits'
+  | 'waitsOutHolds'
   | 'workingCopyKey'
   | 'workingCopyRejoinable'
   | 'workingCopyRestores'
@@ -158,7 +158,7 @@ const ACTS = {
   actsBeyondItself: true,
   asks: 'requester' as const,
   listed: true,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 };
 
 const ISOLATED = {
@@ -168,7 +168,7 @@ const ISOLATED = {
   asks: 'recorded' as const,
   listed: false,
   exclusive: false,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 };
 
 export const requestedByTask = (
@@ -184,7 +184,7 @@ export const requestedByTask = (
   holdsTurn: true,
   gated: true,
   exclusive: true,
-  waitsOutUsageLimits: true,
+  waitsOutHolds: true,
   workingCopyKey: `work/task-${taskId}`,
   workingCopyRejoinable: true,
   workingCopyRestores: 'always',
@@ -201,7 +201,7 @@ export const requestedByChat = (
   teamId: input.teamId ?? null,
   ...ACTS,
   exclusive: true,
-  waitsOutUsageLimits: true,
+  waitsOutHolds: true,
   workingCopyKey: `work/chat-${chatId}`,
   workingCopyRejoinable: true,
   workingCopyRestores: 'when-continuing',

@@ -13,6 +13,12 @@ export const RUN_FAILURES = {
     initialDelayMs: 0,
     maxDelayMs: 0,
   }),
+  // A run whose harness's provider rejected the runner's credential never reached its agent; it waits on the queue like one at a usage limit, while the credential's hold sets each wait (R11-P3-14).
+  'credential-rejected': Retry.backoff({
+    maxAttempts: 6,
+    initialDelayMs: 0,
+    maxDelayMs: 0,
+  }),
   unprepared: Retry.never(),
   // GitHub refused or dropped a fetch for a reason that passes, such as a 403, 429, 5xx or network error; tried four times over about three and a half minutes (R11-P3-1).
   unfetched: Retry.backoff({
@@ -53,6 +59,7 @@ export type RunFailureCause =
 const RUN_FAILURE_CAUSES = {
   exited: 'work',
   'usage-limited': 'infrastructure',
+  'credential-rejected': 'infrastructure',
   'timed-out': 'work',
   refused: 'refused',
   unprepared: 'setup',

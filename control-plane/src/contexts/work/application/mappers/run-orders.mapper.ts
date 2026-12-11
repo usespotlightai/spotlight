@@ -441,7 +441,7 @@ const policyJson = (policy: RunPolicyContract): JsonObject => ({
   asks: policy.asks,
   listed: policy.listed,
   exclusive: policy.exclusive,
-  waitsOutUsageLimits: policy.waitsOutUsageLimits,
+  waitsOutHolds: policy.waitsOutHolds,
 });
 
 const asksOf = (value: JsonValue | undefined): RunPolicyContract['asks'] =>
@@ -460,9 +460,9 @@ const policyOf = (value: JsonValue | undefined): RunPolicyContract => {
     listed: flagAt(policy.listed, 'policy listed'),
     exclusive: flagAt(policy.exclusive, 'policy exclusive'),
     // An order written before R11-P3-4 does not say; it waits out no limit.
-    waitsOutUsageLimits:
-      'waitsOutUsageLimits' in policy &&
-      flagAt(policy.waitsOutUsageLimits, 'policy waitsOutUsageLimits'),
+    waitsOutHolds:
+      'waitsOutHolds' in policy &&
+      flagAt(policy.waitsOutHolds, 'policy waitsOutHolds'),
   };
 };
 

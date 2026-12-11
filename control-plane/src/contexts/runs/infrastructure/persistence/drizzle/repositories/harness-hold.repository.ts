@@ -1,21 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { UsageLimitHold } from '@runs/domain/aggregates/usage-limit-hold.aggregate';
-import { UsageLimitHoldVersionConflictError } from '@runs/domain/exceptions/usage-limit-hold-version-conflict.error';
-import type { UsageLimitHoldRepository } from '@runs/domain/repositories/usage-limit-hold.repository';
-import { usageLimitHold } from '@runs/infrastructure/persistence/drizzle/schemas/usage-limit-hold.schema';
+import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
+import { HarnessHoldVersionConflictError } from '@runs/domain/exceptions/harness-hold-version-conflict.error';
+import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-hold.repository';
+import {
+  type HoldCause,
+  isHoldCause,
+} from '@runs/domain/value-objects/hold-cause';
+import { harnessHold } from '@runs/infrastructure/persistence/drizzle/schemas/harness-hold.schema';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, inArray } from 'drizzle-orm';
 
-type Row = typeof usageLimitHold.$inferSelect;
+type Row = typeof harnessHold.$inferSelect;
 
-const toHold = (row: Row): UsageLimitHold =>
-  UsageLimitHold.rehydrate({
+const causeOf = (raw: string): HoldCause => {
+  if (!isHoldCause(raw)) {
+    throw new InconsistentStateError('harness hold', `has no cause ${raw}`);
+  }
+
+  return raw;
+};
+
+const toHold = (row: Row): HarnessHold =>
+  HarnessHold.rehydrate({
     workspaceId: WorkspaceId.of(row.workspaceId),
     harness: HarnessId.of(row.harness),
+    cause: causeOf(row.cause),
     since: row.since,
     until: row.until,
     strikes: row.strikes,
@@ -30,7 +44,8 @@ const toHold = (row: Row): UsageLimitHold =>
     version: row.version,
   });
 
-const stateOf = (hold: UsageLimitHold) => ({
+const stateOf = (hold: HarnessHold) => ({
+  cause: hold.cause,
   since: hold.since,
   until: hold.until,
   strikes: hold.strikes,
@@ -41,21 +56,21 @@ const stateOf = (hold: UsageLimitHold) => ({
 });
 
 @Injectable()
-export class DrizzleUsageLimitHoldRepository implements UsageLimitHoldRepository {
+export class DrizzleHarnessHoldRepository implements HarnessHoldRepository {
   constructor(private readonly context: DrizzleContext) {}
 
   async find(
     workspaceId: WorkspaceId,
     harness: HarnessId,
-  ): Promise<UsageLimitHold | null> {
+  ): Promise<HarnessHold | null> {
     const row = firstOf(
       await this.context.db
         .select()
-        .from(usageLimitHold)
+        .from(harnessHold)
         .where(
           and(
-            eq(usageLimitHold.workspaceId, workspaceId.value),
-            eq(usageLimitHold.harness, harness.value),
+            eq(harnessHold.workspaceId, workspaceId.value),
+            eq(harnessHold.harness, harness.value),
           ),
         )
         .limit(1),
@@ -66,16 +81,16 @@ export class DrizzleUsageLimitHoldRepository implements UsageLimitHoldRepository
 
   async in(
     workspaceIds: readonly WorkspaceId[],
-  ): Promise<readonly UsageLimitHold[]> {
+  ): Promise<readonly HarnessHold[]> {
     if (workspaceIds.length === 0) {
       return [];
     }
 
     const rows = await this.context.db
       .select()
-      .from(usageLimitHold)
+      .from(harnessHold)
       .where(
-        inArray(usageLimitHold.workspaceId, [
+        inArray(harnessHold.workspaceId, [
           ...new Set(workspaceIds.map((each) => each.value)),
         ]),
       );
@@ -83,11 +98,11 @@ export class DrizzleUsageLimitHoldRepository implements UsageLimitHoldRepository
     return rows.map(toHold);
   }
 
-  async save(hold: UsageLimitHold): Promise<void> {
+  async save(hold: HarnessHold): Promise<void> {
     const written =
       hold.version === 0
         ? await this.context.db
-            .insert(usageLimitHold)
+            .insert(harnessHold)
             .values({
               workspaceId: hold.workspaceId.value,
               harness: hold.harness.value,
@@ -95,21 +110,21 @@ export class DrizzleUsageLimitHoldRepository implements UsageLimitHoldRepository
               version: 1,
             })
             .onConflictDoNothing()
-            .returning({ harness: usageLimitHold.harness })
+            .returning({ harness: harnessHold.harness })
         : await this.context.db
-            .update(usageLimitHold)
+            .update(harnessHold)
             .set({ ...stateOf(hold), version: hold.version + 1 })
             .where(
               and(
-                eq(usageLimitHold.workspaceId, hold.workspaceId.value),
-                eq(usageLimitHold.harness, hold.harness.value),
-                eq(usageLimitHold.version, hold.version),
+                eq(harnessHold.workspaceId, hold.workspaceId.value),
+                eq(harnessHold.harness, hold.harness.value),
+                eq(harnessHold.version, hold.version),
               ),
             )
-            .returning({ harness: usageLimitHold.harness });
+            .returning({ harness: harnessHold.harness });
 
     if (written.length === 0) {
-      throw new UsageLimitHoldVersionConflictError(hold.harness.value);
+      throw new HarnessHoldVersionConflictError(hold.harness.value);
     }
   }
 }

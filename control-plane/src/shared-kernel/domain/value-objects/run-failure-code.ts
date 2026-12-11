@@ -1,6 +1,7 @@
 export const RUN_FAILURE_CODES = [
   'exited',
   'usage-limited',
+  'credential-rejected',
   'unprepared',
   'unfetched',
   'refused',

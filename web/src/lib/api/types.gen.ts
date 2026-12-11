@@ -3390,9 +3390,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit';
+  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit' | 'rejected-credential';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -3402,7 +3402,7 @@ export type RunWaitingResponseDto = {
    */
   quiet: QuietHostsResponseDto | null;
   /**
-   * When the usage limit resets and the run may start; set for usage-limit
+   * When the usage limit resets, or the run may start to see whether the credential works again; set for usage-limit and rejected-credential
    */
   until: string | null;
 };
@@ -11158,6 +11158,10 @@ export type CalibrationReadingResponseDto = {
    */
   referenceMisses: number;
   /**
+   * Replays of the set’s first runs that failed before their agent took a turn, such as when the model provider rejected the runner’s credential. The reading leaves them out
+   */
+  unreachedRuns: number;
+  /**
    * A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together
    */
   pairedTasks: number;
@@ -17065,6 +17069,35 @@ export type ListRunnerActivityResponses = {
 };
 
 export type ListRunnerActivityResponse = ListRunnerActivityResponses[keyof ListRunnerActivityResponses];
+
+export type RetryHeldHarnessesData = {
+  body?: never;
+  path: {
+    slug: string;
+  };
+  query?: never;
+  url: '/workspaces/{slug}/harnesses/retry';
+};
+
+export type RetryHeldHarnessesErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such workspace for this caller
+   */
+  404: unknown;
+};
+
+export type RetryHeldHarnessesResponses = {
+  /**
+   * The next queued runs may start
+   */
+  204: void;
+};
+
+export type RetryHeldHarnessesResponse = RetryHeldHarnessesResponses[keyof RetryHeldHarnessesResponses];
 
 export type ListHarnessesData = {
   body?: never;

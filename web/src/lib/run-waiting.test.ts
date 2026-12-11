@@ -99,3 +99,16 @@ describe('pausedWordsOf (R11-P3-4)', () => {
     expect(pausedWordsOf(null)).toBeNull();
   });
 });
+
+describe('pausedWordsOf a rejected credential (R11-P3-14)', () => {
+  it('says the model provider rejected the runner’s credential, in one sentence', () => {
+    expect(
+      pausedWordsOf({
+        reason: 'rejected-credential',
+        since: SINCE,
+        quiet: null,
+        until: SINCE,
+      }),
+    ).toBe('Paused: the model provider rejected the runner’s credential.');
+  });
+});

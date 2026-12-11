@@ -2,6 +2,7 @@ import { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
 import { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
+import { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import { RunEnded, type RunEnding } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
@@ -213,8 +214,8 @@ export class Run extends EventRecorder {
     readonly suspendedAttempts: readonly RunAttempt[],
     // Attempts whose runner could not fetch from GitHub, each tried again after a wait (R11-P3-1).
     readonly unfetchedAttempts: readonly RunAttempt[],
-    // Attempts that met the model account's usage limit, each run again once the limit's hold lifted (R11-P3-4).
-    readonly limitedAttempts: readonly RunAttempt[],
+    // Attempts that met the model account's usage limit or whose credential the provider rejected, each run again once its harness's hold lifted (R11-P3-4, R11-P3-14).
+    readonly heldAttempts: readonly RunAttempt[],
     readonly startedFrom: StartingPoint | null,
     readonly askedAPerson: boolean,
     readonly version: number,
@@ -407,7 +408,7 @@ export class Run extends EventRecorder {
     requeueCount?: RequeueCount;
     suspendedAttempts?: readonly number[];
     unfetchedAttempts?: readonly number[];
-    limitedAttempts?: readonly number[];
+    heldAttempts?: readonly number[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     version: number;
@@ -441,9 +442,7 @@ export class Run extends EventRecorder {
       (input.unfetchedAttempts ?? []).map((each) =>
         RunAttempt.of(input.id, each),
       ),
-      (input.limitedAttempts ?? []).map((each) =>
-        RunAttempt.of(input.id, each),
-      ),
+      (input.heldAttempts ?? []).map((each) => RunAttempt.of(input.id, each)),
       input.startedFrom ?? null,
       input.askedAPerson ?? false,
       input.version,
@@ -968,7 +967,7 @@ export class Run extends EventRecorder {
       this.attempt.number -
       this.suspendedAttempts.length -
       this.unfetchedAttempts.length -
-      this.limitedAttempts.length
+      this.heldAttempts.length
     );
   }
 
@@ -1157,8 +1156,11 @@ export class Run extends EventRecorder {
       return this.endedTurn(by, outcome, report, now);
     }
 
-    if (outcome.failure?.code === 'usage-limited') {
-      return this.afterTheLimit(by, outcome, report, now);
+    if (
+      outcome.failure?.code === 'usage-limited' ||
+      outcome.failure?.code === 'credential-rejected'
+    ) {
+      return this.afterTheHold(by, outcome, report, now);
     }
 
     if (outcome.failure?.code !== 'unfetched') {
@@ -1173,29 +1175,37 @@ export class Run extends EventRecorder {
       : this.fetchedAgainAt(at, by, now);
   }
 
-  // A run that waits out usage limits goes back on the queue, where the limit's hold keeps it until the limit resets, a few times at most.
-  private afterTheLimit(
+  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most.
+  private afterTheHold(
     by: RunnerId,
     outcome: RunOutcome,
     report: HandoverReport,
     now: Date,
   ): Run {
-    if (!this.policy.waitsOutUsageLimits || !outcome.failure) {
+    if (!this.policy.waitsOutHolds || !outcome.failure) {
       return this.endedTurn(by, outcome, report, now);
     }
 
-    const tries = this.limitedAttempts.length + 1;
+    const tries = this.heldAttempts.length + 1;
 
     if (outcome.failure.retry.exhaustedAfter(tries)) {
       return this.endedTurn(by, outcome.after(tries), report, now);
     }
 
     const again = this.backOnTheQueue('requeue', now).with({
-      limitedAttempts: [...this.limitedAttempts, this.attempt],
+      heldAttempts: [...this.heldAttempts, this.attempt],
     });
 
     again.record(
-      new RunUsageLimited(this.id, this.workspaceId, by, now, this.attempt),
+      outcome.failure.code === 'credential-rejected'
+        ? new RunCredentialRejected(
+            this.id,
+            this.workspaceId,
+            by,
+            now,
+            this.attempt,
+          )
+        : new RunUsageLimited(this.id, this.workspaceId, by, now, this.attempt),
     );
 
     return again;
@@ -1919,7 +1929,7 @@ export class Run extends EventRecorder {
     spec?: RunSpec;
     suspendedAttempts?: readonly RunAttempt[];
     unfetchedAttempts?: readonly RunAttempt[];
-    limitedAttempts?: readonly RunAttempt[];
+    heldAttempts?: readonly RunAttempt[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     queuedAt?: Date;
@@ -1941,7 +1951,7 @@ export class Run extends EventRecorder {
       part.requeueCount ?? this.requeueCount,
       part.suspendedAttempts ?? this.suspendedAttempts,
       part.unfetchedAttempts ?? this.unfetchedAttempts,
-      part.limitedAttempts ?? this.limitedAttempts,
+      part.heldAttempts ?? this.heldAttempts,
       part.startedFrom !== undefined ? part.startedFrom : this.startedFrom,
       part.askedAPerson ?? this.askedAPerson,
       this.version,

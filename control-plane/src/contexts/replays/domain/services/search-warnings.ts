@@ -52,6 +52,8 @@ export type SearchWarning =
       readonly sidesRead: readonly CalibrationSide[];
       readonly missedClaims: readonly ClaimMiss[];
       readonly referenceMisses: number;
+      // Replays the reading left out because they never reached the agent; absent before R11-P3-14.
+      readonly unreachedRuns?: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;
@@ -61,6 +63,8 @@ export type SearchWarning =
       // Calibrated with a caveat: each figure that misses its bar does so within its sampling error.
       readonly kind: 'replay-borderline';
       readonly borderlines: readonly CalibrationBorderline[];
+      // Replays the reading left out because they never reached the agent; absent before R11-P3-14.
+      readonly unreachedRuns?: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;

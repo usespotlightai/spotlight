@@ -17,9 +17,14 @@ const BACKFILL = readFileSync(
   'utf8',
 );
 
-// No run had ended usage-limited when the backfill ran: Runs named that failure later (R10-36).
+// No run had ended usage-limited, unfetched or credential-rejected when the backfill ran: Runs named those failures later (R10-36, R11-P3-1, R11-P3-14).
+const NAMED_LATER: readonly string[] = [
+  'usage-limited',
+  'unfetched',
+  'credential-rejected',
+];
 const KNOWN_AT_BACKFILL = RUN_FAILURE_CODES.filter(
-  (each) => each !== 'usage-limited' && each !== 'unfetched',
+  (each) => !NAMED_LATER.includes(each),
 );
 
 const WHEN = /WHEN "(ended_as|failure)" = '([^']+)' THEN '([^']+)'/g;
@@ -39,6 +44,7 @@ describe('RunEndings', () => {
     ['exhausted', 'start-gate-unanswered', 'infrastructure'],
     ['exhausted', 'runner-lost', 'infrastructure'],
     ['failed', 'usage-limited', 'infrastructure'],
+    ['failed', 'credential-rejected', 'infrastructure'],
     ['cancelled', 'cancelled', 'cancelled'],
     ['cancelled', null, 'cancelled'],
   ])(

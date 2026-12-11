@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
+import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import {
@@ -10,7 +11,7 @@ import {
 import { RunLeases } from '@runs/application/services/run-leases.service';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -120,8 +121,8 @@ const limited = async (runId: string, reset: Date) => {
 const holdOf = async () => {
   const [row] = await db
     .select()
-    .from(schema.usageLimitHold)
-    .where(eq(schema.usageLimitHold.workspaceId, team.workspaceId.value));
+    .from(schema.harnessHold)
+    .where(eq(schema.harnessHold.workspaceId, team.workspaceId.value));
 
   return row;
 };
@@ -129,13 +130,13 @@ const holdOf = async () => {
 // The reset came, as far as the hold knows.
 const resetCame = () =>
   db
-    .update(schema.usageLimitHold)
+    .update(schema.harnessHold)
     .set({
       since: new Date(Date.now() - 60 * 60_000),
       until: new Date(Date.now() - 1_000),
       opensAt: new Date(Date.now() - 1_000),
     })
-    .where(eq(schema.usageLimitHold.workspaceId, team.workspaceId.value));
+    .where(eq(schema.harnessHold.workspaceId, team.workspaceId.value));
 
 const waitingOf = async (runId: string) => {
   const [facts] = await app
@@ -150,7 +151,7 @@ const stored = async (runId: string) => {
     .select({
       state: schema.run.state,
       attempt: schema.run.attempt,
-      limitedAttempts: schema.run.limitedAttempts,
+      heldAttempts: schema.run.heldAttempts,
       failure: schema.run.failure,
       failureAttempts: schema.run.failureAttempts,
     })
@@ -305,8 +306,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db
-    .delete(schema.usageLimitHold)
-    .where(eq(schema.usageLimitHold.workspaceId, team.workspaceId.value));
+    .delete(schema.harnessHold)
+    .where(eq(schema.harnessHold.workspaceId, team.workspaceId.value));
   await db
     .update(schema.run)
     .set({ claimableFrom: PARKED })
@@ -349,7 +350,7 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     expect(await stored(runId)).toMatchObject({
       state: 'queued',
       attempt: 2,
-      limitedAttempts: [1],
+      heldAttempts: [1],
       failure: null,
     });
     expect(await claim()).toBeNull();
@@ -443,11 +444,23 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
       state: 'failed',
       failure: 'usage-limited',
       failureAttempts: 6,
-      limitedAttempts: [1, 2, 3, 4, 5],
+      heldAttempts: [1, 2, 3, 4, 5],
     });
     expect(await notesOn(taskId)).toEqual([
       'The usage limit kept stopping the run; answer the task to try again.',
     ]);
+  });
+
+  it('serves the hold to a control plane still on the old table name while a deploy rolls out (R11-P3-14)', async () => {
+    const until = new Date(Date.now() + 60 * 60_000);
+
+    await db.execute(
+      sql`insert into "usage_limit_hold" ("workspace_id", "harness", "since", "until", "strikes", "opens_at", "version") values (${team.workspaceId.value}, 'dev', now(), ${until}, 1, ${until}, 1) on conflict do nothing`,
+    );
+
+    expect(await holdOf()).toMatchObject({ cause: 'usage-limit', strikes: 1 });
+    await aTaskWithQueuedRun();
+    expect(await claim()).toBeNull();
   });
 
   it('holds replays and searches too: a replay that met the limit stops the calibration queued behind it', async () => {
@@ -458,7 +471,7 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     expect(await stored(replay)).toMatchObject({
       state: 'failed',
       failure: 'usage-limited',
-      limitedAttempts: [],
+      heldAttempts: [],
     });
     expect(await holdOf()).toMatchObject({ harness: 'dev', strikes: 1 });
 
@@ -474,5 +487,212 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
 
     expect(queued).toContain((await eventually(claim)).work.run.id);
     expect(await claim()).toBeNull();
+  });
+});
+
+// What Claude Code said when the runner's token was bad, as the dev stack saw it on 24 runs at once.
+const REJECTED =
+  'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token';
+
+const rejected = async (runId: string) => {
+  const token = await claimed(runId);
+
+  await http()
+    .post(`/api/runs/${runId}/completion`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ exitCode: 1, outcome: 'failed', message: REJECTED })
+    .expect(204);
+};
+
+describe('a run whose model provider rejected the runner’s credential (R11-P3-14)', () => {
+  it('holds the harness, and waits a task’s run out as never its agent’s failure', async () => {
+    const before = Date.now();
+    const { runId } = await aTaskWithQueuedRun();
+
+    await rejected(runId);
+
+    const hold = await holdOf();
+
+    expect(hold).toMatchObject({
+      harness: 'dev',
+      cause: 'rejected-credential',
+      strikes: 1,
+      probeRunId: null,
+    });
+    expect(hold.until.getTime()).toBeGreaterThanOrEqual(before + 15 * 60_000);
+    expect(await stored(runId)).toMatchObject({
+      state: 'queued',
+      heldAttempts: [1],
+      failure: null,
+    });
+    expect(await claim()).toBeNull();
+    expect(await waitingOf(runId)).toMatchObject({
+      reason: 'rejected-credential',
+    });
+  });
+
+  it('lets the next run through at once when a member retries, and the rest once it reached its agent', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await rejected(runId);
+    await aTaskWithQueuedRun();
+
+    expect(await claim()).toBeNull();
+
+    await http()
+      .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+
+    const probe = await eventually(claim);
+
+    expect(await claim()).toBeNull();
+
+    await http()
+      .post(`/api/runs/${probe.work.run.id}/completion`)
+      .set('Authorization', `Bearer ${probe.token}`)
+      .send({ exitCode: 0, outcome: 'ended' })
+      .expect(204);
+
+    expect((await eventually(claim)).work.run.id).not.toBe(probe.work.run.id);
+  });
+
+  it('lets no second run through when a member retries twice before the first reports', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await rejected(runId);
+    await aTaskWithQueuedRun();
+
+    for (const _second of [false, true]) {
+      await http()
+        .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(204);
+    }
+
+    await eventually(claim);
+
+    expect(await claim()).toBeNull();
+    expect(await holdOf()).toMatchObject({ strikes: 1 });
+  });
+
+  it('retries nothing for a caller who is no member of the workspace', async () => {
+    await http()
+      .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+      .set(TEST_USER_HEADER, randomUUID())
+      .expect(404);
+  });
+
+  const heldClaudeCode = async (
+    cause: 'usage-limit' | 'rejected-credential',
+  ) => {
+    const until = new Date(Date.now() + 60 * 60_000);
+
+    await db.insert(schema.harnessHold).values({
+      workspaceId: team.workspaceId.value,
+      harness: 'claude-code',
+      cause,
+      since: new Date(),
+      until,
+      strikes: 1,
+      opensAt: until,
+      version: 1,
+    });
+  };
+
+  const secretChanged = async (name: string) => {
+    await db
+      .delete(schema.secret)
+      .where(
+        and(
+          eq(schema.secret.workspaceId, team.workspaceId.value),
+          eq(schema.secret.name, name),
+        ),
+      );
+    await http()
+      .post(`/api/v1/resources/workspaces/${team.workspaceId.value}/secrets`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .set('Idempotency-Key', randomUUID())
+      .send({ name, valueWo: 'sk-ant-oat01-new', valueWoVersion: 1 })
+      .expect(201);
+    await app.get(EventDelivery).drain(5_000);
+  };
+
+  const claudeCodeOpen = async (): Promise<boolean> => {
+    const holds = await db
+      .select()
+      .from(schema.harnessHold)
+      .where(
+        and(
+          eq(schema.harnessHold.workspaceId, team.workspaceId.value),
+          eq(schema.harnessHold.harness, 'claude-code'),
+        ),
+      );
+
+    return holds.some((hold) => hold.opensAt.getTime() <= Date.now());
+  };
+
+  it('lets a harness try again when the workspace secret it takes as its key changes', async () => {
+    await heldClaudeCode('rejected-credential');
+
+    await secretChanged('CLAUDE_CODE_OAUTH_TOKEN');
+
+    expect(await eventually(claudeCodeOpen)).toBe(true);
+  });
+
+  it('keeps the harness held when a secret it does not take as its key changes', async () => {
+    await heldClaudeCode('rejected-credential');
+
+    await secretChanged('NPM_TOKEN');
+
+    expect(await claudeCodeOpen()).toBe(false);
+  });
+
+  it('keeps a usage limit’s hold when the harness’s key changes', async () => {
+    await heldClaudeCode('usage-limit');
+
+    await secretChanged('CLAUDE_CODE_OAUTH_TOKEN');
+
+    expect(await claudeCodeOpen()).toBe(false);
+  });
+
+  it('ends a replay as infrastructure, and holds the calibration queued behind it', async () => {
+    const replay = await aReplayRun();
+
+    await rejected(replay);
+
+    expect(await stored(replay)).toMatchObject({
+      state: 'failed',
+      failure: 'credential-rejected',
+      heldAttempts: [],
+    });
+    expect(await holdOf()).toMatchObject({ cause: 'rejected-credential' });
+
+    const queued = [await aReplayRun(), await aSearchRun()];
+
+    expect(await claim()).toBeNull();
+    for (const runId of queued) {
+      expect(await waitingOf(runId)).toMatchObject({
+        reason: 'rejected-credential',
+      });
+    }
+  });
+
+  it('hands the task to a person in one sentence once the credential was rejected on every attempt', async () => {
+    const { taskId, runId } = await aTaskWithQueuedRun();
+
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
+      await rejected(runId);
+      await resetCame();
+    }
+
+    expect(await stored(runId)).toMatchObject({
+      state: 'failed',
+      failure: 'credential-rejected',
+      failureAttempts: 6,
+    });
+    expect(await notesOn(taskId)).toEqual([
+      'The model provider kept rejecting the runner’s credential; fix it, then answer the task to try again.',
+    ]);
   });
 });

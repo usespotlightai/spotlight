@@ -104,7 +104,7 @@ describe('a waiting run', () => {
     expect(currentWait({ ...facts, state: 'claimed' }, wait)).toBeNull();
   });
 
-  it('waits out a usage-limit hold on its harness before any other reason (R11-P3-4)', () => {
+  it('waits out a hold on its harness before any other reason, and says why (R11-P3-4, R11-P3-14)', () => {
     const wait = {
       reason: 'no-pool-has-room' as const,
       quiet: null,
@@ -116,10 +116,22 @@ describe('a waiting run', () => {
       queuedAt: EARLIER,
       reserved: true,
     };
-    const held = { since: EARLIER, until: LATER };
+    const held = {
+      cause: 'usage-limit' as const,
+      since: EARLIER,
+      until: LATER,
+    };
 
     expect(currentWait(facts, wait, held)).toEqual({
       reason: 'usage-limit',
+      quiet: null,
+      since: EARLIER,
+      until: LATER,
+    });
+    expect(
+      currentWait(facts, wait, { ...held, cause: 'rejected-credential' }),
+    ).toEqual({
+      reason: 'rejected-credential',
       quiet: null,
       since: EARLIER,
       until: LATER,

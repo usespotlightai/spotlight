@@ -1,0 +1,249 @@
+#!/bin/sh
+# Working copy hook for an OCI registry: keeps each sandbox's workspace as a local Docker volume, and each snapshot
+# as an artifact in a registry repository, tagged with the snapshot's name. A snapshot is a gzipped tar of the whole
+# volume, so every open from a snapshot or a base downloads and unpacks all of it. Set working-copy-hook to this
+# file's absolute path.
+#
+# A snapshot packs the volume while the sandbox may still run: a file written during the pack may be kept half
+# written, and a file that shrinks during the pack can fail the snapshot.
+#
+# The host needs docker, oras and jq on its PATH, a user in the group docker, and a login to the registry (oras login
+# or docker login as that user) that needs no environment variables. The registry must allow deleting manifests.
+# Settings for each store, in ~/.spotlight/working-copy-stores/<store>.env of that user:
+#   REGISTRY_HOOK_REPOSITORY  the repository that keeps the store's snapshots, such as registry.acme.com/working-copies
+#   REGISTRY_HOOK_PLAIN_HTTP  1 to reach the registry over HTTP, for a registry on a private network only
+#   REGISTRY_HOOK_TAR_IMAGE   the image that packs and unpacks volumes with tar and gzip, default a pinned alpine:3.21
+#   REGISTRY_HOOK_TMP         the directory that holds a snapshot while it moves, default /var/tmp
+#   REGISTRY_HOOK_WAIT        seconds close waits for a container to let go of the volume, default 60
+set -u
+
+artifact_type=application/vnd.usespotlight.working-copy.v1
+layer_type=application/vnd.usespotlight.working-copy.layer.v1.tar+gzip
+layer=workspace.tar.gz
+
+fail() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -cn --arg error "$1" '{error: $error}'
+  else
+    printf '{"error":"%s"}\n' "$(printf '%s' "$1" | tr -d '"\\')"
+  fi
+  exit 1
+}
+
+work=
+child=
+helped=
+cleanup() {
+  if [ -n "$child" ]; then
+    kill "$child" 2>/dev/null
+    wait "$child" 2>/dev/null
+  fi
+  [ -n "$helped" ] && docker rm -f "$helper" >/dev/null 2>&1
+  [ -n "$work" ] && rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 143' TERM INT HUP
+
+command -v jq >/dev/null 2>&1 || fail "the registry working copy hook needs jq on this host"
+command -v oras >/dev/null 2>&1 || fail "the registry working copy hook needs oras on this host's PATH"
+command -v docker >/dev/null 2>&1 || fail "the registry working copy hook needs docker on this host's PATH"
+
+request=$(cat)
+field() { printf '%s' "$request" | jq -r --arg key "$1" '.[$key] // empty'; }
+
+store=$(field store)
+[ -n "$store" ] || fail "the request names no store"
+case "$store" in
+*/* | .*) fail "the store $store is not a name this hook takes: it may not hold / or start with ." ;;
+esac
+
+settings="$HOME/.spotlight/working-copy-stores/$store.env"
+[ -r "$settings" ] || fail "this host keeps no settings for the store $store in $settings"
+# shellcheck disable=SC1090
+. "$settings"
+repository=${REGISTRY_HOOK_REPOSITORY:-}
+[ -n "$repository" ] || fail "$settings names no REGISTRY_HOOK_REPOSITORY"
+tar_image=${REGISTRY_HOOK_TAR_IMAGE:-alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab}
+wait=${REGISTRY_HOOK_WAIT:-60}
+plain=
+[ "${REGISTRY_HOOK_PLAIN_HTTP:-}" = 1 ] && plain=--plain-http
+
+volume_of() { printf 'spotlight-%s' "$1"; }
+
+helper=
+scratch() {
+  tmp=${REGISTRY_HOOK_TMP:-/var/tmp}
+  case "$tmp" in
+  /*) ;;
+  *) fail "REGISTRY_HOOK_TMP is $tmp, not an absolute path" ;;
+  esac
+  work=$(mktemp -d "$tmp/spotlight-registry-hook.XXXXXX") || fail "make a directory for the snapshot in $tmp"
+  helper=spotlight-registry-hook-${work##*.}
+}
+
+last_line() { printf '%s\n' "$1" | sed '/^[[:space:]]*$/d' | tail -n 1; }
+
+# run runs a command in the background, with standard input from the file $1, or none for -, so that a signal from
+# the host stops it; its output goes to $work/out.
+run() {
+  input=$1
+  shift
+  if [ "$input" = - ]; then
+    "$@" </dev/null >"$work/out" 2>&1 &
+  else
+    "$@" <"$input" >"$work/out" 2>&1 &
+  fi
+  child=$!
+  wait "$child"
+  ran=$?
+  child=
+  return "$ran"
+}
+ran_said() { last_line "$(cat "$work/out")"; }
+
+missing() {
+  case "$1" in
+  *":$2: not found"* | *"from registry"*"manifest unknown"* | *"from registry"*"name unknown"*) return 0 ;;
+  esac
+  return 1
+}
+
+# manifest_of sets manifest to the manifest of the tag $1, and says whether the repository holds it; it fails the
+# hook when the registry does not answer.
+manifest_of() {
+  manifest=$(oras manifest fetch $plain "$repository:$1" 2>&1) && return 0
+  missing "$manifest" "$1" && return 1
+  fail "the registry does not answer for $repository: $(last_line "$manifest")"
+}
+
+exists() {
+  inspected=$(docker volume inspect "$1" 2>&1) && return 0
+  case "$inspected" in
+  *[Nn]o\ such\ volume*) return 1 ;;
+  esac
+  fail "docker cannot inspect the volume $1: $inspected"
+}
+
+release() {
+  deadline=$(($(date +%s) + $2))
+  while exists "$1"; do
+    removed=$(docker volume rm "$1" 2>&1) && return 0
+    [ "$(date +%s)" -lt "$deadline" ] || fail "remove the volume $1: $removed"
+    sleep 2
+  done
+}
+
+tar_image_ready() {
+  docker image inspect "$tar_image" >/dev/null 2>&1 && return 0
+  pulled=$(docker pull -q "$tar_image" 2>&1) || fail "pull $tar_image, which packs and unpacks volumes: $(last_line "$pulled")"
+}
+
+# unpack makes the volume $volume from the snapshot $1, whose manifest is in $manifest. It returns 1, with the reason
+# in $reason, when the snapshot is not a working copy or does not unpack, and fails the hook when it cannot be
+# downloaded.
+unpack() {
+  digest=$(printf '%s' "$manifest" | jq -r --arg type "$artifact_type" --arg layer "$layer_type" '
+    select(.artifactType == $type and (.layers | length) == 1 and .layers[0].mediaType == $layer)
+    | .layers[0].digest' 2>/dev/null)
+  [ -n "$digest" ] || {
+    reason="$repository:$1 is not a working copy of this hook"
+    return 1
+  }
+  rm -f "$work/$layer"
+  run - oras blob fetch $plain --output "$work/$layer" "$repository@$digest" ||
+    fail "download $repository:$1: $(ran_said)"
+  made=$(docker volume create "$volume" 2>&1) || fail "make the volume $volume: $made"
+  helped=1
+  run "$work/$layer" docker run --rm -i --init --name "$helper" --network none -v "$volume:/workspace" "$tar_image" \
+    tar --numeric-owner -xzf - -C /workspace || {
+    reason="unpack $repository:$1: $(ran_said)"
+    release "$volume" 10
+    return 1
+  }
+  rm -f "$work/$layer"
+}
+
+case "${1:-}" in
+check)
+  probe=spotlight-registry-hook-check
+  found=$(oras manifest fetch $plain --descriptor "$repository:$probe" 2>&1) || missing "$found" "$probe" ||
+    fail "the registry does not answer for $repository: $(last_line "$found")"
+  tar_image_ready
+  echo '{}'
+  ;;
+
+open)
+  name=$(field name)
+  [ -n "$name" ] || fail "the request names no working copy"
+  volume=$(volume_of "$name")
+  from=$(field from)
+  base=$(field base)
+
+  if exists "$volume"; then
+    printf 'removes the volume %s, which an earlier open of %s left\n' "$volume" "$name" >&2
+    release "$volume" 0
+  fi
+  tar_image_ready
+  scratch
+  reason=
+  if [ -n "$from" ] && manifest_of "$from"; then
+    if unpack "$from"; then
+      jq -cn --arg volume "$volume" '{volume: $volume, restored: true}'
+      exit 0
+    fi
+    printf 'could not open %s, so it opens from the base: %s\n' "$from" "$reason" >&2
+  fi
+
+  if [ -n "$base" ]; then
+    manifest_of "$base" || fail "the repository $repository holds no snapshot $base, the base the pool or trust names"
+    unpack "$base" || fail "$reason"
+  else
+    made=$(docker volume create "$volume" 2>&1) || fail "make the volume $volume: $made"
+  fi
+  jq -cn --arg volume "$volume" '{volume: $volume, restored: false}'
+  ;;
+
+snapshot)
+  name=$(field name)
+  snapshot=$(field snapshot)
+  [ -n "$name" ] && [ -n "$snapshot" ] || fail "the request names no working copy or no snapshot"
+  volume=$(volume_of "$name")
+  manifest_of "$snapshot" && fail "the repository $repository already holds the snapshot $snapshot"
+  exists "$volume" || fail "there is no volume $volume to snapshot"
+  tar_image_ready
+  scratch
+  helped=1
+  docker run --rm --init --name "$helper" --network none -v "$volume:/workspace:ro" "$tar_image" \
+    tar --numeric-owner -czf - -C /workspace . </dev/null >"$work/$layer" 2>"$work/packed.err" &
+  child=$!
+  wait "$child"
+  packed=$?
+  child=
+  [ "$packed" = 0 ] || fail "pack the volume $volume: $(last_line "$(cat "$work/packed.err")")"
+  cd "$work" || fail "enter $work"
+  run - oras push $plain --artifact-type "$artifact_type" --annotation "com.usespotlight.snapshot=$snapshot" \
+    "$repository:$snapshot" "$layer:$layer_type" || fail "push $repository:$snapshot: $(ran_said)"
+  echo '{}'
+  ;;
+
+close)
+  name=$(field name)
+  [ -n "$name" ] || fail "the request names no working copy"
+  release "$(volume_of "$name")" "$wait"
+  echo '{}'
+  ;;
+
+remove)
+  snapshot=$(field snapshot)
+  [ -n "$snapshot" ] || fail "the request names no snapshot"
+  if manifest_of "$snapshot"; then
+    deleted=$(oras manifest delete $plain --force "$repository:$snapshot" 2>&1) || missing "$deleted" "$snapshot" ||
+      fail "delete $repository:$snapshot: $(last_line "$deleted")"
+  fi
+  echo '{}'
+  ;;
+
+*)
+  fail "no such event: ${1:-none}"
+  ;;
+esac

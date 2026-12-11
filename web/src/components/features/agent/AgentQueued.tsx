@@ -1,4 +1,5 @@
 import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOfflineHosts';
+import { CredentialFix } from '@/components/features/runs/CredentialFix';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
@@ -6,6 +7,7 @@ import { isAdmin } from '@/lib/role';
 import {
   pausedWordsOf,
   quietHostsOf,
+  rejectsCredential,
   type RunWaiting,
 } from '@/lib/run-waiting';
 import { addHostPath } from '@/lib/runner';
@@ -22,7 +24,17 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
   const paused = pausedWordsOf(waiting);
 
   if (paused !== null) {
-    return <span className="text-muted-foreground">{paused}</span>;
+    return (
+      <span className="text-muted-foreground">
+        {paused}
+        {rejectsCredential(waiting) && (
+          <>
+            {' '}
+            <CredentialFix slug={slug} />
+          </>
+        )}
+      </span>
+    );
   }
 
   if (quiet) {

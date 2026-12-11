@@ -34,7 +34,7 @@ export class RunWaitingResponseDto {
     enum: RUN_WAIT_REASON_NAMES,
     example: 'no-pool-has-room',
     description:
-      'Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)',
+      'Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)',
   })
   readonly reason: string;
 
@@ -57,7 +57,7 @@ export class RunWaitingResponseDto {
     nullable: true,
     example: '2026-12-10T14:20:00.000Z',
     description:
-      'When the usage limit resets and the run may start; set for usage-limit',
+      'When the usage limit resets, or the run may start to see whether the credential works again; set for usage-limit and rejected-credential',
   })
   readonly until: string | null;
 

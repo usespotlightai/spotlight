@@ -197,6 +197,12 @@ export class CalibrationReadingResponseDto {
 
   @ApiProperty({
     description:
+      'Replays of the set’s first runs that failed before their agent took a turn, such as when the model provider rejected the runner’s credential. The reading leaves them out',
+  })
+  readonly unreachedRuns: number;
+
+  @ApiProperty({
+    description:
       'A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together',
   })
   readonly pairedTasks: number;
@@ -245,6 +251,7 @@ export class CalibrationReadingResponseDto {
       (each) => new CalibrationClaimMissResponseDto(each),
     );
     this.referenceMisses = reading.referenceMisses;
+    this.unreachedRuns = reading.unreachedRuns;
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;

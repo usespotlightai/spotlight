@@ -64,5 +64,5 @@ export interface RunPolicyContract {
   readonly asks: 'requester' | 'recorded';
   readonly listed: boolean;
   readonly exclusive: boolean;
-  readonly waitsOutUsageLimits: boolean;
+  readonly waitsOutHolds: boolean;
 }

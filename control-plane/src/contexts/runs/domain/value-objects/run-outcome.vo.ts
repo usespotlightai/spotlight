@@ -9,14 +9,18 @@ const trimmedDetail = (detail: string | null | undefined): string | null => {
   return !nonEmpty(trimmed) ? null : trimmed;
 };
 
-// A harness that exits at its provider's usage limit stopped for the account, not for its work (R10-36).
+// A harness that exits at its provider's usage limit stopped for the account, not for its work (R10-36); one whose provider rejected the runner's credential never reached its agent (R11-P3-14).
 const failureOf = (input: {
   readonly setupFailed?: boolean;
   readonly unfetched?: boolean;
   readonly usageLimited?: boolean;
+  readonly credentialRejected?: boolean;
 }): RunFailureCode => {
   if (input.setupFailed) {
     return input.unfetched ? 'unfetched' : 'unprepared';
+  }
+  if (input.credentialRejected) {
+    return 'credential-rejected';
   }
 
   return input.usageLimited ? 'usage-limited' : 'exited';
@@ -53,6 +57,7 @@ export class RunOutcome {
     setupFailed?: boolean;
     unfetched?: boolean;
     usageLimited?: boolean;
+    credentialRejected?: boolean;
     detail?: string | null;
   }): RunOutcome {
     return new RunOutcome(

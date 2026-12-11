@@ -94,11 +94,20 @@ export const runStatus = (run: Run): string | null => {
   return null;
 };
 
-// A run that waits for offline hosts or a usage limit says so where it shows it is queued, so it needs no second line.
+// A run that waits for offline hosts, a usage limit or a rejected credential says so where it shows it is queued, so it needs no second line.
+const SAID_WHERE_QUEUED = [
+  'hosts-offline',
+  'usage-limit',
+  'rejected-credential',
+] as const;
+
 type WaitReason = Exclude<
   NonNullable<Run['waiting']>['reason'],
-  'hosts-offline' | 'usage-limit'
+  (typeof SAID_WHERE_QUEUED)[number]
 >;
+
+const isWaitReason = (reason: string): reason is WaitReason =>
+  !(SAID_WHERE_QUEUED as readonly string[]).includes(reason);
 
 const WAIT_REASONS: Readonly<Record<WaitReason, string>> = {
   'hosts-pull':
@@ -116,10 +125,7 @@ const WAIT_REASONS: Readonly<Record<WaitReason, string>> = {
 export const waitReason = (
   run: Pick<Run, 'state' | 'waiting'>,
 ): string | null =>
-  run.state === 'queued' &&
-  run.waiting &&
-  run.waiting.reason !== 'hosts-offline' &&
-  run.waiting.reason !== 'usage-limit'
+  run.state === 'queued' && run.waiting && isWaitReason(run.waiting.reason)
     ? WAIT_REASONS[run.waiting.reason]
     : null;
 

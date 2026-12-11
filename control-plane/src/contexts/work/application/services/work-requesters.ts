@@ -29,7 +29,7 @@ const TASK_POLICY: RunPolicyContract = {
   asks: 'requester',
   listed: true,
   exclusive: true,
-  waitsOutUsageLimits: true,
+  waitsOutHolds: true,
 };
 
 const CHAT_POLICY: RunPolicyContract = {
@@ -39,7 +39,7 @@ const CHAT_POLICY: RunPolicyContract = {
   asks: 'requester',
   listed: true,
   exclusive: true,
-  waitsOutUsageLimits: true,
+  waitsOutHolds: true,
 };
 
 const revisionIn = (token: string | null): TaskRevision | null => {
