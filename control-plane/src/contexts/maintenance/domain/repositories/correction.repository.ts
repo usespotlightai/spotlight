@@ -22,8 +22,6 @@ export interface CorrectionRepository {
     from: Date,
     to: Date,
   ): Promise<number>;
-  // Of these runs, those a person corrected: as countAtStation, but a message not yet classified counts too.
-  runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]>;
   ofRuns(runIds: readonly RunId[]): Promise<Correction[]>;
   add(correction: Correction): Promise<void>;
   save(correction: Correction): Promise<void>;
@@ -39,4 +37,10 @@ export interface CorrectionRepository {
   attributed(ids: readonly CorrectionId[]): Promise<void>;
   // Queues corrections that went to another run, so their patterns follow them.
   attributeAgain(ids: readonly CorrectionId[]): Promise<void>;
+  // Corrections recorded before Spotlight read their outside cause by commit order, the oldest first, from after the given one.
+  causeUnread(
+    limit: number,
+    after: Pick<Correction, 'at' | 'id'> | null,
+  ): Promise<Correction[]>;
+  causeRead(ids: readonly CorrectionId[]): Promise<void>;
 }

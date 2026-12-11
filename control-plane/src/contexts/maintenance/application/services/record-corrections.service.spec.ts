@@ -13,6 +13,7 @@ import type {
   ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import {
   AGENT_PUSH_KEPT_WITHIN_MS,
   type AgentPush,
@@ -25,7 +26,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import type {
   AnsweredStop,
-  PullRequestMerging,
+  PushOnBase,
 } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionWithoutRun } from '@maintenance/domain/value-objects/correction-without-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
@@ -137,7 +138,7 @@ const recording = (
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
-    merging?: readonly PullRequestMerging[];
+    pushes?: readonly PushOnBase[];
     stopAnswered?: AnsweredStop | null;
   } = {},
 ) => {
@@ -255,7 +256,10 @@ const recording = (
       },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
-    { of: async () => over.merging ?? [] },
+    new BaseMovedCauses(
+      { producingRuns: async () => [...(over.runs ?? [])] },
+      { of: async () => over.pushes ?? [] },
+    ),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info, warn }),
@@ -597,10 +601,10 @@ describe('recording what a reviewing agent sent back as a correction', () => {
       ended: 'abc1234',
     });
 
-    it('is caused outside the station when the pushed head merged cleanly before the base moved, and is still grouped for its other findings', async () => {
+    it('is caused outside the station when the pushed head held its base and the base took work after, and is still grouped for its other findings', async () => {
       const { service, added } = recording({
         runs: [BUILT],
-        merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'abc1234' }],
+        pushes: [{ head: 'abc1234', heldBase: true, baseMovedSince: true }],
       });
 
       await service.passed(SENT_BACK);
@@ -610,10 +614,10 @@ describe('recording what a reviewing agent sent back as a correction', () => {
       ).toEqual([['base-moved', false, false]]);
     });
 
-    it('is the station’s when the pushed head never merged cleanly', async () => {
+    it('is the station’s when the run pushed its head already behind its base', async () => {
       const { service, added } = recording({
         runs: [BUILT],
-        merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'aaa1111' }],
+        pushes: [{ head: 'abc1234', heldBase: false, baseMovedSince: true }],
       });
 
       await service.passed(SENT_BACK);

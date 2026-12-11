@@ -2,13 +2,13 @@ import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-pus
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
-import type { PullRequestMergingsPort } from '@maintenance/application/ports/pull-request-mergings.port';
 import type {
   CorrectedRun,
   CorrectedTask,
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import type { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -16,7 +16,6 @@ import type { TaskGroupingRepository } from '@maintenance/domain/repositories/ta
 import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import {
   type OutsideCause,
-  outsideCauseOf,
   outsideCauseOfAnswer,
 } from '@maintenance/domain/services/outside-cause';
 import {
@@ -143,7 +142,7 @@ export class RecordCorrections {
     private readonly corrections: CorrectionRepository,
     private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly groupings: TaskGroupingRepository,
-    private readonly mergings: PullRequestMergingsPort,
+    private readonly causes: BaseMovedCauses,
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -395,7 +394,7 @@ export class RecordCorrections {
       task,
       { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
       {
-        outside: await this.outsideCause(task, reviewed.runId),
+        outside: await this.causes.of(task, reviewed.runId),
         source: 'agent-review',
         key: `agent-review:${pass.runId.value}`,
         text: note.text,
@@ -406,29 +405,6 @@ export class RecordCorrections {
         author: null,
         at: note.at,
       },
-    );
-  }
-
-  // Whether what the reviewed run pushed conflicts only because its base gained work since.
-  private async outsideCause(
-    task: CorrectedTask,
-    runId: RunId,
-  ): Promise<OutsideCause | null> {
-    const open = task.pullRequests
-      .filter((each) => !each.merged && !each.closed)
-      .map((each) => each.url);
-
-    if (open.length === 0) {
-      return null;
-    }
-
-    const run = (await this.work.producingRuns(task.id)).find((each) =>
-      each.runId.equals(runId),
-    );
-
-    return outsideCauseOf(
-      run?.heads.map((each) => each.ended) ?? [],
-      await this.mergings.of(task.workspaceId, open),
     );
   }
 

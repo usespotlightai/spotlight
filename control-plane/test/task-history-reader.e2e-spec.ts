@@ -9,6 +9,7 @@ import type {
   PeoplePort,
   TeamViewer,
 } from '@maintenance/application/ports/people.port';
+import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -294,7 +295,10 @@ const recordingOver = (
     }),
     partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
-    { of: async () => [] },
+    new BaseMovedCauses(
+      { producingRuns: async () => [] },
+      { of: async () => [] },
+    ),
     { generate: () => randomUUID() },
     { inTransaction: (unit) => unit() },
     silentLogger,

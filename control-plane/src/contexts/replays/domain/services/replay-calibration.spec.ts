@@ -339,7 +339,7 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
 });
 
 describe('calibrationOriginalsOf', () => {
-  it('keeps a run only when its own change is the one people accepted and nobody corrected it (DOP-56)', () => {
+  it('sends back a run people sent back or a correction faults, and keeps one of a task people accepted otherwise (DOP-56)', () => {
     const run = (id: string) => RunId.of(id);
     const runs = [
       run('first'),
@@ -356,12 +356,28 @@ describe('calibrationOriginalsOf', () => {
           ['sent_back', run('second_round')],
           ['commented', run('commented')],
         ]),
-        new Set(['commented']),
+        new Set(['sent_back', 'commented']),
         new Set(runs.map((each) => each.value)),
       ),
     ).toMatchObject({
       uncorrected: new Set(['first']),
       sentBack: new Set(['sent_back', 'commented']),
+    });
+  });
+
+  it('keeps a first run on the accepted side when its task only came round again to rebase onto a moved base (R11-P3-13)', () => {
+    const run = (id: string) => RunId.of(id);
+
+    expect(
+      calibrationOriginalsOf(
+        [run('first')],
+        new Map([['first', run('seventh_round')]]),
+        new Set(),
+        new Set(['first']),
+      ),
+    ).toMatchObject({
+      uncorrected: new Set(['first']),
+      sentBack: new Set(),
     });
   });
 

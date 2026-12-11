@@ -3,24 +3,21 @@ export const OUTSIDE_CAUSES = ['base-moved', 'infrastructure-stop'] as const;
 // Why a correction is no mistake of the run it corrects: the base branch gained conflicting work after the run pushed, or the person answered a run that stopped for a reason outside its station.
 export type OutsideCause = (typeof OUTSIDE_CAUSES)[number];
 
-// What GitHub last said of a pull request: whether it conflicts with its base now, its head, and the last head it read as merging cleanly.
-export interface PullRequestMerging {
-  readonly conflicts: boolean;
-  readonly head: string | null;
-  readonly cleanHead: string | null;
+// What commit order says of a head pushed to the task's branch: whether it held its base branch's tip when it was pushed, and whether the base took work after that push, before the branch's next.
+export interface PushOnBase {
+  readonly head: string;
+  readonly heldBase: boolean;
+  readonly baseMovedSince: boolean;
 }
 
-// A send-back of the head the reviewed run ended at, which the pull request still sits at and which merged cleanly into its base, but conflicts now: work merged into the base since caused the conflict, by commit order, and no change at the station prevents that.
+// A send-back of a head the reviewed run pushed while it held its base, once the base took work after: a conflict it names came from those later merges, and no change at the station prevents that.
 export const outsideCauseOf = (
   pushed: readonly string[],
-  merging: readonly PullRequestMerging[],
+  pushes: readonly PushOnBase[],
 ): OutsideCause | null =>
-  merging.some(
+  pushes.some(
     (each) =>
-      each.conflicts &&
-      each.head !== null &&
-      each.head === each.cleanHead &&
-      pushed.includes(each.head),
+      pushed.includes(each.head) && each.heldBase && each.baseMovedSince,
   )
     ? 'base-moved'
     : null;

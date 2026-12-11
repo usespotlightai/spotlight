@@ -2341,25 +2341,40 @@ export class Pattern extends EventRecorder {
         : this.with({ evidence: { ...evidence, finding } });
     }
 
-    const kept = evidence.members.filter((each) => !each.taskId.equals(taskId));
+    return this.keeping((each) => !each.taskId.equals(taskId));
+  }
 
-    if (kept.length === evidence.members.length) {
+  // One of its corrections turned out to be caused outside the station: it is grouped again with that cause known.
+  without(correctionId: CorrectionId): Pattern {
+    return this.keeping((each) => !each.correctionId.equals(correctionId));
+  }
+
+  private keeping(kept: (member: PatternMember) => boolean): Pattern {
+    const { evidence } = this.s;
+
+    if (evidence.source !== 'corrections') {
       return this;
     }
 
-    if (kept.length === 0) {
+    const members = evidence.members.filter(kept);
+
+    if (members.length === evidence.members.length) {
+      return this;
+    }
+
+    if (members.length === 0) {
       return this.withdrawn();
     }
 
     const check = evidence.historyCheck;
     const results = check?.results.filter((each) =>
-      kept.some((member) => member.correctionId.equals(each.correctionId)),
+      members.some((member) => member.correctionId.equals(each.correctionId)),
     );
 
     return this.with({
       evidence: {
         ...evidence,
-        members: kept,
+        members,
         historyCheck:
           check && results && results.length > 0
             ? HistoryCheck.of({ command: check.command, at: check.at, results })

@@ -339,6 +339,19 @@ export class Correction {
         });
   }
 
+  // A cause outside the station found after it was recorded: it is classified again with the cause known.
+  causedOutside(outside: OutsideCause): Correction {
+    if (this.s.outside === outside) {
+      return this;
+    }
+
+    return new Correction({
+      ...this.s,
+      outside,
+      classification: explainsAll(outside) ? NOT_A_PATTERN : null,
+    });
+  }
+
   classifiedAs(classification: CorrectionClassification): Correction {
     if (this.s.classification) {
       throw new InvalidCorrectionError('is classified only once');

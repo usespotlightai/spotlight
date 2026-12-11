@@ -7,10 +7,14 @@ export class CorrectedRuns implements CorrectedRunsPort {
   constructor(private readonly corrections: CorrectionRepository) {}
 
   async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    if (runs.length === 0) {
+      return new Set();
+    }
+
     return new Set(
-      (await this.corrections.runsCorrectedAmong(runs)).map(
-        (each) => each.value,
-      ),
+      (await this.corrections.ofRuns(runs))
+        .filter((each) => each.faultsItsRun)
+        .map((each) => each.runId.value),
     );
   }
 

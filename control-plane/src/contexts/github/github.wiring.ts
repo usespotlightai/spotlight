@@ -7,6 +7,7 @@ import {
   APP_HOOK_DELIVERIES,
   type AppHookDeliveriesPort,
 } from '@github/application/ports/app-hook-deliveries.port';
+import { BRANCH_PUSHES } from '@github/application/ports/branch-pushes.port';
 import {
   CHECK_RUNS,
   type CheckRunsPort,
@@ -83,6 +84,7 @@ import { GITHUB_PAYLOAD_TYPES } from '@github/infrastructure/events/github-paylo
 import { GitHubAppHookDeliveries } from '@github/infrastructure/github/github-app-hook-deliveries';
 import { GitHubAppAccess } from '@github/infrastructure/github/github-app.access';
 import { GitHubAppIdentity } from '@github/infrastructure/github/github-app.identity';
+import { GitHubBranchPushes } from '@github/infrastructure/github/github-branch-pushes';
 import { GitHubCheckRuns } from '@github/infrastructure/github/github-check-runs';
 import { GitHubGitTransport } from '@github/infrastructure/github/github-git.transport';
 import { GitHubInstallationRepositories } from '@github/infrastructure/github/github-installation-repositories';
@@ -486,6 +488,13 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [REPOSITORY_ACCESS],
     useFactory: (access: RepositoryAccessPort) =>
       new GitHubPullRequests(access),
+  },
+
+  {
+    provide: BRANCH_PUSHES,
+    inject: [REPOSITORY_ACCESS, PULL_REQUESTS],
+    useFactory: (access: RepositoryAccessPort, pullRequests: PullRequestPort) =>
+      new GitHubBranchPushes(access, pullRequests),
   },
 
   {
