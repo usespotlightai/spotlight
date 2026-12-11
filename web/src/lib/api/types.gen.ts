@@ -1316,12 +1316,27 @@ export type WarmCheckoutResponseDto = {
   setup?: string;
 };
 
+export type WarmBaseResponseDto = {
+  /**
+   * The snapshot to make of the working copy once its repositories are set up
+   */
+  name: string;
+  /**
+   * The snapshot to open the working copy from. Absent when it starts empty
+   */
+  from?: string;
+};
+
 export type WarmSandboxResponseDto = {
   /**
    * The line the warm sandbox is kept for
    */
   line: string;
   checkouts: Array<WarmCheckoutResponseDto>;
+  /**
+   * Present when the sandbox builds a base: the host snapshots the working copy once the runner has set it up and exits, and reports the build. It takes no runs
+   */
+  base?: WarmBaseResponseDto;
 };
 
 export type ClaimedWorkResponseDto = {
@@ -1734,6 +1749,93 @@ export type SnapshotRemovalsResponseDto = {
    */
   store: string | null;
   removals: Array<SnapshotRemovalResponseDto>;
+};
+
+export type BuildBaseRequestDto = {
+  /**
+   * The line, as team key and line key, whose repositories the base checks out and sets up
+   */
+  line: string;
+  /**
+   * The name of the snapshot to make in the store of the pool or trust: 1 to 128 letters, digits, dots, dashes or underscores, starting with a letter or digit, and not starting with spotlight-
+   */
+  name: string;
+  /**
+   * The snapshot to open the working copy from, such as the base this one replaces. Null or left out to start from an empty working copy
+   */
+  from?: string | null;
+};
+
+export type BaseTimingsResponseDto = {
+  /**
+   * Milliseconds to open the working copy
+   */
+  openMs: number | null;
+  /**
+   * Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up
+   */
+  warmMs: number | null;
+  /**
+   * Milliseconds to snapshot the working copy
+   */
+  snapshotMs: number | null;
+  /**
+   * Milliseconds to close the working copy
+   */
+  closeMs: number | null;
+};
+
+export type BaseBuildResponseDto = {
+  /**
+   * The build, which is also the sandbox that builds it
+   */
+  id: string;
+  name: string;
+  from: string | null;
+  /**
+   * A build fails when no host of the pool or trust takes it within 15 minutes, or when no host reports it within 2 hours of taking it
+   */
+  state: 'building' | 'built' | 'failed';
+  /**
+   * Why the build failed
+   */
+  error: string | null;
+  timings: BaseTimingsResponseDto;
+};
+
+export type BaseTimingsRequestDto = {
+  /**
+   * Milliseconds to open the working copy
+   */
+  openMs?: number | null;
+  /**
+   * Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up
+   */
+  warmMs?: number | null;
+  /**
+   * Milliseconds to snapshot the working copy
+   */
+  snapshotMs?: number | null;
+  /**
+   * Milliseconds to close the working copy
+   */
+  closeMs?: number | null;
+};
+
+export type ReportBaseBuildRequestDto = {
+  /**
+   * The host reporting, as it names itself in its heartbeat. Spotlight takes the report only when it names the host the build is placed on, and the credential is of that pool or trust
+   */
+  host: string;
+  /**
+   * Whether the host made the snapshot
+   */
+  outcome: 'built' | 'failed';
+  /**
+   * Why the build failed. Only with failed. Spotlight keeps at most 2000 characters and cuts a longer error
+   */
+  error?: string | null;
+  timings?: BaseTimingsRequestDto;
 };
 
 export type ClaimHostWorkRequestDto = {
@@ -2323,6 +2425,10 @@ export type IdleSandboxResponseDto = {
    * The line whose first run it waits for, when it is a warm sandbox
    */
   warmLineId: string | null;
+  /**
+   * The base it builds, when it is a warm sandbox that builds a base and takes no runs
+   */
+  baseName: string | null;
   /**
    * The runner image it runs. A warm sandbox runs the image its line asks for, or the host’s default one. Any other sandbox runs the image of its last run. Null when the image is not known
    */
@@ -16571,6 +16677,104 @@ export type ForgetSnapshotRemovalResponses = {
 };
 
 export type ForgetSnapshotRemovalResponse = ForgetSnapshotRemovalResponses[keyof ForgetSnapshotRemovalResponses];
+
+export type BuildBaseData = {
+  body: BuildBaseRequestDto;
+  headers?: {
+    /**
+     * The runner trust to claim through; the bearer is then the workload’s token
+     */
+    'Spotlight-Trust'?: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/hosts/bases';
+};
+
+export type BuildBaseErrors = {
+  /**
+   * Missing, rotated or unknown pool token, or a workload the trust does not match
+   */
+  401: unknown;
+  /**
+   * The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last 24 hours
+   */
+  422: unknown;
+};
+
+export type BuildBaseResponses = {
+  202: BaseBuildResponseDto;
+};
+
+export type BuildBaseResponse = BuildBaseResponses[keyof BuildBaseResponses];
+
+export type ReadBaseBuildData = {
+  body?: never;
+  headers?: {
+    /**
+     * The runner trust to claim through; the bearer is then the workload’s token
+     */
+    'Spotlight-Trust'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/hosts/bases/{id}';
+};
+
+export type ReadBaseBuildErrors = {
+  /**
+   * Missing, rotated or unknown pool token, or a workload the trust does not match
+   */
+  401: unknown;
+  /**
+   * No such build ordered through the host’s pool or trust
+   */
+  404: unknown;
+};
+
+export type ReadBaseBuildResponses = {
+  200: BaseBuildResponseDto;
+};
+
+export type ReadBaseBuildResponse = ReadBaseBuildResponses[keyof ReadBaseBuildResponses];
+
+export type ReportBaseBuildData = {
+  body: ReportBaseBuildRequestDto;
+  headers?: {
+    /**
+     * The runner trust to claim through; the bearer is then the workload’s token
+     */
+    'Spotlight-Trust'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/hosts/bases/{id}';
+};
+
+export type ReportBaseBuildErrors = {
+  /**
+   * Missing, rotated or unknown pool token, or a workload the trust does not match
+   */
+  401: unknown;
+  /**
+   * No such build ordered through the host’s pool or trust, or one that is not placed on the host the report names
+   */
+  404: unknown;
+  /**
+   * The build is already built or failed
+   */
+  409: unknown;
+};
+
+export type ReportBaseBuildResponses = {
+  204: void;
+};
+
+export type ReportBaseBuildResponse = ReportBaseBuildResponses[keyof ReportBaseBuildResponses];
 
 export type ClaimHostWorkData = {
   body: ClaimHostWorkRequestDto;

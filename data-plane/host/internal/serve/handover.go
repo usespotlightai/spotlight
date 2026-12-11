@@ -42,6 +42,7 @@ type taken struct {
 type leftBehind struct {
 	taken []taken
 	other []string
+	bases []string
 }
 
 // takeOver must run before the first heartbeat. If not, Spotlight counts the sandboxes as lost.
@@ -68,6 +69,11 @@ func (h *Host) takeOver(ctx context.Context) leftBehind {
 	var left leftBehind
 	for _, each := range containers {
 		if each.Labels[LabelImage] == "" || !each.Running {
+			continue
+		}
+		if base := each.Labels[LabelBase]; base != "" {
+			h.log.Warn("a base build does not outlive its host, so its sandbox is destroyed", "sandbox", each.ID, "base", base)
+			left.bases = append(left.bases, each.Labels[LabelSandbox])
 			continue
 		}
 
@@ -200,7 +206,7 @@ func (h *Host) superviseTaken(claiming, serving context.Context, taken []taken) 
 		workingCopy := h.adoptWorkingCopy(each.live, log)
 		h.sandboxes.Go(func() {
 			defer h.slots.give()
-			if kept := h.supervise(serving, claiming, each.live, each.holding, since, log); !kept {
+			if ended := h.supervise(serving, claiming, each.live, each.holding, since, log); !ended.kept {
 				each.live.sidecar.close()
 				workingCopy.close(serving, log)
 				h.release(each.holding)

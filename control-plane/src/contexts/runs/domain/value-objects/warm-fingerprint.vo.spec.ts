@@ -19,6 +19,19 @@ const fingerprintOf = (
 ) => WarmFingerprint.ofSetup(warmLineOf({ checkouts, placement }));
 
 describe('WarmFingerprint', () => {
+  it('differs for the same path from another owner, and ignores the case of owner and name', () => {
+    expect(
+      fingerprintOf([checkoutOf('widgets', 'npm ci', 'acme')]).equals(
+        fingerprintOf([checkoutOf('widgets', 'npm ci', 'fork')]),
+      ),
+    ).toBe(false);
+    expect(
+      fingerprintOf([checkoutOf('widgets', 'npm ci', 'acme')]).equals(
+        fingerprintOf([checkoutOf('widgets', 'npm ci', 'ACME')]),
+      ),
+    ).toBe(true);
+  });
+
   it('is the same whatever order the line lists its repositories and labels in', () => {
     expect(
       fingerprintOf(

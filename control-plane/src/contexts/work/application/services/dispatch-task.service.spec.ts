@@ -603,6 +603,7 @@ describe('DispatchTask', () => {
       expect(written(queued[0]).checkouts).toEqual([
         {
           remote: 'spotlight:repository',
+          repository: 'acme/widgets',
           path: 'widgets',
           branch: 'fix/fix-the-queue-task_1',
         },
@@ -617,11 +618,13 @@ describe('DispatchTask', () => {
       expect(written(queued[0]).checkouts).toEqual([
         {
           remote: 'spotlight:repository',
+          repository: 'acme/api',
           path: 'api',
           branch: 'fix/fix-the-queue-task_1',
         },
         {
           remote: 'spotlight:repository',
+          repository: 'acme/web',
           path: 'web',
           branch: 'fix/fix-the-queue-task_1',
         },
@@ -645,6 +648,7 @@ describe('DispatchTask', () => {
       expect(written(queued[0]).checkouts).toEqual([
         {
           remote: 'spotlight:repository',
+          repository: 'acme/api',
           path: 'api',
           ref: 'refs/pull/42/head',
           diffOf: 'commits',
@@ -683,12 +687,14 @@ describe('DispatchTask', () => {
       expect(written(queued[0]).checkouts).toEqual([
         {
           remote: 'spotlight:repository',
+          repository: 'acme/api',
           path: 'api',
           branch: 'fix/fix-the-queue-task_1',
           setup: 'npm ci',
         },
         {
           remote: 'spotlight:repository',
+          repository: 'acme/web',
           path: 'web',
           branch: 'fix/fix-the-queue-task_1',
         },

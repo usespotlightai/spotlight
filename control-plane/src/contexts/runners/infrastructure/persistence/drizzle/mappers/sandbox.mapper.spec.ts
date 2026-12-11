@@ -1,8 +1,11 @@
 import { tokenHashOf } from '@runners/domain/aggregates/sandbox.fake-spec';
 import {
+  baseRecordOf,
   type SandboxRow,
   toSandbox,
+  toSandboxRow,
 } from '@runners/infrastructure/persistence/drizzle/mappers/sandbox.mapper';
+import type { SandboxBaseRecord } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { describe, expect, it } from 'vitest';
 
@@ -32,6 +35,7 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
   startedAt: STARTED_AT,
   goneAt: null,
   warm: null,
+  base: null,
   retiring: false,
   version: 0,
   ...over,
@@ -150,5 +154,76 @@ describe('toSandbox', () => {
     expect(() =>
       toSandbox(aRow({ key: null, state: 'draining', warm: WARM })),
     ).toThrow('is warm while it has a key, a lease or drains');
+  });
+
+  describe('a base build', () => {
+    const BASE = {
+      name: 'base-v1',
+      from: 'base-v0',
+      store: 's3://team-a',
+      requester: { kind: 'pool', id: 'pool_1' },
+      repositories: ['acme/widgets'],
+      state: 'failed',
+      error: 'The setup of widgets exited with code 1.',
+      timings: { open: 1_200, warm: 720_000, snapshot: null, close: null },
+      orderedAt: '2025-12-31T23:50:00.000Z',
+      claimedAt: STARTED_AT.toISOString(),
+      endedAt: GONE_AT.toISOString(),
+    };
+    const baseRow = (base: SandboxBaseRecord) =>
+      aRow({
+        key: null,
+        state: 'gone',
+        goneAt: GONE_AT,
+        warm: {
+          ...WARM,
+          workingCopies: { kind: 'store', store: 's3://team-a' },
+        },
+        base,
+      });
+
+    it('reads and writes the same record', () => {
+      const read = toSandbox(baseRow(BASE));
+
+      expect(read.base?.state).toBe('failed');
+      expect(read.base?.claimedAt).toEqual(STARTED_AT);
+      expect(baseRecordOf(read.base)).toEqual(BASE);
+    });
+
+    it('reads and writes a gone build that drained, so has no warm part', () => {
+      const row = aRow({
+        key: null,
+        state: 'gone',
+        goneAt: GONE_AT,
+        warm: null,
+        base: { ...BASE, state: 'built', error: null },
+      });
+      const read = toSandbox(row);
+
+      expect(read.warm).toBeNull();
+      expect(read.base?.state).toBe('built');
+      expect(toSandboxRow(read)).toEqual(row);
+      expect(toSandbox(toSandboxRow(read)).base?.endedAt).toEqual(GONE_AT);
+    });
+
+    it('calls a corrupt record inconsistent, not an invalid request', () => {
+      expect(() =>
+        toSandbox(
+          baseRow({
+            ...BASE,
+            timings: { ...BASE.timings, open: -1 },
+          }),
+        ),
+      ).toThrow(InconsistentStateError);
+      expect(() => toSandbox(baseRow({ ...BASE, state: 'built' }))).toThrow(
+        InconsistentStateError,
+      );
+      expect(() => toSandbox(baseRow({ ...BASE, state: 'stuck' }))).toThrow(
+        InconsistentStateError,
+      );
+      expect(() =>
+        toSandbox(baseRow({ ...BASE, store: 's3://team-b' })),
+      ).toThrow(InconsistentStateError);
+    });
   });
 });

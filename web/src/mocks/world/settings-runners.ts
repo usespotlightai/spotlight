@@ -67,6 +67,7 @@ const idleSandbox = (
   return {
     workingCopyKey: null,
     warmLineId: null,
+    baseName: null,
     image: RUNNER_IMAGE,
     status: 'ready',
     idleSince: minutesAgo(minutes),

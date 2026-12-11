@@ -36,6 +36,10 @@ export interface WarmStart {
     readonly path: string;
     readonly setup: string | null;
   }[];
+  readonly base: {
+    readonly name: string;
+    readonly from: string | null;
+  } | null;
 }
 
 export interface StartedWarmSandbox extends StartedSandbox {

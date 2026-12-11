@@ -1,3 +1,4 @@
+import type { RunCheckoutShape } from '@runs/application/contracts/run-spec.contract';
 import type { ClaimedWorkDto } from '@runs/application/dto/run.dto';
 import {
   ClaimedCheckResponseDto,
@@ -9,9 +10,17 @@ import {
 
 type ClaimedRun = Extract<ClaimedWorkDto, { kind: 'run' }>['run'];
 
+const wireCheckoutOf = ({
+  repository: _repository,
+  ...checkout
+}: RunCheckoutShape): Omit<RunCheckoutShape, 'repository'> => checkout;
+
 const wireSpecOf = (run: ClaimedRun): Readonly<Record<string, unknown>> => ({
   ...run.extensions,
   ...run.spec,
+  ...(run.spec.checkouts
+    ? { checkouts: run.spec.checkouts.map(wireCheckoutOf) }
+    : {}),
   resume: {
     key: run.workingCopyKey ?? '',
     ...(run.restoreOnly ? { restoreOnly: true } : {}),

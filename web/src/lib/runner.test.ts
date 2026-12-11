@@ -7,6 +7,7 @@ import type {
 } from '@/lib/api';
 import {
   type ActiveRunner,
+  baseBuildLabel,
   formatRun,
   type Host,
   heartbeatAt,
@@ -70,6 +71,7 @@ const idleSandbox = (
   id: 'sandbox_1',
   workingCopyKey: 'work/task-task_1',
   warmLineId: null,
+  baseName: null,
   image: 'ghcr.io/acme/runner:main',
   status: 'ready',
   idleSince: '2026-08-30T11:53:00.000Z',
@@ -218,6 +220,19 @@ const shape = (child: HostChild): string =>
     : child.row.sandboxes.map((each) => each.id).join('+');
 
 describe('hostChildren', () => {
+  it('keeps a base build in its own row, apart from the warm sandboxes of its line', () => {
+    const warm = warmFor('sandbox_w', 'line_1');
+    const base = warmFor('sandbox_b', 'line_1', { baseName: 'base-v1' });
+
+    const rows = hostChildren(hosted({}, [warm, base])).flatMap((each) =>
+      each.kind === 'sandboxes'
+        ? [each.row.sandboxes.map((one) => one.id)]
+        : [],
+    );
+
+    expect(rows).toEqual([['sandbox_w'], ['sandbox_b']]);
+  });
+
   it('lists runs, starting runs, idle sandboxes, warm sandboxes by line, then the ones that stop', () => {
     const starting = { ...busy('runner_2'), currentRun: null };
     const children = hostChildren(
@@ -296,6 +311,23 @@ describe('sandbox rows', () => {
     );
   });
 
+  it('calls a base build building until it drains, and says it takes no runs', () => {
+    const base = warmFor('sandbox_b', 'line_1', { baseName: 'base-v1' });
+    const tip =
+      'Sandbox builds base base-v1. It takes no runs and stops when the base is made.';
+
+    expect(sandboxStatus({ ...base, status: 'starting' })).toBe('Building');
+    expect(sandboxStatus(base)).toBe('Building');
+    expect(sandboxStatus({ ...base, status: 'draining' })).toBe('Stopping');
+    expect(sandboxStatusTip({ ...base, status: 'starting' }, 'Delivery')).toBe(
+      tip,
+    );
+    expect(sandboxStatusTip(base, 'Delivery')).toBe(tip);
+    expect(sandboxStatusTip({ ...base, status: 'draining' }, 'Delivery')).toBe(
+      'Spotlight stops this sandbox. Its slot is free when it stops.',
+    );
+  });
+
   it('counts merged warm sandboxes in the name, and says when the oldest started', () => {
     const row = {
       id: 'sandbox_1',
@@ -314,6 +346,10 @@ describe('sandbox rows', () => {
     );
     expect(warmSandboxLabel(1, 'Delivery')).toBe('Warm sandbox for Delivery');
     expect(warmSandboxLabel(2, undefined)).toBe('2 warm sandboxes');
+    expect(baseBuildLabel('base-v1', 'Delivery')).toBe(
+      'Builds base-v1 of Delivery',
+    );
+    expect(baseBuildLabel('base-v1', undefined)).toBe('Builds base-v1');
     expect(sandboxActivity(row)).toBe('Started 50m ago');
   });
 

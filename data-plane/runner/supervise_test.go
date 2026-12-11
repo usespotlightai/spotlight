@@ -333,3 +333,52 @@ func TestASandboxKeepsTryingToKeepTheServersEarlierSandboxesKept(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestASandboxThatBuildsABaseEndsOnceItIsWarm(t *testing.T) {
+	plane := &sandboxPlane{}
+	plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+	t.Cleanup(plane.server.Close)
+	r := runner{
+		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+		log:     quiet,
+		sandbox: new(session.Sandbox),
+	}
+
+	err := r.supervise(context.Background(), protocol.Assignment{
+		SandboxID:    "sandbox_a",
+		SandboxToken: "sandbox-token",
+		Work: protocol.ClaimResponse{Kind: protocol.ClaimedSandbox, Warm: &protocol.WarmSandbox{
+			Line: "line_1", Base: &protocol.WarmBase{Name: "base-v1"},
+		}},
+	}, make(chan os.Signal))
+	if err != nil {
+		t.Fatalf("the base did not warm: %v", err)
+	}
+
+	if got := plane.called(); slices.ContainsFunc(got, func(call string) bool { return strings.HasPrefix(call, "POST ") }) {
+		t.Errorf("a base archived its workspace: %v", got)
+	}
+}
+
+func TestASandboxThatBuildsABaseFailsWhenItCannotWarm(t *testing.T) {
+	plane := &sandboxPlane{}
+	plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+	t.Cleanup(plane.server.Close)
+	t.Setenv("SPOTLIGHT_MIRRORS", t.TempDir())
+	r := runner{
+		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+		log:     quiet,
+		sandbox: new(session.Sandbox),
+	}
+
+	err := r.supervise(context.Background(), protocol.Assignment{
+		SandboxID:    "sandbox_a",
+		SandboxToken: "sandbox-token",
+		Work: protocol.ClaimResponse{Kind: protocol.ClaimedSandbox, Warm: &protocol.WarmSandbox{
+			Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web"}}, Base: &protocol.WarmBase{Name: "base-v1"},
+		}},
+	}, make(chan os.Signal))
+	if err == nil || !strings.Contains(err.Error(), "could not warm the base base-v1") {
+		t.Errorf("a base that could not warm ended with %v", err)
+	}
+}

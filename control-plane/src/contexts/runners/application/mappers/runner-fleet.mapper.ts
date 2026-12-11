@@ -60,6 +60,7 @@ const idleSandbox = (
     id: summary.id,
     workingCopyKey: summary.key,
     warmLineId: summary.warmLineId,
+    baseName: summary.baseName,
     image: imageOf(summary, images, lastRanIn),
     status: Sandbox.statusFrom({
       state: summary.state,

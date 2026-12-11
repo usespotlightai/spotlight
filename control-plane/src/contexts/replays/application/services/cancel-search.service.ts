@@ -41,7 +41,7 @@ export class CancelSearch {
     }
 
     for (const replay of replays) {
-      if (replay.isStoppable) {
+      if (replay.isStoppable && !search.keepsReplay(replay.id)) {
         await this.stop(replay.id);
       }
     }

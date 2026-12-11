@@ -7,9 +7,11 @@ import {
   TRACE_PARENT_VAR,
 } from '@runs/application/contracts/run-spec.contract';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { OrderedHandover } from '@work/domain/services/run-order';
 
 export interface ProxiedCheckout {
+  readonly repository: Repository;
   readonly path: string;
   readonly branch: string | null;
   readonly base?: string | null;
@@ -22,6 +24,7 @@ export const RunSpecPartsMapper = {
   proxiedCheckout(checkout: ProxiedCheckout): RunCheckoutShape {
     return {
       remote: REMOTE_VIA_GIT_PROXY,
+      repository: checkout.repository.value,
       path: checkout.path,
       ...(nonEmpty(checkout.branch) ? { branch: checkout.branch } : {}),
       ...(nonEmpty(checkout.base) ? { base: checkout.base } : {}),
