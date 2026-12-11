@@ -158,6 +158,12 @@ export type PlanRefusal =
   | { readonly outcome: 'no-runs-to-replay' | 'searching' }
   | { readonly outcome: 'measuring'; readonly replayId: ReplayId };
 
+// A reading that read too few tasks as its replay stopped at its ceiling, and the ceiling a calibration started now replays under.
+export interface CalibrationRetry {
+  readonly stoppedAt: Money;
+  readonly ceiling: Money;
+}
+
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
   readonly refusal: PlanRefusal | null;
@@ -821,6 +827,21 @@ export class ReplayCalibrations {
 
       return { outcome: 'started', replayId };
     });
+  }
+
+  // Null while a replay measures the station, or its reading did not stop for money.
+  async retryOf(set: ReplaySet): Promise<CalibrationRetry | null> {
+    const status = await this.statusOf(set);
+
+    if (status?.kind !== 'too-few' || status.measuring) {
+      return null;
+    }
+
+    const read = await this.replays.find(status.calibration.replayId);
+    const ceiling =
+      read?.current === 'ceiling-reached' ? await this.ceilingOf(set) : null;
+
+    return read && ceiling && { stoppedAt: read.ceiling, ceiling };
   }
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.

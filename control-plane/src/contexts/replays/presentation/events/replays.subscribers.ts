@@ -33,6 +33,7 @@ import type { RequestReplayRecheck } from '@replays/application/services/request
 import type { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
 import type { RequestReplaySideBySideJudging } from '@replays/application/services/request-replay-side-by-side-judging.service';
 import type { SearchSchedules } from '@replays/application/services/search-schedules.service';
+import type { SizeSeedCalibrations } from '@replays/application/services/size-seed-calibrations.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import type { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import type { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
@@ -194,6 +195,7 @@ export interface ReplaysReactions {
   readonly deletingBudgets: DeleteLineSearchBudgets;
   readonly deletingRunDecisions: DeleteReplayRunDecisions;
   readonly startingSearchReplays: StartSearchReplays;
+  readonly sizingSeeds: SizeSeedCalibrations;
   readonly startingCheckReplays: StartCheckReplays;
   readonly stoppingSupersededChecks: StopSupersededChecks;
   readonly stoppingFailedChecks: StopFailedChecks;
@@ -358,6 +360,11 @@ export const replaysSubscribers = (
     'replays.stop-failed-checks',
     ['replay.entry-concluded'],
     (event) => reactions.stoppingFailedChecks.concluded(event),
+  ),
+  subscribing<ReplayEntryConcluded>(
+    'replays.size-seed-calibration',
+    ['replay.entry-concluded'],
+    (event) => reactions.sizingSeeds.entryConcluded(event),
   ),
   subscribing<ReplayEntryConcluded>(
     'replays.reproduce-pattern-from-seed-entries',

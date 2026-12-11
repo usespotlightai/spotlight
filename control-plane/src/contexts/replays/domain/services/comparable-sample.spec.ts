@@ -34,6 +34,8 @@ import {
   calibrationStartNeed,
   judgedSearchBudget,
   liveRunsAwaitedOf,
+  replayRunPricesOf,
+  seedCalibrationTasks,
   seedPricesCalibration,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
@@ -243,6 +245,20 @@ describe('calibrationShortfall', () => {
     ).toBeNull();
   });
 
+  it('lets the seed take the answer’s share too, which a seed stopped at its ceiling never replays (R11-P3-15)', () => {
+    const { seedReplay, seedCalibration } = budget.splitCeiling(SPLIT, true);
+    const between = (seedReplay.amount + seedCalibration.amount) / 2;
+    const perRun = between / (2 * 10 + 4);
+
+    expect(seedCalibration.amount).toBeGreaterThan(seedReplay.amount);
+    expect(
+      calibrationShortfall(budget, SPLIT, replayed(perRun), 10),
+    ).toBeNull();
+    expect(
+      calibrationShortfall(budget, SPLIT, replayed(perRun * 1.5), 10),
+    ).not.toBeNull();
+  });
+
   it('prices both repeats of each task, whatever the search’s own repeats, and the runs in flight', () => {
     expect(calibrationCost({ p90: usd(0.5) }, 10, 2)).toEqual(usd(11));
   });
@@ -277,19 +293,19 @@ describe('searchShortfall (DOP-54)', () => {
     const comparing = present(
       comparableShortfall(at(10), SPLIT, true, live(0.82)),
     );
-    const shortfall = present(shortOf(10, 10));
+    const shortfall = present(shortOf(10, 20));
 
     // Raising only to what comparing needs left the calibration short.
     expect(
-      calibrationShortfall(at(comparing.needed.amount), SPLIT, live(0.82), 10),
+      calibrationShortfall(at(comparing.needed.amount), SPLIT, live(0.82), 20),
     ).not.toBeNull();
     expect(shortfall.needed.amount).toBeGreaterThan(comparing.needed.amount);
     expect(shortfall).toMatchObject({
-      calibratedTasks: 10,
+      calibratedTasks: 20,
       comparedTasks: MIN_PAIRED_TASKS,
       ceiling: Money.ceiling(10, 'USD'),
     });
-    expect(shortOf(shortfall.needed.amount, 10)).toBeNull();
+    expect(shortOf(shortfall.needed.amount, 20)).toBeNull();
   });
 
   it('names no calibration when the search does not calibrate, and nothing at a ceiling that pays for all', () => {
@@ -583,5 +599,61 @@ describe('a calibration ceiling with a margin (R10-12)', () => {
         10,
       ),
     ).toBeNull();
+  });
+});
+
+describe('the seed’s calibration (R11-P3-15)', () => {
+  const entries = SET.entries;
+  const runsOf = (places: readonly number[]) =>
+    new Set(places.map((place) => entries[place]?.runId.value ?? ''));
+  const originals = {
+    uncorrected: runsOf([2, 3, 4, 5, 6, 7]),
+    sentBack: runsOf([9, 10, 11, 12]),
+  };
+  const order = entries.map((each) => each.taskId);
+
+  it('counts the tasks the seed replays, in its order, until it reached the calibration’s fewest decided ones', () => {
+    expect(seedCalibrationTasks(order, entries, originals, 10)).toBe(13);
+    expect(seedCalibrationTasks(order, entries, originals, 4)).toBe(6);
+    expect(seedCalibrationTasks(order.slice(2), entries, originals, 4)).toBe(4);
+  });
+
+  it('counts every task when the set has fewer decided ones than the calibration needs', () => {
+    expect(seedCalibrationTasks(order, entries, originals, 11)).toBe(20);
+  });
+
+  it('prices the runs a replay priced so far, in the search’s currency', () => {
+    const costed = (amounts: readonly (number | null)[]) => ({
+      entries: amounts.map((amount) => ({
+        totalCost: amount === null ? null : usd(amount),
+      })),
+    });
+
+    expect(
+      replayRunPricesOf(costed([0.4, null, 0.5, 0.6]), 'USD'),
+    ).toMatchObject({ p90: usd(0.6), runs: 3 });
+    expect(replayRunPricesOf(costed([null]), 'USD')).toBeNull();
+    expect(
+      replayRunPricesOf(
+        { entries: [{ totalCost: Money.of(1, 'EUR') }] },
+        'USD',
+      ),
+    ).toBeNull();
+  });
+
+  it('asks a calibrating search to pay for the pattern’s tasks it replays before the calibration’s', () => {
+    const shortOf = (patternTasks: number) =>
+      searchShortfall({
+        budget: aBudget({ ceiling: 10, iterations: 3, perIteration: 2 }),
+        split: SPLIT,
+        calibrates: true,
+        price: replayed(0.5),
+        calibrationTasks: 10,
+        patternTasks,
+      });
+
+    expect(present(shortOf(3)).needed.amount).toBeGreaterThan(
+      present(shortOf(0)).needed.amount,
+    );
   });
 });

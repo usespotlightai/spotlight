@@ -12315,6 +12315,16 @@
               "info"
             ],
             "description": "How to show it. A warning needs a fix. Info clears as people accept work, or says what a person chose, such as searches off"
+          },
+          "retryCeiling": {
+            "nullable": true,
+            "description": "Set when the last calibration stopped at its ceiling: the ceiling a calibration started now replays under, sized to what it needs unless the line writes one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -12322,7 +12332,8 @@
           "reason",
           "todo",
           "blocking",
-          "severity"
+          "severity",
+          "retryCeiling"
         ]
       },
       "SentBackLackResponseDto": {

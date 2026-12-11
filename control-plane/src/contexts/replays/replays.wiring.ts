@@ -289,6 +289,7 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
 import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import { SizeSeedCalibrations } from '@replays/application/services/size-seed-calibrations.service';
 import { SourceDrifts } from '@replays/application/services/source-drifts.service';
 import { StartCanary } from '@replays/application/services/start-canary.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -1052,6 +1053,33 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [DeleteReplayRunDecisions, CLOCK],
     useFactory: (deleting: DeleteReplayRunDecisions, clock: ClockPort) =>
       new PurgeOrphanedReplayRunDecisions(deleting, clock),
+  },
+  {
+    provide: SizeSeedCalibrations,
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleReplayRepository,
+      DrizzleReplaySetRepository,
+      UncorrectedRuns,
+      ReplayCalibrations,
+      TRANSACTION,
+    ],
+    useFactory: (
+      searches: DrizzleSearchRepository,
+      replays: DrizzleReplayRepository,
+      sets: DrizzleReplaySetRepository,
+      uncorrected: UncorrectedRuns,
+      calibrations: ReplayCalibrations,
+      transaction: TransactionPort,
+    ) =>
+      new SizeSeedCalibrations(
+        searches,
+        replays,
+        sets,
+        uncorrected,
+        calibrations.standard,
+        transaction,
+      ),
   },
   {
     provide: StartSearchReplays,
@@ -2817,6 +2845,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DeleteLineSearchBudgets,
       DeleteReplayRunDecisions,
       StartSearchReplays,
+      SizeSeedCalibrations,
       StartCheckReplays,
       StopSupersededChecks,
       StopFailedChecks,
@@ -2866,6 +2895,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       deletingBudgets: DeleteLineSearchBudgets,
       deletingRunDecisions: DeleteReplayRunDecisions,
       startingSearchReplays: StartSearchReplays,
+      sizingSeeds: SizeSeedCalibrations,
       startingCheckReplays: StartCheckReplays,
       stoppingSupersededChecks: StopSupersededChecks,
       stoppingFailedChecks: StopFailedChecks,
@@ -2915,6 +2945,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           deletingBudgets,
           deletingRunDecisions,
           startingSearchReplays,
+          sizingSeeds,
           startingCheckReplays,
           stoppingSupersededChecks,
           stoppingFailedChecks,

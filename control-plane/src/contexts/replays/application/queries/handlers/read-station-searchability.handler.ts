@@ -34,7 +34,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     private readonly configs: StationConfigs,
     private readonly calibrations: Pick<
       ReplayCalibrations,
-      'standard' | 'sentBackLackOf'
+      'standard' | 'sentBackLackOf' | 'retryOf'
     >,
     private readonly readiness: Pick<
       CheckSearchReadiness,
@@ -105,6 +105,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
             )
           : null;
       const lack = set ? await this.calibrations.sentBackLackOf(set) : null;
+      const retry =
+        set && reasons.some((each) => each.kind === 'replay-uncalibrated')
+          ? await this.calibrations.retryOf(set)
+          : null;
       const raise = live.search?.enabled
         ? ((
             await this.schedules.ofStation(station.stationId)
@@ -118,7 +122,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         stationId: station.stationId.value,
         searchable: searchableOf(reasons, runsToReplay),
         calibration: status?.kind ?? null,
-        reasons: reasons.map(notSearchableText),
+        reasons: reasons.map((each) => notSearchableText(each, retry)),
         caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),
         sentBackLack: lack && {
           ...lack,

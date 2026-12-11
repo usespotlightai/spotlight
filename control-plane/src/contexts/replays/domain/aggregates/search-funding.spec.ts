@@ -105,7 +105,7 @@ describe('Search funding of candidates', () => {
   });
 
   it('funds a candidate only for the searched runs a capped seed reached, leaving the rest for the next one', () => {
-    const seeded = afterCappedSeed(10);
+    const seeded = afterCappedSeed(13);
     const reached = seeded.split.searchedRuns.slice(0, 6);
     const search = seeded.acceptProposal(RUN, proposal('one'), reached);
 
@@ -227,5 +227,113 @@ describe('Search funding with judging inside its ceiling (R10-21)', () => {
 
     expect(search.spentWithJudging).toEqual(usd(5.43 + 4));
     expect(search.budgetLeft).toEqual(usd(30 - 5.43 - 4));
+  });
+});
+
+describe('the held-out check a search keeps from the start (R11-P3-15)', () => {
+  // r11-c Code Review, search b61b5bb0: judging took about as much as the runs, and its rounds left 0.44 USD, which held out on 4 of its 6 held-out tasks.
+  const JUDGING_PER_RUN_SPEND = 1.1;
+
+  const judgedMore = (search: Search, amount: Money): Search =>
+    Search.rehydrate({
+      id: search.id,
+      station: search.station,
+      setId: search.setId,
+      agent: search.agent,
+      budget: search.budget,
+      objective: search.objective,
+      aim: search.aim,
+      gate: search.gate,
+      split: search.split,
+      calibrates: search.calibrates,
+      seed: search.seed,
+      iterations: search.iterations,
+      stage: search.stage,
+      asks: search.asks,
+      trigger: search.trigger,
+      startedAt: search.startedAt,
+      version: search.version,
+      judgeSpends: [search.judged, amount],
+    });
+
+  const rounds = (search: Search, runIds: () => RunId): Search => {
+    let at = search;
+
+    for (let round = 1; round <= 3; round += 1) {
+      const run = at.activeRun;
+
+      if (at.current !== 'searching' || !run) {
+        break;
+      }
+
+      const names = Array.from(
+        { length: at.fundedProposals(null) },
+        (_, place) => `round${round}-${place}`,
+      );
+      const proposed = names.reduce(
+        (built, name) => built.acceptProposal(run, proposal(name), null),
+        at.queueRun(run),
+      );
+      const ran = proposed
+        .recordAgentSpend(run, ModelSpent.of([usd(0.2)], 0), later(1), runIds)
+        .recordRunEnd(run, { failed: false, started: true }, later(1), runIds);
+      const spent = names.map((name) =>
+        present(
+          ran.plannedReplay(ReplayId.of(`replay_${name}`), null)?.ceiling,
+        ),
+      );
+      const ended = names.reduce(
+        (built, name, place) =>
+          built.recordReplayEndState(
+            ReplayId.of(`replay_${name}`),
+            'finished',
+            { spent: present(spent[place]), unpriced: 0, measured: 13 },
+            later(2),
+            runIds,
+            true,
+          ),
+        ran,
+      );
+
+      at = judgedMore(
+        ended,
+        usd(
+          spent.reduce((sum, each) => sum + each.amount, 0) *
+            JUDGING_PER_RUN_SPEND,
+        ),
+      );
+    }
+
+    return at;
+  };
+
+  it('stops proposing rounds before they or judging them eat into holding out on every held-out task', () => {
+    const runIds = searchRunIds();
+    const seeded = judgedMore(
+      aSearch({
+        count: 30,
+        calibrates: true,
+        budget: aBudget({ iterations: 3, perIteration: 2, ceiling: 23 }),
+      }).recordReplayEndState(
+        SEED,
+        'finished',
+        { spent: usd(5.35), unpriced: 0, measured: 57 },
+        NOW,
+        runIds,
+        true,
+      ),
+      usd(5.35 * JUDGING_PER_RUN_SPEND),
+    );
+    const ended = rounds(seeded, runIds);
+    const runs = ended.budget.comparisonCost(
+      ended.perRunCost,
+      ended.split.heldOutRuns.length,
+    );
+    const check = runs.plus(usd(runs.amount * JUDGING_PER_RUN_SPEND));
+
+    expect(ended.split.heldOutRuns.length).toBeGreaterThan(MIN_PAIRED_TASKS);
+    expect(ended.iterations.length).toBeGreaterThan(0);
+    expect(ended.current).not.toBe('searching');
+    expect(check.isWithin(ended.budgetLeft)).toBe(true);
   });
 });

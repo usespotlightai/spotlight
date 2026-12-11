@@ -698,6 +698,17 @@ export class Replay extends EventRecorder {
     return this.state.ceiling;
   }
 
+  // While it dispatches, a higher ceiling in its currency lets it replay on; any other leaves it as it is.
+  raisedTo(ceiling: Money): Replay {
+    const was = this.state.ceiling;
+
+    return this.isDispatching &&
+      ceiling.sameCurrencyAs(was) &&
+      !ceiling.isWithin(was)
+      ? this.with({ ceiling })
+      : this;
+  }
+
   // The part of its ceiling kept for judging its runs.
   get judgingPart(): Money {
     return this.state.judgingPart;

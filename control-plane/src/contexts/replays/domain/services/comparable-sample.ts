@@ -7,14 +7,17 @@ import {
   judgingPartOf,
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
+import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export type PricedFrom = 'replay' | 'live-runs';
 
@@ -174,7 +177,7 @@ export const liveRunsAwaitedOf = (
 export const perRunOf = (price: ConfigPrice | null): Money | null =>
   price?.kind === 'priced' ? price.perRun : null;
 
-// The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on as many.
+// The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on every held-out task.
 export const comparableShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
@@ -200,12 +203,8 @@ export const comparableShortfall = (
   );
   const fixedCost = budget
     .comparisonCost(perRun, tasks)
-    .plus(
-      budget.comparisonCost(
-        perRun,
-        Math.min(MIN_PAIRED_TASKS, split.heldOut.length),
-      ),
-    );
+    // The held-out check replays every held-out task, so it can finish.
+    .plus(budget.comparisonCost(perRun, split.heldOut.length));
   const seedSpendCost = seedFullCost.isWithin(shares.seedReplay)
     ? seedFullCost
     : shares.seedReplay;
@@ -365,23 +364,23 @@ export const judgedSearchBudget = (
   );
 };
 
-// The seed of a calibrating search, of a budget that affords the split, must reach the standard's fewest paired tasks within its share, or it ends uncalibrated after spending it.
+// The seed of a calibrating search, of a budget that affords the split, must replay its tasks up to the calibration's within what it may take for it, or it ends uncalibrated after spending it.
 export const calibrationShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
   price: ConfigPrice | null,
-  minTasks: number,
+  tasks: number,
 ): CeilingShortfall | null => {
   if (price?.kind !== 'priced') {
     return null;
   }
 
   const { perRun } = price;
-  const cost = calibrationCost(price, minTasks, budget.concurrency);
-  const { seedReplay } = budget.splitCeiling(split, true);
+  const cost = calibrationCost(price, tasks, budget.concurrency);
+  const { seedCalibration } = budget.splitCeiling(split, true);
   const { ceiling } = budget;
 
-  if (cost.isWithin(seedReplay)) {
+  if (cost.isWithin(seedCalibration)) {
     return null;
   }
 
@@ -390,12 +389,60 @@ export const calibrationShortfall = (
     perRun,
     pricedFrom: price.from,
     needed: roundedUp(
-      (ceiling.amount * cost.amount) / seedReplay.amount,
+      (ceiling.amount * cost.amount) / seedCalibration.amount,
       ceiling.currency,
     ),
     ceiling,
-    tasks: minTasks,
+    tasks,
   };
+};
+
+// The tasks a calibrating seed replays, in its order, until it reached the calibration's fewest tasks of first runs people decided; all of them when it never does.
+export const seedCalibrationTasks = (
+  order: readonly TaskId[],
+  entries: readonly Pick<ReplaySetEntry, 'runId' | 'taskId'>[],
+  {
+    uncorrected,
+    sentBack,
+  }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
+  minTasks: number,
+): number => {
+  const decided = new Set(
+    entries
+      .filter(
+        (each) =>
+          uncorrected.has(each.runId.value) || sentBack.has(each.runId.value),
+      )
+      .map((each) => each.taskId.value),
+  );
+  let read = 0;
+
+  for (const [place, task] of order.entries()) {
+    read += decided.has(task.value) ? 1 : 0;
+
+    if (read >= minTasks) {
+      return place + 1;
+    }
+  }
+
+  return order.length;
+};
+
+// What the runs a replay priced so far cost, as a calibration sizes by, and how many it priced.
+export interface PricedRuns extends RunPrices {
+  readonly runs: number;
+}
+
+export const replayRunPricesOf = (
+  replay: { readonly entries: readonly { readonly totalCost: Money | null }[] },
+  currency: string,
+): PricedRuns | null => {
+  const costs = replay.entries.flatMap((each) =>
+    each.totalCost?.currency === currency ? [each.totalCost] : [],
+  );
+  const prices = runPricesOf(costs, currency);
+
+  return prices && { ...prices, runs: costs.length };
 };
 
 // The seed replays a pattern's tasks in pairs first, to tell whether the live config shows it.
@@ -517,8 +564,13 @@ export const searchShortfall = (input: {
       comparableShortfall(at, split, calibrates, price)?.needed ?? null,
       calibrationTasks === null
         ? null
-        : (calibrationShortfall(at, split, price, calibrationTasks)?.needed ??
-          null),
+        : (calibrationShortfall(
+            at,
+            split,
+            price,
+            // The seed replays the pattern's tasks before the calibration's.
+            calibrationTasks + input.patternTasks,
+          )?.needed ?? null),
       pattern,
     ].filter((each): each is Money => each !== null);
   };

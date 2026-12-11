@@ -29,10 +29,16 @@ const planNote = (
 type StartCalibrationProps = {
   teamId: string;
   stationId: string;
+  // What the button says, when it retries a calibration that stopped at its ceiling.
+  label?: string;
 };
 
 // Starts a calibration of the station after showing its plan and cost, or why it can't start.
-export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
+export function StartCalibration({
+  teamId,
+  stationId,
+  label = 'Calibrate',
+}: StartCalibrationProps) {
   const [open, setOpen] = useState(false);
   const plan = useCalibrationPlan(teamId, stationId, open);
   const starting = useStartCalibration();
@@ -53,7 +59,7 @@ export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
         <PopoverTrigger
           render={
             <Button variant="outline" size="sm" disabled={starting.isPending}>
-              {starting.isPending ? 'Starting…' : 'Calibrate'}
+              {starting.isPending ? 'Starting…' : label}
             </Button>
           }
         />

@@ -326,6 +326,83 @@ describe('Search', () => {
   });
 
   describe('seeding', () => {
+    describe('a seed that calibrates the station (R11-P3-15)', () => {
+      const calibrating = () =>
+        aSearch({
+          count: 28,
+          calibrates: true,
+          budget: SearchBudget.automatic({
+            ceiling: Money.ceiling(29, 'USD'),
+            iterations: 1,
+            repeats: null,
+          }),
+        });
+      // Ten tasks replayed twice, and four runs in flight as spend meets the ceiling.
+      const pricedAt = (amount: number) => ({ p90: usd(amount), runs: 6 });
+      const runsFor = (tasks: number) => 2 * tasks + 4;
+
+      it('sizes its ceiling to its calibration at the price of its own runs, past its share', () => {
+        const search = calibrating();
+        const share = search.ceilingSplit.seedReplay;
+        const perRun = (share.amount + 1) / runsFor(10);
+
+        expect(search.seedCalibrationCeiling(pricedAt(perRun), 10)).toEqual(
+          usd(perRun).scaledUp(runsFor(10), 1).roundedUpToCent(),
+        );
+      });
+
+      it('takes no more than its share and the answer’s, which a seed stopped at its ceiling never replays', () => {
+        const search = calibrating();
+        const { seedReplay, oracle, seedCalibration } = search.ceilingSplit;
+
+        expect(seedCalibration).toEqual(seedReplay.plus(oracle));
+        expect(search.seedCalibrationCeiling(pricedAt(5), 16)).toEqual(
+          seedCalibration,
+        );
+      });
+
+      it('counts the tasks it replays before the calibration’s', () => {
+        const search = calibrating();
+        const share = search.ceilingSplit.seedReplay;
+        const perRun = (share.amount - 0.5) / runsFor(10);
+
+        expect(search.seedCalibrationCeiling(pricedAt(perRun), 10)).toBeNull();
+        expect(
+          search.seedCalibrationCeiling(pricedAt(perRun), 13)?.amount,
+        ).toBeGreaterThan(share.amount);
+      });
+
+      it('keeps its share until it priced as many runs as go out at once', () => {
+        const search = calibrating();
+
+        expect(
+          search.seedCalibrationCeiling({ p90: usd(5), runs: 3 }, 10),
+        ).toBeNull();
+      });
+
+      it('replays under the sized ceiling once sized, and sizes it only up', () => {
+        const search = calibrating();
+        const sized = search.seedCalibrationCeiling(pricedAt(0.6), 13);
+
+        expect(sized).not.toBeNull();
+
+        const raised = search.seedSizedTo(sized ?? usd(0));
+
+        expect(raised.plannedReplay(SEED, null)?.ceiling).toEqual(sized);
+        expect(raised.seedCalibrationCeiling(pricedAt(0.6), 13)).toBeNull();
+        expect(raised.seedCalibrationCeiling(pricedAt(0.5), 13)).toBeNull();
+      });
+
+      it('leaves the seed of a search that does not calibrate, and one that ended, as they are', () => {
+        expect(
+          aSearch({ count: 28 }).seedCalibrationCeiling(pricedAt(5), 10),
+        ).toBeNull();
+        expect(
+          searching(calibrating()).seedCalibrationCeiling(pricedAt(5), 10),
+        ).toBeNull();
+      });
+    });
+
     it('replays the seed of a calibrating search at least twice a run, though the search repeats each run once', () => {
       expect(
         aSearch({ calibrates: true }).plannedReplay(SEED, null),

@@ -11292,6 +11292,10 @@ export type NotSearchableResponseDto = {
    * How to show it. A warning needs a fix. Info clears as people accept work, or says what a person chose, such as searches off
    */
   severity: 'warning' | 'info';
+  /**
+   * Set when the last calibration stopped at its ceiling: the ceiling a calibration started now replays under, sized to what it needs unless the line writes one
+   */
+  retryCeiling: MoneyResponseDto | null;
 };
 
 export type SentBackLackResponseDto = {
