@@ -163,7 +163,7 @@ describe('Replay', () => {
       ).toBe(false);
     });
 
-    it('is stopped by a person as a calibration of the station only when it calibrates outside a search (R11-F5)', () => {
+    it('is stopped by a person as a calibration of the station only when it calibrates outside a search, or is a seed its ended search kept to calibrate (R11-F5)', () => {
       const calibration = aReplay({
         candidate: candidateOf('live'),
         repeats: 2,
@@ -182,6 +182,14 @@ describe('Replay', () => {
           searchId: SEARCH,
         }).stopCalibration(NOW, BY),
       ).toThrow(NotACalibrationError);
+      expect(
+        aReplay({
+          candidate: candidateOf('live'),
+          repeats: 2,
+          calibration: true,
+          searchId: SEARCH,
+        }).stopCalibration(NOW, BY, true).current,
+      ).toBe('stopped');
       expect(() =>
         aReplay({ count: 2, candidate: candidateOf('live') }).stopCalibration(
           NOW,

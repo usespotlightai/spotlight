@@ -1,6 +1,6 @@
 {
-  "id": "e5fe2c3f-c039-49f2-a548-3b106e692eb9",
-  "prevId": "32e32686-0976-44f4-bd2b-064b551cf47a",
+  "id": "1d149990-4c75-467e-8508-95b78921b715",
+  "prevId": "080856fa-e3e8-45ea-b845-fd9ff126dfdd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -19336,6 +19336,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "base": {
+          "name": "base",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "retiring": {
           "name": "retiring",
           "type": "boolean",
@@ -19508,6 +19514,34 @@
           ],
           "isUnique": false,
           "where": "\"sandbox\".\"warm\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sandbox_base_building_idx": {
+          "name": "sandbox_base_building_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"base\"->>'store')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"base\"->>'name')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sandbox\".\"base\"->>'state' = 'building'",
           "concurrently": false,
           "method": "btree",
           "with": {}

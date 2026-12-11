@@ -1354,6 +1354,50 @@ describe('filing station patterns to searches by itself', () => {
     expect(proposing.asked.map((each) => each.patternId)).toEqual([bash.id]);
   });
 
+  it('asks a failing call only a live run refuses as a canary proposal, in the canary slot, beside a search a replay can prove', async () => {
+    const refusal =
+      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request`.';
+    const unopened = Pattern.ofFinding({
+      id: PatternId.of('pattern_unopened'),
+      workspaceId: CHECKS_LINE.workspaceId,
+      teamId: CHECKS_LINE.teamId,
+      lineId: CHECKS_LINE.id,
+      finding: UsageFinding.found({
+        detector: 'failing-tool-call',
+        stationId: BUILD.id,
+        subject: JSON.stringify(['Bash', 'spotlight handover', refusal]),
+        summary: `Code Review runs fail spotlight handover on 3 tasks: ${refusal}`,
+        proposal: null,
+        measure: { value: 3, threshold: 3, unit: 'tasks', currency: null },
+        runs: 3,
+        tasks: 3,
+        from: new Date(NOW.getTime() - 60 * 60_000),
+        to: NOW,
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [{ taskId: TaskId.of('task_unopened'), name: 'A' }],
+      }),
+      now: NOW,
+      surfaces: true,
+    });
+    const bash = missingBash();
+    const { service, asked } = searchFiling({
+      patterns: [unopened, bash],
+      line: { searchMaxOpen: 1 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => [each.patternId, each.evidence?.proof])).toEqual(
+      expect.arrayContaining([
+        [bash.id, undefined],
+        [unopened.id, 'canary'],
+      ]),
+    );
+    expect(asked).toHaveLength(2);
+  });
+
   it('asks again at once for a search a station refused when the line changes (DOP-12)', async () => {
     const pattern = missingBash();
     const refusing = searchFiling({

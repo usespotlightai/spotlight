@@ -72,20 +72,26 @@ import {
   slots,
   STATION,
   UNSCORED,
+  searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { DEFAULT_GUIDANCE } from '@replays/domain/services/visible-result';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -94,6 +100,7 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 let memory: InMemoryReplays;
@@ -151,6 +158,8 @@ const start = async (
     budget?: BudgetTerms;
     objective?: SearchObjective;
     calibrates?: boolean;
+    aim?: PatternAim;
+    asked?: SearchAsk;
   } = {},
 ) => {
   const set = memory.sets.get('set_1');
@@ -182,8 +191,10 @@ const start = async (
       ...(terms.repeats === null ? {} : { repeats: terms.repeats }),
     }),
     calibrates: over.calibrates ?? false,
-    objective: over.objective ?? 'success',
-    trigger: 'schedule',
+    objective: over.objective ?? (over.aim ? 'pattern' : 'success'),
+    trigger: over.asked ? 'request' : 'schedule',
+    aim: over.aim ?? null,
+    asked: over.asked ?? null,
     requested: null,
     policy: SearchPolicy.of({
       enabled: true,
@@ -1626,5 +1637,57 @@ describe('AdvanceSearches', () => {
     await advancing().processDue();
 
     expect(memory.replays.get(proposed.replayId)?.current).toBe('stopped');
+  });
+});
+
+describe('a pattern search its seed cuts short', () => {
+  it('leaves a calibrating seed replaying to its end, so the station’s reading is not paid for again; a seed that does not calibrate stops', async () => {
+    for (const calibrates of [true, false]) {
+      memory.searches.clear();
+      memory.schedules.clear();
+
+      const set = memory.sets.get('set_1');
+
+      if (!set) {
+        throw new Error('no set to search');
+      }
+
+      const started = await start({
+        calibrates,
+        aim: PatternAim.of({
+          code: '{"mode":"failing-tool-call","failure":"f"}',
+          shows: 'The run calls bash, and the call fails',
+          gate: 'yes',
+          tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+          runs: [],
+        }),
+        asked: SearchAsk.of({
+          id: CandidateId.of('ask_pattern'),
+          name: CandidateName.searched('pattern'),
+          hypothesis: Hypothesis.of('The agents keep failing a bash call.'),
+          requestedBy: UserId.of('user_asking'),
+          from: 1,
+        }),
+      });
+      await delivered();
+
+      const ended = theSearch().reproduced(
+        { tasks: 3, shown: 1, scored: 6, otherShown: 0, otherScored: 0 },
+        NOW,
+        searchRunIds(),
+      );
+
+      await memory.searchRepository.save(ended);
+      await delivered();
+      await cancelling().leftOver(
+        ended,
+        await memory.replayRepository.ofSearch(ended.id),
+      );
+
+      expect(ended.stopReason).toBe('not-replay-provable');
+      expect(memory.replays.get(started.seedReplayId)?.isDispatching).toBe(
+        calibrates,
+      );
+    }
   });
 });

@@ -14,3 +14,10 @@ export class HarnessKeysQuery {
 export class SnapshotRemovalsQuery {
   constructor(readonly credential: HostCredentials) {}
 }
+
+export class BaseBuildQuery {
+  constructor(
+    readonly credential: HostCredentials,
+    readonly buildId: string,
+  ) {}
+}

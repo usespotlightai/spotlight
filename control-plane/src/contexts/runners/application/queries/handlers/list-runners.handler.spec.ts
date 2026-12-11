@@ -68,6 +68,7 @@ const idleSandbox = (
   key: 'work/task-task_1',
   warmLineId: null,
   warmImage: null,
+  baseName: null,
   state: 'open',
   idleSince: ago(420_000),
   startedAt: ago(600_000),
@@ -265,6 +266,12 @@ describe('ListRunnersHandler', () => {
         }),
         idleSandbox({ id: 'sandbox_3', state: 'draining' }),
         idleSandbox({ id: 'sandbox_4', hostId: 'other_host' }),
+        idleSandbox({
+          id: 'sandbox_5',
+          key: null,
+          warmLineId: 'line_1',
+          baseName: 'base-v1',
+        }),
       ],
     });
 
@@ -273,6 +280,7 @@ describe('ListRunnersHandler', () => {
         id: 'sandbox_1',
         workingCopyKey: 'work/task-task_1',
         warmLineId: null,
+        baseName: null,
         image: null,
         status: 'ready',
         idleSince: ago(420_000).toISOString(),
@@ -284,6 +292,11 @@ describe('ListRunnersHandler', () => {
         status: 'starting',
       }),
       expect.objectContaining({ id: 'sandbox_3', status: 'draining' }),
+      expect.objectContaining({
+        id: 'sandbox_5',
+        warmLineId: 'line_1',
+        baseName: 'base-v1',
+      }),
     ]);
   });
 

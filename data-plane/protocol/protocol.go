@@ -490,6 +490,12 @@ type ClaimResponse struct {
 type WarmSandbox struct {
 	Line      string         `json:"line"`
 	Checkouts []WarmCheckout `json:"checkouts"`
+	Base      *WarmBase      `json:"base,omitempty"`
+}
+
+type WarmBase struct {
+	Name string `json:"name"`
+	From string `json:"from,omitempty"`
 }
 
 type WarmCheckout struct {

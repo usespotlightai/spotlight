@@ -25,6 +25,52 @@ describe('RunSpec', () => {
     expect(RunSpec.of(parts()).value).toEqual(parts());
   });
 
+  it('keeps the repository of each checkout, and warms only checkouts that each name a path and a repository', () => {
+    const spec = RunSpec.of(
+      parts({
+        checkouts: [
+          {
+            remote: 'spotlight:repository',
+            repository: 'acme/widgets',
+            path: 'widgets',
+            setup: 'npm ci',
+          },
+        ],
+      }),
+    );
+
+    expect(
+      spec.warmCheckouts?.map((each) => ({
+        path: each.path,
+        setup: each.setup,
+        repository: each.repository.value,
+      })),
+    ).toEqual([
+      { path: 'widgets', setup: 'npm ci', repository: 'acme/widgets' },
+    ]);
+    expect(spec.value.checkouts?.[0]?.repository).toBe('acme/widgets');
+    expect(
+      RunSpec.of(
+        parts({
+          checkouts: [{ remote: 'spotlight:repository', path: 'widgets' }],
+        }),
+      ).warmCheckouts,
+    ).toBeNull();
+    expect(() =>
+      RunSpec.of(
+        parts({
+          checkouts: [
+            {
+              remote: 'spotlight:repository',
+              repository: 'widgets',
+              path: 'widgets',
+            },
+          ],
+        }),
+      ),
+    ).toThrow(InvalidRunSpecError);
+  });
+
   it('injects secrets only by their names', () => {
     expect(
       RunSpec.of(

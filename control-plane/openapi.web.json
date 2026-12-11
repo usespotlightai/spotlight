@@ -9929,6 +9929,12 @@
             "example": null,
             "description": "The line whose first run it waits for, when it is a warm sandbox"
           },
+          "baseName": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "The base it builds, when it is a warm sandbox that builds a base and takes no runs"
+          },
           "image": {
             "type": "string",
             "nullable": true,
@@ -9958,6 +9964,7 @@
           "id",
           "workingCopyKey",
           "warmLineId",
+          "baseName",
           "image",
           "status",
           "idleSince",

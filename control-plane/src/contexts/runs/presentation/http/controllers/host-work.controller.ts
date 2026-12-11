@@ -10,11 +10,14 @@ import {
   NotFoundException,
   Param,
   Post,
+  Put,
   Res,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiHeader,
@@ -30,12 +33,21 @@ import {
 import { bearerIn, TRUST_HEADER } from '@platform/http/bearer';
 import { AllowAnonymous } from '@platform/http/decorators/allow-anonymous.decorator';
 import { InAudience } from '@platform/http/decorators/in-audience.decorator';
+import { BASE_BUILD_LIMITS } from '@runners/application/contracts/base-build-limits.contract';
+import {
+  BuildBaseCommand,
+  ReportBaseBuildCommand,
+} from '@runs/application/commands/base-build.commands';
 import {
   ClaimHostCallCommand,
   RecordHostCallResponseCommand,
 } from '@runs/application/commands/host-call.commands';
 import { ClaimHostWorkCommand } from '@runs/application/commands/runner.commands';
 import { ForgetSnapshotRemovalCommand } from '@runs/application/commands/snapshot-removal.commands';
+import type {
+  FoundBaseBuildDto,
+  OrderedBaseBuildDto,
+} from '@runs/application/dto/base-build.dto';
 import type { HarnessKeysDto } from '@runs/application/dto/harness-keys.dto';
 import type {
   HostCallClaimDto,
@@ -48,10 +60,16 @@ import type {
   ForgottenSnapshotRemovalDto,
 } from '@runs/application/dto/snapshot-removal.dto';
 import {
+  BaseBuildQuery,
   SnapshotRemovalsQuery,
   HarnessKeysQuery,
   HostRequirementsQuery,
 } from '@runs/application/queries/host.queries';
+import {
+  BuildBaseRequestDto,
+  ReportBaseBuildRequestDto,
+} from '@runs/presentation/http/dto/base-build.request.dto';
+import { BaseBuildResponseDto } from '@runs/presentation/http/dto/base-build.response.dto';
 import { HarnessKeysRequestDto } from '@runs/presentation/http/dto/egress.request.dto';
 import { HarnessKeysResponseDto } from '@runs/presentation/http/dto/egress.response.dto';
 import { HarnessProbeResponseDto } from '@runs/presentation/http/dto/harness-probe.response.dto';
@@ -70,6 +88,7 @@ import { HostWorkingCopiesResponseDto } from '@runs/presentation/http/dto/host-w
 import { HostClaimResponseDto } from '@runs/presentation/http/dto/host.response.dto';
 import {
   ClaimedWorkResponseDto,
+  WarmBaseResponseDto,
   WarmCheckoutResponseDto,
   WarmSandboxResponseDto,
 } from '@runs/presentation/http/dto/runner.response.dto';
@@ -82,6 +101,67 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 interface Answerable {
   status(code: number): unknown;
 }
+
+const textOrNull = (value: unknown, field: string): string | null => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value !== 'string') {
+    throw new UnprocessableEntityException(`${field} must be text or null`);
+  }
+
+  return value;
+};
+
+const text = (value: unknown, field: string): string => {
+  if (typeof value !== 'string') {
+    throw new UnprocessableEntityException(`${field} must be text`);
+  }
+
+  return value;
+};
+
+const millisecondsOrNull = (value: unknown, field: string): number | null => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value !== 'number') {
+    throw new UnprocessableEntityException(`${field} must be a number or null`);
+  }
+
+  return value;
+};
+
+const outcomeOf = (value: unknown): 'built' | 'failed' => {
+  if (value !== 'built' && value !== 'failed') {
+    throw new UnprocessableEntityException('outcome must be built or failed');
+  }
+
+  return value;
+};
+
+const timingsOf = (body: ReportBaseBuildRequestDto | undefined) => {
+  const timings: unknown = body?.timings;
+
+  if (
+    timings !== undefined &&
+    (typeof timings !== 'object' || timings === null)
+  ) {
+    throw new UnprocessableEntityException('timings must be an object');
+  }
+
+  return {
+    open: millisecondsOrNull(body?.timings?.openMs, 'timings.openMs'),
+    warm: millisecondsOrNull(body?.timings?.warmMs, 'timings.warmMs'),
+    snapshot: millisecondsOrNull(
+      body?.timings?.snapshotMs,
+      'timings.snapshotMs',
+    ),
+    close: millisecondsOrNull(body?.timings?.closeMs, 'timings.closeMs'),
+  };
+};
 
 const UNAUTHORIZED =
   'Missing, rotated or unknown pool token, or a workload the trust does not match';
@@ -238,6 +318,118 @@ export class HostWorkController {
     }
   }
 
+  @Post('bases')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    operationId: 'buildBase',
+    summary:
+      'Order a base: a snapshot in the store of the pool or trust of a line’s repositories, cloned and set up',
+    description:
+      'A host of the same pool or trust takes the order like a warm sandbox of the line: it opens the working copy from `from`, or an empty one, clones the line’s repositories from its mirrors and runs their setup, then snapshots the working copy as `name` and reports the build. A failed setup fails the build. Poll GET /api/hosts/bases/{id} for the outcome.',
+  })
+  @ApiAcceptedResponse({ type: BaseBuildResponseDto })
+  @ApiUnprocessableEntityResponse({
+    description: `The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last ${BASE_BUILD_LIMITS.nameReuse}`,
+  })
+  @ApiBody({ type: BuildBaseRequestDto })
+  async buildBase(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers(TRUST_HEADER) trust: string | undefined,
+    @Body() body: BuildBaseRequestDto | undefined,
+  ): Promise<BaseBuildResponseDto> {
+    const ordered = await this.commandBus.execute<
+      BuildBaseCommand,
+      OrderedBaseBuildDto
+    >(
+      new BuildBaseCommand(
+        { bearer: bearerIn(authorization), trust },
+        text(body?.line, 'line'),
+        text(body?.name, 'name'),
+        textOrNull(body?.from, 'from'),
+      ),
+    );
+
+    if (ordered.outcome === 'unauthorized') {
+      throw new UnauthorizedException(UNAUTHORIZED);
+    }
+
+    return new BaseBuildResponseDto(ordered.build);
+  }
+
+  @Get('bases/:id')
+  @ApiOperation({
+    operationId: 'readBaseBuild',
+    summary: 'A base build that this pool or trust ordered',
+  })
+  @ApiOkResponse({ type: BaseBuildResponseDto })
+  @ApiNotFoundResponse({
+    description: 'No such build ordered through the host’s pool or trust',
+  })
+  async readBaseBuild(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers(TRUST_HEADER) trust: string | undefined,
+    @Param('id') id: string,
+  ): Promise<BaseBuildResponseDto> {
+    const found = await this.queryBus.execute<
+      BaseBuildQuery,
+      FoundBaseBuildDto
+    >(new BaseBuildQuery({ bearer: bearerIn(authorization), trust }, id));
+
+    if (found.outcome === 'unauthorized') {
+      throw new UnauthorizedException(UNAUTHORIZED);
+    }
+
+    if (found.outcome === 'unknown') {
+      throw new NotFoundException();
+    }
+
+    return new BaseBuildResponseDto(found.build);
+  }
+
+  @Put('bases/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'reportBaseBuild',
+    summary: 'Say whether the host made the snapshot of a base build',
+    description:
+      'The host the build is placed on reports it once the snapshot is made and the working copy is closed, or once a step failed. Spotlight then drains the sandbox.',
+  })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse({
+    description:
+      'No such build ordered through the host’s pool or trust, or one that is not placed on the host the report names',
+  })
+  @ApiConflictResponse({ description: 'The build is already built or failed' })
+  @ApiBody({ type: ReportBaseBuildRequestDto })
+  async reportBaseBuild(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers(TRUST_HEADER) trust: string | undefined,
+    @Param('id') id: string,
+    @Body() body: ReportBaseBuildRequestDto | undefined,
+  ): Promise<void> {
+    const reported = await this.commandBus.execute<
+      ReportBaseBuildCommand,
+      FoundBaseBuildDto
+    >(
+      new ReportBaseBuildCommand(
+        { bearer: bearerIn(authorization), trust },
+        id,
+        text(body?.host, 'host'),
+        outcomeOf(body?.outcome),
+        textOrNull(body?.error, 'error'),
+        timingsOf(body),
+      ),
+    );
+
+    if (reported.outcome === 'unauthorized') {
+      throw new UnauthorizedException(UNAUTHORIZED);
+    }
+
+    if (reported.outcome === 'unknown') {
+      throw new NotFoundException();
+    }
+  }
+
   @Post('claim')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -326,6 +518,12 @@ export class HostWorkController {
                 claimed.warm.checkouts.map(
                   (each) => new WarmCheckoutResponseDto(each.path, each.setup),
                 ),
+                claimed.warm.base
+                  ? new WarmBaseResponseDto(
+                      claimed.warm.base.name,
+                      claimed.warm.base.from,
+                    )
+                  : null,
               )
             : null,
         ),

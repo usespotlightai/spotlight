@@ -14,25 +14,16 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { CurrentMachine } from '@platform/http/decorators/current-machine.decorator';
 import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
 import { CarryGitCallCommand } from '@work/application/commands/carry-git-call.command';
-import {
-  GIT_SERVICES,
-  type GitAnswerDto,
-  type GitService,
+import type {
+  GitAnswerDto,
+  GitService,
 } from '@work/application/dto/git-call.dto';
-
-const isService = (value: string): value is GitService =>
-  GIT_SERVICES.some((each) => each === value);
-
-interface Incoming extends AsyncIterable<Uint8Array> {
-  headers: Record<string, string | string[] | undefined>;
-}
-
-interface Outgoing {
-  status(code: number): Outgoing;
-  setHeader(name: string, value: string): void;
-  write(chunk: Uint8Array): boolean;
-  end(): void;
-}
+import {
+  type GitIncoming,
+  type GitOutgoing,
+  isGitService,
+  writeGitAnswer,
+} from '@work/presentation/http/git-answer';
 
 @ApiExcludeController()
 @Controller('git/:workId/:repo')
@@ -46,10 +37,10 @@ export class GitController {
     @Param('repo') repo: string,
     @Query('service') service: string,
     @CurrentMachine() runnerId: string,
-    @Req() request: Incoming,
-    @Res() response: Outgoing,
+    @Req() request: GitIncoming,
+    @Res() response: GitOutgoing,
   ): Promise<void> {
-    if (!service || !isService(service)) {
+    if (!service || !isGitService(service)) {
       throw new BadRequestException('unsupported git service');
     }
 
@@ -71,10 +62,10 @@ export class GitController {
     @Param('repo') repo: string,
     @Param('service') service: string,
     @CurrentMachine() runnerId: string,
-    @Req() request: Incoming,
-    @Res() response: Outgoing,
+    @Req() request: GitIncoming,
+    @Res() response: GitOutgoing,
   ): Promise<void> {
-    if (!isService(service)) {
+    if (!isGitService(service)) {
       throw new NotFoundException();
     }
 
@@ -104,23 +95,12 @@ export class GitController {
 
   private async answer(
     answered: GitAnswerDto | null,
-    response: Outgoing,
+    response: GitOutgoing,
   ): Promise<void> {
     if (!answered) {
       throw new NotFoundException('this run works no repository');
     }
 
-    response.status(answered.status);
-    for (const [name, value] of Object.entries(answered.headers)) {
-      response.setHeader(name, value);
-    }
-
-    if (answered.body) {
-      for await (const chunk of answered.body) {
-        response.write(chunk);
-      }
-    }
-
-    response.end();
+    await writeGitAnswer(answered, response);
   }
 }

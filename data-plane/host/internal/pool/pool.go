@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -143,6 +144,45 @@ func (c *Client) ForgetSnapshotRemoval(ctx context.Context, archiveID string) er
 	}
 
 	return nil
+}
+
+func (c *Client) BuildBase(ctx context.Context, order protocol.BaseBuildRequest) (protocol.BaseBuild, error) {
+	var out protocol.BaseBuild
+	if _, err := c.control.Request(ctx, http.MethodPost, "/api/hosts/bases", order, &out); err != nil {
+		return protocol.BaseBuild{}, refused(err, "order the base")
+	}
+
+	return out, nil
+}
+
+func (c *Client) BaseBuild(ctx context.Context, id string) (protocol.BaseBuild, error) {
+	var out protocol.BaseBuild
+	if _, err := c.control.Request(ctx, http.MethodGet, basePath(id), nil, &out); err != nil {
+		return protocol.BaseBuild{}, fmt.Errorf("read the base build: %w", err)
+	}
+
+	return out, nil
+}
+
+func (c *Client) ReportBaseBuild(ctx context.Context, id string, report protocol.BaseBuildReport) error {
+	report.Host = c.host
+	if _, err := c.control.Request(ctx, http.MethodPut, basePath(id), report, nil); err != nil {
+		return fmt.Errorf("report the base build: %w", err)
+	}
+
+	return nil
+}
+
+func basePath(id string) string {
+	return "/api/hosts/bases/" + url.PathEscape(id)
+}
+
+func refused(err error, doing string) error {
+	var rejection *control.ResponseError
+	if errors.As(err, &rejection) && rejection.Status == http.StatusUnprocessableEntity && rejection.Message != "" {
+		return errors.New(rejection.Message)
+	}
+	return fmt.Errorf("%s: %w", doing, err)
 }
 
 func (c *Client) path() string {

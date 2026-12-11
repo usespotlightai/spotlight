@@ -27,6 +27,7 @@ describe('RunCheckoutsMapper', () => {
     ).toEqual([
       {
         remote: 'spotlight:repository',
+        repository: 'acme/api',
         path: 'api',
         branch: 'feat/retries-12345678',
         base: 'release/1.x',
@@ -34,6 +35,7 @@ describe('RunCheckoutsMapper', () => {
       },
       {
         remote: 'spotlight:repository',
+        repository: 'acme/web',
         path: 'web',
         ref: 'refs/pull/42/head',
         diffOf: 'commits',
