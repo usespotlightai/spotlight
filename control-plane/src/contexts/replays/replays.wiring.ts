@@ -1170,12 +1170,19 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StopMispricedCalibrations,
-    inject: [DrizzleReplayRepository, TRANSACTION, CLOCK],
+    inject: [DrizzleReplayRepository, ReplayCalibrations, TRANSACTION, CLOCK],
     useFactory: (
       replays: DrizzleReplayRepository,
+      calibrations: ReplayCalibrations,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new StopMispricedCalibrations(replays, transaction, clock),
+    ) =>
+      new StopMispricedCalibrations(
+        replays,
+        calibrations.standard,
+        transaction,
+        clock,
+      ),
   },
   {
     provide: StopSupersededChecks,

@@ -222,8 +222,11 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       outcome: calibrationOutcomeOf(
         stop,
         replay.endedAt,
-        status && status.kind !== 'missing'
-          ? status.calibration.measuredAt
+        status &&
+          status.kind !== 'missing' &&
+          status.kind !== 'too-few' &&
+          status.kind !== 'stale'
+          ? status.calibration
           : null,
       ),
       rates:

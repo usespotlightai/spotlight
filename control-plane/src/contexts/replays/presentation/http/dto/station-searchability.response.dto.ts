@@ -52,7 +52,7 @@ export class NotSearchableResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'Set when the last calibration stopped at its ceiling: the ceiling a calibration started now replays under, sized to what it needs unless the line writes one',
+      'Set when the last calibration stopped short and a calibration started now can pay for what it needs: the ceiling it replays under',
   })
   readonly retryCeiling: MoneyResponseDto | null;
 

@@ -55,6 +55,7 @@ const stopping = (replay: Replay) => {
         saved.push(each);
       },
     }),
+    { minTasks: 10 },
     TRANSACTION,
     CLOCK,
   );

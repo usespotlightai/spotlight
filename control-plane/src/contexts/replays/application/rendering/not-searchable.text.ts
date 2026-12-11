@@ -36,7 +36,7 @@ export interface NotSearchableText {
   readonly todo: string;
   readonly blocking: boolean;
   readonly severity: Severity;
-  // The ceiling a calibration sized to the station replays under, offered when the last one stopped at its own.
+  // The ceiling a retry replays under, offered when the last calibration stopped short.
   readonly retryCeiling: Money | null;
 }
 
@@ -96,23 +96,20 @@ type Uncalibrated = Extract<
 >;
 
 // A calibration that stopped short, retried under a ceiling that pays for it, or under a raised one (R11-P3-15, R11-P3-16).
-const retryWords = ({ stop, needed, ceiling }: CalibrationRetry): Words => {
-  const need = needed ?? ceiling;
-  const pays =
-    need.isWithin(ceiling) &&
-    (stop.kind === 'mispriced' || !ceiling.isWithin(stop.ceiling));
-
-  return {
-    reason:
-      stop.kind === 'mispriced'
-        ? `Runs cost ${money(stop.measured)}, not ${money(stop.planned)}; calibrating needs ${money(need)}.`
-        : `The calibration stopped at its ${money(stop.ceiling)} limit before it read enough tasks.`,
-    todo: pays
-      ? `Please calibrate again for about ${money(ceiling)}.`
-      : `Please raise the replay_check ceiling to about ${money(need)}.`,
-    ...(pays ? { retryCeiling: ceiling } : {}),
-  };
-};
+const retryWords = ({
+  stop,
+  needed,
+  retryCeiling,
+}: CalibrationRetry): Words => ({
+  reason:
+    stop.kind === 'mispriced'
+      ? `Runs cost ${money(stop.measured)}, not ${money(stop.planned)}; calibrating needs ${money(needed)}.`
+      : `The calibration stopped at its ${money(stop.ceiling)} limit before it read enough tasks.`,
+  todo: retryCeiling
+    ? `Please calibrate again for about ${money(retryCeiling)}.`
+    : `Please raise the replay_check ceiling to about ${money(needed)}.`,
+  ...(retryCeiling ? { retryCeiling } : {}),
+});
 
 const uncalibratedWords = (
   reason: Uncalibrated,
@@ -307,7 +304,7 @@ const wordsOf = (
   }
 };
 
-// retry: set when the station's last calibration stopped at its ceiling.
+// retry: set when the station's last calibration stopped short.
 export const notSearchableText = (
   reason: NotSearchable,
   retry: CalibrationRetry | null = null,

@@ -42,6 +42,7 @@ import {
 } from '@replays/domain/services/calibration-status';
 import {
   type CalibrationRetry,
+  calibrationRetryOf,
   calibrationStopOf,
 } from '@replays/domain/services/calibration-stop';
 import {
@@ -169,7 +170,6 @@ export type PlanRefusal =
   | { readonly outcome: 'no-runs-to-replay' | 'searching' }
   | { readonly outcome: 'measuring'; readonly replayId: ReplayId };
 
-// A reading that read too few tasks as its replay stopped at its ceiling, and the ceiling a calibration started now replays under.
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
   readonly refusal: PlanRefusal | null;
@@ -884,16 +884,14 @@ export class ReplayCalibrations {
     const ceiling = await this.ceilingOf(set, price);
 
     return (
-      ceiling && {
+      ceiling &&
+      calibrationRetryOf(
         stop,
-        needed:
-          price?.kind === 'priced'
-            ? wholeCeilingOf(
-                calibrationStartNeed(price, this.standard.minTasks),
-              )
-            : null,
+        price?.kind === 'priced'
+          ? wholeCeilingOf(calibrationStartNeed(price, this.standard.minTasks))
+          : null,
         ceiling,
-      }
+      )
     );
   }
 

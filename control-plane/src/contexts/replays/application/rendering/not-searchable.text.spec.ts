@@ -1,4 +1,5 @@
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
+import { calibrationRetryOf } from '@replays/domain/services/calibration-stop';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -137,11 +138,11 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       minSideTasks: 5,
       measured: true,
     } as const;
-    const retry = {
-      stop: { kind: 'ceiling', ceiling: Money.of(9.26144, 'USD') },
-      needed: Money.ceiling(22, 'USD'),
-      ceiling: Money.ceiling(22, 'USD'),
-    } as const;
+    const retry = calibrationRetryOf(
+      { kind: 'ceiling', ceiling: Money.of(9.26144, 'USD') },
+      Money.ceiling(22, 'USD'),
+      Money.ceiling(22, 'USD'),
+    );
 
     expect(notSearchableText(tooFew, retry)).toMatchObject({
       reason:
@@ -168,11 +169,14 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     } as const;
 
     expect(
-      notSearchableText(missing, {
-        stop: { kind: 'ceiling', ceiling: Money.ceiling(11, 'USD') },
-        needed: Money.ceiling(18, 'USD'),
-        ceiling: Money.ceiling(11, 'USD'),
-      }),
+      notSearchableText(
+        missing,
+        calibrationRetryOf(
+          { kind: 'ceiling', ceiling: Money.ceiling(11, 'USD') },
+          Money.ceiling(18, 'USD'),
+          Money.ceiling(11, 'USD'),
+        ),
+      ),
     ).toMatchObject({
       todo: 'Please raise the replay_check ceiling to about $18.00.',
       retryCeiling: null,
@@ -193,15 +197,18 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     } as const;
 
     expect(
-      notSearchableText(missing, {
-        stop: {
-          kind: 'mispriced',
-          measured: Money.of(0.22, 'USD'),
-          planned: Money.of(0.076, 'USD'),
-        },
-        needed: Money.ceiling(18, 'USD'),
-        ceiling: Money.ceiling(18, 'USD'),
-      }),
+      notSearchableText(
+        missing,
+        calibrationRetryOf(
+          {
+            kind: 'mispriced',
+            measured: Money.of(0.22, 'USD'),
+            planned: Money.of(0.076, 'USD'),
+          },
+          Money.ceiling(18, 'USD'),
+          Money.ceiling(18, 'USD'),
+        ),
+      ),
     ).toMatchObject({
       reason: 'Runs cost $0.22, not $0.08; calibrating needs $18.00.',
       todo: 'Please calibrate again for about $18.00.',

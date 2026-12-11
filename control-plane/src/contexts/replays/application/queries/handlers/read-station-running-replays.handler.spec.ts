@@ -405,7 +405,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   });
 
   // r11-a Code Review (R11-P3-16): 01f62479 stopped at its ceiling with no reading, yet read "Calibrated the station".
-  it('says a calibration stopped at its ceiling short of a reading, and one whose runs read the station since it ended (R11-P3-16)', async () => {
+  it('says a calibration stopped at its ceiling short of a reading, and one that read too few tasks, and one whose runs read the station since it ended (R11-P3-16)', async () => {
     const atCeiling = reserved(
       aReplay({
         id: 'replay_calibration',
@@ -427,6 +427,14 @@ describe('ReadStationRunningReplaysHandler', () => {
     await memory.setRepository.add(aSet(10));
     status = partial<CalibrationStatus>({
       kind: 'too-few',
+      measuring: null,
+      calibration: partial<StationCalibration>({ measuredAt: NOW }),
+    });
+
+    expect((await read()).lastCalibration?.outcome).toBe('ceiling');
+
+    status = partial<CalibrationStatus>({
+      kind: 'tracks-live',
       measuring: null,
       calibration: partial<StationCalibration>({ measuredAt: NOW }),
     });

@@ -28,7 +28,7 @@ export interface SearchCeilingSplit {
   readonly perRun: Money;
   readonly seed: Money;
   readonly seedReplay: Money;
-  // The most a calibrating seed may take for its calibration: its share and the answer's, which a seed stopped at its ceiling never replays.
+  // The most a calibrating seed may take for its calibration: its share and the answer's.
   readonly seedCalibration: Money;
   readonly oracle: Money;
   readonly searchReplay: Money;

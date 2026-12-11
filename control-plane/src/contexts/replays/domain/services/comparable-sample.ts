@@ -61,11 +61,8 @@ export const runPricesOf = (
     : null;
 };
 
-// The priced runs that price a replay as surely as one that finished, and that a calibration reads its plan's price against before it stops for it.
+// The priced runs that price a replay as surely as one that finished.
 const TRUSTED_PRICED_RUNS = 10;
-
-// How far a calibration's runs may cost above the price its plan showed before it stops (R11-P3-16).
-const MISPRICED_RATIO = 1.5;
 
 // What a replay's runs cost, and when it started.
 export interface ReplayedRunPrices extends RunPrices {
@@ -470,30 +467,6 @@ export const replayRunPricesOf = (
   const prices = runPricesOf(costs, currency);
 
   return prices && { ...prices, runs: costs.length };
-};
-
-// What a calibration a person started measured its runs at, once enough of them cost well above the price its plan showed and the rest would not fit what its runs may spend; null while not (R11-P3-16).
-export const outpricedPlanOf = (replay: {
-  readonly calibration: boolean;
-  readonly searchId: unknown;
-  readonly plannedRate: Money | null;
-  readonly runsPart: Money;
-  readonly entries: readonly { readonly totalCost: Money | null }[];
-}): PricedRuns | null => {
-  const planned = replay.plannedRate;
-
-  if (!replay.calibration || replay.searchId !== null || !planned) {
-    return null;
-  }
-
-  const prices = replayRunPricesOf(replay, planned.currency);
-
-  return prices &&
-    prices.runs >= TRUSTED_PRICED_RUNS &&
-    prices.perRun.amount > MISPRICED_RATIO * planned.amount &&
-    !prices.perRun.scaled(replay.entries.length, 1).isWithin(replay.runsPart)
-    ? prices
-    : null;
 };
 
 // The seed replays a pattern's tasks in pairs first, to tell whether the live config shows it.

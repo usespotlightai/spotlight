@@ -1025,7 +1025,7 @@ describe('ReplayCalibrations', () => {
       });
       // Ten tasks twice and the runs in flight, at the $0.22 its own runs cost.
       expect(retry?.needed).toEqual(Money.ceiling(5, 'USD'));
-      expect(retry?.ceiling).toEqual(Money.ceiling(11, 'USD'));
+      expect(retry?.retryCeiling).toEqual(Money.ceiling(11, 'USD'));
       expect(
         await calibrations.retryOf(SET, { kind: 'missing', measuring: ran.id }),
       ).toBeNull();
