@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 )
 
 type recordedStarts struct {
@@ -45,7 +47,7 @@ func TestRecordsTheArchiveRestoredAndTheCommitEachCheckoutIsAt(t *testing.T) {
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Attempt: 2, Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api"}, {Path: "web"}}}}
 
-	if err := recordStart(context.Background(), to, run, dir, "archive_1"); err != nil {
+	if err := recordStart(context.Background(), to, run, dir, "archive_1", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
@@ -71,7 +73,7 @@ func TestRecordsTheArchiveRestoredAndTheCommitEachCheckoutIsAt(t *testing.T) {
 func TestRecordsARunThatRestoredNothingAsStartingAfresh(t *testing.T) {
 	to := &recordedStarts{}
 
-	if err := recordStart(context.Background(), to, protocol.Run{ID: "run_1"}, t.TempDir(), ""); err != nil {
+	if err := recordStart(context.Background(), to, protocol.Run{ID: "run_1"}, t.TempDir(), "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
@@ -90,12 +92,48 @@ func TestTellsNothingWhenACheckoutHasNoCommitToName(t *testing.T) {
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api"}, {Path: "missing"}}}}
 
-	err := recordStart(context.Background(), to, run, dir, "")
+	err := recordStart(context.Background(), to, run, dir, "", slog.New(slog.DiscardHandler))
 
 	if err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Errorf("recording a checkout that is not there said %v", err)
 	}
 	if len(to.points) != 0 {
 		t.Errorf("recorded %+v, want nothing", to.points)
+	}
+}
+
+func TestRecordsTheCommitEachCheckoutsBaseBranchWasAtAsTheRunFetchedIt(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+
+	dir := t.TempDir()
+	api := committed(t, dir, "api")
+	repository := filepath.Join(dir, "api")
+	git(t, repository, "update-ref", "refs/remotes/origin/develop", api)
+	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "task")
+	head := git(t, repository, "rev-parse", "HEAD")
+
+	to := &recordedStarts{}
+	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api", Base: "develop"}}}}
+
+	if err := recordStart(context.Background(), to, run, dir, "", slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+
+	want := protocol.CheckoutHead{Path: "api", Commit: head, Base: api}
+	if len(to.points) != 1 || len(to.points[0].Checkouts) != 1 || to.points[0].Checkouts[0] != want {
+		t.Errorf("recorded %+v, want %+v", to.points, want)
+	}
+}
+
+func TestAReplayRefusesABaseCommitThatIsNotAFullSHA(t *testing.T) {
+	for _, base := range []string{"--upload-pack=touch /tmp/owned", "main", "abc123"} {
+		run := protocol.Run{Spec: protocol.Spec{Replay: &protocol.Replay{
+			Checkouts: []protocol.CheckoutHead{{Path: "acme/api", Commit: strings.Repeat("a", 40), Base: base}},
+		}}}
+		if past, err := pastOf(run, &gitproxy.Serving{Remote: "http://127.0.0.1:1"}); err == nil {
+			t.Errorf("pastOf took the base %q as %v, want it refused", base, past)
+		}
 	}
 }

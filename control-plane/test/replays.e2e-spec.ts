@@ -80,6 +80,7 @@ const POOL_TOKEN = `${'p'.repeat(8)}${randomUUID().replaceAll('-', '')}`;
 const DELIVERY = randomUUID();
 const BUILD = randomUUID();
 const SHIP = randomUUID();
+const BASE_COMMIT = '9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d';
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 
 const attachmentStore = partial<AttachmentStorePort>({
@@ -190,7 +191,7 @@ const anOriginal = async (): Promise<Original> => {
       startingPoint: true,
     },
     startedFromArchiveId: archiveId,
-    startedFromCheckouts: [{ path: 'api', commit: COMMIT }],
+    startedFromCheckouts: [{ path: 'api', commit: COMMIT, base: BASE_COMMIT }],
     startedFromAttempt: 1,
     startedFromAt: at,
   });
@@ -603,7 +604,14 @@ describe('a replay claimed by a runner', () => {
     expect(run.attempt).toBe(1);
     expect(spec.replay).toEqual({
       archive: original.archiveId,
-      checkouts: [{ path: 'api', commit: COMMIT, repository: 'acme/api' }],
+      checkouts: [
+        {
+          path: 'api',
+          commit: COMMIT,
+          repository: 'acme/api',
+          base: BASE_COMMIT,
+        },
+      ],
       movesOnAfter: ['ship'],
       asOf: original.startedAt.toISOString(),
     });

@@ -42,6 +42,7 @@ import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
+import { JUDGE_CHANGES } from '@insights/application/ports/judge-changes.port';
 import {
   LINE_RUN_SPEND,
   type LineRunSpendPort,
@@ -68,6 +69,7 @@ import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { DropReplaySetEntryCommand } from '@replays/application/commands/drop-replay-set-entry.command';
 import { DropReplaySetEntryHandler } from '@replays/application/commands/handlers/drop-replay-set-entry.handler';
@@ -338,6 +340,7 @@ import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-si
 import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
+import { DrizzleJudgeChanges } from '@replays/infrastructure/persistence/drizzle/readers/judge-changes.reader';
 import { DrizzleReplayedCandidatesReader } from '@replays/infrastructure/persistence/drizzle/readers/replayed-candidates.reader';
 import { DrizzleStationConfigPullRequests } from '@replays/infrastructure/persistence/drizzle/readers/station-config-pull-requests.reader';
 import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
@@ -953,6 +956,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   {
     provide: STATION_CONFIG_PULL_REQUESTS,
     useExisting: DrizzleStationConfigPullRequests,
+  },
+  {
+    provide: JUDGE_CHANGES,
+    inject: [DrizzleContext, ReplayCalibrations],
+    useFactory: (context: DrizzleContext, calibrations: ReplayCalibrations) =>
+      new DrizzleJudgeChanges(context, calibrations.standard),
   },
   {
     provide: RequestChangeJudging,

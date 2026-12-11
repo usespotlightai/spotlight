@@ -36,6 +36,8 @@ export interface TrialCheckout {
   readonly path: string;
   readonly repository: string;
   readonly commit: string;
+  /** The commit the original's base branch was at when it started: the trial serves its base branch there. */
+  readonly base?: string;
 }
 
 export type TrialOrdering =

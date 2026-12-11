@@ -97,6 +97,7 @@ const trialOrderOf = (run: RunId, trial: WorkTrialRun): RunOrderContract => {
           path: each.path,
           commit: each.commit,
           repository: each.repository,
+          ...(each.base === undefined ? {} : { base: each.base }),
         })),
         movesOnAfter: [...trial.movesOnAfter.words],
         asOf: trial.asOf?.toISOString() ?? null,

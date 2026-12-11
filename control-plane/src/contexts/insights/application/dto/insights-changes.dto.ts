@@ -1,4 +1,5 @@
 import type { PeriodDto } from '@insights/application/dto/insights.dto';
+import type { JudgeReading } from '@insights/application/ports/judge-changes.port';
 import type { ConfigPart } from '@insights/application/ports/work.port';
 import type { AgentConfigOutcome } from '@insights/domain/services/agent-config-comparison';
 import type { MeasureVerdict } from '@insights/domain/services/change-verdict';
@@ -18,9 +19,18 @@ export interface ChangeMarkerDto {
   readonly changes: readonly ConfigPart[];
 }
 
+export interface JudgeChangeDto {
+  readonly lineId: string;
+  readonly stationId: string;
+  readonly appliedAt: string;
+  readonly pullRequest: string | null;
+  readonly readings: readonly JudgeReading[];
+}
+
 export interface InsightsChangesDto {
   readonly period: PeriodDto;
   readonly markers: readonly ChangeMarkerDto[];
+  readonly judgeChanges: readonly JudgeChangeDto[];
 }
 
 export type AgentConfigOutcomeDto = AgentConfigOutcome;

@@ -115,6 +115,7 @@ interface RunStartedFromFact {
   readonly checkouts: readonly {
     readonly path: string;
     readonly commit: string;
+    readonly base?: string;
   }[];
 }
 

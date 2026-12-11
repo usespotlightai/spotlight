@@ -4,6 +4,8 @@ import type {
   HarnessResponseDto,
   InsightsAgentConfigsResponseDto,
   InsightsChangesResponseDto,
+  JudgeChangeResponseDto,
+  JudgeReadingResponseDto,
   SizeBoundResponseDto,
 } from '@/lib/api';
 import { formatHarness, formatModel, formatShare } from '@/lib/insights';
@@ -12,6 +14,8 @@ import { nonEmpty } from '@/lib/non-empty';
 
 export type InsightsChanges = InsightsChangesResponseDto;
 export type ChangeMarker = ChangeMarkerResponseDto;
+export type JudgeChange = JudgeChangeResponseDto;
+type JudgeReading = JudgeReadingResponseDto;
 export type InsightsAgentConfigs = InsightsAgentConfigsResponseDto;
 export type AgentConfigOutcome = AgentConfigOutcomeResponseDto;
 export type SizeBound = SizeBoundResponseDto;
@@ -229,3 +233,45 @@ export const CHANGE_HEADINGS: readonly NestedHeading[] = [
 
 export const CHANGES_NOTE =
   'Every station config change, latest first. Open one to compare runs before and after.';
+
+const JUDGE_SIDES: Readonly<Record<JudgeReading['side'], string>> = {
+  accepted: 'Accepted succeed',
+  'sent-back': 'Sent back succeed',
+  discordance: 'A/A discordance',
+};
+
+/** One re-judging reading of a judge change, before and after, against its bar. */
+export const formatJudgeReading = (reading: JudgeReading): string =>
+  reading.before === null && reading.after === null
+    ? `${JUDGE_SIDES[reading.side]} not read`
+    : `${JUDGE_SIDES[reading.side]} ${formatShare(reading.before)} → ${formatShare(reading.after)} (${reading.atMost ? 'at most' : 'at least'} ${formatShare(reading.bar)})`;
+
+export type ChangeRow =
+  | {
+      readonly kind: 'agent';
+      readonly at: string;
+      readonly marker: ChangeMarker;
+    }
+  | {
+      readonly kind: 'judge';
+      readonly at: string;
+      readonly change: JudgeChange;
+    };
+
+/** Agent config changes by their first run and judge changes by their apply, latest first. */
+export const changeRowsOf = (changes: InsightsChanges): readonly ChangeRow[] =>
+  [
+    ...changes.markers.map((marker): ChangeRow => ({
+      kind: 'agent',
+      at: marker.firstRunAt,
+      marker,
+    })),
+    ...changes.judgeChanges.map((change): ChangeRow => ({
+      kind: 'judge',
+      at: change.appliedAt,
+      change,
+    })),
+  ].sort((one, other) => other.at.localeCompare(one.at));
+
+export const judgeChangeKey = (change: JudgeChange): string =>
+  `${change.stationId}:judge:${change.appliedAt}`;

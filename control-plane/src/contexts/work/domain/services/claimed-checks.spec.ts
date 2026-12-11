@@ -1,5 +1,8 @@
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import {
   claimedChecksIn,
+  misstatedPullRequests,
+  unopenedClaim,
   type RanStep,
   unbackedClaims,
   unbackedNotice,
@@ -392,5 +395,198 @@ describe('unbackedNotice', () => {
 
   it('says nothing where every claim is backed', () => {
     expect(unbackedNotice([])).toBeNull();
+  });
+});
+
+const pullRequest = (number: number, state: 'open' | 'merged' | 'closed') => ({
+  url: PullRequestUrl.of(
+    `https://github.com/usespotlightai/qa-tidepool/pull/${number}`,
+  ),
+  open: state === 'open',
+  merged: state === 'merged',
+});
+
+describe('misstatedPullRequests (R11-P3-9)', () => {
+  // Run 067ee5dc's first line, while #699 was open with changes requested.
+  const RUN_067EE5DC = [
+    'Task complete: 4xx exit code test added and merged.',
+    '',
+    '## Tests',
+    'All probe package tests pass (5 packages):',
+  ].join('\n');
+
+  it('flags a merge the task’s pull request did not have', () => {
+    expect(
+      misstatedPullRequests(RUN_067EE5DC, [pullRequest(699, 'open')]),
+    ).toEqual([
+      {
+        claim: 'merged',
+        why: 'pull-request-state',
+        pullRequest: '#699',
+        seen: 'open',
+      },
+    ]);
+    expect(
+      misstatedPullRequests('PR #699 merged.', [pullRequest(699, 'closed')]),
+    ).toEqual([
+      {
+        claim: 'merged',
+        why: 'pull-request-state',
+        pullRequest: '#699',
+        seen: 'closed',
+      },
+    ]);
+  });
+
+  it('flags a close of a pull request that is open', () => {
+    expect(
+      misstatedPullRequests('Closed PR #699 as a duplicate.', [
+        pullRequest(699, 'open'),
+      ]),
+    ).toEqual([
+      {
+        claim: 'closed',
+        why: 'pull-request-state',
+        pullRequest: '#699',
+        seen: 'open',
+      },
+    ]);
+  });
+
+  it('flags a merge into the base, or one said after review', () => {
+    const open = [pullRequest(699, 'open')];
+
+    for (const note of [
+      'PR #699 merged into main.',
+      'PR #699 was merged after review.',
+      'The change was merged in.',
+    ]) {
+      expect(misstatedPullRequests(note, open)).toEqual([
+        {
+          claim: 'merged',
+          why: 'pull-request-state',
+          pullRequest: '#699',
+          seen: 'open',
+        },
+      ]);
+    }
+  });
+
+  it('takes a claim Spotlight saw hold, or cannot check', () => {
+    expect(
+      misstatedPullRequests(RUN_067EE5DC, [pullRequest(699, 'merged')]),
+    ).toEqual([]);
+    expect(misstatedPullRequests(RUN_067EE5DC, [])).toEqual([]);
+    expect(
+      misstatedPullRequests('Closed #699.', [pullRequest(699, 'closed')]),
+    ).toEqual([]);
+    expect(
+      misstatedPullRequests('Rebased after #650 merged; #650 is merged.', [
+        pullRequest(699, 'open'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('reads no claim in a merge to come, a merged base or a closed issue', () => {
+    const open = [pullRequest(699, 'open')];
+
+    for (const note of [
+      'PR #699 ready for merge.',
+      'Merged main into the branch and resolved the CHANGELOG conflict.',
+      'Merged origin/main to pick up the new fixture.',
+      'It will be merged once CI passes.',
+      'Not merged yet: it waits on review.',
+      'Branch merges cleanly with main.',
+      'This closed issue #12.',
+      'Closed the file handle in the reporter.',
+      'Merged in the latest main.',
+      'Merged the dependency bump into the lockfile.',
+    ]) {
+      expect(misstatedPullRequests(note, open)).toEqual([]);
+    }
+  });
+
+  it('reads no claim in code, a quotation, a time or a case, or of another repository’s or another pull request', () => {
+    const open = [pullRequest(699, 'open')];
+
+    for (const note of [
+      'Added a `merged` flag to the PR model.',
+      'The bot posts "PR merged" twice.',
+      'Rebased after the dependency PR merged.',
+      'Handled the case where the PR is merged or closed.',
+      'Bumped to acme/lib#699, which is merged.',
+      'Upstream https://github.com/acme/lib/pull/699 merged.',
+      'This PR (#699) builds on #650, which was merged.',
+    ]) {
+      expect(misstatedPullRequests(note, open)).toEqual([]);
+    }
+    expect(
+      misstatedPullRequests('usespotlightai/qa-tidepool#699 merged.', open),
+    ).toHaveLength(1);
+  });
+});
+
+describe('unbackedNotice for a pull request’s state (R11-P3-9)', () => {
+  it('says in one sentence what Spotlight sees, before the checks', () => {
+    expect(
+      unbackedNotice([
+        { claim: 'tests', why: 'not-run' },
+        {
+          claim: 'merged',
+          why: 'pull-request-state',
+          pullRequest: '#699',
+          seen: 'open',
+        },
+      ]),
+    ).toBe(
+      [
+        '**This note says #699 is merged, but Spotlight sees it open.**',
+        '',
+        '**Spotlight could not confirm this note’s checks from the run’s commands.**',
+        '- It says the tests pass, but the run ran no test command Spotlight recognises.',
+        'Run them again before relying on the note.',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('unopenedClaim (R11-P3-9)', () => {
+  it('flags closing as complete at a station that opens pull requests, with none', () => {
+    expect(
+      unopenedClaim({
+        suggestsClosing: true,
+        opensPullRequests: true,
+        known: [],
+      }),
+    ).toEqual([{ claim: 'complete', why: 'no-pull-request' }]);
+    expect(
+      unbackedNotice([{ claim: 'complete', why: 'no-pull-request' }]),
+    ).toBe(
+      '**This note says the work is complete, but the task has no pull request.**',
+    );
+  });
+
+  it('takes it where a pull request exists, the station opens none, or the run closes nothing', () => {
+    expect(
+      unopenedClaim({
+        suggestsClosing: true,
+        opensPullRequests: true,
+        known: [pullRequest(711, 'open')],
+      }),
+    ).toEqual([]);
+    expect(
+      unopenedClaim({
+        suggestsClosing: true,
+        opensPullRequests: false,
+        known: [],
+      }),
+    ).toEqual([]);
+    expect(
+      unopenedClaim({
+        suggestsClosing: false,
+        opensPullRequests: true,
+        known: [],
+      }),
+    ).toEqual([]);
   });
 });

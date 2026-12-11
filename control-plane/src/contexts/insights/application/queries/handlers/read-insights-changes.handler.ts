@@ -4,6 +4,7 @@ import type {
 } from '@insights/application/dto/insights-changes.dto';
 import { periodOf } from '@insights/application/dto/insights.dto';
 import type { InsightsReaderPort } from '@insights/application/ports/insights-reader.port';
+import type { JudgeChangesPort } from '@insights/application/ports/judge-changes.port';
 import type { WorkPort } from '@insights/application/ports/work.port';
 import {
   type ConfigPair,
@@ -31,6 +32,7 @@ export class ReadInsightsChangesHandler implements QueryHandlerPort<
     private readonly scopes: TeamScopes,
     private readonly reader: InsightsReaderPort,
     private readonly work: WorkPort,
+    private readonly judges: JudgeChangesPort,
   ) {}
 
   async execute(query: ReadInsightsChangesQuery): Promise<InsightsChangesDto> {
@@ -65,9 +67,19 @@ export class ReadInsightsChangesHandler implements QueryHandlerPort<
         };
       });
 
+      const judgeChanges = await this.judges.appliedIn({
+        workspaceId: access.workspaceId,
+        teamId: access.teamId,
+        ...period.current,
+      });
+
       return {
         period: periodOf(period),
         markers,
+        judgeChanges: judgeChanges.map((each) => ({
+          ...each,
+          appliedAt: each.appliedAt.toISOString(),
+        })),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

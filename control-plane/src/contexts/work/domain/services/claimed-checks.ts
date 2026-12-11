@@ -1,10 +1,12 @@
 import { cut } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
+import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 import {
   type ShellStatement,
   shellStatementsOf,
 } from '@shared-kernel/domain/services/shell-commands';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 /** What a hand-over note may claim passes. */
 export type ClaimedCheck = 'tests' | 'typecheck';
@@ -21,7 +23,24 @@ export interface RanStep {
   readonly changed: boolean;
 }
 
+/** What a hand-over note may claim became of its pull request. */
+type ClaimedState = 'merged' | 'closed';
+
+/** A pull request of the task, as Spotlight last saw it on GitHub. */
+export interface KnownPullRequest {
+  readonly url: PullRequestUrl;
+  readonly open: boolean;
+  readonly merged: boolean;
+}
+
 export type UnbackedClaim =
+  | { readonly claim: 'complete'; readonly why: 'no-pull-request' }
+  | {
+      readonly claim: ClaimedState;
+      readonly why: 'pull-request-state';
+      readonly pullRequest: string;
+      readonly seen: 'open' | 'closed';
+    }
   | { readonly claim: ClaimedCheck; readonly why: 'not-run' }
   | {
       readonly claim: ClaimedCheck;
@@ -619,6 +638,135 @@ export const claimedChecksIn = (note: string): readonly ClaimedCheck[] => {
   return [...claimed];
 };
 
+// "Merged main into the branch" or "merged in the latest main" brings the base in; "merged into main" is the change.
+const MERGED =
+  /\bmerged\b(?!\s+(?:in\s+|with\s+|from\s+)?(?:the\s+|latest\s+|recent\s+)*(?:main|master|develop|trunk|base|origin|upstream)\b)/;
+
+// A merge is of the change itself where the clause names a pull request, the task, or the work just added.
+const OF_THE_CHANGE = /\b(?:task|change)\b|\band merged\b/;
+
+const CLOSED = /\bclosed\b/;
+
+const PULL_REQUEST_WORD = /\b(?:pr|pull request)s?\b|#\d+|\/pull\/\d+/;
+
+// A clause about what is still to come, or about an issue, claims no state the pull request is in now.
+const STATE_DOUBTED =
+  /n't\b|\b(?:not|never|yet|once|until|when|if|unless|ready|awaiting|waiting|pending|should|will|could|would|to be|issues?)\b/;
+
+// "Rebased after the dependency PR merged" or "the case where the PR is closed" names a merge as a time or a case.
+const SUBORDINATE =
+  /\b(?:after|before|since|where|whether)\b.*\b(?:merged|closed)\b/;
+
+// Code and quotations are words the note shows, not what it says happened: "added a `merged` flag".
+const QUOTED = /`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g;
+
+// `#699`, `acme/widgets#699`, or a link's `acme/widgets/pull/699`, with the repository where the note names it.
+const NAMED_PULL_REQUESTS =
+  /(?:\b([\w.-]+\/[\w.-]+)\/pull\/|(?:\b([\w.-]+\/[\w.-]+))?#)(\d+)\b/g;
+
+/** A pull request a note names: its number, and its repository where the note gives one. */
+interface NamedPullRequest {
+  readonly repository: string | null;
+  readonly number: number;
+}
+
+const isNamed = (known: KnownPullRequest, named: NamedPullRequest): boolean =>
+  known.url.number === named.number &&
+  (named.repository === null ||
+    sameRepositoryName(known.url.repository?.value ?? null, named.repository));
+
+const labelOf = (url: PullRequestUrl): string =>
+  url.number === null ? url.value : `#${url.number}`;
+
+const stateClaimsIn = (
+  note: string,
+): readonly { claim: ClaimedState; named: readonly NamedPullRequest[] }[] =>
+  note
+    .toLowerCase()
+    .replace(QUOTED, ' ')
+    .split(CLAUSES)
+    .flatMap((clause) => {
+      if (STATE_DOUBTED.test(clause) || SUBORDINATE.test(clause)) {
+        return [];
+      }
+
+      const claim: ClaimedState | null =
+        MERGED.test(clause) &&
+        (PULL_REQUEST_WORD.test(clause) || OF_THE_CHANGE.test(clause))
+          ? 'merged'
+          : CLOSED.test(clause) && PULL_REQUEST_WORD.test(clause)
+            ? 'closed'
+            : null;
+      const named = [...clause.matchAll(NAMED_PULL_REQUESTS)].map(
+        (each): NamedPullRequest => ({
+          repository: itemAt(each, 1) ?? itemAt(each, 2) ?? null,
+          number: Number(itemAt(each, 3)),
+        }),
+      );
+
+      return claim === null ? [] : [{ claim, named }];
+    });
+
+/**
+ * The states a note claims the task's pull requests are in that Spotlight saw otherwise: merged while open or closed
+ * unmerged, or closed while open. A claim naming no pull request is of all the task's; one naming any other is of
+ * none of them.
+ */
+export const misstatedPullRequests = (
+  note: string,
+  known: readonly KnownPullRequest[],
+): readonly UnbackedClaim[] => {
+  const gaps = new Map<string, UnbackedClaim>();
+
+  for (const { claim, named } of stateClaimsIn(note)) {
+    // A clause that also names a pull request not the task's may say the state of that one: "builds on #650, merged".
+    if (named.some((each) => !known.some((pr) => isNamed(pr, each)))) {
+      continue;
+    }
+
+    const meant =
+      named.length === 0
+        ? known
+        : known.filter((each) => named.some((one) => isNamed(each, one)));
+    const holds =
+      claim === 'merged'
+        ? meant.some((each) => each.merged)
+        : meant.some((each) => !each.open);
+
+    if (holds && named.length === 0) {
+      continue;
+    }
+
+    for (const each of meant) {
+      const wrong = claim === 'merged' ? !each.merged : each.open;
+
+      if (wrong && !gaps.has(each.url.value)) {
+        gaps.set(each.url.value, {
+          claim,
+          why: 'pull-request-state',
+          pullRequest: labelOf(each.url),
+          seen: each.open ? 'open' : 'closed',
+        });
+      }
+    }
+  }
+
+  return [...gaps.values()];
+};
+
+/**
+ * A run that suggests closing its task as complete at a station that opens pull requests, while the task has none:
+ * the work never reached a pull request, whatever the note says.
+ */
+export const unopenedClaim = (at: {
+  readonly suggestsClosing: boolean;
+  readonly opensPullRequests: boolean;
+  readonly known: readonly KnownPullRequest[];
+}): readonly UnbackedClaim[] =>
+  at.suggestsClosing && at.opensPullRequests && at.known.length === 0
+    ? [{ claim: 'complete', why: 'no-pull-request' }]
+    : [];
+
 const unbackedOf = (
   claim: ClaimedCheck,
   steps: readonly RanStep[],
@@ -672,7 +820,17 @@ const NAMED: Readonly<Record<ClaimedCheck, string>> = {
   typecheck: 'typecheck command',
 };
 
-const reasonOf = (gap: UnbackedClaim): string => {
+type StateGap = Extract<
+  UnbackedClaim,
+  { why: 'pull-request-state' | 'no-pull-request' }
+>;
+
+type CheckGap = Exclude<UnbackedClaim, StateGap>;
+
+const isStateGap = (gap: UnbackedClaim): gap is StateGap =>
+  gap.why === 'pull-request-state' || gap.why === 'no-pull-request';
+
+const reasonOf = (gap: CheckGap): string => {
   const named = NAMED[gap.claim];
 
   switch (gap.why) {
@@ -691,12 +849,31 @@ const reasonOf = (gap: UnbackedClaim): string => {
   }
 };
 
-/** What the next station and people read under a hand-over note whose claims the run's commands do not back. */
+const checksNotice = (gaps: readonly CheckGap[]): readonly string[] =>
+  gaps.length === 0
+    ? []
+    : [
+        [
+          '**Spotlight could not confirm this note’s checks from the run’s commands.**',
+          ...gaps.map(
+            (each) => `- ${SAYS[each.claim]}, but ${reasonOf(each)}.`,
+          ),
+          'Run them again before relying on the note.',
+        ].join('\n'),
+      ];
+
+const stateNotice = (gap: StateGap): string =>
+  gap.why === 'no-pull-request'
+    ? '**This note says the work is complete, but the task has no pull request.**'
+    : `**This note says ${gap.pullRequest} is ${gap.claim}, but Spotlight sees it ${gap.seen === 'open' ? 'open' : 'closed unmerged'}.**`;
+
+/** What the next station and people read under a hand-over note whose claims the run's commands or its pull requests do not back. */
 export const unbackedNotice = (gaps: readonly UnbackedClaim[]): string | null =>
   gaps.length === 0
     ? null
     : [
-        '**Spotlight could not confirm this note’s checks from the run’s commands.**',
-        ...gaps.map((each) => `- ${SAYS[each.claim]}, but ${reasonOf(each)}.`),
-        'Run them again before relying on the note.',
-      ].join('\n');
+        ...gaps.filter(isStateGap).map(stateNotice),
+        ...checksNotice(
+          gaps.filter((each): each is CheckGap => !isStateGap(each)),
+        ),
+      ].join('\n\n');

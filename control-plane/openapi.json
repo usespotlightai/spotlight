@@ -31200,6 +31200,11 @@
             "type": "string",
             "example": "4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a",
             "description": "The commit HEAD was at when the runner read it, as its full SHA-1 or SHA-256. For a starting point, after the working copy was restored and the checkout prepared. For a completion, at the end of the turn."
+          },
+          "base": {
+            "type": "string",
+            "example": "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d",
+            "description": "For a starting point, the commit the checkout’s base branch was at as the run fetched it, as its full SHA. A replay of the run serves its base branch at this commit."
           }
         },
         "required": [
@@ -47121,6 +47126,91 @@
           "changes"
         ]
       },
+      "JudgeReadingResponseDto": {
+        "type": "object",
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "sent-back",
+              "discordance"
+            ],
+            "description": "Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance"
+          },
+          "before": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.79,
+            "description": "The share with the station’s claims; none where nothing was read"
+          },
+          "after": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.32,
+            "description": "The share with the proposed claims; none where nothing was read"
+          },
+          "bar": {
+            "type": "number",
+            "example": 0.3,
+            "description": "The bar the share is held to"
+          },
+          "atMost": {
+            "type": "boolean",
+            "description": "Whether the bar is a most rather than a least"
+          },
+          "meets": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the share with the proposed claims meets the bar; none where nothing was read"
+          }
+        },
+        "required": [
+          "side",
+          "before",
+          "after",
+          "bar",
+          "atMost",
+          "meets"
+        ]
+      },
+      "JudgeChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "b0c7e1f4-1a2b-4c3d-9e8f-7a6b5c4d3e2f"
+          },
+          "stationId": {
+            "type": "string",
+            "example": "d41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80"
+          },
+          "appliedAt": {
+            "type": "string",
+            "example": "2026-12-11T10:30:47.000Z",
+            "description": "When the merged change was applied to the line"
+          },
+          "pullRequest": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/infra/pull/705"
+          },
+          "readings": {
+            "description": "The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgeReadingResponseDto"
+            }
+          }
+        },
+        "required": [
+          "lineId",
+          "stationId",
+          "appliedAt",
+          "pullRequest",
+          "readings"
+        ]
+      },
       "InsightsChangesResponseDto": {
         "type": "object",
         "properties": {
@@ -47133,11 +47223,19 @@
             "items": {
               "$ref": "#/components/schemas/ChangeMarkerResponseDto"
             }
+          },
+          "judgeChanges": {
+            "description": "Every change to a station’s judge alone applied in the period, the oldest first, with its re-judging as its result",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgeChangeResponseDto"
+            }
           }
         },
         "required": [
           "period",
-          "markers"
+          "markers",
+          "judgeChanges"
         ]
       },
       "SizeBoundResponseDto": {
