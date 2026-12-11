@@ -1,0 +1,124 @@
+import {
+  OwnWorkJudgment,
+  ownWorkReadOf,
+} from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import { NOW, STATION } from '@replays/domain/replays.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { EntryJudging } from '@replays/domain/value-objects/entry-judging.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const verdictOf = (passes: boolean) =>
+  JudgeVerdict.of({
+    reference: passes,
+    claimResults: [],
+    claims: [],
+    passThreshold: 1,
+    model: 'judge/model',
+    reasons: [],
+    guidance: null,
+  });
+
+const requested = (
+  original = 'sent_back',
+  reference: string | null = 'accepted',
+  at = NOW,
+) =>
+  OwnWorkJudgment.requested({
+    replayId: ReplayId.of('replay_1'),
+    workspaceId: STATION.workspaceId,
+    original: RunId.of(original),
+    taskId: TaskId.of('task_1'),
+    reference:
+      reference === null
+        ? null
+        : AcceptedReference.of({ run: RunId.of(reference), stacks: [] }),
+    at,
+  });
+
+describe('OwnWorkJudgment (R11-P3-18)', () => {
+  it('waits on the judge’s verdict on the work a first run people sent back handed over, then reads it as a success when the judge passes it', () => {
+    const asked = requested();
+
+    expect(asked.isPending).toBe(true);
+    expect(asked.pullEvents()).toEqual([]);
+    expect(asked.scoredAt(4)).toMatchObject({ concluded: false });
+
+    const failed = asked.judged(verdictOf(false));
+
+    expect(failed.scoredAt(4)).toMatchObject({
+      position: 4,
+      original: RunId.of('sent_back'),
+      hasEnded: true,
+      concluded: true,
+      succeeded: false,
+    });
+    expect(failed.pullEvents().map((each) => each.kind)).toEqual([
+      'own-work.judged',
+    ]);
+    expect(asked.judged(verdictOf(true)).scoredAt(0).succeeded).toBe(true);
+  });
+
+  it('cannot be judged without an accepted change to compare with, or when the accepted change is the work itself', () => {
+    for (const judgment of [
+      requested('sent_back', null),
+      requested('sent_back', 'sent_back'),
+    ]) {
+      expect(judgment.isPending).toBe(false);
+      expect(judgment.reference).toBeNull();
+      expect(judgment.verdict).toBeNull();
+      expect(judgment.pullEvents().map((each) => each.kind)).toEqual([
+        'own-work.judged',
+      ]);
+    }
+  });
+
+  it('keeps the first answer, and stops waiting when a later calibration asks about the same work', () => {
+    const judged = requested().judged(verdictOf(false));
+
+    expect(judged.judged(verdictOf(true))).toBe(judged);
+    expect(requested().superseded()).toMatchObject({
+      isPending: false,
+      verdict: null,
+    });
+  });
+
+  it('never waits on a judging with nothing to compare the work with', () => {
+    expect(() =>
+      OwnWorkJudgment.rehydrate({
+        replayId: ReplayId.of('replay_1'),
+        workspaceId: STATION.workspaceId,
+        original: RunId.of('sent_back'),
+        taskId: TaskId.of('task_1'),
+        reference: null,
+        judging: EntryJudging.requested(),
+        requestedAt: NOW,
+        version: 0,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('reads the judged work at positions from the one given, in the order it was asked, leaving out what the judge did not answer', () => {
+    const later = new Date(NOW.getTime() + 1000);
+    const { runs, verdictAt } = ownWorkReadOf(
+      [
+        requested('b', 'accepted', later).judged(verdictOf(true)),
+        requested('c'),
+        requested('a').judged(verdictOf(false)),
+        requested('d', null),
+      ],
+      10,
+    );
+
+    expect(runs.map((each) => [each.position, each.original.value])).toEqual([
+      [10, 'a'],
+      [11, 'b'],
+    ]);
+    expect(verdictAt(11)?.passes).toBe(true);
+    expect(verdictAt(12)).toBeNull();
+  });
+});

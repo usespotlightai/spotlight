@@ -40,6 +40,7 @@ const ceilingsFor = (memory: InMemoryReplays) =>
     memory.replaySpendRepository,
     CLOCK,
     TRANSACTION,
+    { newestOf: async () => null },
   );
 
 // A calibration outside a search of a 10 USD ceiling, whose first run cost 3 USD and is judged.

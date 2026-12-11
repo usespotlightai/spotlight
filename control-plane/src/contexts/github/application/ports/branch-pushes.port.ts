@@ -3,11 +3,9 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export interface PushOnBaseDto {
   readonly head: string;
-  // Whether the head held its base branch's tip as it was when the head was pushed.
-  readonly heldBase: boolean;
-  // The files the head changed from that tip.
+  // The files the head changed from the base commit it was built on.
   readonly changed: readonly string[];
-  // The files the base changed after that tip, by the branch's next push or `until`.
+  // The files the base changed after that commit, by the branch's next push or `until`: while the run went on, and after it pushed.
   readonly baseChangedSince: readonly string[];
 }
 

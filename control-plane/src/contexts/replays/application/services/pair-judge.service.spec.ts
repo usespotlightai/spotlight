@@ -33,6 +33,7 @@ const evidenceOf = (line: string): JudgedRun => ({
   taskBranch: null,
   baseBranch: null,
   blockedTools: [],
+  replayed: true,
   handover: null,
   stationRound: null,
 });
@@ -318,6 +319,7 @@ function notedOf(text: string): JudgedRun {
     taskBranch: null,
     baseBranch: null,
     blockedTools: [],
+    replayed: true,
     handover: null,
     stationRound: null,
   };

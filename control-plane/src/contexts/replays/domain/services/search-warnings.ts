@@ -9,6 +9,7 @@ import {
 import type { SetHealth } from '@replays/domain/services/set-health';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
+import type { SentBackMeasure } from '@replays/domain/value-objects/sent-back-measure';
 
 export type SearchWarning =
   | { readonly kind: 'noise-unmeasured' }
@@ -46,6 +47,7 @@ export type SearchWarning =
       readonly pairedTasks: number;
       readonly sentBackRuns: number;
       readonly sentBackSucceeded: number;
+      readonly sentBackMeasure: SentBackMeasure;
       readonly uncorrectedTasks: number;
       readonly sentBackTasks: number;
       /** The sides the reading decided on; a side with too few tasks is left out. */

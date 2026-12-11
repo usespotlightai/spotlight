@@ -1,17 +1,20 @@
-export const OUTSIDE_CAUSES = ['base-moved', 'infrastructure-stop'] as const;
+export const OUTSIDE_CAUSES = [
+  'base-moved',
+  'infrastructure-stop',
+  'retry',
+] as const;
 
-// Why a correction is no mistake of the run it corrects: the base branch's later work touched what the run pushed, or the person answered a run that stopped for a reason outside its station.
+// Why a correction is no mistake of the run it corrects: the base branch's later work touched what the run pushed, the person answered a run that stopped for a reason outside its station, or the person only asked it to try again.
 export type OutsideCause = (typeof OUTSIDE_CAUSES)[number];
 
-// What commit order says of a head pushed to the task's branch: whether it held its base's tip when pushed, the files it changed from that tip, and those the base changed after it, by the send-back.
+// What commit order says of a head pushed to the task's branch: the files it changed from the base commit it was built on, and those the base changed after that commit, by the send-back.
 export interface PushOnBase {
   readonly head: string;
-  readonly heldBase: boolean;
   readonly changed: readonly string[];
   readonly baseChangedSince: readonly string[];
 }
 
-// A send-back of a head the reviewed run pushed while it held its base, once the base's later work touched a file the head changed: a conflict it names came from those merges.
+// A send-back of a head the reviewed run pushed, once the base's work after the commit the head was built on touched a file the head changed: a conflict it names came from those merges, which a replay from the run's own base never meets (R11-P3-18). Work the base took while the run was still going counts too.
 export const outsideCauseOf = (
   pushed: readonly string[],
   pushes: readonly PushOnBase[],
@@ -19,7 +22,6 @@ export const outsideCauseOf = (
   pushes.some(
     (each) =>
       pushed.includes(each.head) &&
-      each.heldBase &&
       each.baseChangedSince.some((file) => each.changed.includes(file)),
   )
     ? 'base-moved'
@@ -45,6 +47,47 @@ export const outsideCauseOfAnswer = (
 ): OutsideCause | null =>
   stop !== null && STOPS_OUTSIDE.has(stop) ? 'infrastructure-stop' : null;
 
-// Whether the cause explains the whole correction. An answer to a stop does. A send-back after the base moved may also name real findings beside the conflict, so it is still grouped, and counts against its run only for those.
+// A sentence that only asks a run to go again, or says a limit that stopped it is gone: "The limit has reset; try again."
+const LEAD = String.raw`(?:(?:ok|okay|now|so|please|go ahead and|you can)\s+)*`;
+const TAIL = String.raw`(?:\s+(?:now|please))*`;
+const RETRY_SENTENCE = new RegExp(
+  `^${LEAD}(?:(?:try|run|go|do it|start)(?: it| that)? (?:once more|again)|re-?(?:try|run|start)(?: it| that)?|continue|resume|carry on|(?:the |your |my |our )?(?:usage |rate |session |api |5-hour |five-hour |weekly |daily )?(?:limits?|quota)(?: has| have| is|'s)?(?: now)?(?: been)? (?:reset|cleared|lifted|over|back))${TAIL}$`,
+);
+
+// Words around a retry that say nothing either.
+const FILLER = /^(?:ok|okay|thanks|thank you)$/;
+
+const sentencesOf = (text: string): readonly string[] =>
+  text
+    .toLowerCase()
+    .replaceAll('\u2019', "'")
+    .split(/[.;:!?,\n]+/)
+    .map((each) =>
+      each
+        .replaceAll(/[^a-z0-9' -]+/g, ' ')
+        .replaceAll(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter((each) => each.length > 0);
+
+// A person's words that say nothing of the work, only that the run should go again: never a correction of it.
+export const isRetryOnly = (text: string | null): boolean => {
+  const sentences = sentencesOf(text ?? '').filter(
+    (each) => !FILLER.test(each),
+  );
+
+  return (
+    sentences.length > 0 && sentences.every((each) => RETRY_SENTENCE.test(each))
+  );
+};
+
+// Why a person's message on a task is no correction of its run: it answers a stop outside the station, or it only asks the run to try again.
+export const outsideCauseOfMessage = (
+  text: string | null,
+  answered: AnsweredStop | null,
+): OutsideCause | null =>
+  outsideCauseOfAnswer(answered) ?? (isRetryOnly(text) ? 'retry' : null);
+
+// Whether the cause explains the whole correction. An answer to a stop, or a bare retry, does. A send-back after the base moved may also name real findings beside the conflict, so it is still grouped, and counts against its run only for those.
 export const explainsAll = (cause: OutsideCause): boolean =>
-  cause === 'infrastructure-stop';
+  cause !== 'base-moved';

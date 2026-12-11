@@ -113,6 +113,7 @@ const storedFiguresOf = (
   sentBackRuns: figures.sentBackRuns,
   sentBackSucceeded: figures.sentBackSucceeded,
   sentBackTasks: figures.sentBackTasks,
+  sentBackMeasure: figures.sentBackMeasure,
   missedClaims: figures.missedClaims,
   referenceMisses: figures.referenceMisses,
   unreachedRuns: figures.unreachedRuns,

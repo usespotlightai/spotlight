@@ -1,26 +1,21 @@
 import {
   explainsAll,
+  isRetryOnly,
   outsideCauseOf,
   outsideCauseOfAnswer,
+  outsideCauseOfMessage,
 } from '@maintenance/domain/services/outside-cause';
 import { describe, expect, it } from 'vitest';
 
 describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => {
   const held = {
     head: 'abc1234',
-    heldBase: true,
     changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
     baseChangedSince: ['CHANGELOG.md', 'api/src/routes/oncall.ts'],
   };
 
-  it('is a send-back of a head the run pushed while it held its base, once the base’s later work touched a file it changed', () => {
+  it('is a send-back of a head the run pushed, once the base’s work after the commit the head was built on touched a file it changed', () => {
     expect(outsideCauseOf(['abc1234'], [held])).toBe('base-moved');
-  });
-
-  it('is the run’s own when its head was pushed already behind its base', () => {
-    expect(
-      outsideCauseOf(['abc1234'], [{ ...held, heldBase: false }]),
-    ).toBeNull();
   });
 
   it('is the run’s own when the base’s later work touched none of its files, or there was none by the send-back', () => {
@@ -56,9 +51,42 @@ describe('an answer to a run that stopped outside its station (R11-P3-7)', () =>
   );
 });
 
+describe('a message that only asks the run to try again (R11-P3-18)', () => {
+  it.each([
+    'The limit has reset; try again.',
+    'try again',
+    'Okay, please retry.',
+    'The usage limit has been reset. Run it again please!',
+    'Limit’s back, continue.',
+    'Re-run',
+  ])('is no correction: “%s”', (text) => {
+    expect(isRetryOnly(text)).toBe(true);
+    expect(outsideCauseOfMessage(text, null)).toBe('retry');
+  });
+
+  it.each([
+    'Try again, and add a CHANGELOG line.',
+    'The limit has reset; try again with the README route fixed.',
+    'This needs a test that fails without the change.',
+    'Try a different approach.',
+    'Okay.',
+    '',
+  ])('is a correction, or says nothing, when it says more: “%s”', (text) => {
+    expect(isRetryOnly(text)).toBe(false);
+  });
+
+  it('is an answer to an outside stop first, whatever it says', () => {
+    expect(outsideCauseOfMessage('Try again.', 'infrastructure')).toBe(
+      'infrastructure-stop',
+    );
+    expect(outsideCauseOfMessage('Fix the test.', 'work')).toBeNull();
+  });
+});
+
 describe('what an outside cause explains', () => {
-  it('is the whole answer to a stop, but not a send-back that may name findings beside the conflict', () => {
+  it('is the whole answer to a stop or a bare retry, but not a send-back that may name findings beside the conflict', () => {
     expect(explainsAll('infrastructure-stop')).toBe(true);
+    expect(explainsAll('retry')).toBe(true);
     expect(explainsAll('base-moved')).toBe(false);
   });
 });

@@ -22,7 +22,12 @@ const mergeability = {
 const FILES: Readonly<Record<string, readonly string[]>> = {
   'm1...h1': ['CHANGELOG.md', 'api/src/a.ts'],
   'm1...m2': ['CHANGELOG.md'],
+  'm2...h0': ['CHANGELOG.md', 'api/src/a.ts'],
+  'm0...m3': ['CHANGELOG.md', 'api/src/b.ts'],
 };
+
+// The commit each head was built on: h0 started from m0 and was pushed after main took m1 and m2.
+const BUILT_ON: Readonly<Record<string, string>> = { h1: 'm1', h0: 'm0' };
 
 // The branch took h1 after main's m1; main took m2 at minute 3 and m3 at minute 9.
 const activity = (asked: string[]): BranchActivityPort => ({
@@ -38,7 +43,7 @@ const activity = (asked: string[]): BranchActivityPort => ({
     asked.push(`${base}...${head}`);
 
     return {
-      headHoldsBase: head === 'h1',
+      mergeBase: BUILT_ON[head] ?? null,
       changed: FILES[`${base}...${head}`] ?? [],
     };
   },
@@ -58,7 +63,6 @@ describe('BranchPushes', () => {
     ).toEqual([
       {
         head: 'h1',
-        heldBase: true,
         changed: ['CHANGELOG.md', 'api/src/a.ts'],
         baseChangedSince: ['CHANGELOG.md'],
       },
@@ -94,5 +98,27 @@ describe('BranchPushes', () => {
       ),
     ).toMatchObject([{ head: 'h1', baseChangedSince: [] }]);
     expect(asked).toEqual(['m1...h1']);
+  });
+
+  it('reads the base’s work from the commit a head was built on, when the base moved while its run went on (R11-P3-18)', async () => {
+    const asked: string[] = [];
+    const known = activity(asked);
+
+    expect(
+      await new BranchPushes(mergeability, {
+        ...known,
+        pushesTo: async (workspace, repository, branch, before) =>
+          branch === 'main'
+            ? known.pushesTo(workspace, repository, branch, before)
+            : [{ id: 40, after: 'h0', at: at(4) }],
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], at(10)),
+    ).toEqual([
+      {
+        head: 'h0',
+        changed: ['CHANGELOG.md', 'api/src/a.ts'],
+        baseChangedSince: ['CHANGELOG.md', 'api/src/b.ts'],
+      },
+    ]);
+    expect(asked).toEqual(['m2...h0', 'm0...m3']);
   });
 });

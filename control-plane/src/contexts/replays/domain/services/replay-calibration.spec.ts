@@ -1,3 +1,4 @@
+import type { ScoredRun } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import {
   aSet,
   BY,
@@ -85,10 +86,26 @@ const NONE_SENT_BACK = {
   sentBackSucceeded: 0,
   sentBackSuccess: null,
   sentBackTasks: 0,
+  sentBackMeasure: 'own-work',
   missedClaims: [],
   referenceMisses: 0,
   unreachedRuns: 0,
 };
+
+// The judge's verdict on the own work of these first runs, passing those named, at positions after any replay's.
+const ownWorkOf = (
+  originals: readonly string[],
+  passing: readonly string[] = [],
+): readonly ScoredRun[] =>
+  originals.map((original, at) => ({
+    position: 1000 + at,
+    original: RunId.of(original),
+    taskId: TaskId.of(`task_${original}`),
+    hasEnded: true,
+    concluded: true,
+    succeeded: passing.includes(original),
+    reasons: [],
+  }));
 
 describe('calibrationFiguresOf', () => {
   it('counts the replays of first runs that never reached the agent, and reads nothing of them (R11-P3-14)', () => {
@@ -141,7 +158,7 @@ describe('calibrationFiguresOf', () => {
       'original_2#1',
     ]).outcome();
 
-    expect(calibrationFiguresOf(outcome, allOf(outcome))).toEqual({
+    expect(calibrationFiguresOf(outcome, allOf(outcome), [])).toEqual({
       runs: 8,
       succeeded: 4,
       success: 0.5,
@@ -162,11 +179,15 @@ describe('calibrationFiguresOf', () => {
     ]).outcome();
 
     expect(
-      calibrationFiguresOf(outcome, {
-        firstRuns: allOf(outcome).firstRuns,
-        uncorrected: new Set(['original_2', 'original_3']),
-        sentBack: new Set(),
-      }),
+      calibrationFiguresOf(
+        outcome,
+        {
+          firstRuns: allOf(outcome).firstRuns,
+          uncorrected: new Set(['original_2', 'original_3']),
+          sentBack: new Set(),
+        },
+        [],
+      ),
     ).toEqual({
       runs: 4,
       succeeded: 4,
@@ -188,11 +209,15 @@ describe('calibrationFiguresOf', () => {
     ]).outcome();
 
     expect(
-      calibrationFiguresOf(outcome, {
-        firstRuns: new Set(['original_2', 'original_3']),
-        uncorrected: new Set(['original_2', 'original_3']),
-        sentBack: new Set(),
-      }),
+      calibrationFiguresOf(
+        outcome,
+        {
+          firstRuns: new Set(['original_2', 'original_3']),
+          uncorrected: new Set(['original_2', 'original_3']),
+          sentBack: new Set(),
+        },
+        [],
+      ),
     ).toEqual({
       runs: 4,
       succeeded: 3,
@@ -217,7 +242,7 @@ describe('calibrationFiguresOf', () => {
     );
 
     expect(
-      calibrationFiguresOf(running.outcome(), allOf(running.outcome())),
+      calibrationFiguresOf(running.outcome(), allOf(running.outcome()), []),
     ).toEqual({
       runs: 0,
       succeeded: 0,
@@ -231,7 +256,7 @@ describe('calibrationFiguresOf', () => {
     });
     const three = liveReplay(2, 3, ['original_0#3']).outcome();
 
-    expect(calibrationFiguresOf(three, allOf(three))).toMatchObject({
+    expect(calibrationFiguresOf(three, allOf(three), [])).toMatchObject({
       pairedTasks: 2,
       discordantTasks: 0,
       runs: 6,
@@ -261,7 +286,7 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
       inapplicable: met.length === 3 && !met[2] ? [2] : [],
     });
 
-  it('reads success on replays of first runs people sent back apart from those they accepted', () => {
+  it('reads the work people sent back on the judge’s verdict on it, apart from replays of the work they accepted (R11-P3-18)', () => {
     const outcome = liveReplay(4, 2, [
       'original_0#1',
       'original_2#1',
@@ -271,22 +296,51 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
     ]).outcome();
 
     expect(
-      calibrationFiguresOf(outcome, {
-        firstRuns: allOf(outcome).firstRuns,
-        uncorrected: new Set(['original_0', 'original_1']),
-        sentBack: new Set(['original_2', 'original_3']),
-      }),
+      calibrationFiguresOf(
+        outcome,
+        {
+          firstRuns: allOf(outcome).firstRuns,
+          uncorrected: new Set(['original_0', 'original_1']),
+          sentBack: new Set(['original_2', 'original_3']),
+        },
+        ownWorkOf(['original_2', 'original_3'], ['original_3']),
+      ),
     ).toMatchObject({
       runs: 4,
       succeeded: 3,
       uncorrectedTasks: 2,
-      sentBackRuns: 4,
-      sentBackSucceeded: 0,
-      sentBackSuccess: 0,
+      sentBackRuns: 2,
+      sentBackSucceeded: 1,
+      sentBackSuccess: 0.5,
       sentBackTasks: 2,
+      sentBackMeasure: 'own-work',
       pairedTasks: 4,
       discordantTasks: 1,
     });
+  });
+
+  it('never reads a replay of work people sent back on the sent-back side: a replay starts from its base and cannot meet a conflict the base made later (R11-P3-18)', () => {
+    // r11-a Implementation: the replays of conflict send-backs all succeeded, and the judge was right.
+    const outcome = liveReplay(4, 2, ['original_0#1']).outcome();
+    const originals = {
+      firstRuns: allOf(outcome).firstRuns,
+      uncorrected: new Set(['original_0', 'original_1']),
+      sentBack: new Set(['original_2', 'original_3']),
+    };
+
+    expect(calibrationFiguresOf(outcome, originals, [])).toMatchObject({
+      sentBackRuns: 0,
+      sentBackSucceeded: 0,
+      sentBackTasks: 0,
+      pairedTasks: 4,
+    });
+    expect(
+      calibrationFiguresOf(
+        outcome,
+        originals,
+        ownWorkOf(['original_1', 'original_2', 'original_3']),
+      ),
+    ).toMatchObject({ sentBackRuns: 2, sentBackSucceeded: 0, runs: 4 });
   });
 
   it('names the claims failed replays of accepted work missed most, never an inapplicable one, one a passing replay missed, or one on sent-back work', () => {
@@ -315,6 +369,7 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
           uncorrected: new Set(['original_0', 'original_1']),
           sentBack: new Set(['original_2']),
         },
+        [],
         (position) => verdicts.get(position) ?? null,
       ).missedClaims,
     ).toEqual([
@@ -347,6 +402,7 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
         uncorrected: new Set(['original_0', 'original_1']),
         sentBack: new Set(['original_2']),
       },
+      [],
       (position) => verdicts.get(position) ?? null,
     );
 
@@ -380,6 +436,7 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
           uncorrected: new Set(['original_0', 'original_1']),
           sentBack: new Set(),
         },
+        [],
         (position) => verdicts.get(position) ?? null,
       ).missedClaims,
     ).toEqual([
@@ -725,6 +782,7 @@ describe('pooledReadingOf (DOP-77)', () => {
     const { figures } = pooledReadingOf(
       [readingOf(quiet), readingOf(noisy)],
       allOf(quiet.outcome()),
+      [],
     );
 
     expect(figures).toMatchObject({
@@ -737,7 +795,7 @@ describe('pooledReadingOf (DOP-77)', () => {
     });
     // Alone, the noisy reading pairs only its first two repeats: a third does not add discordance.
     expect(
-      pooledReadingOf([readingOf(noisy)], allOf(noisy.outcome())).figures,
+      pooledReadingOf([readingOf(noisy)], allOf(noisy.outcome()), []).figures,
     ).toMatchObject({ pairedTasks: 4, discordantTasks: 2, discordance: 0.5 });
   });
 
@@ -749,6 +807,7 @@ describe('pooledReadingOf (DOP-77)', () => {
       pooledReadingOf(
         [readingOf(quiet), readingOf(noisy)],
         allOf(quiet.outcome()),
+        [],
       ).figures,
     ).toMatchObject({ pairedTasks: 8, distinctPairedTasks: 4 });
   });
@@ -777,8 +836,10 @@ describe('pooledReadingOf (DOP-77)', () => {
       sentBack: new Set(['original_2', 'original_3']),
     };
 
-    expect(pooledReadingOf([readingOf(noisy)], originals).figures).toEqual(
-      calibrationFiguresOf(noisy.outcome(), originals),
+    const own = ownWorkOf(['original_2', 'original_3'], ['original_2']);
+
+    expect(pooledReadingOf([readingOf(noisy)], originals, own).figures).toEqual(
+      calibrationFiguresOf(noisy.outcome(), originals, own),
     );
   });
 
@@ -796,13 +857,15 @@ describe('pooledReadingOf (DOP-77)', () => {
           ),
           sentBack: new Set(sentBack),
         },
+        // Each reading judged the own work of the first runs people sent back once.
+        [...ownWorkOf(sentBack), ...ownWorkOf(sentBack)],
       ).figures;
     };
     const sentBackThree = twice(13, ['original_0', 'original_1', 'original_2']);
 
     expect(sentBackThree).toMatchObject({
       sentBackTasks: 3,
-      sentBackRuns: 12,
+      sentBackRuns: 6,
       pairedTasks: 26,
       distinctPairedTasks: 13,
     });

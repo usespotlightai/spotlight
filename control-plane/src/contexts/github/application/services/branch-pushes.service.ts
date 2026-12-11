@@ -74,21 +74,22 @@ export class BranchPushes implements BranchPushesPort {
           each.baseTip,
           each.head,
         );
+        // The base the head was built on, which a run that started before the base's tip moved holds instead of the tip (R11-P3-18).
+        const builtOn = head.mergeBase ?? each.baseTip;
         const since =
-          each.baseThen === each.baseTip
+          each.baseThen === builtOn
             ? []
             : (
                 await this.activity.compared(
                   workspaceId,
                   repository,
-                  each.baseTip,
+                  builtOn,
                   each.baseThen,
                 )
               ).changed;
 
         return {
           head: each.head,
-          heldBase: head.headHoldsBase,
           changed: head.changed,
           baseChangedSince: since,
         };

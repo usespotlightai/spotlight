@@ -4,6 +4,7 @@ import type { LiveCandidates } from '@replays/application/services/live-candidat
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
+import { ownWorkReadOf } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -13,6 +14,7 @@ import {
 } from '@replays/domain/aggregates/station-calibration.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -223,6 +225,7 @@ export class ReplayCalibrations {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
   ) {}
 
   async replayEnded(event: ReplayEnded): Promise<void> {
@@ -234,6 +237,18 @@ export class ReplayCalibrations {
       const replay = await this.replays.find(event.replayId);
 
       if (replay) {
+        await this.recorded(replay);
+      }
+    });
+  }
+
+  // A verdict on own work that came in after its replay ended reads the reading again.
+  async ownWorkJudged(replayId: ReplayId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const replay = await this.replays.find(replayId);
+
+      // Only an ended replay reads; one still running reads it all when it ends.
+      if (replay?.endedAt) {
         await this.recorded(replay);
       }
     });
@@ -493,6 +508,7 @@ export class ReplayCalibrations {
       return null;
     }
 
+    const pooled = readings.flatMap(replaysOf);
     const { figures, passRule } = pooledReadingOf(
       readings.map((chain) =>
         replaysOf(chain).map((replay) => ({
@@ -503,12 +519,12 @@ export class ReplayCalibrations {
         })),
       ),
       await this.uncorrected.among(
-        uniqueRuns(
-          readings
-            .flatMap(replaysOf)
-            .flatMap((each) => each.outcome().originals),
-        ),
+        uniqueRuns(pooled.flatMap((each) => each.outcome().originals)),
       ),
+      ownWorkReadOf(
+        await this.ownWork.ofReplays(pooled.map((each) => each.id)),
+        0,
+      ).runs,
     );
 
     return {

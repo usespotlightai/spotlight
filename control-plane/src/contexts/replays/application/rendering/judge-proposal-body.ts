@@ -65,7 +65,7 @@ const readingRows = (
     '| | With the station’s claims | With the proposed claims | Bar |',
     '|---|---|---|---|',
     `| Replays of first runs people accepted that succeed | ${percent(before.success)} (${before.succeeded} of ${before.runs}) | ${percent(after.success)} (${after.succeeded} of ${after.runs}) | at least ${percent(standard.minSuccess)} |`,
-    `| Replays of first runs people sent back that succeed | ${percent(before.sentBackSuccess)} (${before.sentBackSucceeded} of ${before.sentBackRuns}) | ${percent(after.sentBackSuccess)} (${after.sentBackSucceeded} of ${after.sentBackRuns}) | at most ${percent(standard.maxSentBackSuccess)} |`,
+    `| ${after.sentBackMeasure === 'own-work' ? 'Work people sent back that the judge passes' : 'Replays of first runs people sent back that succeed'} | ${percent(before.sentBackSuccess)} (${before.sentBackSucceeded} of ${before.sentBackRuns}) | ${percent(after.sentBackSuccess)} (${after.sentBackSucceeded} of ${after.sentBackRuns}) | at most ${percent(standard.maxSentBackSuccess)} |`,
     `| A/A discordance | ${percent(before.discordance)} (${before.discordantTasks} of ${before.pairedTasks} tasks) | ${percent(after.discordance)} (${after.discordantTasks} of ${after.pairedTasks} tasks) | at most ${percent(standard.maxDiscordance)} |`,
   ].join('\n');
 

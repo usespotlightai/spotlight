@@ -8408,7 +8408,7 @@ export type ChangeMarkerResponseDto = {
 
 export type JudgeReadingResponseDto = {
   /**
-   * Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance
+   * Replays of first runs people accepted that succeed, work people sent back that the judge passes (replays of it on readings from before R11-P3-18), or A/A discordance
    */
   side: 'accepted' | 'sent-back' | 'discordance';
   /**
@@ -11110,6 +11110,11 @@ export type CalibrationBorderlineResponseDto = {
   of: number;
 };
 
+/**
+ * What the sent-back side scored. own-work: the judge’s verdict on the work people sent back, as they received it. replays: replays of those first runs, on readings kept before Spotlight judged the work itself; a replay starts from the run’s base and cannot meet a conflict the base made later
+ */
+export type SentBackMeasure = 'own-work' | 'replays';
+
 export type CalibrationClaimMissResponseDto = {
   /**
    * A claim of the judge, as worded
@@ -11183,13 +11188,17 @@ export type CalibrationReadingResponseDto = {
    */
   uncorrectedTasks: number;
   /**
-   * Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed
+   * Runs scored on the sent-back side, tasks whose first run at the station people sent back or corrected: these should not succeed. See sentBackMeasure for what was scored
    */
   sentBackRuns: number;
   /**
    * Of those, the ones that succeeded
    */
   sentBackSucceeded: number;
+  /**
+   * What the sent-back side scored. own-work: the judge’s verdict on the work people sent back, as they received it. replays: replays of those first runs, on readings kept before Spotlight judged the work itself; a replay starts from the run’s base and cannot meet a conflict the base made later
+   */
+  sentBackMeasure: SentBackMeasure;
   /**
    * sentBackSucceeded out of sentBackRuns. People did not accept any of that work as it was, so the live rate on them is 0
    */

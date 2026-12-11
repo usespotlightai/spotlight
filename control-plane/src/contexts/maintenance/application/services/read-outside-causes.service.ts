@@ -14,7 +14,10 @@ import type {
 } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
+import {
+  type OutsideCause,
+  outsideCauseOfMessage,
+} from '@maintenance/domain/services/outside-cause';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -33,7 +36,7 @@ const UNPERMITTED_AGAIN_MS = 60 * 60_000;
 
 type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'unanswered' | 'put-off';
 
-// Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and groups one that did again with the cause known.
+// Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
 export class ReadOutsideCauses implements PendingJobsPort {
   readonly name = 'Outside cause reading';
 
@@ -41,7 +44,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     private readonly corrections: CorrectionRepository,
     private readonly patterns: PatternRepository,
     private readonly groupings: TaskGroupingRepository,
-    private readonly work: Pick<WorkPort, 'task'>,
+    private readonly work: Pick<WorkPort, 'task' | 'stopAnswered'>,
     private readonly causes: BaseMovedCauses,
     private readonly notices: Pick<
       GroupingNoticesPort,
@@ -148,7 +151,12 @@ export class ReadOutsideCauses implements PendingJobsPort {
       return 'put-off';
     }
 
-    if (unread.found === null && !told.has(team)) {
+    // Only GitHub answering says the team's repository is readable again.
+    if (
+      unread.found === null &&
+      correction.source !== 'message' &&
+      !told.has(team)
+    ) {
       told.add(team);
       await this.notices.causesReadable(correction.teamId);
     }
@@ -187,6 +195,20 @@ export class ReadOutsideCauses implements PendingJobsPort {
   private async read(
     correction: Correction,
   ): Promise<CauseRead | 'unanswered'> {
+    if (correction.source === 'message') {
+      const position = correction.notePosition;
+
+      return {
+        kind: 'read',
+        cause: outsideCauseOfMessage(
+          correction.text,
+          position === null
+            ? null
+            : await this.work.stopAnswered(correction.taskId, position),
+        ),
+      };
+    }
+
     const task = await this.work.task(correction.taskId);
 
     if (!task) {

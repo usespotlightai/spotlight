@@ -22,8 +22,6 @@ const MOST_PAGES = 30;
 
 const NO_COMMIT = /^0+$/;
 
-const HOLDS_BASE: ReadonlySet<string> = new Set(['ahead', 'identical']);
-
 const MOST_FILES = 300;
 
 const UNAUTHORIZED = 401;
@@ -37,7 +35,7 @@ interface Activity {
 }
 
 interface Comparison {
-  readonly status?: string;
+  readonly merge_base_commit?: { readonly sha?: string };
   readonly files?: readonly {
     readonly filename?: string;
     readonly previous_filename?: string;
@@ -119,9 +117,10 @@ export class GitHubBranchActivity implements BranchActivityPort {
     );
 
     const files = comparison.files ?? [];
+    const mergeBase = comparison.merge_base_commit?.sha;
 
     return {
-      headHoldsBase: HOLDS_BASE.has(comparison.status ?? ''),
+      mergeBase: nonEmpty(mergeBase) ? mergeBase : null,
       changed:
         files.length >= MOST_FILES
           ? []

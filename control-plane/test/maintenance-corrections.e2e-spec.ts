@@ -601,6 +601,17 @@ describe('maintenance from corrections', () => {
     expect(kept.map((each) => each.notePosition)).toEqual([2]);
   });
 
+  it('keeps a message that only asks the run to try again out of patterns and the rate (R11-P3-18)', async () => {
+    const taskId = correctedTask();
+
+    await said(taskId, 1, team.owner.value, 'The limit has reset; try again.');
+    await grouped(taskId);
+
+    const [kept] = await corrections.ofTask(taskId);
+    expect(kept).toMatchObject({ outside: 'retry', faultsItsRun: false });
+    expect(kept.classification).toEqual({ verdict: 'none' });
+  });
+
   it('pairs a review comment with the agent push after it, so a history check can check it', async () => {
     const taskId = correctedTask();
     const pullRequest = `https://github.com/acme/api/pull/${randomUUID().slice(0, 4)}`;
@@ -1707,7 +1718,6 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          heldBase: true,
           changed: ['CHANGELOG.md'],
           baseChangedSince: ['CHANGELOG.md'],
         },
@@ -1739,7 +1749,6 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          heldBase: true,
           changed: ['CHANGELOG.md'],
           baseChangedSince: ['CHANGELOG.md'],
         },
@@ -1762,12 +1771,12 @@ describe('maintenance from corrections', () => {
 
     it('takes a conflict recorded before commit order was read out of its pattern once the base is found to have moved (R11-P3-13)', async () => {
       const taskId = withPullRequest();
+      // As read then: nothing on the base after the commit the head was built on.
       pushes = [
         {
           head: 'abc1234',
-          heldBase: false,
           changed: ['CHANGELOG.md'],
-          baseChangedSince: ['CHANGELOG.md'],
+          baseChangedSince: [],
         },
       ];
 
@@ -1781,7 +1790,6 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          heldBase: true,
           changed: ['CHANGELOG.md'],
           baseChangedSince: ['CHANGELOG.md'],
         },
@@ -1818,7 +1826,6 @@ describe('maintenance from corrections', () => {
       const moved = [
         {
           head: 'abc1234',
-          heldBase: true,
           changed: ['CHANGELOG.md'],
           baseChangedSince: ['CHANGELOG.md'],
         },
@@ -1865,9 +1872,8 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          heldBase: false,
           changed: ['CHANGELOG.md'],
-          baseChangedSince: ['CHANGELOG.md'],
+          baseChangedSince: [],
         },
       ];
 

@@ -95,7 +95,7 @@ export class JudgeReadingResponseDto {
   @ApiProperty({
     enum: JUDGE_READING_SIDES,
     description:
-      'Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance',
+      'Replays of first runs people accepted that succeed, work people sent back that the judge passes (replays of it on readings from before R11-P3-18), or A/A discordance',
   })
   readonly side: string;
 

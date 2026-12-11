@@ -118,7 +118,6 @@ const REVIEWED: ProducingRun = {
 const MOVED: readonly PushOnBase[] = [
   {
     head: 'abc1234',
-    heldBase: true,
     changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
     baseChangedSince: ['CHANGELOG.md'],
   },
@@ -137,6 +136,7 @@ const reading = (
     pushes?: () => Promise<readonly PushOnBase[] | null>;
     patterns?: readonly Pattern[];
     due?: readonly Correction[];
+    stopAnswered?: 'infrastructure' | 'work' | null;
   } = {},
 ) => {
   const unread = new Map<string, OutsideCause | null>(
@@ -198,7 +198,10 @@ const reading = (
         groupings.push(each);
       },
     }),
-    { task: async () => TASK_READ },
+    {
+      task: async () => TASK_READ,
+      stopAnswered: async () => over.stopAnswered ?? null,
+    },
     new BaseMovedCauses(
       { producingRuns: async () => [REVIEWED] },
       {
@@ -258,19 +261,15 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unread.size).toBe(0);
   });
 
-  it('leaves a send-back as it was when the run pushed behind its base, or the base’s later work touched none of its files', async () => {
-    const behind = reading({
-      pushes: async () => [{ ...MOVED[0], heldBase: false }],
-    });
+  it('leaves a send-back as it was when the base’s work after the commit its head was built on touched none of its files', async () => {
     const elsewhere = reading({
       pushes: async () => [{ ...MOVED[0], baseChangedSince: ['docs/a.md'] }],
     });
 
-    await behind.job.processDue();
     await elsewhere.job.processDue();
 
-    expect([...behind.saved, ...elsewhere.saved]).toEqual([]);
-    expect(behind.unread.size + elsewhere.unread.size).toBe(0);
+    expect(elsewhere.saved).toEqual([]);
+    expect(elsewhere.unread.size).toBe(0);
   });
 
   it('keeps it in a dismissed pattern’s history, and still groups it again', async () => {
@@ -322,7 +321,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     );
     const { job, unread } = reading({
       due,
-      pushes: async () => [{ ...MOVED[0], heldBase: false }],
+      pushes: async () => [{ ...MOVED[0], baseChangedSince: [] }],
     });
 
     await job.processDue();
@@ -400,7 +399,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
         if (refusing) {
           throw new UpstreamError('GitHub', 'Bad credentials', 401, false);
         }
-        return [{ ...MOVED[0], heldBase: false }];
+        return [{ ...MOVED[0], baseChangedSince: [] }];
       },
     });
 
@@ -418,5 +417,77 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
     expect(unread.size).toBe(0);
     expect(notices).toEqual(['unreadable:team_1', 'readable:team_1']);
+  });
+});
+
+describe('reading the outside cause of a message recorded earlier (R11-P3-18)', () => {
+  const messageOf = (id: string, text: string) =>
+    Correction.noted({
+      id: CorrectionId.of(id),
+      workspaceId: WORKSPACE,
+      teamId: TeamId.of('team_1'),
+      lineId: LINE,
+      stationId: STATION,
+      taskId: TASK,
+      runId: RUN,
+      source: 'message',
+      key: `note:${id}`,
+      text,
+      place: null,
+      pair: null,
+      reviewedHead: null,
+      notePosition: 3,
+      author: UserId.of('user_1'),
+      at: NOW,
+    }).classifiedAs(
+      patternClassification({
+        key: 'retries',
+        summary: 'People ask runs to try again.',
+        type: 'station',
+      }),
+    );
+
+  it('takes a bare retry out of its pattern as no correction, without asking GitHub', async () => {
+    const retry = messageOf('corr_m1', 'The limit has reset; try again.');
+    const { job, saved, savedPatterns, asked, notices } = reading({
+      due: [retry],
+      patterns: [patternOf(retry, conflict)],
+    });
+
+    await job.processDue();
+
+    expect(saved).toMatchObject([
+      { outside: 'retry', classified: true, faultsItsRun: false },
+    ]);
+    expect(
+      savedPatterns.flatMap((each) =>
+        each.members.map((member) => member.correctionId),
+      ),
+    ).toEqual([conflict.id]);
+    expect(asked.count).toBe(0);
+    expect(notices).toEqual([]);
+  });
+
+  it('reads an answer to a run that stopped outside its station as one', async () => {
+    const answer = messageOf('corr_m2', 'Go ahead.');
+    const { job, saved } = reading({
+      due: [answer],
+      patterns: [],
+      stopAnswered: 'infrastructure',
+    });
+
+    await job.processDue();
+
+    expect(saved).toMatchObject([{ outside: 'infrastructure-stop' }]);
+  });
+
+  it('leaves a message that says more than a retry the run’s', async () => {
+    const said = messageOf('corr_m3', 'Try again, and add a CHANGELOG line.');
+    const { job, saved, unread } = reading({ due: [said], patterns: [] });
+
+    await job.processDue();
+
+    expect(saved).toEqual([]);
+    expect(unread.size).toBe(0);
   });
 });
