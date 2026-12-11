@@ -25,6 +25,8 @@ export interface PullRequestMergeabilityDto {
   readonly mergeable: boolean | null;
   readonly branch: string | null;
   readonly base: string | null;
+  // The head GitHub read it at.
+  readonly head: string | null;
 }
 
 export interface CommitPullRequestDto {

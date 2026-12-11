@@ -31,6 +31,7 @@ const watching = (
       taskId: TaskId.of(`task_of_${id}`),
       stationId: StationId.of('station_build'),
       at: NOW,
+      by: 'person' as const,
     },
     surfaces: true,
   });
@@ -67,6 +68,7 @@ describe('absorbing one of two patterns that name the same mistake', () => {
             taskId: TaskId.of(`task_2_of_${id}`),
             stationId: StationId.of('station_build'),
             at: NOW,
+            by: 'person' as const,
           },
           true,
         )
@@ -76,6 +78,7 @@ describe('absorbing one of two patterns that name the same mistake', () => {
             taskId: TaskId.of(`task_3_of_${id}`),
             stationId: StationId.of('station_build'),
             at: NOW,
+            by: 'person' as const,
           },
           true,
         );

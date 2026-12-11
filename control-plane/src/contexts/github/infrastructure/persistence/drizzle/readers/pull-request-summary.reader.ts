@@ -38,6 +38,8 @@ export class DrizzlePullRequestSummaryReader implements PullRequestSummaryReader
         changedFiles: githubPullRequest.changedFiles,
         updatedAt: githubPullRequest.updatedAt,
         headChecks: githubPullRequest.headChecks,
+        mergeable: githubPullRequest.mergeable,
+        cleanHead: githubPullRequest.cleanHead,
       })
       .from(githubPullRequest)
       .where(
@@ -66,6 +68,8 @@ export class DrizzlePullRequestSummaryReader implements PullRequestSummaryReader
       changedFiles: row.changedFiles,
       updatedAt: row.updatedAt,
       headChecks: headChecksOf(row.headChecks),
+      mergeable: row.mergeable,
+      cleanHead: row.cleanHead,
     }));
   }
 }

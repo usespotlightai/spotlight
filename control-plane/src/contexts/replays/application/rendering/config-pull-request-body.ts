@@ -211,7 +211,7 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
 
 const pickedBecause = (facts: ConfigPullRequestFacts): string =>
   facts.objective === 'pattern' && nonEmpty(facts.judgedClaim)
-    ? `Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often people correct this mistake at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
+    ? `Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often this mistake is corrected at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
     : PICKED_BECAUSE[facts.objective];
 
 const BODY_LIMIT = 65_536;

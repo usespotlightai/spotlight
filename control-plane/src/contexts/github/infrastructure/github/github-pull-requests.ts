@@ -211,6 +211,7 @@ export class GitHubPullRequests implements PullRequestPort {
       mergeable: typeof found.mergeable === 'boolean' ? found.mergeable : null,
       branch: found.head?.ref ?? null,
       base: found.base?.ref ?? null,
+      head: found.head?.sha ?? null,
     };
   }
 

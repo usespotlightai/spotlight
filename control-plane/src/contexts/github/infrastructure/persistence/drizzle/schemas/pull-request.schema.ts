@@ -120,6 +120,8 @@ export const githubPullRequest = pgTable(
     // Why it was reverted, as the description of the revert says.
     revertedBecause: text('reverted_because'),
     mergeable: boolean('mergeable'),
+    // The last head GitHub read as merging cleanly into its base.
+    cleanHead: text('clean_head'),
     headChecks: jsonb('head_checks').$type<StoredHeadChecks>(),
     version: integer('version').notNull().default(0),
   },

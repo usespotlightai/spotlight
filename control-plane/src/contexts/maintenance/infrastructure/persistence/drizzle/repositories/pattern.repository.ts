@@ -449,6 +449,7 @@ export class DrizzlePatternRepository implements PatternRepository {
         correctionId: each.correctionId.value,
         taskId: each.taskId.value,
         stationId: each.stationId.value,
+        byAgent: each.by === 'agent',
         at: each.at,
       })),
     );

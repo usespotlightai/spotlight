@@ -2,6 +2,7 @@ import type {
   MergedPullRequest,
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
+import type { AnsweredStop } from '@maintenance/domain/services/outside-cause';
 import type { ProducingRunCandidate } from '@maintenance/domain/services/producing-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -98,6 +99,9 @@ export interface WorkPort {
     by: UserId,
     at: Date,
   ): Promise<PersonNote | null>;
+
+  // Why the run whose question the answer at this position answers stopped, when it asked because it failed.
+  stopAnswered(taskId: TaskId, position: number): Promise<AnsweredStop | null>;
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
 

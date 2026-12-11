@@ -188,6 +188,8 @@ interface Props {
   // Why it was reverted, as the description of the revert says.
   readonly revertedBecause: string | null;
   readonly mergeable: boolean | null;
+  // The last head GitHub read as merging cleanly into its base.
+  readonly cleanHead: string | null;
   readonly headChecks: HeadCheckSuites | null;
 }
 
@@ -280,6 +282,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: null,
         revertedBecause: null,
         mergeable: null,
+        cleanHead: null,
         headChecks: null,
       },
       0,
@@ -351,7 +354,8 @@ export class PullRequest extends EventRecorder {
       number: number;
       version: number;
       headChecks?: HeadCheckSuites | null;
-    } & Omit<Props, 'headChecks'>,
+      cleanHead?: string | null;
+    } & Omit<Props, 'headChecks' | 'cleanHead'>,
   ): PullRequest {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
@@ -388,6 +392,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: input.revertedBy,
         revertedBecause: input.revertedBecause,
         mergeable: input.mergeable,
+        cleanHead: input.cleanHead ?? null,
         headChecks: input.headChecks ?? null,
       },
       input.version,
@@ -489,6 +494,10 @@ export class PullRequest extends EventRecorder {
 
   get mergeable(): boolean | null {
     return this.props.mergeable;
+  }
+
+  get cleanHead(): string | null {
+    return this.props.cleanHead;
   }
 
   get headChecks(): HeadCheckSuites | null {
@@ -716,6 +725,9 @@ export class PullRequest extends EventRecorder {
     const next = this.withoutEvent({
       ...this.props,
       mergeable: read.mergeable,
+      cleanHead: read.mergeable
+        ? (read.head ?? this.props.headChecks?.head ?? this.props.cleanHead)
+        : this.props.cleanHead,
     });
 
     return read.mergeable

@@ -184,9 +184,26 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
 
 const CLAIMED_SUMMARY = 300;
 
+// Who kept correcting the mistake, by who made the pattern's corrections.
+const correctorsOf = (evidence: PatternEvidence): string => {
+  if (evidence.source !== 'corrections') {
+    return 'people';
+  }
+
+  const agents = evidence.members.filter((each) => each.by === 'agent').length;
+
+  if (agents === 0) {
+    return 'people';
+  }
+
+  return agents === evidence.members.length
+    ? 'a review station of the line'
+    : 'people and a review station of the line';
+};
+
 // The claim a judge marks on a run of a correction pattern; the run shows the pattern when the claim fails, so a run that skips the work shows it too.
-const correctionClaimOf = (summary: string): string =>
-  `The run does the work its task asks for, without this mistake people kept correcting in this station's work: ${cut(summary, CLAIMED_SUMMARY)}`;
+const correctionClaimOf = (summary: string, correctors: string): string =>
+  `The run does the work its task asks for, without this mistake ${correctors} kept correcting in this station's work: ${cut(summary, CLAIMED_SUMMARY)}`;
 
 export const patternSignalOf = (pattern: {
   readonly id: PatternId;
@@ -198,10 +215,13 @@ export const patternSignalOf = (pattern: {
     : observed(
         {
           mode: 'judged-claim',
-          claim: correctionClaimOf(pattern.summary),
+          claim: correctionClaimOf(
+            pattern.summary,
+            correctorsOf(pattern.evidence),
+          ),
           pattern: pattern.id.value,
         },
-        `A judge finds the run makes this mistake people kept correcting, or skips the work: ${cut(pattern.summary, CLAIMED_SUMMARY)}`,
+        `A judge finds the run makes this mistake ${correctorsOf(pattern.evidence)} kept correcting, or skips the work: ${cut(pattern.summary, CLAIMED_SUMMARY)}`,
       );
 
 // A run that overflowed its window counts as full, even before any reading.

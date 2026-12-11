@@ -22,6 +22,7 @@ const member = (correction: string, minute: number) => ({
   taskId: TaskId.of(`task_of_${correction}`),
   stationId: StationId.of('station_build'),
   at: new Date(Date.UTC(2026, 11, 4, 21, minute)),
+  by: 'person' as const,
 });
 
 const watching = (key: string, ...members: [string, number][]): Pattern => {

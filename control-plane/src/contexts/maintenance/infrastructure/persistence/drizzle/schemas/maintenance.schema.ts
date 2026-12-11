@@ -8,6 +8,7 @@ import type {
   ChangeVerdictConfidence,
 } from '@maintenance/domain/services/config-change-verdict';
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
+import { OUTSIDE_CAUSES } from '@maintenance/domain/services/outside-cause';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { WITHOUT_RUN_REASONS } from '@maintenance/domain/value-objects/correction-without-run';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
@@ -158,6 +159,8 @@ export interface UsageFindingColumn {
     | { readonly kind: 'hand-back'; readonly note: string };
 }
 
+export const outsideCause = pgEnum('outside_cause', OUTSIDE_CAUSES);
+
 export const correction = pgTable(
   'correction',
   {
@@ -183,6 +186,8 @@ export const correction = pgTable(
     notePosition: integer('note_position'),
     authorId: text('author_id'),
     at: timestamptz('at').notNull(),
+    // Why it is no mistake of its run, as when the base moved after the run pushed.
+    outsideCause: outsideCause('outside_cause'),
     verdict: classificationVerdict('verdict'),
     patterns: jsonb('patterns').$type<PatternNamingColumn[]>(),
     version: integer('version').notNull().default(0),
@@ -424,6 +429,8 @@ export const patternMember = pgTable(
     taskId: text('task_id').notNull(),
     stationId: text('station_id').notNull(),
     at: timestamptz('at').notNull(),
+    // Whether an agent, such as the line's own review station, made the correction rather than a person.
+    byAgent: boolean('by_agent').notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.patternId, table.correctionId] }),

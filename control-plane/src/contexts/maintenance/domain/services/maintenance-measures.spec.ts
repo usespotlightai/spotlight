@@ -25,6 +25,7 @@ const member = (task: string): PatternMember => {
     taskId: TaskId.of(task),
     stationId: StationId.of('station_build'),
     at: NOW,
+    by: 'person' as const,
   };
 };
 
@@ -102,6 +103,7 @@ describe('maintenance measures', () => {
           taskId: TaskId.of('task_3'),
           stationId: StationId.of('station_build'),
           at: later,
+          by: 'person' as const,
         },
         true,
       )

@@ -1,3 +1,4 @@
+import type { RunEndingCauseContract } from '@runs/application/contracts/run-failure.contract';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -84,6 +85,12 @@ export interface TaskHistoryPort {
   task(taskId: TaskId): Promise<HistoryTask | null>;
 
   note(taskId: TaskId, position: number): Promise<HistoryNote | null>;
+
+  // Why the run whose question the answer at this position answers stopped, as Runs says, when it asked because it failed.
+  stopAnswered(
+    taskId: TaskId,
+    position: number,
+  ): Promise<RunEndingCauseContract | null>;
 
   personNoteAt(
     taskId: TaskId,

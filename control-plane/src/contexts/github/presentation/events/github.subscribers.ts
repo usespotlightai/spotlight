@@ -2,6 +2,7 @@ import type { PullRequestMergeability } from '@github/application/services/pull-
 import type { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import type { WorkspaceConnections } from '@github/application/services/workspace-connections.service';
 import type { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
+import type { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import type { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
 import type { WorkspaceDisconnected } from '@github/domain/events/workspace-disconnected.event';
 import {
@@ -23,6 +24,12 @@ export const githubSubscribers = (
     'github.check-mergeability-after-base-moved',
     ['pull-request.base-moved'],
     (event) => mergeability.check(event),
+    { callsOut: true },
+  ),
+  subscribing<PullRequestPushed>(
+    'github.check-mergeability-after-push',
+    ['pull-request.pushed'],
+    (event) => mergeability.pushed(event),
     { callsOut: true },
   ),
   subscribing<PullRequestRevertMerged>(
