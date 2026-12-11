@@ -9,6 +9,7 @@ import type { UntrialableReason } from '@work/domain/value-objects/untrialable-r
 interface StartedCheckout {
   readonly path: string;
   readonly commit: string;
+  readonly base?: string;
 }
 
 const REASONS: Readonly<Record<UntrialableReason, UntrialableReasonCode>> = {
@@ -51,6 +52,7 @@ export const TrialabilityMapper = {
     readonly checkedOutAt: string;
     readonly repository: Repository | null;
     readonly commit: string;
+    readonly base: string | null;
   }[] {
     return checkouts.map((each) => ({
       checkedOutAt: each.path,
@@ -59,6 +61,7 @@ export const TrialabilityMapper = {
           (repository) => checkoutPathOf(repository) === each.path,
         ) ?? null,
       commit: each.commit,
+      base: each.base ?? null,
     }));
   },
 };

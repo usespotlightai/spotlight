@@ -513,6 +513,28 @@ describe('StationTrials', () => {
     expect(trials[0]?.configuredAs?.fingerprint).toBe(trial.fingerprint);
   });
 
+  it('orders the trial to serve the base branch where the run saw it start', async () => {
+    const BASE = 'b'.repeat(40);
+    facts = factsOf({
+      startedFrom: {
+        archiveId: 'archive_1',
+        archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
+        at: NOW,
+        checkouts: [{ ...ORIGINAL_CHECKOUT, base: BASE }],
+      },
+    });
+
+    const trial = ordered(await trialsOf().order(request()));
+
+    expect(trial.checkouts).toEqual([
+      { path: 'api', commit: API, repository: 'acme/api', base: BASE },
+    ]);
+
+    const again = ordered(await trialsOf().order(request()));
+
+    expect(again.checkouts).toEqual(trial.checkouts);
+  });
+
   it('briefs a trial of the follow-up with the change people accepted, or with what they said when they sent the run back', async () => {
     taskNotes = [
       TaskNote.of({

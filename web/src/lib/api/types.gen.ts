@@ -1411,6 +1411,10 @@ export type CheckoutHeadRequestDto = {
    * The commit HEAD was at when the runner read it, as its full SHA-1 or SHA-256. For a starting point, after the working copy was restored and the checkout prepared. For a completion, at the end of the turn.
    */
   commit: string;
+  /**
+   * For a starting point, the commit the checkout’s base branch was at as the run fetched it, as its full SHA. A replay of the run serves its base branch at this commit.
+   */
+  base?: string;
 };
 
 export type RecordStartingPointRequestDto = {
