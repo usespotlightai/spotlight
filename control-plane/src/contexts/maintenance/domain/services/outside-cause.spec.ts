@@ -58,6 +58,7 @@ describe('a message that only asks the run to try again (R11-P3-18)', () => {
     'Okay, please retry.',
     'The usage limit has been reset. Run it again please!',
     'Limit’s back, continue.',
+    'The quota is reset, resume.',
     'Re-run',
   ])('is no correction: “%s”', (text) => {
     expect(isRetryOnly(text)).toBe(true);
@@ -69,6 +70,9 @@ describe('a message that only asks the run to try again (R11-P3-18)', () => {
     'The limit has reset; try again with the README route fixed.',
     'This needs a test that fails without the change.',
     'Try a different approach.',
+    'Continue.',
+    'Ok, carry on.',
+    'Resume please',
     'Okay.',
     '',
   ])('is a correction, or says nothing, when it says more: “%s”', (text) => {

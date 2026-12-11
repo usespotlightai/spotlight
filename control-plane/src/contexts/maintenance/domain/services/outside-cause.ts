@@ -47,12 +47,22 @@ export const outsideCauseOfAnswer = (
 ): OutsideCause | null =>
   stop !== null && STOPS_OUTSIDE.has(stop) ? 'infrastructure-stop' : null;
 
-// A sentence that only asks a run to go again, or says a limit that stopped it is gone: "The limit has reset; try again."
+// The parts of a message that only asks a run to go again: "The limit has reset; try again."
 const LEAD = String.raw`(?:(?:ok|okay|now|so|please|go ahead and|you can)\s+)*`;
 const TAIL = String.raw`(?:\s+(?:now|please))*`;
-const RETRY_SENTENCE = new RegExp(
-  `^${LEAD}(?:(?:try|run|go|do it|start)(?: it| that)? (?:once more|again)|re-?(?:try|run|start)(?: it| that)?|continue|resume|carry on|(?:the |your |my |our )?(?:usage |rate |session |api |5-hour |five-hour |weekly |daily )?(?:limits?|quota)(?: has| have| is|'s)?(?: now)?(?: been)? (?:reset|cleared|lifted|over|back))${TAIL}$`,
+const sentence = (body: string): RegExp =>
+  new RegExp(`^${LEAD}(?:${body})${TAIL}$`);
+
+// "Try again", "run it once more", "retry", "re-run".
+const RETRY = sentence(
+  String.raw`(?:try|run|go|do it|start)(?: it| that)? (?:once more|again)|re-?(?:try|run|start)(?: it| that)?`,
 );
+// "The usage limit has been reset", "limit's back".
+const LIMIT_GONE = sentence(
+  String.raw`(?:the |your |my |our )?(?:usage |rate |session |api |5-hour |five-hour |weekly |daily )?(?:limits?|quota)(?: has| have| is|'s)?(?: now)?(?: been)? (?:reset|cleared|lifted|over|back)`,
+);
+// "Continue" is a retry only beside one of the above: alone, it may ask for the next part of the work.
+const GO_ON = sentence('continue|resume|carry on');
 
 // Words around a retry that say nothing either.
 const FILLER = /^(?:ok|okay|thanks|thank you)$/;
@@ -76,8 +86,12 @@ export const isRetryOnly = (text: string | null): boolean => {
     (each) => !FILLER.test(each),
   );
 
+  const asksAgain = (each: string): boolean =>
+    RETRY.test(each) || LIMIT_GONE.test(each);
+
   return (
-    sentences.length > 0 && sentences.every((each) => RETRY_SENTENCE.test(each))
+    sentences.some(asksAgain) &&
+    sentences.every((each) => asksAgain(each) || GO_ON.test(each))
   );
 };
 
