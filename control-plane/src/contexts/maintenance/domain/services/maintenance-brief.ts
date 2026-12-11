@@ -11,6 +11,7 @@ import { CHECKS_AFTER_HAND_OVER_TASK } from '@maintenance/domain/services/usage-
 import { FAILING_TOOL_CALL_TASK } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { RETRY_LOOP_TASK } from '@maintenance/domain/services/usage-detectors/retry-loop';
+import { SLOW_SETUP_TASK } from '@maintenance/domain/services/usage-detectors/slow-setup';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { TaskDetector } from '@maintenance/domain/value-objects/usage-detector';
@@ -228,6 +229,7 @@ const USAGE_TASKS: Readonly<Record<TaskDetector, UsageTask>> = {
   'checks-after-hand-over': CHECKS_AFTER_HAND_OVER_TASK,
   'failing-tool-call': FAILING_TOOL_CALL_TASK,
   'retry-loop': RETRY_LOOP_TASK,
+  'slow-setup': SLOW_SETUP_TASK,
 };
 
 const titled = (title: string): string =>
