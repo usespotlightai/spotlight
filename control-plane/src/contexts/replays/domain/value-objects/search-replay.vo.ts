@@ -114,6 +114,19 @@ export class SearchReplay {
     });
   }
 
+  // Funded with this ceiling from now on.
+  sizedTo(ceiling: Money): SearchReplay {
+    return new SearchReplay(
+      this.replayId,
+      this.started,
+      this.end,
+      this.spent,
+      this.unpriced,
+      this.measured,
+      ceiling,
+    );
+  }
+
   equals(other: SearchReplay): boolean {
     return (
       this.replayId.equals(other.replayId) &&

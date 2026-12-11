@@ -1,4 +1,6 @@
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
+import { calibrationRetryOf } from '@replays/domain/services/calibration-stop';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { describe, expect, it } from 'vitest';
 
 const OFF_LIVE = {
@@ -30,6 +32,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
       blocking: true,
       severity: 'warning',
+      retryCeiling: null,
     });
   });
 
@@ -121,6 +124,95 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ).toMatchObject({
       reason: 'Too few tasks were replayed twice to calibrate.',
       todo: 'Tasks replayed twice: 4 of 10 needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.',
+    });
+  });
+
+  it('offers a calibration sized to the station when the last one stopped at its ceiling, not a block the line never wrote (R11-P3-15)', () => {
+    const tooFew = {
+      kind: 'replay-uncalibrated',
+      pairedTasks: 7,
+      minTasks: 10,
+      tasks: 28,
+      uncorrectedTasks: 22,
+      sentBackTasks: 6,
+      minSideTasks: 5,
+      measured: true,
+    } as const;
+    const retry = calibrationRetryOf(
+      { kind: 'ceiling', ceiling: Money.of(9.26144, 'USD') },
+      Money.ceiling(22, 'USD'),
+      Money.ceiling(22, 'USD'),
+    );
+
+    expect(notSearchableText(tooFew, retry)).toMatchObject({
+      reason:
+        'The calibration stopped at its $9.26 limit before it read enough tasks.',
+      todo: 'Please calibrate again for about $22.00.',
+      retryCeiling: Money.ceiling(22, 'USD'),
+    });
+    expect(notSearchableText(tooFew).retryCeiling).toBeNull();
+    expect(
+      notSearchableText({ ...tooFew, pairedTasks: 10 }, retry).retryCeiling,
+    ).toBeNull();
+  });
+
+  it('asks for a raised replay_check ceiling, not a retry that would stop at the same one, when the line wrote it (R11-P3-15)', () => {
+    const missing = {
+      kind: 'replay-uncalibrated',
+      pairedTasks: 0,
+      minTasks: 10,
+      tasks: 28,
+      uncorrectedTasks: 22,
+      sentBackTasks: 6,
+      minSideTasks: 5,
+      measured: false,
+    } as const;
+
+    expect(
+      notSearchableText(
+        missing,
+        calibrationRetryOf(
+          { kind: 'ceiling', ceiling: Money.ceiling(11, 'USD') },
+          Money.ceiling(18, 'USD'),
+          Money.ceiling(11, 'USD'),
+        ),
+      ),
+    ).toMatchObject({
+      todo: 'Please raise the replay_check ceiling to about $18.00.',
+      retryCeiling: null,
+    });
+  });
+
+  // r11-a Code Review (R11-P3-16): planned at $0.08 a run, its runs cost $0.22.
+  it('says what runs cost against the plan, and what calibrating needs, when a calibration stopped for its price (R11-P3-16)', () => {
+    const missing = {
+      kind: 'replay-uncalibrated',
+      pairedTasks: 0,
+      minTasks: 10,
+      tasks: 30,
+      uncorrectedTasks: 4,
+      sentBackTasks: 11,
+      minSideTasks: 5,
+      measured: false,
+    } as const;
+
+    expect(
+      notSearchableText(
+        missing,
+        calibrationRetryOf(
+          {
+            kind: 'mispriced',
+            measured: Money.of(0.22, 'USD'),
+            planned: Money.of(0.076, 'USD'),
+          },
+          Money.ceiling(18, 'USD'),
+          Money.ceiling(18, 'USD'),
+        ),
+      ),
+    ).toMatchObject({
+      reason: 'Runs cost $0.22, not $0.08; calibrating needs $18.00.',
+      todo: 'Please calibrate again for about $18.00.',
+      retryCeiling: Money.ceiling(18, 'USD'),
     });
   });
 
@@ -303,6 +395,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       todo: 'Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files.” in 4 runs. Please make the claims of the judge more exact.',
       blocking: true,
       severity: 'warning',
+      retryCeiling: null,
     });
   });
 
@@ -342,6 +435,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       todo: 'The next search calibrates the station once 3 live runs end (1 so far).',
       blocking: true,
       severity: 'info',
+      retryCeiling: null,
     });
   });
 

@@ -125,6 +125,8 @@ interface State {
   // The part of the ceiling kept for judging its runs, outside a search (R10-21); runs spend the rest.
   readonly judgingPart: Money;
   readonly unpricedRate: Money | null;
+  // A run's price as the plan a person started it on showed it; null when none did.
+  readonly plannedRate: Money | null;
   readonly runSubset: readonly RunId[] | null;
   readonly answers: readonly OracleAnswered[] | null;
   readonly repeats: number;
@@ -221,6 +223,7 @@ export class Replay extends EventRecorder {
     pairwiseReferenceId?: ReplayId | null;
     searchId?: SearchId;
     unpricedRate?: Money;
+    plannedRate?: Money | null;
     // The part of the ceiling kept for judging its runs; a search keeps its own.
     judgingPart?: Money;
     // Tasks to replay before the others, in this order, as a search's are.
@@ -371,6 +374,9 @@ export class Replay extends EventRecorder {
       ceiling: input.ceiling,
       judgingPart: input.judgingPart ?? Money.none(input.ceiling.currency),
       unpricedRate: input.unpricedRate ?? null,
+      plannedRate: input.plannedRate?.sameCurrencyAs(input.ceiling)
+        ? input.plannedRate
+        : null,
       runSubset: runSubset && [...runSubset],
       answers,
       repeats,
@@ -698,6 +704,17 @@ export class Replay extends EventRecorder {
     return this.state.ceiling;
   }
 
+  // While it dispatches, a higher ceiling in its currency lets it replay on; any other leaves it as it is.
+  raisedTo(ceiling: Money): Replay {
+    const was = this.state.ceiling;
+
+    return this.isDispatching &&
+      ceiling.sameCurrencyAs(was) &&
+      !ceiling.isWithin(was)
+      ? this.with({ ceiling })
+      : this;
+  }
+
   // The part of its ceiling kept for judging its runs.
   get judgingPart(): Money {
     return this.state.judgingPart;
@@ -851,6 +868,13 @@ export class Replay extends EventRecorder {
     return this.state.version;
   }
 
+  // Its tasks in the order it replays them.
+  get taskOrder(): readonly TaskId[] {
+    return this.state.entries
+      .filter((each) => each.repeat === 1)
+      .map((each) => each.taskId);
+  }
+
   get originals(): readonly RunId[] {
     return this.state.entries
       .filter((each) => each.repeat === 1)
@@ -934,6 +958,15 @@ export class Replay extends EventRecorder {
 
   get unpricedRate(): Money | null {
     return this.state.unpricedRate;
+  }
+
+  get plannedRate(): Money | null {
+    return this.state.plannedRate;
+  }
+
+  // The part of its ceiling its runs may spend.
+  get runsPart(): Money {
+    return this.state.judgingPart.leftUnder(this.state.ceiling);
   }
 
   private unpricedIn(spent: ModelSpent): number {

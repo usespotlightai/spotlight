@@ -7,6 +7,8 @@ export interface CalibrationPlanDto {
   readonly repeats: number;
   readonly runs: number;
   readonly expected: MoneyDto | null;
+  readonly perRun: MoneyDto | null;
+  readonly paidRuns: number | null;
   readonly judging: MoneyDto | null;
   readonly ceiling: MoneyDto;
   readonly needed: MoneyDto | null;

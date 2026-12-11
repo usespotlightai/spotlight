@@ -34,6 +34,31 @@ describe('calibrationPlanOf', () => {
     expect(plan.judging?.amount).toBeCloseTo(1.71);
   });
 
+  // r11-a Code Review (R11-P3-16): "60 runs, about $4.57" read as $0.076 a run, when a run cost $0.18.
+  it('says what a run costs and how many of its runs the ceiling pays for, when that is fewer than it plans', () => {
+    const plan = calibrationPlanOf({
+      tasks: 30,
+      repeats: 2,
+      perRun: usd(0.184),
+      judgingPerSession: usd(0.05),
+      judgingPart: usd(6.43),
+      ceiling: usd(11),
+    });
+
+    expect(plan.perRun).toEqual(usd(0.184));
+    expect(plan.paidRuns).toBe(24);
+    expect(
+      calibrationPlanOf({
+        tasks: 30,
+        repeats: 2,
+        perRun: usd(0.05),
+        judgingPerSession: usd(0.05),
+        judgingPart: usd(6.43),
+        ceiling: usd(11),
+      }).paidRuns,
+    ).toBeNull();
+  });
+
   it('states what a start needs only when the ceiling cannot pay for it (R11 F11)', () => {
     const planned = (startNeed: Money) =>
       calibrationPlanOf({

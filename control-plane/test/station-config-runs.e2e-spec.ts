@@ -129,6 +129,7 @@ describe('the live runs of a station config (DOP-43, e2e)', () => {
         { amount: 0.7, currency: 'USD' },
         { amount: 0.5, currency: 'USD' },
       ],
+      newestEndedAt: ago(1),
     });
   }, 60_000);
 
@@ -154,12 +155,18 @@ describe('the live runs of a station config (DOP-43, e2e)', () => {
         { amount: 1.9, currency: 'USD' },
         { amount: 2.1, currency: 'USD' },
       ],
+      newestEndedAt: ago(3),
     });
     expect(
       (await runs.of(PLACE, live, { currency: 'USD', latest: 1 })).latestCosts,
     ).toEqual([{ amount: 1.9, currency: 'USD' }]);
     expect(
       await runs.of({ ...PLACE, stationId: 'station_none' }, live, USD_20),
-    ).toEqual({ onConfig: 0, onOtherConfigs: 0, latestCosts: [] });
+    ).toEqual({
+      onConfig: 0,
+      onOtherConfigs: 0,
+      latestCosts: [],
+      newestEndedAt: null,
+    });
   }, 60_000);
 });

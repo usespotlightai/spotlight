@@ -318,6 +318,10 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
       row.unpricedRate === null
         ? null
         : Money.of(row.unpricedRate, row.ceilingCurrency),
+    plannedRate:
+      row.plannedRate === null
+        ? null
+        : Money.of(row.plannedRate, row.ceilingCurrency),
     runSubset: row.runSubset
       ? row.runSubset.map((each) => RunId.of(each))
       : null,
@@ -642,6 +646,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       ceilingAmount: aggregate.ceiling.amount,
       judgingAmount: aggregate.judgingPart.amount,
       unpricedRate: aggregate.unpricedRate?.amount ?? null,
+      plannedRate: aggregate.plannedRate?.amount ?? null,
       ceilingCurrency: aggregate.ceiling.currency,
       runSubset: aggregate.runSubset
         ? aggregate.runSubset.map((each) => each.value)

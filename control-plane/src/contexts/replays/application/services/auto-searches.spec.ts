@@ -360,6 +360,7 @@ describe('AutoSearches', () => {
       onConfig: 0,
       onOtherConfigs: 30,
       latestCosts: [],
+      newestAt: null,
     };
 
     await auto().processDue();
@@ -686,6 +687,7 @@ describe('AutoSearches', () => {
         onConfig: 0,
         onOtherConfigs: 30,
         latestCosts: [],
+        newestAt: null,
       };
 
       await auto().processDue();
@@ -699,6 +701,7 @@ describe('AutoSearches', () => {
         onConfig: 3,
         onOtherConfigs: 30,
         latestCosts: [2.08, 2.08, 2.08].map((each) => Money.of(each, 'USD')),
+        newestAt: null,
       };
       now = new Date(NOW.getTime() + 2 * HOUR);
       await auto().processDue();

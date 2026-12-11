@@ -38,6 +38,7 @@ export class LiveConfigRuns implements LiveConfigRunsPort {
       latestCosts: read.latestCosts.map((each) =>
         Money.of(each.amount, each.currency),
       ),
+      newestAt: read.newestEndedAt,
     };
   }
 }

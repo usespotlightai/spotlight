@@ -47,6 +47,8 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         repeats: plan.repeats,
         runs: plan.runs,
         expected: plan.expected && moneyView(plan.expected),
+        perRun: plan.perRun && moneyView(plan.perRun),
+        paidRuns: plan.paidRuns,
         judging: plan.judging && moneyView(plan.judging),
         ceiling: moneyView(plan.ceiling),
         needed: plan.needed && moneyView(plan.needed),

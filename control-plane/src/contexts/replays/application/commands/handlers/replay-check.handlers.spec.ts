@@ -667,6 +667,7 @@ describe('StartReplayCheckHandler', () => {
       onConfig: 3,
       onOtherConfigs: 0,
       latestCosts: [2.5, 2.5, 2.5].map((each) => Money.of(each, 'USD')),
+      newestAt: null,
     };
 
     expect(await start()).toMatchObject({
@@ -686,6 +687,7 @@ describe('StartReplayCheckHandler', () => {
       onConfig: 3,
       onOtherConfigs: 0,
       latestCosts: [1, 1, 1].map((each) => Money.of(each, 'USD')),
+      newestAt: null,
     };
 
     expect(await start()).toMatchObject({ outcome: 'created' });
@@ -705,6 +707,7 @@ describe('StartReplayCheckHandler', () => {
       onConfig: 3,
       onOtherConfigs: 0,
       latestCosts: [2.5, 2.5, 2.5].map((each) => Money.of(each, 'USD')),
+      newestAt: null,
     };
 
     expect(checkOf(idOf(await start())).threshold.ceiling).toEqual(

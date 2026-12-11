@@ -22,6 +22,8 @@ describe('LastCalibration', () => {
             endedAt: '2026-12-03T00:45:00.000Z',
             spent: { amount: 9.16, currency: 'USD' },
             ceiling: { amount: 21, currency: 'USD' },
+            outcome: 'read',
+            rates: null,
           },
         }}
       />,
@@ -31,6 +33,53 @@ describe('LastCalibration', () => {
     expect(row.textContent).toMatch(
       /^Calibrated the stationEnded .+, \$9\.16 of \$21\.00 spent$/,
     );
+  });
+
+  // r11-a Code Review (R11-P3-16): 01f62479 stopped at its $11.00 ceiling with no reading, yet read "Calibrated the station".
+  it('says a calibration stopped at its limit, or for its price, with no reading', () => {
+    const ended = {
+      replayId: 'replay_calibration',
+      endedAt: '2027-01-09T17:38:00.000Z',
+      spent: { amount: 8.63, currency: 'USD' },
+      ceiling: { amount: 11, currency: 'USD' },
+    };
+    const { unmount } = render(
+      <LastCalibration
+        running={{
+          ...RUNNING,
+          lastCalibration: { ...ended, outcome: 'ceiling', rates: null },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole('list', {
+        name: 'Calibration stopped at its $11.00 limit with no reading',
+      }).textContent,
+    ).toMatch(/Ended .+, \$8\.63 of \$11\.00 spent$/);
+
+    unmount();
+    render(
+      <LastCalibration
+        running={{
+          ...RUNNING,
+          lastCalibration: {
+            ...ended,
+            outcome: 'mispriced',
+            rates: {
+              measured: { amount: 0.22, currency: 'USD' },
+              planned: { amount: 0.076, currency: 'USD' },
+            },
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole('list', {
+        name: 'Calibration stopped with no reading: runs cost $0.22, not $0.08',
+      }),
+    ).toBeTruthy();
   });
 
   it('shows nothing while no calibration ended lately', () => {

@@ -13,6 +13,8 @@ describe('calibrationPlanText', () => {
         repeats: 2,
         runs: 60,
         expected: usd(16.8),
+        perRun: null,
+        paidRuns: null,
         judging: usd(18),
         ceiling: usd(40),
         needed: null,
@@ -24,6 +26,28 @@ describe('calibrationPlanText', () => {
     );
   });
 
+  // r11-a Code Review (R11-P3-16): "60 runs, about $4.57 plus $6.43 to judge" read as $0.076 a run, when a run cost $0.18.
+  it('says what a run costs and how many the ceiling pays for, when that is fewer than it plans', () => {
+    expect(
+      calibrationPlanText({
+        stationId: 's',
+        tasks: 30,
+        repeats: 2,
+        runs: 60,
+        expected: usd(4.57),
+        perRun: usd(0.184),
+        paidRuns: 24,
+        judging: usd(6.43),
+        ceiling: usd(11),
+        needed: null,
+        refusal: null,
+        raise: null,
+      }),
+    ).toBe(
+      'Plan: 30 tasks, 2 repeats: 60 runs at about $0.18 each; the $11.00 ceiling pays for 24 of them and judging.',
+    );
+  });
+
   it('says what a start needs when the ceiling cannot pay for it (R11 F11)', () => {
     expect(
       calibrationPlanText({
@@ -32,6 +56,8 @@ describe('calibrationPlanText', () => {
         repeats: 2,
         runs: 52,
         expected: usd(5.73),
+        perRun: null,
+        paidRuns: null,
         judging: usd(2.27),
         ceiling: usd(8),
         needed: usd(31.82),
@@ -52,6 +78,8 @@ describe('calibrationPlanText', () => {
         repeats: 2,
         runs: 2,
         expected: null,
+        perRun: null,
+        paidRuns: null,
         judging: null,
         ceiling: usd(6),
         needed: null,

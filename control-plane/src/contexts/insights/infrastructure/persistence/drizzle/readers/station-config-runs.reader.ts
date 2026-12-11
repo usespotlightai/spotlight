@@ -52,6 +52,7 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
       .select({
         amount: sql<string>`${runCost}`,
         currency: sql<string>`${runFact.harnessCurrency}`,
+        endedAt: runFact.endedAt,
       })
       .from(runFact)
       .where(
@@ -72,6 +73,7 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
         amount: Number(each.amount),
         currency: each.currency,
       })),
+      newestEndedAt: costs[0]?.endedAt ?? null,
     };
   }
 }

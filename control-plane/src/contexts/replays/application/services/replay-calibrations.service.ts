@@ -41,6 +41,11 @@ import {
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
 import {
+  type CalibrationRetry,
+  calibrationRetryOf,
+  calibrationStopOf,
+} from '@replays/domain/services/calibration-stop';
+import {
   controlSizingAt,
   type SideRepeats,
 } from '@replays/domain/services/catastrophe-bound';
@@ -54,6 +59,7 @@ import {
   type PricedFrom,
   replaysOfConfig,
   calibrationStartNeed,
+  seedCalibrationTasks,
 } from '@replays/domain/services/comparable-sample';
 import {
   grownBy,
@@ -75,11 +81,17 @@ import {
   calibrationOrderOf,
   sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
+import { calibratingSeedOrderOf } from '@replays/domain/services/seed-order';
 import { calibrationCeilingOf } from '@replays/domain/services/sized-ceilings';
+import { endedCalibrationsShownSince } from '@replays/domain/services/spent-so-far';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
-import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import {
+  type Money,
+  wholeCeilingOf,
+} from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -810,6 +822,7 @@ export class ReplayCalibrations {
           ceiling,
           // The ceiling pays for judging its runs too (R10-21).
           judgingPart: calibrationJudgingPart(ceiling, price),
+          plannedRate: perRunOf(price),
           repeats: TRACKING_REPEATS,
           // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
           calibration: true,
@@ -821,6 +834,65 @@ export class ReplayCalibrations {
 
       return { outcome: 'started', replayId };
     });
+  }
+
+  // The tasks a calibrating search's seed replays, in its order, until its reading has enough decided ones; the fewest a reading needs when it never has.
+  async seedCalibrationTasksOf(
+    set: ReplaySet,
+    split: Pick<HeldOutSplit, 'searched' | 'heldOut'>,
+    aim: PatternAim | null,
+  ): Promise<number> {
+    const originals = await this.uncorrected.among(set.runs);
+
+    return (
+      seedCalibrationTasks(
+        calibratingSeedOrderOf(
+          split,
+          aim,
+          calibrationOrderOf(set.entries, originals),
+        ),
+        set.entries,
+        originals,
+        this.standard.minTasks,
+      ) ?? this.standard.minTasks
+    );
+  }
+
+  // Null while a replay measures the station, while it has enough of a reading, or when its last calibration did not stop short.
+  async retryOf(
+    set: ReplaySet,
+    status: CalibrationStatus | null,
+  ): Promise<CalibrationRetry | null> {
+    if (
+      (status?.kind !== 'too-few' && status?.kind !== 'missing') ||
+      status.measuring
+    ) {
+      return null;
+    }
+
+    const last = await this.replays.newestCalibrationEndedAtStationSince(
+      set.station.stationId,
+      endedCalibrationsShownSince(this.clock.now()),
+    );
+    const stop = last && calibrationStopOf(last);
+
+    if (!stop) {
+      return null;
+    }
+
+    const price = await this.priceOf(set, last.ceiling.currency);
+    const ceiling = await this.ceilingOf(set, price);
+
+    return (
+      ceiling &&
+      calibrationRetryOf(
+        stop,
+        price?.kind === 'priced'
+          ? wholeCeilingOf(calibrationStartNeed(price, this.standard.minTasks))
+          : null,
+        ceiling,
+      )
+    );
   }
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.

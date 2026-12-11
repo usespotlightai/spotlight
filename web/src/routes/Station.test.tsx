@@ -393,6 +393,8 @@ const CHANGE_TEST = {
       candidates: 4,
       runs: 138,
       expected: { amount: 6.9, currency: 'USD' },
+      perRun: null,
+      paidRuns: null,
       judging: null,
     },
     pattern: {
@@ -551,6 +553,8 @@ const CALIBRATION_PLAN = {
   repeats: 2,
   runs: 60,
   expected: { amount: 16.8, currency: 'USD' },
+  perRun: null,
+  paidRuns: null,
   judging: { amount: 18, currency: 'USD' },
   ceiling: { amount: 40, currency: 'USD' },
   needed: null,

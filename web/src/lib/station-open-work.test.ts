@@ -385,6 +385,8 @@ describe('an ended calibration', () => {
         endedAt: '2026-12-03T00:45:00.000Z',
         spent: { amount: 9.16, currency: 'USD' },
         ceiling: { amount: 21, currency: 'USD' },
+        outcome: 'read',
+        rates: null,
       }),
     ).toMatch(/^Ended .+, \$9\.16 of \$21\.00 spent$/);
   });

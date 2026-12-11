@@ -28,6 +28,8 @@ export interface SearchCeilingSplit {
   readonly perRun: Money;
   readonly seed: Money;
   readonly seedReplay: Money;
+  // The most a calibrating seed may take for its calibration: its share and the answer's.
+  readonly seedCalibration: Money;
   readonly oracle: Money;
   readonly searchReplay: Money;
   readonly heldOutReplay: Money;
@@ -228,10 +230,13 @@ export class SearchBudget {
       .plus(iteration)
       .leftUnder(runCeiling);
 
+    const seedReplay = seed.isWithin(seedRoom) ? seedRoom : seed;
+
     return {
       perRun,
       seed,
-      seedReplay: seed.isWithin(seedRoom) ? seedRoom : seed,
+      seedReplay,
+      seedCalibration: seedReplay.plus(oracle),
       oracle,
       searchReplay: perRun.scaled(searched, 1),
       heldOutReplay: perRun.scaled(heldOut, 1),

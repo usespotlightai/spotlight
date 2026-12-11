@@ -332,6 +332,70 @@ describe('DrizzleSearchRepository', () => {
     });
   });
 
+  it('stores a seed sized to its calibration, and the raised ceiling its replay runs under (R11-P3-15)', async () => {
+    const search = aSearch({
+      set: aSet(28),
+      calibrates: true,
+      budget: aBudget({ ceiling: 29, iterations: 1 }),
+    });
+    const sized = search.seedSizedFor(
+      { p90: usd(0.6), runs: 6 },
+      13,
+    ).seedCeiling;
+    const seed = Replay.start({
+      id: SEED,
+      set: aSet(28).snapshot,
+      candidate: candidateOf('live').asReplayed,
+      baseline: true,
+      ceiling: search.ceilingSplit.seedReplay,
+      at: NOW,
+      by: BY,
+      searchId: SEARCH_ID,
+      calibration: true,
+      repeats: 3,
+    });
+
+    await searches.add(search);
+    await replays.add(seed);
+    await searches.save(
+      present(await searches.find(SEARCH_ID)).seedSizedFor(
+        { p90: usd(0.6), runs: 6 },
+        13,
+      ),
+    );
+    await replays.save(present(await replays.find(SEED)).raisedTo(sized));
+
+    expect(
+      (await searches.find(SEARCH_ID))?.plannedReplay(SEED, null)?.ceiling,
+    ).toEqual(sized);
+    expect((await replays.find(SEED))?.ceiling).toEqual(sized);
+  });
+
+  it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {
+    const calibration = Replay.start({
+      id: SEED,
+      set: aSet(28).snapshot,
+      candidate: candidateOf('live').asReplayed,
+      baseline: false,
+      ceiling: Money.ceiling(11, 'USD'),
+      plannedRate: usd(0.076),
+      at: NOW,
+      by: BY,
+      calibration: true,
+      repeats: 2,
+    });
+
+    await replays.add(calibration);
+
+    expect((await replays.find(SEED))?.plannedRate).toEqual(usd(0.076));
+
+    await replays.save(
+      present(await replays.find(SEED)).stop(NOW, BY, 'mispriced'),
+    );
+
+    expect((await replays.find(SEED))?.stoppedBecause).toBe('mispriced');
+  });
+
   it('allows one active search per station, and another once the first ended', async () => {
     const first = aSearch();
 

@@ -147,7 +147,27 @@ export const CALIBRATION_TITLE = 'Calibrating the station';
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
   `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;
 
-export const LAST_CALIBRATION_TITLE = 'Calibrated the station';
+const LAST_CALIBRATION_TITLE = 'Calibrated the station';
+
+// How the station's last calibration ended, in one sentence: with a reading, or short of one and why (R11-P3-16).
+export const endedCalibrationTitleOf = (
+  calibration: EndedCalibration,
+): string => {
+  const { rates } = calibration;
+
+  switch (calibration.outcome) {
+    case 'read':
+      return LAST_CALIBRATION_TITLE;
+    case 'ceiling':
+      return `Calibration stopped at its ${moneyOf(calibration.ceiling)} limit with no reading`;
+    case 'mispriced':
+      return rates === null
+        ? 'Calibration stopped with no reading: runs cost more than planned'
+        : `Calibration stopped with no reading: runs cost ${moneyOf(rates.measured)}, not ${moneyOf(rates.planned)}`;
+    case 'unread':
+      return 'Calibration ended with no reading';
+  }
+};
 
 // What the station's last calibration cost, judging included, once it ended.
 export const endedCalibrationDetailOf = (

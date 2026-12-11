@@ -592,6 +592,7 @@ describe('a station’s replay calibration', () => {
         todo: 'The next search calibrates the station once 3 live runs end (0 so far).',
         blocking: true,
         severity: 'info',
+        retryCeiling: null,
       });
     } finally {
       await db

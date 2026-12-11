@@ -976,6 +976,61 @@ describe('ReplayCalibrations', () => {
       });
     });
 
+    // r11-a Code Review (R11-P3-16): planned at about $0.08 a run, its runs cost $0.22.
+    it('keeps the price its plan showed, and once it stopped for costing more, says what calibrating needs at what its runs cost', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 11,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 20,
+        onOtherConfigs: 0,
+        latestCosts: Array.from({ length: 20 }, () => Money.of(0.08, 'USD')),
+        newestAt: null,
+      };
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect((await calibrations.start(SET, BY)).outcome).toBe('started');
+
+      const started = present([...memory.replays.values()][0]);
+
+      expect(started.plannedRate).toEqual(Money.of(0.08, 'USD'));
+
+      const reserving = started.reserving(slots(10), runIds(), NOW);
+      const ran = reserving.entries.reduce((built, entry) => {
+        const run = entry.run;
+
+        return run
+          ? built
+              .confirm(run, FINGERPRINT, NOW)
+              .recordRunEnd(run, endOf('completed'))
+              .measure(run, measuresOf(0.22, 60_000, 10), NOW)
+          : built;
+      }, reserving);
+
+      await memory.replayRepository.save(ran.stop(NOW, BY, 'mispriced'));
+
+      const retry = await calibrations.retryOf(SET, {
+        kind: 'missing',
+        measuring: null,
+      });
+
+      expect(retry?.stop).toEqual({
+        kind: 'mispriced',
+        measured: Money.of(0.22, 'USD'),
+        planned: Money.of(0.08, 'USD'),
+      });
+      // Ten tasks twice and the runs in flight, at the $0.22 its own runs cost.
+      expect(retry?.needed).toEqual(Money.ceiling(5, 'USD'));
+      expect(retry?.retryCeiling).toEqual(Money.ceiling(11, 'USD'));
+      expect(
+        await calibrations.retryOf(SET, { kind: 'missing', measuring: ran.id }),
+      ).toBeNull();
+    });
+
     it('refuses a set with fewer tasks than a calibration pairs, which could only read too few', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
@@ -1259,6 +1314,7 @@ describe('ReplayCalibrations', () => {
         onConfig: 1,
         onOtherConfigs: 30,
         latestCosts: [Money.of(2.08, 'USD')],
+        newestAt: null,
       };
 
       expect(
@@ -1270,6 +1326,7 @@ describe('ReplayCalibrations', () => {
         onConfig: 3,
         onOtherConfigs: 30,
         latestCosts: [2.2, 2.0, 2.04].map((each) => Money.of(each, 'USD')),
+        newestAt: null,
       };
 
       const refused = await calibrationsFor(memory, suppliers, REFUSING).start(
@@ -1302,6 +1359,7 @@ describe('ReplayCalibrations', () => {
         onConfig: 12,
         onOtherConfigs: 0,
         latestCosts: [Money.of(0.2, 'USD')],
+        newestAt: null,
       };
 
       expect(
@@ -1322,6 +1380,7 @@ describe('ReplayCalibrations', () => {
         onConfig: 0,
         onOtherConfigs: 30,
         latestCosts: [],
+        newestAt: null,
       };
       await memory.replayRepository.add(
         replayedAs(

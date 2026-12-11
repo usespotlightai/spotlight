@@ -16,6 +16,7 @@ import {
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
+import type { CalibrationRetry } from '@replays/domain/services/calibration-stop';
 import {
   type CalibrationShortfall,
   sentBackLackOf,
@@ -27,6 +28,7 @@ import {
   type Severity,
   severityOf,
 } from '@replays/domain/services/station-searchability';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 
 export interface NotSearchableText {
   readonly kind: NotSearchable['kind'];
@@ -34,11 +36,19 @@ export interface NotSearchableText {
   readonly todo: string;
   readonly blocking: boolean;
   readonly severity: Severity;
+  // The ceiling a retry replays under, offered when the last calibration stopped short.
+  readonly retryCeiling: Money | null;
 }
+
+const money = (amount: Money): string =>
+  amount.currency === 'USD'
+    ? `$${amount.amount.toFixed(2)}`
+    : `${amount.amount.toFixed(2)} ${amount.currency}`;
 
 interface Words {
   readonly reason: string;
   readonly todo: string;
+  readonly retryCeiling?: Money;
 }
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
@@ -85,7 +95,26 @@ type Uncalibrated = Extract<
   { readonly kind: 'replay-uncalibrated' }
 >;
 
-const uncalibratedWords = (reason: Uncalibrated): Words => {
+// A calibration that stopped short, retried under a ceiling that pays for it, or under a raised one (R11-P3-15, R11-P3-16).
+const retryWords = ({
+  stop,
+  needed,
+  retryCeiling,
+}: CalibrationRetry): Words => ({
+  reason:
+    stop.kind === 'mispriced'
+      ? `Runs cost ${money(stop.measured)}, not ${money(stop.planned)}; calibrating needs ${money(needed)}.`
+      : `The calibration stopped at its ${money(stop.ceiling)} limit before it read enough tasks.`,
+  todo: retryCeiling
+    ? `Please calibrate again for about ${money(retryCeiling)}.`
+    : `Please raise the replay_check ceiling to about ${money(needed)}.`,
+  ...(retryCeiling ? { retryCeiling } : {}),
+});
+
+const uncalibratedWords = (
+  reason: Uncalibrated,
+  retry: CalibrationRetry | null,
+): Words => {
   const {
     tasks,
     minTasks,
@@ -143,6 +172,9 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
           : 'The next search then calibrates the station by itself.'
       }`,
     };
+  }
+  if (retry && (!measured || pairedTasks < minTasks)) {
+    return retryWords(retry);
   }
   if (measured && pairedTasks >= minTasks) {
     return {
@@ -230,7 +262,10 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
   };
 };
 
-const wordsOf = (reason: NotSearchable): Words => {
+const wordsOf = (
+  reason: NotSearchable,
+  retry: CalibrationRetry | null,
+): Words => {
   switch (reason.kind) {
     case 'searches-off':
       return {
@@ -252,7 +287,7 @@ const wordsOf = (reason: NotSearchable): Words => {
     case 'replay-off-live':
       return offLiveWords(reason);
     case 'replay-uncalibrated':
-      return uncalibratedWords(reason);
+      return uncalibratedWords(reason, retry);
     case 'judge-unstable':
       return judgeUnstableWords(reason);
     case 'noisy':
@@ -269,11 +304,18 @@ const wordsOf = (reason: NotSearchable): Words => {
   }
 };
 
+// retry: set when the station's last calibration stopped short.
 export const notSearchableText = (
   reason: NotSearchable,
-): NotSearchableText => ({
-  kind: reason.kind,
-  ...wordsOf(reason),
-  blocking: blocksSearch(reason),
-  severity: severityOf(reason),
-});
+  retry: CalibrationRetry | null = null,
+): NotSearchableText => {
+  const { retryCeiling, ...words } = wordsOf(reason, retry);
+
+  return {
+    kind: reason.kind,
+    ...words,
+    blocking: blocksSearch(reason),
+    severity: severityOf(reason),
+    retryCeiling: retryCeiling ?? null,
+  };
+};

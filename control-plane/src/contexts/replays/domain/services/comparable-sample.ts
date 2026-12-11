@@ -7,14 +7,17 @@ import {
   judgingPartOf,
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
+import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export type PricedFrom = 'replay' | 'live-runs';
 
@@ -58,11 +61,19 @@ export const runPricesOf = (
     : null;
 };
 
-// Older replays may predate a price change, and one cut short may have run only its cheap runs.
+// The priced runs that price a replay as surely as one that finished.
+const TRUSTED_PRICED_RUNS = 10;
+
+// What a replay's runs cost, and when it started.
+export interface ReplayedRunPrices extends RunPrices {
+  readonly at: Date;
+}
+
+// The newest replay that finished or priced enough runs prices the config: one cut short early may have run only its cheap runs, and an older one ran before what the runner does changed (R11-P3-16).
 const observedRunPrices = (
   liveReplays: readonly Replay[],
   currency: string,
-): RunPrices | null => {
+): ReplayedRunPrices | null => {
   const pricedIn = (replay: Replay): Money[] =>
     replay.entries.flatMap((each) =>
       each.totalCost?.currency === currency ? [each.totalCost] : [],
@@ -71,9 +82,14 @@ const observedRunPrices = (
     .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
     .filter((each) => pricedIn(each).length > 0);
   const newest =
-    priced.find((each) => each.current === 'finished') ?? firstOf(priced);
+    priced.find(
+      (each) =>
+        each.current === 'finished' ||
+        pricedIn(each).length >= TRUSTED_PRICED_RUNS,
+    ) ?? firstOf(priced);
+  const prices = newest && runPricesOf(pricedIn(newest), currency);
 
-  return newest === undefined ? null : runPricesOf(pricedIn(newest), currency);
+  return newest && prices ? { ...prices, at: newest.startedAt } : null;
 };
 
 export const observedCostPerRun = (
@@ -99,7 +115,7 @@ export const liveRunPricesOf = (
   candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
   live: StationFingerprint,
   currency: string,
-): RunPrices | null =>
+): ReplayedRunPrices | null =>
   observedRunPrices(replaysOfConfig(replays, candidates, live), currency);
 
 // The live runs of its own a config needs before it is priced, when the station ran another config before it.
@@ -112,6 +128,8 @@ export interface LiveRunsOfConfig {
   readonly onConfig: number;
   readonly onOtherConfigs: number;
   readonly latestCosts: readonly Money[];
+  // When the newest of those ended; null without any.
+  readonly newestAt: Date | null;
 }
 
 export type ConfigPrice =
@@ -131,15 +149,36 @@ export type ConfigPrice =
       readonly needed: number;
     };
 
-// What a run of the live config costs, only from runs of that config: its newest priced replay, else its own live runs.
+// What a run of the live config costs, only from runs of that config: its newest priced replay, or its own live runs where they ended since that replay started and cost more (R11-P3-16).
 export const configPriceOf = (
-  replayed: RunPrices | null,
+  replayed: ReplayedRunPrices | null,
   live: LiveRunsOfConfig,
   currency: string,
   judging: Money | null = null,
 ): ConfigPrice => {
-  if (replayed) {
-    return { kind: 'priced', ...replayed, from: 'replay', judging };
+  const lived =
+    live.onConfig >= MIN_LIVE_RUNS_OF_CONFIG || live.onOtherConfigs === 0
+      ? runPricesOf(live.latestCosts, currency)
+      : null;
+  const liveIsNewer =
+    lived !== null &&
+    live.newestAt !== null &&
+    (replayed === null || live.newestAt > replayed.at);
+
+  // Newer live runs replace an older replay's price only where they cost more: replays now cost more than the live runs they replay, so a cheaper live price would plan the next calibration short again.
+  const replayIsDearer =
+    replayed !== null &&
+    (lived === null ||
+      !replayed.p90.sameCurrencyAs(lived.p90) ||
+      !replayed.p90.isWithin(lived.p90));
+
+  if (replayed && (!liveIsNewer || replayIsDearer)) {
+    const { perRun, p90 } = replayed;
+
+    return { kind: 'priced', perRun, p90, from: 'replay', judging };
+  }
+  if (lived) {
+    return { kind: 'priced', ...lived, from: 'live-runs', judging };
   }
   if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
     return {
@@ -149,11 +188,7 @@ export const configPriceOf = (
     };
   }
 
-  const prices = runPricesOf(live.latestCosts, currency);
-
-  return prices
-    ? { kind: 'priced', ...prices, from: 'live-runs', judging }
-    : { kind: 'unpriced' };
+  return { kind: 'unpriced' };
 };
 
 // A seed that calibrates the station prices that calibration first, a canary-aimed one too (R10-33), unless the standard only warns.
@@ -174,7 +209,7 @@ export const liveRunsAwaitedOf = (
 export const perRunOf = (price: ConfigPrice | null): Money | null =>
   price?.kind === 'priced' ? price.perRun : null;
 
-// The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on as many.
+// The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on every held-out task.
 export const comparableShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
@@ -200,12 +235,7 @@ export const comparableShortfall = (
   );
   const fixedCost = budget
     .comparisonCost(perRun, tasks)
-    .plus(
-      budget.comparisonCost(
-        perRun,
-        Math.min(MIN_PAIRED_TASKS, split.heldOut.length),
-      ),
-    );
+    .plus(budget.comparisonCost(perRun, split.heldOut.length));
   const seedSpendCost = seedFullCost.isWithin(shares.seedReplay)
     ? seedFullCost
     : shares.seedReplay;
@@ -365,23 +395,23 @@ export const judgedSearchBudget = (
   );
 };
 
-// The seed of a calibrating search, of a budget that affords the split, must reach the standard's fewest paired tasks within its share, or it ends uncalibrated after spending it.
+// The seed of a calibrating search, of a budget that affords the split, must replay its tasks up to the calibration's within what it may take for it, or it ends uncalibrated after spending it.
 export const calibrationShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
   price: ConfigPrice | null,
-  minTasks: number,
+  tasks: number,
 ): CeilingShortfall | null => {
   if (price?.kind !== 'priced') {
     return null;
   }
 
   const { perRun } = price;
-  const cost = calibrationCost(price, minTasks, budget.concurrency);
-  const { seedReplay } = budget.splitCeiling(split, true);
+  const cost = calibrationCost(price, tasks, budget.concurrency);
+  const { seedCalibration } = budget.splitCeiling(split, true);
   const { ceiling } = budget;
 
-  if (cost.isWithin(seedReplay)) {
+  if (cost.isWithin(seedCalibration)) {
     return null;
   }
 
@@ -390,12 +420,60 @@ export const calibrationShortfall = (
     perRun,
     pricedFrom: price.from,
     needed: roundedUp(
-      (ceiling.amount * cost.amount) / seedReplay.amount,
+      (ceiling.amount * cost.amount) / seedCalibration.amount,
       ceiling.currency,
     ),
     ceiling,
-    tasks: minTasks,
+    tasks,
   };
+};
+
+// The tasks a calibrating seed replays, in its order, until it reached the calibration's fewest tasks of first runs people decided; null when it never does.
+export const seedCalibrationTasks = (
+  order: readonly TaskId[],
+  entries: readonly Pick<ReplaySetEntry, 'runId' | 'taskId'>[],
+  {
+    uncorrected,
+    sentBack,
+  }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
+  minTasks: number,
+): number | null => {
+  const decided = new Set(
+    entries
+      .filter(
+        (each) =>
+          uncorrected.has(each.runId.value) || sentBack.has(each.runId.value),
+      )
+      .map((each) => each.taskId.value),
+  );
+  let read = 0;
+
+  for (const [place, task] of order.entries()) {
+    read += decided.has(task.value) ? 1 : 0;
+
+    if (read >= minTasks) {
+      return place + 1;
+    }
+  }
+
+  return null;
+};
+
+// What the runs a replay priced so far cost, as a calibration sizes by, and how many it priced.
+export interface PricedRuns extends RunPrices {
+  readonly runs: number;
+}
+
+export const replayRunPricesOf = (
+  replay: { readonly entries: readonly { readonly totalCost: Money | null }[] },
+  currency: string,
+): PricedRuns | null => {
+  const costs = replay.entries.flatMap((each) =>
+    each.totalCost?.currency === currency ? [each.totalCost] : [],
+  );
+  const prices = runPricesOf(costs, currency);
+
+  return prices && { ...prices, runs: costs.length };
 };
 
 // The seed replays a pattern's tasks in pairs first, to tell whether the live config shows it.
