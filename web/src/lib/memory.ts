@@ -341,3 +341,14 @@ export const memoryFileUrl = (
 
 export const newMemoryUrl = (source: MemorySource): string =>
   `${GITHUB}/${source.repository}/new/HEAD/${pathOnGitHub(source.path)}`;
+
+export type MemoryDetailHeading = {
+  readonly label: string;
+  readonly numeric?: boolean;
+};
+
+export const TEAM_MEMORY_DETAILS: readonly MemoryDetailHeading[] = [
+  { label: 'Applies to' },
+  { label: 'Since' },
+  { label: 'Runs', numeric: true },
+];

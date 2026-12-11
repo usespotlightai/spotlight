@@ -1,10 +1,13 @@
 import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCardSkeleton';
 import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTilesSkeleton';
 import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
+import { FORGOTTEN_MEMORY_COLUMNS } from '@/components/features/memory/columns';
+import { MemoryList } from '@/components/features/memory/MemoryList';
+import { MemoryRowsSkeleton } from '@/components/features/memory/MemoryRowsSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import {
-  FORGOTTEN_HEADINGS,
+  FORGOTTEN_DETAILS,
   FORGOTTEN_NOTE,
   MEMORY_COMPARISON_HEADINGS,
   MEMORY_COMPARISON_NOTE,
@@ -45,12 +48,17 @@ export function MemorySkeleton() {
         title="Forgotten"
         description={FORGOTTEN_NOTE}
       >
-        <NestedTableSkeleton
+        <MemoryList
           label="Loading the memories forgotten"
-          headings={FORGOTTEN_HEADINGS}
-          rows={1}
-          rowClassName="py-2"
-        />
+          columns={FORGOTTEN_MEMORY_COLUMNS}
+          details={FORGOTTEN_DETAILS}
+        >
+          <MemoryRowsSkeleton
+            columns={FORGOTTEN_MEMORY_COLUMNS}
+            details={FORGOTTEN_DETAILS}
+            rows={1}
+          />
+        </MemoryList>
       </InsightsCardSkeleton>
     </LoadingStatus>
   );

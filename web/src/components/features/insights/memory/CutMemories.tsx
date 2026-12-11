@@ -1,17 +1,19 @@
+import { useState } from 'react';
+
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
-import { MemoryLead } from '@/components/features/insights/memory/MemoryLead';
-import { ROW_DIVIDER } from '@/components/shared/nested-table/nested-rows';
-import { NestedCell } from '@/components/shared/nested-table/NestedCell';
-import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { CUT_MEMORY_COLUMNS } from '@/components/features/memory/columns';
+import { MemoryDetailCell } from '@/components/features/memory/MemoryDetailCell';
+import { MemoryList } from '@/components/features/memory/MemoryList';
+import { MemoryRow } from '@/components/features/memory/MemoryRow';
+import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { formatCount } from '@/lib/insights';
 import {
-  CUT_HEADINGS,
+  CUT_DETAILS,
   type CutMemory,
   cutNote,
   type InsightsMemory,
 } from '@/lib/insights-memory';
 import { memoryPath } from '@/lib/memory';
-import { cn } from '@/lib/utils';
 
 type CutMemoriesProps = {
   slug: string;
@@ -21,6 +23,7 @@ type CutMemoriesProps = {
 
 export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
   const cut: readonly CutMemory[] = memory.cutThenRead;
+  const [openId, setOpenId] = useState<string | null>(null);
 
   return (
     <InsightsCard
@@ -34,25 +37,40 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
           No run read a memory that the cap cut from its brief in this period.
         </p>
       ) : (
-        <NestedTable label="Memories cut, then read" headings={CUT_HEADINGS}>
+        <MemoryList
+          label="Memories cut, then read"
+          columns={CUT_MEMORY_COLUMNS}
+          details={CUT_DETAILS}
+        >
           {cut.map((each) => (
-            <li
+            <MemoryRow
               key={each.revisionId}
-              data-slot="cut-memory"
-              className={cn(
-                'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2.5 pr-2 @4xl:grid-cols-subgrid',
-                ROW_DIVIDER,
-              )}
+              body={each.body}
+              memoryKey={each.key}
+              columns={CUT_MEMORY_COLUMNS}
+              open={each.revisionId === openId}
+              onOpenChange={(open) =>
+                setOpenId((was) =>
+                  open ? each.revisionId : was === each.revisionId ? null : was,
+                )
+              }
+              footer={
+                <TrailLink
+                  to={memoryPath(slug, teamId, each.key)}
+                  className="text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  Open in Memory
+                </TrailLink>
+              }
             >
-              <MemoryLead
-                memoryKey={each.key}
-                body={each.body}
-                to={memoryPath(slug, teamId, each.key)}
-              />
-              <NestedCell heading="Runs">{formatCount(each.runs)}</NestedCell>
-            </li>
+              {() => (
+                <MemoryDetailCell label="Runs" numeric>
+                  <span className="truncate">{formatCount(each.runs)}</span>
+                </MemoryDetailCell>
+              )}
+            </MemoryRow>
           ))}
-        </NestedTable>
+        </MemoryList>
       )}
     </InsightsCard>
   );

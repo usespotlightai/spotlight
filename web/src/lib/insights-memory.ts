@@ -4,6 +4,7 @@ import type {
   InsightsMemoryResponseDto,
 } from '@/lib/api';
 import { formatCount } from '@/lib/insights';
+import type { MemoryDetailHeading } from '@/lib/memory';
 import { FIGURE, type NestedHeading } from '@/lib/nested-table';
 
 export type InsightsMemory = InsightsMemoryResponseDto;
@@ -69,9 +70,8 @@ export const FORGOTTEN_NOTE =
 export const cutNote = (memory: InsightsMemory): string =>
   `Memories the cap left out of a brief that the run then read, recalled or was given. This happened in ${runs(memory.runsCutThenRead)}. A memory here may need a better rank.`;
 
-export const CUT_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Memory', indent: 'edge', size: 'minmax(16rem,1fr)' },
-  { label: 'Runs', numeric: true, size: FIGURE },
+export const CUT_DETAILS: readonly MemoryDetailHeading[] = [
+  { label: 'Runs', numeric: true },
 ];
 
 export const MEMORY_COMPARISON_TITLE = 'Runs that used memories and other runs';
@@ -79,10 +79,9 @@ export const MEMORY_COMPARISON_TITLE = 'Runs that used memories and other runs';
 export const MEMORY_COMPARISON_NOTE =
   'Runs that got a memory in their brief, read one or were given one, against the other runs in this period. A difference shows a link, not a cause.';
 
-export const FORGOTTEN_HEADINGS: readonly NestedHeading[] = [
-  { label: 'Memory', indent: 'edge', size: 'minmax(16rem,3fr)' },
-  { label: 'Reason', size: 'minmax(14rem,2fr)' },
-  { label: 'Date', numeric: true, size: FIGURE },
+export const FORGOTTEN_DETAILS: readonly MemoryDetailHeading[] = [
+  { label: 'Reason' },
+  { label: 'Forgotten' },
 ];
 
 export const MEMORY_COMPARISON_HEADINGS: readonly NestedHeading[] = [

@@ -64,7 +64,7 @@ vi.mock('@/hooks/api/useLines', () => ({
 }));
 
 const visibleRows = () =>
-  Array.from(document.querySelectorAll('[data-slot="team-memory"]'));
+  Array.from(document.querySelectorAll('[data-slot="memory-row"]'));
 
 const memory = (over: Partial<Memory> = {}): Memory => ({
   revisionId: 'revision_1',

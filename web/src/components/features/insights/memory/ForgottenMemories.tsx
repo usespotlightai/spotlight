@@ -1,21 +1,24 @@
+import { useState } from 'react';
+
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
-import { MemoryLead } from '@/components/features/insights/memory/MemoryLead';
-import { ROW_DIVIDER } from '@/components/shared/nested-table/nested-rows';
-import { NestedCell } from '@/components/shared/nested-table/NestedCell';
-import { NestedTable } from '@/components/shared/nested-table/NestedTable';
+import { FORGOTTEN_MEMORY_COLUMNS } from '@/components/features/memory/columns';
+import { MemoryDetailCell } from '@/components/features/memory/MemoryDetailCell';
+import { MemoryList } from '@/components/features/memory/MemoryList';
+import { MemoryRow } from '@/components/features/memory/MemoryRow';
 import { formatDay } from '@/lib/date-format';
 import {
-  FORGOTTEN_HEADINGS,
+  FORGOTTEN_DETAILS,
   FORGOTTEN_NOTE,
   type ForgottenMemory,
 } from '@/lib/insights-memory';
-import { cn } from '@/lib/utils';
 
 type ForgottenMemoriesProps = {
   forgotten: readonly ForgottenMemory[];
 };
 
 export function ForgottenMemories({ forgotten }: ForgottenMemoriesProps) {
+  const [openId, setOpenId] = useState<string | null>(null);
+
   return (
     <InsightsCard
       flat
@@ -28,26 +31,45 @@ export function ForgottenMemories({ forgotten }: ForgottenMemoriesProps) {
           No memory forgotten in this period.
         </p>
       ) : (
-        <NestedTable label="Memories forgotten" headings={FORGOTTEN_HEADINGS}>
+        <MemoryList
+          label="Memories forgotten"
+          columns={FORGOTTEN_MEMORY_COLUMNS}
+          details={FORGOTTEN_DETAILS}
+        >
           {forgotten.map((memory) => (
-            <li
+            <MemoryRow
               key={memory.revisionId}
-              data-slot="forgotten-memory"
-              className={cn(
-                'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2.5 pr-2 @4xl:grid-cols-subgrid',
-                ROW_DIVIDER,
-              )}
+              body={memory.body}
+              memoryKey={memory.key}
+              columns={FORGOTTEN_MEMORY_COLUMNS}
+              open={memory.revisionId === openId}
+              onOpenChange={(open) =>
+                setOpenId((was) =>
+                  open
+                    ? memory.revisionId
+                    : was === memory.revisionId
+                      ? null
+                      : was,
+                )
+              }
             >
-              <MemoryLead memoryKey={memory.key} body={memory.body} />
-              <NestedCell heading="Reason" numeric={false}>
-                {memory.reason}
-              </NestedCell>
-              <NestedCell heading="Date">
-                {formatDay(memory.at.slice(0, 10))}
-              </NestedCell>
-            </li>
+              {() => (
+                <>
+                  <MemoryDetailCell label="Reason">
+                    <span className="group-data-clamped/row:truncate">
+                      {memory.reason}
+                    </span>
+                  </MemoryDetailCell>
+                  <MemoryDetailCell label="Forgotten">
+                    <span className="truncate">
+                      {formatDay(memory.at.slice(0, 10))}
+                    </span>
+                  </MemoryDetailCell>
+                </>
+              )}
+            </MemoryRow>
           ))}
-        </NestedTable>
+        </MemoryList>
       )}
     </InsightsCard>
   );

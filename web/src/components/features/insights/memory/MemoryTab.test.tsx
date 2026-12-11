@@ -161,7 +161,7 @@ describe('memory in Insights', () => {
     ).toHaveAttribute('href', '/w/acme/team/team_1/memory');
   });
 
-  it('shows how memories were used, cut then read, forgotten, and how runs with them went against runs without', () => {
+  it('shows how memories were used, cut then read, forgotten, and how runs with them went against runs without', async () => {
     showing();
 
     const tiles = screen.getByLabelText('Memory use');
@@ -187,8 +187,14 @@ describe('memory in Insights', () => {
     expect(forgotten).toHaveTextContent('Not any more');
 
     const cut = screen.getByRole('list', { name: 'Memories cut, then read' });
+    expect(cut).toHaveTextContent('delivery/uploads');
+    await userEvent.click(
+      within(cut).getByRole('button', {
+        name: 'Uploads go through the signed URL.',
+      }),
+    );
     expect(
-      within(cut).getByRole('link', { name: 'delivery/uploads' }),
+      await within(cut).findByRole('link', { name: 'Open in Memory' }),
     ).toHaveAttribute(
       'href',
       '/w/acme/team/team_1/memory?memory=delivery%2Fuploads',
