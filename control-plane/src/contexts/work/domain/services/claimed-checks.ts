@@ -754,16 +754,32 @@ export const misstatedPullRequests = (
   return [...gaps.values()];
 };
 
+const COMPLETE = /\b(?:complete[ds]?|done|finished|ready)\b/;
+
+const COMPLETION_DOUBTED =
+  /n't\b|\?|\b(?:not|never|yet|once|until|when|if|unless|before|after|remaining|left|blocked|cannot|unable|needs?|should|will|would|could)\b/;
+
+const saysComplete = (words: string | null): boolean =>
+  (words ?? '')
+    .toLowerCase()
+    .split(CLAUSES)
+    .some(
+      (clause) => COMPLETE.test(clause) && !COMPLETION_DOUBTED.test(clause),
+    );
+
 /**
- * A run that suggests closing its task as complete at a station that opens pull requests, while the task has none:
- * the work never reached a pull request, whatever the note says.
+ * A run that suggests closing its task, or ends without a hand-over while its last words say the work is complete,
+ * at a station that opens pull requests while the task has none: the work never reached a pull request.
  */
 export const unopenedClaim = (at: {
   readonly suggestsClosing: boolean;
+  readonly lastWords: string | null;
   readonly opensPullRequests: boolean;
   readonly known: readonly KnownPullRequest[];
 }): readonly UnbackedClaim[] =>
-  at.suggestsClosing && at.opensPullRequests && at.known.length === 0
+  (at.suggestsClosing || saysComplete(at.lastWords)) &&
+  at.opensPullRequests &&
+  at.known.length === 0
     ? [{ claim: 'complete', why: 'no-pull-request' }]
     : [];
 

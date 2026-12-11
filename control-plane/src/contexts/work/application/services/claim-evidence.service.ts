@@ -25,20 +25,23 @@ export class ClaimEvidence {
     handover: Handover | null,
     task: Task,
     line: LineMap | null,
+    lastWords: string | null = null,
   ): Promise<readonly UnbackedClaim[]> {
+    const known: readonly KnownPullRequest[] = task.ownedPullRequests;
+    const unopened = unopenedClaim({
+      suggestsClosing: handover?.suggestsClosing() ?? false,
+      lastWords: handover ? null : lastWords,
+      opensPullRequests:
+        line?.stationAt(task.stationId)?.opensPullRequests ?? false,
+      known,
+    });
+
     if (!handover) {
-      return [];
+      return unopened;
     }
 
-    const known: readonly KnownPullRequest[] = task.ownedPullRequests;
-
     return [
-      ...unopenedClaim({
-        suggestsClosing: handover.suggestsClosing(),
-        opensPullRequests:
-          line?.stationAt(task.stationId)?.opensPullRequests ?? false,
-        known,
-      }),
+      ...unopened,
       ...misstatedPullRequests(handover.note, known),
       ...(await this.checksIn(runId, handover)),
     ];
