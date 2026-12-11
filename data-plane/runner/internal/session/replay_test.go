@@ -158,3 +158,24 @@ func TestAReplayWaitsForTheBackgroundWorkThatWakesItsAgentAsALiveRunDoes(t *test
 		t.Fatalf("handover %+v", handover)
 	}
 }
+
+func TestASearchOrAnAssistWhoseTurnEndsWithoutAHandoverIsNotAskedForOne(t *testing.T) {
+	for name, kind := range map[string]func(*runOptions){
+		"search": searching,
+		"assist": assisting(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			written := run(t, harness(t, handingOverWhen("false"), "end_turn"), kind, func(o *runOptions) {
+				o.briefing = "do the work"
+				o.handover = []string{"code-review", "review"}
+			})
+
+			if got := prompts(t, written); len(got) != 1 {
+				t.Fatalf("the agent got %q", got)
+			}
+			if reminded := written.typed(protocol.EventAgentReminded); len(reminded) != 0 {
+				t.Errorf("reminded %+v", reminded)
+			}
+		})
+	}
+}
