@@ -16,7 +16,12 @@ import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import { deleteRunnersOf } from './support/runners';
-import { aDispatch, requestedByTask } from './support/runs';
+import {
+  aDispatch,
+  requestedByReplay,
+  requestedBySearch,
+  requestedByTask,
+} from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { createTeam } from './support/team';
@@ -210,6 +215,38 @@ const aTaskWithQueuedRun = async (): Promise<{
   return { taskId, runId };
 };
 
+// A replay's or search's run, which a calibrating search queues by the hundred on the same subscription.
+const aReplayishRun = async (
+  requested: (runId: string) => ReturnType<typeof requestedByReplay>,
+): Promise<string> => {
+  const runId = randomUUID();
+
+  await db.insert(schema.run).values({
+    ...requested(runId),
+    id: runId,
+    workspaceId: team.workspaceId.value,
+    harness: 'dev',
+    state: 'queued',
+    placement: [['linux']],
+    spec: {
+      command: { executable: 'sh', args: [] },
+      briefing: 'Replay the run.',
+      handover: { options: [], noteLimit: 0 },
+      resume: {},
+    },
+  });
+
+  return runId;
+};
+
+const aReplayRun = () =>
+  aReplayishRun((runId) => requestedByReplay(runId, team.teamId.value));
+
+const aSearchRun = () =>
+  aReplayishRun((runId) =>
+    requestedBySearch({ runId, searchId: randomUUID() }, team.teamId.value),
+  );
+
 beforeAll(async () => {
   app = await openApp();
   db = app.get(DRIZZLE);
@@ -385,5 +422,31 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     expect(await notesOn(taskId)).toEqual([
       'The usage limit kept stopping the run; answer the task to try again.',
     ]);
+  });
+
+  it('holds replays and searches too: a replay that met the limit stops the calibration queued behind it', async () => {
+    const replay = await aReplayRun();
+
+    await limited(replay, resetsIn(2 * 60 * 60_000));
+
+    expect(await stored(replay)).toMatchObject({
+      state: 'failed',
+      failure: 'usage-limited',
+      limitedAttempts: [],
+    });
+    expect(await holdOf()).toMatchObject({ harness: 'dev', strikes: 1 });
+
+    const queued = [await aReplayRun(), await aReplayRun(), await aSearchRun()];
+
+    expect(await claim()).toBeNull();
+    for (const runId of queued) {
+      expect(await stored(runId)).toMatchObject({ state: 'queued' });
+      expect(await waitingOf(runId)).toMatchObject({ reason: 'usage-limit' });
+    }
+
+    await resetCame();
+
+    expect(queued).toContain((await eventually(claim)).work.run.id);
+    expect(await claim()).toBeNull();
   });
 });

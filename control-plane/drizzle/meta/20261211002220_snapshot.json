@@ -1,6 +1,6 @@
 {
-  "id": "56757824-5862-4034-b49f-9e2fcde6534b",
-  "prevId": "de79afaf-2c26-42f5-92b0-7a5e42f58803",
+  "id": "32e32686-0976-44f4-bd2b-064b551cf47a",
+  "prevId": "3a5944d5-47db-4b2f-827c-eab1371ae0cc",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3340,6 +3340,12 @@
         "mergeable": {
           "name": "mergeable",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "clean_head": {
+          "name": "clean_head",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -10832,6 +10838,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "outside_cause": {
+          "name": "outside_cause",
+          "type": "outside_cause",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "verdict": {
           "name": "verdict",
           "type": "correction_verdict",
@@ -10960,6 +10973,135 @@
           "value": "(\"correction\".\"verdict\" = 'pattern') = (\"correction\".\"patterns\" is not null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.correction_without_run": {
+      "name": "correction_without_run",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "correction_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_head": {
+          "name": "reviewed_head",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "correction_without_run_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "correction_without_run_line_at_idx": {
+          "name": "correction_without_run_line_at_idx",
+          "columns": [
+            {
+              "expression": "line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "correction_without_run_team_idx": {
+          "name": "correction_without_run_team_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "correction_without_run_workspace_idx": {
+          "name": "correction_without_run_workspace_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "correction_without_run_task_id_key_pk": {
+          "name": "correction_without_run_task_id_key_pk",
+          "columns": [
+            "task_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.grouping_spend": {
@@ -11856,6 +11998,13 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "by_agent": {
+          "name": "by_agent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -25791,6 +25940,14 @@
         "agent-review"
       ]
     },
+    "public.correction_without_run_reason": {
+      "name": "correction_without_run_reason",
+      "schema": "public",
+      "values": [
+        "unknown-commit",
+        "no-run-before"
+      ]
+    },
     "public.lesson_component": {
       "name": "lesson_component",
       "schema": "public",
@@ -25841,6 +25998,14 @@
         "helped",
         "no-effect",
         "hurt"
+      ]
+    },
+    "public.outside_cause": {
+      "name": "outside_cause",
+      "schema": "public",
+      "values": [
+        "base-moved",
+        "infrastructure-stop"
       ]
     },
     "public.pattern_concern": {
