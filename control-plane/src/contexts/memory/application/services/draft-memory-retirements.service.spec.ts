@@ -69,6 +69,7 @@ const retirementOf = () =>
     revisionId: REVISION,
     reason: 'It kept not helping.',
     at: new Date('2026-12-01T00:00:00Z'),
+    latest: null,
   });
 
 const drafting = (outcome: DraftedPullRequest) => {

@@ -47,8 +47,8 @@ export class UsageMemories implements UsageMemoriesPort {
       id: each.revisionId,
       key: each.key,
       body: each.body,
-      active: each.standing,
-      activeSince: each.standingSince,
+      standing: each.standing,
+      standingSince: each.standingSince,
     }));
   }
 

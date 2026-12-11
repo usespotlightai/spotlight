@@ -50,7 +50,7 @@ const routeOf = (row: Row): PatternRoute | null => {
       if (!nonEmpty(row.routeMemoryId)) {
         throw inconsistent('is routed to a memory it does not name');
       }
-      return { kind: 'memory', memoryId: row.routeMemoryId };
+      return { kind: 'memory', proposalId: row.routeMemoryId };
     case 'team':
       return { kind: 'team' };
     case 'memory-change':

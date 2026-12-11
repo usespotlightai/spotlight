@@ -28,18 +28,9 @@ import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNull,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 
 type ProposalSetRow = typeof memoryProposalSet.$inferSelect;
 
@@ -98,6 +89,7 @@ const jobColumns = (set: MemoryProposalSet) => ({
     at: each.at.toISOString(),
   })),
   drafting: set.job !== null,
+  stalled: set.stalled,
   jobAttempts: set.job?.attempts ?? 0,
   jobDueAt: set.job?.nextAttemptAt ?? null,
   waitingSince: set.job?.waitingSince ?? null,
@@ -211,25 +203,33 @@ export class DrizzleMemoryProposalSetRepository implements MemoryProposalSetRepo
   }
 
   async stalled(): Promise<readonly MemoryProposalSet[]> {
-    const closing = this.context.db
-      .select({ id: memoryPullRequest.setId })
-      .from(memoryPullRequest)
-      .where(eq(memoryPullRequest.state, 'closing'));
-    const accepted = this.context.db
-      .select({ id: memoryProposal.setId })
-      .from(memoryProposal)
-      .where(eq(memoryProposal.state, 'accepted'));
     const ids = await this.context.db
       .select({ id: memoryProposalSet.id })
       .from(memoryProposalSet)
+      .where(eq(memoryProposalSet.stalled, true));
+
+    return this.allOf(ids.map((each) => each.id));
+  }
+
+  async waitingForFolderIn(
+    teamId: TeamId,
+  ): Promise<readonly MemoryProposalSet[]> {
+    const ids = await this.context.db
+      .selectDistinct({ id: memoryProposal.setId })
+      .from(memoryProposal)
+      .innerJoin(
+        memoryProposalSet,
+        eq(memoryProposalSet.id, memoryProposal.setId),
+      )
       .where(
         and(
-          eq(memoryProposalSet.drafting, false),
+          eq(memoryProposal.teamId, teamId.value),
           or(
-            memoryProposalSet.discarded,
-            sql`jsonb_array_length(${memoryProposalSet.draftFailures}) > 0`,
-            inArray(memoryProposalSet.id, closing),
-            inArray(memoryProposalSet.id, accepted),
+            eq(memoryProposal.unwritable, true),
+            and(
+              eq(memoryProposal.state, 'accepted'),
+              eq(memoryProposalSet.drafting, true),
+            ),
           ),
         ),
       );

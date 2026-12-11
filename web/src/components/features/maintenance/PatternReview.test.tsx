@@ -654,7 +654,7 @@ describe('PatternReview', () => {
         route: {
           kind: 'search',
           taskId: null,
-          memoryId: null,
+          proposalId: null,
           revisionId: null,
           retirementId: null,
           pullRequest: null,
@@ -675,7 +675,7 @@ describe('PatternReview', () => {
         route: {
           kind: 'search',
           taskId: null,
-          memoryId: null,
+          proposalId: null,
           revisionId: null,
           retirementId: null,
           pullRequest: null,
@@ -702,7 +702,7 @@ describe('PatternReview', () => {
       route: {
         kind: 'search',
         taskId: null,
-        memoryId: null,
+        proposalId: null,
         revisionId: null,
         retirementId: null,
         pullRequest: null,
@@ -746,7 +746,7 @@ describe('PatternReview', () => {
           route: {
             kind: 'team',
             taskId: null,
-            memoryId: null,
+            proposalId: null,
             revisionId: null,
             retirementId: null,
             pullRequest: null,
@@ -785,7 +785,7 @@ describe('PatternReview', () => {
         route: {
           kind: 'team',
           taskId: null,
-          memoryId: null,
+          proposalId: null,
           revisionId: null,
           retirementId: null,
           pullRequest: null,
@@ -851,7 +851,7 @@ describe('PatternReview', () => {
           route: {
             kind: 'team',
             taskId: null,
-            memoryId: null,
+            proposalId: null,
             revisionId: null,
             retirementId: null,
             pullRequest: null,
@@ -894,7 +894,7 @@ describe('PatternReview', () => {
           route: {
             kind: 'task',
             taskId: 'task_fix',
-            memoryId: null,
+            proposalId: null,
             revisionId: null,
             retirementId: null,
             pullRequest: null,
@@ -1368,7 +1368,7 @@ describe('PatternReview', () => {
         route: {
           kind: 'task',
           taskId: 'task_fix',
-          memoryId: null,
+          proposalId: null,
           revisionId: null,
           retirementId: null,
           pullRequest: null,
@@ -1395,7 +1395,7 @@ describe('PatternReview', () => {
         route: {
           kind: 'memory-change',
           taskId: null,
-          memoryId: null,
+          proposalId: null,
           revisionId: 'revision_41',
           retirementId: 'retirement_41',
           pullRequest: {

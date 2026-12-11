@@ -6,6 +6,7 @@ import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
 import {
   draftedName,
   draftsOf,
+  placementsOf,
   targetOf,
 } from '@memory/domain/services/memory-drafting';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
@@ -151,7 +152,7 @@ describe('drafting memory files', () => {
             ),
           );
 
-          for (const draft of draftsOf(proposals, sets, [])) {
+          for (const draft of draftsOf(placementsOf(proposals, sets, []))) {
             for (const file of draft.files) {
               const folder = file.set.source?.path ?? '';
 
@@ -221,28 +222,58 @@ describe('drafting memory files', () => {
     );
     const draft = firstOf(
       draftsOf(
-        [
-          MemoryProposal.remembering({
-            id: MemoryProposalId.of('proposal_1'),
-            body: MemoryBody.of('Uploads retry.'),
-            scope: MemoryScope.of({ teamId: TEAM, lineId: LINE }),
-            provenance: MemoryProvenance.of({
-              taskId: TaskId.of('task_1'),
-              runId: RunId.of('run_1'),
-              steps: [1],
-              notes: [],
+        placementsOf(
+          [
+            MemoryProposal.remembering({
+              id: MemoryProposalId.of('proposal_1'),
+              body: MemoryBody.of('Uploads retry.'),
+              scope: MemoryScope.of({ teamId: TEAM, lineId: LINE }),
+              provenance: MemoryProvenance.of({
+                taskId: TaskId.of('task_1'),
+                runId: RunId.of('run_1'),
+                steps: [1],
+                notes: [],
+              }),
+              recordedAt: AT,
             }),
-            recordedAt: AT,
-          }),
-        ],
-        [line],
-        [{ setId: line.id, name: MemoryName.of('uploads-retry') }],
+          ],
+          [line],
+          [{ setId: line.id, name: MemoryName.of('uploads-retry') }],
+        ),
       ),
     );
 
     expect(draft?.files.map((each) => each.path)).toEqual([
       'memory/delivery/uploads-retry-2.md',
     ]);
+  });
+
+  it('places a proposal with no writable set nowhere, and names twins of one batch apart', () => {
+    const line = setAt(
+      'set_line',
+      { line: 'delivery', station: null },
+      { repository: 'acme/handbook', path: 'memory/delivery' },
+    );
+    const unwritable = setAt(
+      'set_station',
+      { line: 'delivery', station: 'implementation' },
+      null,
+    );
+    const placements = placementsOf(
+      [
+        remembering('proposal_1', 'Uploads retry.', { lineId: LINE }),
+        remembering('proposal_2', 'Uploads retry.', { lineId: LINE }),
+        forgetting('proposal_3', 'delivery/implementation/queues'),
+      ],
+      [line, unwritable],
+      [],
+    );
+
+    expect(
+      placements.map((each) =>
+        each.kind === 'writable' ? each.name.value : each.kind,
+      ),
+    ).toEqual(['uploads-retry', 'uploads-retry-2', 'unwritable']);
   });
 
   it('deletes the file of a memory it forgets, in the set that holds it', () => {
@@ -255,7 +286,9 @@ describe('drafting memory files', () => {
       },
     );
     const draft = firstOf(
-      draftsOf([forgetting('proposal_1', 'delivery/queues')], [line], []),
+      draftsOf(
+        placementsOf([forgetting('proposal_1', 'delivery/queues')], [line], []),
+      ),
     );
 
     expect(draft?.files).toEqual([
@@ -306,6 +339,7 @@ describe('a task’s memory proposal set', () => {
         found: [],
         held: [],
         emptied: [],
+        unwritable: [],
         failed: [],
         at: new Date('2026-12-10T09:00:00Z'),
       }),

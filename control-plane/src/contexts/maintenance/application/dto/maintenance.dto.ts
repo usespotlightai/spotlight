@@ -39,7 +39,7 @@ export interface RateChangeDto {
 export interface PatternRouteDto {
   readonly kind: PatternFilingKind;
   readonly taskId: string | null;
-  readonly memoryId: string | null;
+  readonly proposalId: string | null;
   readonly revisionId: string | null;
   readonly retirementId: string | null;
   readonly pullRequest: MemoryChangePullRequest | null;

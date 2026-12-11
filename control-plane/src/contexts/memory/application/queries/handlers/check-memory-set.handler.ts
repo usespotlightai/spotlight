@@ -5,7 +5,7 @@ import type { CheckMemorySetQuery } from '@memory/application/queries/check-memo
 import {
   type MemorySetResources,
   placeCheckOf,
-  warningsOf,
+  sourceWarningsOf,
 } from '@memory/application/services/memory-set-resources.service';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -64,7 +64,7 @@ export class CheckMemorySetHandler implements QueryHandlerPort<
             ? []
             : [
                 ...place.warnings,
-                ...warningsOf(compiled.keys, compiled.source, writable, lines),
+                ...sourceWarningsOf(compiled.source, writable),
               ],
       };
     } catch (error) {

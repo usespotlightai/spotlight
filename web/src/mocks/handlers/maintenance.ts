@@ -25,7 +25,7 @@ const filed = (pattern: Pattern): Pattern => {
   const route = {
     kind: pattern.filesTo,
     taskId: pattern.filesTo === 'task' ? 'task_billing' : null,
-    memoryId: pattern.filesTo === 'memory' ? PROPOSED_MEMORY : null,
+    proposalId: pattern.filesTo === 'memory' ? PROPOSED_MEMORY : null,
     revisionId: pattern.filesTo === 'memory-change' ? 'revision_billing' : null,
     retirementId:
       pattern.filesTo === 'memory-change' ? 'retirement_billing' : null,

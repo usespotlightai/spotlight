@@ -6,8 +6,11 @@ import type {
   RepositoryCommit,
   RepositoryContentsPort,
 } from '@github/application/ports/repository-contents.port';
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import type { LinesPort } from '@memory/application/ports/lines.port';
 import type { RunLinksPort } from '@memory/application/ports/run-links.port';
 import { DraftMemoryPullRequests } from '@memory/application/services/draft-memory-pull-requests.service';
+import { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
@@ -371,15 +374,23 @@ const drafting = () => {
   const sets = proposalSets();
   const writable = { now: true };
   const reported: unknown[] = [];
-  const service = new DraftMemoryPullRequests(
-    sets.repository,
-    partial<MemorySetRepository>({
-      ofTeam: async (teamId) => [
+  const read: { hook: () => void } = { hook: () => undefined };
+  const memorySets = partial<MemorySetRepository>({
+    ofTeam: async (teamId) => {
+      const found = [
         teamId.equals(OTHER_TEAM)
           ? memorySet(writable.now, OTHER_TEAM, API)
           : memorySet(writable.now),
-      ],
-    }),
+      ];
+
+      read.hook();
+
+      return found;
+    },
+  });
+  const service = new DraftMemoryPullRequests(
+    sets.repository,
+    memorySets,
     host.port,
     partial<RunLinksPort>({ runPage: async () => null }),
     { now: () => now, sleep: async () => undefined },
@@ -405,6 +416,13 @@ const drafting = () => {
     sets,
     writable,
     reported,
+    read,
+    drafts: new MemoryDrafts(
+      partial<TeamDirectoryPort>({ find: async () => null }),
+      memorySets,
+      partial<LinesPort>({ ofTeam: async () => [] }),
+      sets.repository,
+    ),
     /** Runs every drafting due, letting time pass between them, until none is left. */
     settle: async (rounds = 12) => {
       for (let round = 0; round < rounds; round += 1) {
@@ -448,6 +466,86 @@ describe('drafting memory pull requests', () => {
     expect(host.pulls.map((each) => each.title)).toEqual([
       'Remember: uploads-retry-in-the-request.md',
     ]);
+  });
+
+  it('shows each accepted proposal at the file its drafting then writes, twins of one batch apart', async () => {
+    const { sets, settle, remember, drafts } = drafting();
+    const same = 'Uploads retry in the request and not from a queue';
+
+    remember('proposal_2', `${same}, ever.`);
+    remember('proposal_3', `${same}, at all.`);
+
+    const shownOf = async (): Promise<(string | null)[]> => {
+      const current = sets.current;
+
+      if (!current) {
+        return [];
+      }
+
+      const team = await drafts.teamOf(TEAM);
+      const placements = await drafts.placementsOf(current, current.proposals, [
+        team,
+      ]);
+
+      return current.proposals.map(
+        (each) =>
+          drafts.draftOf(
+            each,
+            team,
+            placements.find((one) => one.proposal.id.equals(each.id)),
+          ).file,
+      );
+    };
+    const shown = await shownOf();
+
+    await settle();
+
+    expect(statesOf(sets.current).map(([, state]) => state)).toEqual([
+      'opened',
+      'opened',
+      'opened',
+    ]);
+    expect(
+      sets.current?.proposals.map(
+        (each) => each.written && `memory/${each.written.name.value}.md`,
+      ),
+    ).toEqual(shown);
+    expect(new Set(shown).size).toBe(3);
+    expect(await shownOf()).toEqual(shown);
+  });
+
+  it('waits without stalling while no memory set can take an accepted proposal', async () => {
+    const { sets, settle, writable } = drafting();
+
+    writable.now = false;
+    await settle();
+
+    expect(statesOf(sets.current)).toEqual([['proposal_1', 'accepted']]);
+    expect(sets.current?.proposals[0]?.waitsForFolder).toBe(true);
+    expect(sets.current?.stalled).toBe(false);
+    expect(sets.current?.hasPendingJob).toBe(false);
+  });
+
+  it('drafts again what it found no folder for, when a memory set became writable while that drafting ran', async () => {
+    const { host, sets, settle, writable, read } = drafting();
+
+    writable.now = false;
+    read.hook = () => {
+      read.hook = () => undefined;
+      writable.now = true;
+
+      const current = sets.current;
+
+      const changed = current?.foldersChangedIn(TEAM);
+
+      if (changed && changed !== current) {
+        sets.put(changed);
+      }
+    };
+    await settle();
+
+    expect(statesOf(sets.current)).toEqual([['proposal_1', 'opened']]);
+    expect(host.pulls).toHaveLength(1);
   });
 
   it('opens one pull request for the waiting proposals and records them opened in it', async () => {

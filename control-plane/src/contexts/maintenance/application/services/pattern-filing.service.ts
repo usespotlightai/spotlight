@@ -800,7 +800,7 @@ export class PatternFiling {
       .flatMap((each) =>
         each.notePosition === null ? [] : [each.notePosition],
       );
-    const memoryId = await this.routes.remember({
+    const proposalId = await this.routes.remember({
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
       lineId: pattern.lineId,
@@ -810,12 +810,12 @@ export class PatternFiling {
       body: pattern.summary,
     });
 
-    return { kind: 'memory', memoryId };
+    return { kind: 'memory', proposalId };
   }
 
   private async rememberedFromRuns(pattern: Pattern): Promise<PatternRoute> {
     const draft = memoryDraftOf(pattern);
-    const memoryId = await this.routes.remember({
+    const proposalId = await this.routes.remember({
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
       lineId: pattern.lineId,
@@ -825,7 +825,7 @@ export class PatternFiling {
       body: draft.body,
     });
 
-    return { kind: 'memory', memoryId };
+    return { kind: 'memory', proposalId };
   }
 
   private async retirementProposed(pattern: Pattern): Promise<PatternRoute> {

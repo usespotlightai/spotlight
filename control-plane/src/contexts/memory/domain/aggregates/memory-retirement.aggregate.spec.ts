@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 
 import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
 import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
+import { MemoryAlreadyForgottenError } from '@memory/domain/exceptions/memory-already-forgotten.error';
+import { MemoryFolderNotWritableError } from '@memory/domain/exceptions/memory-folder-not-writable.error';
+import { MemoryKeptByTeamError } from '@memory/domain/exceptions/memory-kept-by-team.error';
+import { MemoryRetirementAlreadyWaitingError } from '@memory/domain/exceptions/memory-retirement-already-waiting.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
@@ -55,6 +59,7 @@ const proposed = () =>
     revisionId: REVISION,
     reason: '  It kept not helping.  ',
     at: AT,
+    latest: null,
   });
 
 describe('retiring a memory', () => {
@@ -75,8 +80,9 @@ describe('retiring a memory', () => {
         revisionId: REVISION,
         reason: 'It kept not helping.',
         at: AT,
+        latest: null,
       }),
-    ).toThrow('can write to the folder');
+    ).toThrow(MemoryFolderNotWritableError);
     expect(() =>
       MemoryRetirement.propose({
         id: MemoryRetirementId.of('retirement_1'),
@@ -84,6 +90,7 @@ describe('retiring a memory', () => {
         revisionId: MemoryRevisionId.of('revision_gone'),
         reason: 'It kept not helping.',
         at: AT,
+        latest: null,
       }),
     ).toThrow('while its file stands');
   });
@@ -125,6 +132,47 @@ describe('retiring a memory', () => {
       pullRequest: null,
       at: AT,
     });
+  });
+
+  it('is refused while another waits, once one forgot the memory, and for 90 days after the team closed its pull request', () => {
+    const again = (latest: MemoryRetirement, at = AT) =>
+      MemoryRetirement.propose({
+        id: MemoryRetirementId.of('retirement_2'),
+        set: setOf(true),
+        revisionId: REVISION,
+        reason: 'It kept not helping.',
+        at,
+        latest,
+      });
+    const kept = proposed()
+      .opened(PULL_REQUEST)
+      .pullRequestSettled({ url: URL, merged: false, at: AT });
+    const held = new Date(AT.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+    expect(() => again(proposed())).toThrow(
+      MemoryRetirementAlreadyWaitingError,
+    );
+    expect(() => again(proposed().opened(PULL_REQUEST))).toThrow(
+      MemoryRetirementAlreadyWaitingError,
+    );
+    expect(() =>
+      again(
+        proposed()
+          .opened(PULL_REQUEST)
+          .pullRequestSettled({ url: URL, merged: true, at: AT }),
+      ),
+    ).toThrow(MemoryAlreadyForgottenError);
+    expect(kept.standing).toEqual({
+      kind: 'kept',
+      pullRequest: URL,
+      at: AT,
+      heldUntil: held,
+    });
+    expect(() => again(kept, new Date(held.getTime() - 1))).toThrow(
+      MemoryKeptByTeamError,
+    );
+    expect(again(kept, held).stage.kind).toBe('proposed');
+    expect(again(proposed().deadLetter(AT)).stage.kind).toBe('proposed');
   });
 
   it('does not open twice, nor settle once settled', () => {

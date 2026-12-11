@@ -10,6 +10,9 @@ export const MEMORY_RETIREMENTS = Symbol('MEMORY_RETIREMENTS');
 export interface MemoryRetirementRepository {
   withId(id: MemoryRetirementId): Promise<MemoryRetirement | null>;
 
+  /** Reads it for update, inside the caller's transaction. */
+  withIdLocked(id: MemoryRetirementId): Promise<MemoryRetirement | null>;
+
   latestOf(
     teamId: TeamId,
     revisions: readonly MemoryRevisionId[],

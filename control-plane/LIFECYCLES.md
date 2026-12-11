@@ -235,11 +235,13 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> proposed
-  proposed --> opened: open
+  proposed --> accepted: accept
+  accepted --> opened: open
   opened --> opened: open
-  opened --> proposed: withdraw
+  opened --> accepted: withdraw
   opened --> merged: merge
   proposed --> closed: close
+  accepted --> closed: close
   opened --> closed: close
   merged --> [*]
   closed --> [*]

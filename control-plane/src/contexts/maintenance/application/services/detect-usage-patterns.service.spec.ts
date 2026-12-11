@@ -278,8 +278,8 @@ const detection = (input: {
         (input.memories ?? []).flatMap((each) =>
           team.teamId.equals(line.teamId) &&
           ids.includes(each.id) &&
-          each.active
-            ? [[each.id, each.activeSince] as const]
+          each.standing
+            ? [[each.id, each.standingSince] as const]
             : [],
         ),
       ),
@@ -1931,8 +1931,8 @@ const MEMORY: UsageMemory = {
   id: 'memory_pnpm',
   key: 'delivery/implementation/pnpm-in-web',
   body: 'Use pnpm, not npm.',
-  active: true,
-  activeSince: new Date(NOW.getTime() - 1000 * HOUR_MS),
+  standing: true,
+  standingSince: new Date(NOW.getTime() - 1000 * HOUR_MS),
 };
 
 const MEMORY_KEY = 'usage:ineffective-memory:station_build:memory_pnpm';
@@ -2014,7 +2014,7 @@ describe('detecting memories with no effect', () => {
 
   it('adds none for a memory that is retired, gone or helps', async () => {
     for (const [memories, described] of [
-      [[{ ...MEMORY, active: false }], NO_BETTER],
+      [[{ ...MEMORY, standing: false }], NO_BETTER],
       [[], NO_BETTER],
       [[MEMORY], BETTER],
     ] as const) {
@@ -2122,8 +2122,8 @@ describe('detecting memories with no effect', () => {
       {
         count: 60,
         kept: 'any',
-        from: new Date(MEMORY.activeSince.getTime() - 30 * DAY_MS),
-        before: MEMORY.activeSince,
+        from: new Date(MEMORY.standingSince.getTime() - 30 * DAY_MS),
+        before: MEMORY.standingSince,
         setups: ['config_old'],
       },
     ]);
@@ -2236,7 +2236,7 @@ describe('detecting memories with no effect', () => {
   it('resolves once the memory is retired, without asking for its review', async () => {
     const reviewed: string[] = [];
     const pattern = await fixingAt(new Patterns(), {
-      memory: { ...MEMORY, active: false },
+      memory: { ...MEMORY, standing: false },
       review: { state: 'pending', pullRequest: PULL_REQUEST },
       reviewed,
     });
@@ -2645,8 +2645,8 @@ const MAP_MEMORY: UsageMemory = {
   id: 'memory_map',
   key: 'delivery/map-first',
   body: 'Routes live in repo/src/routes.ts.',
-  active: true,
-  activeSince: new Date(NOW.getTime() + DAY_MS),
+  standing: true,
+  standingSince: new Date(NOW.getTime() + DAY_MS),
 };
 
 describe('detecting rediscovery', () => {
@@ -2715,7 +2715,7 @@ describe('detecting rediscovery', () => {
     const found = await surfaced(patterns);
     patterns.stored.set(
       found.key,
-      found.filed({ kind: 'memory', memoryId: MAP_MEMORY.id }, NOW),
+      found.filed({ kind: 'memory', proposalId: MAP_MEMORY.id }, NOW),
     );
     const before = earlyReadRunsOf({
       count: 12,
@@ -2743,7 +2743,7 @@ describe('detecting rediscovery', () => {
           ...before,
           ...earlyReadRunsOf({
             count: 10,
-            from: MAP_MEMORY.activeSince,
+            from: MAP_MEMORY.standingSince,
             reads: (index) =>
               index < 4
                 ? [ROUTES_READ]
@@ -2762,7 +2762,7 @@ describe('detecting rediscovery', () => {
     const found = await surfaced(patterns);
     patterns.stored.set(
       found.key,
-      found.filed({ kind: 'memory', memoryId: MAP_MEMORY.id }, NOW),
+      found.filed({ kind: 'memory', proposalId: MAP_MEMORY.id }, NOW),
     );
 
     await detection({
@@ -2772,7 +2772,7 @@ describe('detecting rediscovery', () => {
       earlyReadRuns: {
         station_build: earlyReadRunsOf({
           count: 10,
-          from: MAP_MEMORY.activeSince,
+          from: MAP_MEMORY.standingSince,
           reads: (index) => (index < 5 ? [ROUTES_READ] : [OTHER_READ]),
         }),
       },

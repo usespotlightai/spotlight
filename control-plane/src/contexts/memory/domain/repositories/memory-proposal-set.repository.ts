@@ -4,6 +4,7 @@ import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-pr
 import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export const MEMORY_PROPOSAL_SETS = Symbol('MEMORY_PROPOSAL_SETS');
 
@@ -28,6 +29,9 @@ export interface MemoryProposalSetRepository {
 
   /** The proposal sets whose drafting gave up on some work: see `MemoryProposalSet.stalled`. */
   stalled(): Promise<readonly MemoryProposalSet[]>;
+
+  /** The proposal sets with an accepted proposal of this team that waits for a writable folder, or a drafting in flight may place. */
+  waitingForFolderIn(teamId: TeamId): Promise<readonly MemoryProposalSet[]>;
 
   /** The proposal sets with a pull request Spotlight still knows as open. */
   withOpenPullRequests(): Promise<readonly MemoryProposalSet[]>;

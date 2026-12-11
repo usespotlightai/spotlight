@@ -62,6 +62,24 @@ describe('where a memory set applies', () => {
     expect(onLine.standsIn(replaced)).toBe(false);
   });
 
+  it('names the key no line or station of the team has yet', () => {
+    expect(
+      MemorySetPlace.missingIn({ line: 'billing', station: null }, LINES),
+    ).toBe('line');
+    expect(
+      MemorySetPlace.missingIn({ line: 'delivery', station: 'triage' }, LINES),
+    ).toBe('station');
+    expect(
+      MemorySetPlace.missingIn(
+        { line: 'delivery', station: 'implementation' },
+        LINES,
+      ),
+    ).toBeNull();
+    expect(
+      MemorySetPlace.missingIn({ line: null, station: null }, []),
+    ).toBeNull();
+  });
+
   it('never is gone for the whole team', () => {
     expect(
       MemorySetPlace.resolved({ line: null, station: null }, []).goneIn([]),

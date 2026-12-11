@@ -50,6 +50,7 @@ const storedRow = (proposal: MemoryProposal): Row => {
     closedById: row.closedById ?? null,
     acceptedById: row.acceptedById ?? null,
     acceptedAt: row.acceptedAt ?? null,
+    unwritable: row.unwritable ?? false,
   };
 };
 
@@ -78,6 +79,10 @@ describe('a stored memory proposal', () => {
   it.each([
     ['waiting', () => remembering()],
     ['accepted', () => accepted()],
+    [
+      'accepted with no memory set to take it',
+      () => accepted().unwritableAs(true),
+    ],
     ['opened', () => accepted().opened(WRITTEN)],
     ['merged', () => accepted().opened(WRITTEN).merged(AT)],
     [

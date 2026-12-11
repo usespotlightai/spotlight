@@ -74,8 +74,13 @@ export const memorySubscribers = (
       reactions.onApplied({
         id: event.id,
         stood: event.stood,
-        gone: 'gone' in event ? event.gone : [],
+        gone: event.gone,
       }),
+  ),
+  subscribing<MemorySetCreated | MemorySetUpdated>(
+    'memory.redraft-proposals-a-new-folder-may-take',
+    ['memory-set.created', 'memory-set.updated'],
+    (event) => reactions.onFoldersChanged(event.teamId),
   ),
   subscribing<MemorySetDeleted>(
     'memory.settle-retirements-of-deleted-memory-set',

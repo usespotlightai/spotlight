@@ -197,7 +197,7 @@ const withoutSince = (
   window.filter(
     (each) =>
       !reached(each, memory.id) &&
-      each.beganAt.getTime() >= memory.activeSince.getTime(),
+      each.beganAt.getTime() >= memory.standingSince.getTime(),
   );
 
 export interface RunsBefore {
@@ -213,7 +213,7 @@ const runsBeforeAt = (
   const withIt = briefedIn(memory, window);
 
   if (
-    !memory.active ||
+    !memory.standing ||
     !judgeable(withIt) ||
     withoutSince(memory, window).length >= EVIDENCE.runs
   ) {
@@ -221,9 +221,9 @@ const runsBeforeAt = (
   }
 
   return {
-    before: memory.activeSince,
+    before: memory.standingSince,
     from: new Date(
-      memory.activeSince.getTime() - INEFFECTIVE_MEMORY_BEFORE_DAYS * DAY_MS,
+      memory.standingSince.getTime() - INEFFECTIVE_MEMORY_BEFORE_DAYS * DAY_MS,
     ),
     setups: [
       ...new Set(withIt.flatMap((each) => each.agentFingerprint ?? [])),
@@ -581,7 +581,7 @@ export const ineffectiveMemoryFinding = (input: {
   before: readonly UsageRun[];
   corrected: CorrectedRuns;
 }): UsageFinding | null => {
-  if (!input.memory.active) {
+  if (!input.memory.standing) {
     return null;
   }
 
@@ -620,7 +620,7 @@ export const ineffectiveMemorySettling = (input: {
 }): UsageSettling => {
   const { memory, review } = input;
 
-  if (!memory?.active) {
+  if (!memory?.standing) {
     return { kind: 'under' };
   }
 

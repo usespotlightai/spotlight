@@ -885,7 +885,7 @@ export class DetectUsagePatterns {
   ): Promise<ReadonlyMap<string, Date>> {
     const remembered = patterns.flatMap((pattern) =>
       pattern.route?.kind === 'memory'
-        ? [{ key: pattern.key, memoryId: pattern.route.memoryId }]
+        ? [{ key: pattern.key, proposalId: pattern.route.proposalId }]
         : [],
     );
 
@@ -893,14 +893,14 @@ export class DetectUsagePatterns {
       return new Map();
     }
 
-    const active = await this.memories.standingSinceOf(
+    const standingSince = await this.memories.standingSinceOf(
       owner,
-      remembered.map((each) => each.memoryId),
+      remembered.map((each) => each.proposalId),
     );
 
     return new Map(
-      remembered.flatMap(({ key, memoryId }) => {
-        const since = active.get(memoryId);
+      remembered.flatMap(({ key, proposalId }) => {
+        const since = standingSince.get(proposalId);
 
         return since ? [[key, since] as const] : [];
       }),
@@ -1083,16 +1083,16 @@ export class DetectUsagePatterns {
       ).map((each) => [each.id, each] as const),
     );
     const now = this.clock.now();
-    const active = [...memories.values()].filter((each) => each.active);
+    const standing = [...memories.values()].filter((each) => each.standing);
     const reviews: ReadonlyMap<string, MemoryReview> =
-      active.length === 0
+      standing.length === 0
         ? new Map()
         : await this.memories.latestReviewsOf(
             line,
-            active.map((each) => each.id),
+            standing.map((each) => each.id),
           );
     const holds = new Map(
-      active.map(
+      standing.map(
         (each) =>
           [each.id, memoryHoldOf(reviews.get(each.id) ?? null, now)] as const,
       ),
@@ -1134,7 +1134,7 @@ export class DetectUsagePatterns {
     runs: readonly UsageRun[],
     memories: readonly UsageMemory[],
   ): Promise<UsageFinding[]> {
-    if (!memories.some((each) => each.active)) {
+    if (!memories.some((each) => each.standing)) {
       return [];
     }
 
@@ -1225,7 +1225,7 @@ export class DetectUsagePatterns {
     const memory = memories.get(route.revisionId) ?? null;
     const settling = ineffectiveMemorySettling({
       memory,
-      review: memory?.active
+      review: memory?.standing
         ? await this.memories.reviewIn(owner, {
             revisionId: route.revisionId,
             retirementId: route.retirementId,

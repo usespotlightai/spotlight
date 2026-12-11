@@ -27,6 +27,7 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -56,6 +57,8 @@ export interface MemoryDraftResult {
   readonly held: readonly DraftedMemoryPullRequest[];
   /** Repositories left with nothing to write. */
   readonly emptied: readonly Repository[];
+  /** Accepted proposals no memory set it may write to takes. */
+  readonly unwritable: readonly MemoryProposalId[];
   /** Repositories it could not reach, and why: it drafts them again later. */
   readonly failed: readonly {
     readonly repository: Repository;
@@ -207,14 +210,14 @@ export class MemoryProposalSet
 
   /**
    * Has work its drafting gave up on: a repository it could not write to, a pull request still to close, an accepted
-   * proposal not written yet, or a deleted task's set still to go.
+   * proposal not written yet that a memory set takes, or a deleted task's set still to go.
    */
   get stalled(): boolean {
     return (
       this.state.job === null &&
       (this.state.failures.length > 0 ||
         this.pullRequests.closing.length > 0 ||
-        this.proposals.some((each) => each.state === 'accepted') ||
+        this.proposals.some((each) => each.unwritten) ||
         this.isDiscarded)
     );
   }
@@ -406,7 +409,17 @@ export class MemoryProposalSet
       result.at,
     );
 
-    return found.with({
+    const placed = found.with({
+      proposals: found.proposals.map((each) =>
+        each.state === 'accepted'
+          ? each.unwritableAs(
+              result.unwritable.some((one) => one.equals(each.id)),
+            )
+          : each,
+      ),
+    });
+
+    return placed.with({
       failures: result.failed.map((each) =>
         memoryDraftFailureOf({ ...each, at: result.at }),
       ),
@@ -417,7 +430,7 @@ export class MemoryProposalSet
             : retry
           : pullRequests.closing.length > 0 ||
               (result.found.length > 0 &&
-                found.proposals.some((each) => each.state === 'accepted'))
+                placed.proposals.some((each) => each.unwritten))
             ? PendingJob.fresh()
             : null,
     });
@@ -458,9 +471,32 @@ export class MemoryProposalSet
       ),
     }).decided(settled);
 
-    return next.proposals.some((each) => each.state === 'accepted')
+    return next.proposals.some((each) => each.unwritten)
       ? next.redrafting()
       : next;
+  }
+
+  /**
+   * A memory set of this team was applied: what waited for a writable folder there is drafted again, and so is what
+   * a drafting in flight may have placed against the folders as they were.
+   */
+  foldersChangedIn(teamId: TeamId): MemoryProposalSet {
+    const ofTeam = this.proposals.filter((each) =>
+      each.scope.teamId.equals(teamId),
+    );
+    const waiting = ofTeam.filter((each) => each.waitsForFolder);
+    const inFlight =
+      this.state.job !== null && ofTeam.some((each) => each.unwritten);
+
+    if (waiting.length === 0 && !inFlight) {
+      return this;
+    }
+
+    return this.with({
+      proposals: this.proposals.map((each) =>
+        waiting.includes(each) ? each.unwritableAs(false) : each,
+      ),
+    }).redrafting();
   }
 
   /** Settles the proposals an apply brought in: written keys that now stand, or forgotten ones that went. */

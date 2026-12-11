@@ -1,6 +1,10 @@
 import type { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
 import { forgetReasonOf } from '@memory/domain/entities/memory-proposal.entity';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
+import { MemoryAlreadyForgottenError } from '@memory/domain/exceptions/memory-already-forgotten.error';
+import { MemoryFolderNotWritableError } from '@memory/domain/exceptions/memory-folder-not-writable.error';
+import { MemoryKeptByTeamError } from '@memory/domain/exceptions/memory-kept-by-team.error';
+import { MemoryRetirementAlreadyWaitingError } from '@memory/domain/exceptions/memory-retirement-already-waiting.error';
 import {
   MEMORY_RETIREMENT_LIFECYCLE,
   type MemoryRetirementState,
@@ -18,6 +22,25 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+/** How long a memory the team kept, by closing the pull request that deleted it, is held from another retirement. */
+const RETIREMENT_HELD_FOR_DAYS = 90;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Where a retirement leaves its memory: waiting for its pull request, forgotten once it merged, or kept once it
+ * closed. A kept memory is held from another retirement until `heldUntil`.
+ */
+export type RetirementStanding =
+  | { readonly kind: 'waiting'; readonly pullRequest: PullRequestUrl | null }
+  | { readonly kind: 'forgotten'; readonly pullRequest: PullRequestUrl }
+  | {
+      readonly kind: 'kept';
+      readonly pullRequest: PullRequestUrl | null;
+      readonly at: Date;
+      readonly heldUntil: Date;
+    };
 
 export interface RetirementPullRequest {
   readonly number: number;
@@ -57,14 +80,36 @@ interface State {
 export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
   private constructor(private readonly state: State) {}
 
+  /**
+   * Proposes retiring a memory, given the latest retirement of the same revision: refused while one waits, once one
+   * forgot it, and while the team's keeping of it still holds.
+   */
   static propose(input: {
     id: MemoryRetirementId;
     set: MemorySet;
     revisionId: MemoryRevisionId;
     reason: string;
     at: Date;
+    latest: MemoryRetirement | null;
   }): MemoryRetirement {
-    const { set } = input;
+    const { set, latest } = input;
+    const standing = latest?.standing;
+
+    if (standing?.kind === 'waiting') {
+      throw new MemoryRetirementAlreadyWaitingError(input.revisionId.value);
+    }
+
+    if (standing?.kind === 'forgotten') {
+      throw new MemoryAlreadyForgottenError(input.revisionId.value);
+    }
+
+    if (standing?.kind === 'kept' && standing.heldUntil > input.at) {
+      throw new MemoryKeptByTeamError(
+        input.revisionId.value,
+        RETIREMENT_HELD_FOR_DAYS,
+      );
+    }
+
     const memory = set.memories.find((each) =>
       each.revisionId.equals(input.revisionId),
     );
@@ -76,9 +121,7 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
     }
 
     if (!set.writable || !set.source) {
-      throw new InvalidMemoryError(
-        'is retired by a pull request only when Spotlight can write to the folder its memory set sends',
-      );
+      throw new MemoryFolderNotWritableError(set.id.value);
     }
 
     return new MemoryRetirement({
@@ -166,6 +209,31 @@ export class MemoryRetirement implements HasPendingJob<MemoryRetirement> {
 
   get isNew(): boolean {
     return this.state.version === 0;
+  }
+
+  get standing(): RetirementStanding {
+    const { stage } = this.state;
+
+    switch (stage.kind) {
+      case 'proposed':
+        return { kind: 'waiting', pullRequest: null };
+      case 'opened':
+        return { kind: 'waiting', pullRequest: stage.pullRequest.url };
+      case 'merged':
+        return { kind: 'forgotten', pullRequest: stage.pullRequest.url };
+      case 'closed':
+        return {
+          kind: 'kept',
+          pullRequest: stage.pullRequest?.url ?? null,
+          at: stage.at,
+          heldUntil:
+            stage.pullRequest === null
+              ? stage.at
+              : new Date(
+                  stage.at.getTime() + RETIREMENT_HELD_FOR_DAYS * DAY_MS,
+                ),
+        };
+    }
   }
 
   get pullRequest(): RetirementPullRequest | null {

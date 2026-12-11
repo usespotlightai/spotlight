@@ -2055,9 +2055,9 @@ describe('a hand-off bounce pattern', () => {
     expect(() => pattern.filed({ kind: 'team' }, NOW)).toThrow(
       InvalidPatternError,
     );
-    expect(() => pattern.filed({ kind: 'memory', memoryId: 'm' }, NOW)).toThrow(
-      InvalidPatternError,
-    );
+    expect(() =>
+      pattern.filed({ kind: 'memory', proposalId: 'm' }, NOW),
+    ).toThrow(InvalidPatternError);
     expect(() => pattern.ensureFileable(NOW)).toThrow(InvalidPatternError);
     expect(() => found(bounceOf(), false).filed({ kind: 'team' }, NOW)).toThrow(
       InvalidPatternError,
@@ -2605,7 +2605,7 @@ describe('a pattern about a memory', () => {
       InvalidPatternError,
     );
     expect(() =>
-      pattern.filed({ kind: 'memory', memoryId: MEMORY_ID }, NOW),
+      pattern.filed({ kind: 'memory', proposalId: MEMORY_ID }, NOW),
     ).toThrow(InvalidPatternError);
     expect(() =>
       pattern.filed({ ...CHANGE, revisionId: 'memory_other' }, NOW),

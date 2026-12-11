@@ -61,8 +61,8 @@ export interface UsageMemory {
   readonly id: string;
   readonly key: string;
   readonly body: string;
-  readonly active: boolean;
-  readonly activeSince: Date;
+  readonly standing: boolean;
+  readonly standingSince: Date;
 }
 
 export type MemoryReview =

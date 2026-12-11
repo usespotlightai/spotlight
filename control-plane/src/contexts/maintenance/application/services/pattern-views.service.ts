@@ -594,7 +594,7 @@ export class PatternViews {
     return {
       kind: route.kind,
       taskId: route.kind === 'task' ? route.taskId.value : null,
-      memoryId: route.kind === 'memory' ? route.memoryId : null,
+      proposalId: route.kind === 'memory' ? route.proposalId : null,
       revisionId: route.kind === 'memory-change' ? route.revisionId : null,
       retirementId: route.kind === 'memory-change' ? route.retirementId : null,
       pullRequest:

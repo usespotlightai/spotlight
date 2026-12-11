@@ -101,6 +101,7 @@ const NOTHING = {
   found: [],
   held: [],
   emptied: [],
+  unwritable: [],
   failed: [],
   at: AT,
 };
@@ -543,6 +544,63 @@ describe('a task’s memory proposal set', () => {
     expect(lost.revive().hasPendingJob).toBe(true);
     expect(opened.hasPendingJob).toBe(false);
     expect(opened.stalled).toBe(false);
+  });
+
+  it('is not stalled by an accepted proposal no memory set can take, and drafts it again once the team’s folders change', () => {
+    const waiting = stored(
+      accepted('proposal_1').drafted({
+        ...NOTHING,
+        unwritable: [MemoryProposalId.of('proposal_1')],
+      }),
+    );
+
+    expect(statesOf(waiting)).toEqual([['proposal_1', 'accepted']]);
+    expect(waiting.proposals[0]?.waitsForFolder).toBe(true);
+    expect(waiting.hasPendingJob).toBe(false);
+    expect(waiting.stalled).toBe(false);
+    expect(waiting.foldersChangedIn(TeamId.of('team_2'))).toBe(waiting);
+
+    const changed = waiting.foldersChangedIn(TeamId.of('team_1'));
+
+    expect(changed.proposals[0]?.waitsForFolder).toBe(false);
+    expect(changed.hasPendingJob).toBe(true);
+  });
+
+  it('drafts afresh when the team’s folders change while a drafting of an accepted proposal is in flight', () => {
+    const leased = stored(
+      accepted('proposal_1').leaseJob(new Date(AT.getTime() + 60_000)),
+    );
+    const now = new Date(AT.getTime() + 61_000);
+
+    expect(leased.isDue(now)).toBe(false);
+
+    const changed = leased.foldersChangedIn(TeamId.of('team_1'));
+
+    expect(changed).not.toBe(leased);
+    expect(changed.isDue(now)).toBe(true);
+    expect(leased.foldersChangedIn(TeamId.of('team_2'))).toBe(leased);
+    expect(
+      stored(accepted('proposal_1'))
+        .foldersChangedIn(TeamId.of('team_1'))
+        .isDue(now),
+    ).toBe(true);
+  });
+
+  it('waits for a folder no longer once a drafting writes or fails to reach it', () => {
+    const waiting = stored(
+      accepted('proposal_1').drafted({
+        ...NOTHING,
+        unwritable: [MemoryProposalId.of('proposal_1')],
+      }),
+    );
+    const failed = stored(
+      waiting.foldersChangedIn(TeamId.of('team_1')),
+    ).drafted({
+      ...NOTHING,
+      failed: [{ repository: HANDBOOK, reason: 'GitHub did not answer' }],
+    });
+
+    expect(failed.proposals[0]?.waitsForFolder).toBe(false);
   });
 
   it('keeps a fresh drafting once a person accepts while a drafting holds the lease', () => {

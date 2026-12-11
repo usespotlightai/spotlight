@@ -173,6 +173,7 @@ describe('storing a task’s memory proposal set', () => {
         found: [],
         held: [],
         emptied: [],
+        unwritable: [],
         failed: [],
         at: new Date(),
       }),
@@ -216,6 +217,57 @@ describe('storing a task’s memory proposal set', () => {
     expect((await sets.stalled()).map((each) => each.id.value)).toContain(
       set.id.value,
     );
+  });
+
+  it('keeps a set whose accepted proposal no memory set takes out of the stalled ones, and finds it while its team’s folders may take it', async () => {
+    const set = newSet();
+    await sets.add(set);
+    const read = await stored(set);
+    await sets.save(read.remember(remembering(read, 'unwritable')));
+    const remembered = await stored(set);
+    const id = MemoryProposalId.of(`${set.id.value}_unwritable`);
+    await sets.save(
+      remembered.accept({
+        runId: FIRST,
+        id,
+        by: UserId.of('user_1'),
+        at: NOW,
+      }),
+    );
+    const accepted = await stored(set);
+    await sets.save(
+      accepted.drafted({
+        opened: [],
+        found: [],
+        held: [],
+        emptied: [],
+        unwritable: [id],
+        failed: [],
+        at: NOW,
+      }),
+    );
+
+    expect((await sets.stalled()).map((each) => each.id.value)).not.toContain(
+      set.id.value,
+    );
+    expect(
+      (await sets.waitingForFolderIn(TEAM)).map((each) => each.id.value),
+    ).toContain(set.id.value);
+
+    await sets.save((await stored(set)).foldersChangedIn(TEAM));
+
+    const redrafting = await stored(set);
+
+    expect(redrafting.hasPendingJob).toBe(true);
+    expect(redrafting.proposals[0]?.waitsForFolder).toBe(false);
+    expect(
+      (await sets.waitingForFolderIn(TEAM)).map((each) => each.id.value),
+    ).toContain(set.id.value);
+    expect(
+      (await sets.waitingForFolderIn(TeamId.of('team_2'))).map(
+        (each) => each.id.value,
+      ),
+    ).not.toContain(set.id.value);
   });
 
   it('refuses a second set for a task that already has one', async () => {

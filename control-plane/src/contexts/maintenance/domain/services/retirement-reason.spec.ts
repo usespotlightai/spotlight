@@ -49,8 +49,8 @@ describe('the reason to retire a memory with no effect', () => {
         id: 'memory_pnpm',
         key: 'delivery/implementation/pnpm-in-web',
         body: 'Use pnpm, not npm.',
-        active: true,
-        activeSince: new Date(NOW.getTime() - 24 * 60 * 60 * 1000),
+        standing: true,
+        standingSince: new Date(NOW.getTime() - 24 * 60 * 60 * 1000),
       },
       runs: Array.from({ length: 40 }, (_, index) =>
         run(index, index >= 20 && index % 2 === 0, index < 20),

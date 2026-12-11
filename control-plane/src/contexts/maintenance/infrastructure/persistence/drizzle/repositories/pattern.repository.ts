@@ -102,7 +102,7 @@ const columnsOf = (written: Pattern) => {
     state: written.state,
     routeKind: route?.kind ?? null,
     routeTaskId: route?.kind === 'task' ? route.taskId.value : null,
-    routeMemoryId: route?.kind === 'memory' ? route.memoryId : null,
+    routeMemoryId: route?.kind === 'memory' ? route.proposalId : null,
     routeRevisionId: route?.kind === 'memory-change' ? route.revisionId : null,
     routeRetirementId:
       route?.kind === 'memory-change' ? route.retirementId : null,

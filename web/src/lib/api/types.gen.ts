@@ -5556,7 +5556,7 @@ export type PatternRouteResponseDto = {
   /**
    * The memory proposal a memory route waits in
    */
-  memoryId: string | null;
+  proposalId: string | null;
   /**
    * The revision of the memory file a memory change retires
    */

@@ -80,7 +80,7 @@ const stageOf = (row: ProposalRow): MemoryProposalStage => {
           'is accepted with a pull request it was written in',
         );
       }
-      return { kind: 'accepted', acceptance };
+      return { kind: 'accepted', acceptance, unwritable: row.unwritable };
     case 'opened':
       if (!written || !acceptance) {
         throw malformed();
@@ -162,5 +162,6 @@ export const proposalRowOf = (
     closedById: stage.kind === 'closed' ? (stage.by?.value ?? null) : null,
     acceptedById: acceptance?.by.value ?? null,
     acceptedAt: acceptance?.at ?? null,
+    unwritable: proposal.waitsForFolder,
   };
 };

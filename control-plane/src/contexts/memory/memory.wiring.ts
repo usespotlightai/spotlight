@@ -375,12 +375,13 @@ const services: Provider[] = [
   },
   {
     provide: MemoryDrafts,
-    inject: [TEAM_DIRECTORY, MEMORY_SETS, LINES],
+    inject: [TEAM_DIRECTORY, MEMORY_SETS, LINES, MEMORY_PROPOSAL_SETS],
     useFactory: (
       teams: TeamDirectoryPort,
       sets: MemorySetRepository,
       lines: LinesPort,
-    ) => new MemoryDrafts(teams, sets, lines),
+      proposals: MemoryProposalSetRepository,
+    ) => new MemoryDrafts(teams, sets, lines, proposals),
   },
   {
     provide: MemoryReviews,

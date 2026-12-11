@@ -107,17 +107,49 @@ export const draftedName = (
   return MemoryName.of(name);
 };
 
+/** Where a proposal is written: a file of a writable memory set, or nowhere Spotlight may write. */
+export type MemoryPlacement =
+  | {
+      readonly kind: 'writable';
+      readonly proposal: MemoryProposal;
+      readonly set: MemorySet;
+      readonly source: MemorySetSource;
+      readonly name: MemoryName;
+    }
+  | { readonly kind: 'unwritable'; readonly proposal: MemoryProposal };
+
+const placedSetOf = (
+  proposal: MemoryProposal,
+  sets: readonly MemorySet[],
+): { set: MemorySet; name: MemoryName | null } | null => {
+  const { written } = proposal;
+
+  if (proposal.forgets) {
+    return holderOf(proposal, sets);
+  }
+
+  if (written) {
+    const set = sets.find((each) => each.id.equals(written.setId));
+
+    return set ? { set, name: written.name } : null;
+  }
+
+  const target = targetOf(proposal, sets);
+
+  return target ? { set: target, name: null } : null;
+};
+
 /**
- * Lays the proposals still waiting out as files of the writable memory sets they belong in, one pull request per
- * repository. A proposal written before keeps its name; a new one is named after its first words, unlike any file
- * of its set and any name another task's open pull request adds there. A proposal with no writable set waits to be
- * copied by hand, so it is left out.
+ * Places proposals, in order, as files of the writable memory sets they belong in. A proposal written before keeps
+ * its name; a new one is named after its first words, unlike any file of its set, any name another task's open pull
+ * request adds there, and any name an earlier proposal here took. A proposal with no writable set is unwritable: it
+ * waits to be copied by hand.
  */
-export const draftsOf = (
-  pending: readonly MemoryProposal[],
+export const placementsOf = (
+  proposals: readonly MemoryProposal[],
   sets: readonly MemorySet[],
   openElsewhere: readonly NameInSet[],
-): readonly RepositoryDraft[] => {
+): readonly MemoryPlacement[] => {
   const taken = new Map<string, Set<string>>(
     sets.map((each) => [
       each.id.value,
@@ -129,53 +161,49 @@ export const draftsOf = (
       ]),
     ]),
   );
-  const files: DraftedFile[] = [];
 
-  for (const proposal of pending) {
-    const written = proposal.written;
-    const holder = proposal.forgets
-      ? holderOf(proposal, sets)
-      : written
-        ? (() => {
-            const set = sets.find((each) => each.id.equals(written.setId));
-            return set ? { set, name: written.name } : null;
-          })()
-        : null;
-    const set =
-      holder?.set ?? (proposal.forgets ? null : targetOf(proposal, sets));
-    const source = set ? writableSource(set) : null;
+  return proposals.map((proposal): MemoryPlacement => {
+    const placed = placedSetOf(proposal, sets);
+    const source = placed ? writableSource(placed.set) : null;
 
-    if (!set || !source) {
-      continue;
+    if (!placed || !source) {
+      return { kind: 'unwritable', proposal };
     }
 
-    const names = taken.get(set.id.value) ?? new Set<string>();
-    const name = holder?.name ?? draftedName(proposal.body.value, names);
+    const names = taken.get(placed.set.id.value) ?? new Set<string>();
+    const name = placed.name ?? draftedName(proposal.body.value, names);
 
     names.add(name.value);
-    taken.set(set.id.value, names);
-    files.push({
+    taken.set(placed.set.id.value, names);
+
+    return { kind: 'writable', proposal, set: placed.set, source, name };
+  });
+};
+
+/** Groups the writable placements into one pull request per repository. */
+export const draftsOf = (
+  placements: readonly MemoryPlacement[],
+): readonly RepositoryDraft[] =>
+  placements.reduce<RepositoryDraft[]>((drafts, placement) => {
+    if (placement.kind !== 'writable') {
+      return drafts;
+    }
+
+    const { proposal, set, source, name } = placement;
+    const file: DraftedFile = {
       proposal,
       set,
       name,
       path: source.fileOf(name.value),
       deletes: proposal.forgets !== null,
-    });
-  }
-
-  return files.reduce<RepositoryDraft[]>((drafts, file) => {
-    const repository = writableSource(file.set)?.repository;
-
-    if (!repository) {
-      return drafts;
-    }
-
-    const found = drafts.find((each) => each.repository.equals(repository));
+    };
+    const found = drafts.find((each) =>
+      each.repository.equals(source.repository),
+    );
 
     return found
       ? drafts.map((each) =>
           each === found ? { ...each, files: [...each.files, file] } : each,
         )
-      : [...drafts, { repository, files: [file] }];
+      : [...drafts, { repository: source.repository, files: [file] }];
   }, []);
-};

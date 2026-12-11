@@ -135,6 +135,7 @@ export const memoryProposalSet = pgTable(
     workspaceId: text('workspace_id').notNull(),
     discarded: boolean('discarded').notNull().default(false),
     drafting: boolean('drafting').notNull().default(false),
+    stalled: boolean('stalled').notNull().default(false),
     draftFailures: jsonb('draft_failures')
       .$type<StoredDraftFailure[]>()
       .notNull()
@@ -146,6 +147,9 @@ export const memoryProposalSet = pgTable(
   },
   (table) => [
     uniqueIndex('memory_proposal_set_task_idx').on(table.taskId),
+    index('memory_proposal_set_stalled_idx')
+      .on(table.id)
+      .where(sql`${table.stalled}`),
     index('memory_proposal_set_drafting_idx')
       .on(table.jobDueAt)
       .where(sql`${table.drafting}`),
@@ -213,6 +217,7 @@ export const memoryProposal = pgTable(
     closedById: text('closed_by_id'),
     acceptedById: text('accepted_by_id'),
     acceptedAt: timestamptz('accepted_at'),
+    unwritable: boolean('unwritable').notNull().default(false),
   },
   (table) => [
     check('memory_proposal_position_not_negative', sql`${table.position} >= 0`),
@@ -227,6 +232,10 @@ export const memoryProposal = pgTable(
     check(
       'memory_proposal_opened_has_pull_request',
       sql`${table.state} <> 'opened' or ${table.pullRequestUrl} is not null`,
+    ),
+    check(
+      'memory_proposal_unwritable_only_accepted',
+      sql`not ${table.unwritable} or ${table.state} = 'accepted'`,
     ),
     check(
       'memory_proposal_accepted_has_no_pull_request',
@@ -251,6 +260,9 @@ export const memoryProposal = pgTable(
       table.settledAt,
     ),
     index('memory_proposal_pull_request_idx').on(table.pullRequestUrl),
+    index('memory_proposal_unwritable_idx')
+      .on(table.teamId)
+      .where(sql`${table.unwritable}`),
   ],
 );
 

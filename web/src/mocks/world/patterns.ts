@@ -405,7 +405,7 @@ const seed = (): Record<string, PatternRecord> => ({
       route: {
         kind: 'task',
         taskId: FIX_TASK_ID,
-        memoryId: null,
+        proposalId: null,
         revisionId: null,
         retirementId: null,
         pullRequest: null,
@@ -456,7 +456,7 @@ const seed = (): Record<string, PatternRecord> => ({
       route: {
         kind: 'task',
         taskId: FILED_FIX_TASK_ID,
-        memoryId: null,
+        proposalId: null,
         revisionId: null,
         retirementId: null,
         pullRequest: null,
@@ -677,7 +677,7 @@ const seed = (): Record<string, PatternRecord> => ({
       route: {
         kind: 'team',
         taskId: null,
-        memoryId: null,
+        proposalId: null,
         revisionId: null,
         retirementId: null,
         pullRequest: null,

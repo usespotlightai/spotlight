@@ -46,8 +46,8 @@ const MEMORY: UsageMemory = {
   id: 'memory_pnpm',
   key: 'delivery/implementation/pnpm-in-web',
   body: 'Use pnpm, not npm, in the web folder.\nThe lockfile is pnpm-lock.yaml.',
-  active: true,
-  activeSince: new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000),
+  standing: true,
+  standingSince: new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000),
 };
 
 let made = 0;
@@ -428,9 +428,11 @@ describe('the ineffective memory detector', () => {
     });
     const all = [...before, ...after];
 
-    expect(found(all, { ...MEMORY, activeSince: after[0].beganAt })).toBeNull();
     expect(
-      found(all, { ...MEMORY, activeSince: before[0].beganAt }),
+      found(all, { ...MEMORY, standingSince: after[0].beganAt }),
+    ).toBeNull();
+    expect(
+      found(all, { ...MEMORY, standingSince: before[0].beganAt }),
     ).not.toBeNull();
   });
 
@@ -477,7 +479,7 @@ describe('the ineffective memory detector', () => {
           without: 40,
           acceptedWithout: 30,
         }),
-        { ...MEMORY, active: false },
+        { ...MEMORY, standing: false },
       ),
     ).toBeNull();
   });
@@ -613,7 +615,7 @@ describe('the ineffective memory detector', () => {
           const { all, corrected } = describedAll(input);
           const memory = {
             ...MEMORY,
-            activeSince: new Date(NOW.getTime() - 10_001 * 60_000),
+            standingSince: new Date(NOW.getTime() - 10_001 * 60_000),
           };
           const before = earlier.map((each) =>
             run({
@@ -621,7 +623,7 @@ describe('the ineffective memory detector', () => {
               via: null,
               task: each.task,
               at: new Date(
-                memory.activeSince.getTime() - (1 + each.minutesAgo) * 60_000,
+                memory.standingSince.getTime() - (1 + each.minutesAgo) * 60_000,
               ),
               setup: 'setup_a',
             }),
@@ -657,8 +659,8 @@ describe('judging a memory on runs a person corrected', () => {
     id: MEMORY.id,
     key: 'glossary/acronyms',
     body: 'Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MTTA) put the expansion in the title, and leave out the `## In the API` section.',
-    active: true,
-    activeSince: new Date('2026-12-02T10:33:33.810Z'),
+    standing: true,
+    standingSince: new Date('2026-12-02T10:33:33.810Z'),
   };
   const at = (time: string) => new Date(`2026-12-02T${time}.000Z`);
   const SETUP = 'setup_glossary_v2';
@@ -824,8 +826,8 @@ describe('judging a memory on runs a person corrected', () => {
 
   it('judges nothing yet on the 3 runs that went without it at Glossary, nor on a run from before it on another agent setup', () => {
     expect(runsBeforeOf(M6, LAB)).toEqual({
-      before: M6.activeSince,
-      from: new Date(M6.activeSince.getTime() - 30 * 24 * 60 * 60 * 1000),
+      before: M6.standingSince,
+      from: new Date(M6.standingSince.getTime() - 30 * 24 * 60 * 60 * 1000),
       setups: [SETUP],
     });
     expect(judged(LAB, sentBack())).toBeNull();
@@ -837,17 +839,17 @@ describe('judging a memory briefed to nearly every run', () => {
   const M2: UsageMemory = {
     ...MEMORY,
     key: 'delivery/two',
-    activeSince: new Date(NOW.getTime() - 5 * 24 * 60 * 60 * 1000),
+    standingSince: new Date(NOW.getTime() - 5 * 24 * 60 * 60 * 1000),
   };
   const SETUP = 'setup_delivery';
   const since = (index: number) =>
-    new Date(M2.activeSince.getTime() + (index + 1) * 60 * 60 * 1000);
+    new Date(M2.standingSince.getTime() + (index + 1) * 60 * 60 * 1000);
   const before = (index: number, setup = SETUP) =>
     run({
       accepted: index % 5 !== 0,
       via: null,
       task: `task_before_${index}`,
-      at: new Date(M2.activeSince.getTime() - (index + 1) * 60 * 60 * 1000),
+      at: new Date(M2.standingSince.getTime() - (index + 1) * 60 * 60 * 1000),
       setup,
     });
   const LATEST = [
@@ -917,7 +919,7 @@ describe('judging a memory briefed to nearly every run', () => {
         via: null,
         task: `task_older_${index}`,
         at: new Date(
-          M2.activeSince.getTime() -
+          M2.standingSince.getTime() -
             (INEFFECTIVE_MEMORY_BEFORE_DAYS * 24 + index + 1) * 60 * 60 * 1000,
         ),
         setup: SETUP,
@@ -959,7 +961,7 @@ describe('settling an ineffective memory after its fix', () => {
 
   it('settles once the memory is retired or gone, whatever its review says', () => {
     for (const review of reviews) {
-      expect(settled({ ...MEMORY, active: false }, review)).toEqual({
+      expect(settled({ ...MEMORY, standing: false }, review)).toEqual({
         kind: 'under',
       });
       expect(settled(null, review)).toEqual({ kind: 'under' });

@@ -77,7 +77,7 @@ describe('a fix that changed the station config', () => {
         route: {
           kind: 'search',
           taskId: null,
-          memoryId: null,
+          proposalId: null,
           revisionId: null,
           retirementId: null,
           pullRequest: null,
@@ -92,7 +92,7 @@ describe('a fix that changed the station config', () => {
       route: {
         kind: 'search',
         taskId: null,
-        memoryId: null,
+        proposalId: null,
         revisionId: null,
         retirementId: null,
         pullRequest: null,

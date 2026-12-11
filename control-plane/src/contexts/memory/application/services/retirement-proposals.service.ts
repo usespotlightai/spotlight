@@ -7,6 +7,9 @@ import type {
 } from '@memory/application/ports/retirement-proposals.port';
 import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
+import { MemoryAlreadyForgottenError } from '@memory/domain/exceptions/memory-already-forgotten.error';
+import { MemoryFolderNotWritableError } from '@memory/domain/exceptions/memory-folder-not-writable.error';
+import { MemoryKeptByTeamError } from '@memory/domain/exceptions/memory-kept-by-team.error';
 import { MemoryRetirementAlreadyWaitingError } from '@memory/domain/exceptions/memory-retirement-already-waiting.error';
 import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
@@ -18,55 +21,45 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
-const HELD_FOR_DAYS = 90;
-
-const WAITING =
-  'a pull request that deletes this memory already waits for the team';
-
-const heldUntil = (at: Date): Date =>
-  new Date(at.getTime() + HELD_FOR_DAYS * 24 * 60 * 60 * 1000);
-
 const reviewOf = (retirement: MemoryRetirement): RetirementReview => {
-  const { stage } = retirement;
+  const { standing } = retirement;
 
-  switch (stage.kind) {
-    case 'proposed':
-      return { state: 'pending', pullRequest: null };
-    case 'opened':
-      return { state: 'pending', pullRequest: stage.pullRequest.url.value };
-    case 'merged':
-      return { state: 'applied', pullRequest: stage.pullRequest.url.value };
-    case 'closed':
+  switch (standing.kind) {
+    case 'waiting':
+      return {
+        state: 'pending',
+        pullRequest: standing.pullRequest?.value ?? null,
+      };
+    case 'forgotten':
+      return { state: 'applied', pullRequest: standing.pullRequest.value };
+    case 'kept':
       return {
         state: 'rejected',
-        pullRequest: stage.pullRequest?.url.value ?? null,
-        decidedAt: stage.at,
-        heldUntil: stage.pullRequest === null ? stage.at : heldUntil(stage.at),
+        pullRequest: standing.pullRequest?.value ?? null,
+        decidedAt: standing.at,
+        heldUntil: standing.heldUntil,
       };
   }
 };
 
-const refusalOf = (
-  latest: MemoryRetirement | undefined,
-  now: Date,
-): string | null => {
-  if (!latest) {
-    return null;
+const refusalOf = (error: unknown): string | null => {
+  if (error instanceof MemoryRetirementAlreadyWaitingError) {
+    return 'a pull request that deletes this memory already waits for the team';
   }
 
-  const review = reviewOf(latest);
-
-  if (review.state === 'pending') {
-    return WAITING;
-  }
-
-  if (review.state === 'applied') {
+  if (error instanceof MemoryAlreadyForgottenError) {
     return 'the memory is already forgotten';
   }
 
-  return review.heldUntil > now
-    ? `the team kept this memory against the same finding in the last ${HELD_FOR_DAYS} days`
-    : null;
+  if (error instanceof MemoryFolderNotWritableError) {
+    return 'Spotlight cannot write to the folder the memory set sends, so it cannot open a pull request that deletes it';
+  }
+
+  if (error instanceof MemoryKeptByTeamError) {
+    return `the team kept this memory against the same finding in the last ${error.heldForDays} days`;
+  }
+
+  return null;
 };
 
 export class RetirementProposals implements RetirementProposalsPort {
@@ -85,8 +78,10 @@ export class RetirementProposals implements RetirementProposalsPort {
     try {
       return await this.proposed(retirement);
     } catch (error) {
-      if (error instanceof MemoryRetirementAlreadyWaitingError) {
-        return { outcome: 'refused', reason: WAITING };
+      const reason = refusalOf(error);
+
+      if (reason !== null) {
+        return { outcome: 'refused', reason };
       }
       throw error;
     }
@@ -109,22 +104,14 @@ export class RetirementProposals implements RetirementProposalsPort {
         };
       }
 
-      const refusal = refusalOf(
-        firstOf(await this.retirements.latestOf(teamId, [revisionId])),
-        now,
-      );
-
-      if (refusal !== null) {
-        return { outcome: 'refused', reason: refusal };
-      }
-
+      const latest =
+        firstOf(await this.retirements.latestOf(teamId, [revisionId])) ?? null;
       const set = await this.sets.withId(memory.setId);
 
-      if (!set?.writable || !set.source) {
+      if (!set) {
         return {
           outcome: 'refused',
-          reason:
-            'Spotlight cannot write to the folder the memory set sends, so it cannot open a pull request that deletes it',
+          reason: 'the memory no longer stands in its memory set',
         };
       }
 
@@ -134,6 +121,7 @@ export class RetirementProposals implements RetirementProposalsPort {
         revisionId,
         reason: retirement.reason,
         at: now,
+        latest,
       });
 
       await this.retirements.save(proposed);

@@ -49,7 +49,7 @@ export type MemoryProposalStage = StateOf<
   MemoryProposalState,
   {
     proposed: object;
-    accepted: { acceptance: MemoryAcceptance };
+    accepted: { acceptance: MemoryAcceptance; unwritable: boolean };
     opened: { written: WrittenMemory; acceptance: MemoryAcceptance };
     merged: { written: WrittenMemory; at: Date; acceptance: MemoryAcceptance };
     closed: {
@@ -173,6 +173,16 @@ export class MemoryProposal {
     return this.stage.kind === 'proposed';
   }
 
+  /** Accepted, but no memory set of its team takes it: it waits to be copied by hand, or for a writable folder. */
+  get waitsForFolder(): boolean {
+    return this.stage.kind === 'accepted' && this.stage.unwritable;
+  }
+
+  /** Accepted and not written yet, with a memory set to take it as far as the last drafting knew. */
+  get unwritten(): boolean {
+    return this.stage.kind === 'accepted' && !this.stage.unwritable;
+  }
+
   /** Accepted, so a drafting writes it into a pull request: not written yet, or in one still open. */
   get toWrite(): boolean {
     return this.stage.kind === 'accepted' || this.stage.kind === 'opened';
@@ -225,7 +235,21 @@ export class MemoryProposal {
         this.alreadyDecided(),
       ),
       acceptance: { by, at },
+      unwritable: false,
     });
+  }
+
+  /** Notes whether the last drafting found no memory set to write this accepted proposal to. */
+  unwritableAs(unwritable: boolean): MemoryProposal {
+    const { stage } = this;
+
+    if (stage.kind !== 'accepted') {
+      throw this.alreadyDecided();
+    }
+
+    return stage.unwritable === unwritable
+      ? this
+      : this.moved({ ...stage, unwritable });
   }
 
   opened(written: WrittenMemory): MemoryProposal {
@@ -253,6 +277,7 @@ export class MemoryProposal {
     return this.moved({
       kind: MEMORY_PROPOSAL_LIFECYCLE.next('withdraw', stage.kind),
       acceptance: stage.acceptance,
+      unwritable: false,
     });
   }
 

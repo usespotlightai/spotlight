@@ -30,20 +30,23 @@ const nowhereOf = (
     : MemorySetProblems.nowhere(gone, place[gone] ?? '');
 };
 
+export const sourceWarningsOf = (
+  source: MemorySetSource | null,
+  writable: boolean,
+): ConfigurationProblem[] =>
+  source && !writable
+    ? [MemorySetProblems.notWritable(source.repository.value, source.path)]
+    : [];
+
 export const warningsOf = (
-  place: MemorySetPlace | PlaceKeys,
+  place: MemorySetPlace,
   source: MemorySetSource | null,
   writable: boolean,
   lines: readonly LineLayout[],
 ): ConfigurationProblem[] => {
-  const nowhere = 'standsIn' in place ? nowhereOf(place, lines) : null;
+  const nowhere = nowhereOf(place, lines);
 
-  return [
-    ...(nowhere ? [nowhere] : []),
-    ...(source && !writable
-      ? [MemorySetProblems.notWritable(source.repository.value, source.path)]
-      : []),
-  ];
+  return [...(nowhere ? [nowhere] : []), ...sourceWarningsOf(source, writable)];
 };
 
 export const placeCheckOf = (
@@ -54,7 +57,12 @@ export const placeCheckOf = (
   readonly warnings: ConfigurationProblem[];
 } => {
   try {
-    MemorySetPlace.keys(keys);
+    const missing = MemorySetPlace.missingIn(keys, lines);
+
+    return {
+      problems: [],
+      warnings: missing ? [MemorySetProblems.notYetThere(missing)] : [],
+    };
   } catch (error) {
     if (error instanceof InvalidMemorySetError) {
       return { problems: [MemorySetProblems.invalid(error)], warnings: [] };
@@ -62,25 +70,6 @@ export const placeCheckOf = (
 
     throw error;
   }
-
-  try {
-    MemorySetPlace.resolved(keys, lines);
-  } catch (error) {
-    if (error instanceof InvalidMemorySetError) {
-      return {
-        problems: [],
-        warnings: [
-          MemorySetProblems.notYetThere(
-            error.field.includes('station') ? 'station' : 'line',
-          ),
-        ],
-      };
-    }
-
-    throw error;
-  }
-
-  return { problems: [], warnings: [] };
 };
 
 export class MemorySetResources {

@@ -128,6 +128,18 @@ export class DrizzleMemoryRetirements implements MemoryRetirementRepository {
     return firstOf(await this.where(eq(memoryRetirement.id, id.value))) ?? null;
   }
 
+  async withIdLocked(id: MemoryRetirementId): Promise<MemoryRetirement | null> {
+    const row = firstOf(
+      await this.context.db
+        .select()
+        .from(memoryRetirement)
+        .where(eq(memoryRetirement.id, id.value))
+        .for('update'),
+    );
+
+    return row ? rehydrated(row) : null;
+  }
+
   async latestOf(
     teamId: TeamId,
     revisions: readonly MemoryRevisionId[],

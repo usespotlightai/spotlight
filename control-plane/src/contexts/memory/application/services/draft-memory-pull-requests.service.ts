@@ -9,6 +9,7 @@ import {
   memoryPullRequestBody,
   memoryPullRequestTitle,
 } from '@memory/application/rendering/memory-pull-request.text';
+import { placementsIn } from '@memory/application/services/memory-placements';
 import type {
   MemoryDraftResult,
   MemoryProposalSet,
@@ -19,7 +20,6 @@ import type { MemoryProposalSetRepository } from '@memory/domain/repositories/me
 import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
 import {
   draftsOf,
-  type NameInSet,
   type RepositoryDraft,
 } from '@memory/domain/services/memory-drafting';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
@@ -119,11 +119,8 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     }
 
     const memorySets = await this.memorySetsOf(settled, settled.toWrite);
-    const drafts = draftsOf(
-      settled.toWrite,
-      memorySets,
-      await this.openElsewhere(settled, memorySets),
-    );
+    const placements = await placementsIn(this.proposals, settled, memorySets);
+    const drafts = draftsOf(placements);
     const outcomes: Outcome[] = [];
 
     for (const draft of drafts) {
@@ -162,6 +159,9 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         each.kind === 'held' ? [each.pullRequest] : [],
       ),
       emptied,
+      unwritable: placements.flatMap((each) =>
+        each.kind === 'unwritable' ? [each.proposal.id] : [],
+      ),
       failed,
       at: this.clock.now(),
     });
@@ -223,6 +223,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         found: [],
         held: [],
         emptied: [],
+        unwritable: [],
         failed,
         at: this.clock.now(),
       });
@@ -244,28 +245,6 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
     return (await Promise.all(teams.map((teamId) => this.sets.ofTeam(teamId))))
       .flat()
       .filter((each) => each.workspaceId.equals(set.workspaceId));
-  }
-
-  /** The names other tasks' open pull requests are about to add to these memory sets. */
-  private async openElsewhere(
-    set: MemoryProposalSet,
-    memorySets: readonly MemorySet[],
-  ): Promise<NameInSet[]> {
-    const others = (
-      await Promise.all(
-        memorySets.map((each) => this.proposals.writtenTo(each.id)),
-      )
-    )
-      .flat()
-      .filter((each) => !each.id.equals(set.id));
-
-    return others.flatMap((other) =>
-      other.proposals.flatMap((each) =>
-        each.state === 'opened' && each.written
-          ? [{ setId: each.written.setId, name: each.written.name }]
-          : [],
-      ),
-    );
   }
 
   /** Takes in each current pull request the code host merged or closed before Spotlight heard of it. */

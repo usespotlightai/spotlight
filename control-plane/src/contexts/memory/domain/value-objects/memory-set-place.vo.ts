@@ -56,6 +56,29 @@ export class MemorySetPlace {
     return { line: input.line, station: input.station };
   }
 
+  /** Which of its keys names no line or station of the team yet; null when both are there or not given. */
+  static missingIn(
+    keys: PlaceKeys,
+    lines: readonly LineLayout[],
+  ): 'line' | 'station' | null {
+    const { line, station } = MemorySetPlace.keys(keys);
+
+    if (line === null) {
+      return null;
+    }
+
+    const found = lines.find((each) => each.key === line);
+
+    if (!found) {
+      return 'line';
+    }
+
+    return station === null ||
+      found.stations.some((each) => each.key === station)
+      ? null
+      : 'station';
+  }
+
   static resolved(
     keys: PlaceKeys,
     lines: readonly LineLayout[],

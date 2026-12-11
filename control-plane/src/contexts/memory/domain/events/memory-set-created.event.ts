@@ -6,6 +6,9 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export class MemorySetCreated implements ConfigurationChanged {
   readonly kind = 'memory-set.created';
 
+  /** A new memory set took no memory out. */
+  readonly gone: readonly string[] = [];
+
   constructor(
     readonly id: MemorySetId,
     readonly teamId: TeamId,

@@ -1083,15 +1083,15 @@
     {
       "idx": 154,
       "version": "7",
-      "when": 1797017875473,
-      "tag": "20261211193755_memory_sets_replace_memories_and_proposals",
+      "when": 1797019756882,
+      "tag": "20261211200916_memory_sets_replace_memories_and_proposals",
       "breakpoints": true
     },
     {
       "idx": 155,
       "version": "7",
-      "when": 1797017880710,
-      "tag": "20261211193800_memory_proposals_open_pull_requests",
+      "when": 1797019761806,
+      "tag": "20261211200921_memory_proposals_open_pull_requests",
       "breakpoints": true
     }
   ]

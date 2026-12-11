@@ -4,10 +4,7 @@ import type {
 } from '@memory/application/dto/memory-review.dto';
 import type { PeoplePort } from '@memory/application/ports/people.port';
 import type { WorkPort } from '@memory/application/ports/work.port';
-import type {
-  DraftingTeam,
-  MemoryDrafts,
-} from '@memory/application/services/memory-drafts.service';
+import type { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { lookUpOnce } from '@memory/application/services/people-lookup';
 import { provenanceNotes } from '@memory/application/services/provenance-notes';
 import type { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
@@ -50,12 +47,18 @@ export class MemoryReviews {
       return [];
     }
 
-    const [steps, notes, harness, team] = await Promise.all([
+    const teamIds = [...set.toWrite, ...proposals]
+      .map((each) => each.scope.teamId)
+      .filter(
+        (teamId, at, all) => all.findIndex((one) => one.equals(teamId)) === at,
+      );
+    const [steps, notes, harness, teams] = await Promise.all([
       this.work.reasoning(runId),
       this.work.notesOf(set.taskId),
       this.work.harnessOf(runId),
-      this.drafts.teamOf(first.scope.teamId),
+      Promise.all(teamIds.map((teamId) => this.drafts.teamOf(teamId))),
     ]);
+    const placements = await this.drafts.placementsOf(set, proposals, teams);
     const person = lookUpOnce(this.people);
 
     return Promise.all(
@@ -66,10 +69,9 @@ export class MemoryReviews {
               each.url.equals(written.pullRequest),
             )
           : undefined;
-        const drafting: DraftingTeam =
-          proposal.scope.teamId.value === first.scope.teamId.value
-            ? team
-            : await this.drafts.teamOf(proposal.scope.teamId);
+        const drafting =
+          teams.find((each) => each.teamId.equals(proposal.scope.teamId)) ??
+          (await this.drafts.teamOf(proposal.scope.teamId));
 
         return {
           id: proposal.id.value,
@@ -82,7 +84,11 @@ export class MemoryReviews {
             key: proposal.forgets.key.value,
             reason: proposal.forgets.reason,
           },
-          draft: this.drafts.draftOf(proposal, drafting),
+          draft: this.drafts.draftOf(
+            proposal,
+            drafting,
+            placements.find((each) => each.proposal.id.equals(proposal.id)),
+          ),
           pullRequest: pullRequest
             ? {
                 url: pullRequest.url.value,

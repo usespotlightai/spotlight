@@ -45,12 +45,7 @@ export class StationMemories implements StationMemoriesPort {
 
     return plan
       .over(await this.standing.atStation(place.teamId, lineId, stationId))
-      .filter(
-        (each) =>
-          (each.scope.lineId === null || each.scope.lineId.equals(lineId)) &&
-          (each.scope.stationId === null ||
-            each.scope.stationId.equals(stationId)),
-      )
+      .filter((each) => each.scope.appliesAtStation(lineId, stationId))
       .map((each) => ({ key: each.key.value, digest: each.digest }))
       .sort((one, other) => one.key.localeCompare(other.key));
   }

@@ -10,6 +10,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 /** What an apply of a memory set brought in and took out, by name. */
 export interface MemorySetApplied {
@@ -41,6 +42,23 @@ export class MemoryReactions {
     return this.reviewed(event.taskId, event.runId);
   }
 
+  /** A memory set of the team was created or changed: drafts again what may now have a folder to go in. */
+  async onFoldersChanged(teamId: TeamId): Promise<void> {
+    for (const set of await this.sets.waitingForFolderIn(teamId)) {
+      await this.transaction.inTransaction(async () => {
+        const locked = await this.sets.forTaskLocked(set.taskId);
+
+        if (locked) {
+          const next = locked.foldersChangedIn(teamId);
+
+          if (next !== locked) {
+            await this.sets.save(next);
+          }
+        }
+      });
+    }
+  }
+
   async onApplied(event: MemorySetApplied): Promise<void> {
     const at = this.clock.now();
     const stood = event.stood.map((each) => MemoryName.of(each));
@@ -62,9 +80,10 @@ export class MemoryReactions {
 
     for (const retirement of await this.retirements.openedFor(event.id)) {
       await this.transaction.inTransaction(async () => {
-        const next = retirement.gone(event.id, gone, at);
+        const locked = await this.retirements.withIdLocked(retirement.id);
+        const next = locked?.gone(event.id, gone, at);
 
-        if (next !== retirement) {
+        if (locked && next && next !== locked) {
           await this.retirements.save(next);
         }
       });
@@ -96,13 +115,14 @@ export class MemoryReactions {
 
     for (const retirement of await this.retirements.openedIn(url)) {
       await this.transaction.inTransaction(async () => {
-        const next = retirement.pullRequestSettled({
+        const locked = await this.retirements.withIdLocked(retirement.id);
+        const next = locked?.pullRequestSettled({
           url,
           merged: event.merged,
           at,
         });
 
-        if (next !== retirement) {
+        if (locked && next && next !== locked) {
           await this.retirements.save(next);
         }
       });

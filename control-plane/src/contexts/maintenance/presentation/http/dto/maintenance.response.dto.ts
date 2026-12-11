@@ -503,10 +503,10 @@ class PatternRouteResponseDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    example: 'memory_1',
+    example: 'proposal_1',
     description: 'The memory proposal a memory route waits in',
   })
-  readonly memoryId: string | null;
+  readonly proposalId: string | null;
 
   @ApiProperty({
     type: String,
@@ -536,7 +536,7 @@ class PatternRouteResponseDto {
   constructor(route: PatternRouteDto) {
     this.kind = route.kind;
     this.taskId = route.taskId;
-    this.memoryId = route.memoryId;
+    this.proposalId = route.proposalId;
     this.revisionId = route.revisionId;
     this.retirementId = route.retirementId;
     this.pullRequest = route.pullRequest

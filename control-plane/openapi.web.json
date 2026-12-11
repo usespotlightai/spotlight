@@ -15663,10 +15663,10 @@
             "nullable": true,
             "example": "task_1"
           },
-          "memoryId": {
+          "proposalId": {
             "type": "string",
             "nullable": true,
-            "example": "memory_1",
+            "example": "proposal_1",
             "description": "The memory proposal a memory route waits in"
           },
           "revisionId": {
@@ -15695,7 +15695,7 @@
         "required": [
           "kind",
           "taskId",
-          "memoryId",
+          "proposalId",
           "revisionId",
           "retirementId",
           "pullRequest"
