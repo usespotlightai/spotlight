@@ -398,7 +398,7 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     await app.get(RunLeases, { strict: false }).expireLeases(new Date());
 
     await eventually(async () =>
-      (await holdOf())?.probeRunId === null ? true : null,
+      (await holdOf()).probeRunId === null ? true : null,
     );
 
     const next = await eventually(claim);
