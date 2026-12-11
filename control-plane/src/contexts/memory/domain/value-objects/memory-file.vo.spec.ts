@@ -201,7 +201,9 @@ describe('a memory file', () => {
 
   it('says paths must be strings before it checks any one path', () => {
     expect(
-      problemOf('---\nrepository: "acme/api"\npaths:\n  - ".."\n  - 5\n---\nUp.\n'),
+      problemOf(
+        '---\nrepository: "acme/api"\npaths:\n  - ".."\n  - 5\n---\nUp.\n',
+      ),
     ).toEqual({
       problem: 'paths',
       because: 'lists the paths it is about as strings',

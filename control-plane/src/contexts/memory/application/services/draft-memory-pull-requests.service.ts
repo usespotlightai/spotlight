@@ -344,7 +344,10 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         path: each.path,
         content: each.deletes
           ? null
-          : MemoryFile.render({ body: each.proposal.body, scope: each.proposal.scope }),
+          : MemoryFile.render({
+              body: each.proposal.body,
+              scope: each.proposal.scope,
+            }),
       })),
       expected: set.pullRequests.in(draft.repository)?.number ?? null,
       mark: memoryProposalsMark(set.id),
