@@ -80,6 +80,7 @@ const withLeases = (leases: SandboxLease[], idleSince: Date | null) => {
     leases,
     idleSince,
     startedAt: sandbox.startedAt,
+    base: sandbox.base,
     version: 0,
   });
 };
@@ -375,6 +376,7 @@ describe('Sandbox', () => {
             ? sandbox.idleSince
             : changes.idleSince,
         startedAt: sandbox.startedAt,
+        base: sandbox.base,
         version: sandbox.version,
       });
     const lostHeld = () =>
@@ -552,6 +554,7 @@ describe('Sandbox', () => {
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
         startedAt: sandbox.startedAt,
+        base: sandbox.base,
         version: 0,
       };
 
@@ -753,6 +756,7 @@ describe('Sandbox', () => {
           leases: requested.leases,
           idleSince: requested.idleSince,
           startedAt: requested.startedAt,
+          base: requested.base,
           version: 0,
         }).holdsAttached(editor('conn_1')),
       ).toBe(true);
@@ -1242,6 +1246,7 @@ describe('Sandbox', () => {
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
         startedAt: sandbox.startedAt,
+        base: sandbox.base,
         version: 0,
       };
 

@@ -26,6 +26,7 @@ export interface IdleSandboxDto {
   readonly id: string;
   readonly workingCopyKey: string | null;
   readonly warmLineId: string | null;
+  readonly baseName: string | null;
   readonly image: string | null;
   readonly status: LiveSandboxStatus;
   readonly idleSince: string;

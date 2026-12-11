@@ -5,6 +5,7 @@ import type {
   WarmSandboxRequest,
 } from '@runs/domain/services/warm-sandbox-demand';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
+import { warmSandboxOrderOf } from '@runs/infrastructure/acl/warm-sandbox-order';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 export class RunnersWarmSandboxKeeping implements WarmSandboxKeepingPort {
@@ -26,20 +27,7 @@ export class RunnersWarmSandboxKeeping implements WarmSandboxKeepingPort {
   }
 
   request({ line, fingerprint }: WarmSandboxRequest, at: Date): Promise<void> {
-    return this.sandboxes.request(
-      {
-        workspaceId: line.workspaceId.value,
-        lineId: line.id.value,
-        placement: {
-          labelGroups: line.placement.labelGroups,
-          image: line.placement.image?.value ?? null,
-          workingCopies: line.placement.workingCopies.toParts(),
-        },
-        checkouts: line.checkouts,
-        fingerprint: fingerprint.value,
-      },
-      at,
-    );
+    return this.sandboxes.request(warmSandboxOrderOf(line, fingerprint), at);
   }
 
   retire(sandboxId: string): Promise<void> {

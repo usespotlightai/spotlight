@@ -81,11 +81,19 @@ import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { Leadership } from '@platform/redis/leadership';
 import { s3ClientsOf } from '@platform/storage/s3-clients';
+import {
+  BASE_BUILDS,
+  type BaseBuildsPort,
+} from '@runners/application/ports/base-builds.port';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import {
   HOST_OUTAGES,
   type HostOutagesPort,
 } from '@runners/application/ports/host-outages.port';
+import {
+  RUNNER_AUTHENTICATOR,
+  type RunnerAuthenticatorPort,
+} from '@runners/application/ports/runner-authenticator.port';
 import {
   RUNNER_LEASES,
   type RunnerLeasesPort,
@@ -185,6 +193,7 @@ import { AnswerConversationCommand } from '@work/application/commands/answer-con
 import { AskPermissionCommand } from '@work/application/commands/ask-permission.command';
 import { AssignTaskCommand } from '@work/application/commands/assign-task.command';
 import { BlockTaskCommand } from '@work/application/commands/block-task.command';
+import { CarryBaseGitCallCommand } from '@work/application/commands/carry-base-git-call.command';
 import { CarryGitCallCommand } from '@work/application/commands/carry-git-call.command';
 import {
   AcceptProposalCommand,
@@ -215,6 +224,7 @@ import { AnswerConversationHandler } from '@work/application/commands/handlers/a
 import { AskPermissionHandler } from '@work/application/commands/handlers/ask-permission.handler';
 import { AssignTaskHandler } from '@work/application/commands/handlers/assign-task.handler';
 import { BlockTaskHandler } from '@work/application/commands/handlers/block-task.handler';
+import { CarryBaseGitCallHandler } from '@work/application/commands/handlers/carry-base-git-call.handler';
 import { CarryGitCallHandler } from '@work/application/commands/handlers/carry-git-call.handler';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
@@ -306,6 +316,10 @@ import {
   ATTACHMENT_STORE,
   type AttachmentStorePort,
 } from '@work/application/ports/attachment-store.port';
+import {
+  BASE_BUILD_FETCHES,
+  type BaseBuildFetchesPort,
+} from '@work/application/ports/base-build-fetches.port';
 import {
   BUILT_IN_SKILLS,
   type BuiltInSkillsPort,
@@ -624,6 +638,7 @@ import {
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { BuiltInTools } from '@work/application/services/built-in-tools.service';
 import { CandidateLines } from '@work/application/services/candidate-lines.service';
+import { CarryBaseGitCall } from '@work/application/services/carry-base-git-call.service';
 import { CarryGitCall } from '@work/application/services/carry-git-call.service';
 import { ChannelChats } from '@work/application/services/channel-chats.service';
 import { ChatLoader } from '@work/application/services/chat-loader.service';
@@ -731,6 +746,7 @@ import {
   type TaskRepository,
 } from '@work/domain/repositories/task.repository';
 import { LinesLineMaps } from '@work/infrastructure/acl/lines.adapter';
+import { RunnersBaseBuildFetches } from '@work/infrastructure/acl/runners-base-build-fetches.adapter';
 import { RunnersKeptWorkingCopyStores } from '@work/infrastructure/acl/runners-kept-working-copy-stores.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
 import { LinesStationVariants } from '@work/infrastructure/acl/station-variants.adapter';
@@ -787,6 +803,7 @@ import { workStationSubscribers } from '@work/presentation/events/work-stations.
 import { workProjections } from '@work/presentation/events/work.projections';
 import { workSubscribers } from '@work/presentation/events/work.subscribers';
 import { AttachmentController } from '@work/presentation/http/controllers/attachment.controller';
+import { BaseGitController } from '@work/presentation/http/controllers/base-git.controller';
 import { ChatController } from '@work/presentation/http/controllers/chat.controller';
 import { EditorConnectionController } from '@work/presentation/http/controllers/editor-connection.controller';
 import { GitController } from '@work/presentation/http/controllers/git.controller';
@@ -811,6 +828,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   InboxController,
   AttachmentController,
   GitController,
+  BaseGitController,
   TaskController,
   ChatController,
   EditorConnectionController,
@@ -1768,6 +1786,32 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         settings,
         clock,
       ),
+  },
+
+  {
+    provide: BASE_BUILD_FETCHES,
+    inject: [RUNNER_AUTHENTICATOR, BASE_BUILDS, CLOCK],
+    useFactory: (
+      authenticator: RunnerAuthenticatorPort,
+      builds: BaseBuildsPort,
+      clock: ClockPort,
+    ) => new RunnersBaseBuildFetches(authenticator, builds, clock),
+  },
+
+  {
+    provide: CarryBaseGitCall,
+    inject: [
+      BASE_BUILD_FETCHES,
+      LINE_MAPS,
+      WORKSPACE_CONNECTIONS,
+      REPOSITORY_GIT,
+    ],
+    useFactory: (
+      builds: BaseBuildFetchesPort,
+      lines: LineMapsPort,
+      workspaces: WorkspaceConnectionsPort,
+      git: RepositoryGitPort,
+    ) => new CarryBaseGitCall(builds, lines, workspaces, git),
   },
 
   {
@@ -2900,6 +2944,10 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   ...bindCommandHandler(CarryGitCallCommand, CarryGitCallHandler, [
     CarryGitCall,
+  ]),
+
+  ...bindCommandHandler(CarryBaseGitCallCommand, CarryBaseGitCallHandler, [
+    CarryBaseGitCall,
   ]),
 
   ...bindCommandHandler(UseToolCommand, UseToolHandler, [

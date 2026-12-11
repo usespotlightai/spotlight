@@ -9,6 +9,8 @@ const MOST_STORE = 512;
 // The name of a snapshot in a store, such as the base that new working copies start from.
 const SNAPSHOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
+const ARCHIVE_PREFIX = 'spotlight-';
+
 export class WorkingCopyStoreName {
   private constructor(readonly value: string) {}
 
@@ -40,6 +42,14 @@ export class SnapshotName {
     }
 
     return new SnapshotName(raw);
+  }
+
+  static ofArchive(id: string): SnapshotName {
+    return SnapshotName.of(`${ARCHIVE_PREFIX}${id}`);
+  }
+
+  get namesAnArchive(): boolean {
+    return this.value.startsWith(ARCHIVE_PREFIX);
   }
 
   static same(one: SnapshotName | null, other: SnapshotName | null): boolean {

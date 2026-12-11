@@ -6,6 +6,7 @@ import { RunPriority } from '@runs/domain/value-objects/run-priority.vo';
 import type { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
+import { checkoutOf } from '@runs/domain/value-objects/warm-line.fake-spec';
 import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -37,7 +38,7 @@ const POOLED: Claimant = {
 
 const setupFingerprint = (setup: string, placement: string[] = []) =>
   WarmFingerprint.ofSetup({
-    checkouts: [{ path: 'widgets', setup }],
+    checkouts: [checkoutOf('widgets', setup)],
     placement: RunnerPlacement.of(placement),
   });
 
@@ -70,6 +71,7 @@ const waiting = (
       checkouts: [
         {
           remote: 'spotlight:repository',
+          repository: 'acme/widgets',
           path: 'widgets',
           setup: over.setup ?? 'setup_1',
         },

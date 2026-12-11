@@ -1,5 +1,6 @@
 import type { WarmCheckout } from '@runs/domain/value-objects/warm-line.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { repositoryNameKey } from '@shared-kernel/domain/services/repository-names';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 
 const setupOf = (checkout: WarmCheckout): string | null => {
@@ -30,6 +31,7 @@ export class WarmFingerprint {
           .map((each) => ({
             path: each.path,
             setup: setupOf(each),
+            repository: repositoryNameKey(each.repository.url),
           }))
           .sort((a, b) => byText(a.path, b.path)),
         labelGroups: placement.labelGroups

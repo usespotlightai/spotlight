@@ -88,6 +88,7 @@ import {
   ATTACHED_SANDBOXES,
   type AttachedSandboxesPort,
 } from '@runners/application/ports/attached-sandboxes.port';
+import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import { EDITOR_SESSIONS } from '@runners/application/ports/editor-sessions.port';
 import { FORWARD_SESSIONS } from '@runners/application/ports/forward-sessions.port';
@@ -177,6 +178,7 @@ import {
   ReadWorkspaceRunnersQuery,
 } from '@runners/application/queries/runner-resource.queries';
 import { ListSandboxKeptServersQuery } from '@runners/application/queries/sandbox-servers.queries';
+import { BaseBuilds } from '@runners/application/services/base-builds.service';
 import { DeleteRunnersOfDeletedWorkspace } from '@runners/application/services/delete-runners-of-deleted-workspace.service';
 import { HostAdmission } from '@runners/application/services/host-admission.service';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
@@ -634,6 +636,15 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       logger: LoggerPort,
     ) => new WarmSandboxes(sandboxes, ids, logger),
+  },
+  {
+    provide: BASE_BUILDS,
+    inject: [DrizzleSandboxRepository, ID_GENERATOR, LOGGER],
+    useFactory: (
+      sandboxes: DrizzleSandboxRepository,
+      ids: IdGeneratorPort,
+      logger: LoggerPort,
+    ) => new BaseBuilds(sandboxes, ids, logger),
   },
   {
     provide: WARM_SLOTS,

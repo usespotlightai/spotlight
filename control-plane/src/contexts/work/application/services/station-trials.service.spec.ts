@@ -518,6 +518,7 @@ describe('StationTrials', () => {
     expect(spec.checkouts).toEqual([
       {
         remote: 'spotlight:repository',
+        repository: 'acme/api',
         path: 'api',
         ref: API,
         setup: 'npm ci',

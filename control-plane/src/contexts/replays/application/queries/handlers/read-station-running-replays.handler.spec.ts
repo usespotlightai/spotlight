@@ -8,8 +8,11 @@ import {
   PERSON,
 } from '@replays/application/services/replays.fake-spec';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
+  aBudget,
   aCheck,
+  AGENT,
   aReplay,
   aSearch,
   aSet,
@@ -18,14 +21,20 @@ import {
   measuresOf,
   NOW,
   runIds,
+  SEARCH_ID,
+  searchRunIds,
+  sha256,
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -273,6 +282,69 @@ describe('ReadStationRunningReplaysHandler', () => {
     await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
 
     expect((await read()).calibration).toBeNull();
+  });
+
+  it('reads the calibrating seed of a pattern search its reading cut short as the station’s calibration while it runs on', async () => {
+    const set = aSet(10);
+    const ended = Search.start({
+      id: SEARCH_ID,
+      calibrates: true,
+      set: set.snapshot,
+      agent: AGENT,
+      budget: aBudget(),
+      objective: 'pattern',
+      aim: PatternAim.of({
+        code: '{"mode":"failing-tool-call","failure":"f"}',
+        shows: 'The run calls bash, and the call fails',
+        gate: 'yes',
+        tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+        runs: [],
+      }),
+      split: HeldOutSplit.drawn({
+        searchId: SEARCH_ID,
+        entries: set.entries,
+        hash: sha256,
+      }),
+      seed: {
+        candidate: candidateOf('live').asSeed,
+        replayId: ReplayId.of('replay_seed'),
+      },
+      trigger: 'request',
+      requests: [],
+      asks: [
+        SearchAsk.of({
+          id: CandidateId.of('ask_pattern'),
+          name: CandidateName.searched('pattern'),
+          hypothesis: Hypothesis.of('The agents keep failing a bash call.'),
+          requestedBy: null,
+          from: 1,
+        }),
+      ],
+      at: NOW,
+      by: BY,
+    }).reproduced(
+      { tasks: 3, shown: 1, scored: 6, otherShown: 0, otherScored: 0 },
+      NOW,
+      searchRunIds(),
+    );
+
+    await memory.searchRepository.add(ended);
+    await memory.replayRepository.add(
+      reserved(
+        aReplay({
+          id: 'replay_seed',
+          searchId: ended.id,
+          candidate: candidateOf('live'),
+          repeats: 2,
+          calibration: true,
+          ceiling: 6,
+        }),
+        1,
+      ),
+    );
+
+    expect(ended.stopReason).toBe('not-replay-provable');
+    expect((await read()).calibration?.replayId).toBe('replay_seed');
   });
 
   it('keeps what a calibration outside a search cost for a week once it ended, and not while another runs (F10)', async () => {

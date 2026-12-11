@@ -125,6 +125,7 @@ const idleSandbox = (over: Record<string, unknown> = {}) => ({
   id: 'sandbox_1',
   key: 'work/task-task_1',
   warmLineId: null,
+  baseName: null,
   image: 'ghcr.io/usespotlightai/spotlight-runner:v0.3.0',
   status: 'ready',
   idleSince: '2026-08-29T12:00:00.000Z',

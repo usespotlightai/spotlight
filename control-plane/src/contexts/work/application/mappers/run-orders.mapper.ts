@@ -181,6 +181,9 @@ const runCheckoutOf = (value: JsonValue): RunCheckoutShape => {
 
   return {
     remote: textAt(checkout.remote, 'spec checkout remote'),
+    ...present('repository', checkout.repository, (each) =>
+      textAt(each, 'spec checkout repository'),
+    ),
     ...present('path', checkout.path, (each) =>
       textAt(each, 'spec checkout path'),
     ),

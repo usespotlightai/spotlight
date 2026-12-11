@@ -16,6 +16,7 @@ export const checkoutPathOf = (repository: { readonly name: string }): string =>
 
 export interface RunCheckoutShape {
   readonly remote: string;
+  readonly repository?: string;
   readonly path?: string;
   readonly branch?: string;
   readonly base?: string;

@@ -22,6 +22,11 @@ import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event
 import { WorkspaceRunnersCreated } from '@runners/domain/events/workspace-runners-created.event';
 import { WorkspaceRunnersDeleted } from '@runners/domain/events/workspace-runners-deleted.event';
 import { WorkspaceRunnersUpdated } from '@runners/domain/events/workspace-runners-updated.event';
+import {
+  BaseBuild,
+  BaseBuildReport,
+  BaseTimings,
+} from '@runners/domain/value-objects/base-build.vo';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { EgressChangeDetail } from '@runners/domain/value-objects/egress-change-detail.vo';
@@ -101,6 +106,9 @@ export const RUNNERS_PAYLOAD_TYPES = [
   SandboxKey,
   KeptServer,
   SandboxLease,
+  BaseBuild,
+  BaseBuildReport,
+  BaseTimings,
   SandboxReport,
   LeaseHolder,
   ListeningPort,

@@ -20,6 +20,10 @@ import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type {
+  SnapshotName,
+  WorkingCopyStoreName,
+} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { type Mocked, vi } from 'vitest';
 
@@ -59,6 +63,7 @@ const savedAs = (sandbox: Sandbox, version: number): Sandbox =>
     leases: sandbox.leases,
     idleSince: sandbox.idleSince,
     startedAt: sandbox.startedAt,
+    base: sandbox.base,
     version,
   });
 
@@ -100,9 +105,11 @@ interface StoredSandboxes {
 export const storedSandboxes = (
   input: {
     silentHosts?: () => readonly string[];
+    storedAs?: (sandbox: Sandbox) => Sandbox;
   } = {},
   ...known: Sandbox[]
 ): StoredSandboxes => {
+  const storedAs = input.storedAs ?? ((sandbox: Sandbox) => sandbox);
   const stored = new Map(known.map((each) => [each.id.value, each]));
   const all = () => [...stored.values()];
 
@@ -121,7 +128,7 @@ export const storedSandboxes = (
       if (stored.has(added.id.value) || keyTaken) {
         throw new SandboxVersionConflictError(added.id.value);
       }
-      stored.set(added.id.value, added);
+      stored.set(added.id.value, storedAs(added));
     }),
     save: vi.fn(async (saved: Sandbox) => {
       if (stored.get(saved.id.value)?.version !== saved.version) {
@@ -141,7 +148,7 @@ export const storedSandboxes = (
       ) {
         throw new SandboxKeyTakenError(saved.id.value);
       }
-      stored.set(saved.id.value, savedAs(saved, saved.version + 1));
+      stored.set(saved.id.value, storedAs(savedAs(saved, saved.version + 1)));
     }),
     find: vi.fn(async (id: SandboxId) => stored.get(id.value) ?? null),
     openFor: vi.fn(
@@ -186,6 +193,38 @@ export const storedSandboxes = (
         (each) =>
           each.lostWhileWarm && each.goneAt !== null && each.goneAt >= cutoff,
       ),
+    ),
+    buildingBaseNamed: vi.fn(
+      async (
+        workspaceId: WorkspaceId,
+        name: SnapshotName,
+        store: WorkingCopyStoreName,
+      ) =>
+        all().find(
+          (each) =>
+            each.workspaceId.equals(workspaceId) &&
+            (each.base?.builds(name, store) ?? false),
+        ) ?? null,
+    ),
+    basesBuiltAfter: vi.fn(
+      async (
+        workspaceId: WorkspaceId,
+        name: SnapshotName,
+        store: WorkingCopyStoreName,
+        cutoff: Date,
+      ) =>
+        all().filter((each) => {
+          const endedAt = each.base?.endedAt ?? null;
+
+          return (
+            each.workspaceId.equals(workspaceId) &&
+            each.base?.state === 'built' &&
+            endedAt !== null &&
+            endedAt > cutoff &&
+            each.base.name.equals(name) &&
+            each.base.store.equals(store)
+          );
+        }),
     ),
     holdingRun: vi.fn(async (runId: RunId) =>
       all().filter((each) => each.isLive && each.holdsRun(runId)),

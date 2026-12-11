@@ -69,8 +69,8 @@ export class DispatchReplayRuns implements PendingJobsPort {
         inProgress,
         () => RunId.of(this.ids.generate()),
         (searchId) =>
-          searches.find((each) => each.id.equals(searchId) && each.runsReplays)
-            ?.concurrency ?? 0,
+          searches.find((each) => each.id.equals(searchId))
+            ?.replayConcurrency ?? 0,
         now,
       ),
     ];

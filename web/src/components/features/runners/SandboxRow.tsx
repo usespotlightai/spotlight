@@ -13,6 +13,7 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useLineNames } from '@/hooks/api/useLineNames';
 import { nonEmpty } from '@/lib/non-empty';
 import {
+  baseBuildLabel,
   type Host,
   hiddenFromViewer,
   hiddenRunTip,
@@ -75,7 +76,10 @@ export function SandboxRow({ slug, host, row, harnesses }: SandboxRowProps) {
   const lineNames = useLineNames(slug, isWarm(first));
   const lineName =
     first.warmLineId === null ? undefined : lineNames.get(first.warmLineId);
-  const label = warmSandboxLabel(row.sandboxes.length, lineName);
+  const label =
+    first.baseName === null
+      ? warmSandboxLabel(row.sandboxes.length, lineName)
+      : baseBuildLabel(first.baseName, lineName);
   const activity = sandboxActivity(row);
 
   return (

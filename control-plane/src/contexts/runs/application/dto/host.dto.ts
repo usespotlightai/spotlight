@@ -6,6 +6,10 @@ interface WarmSandboxStartDto {
     readonly path: string;
     readonly setup: string | null;
   }[];
+  readonly base: {
+    readonly name: string;
+    readonly from: string | null;
+  } | null;
 }
 
 export type HostClaimDto =

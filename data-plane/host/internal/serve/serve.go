@@ -36,6 +36,7 @@ const (
 	LabelImage   = "ai.usespotlight.image"
 	LabelDigest  = "ai.usespotlight.digest"
 	LabelEgress  = "ai.usespotlight.egress"
+	LabelBase    = "ai.usespotlight.base"
 
 	AssignmentPath = "/run/spotlight/assignment.json"
 	MirrorRoot     = "/spotlight/mirrors"
@@ -86,6 +87,7 @@ type Pool interface {
 	WorkingCopyArchive(ctx context.Context, assignment protocol.Assignment) (*protocol.StoredArchive, error)
 	SnapshotRemovals(ctx context.Context) (protocol.SnapshotRemovals, error)
 	ForgetSnapshotRemoval(ctx context.Context, archiveID string) error
+	ReportBaseBuild(ctx context.Context, id string, report protocol.BaseBuildReport) error
 }
 
 type RunClient interface {
@@ -167,6 +169,8 @@ type Options struct {
 	Tunnel         Tunnel
 	// WorkingCopies is nil unless the host has a working copy hook.
 	WorkingCopies WorkingCopies
+	BaseBudget    time.Duration
+	Clock         func() time.Time
 }
 
 type Egress struct {
@@ -292,6 +296,7 @@ func (h *Host) Serve(ctx context.Context) error {
 
 	h.reap(ctx, left)
 	h.releaseLeftWorkingCopies(ctx, left.taken)
+	h.failLeftBases(ctx, left.bases)
 
 	tunneling, stopTunneling := context.WithCancel(ctx)
 	var tunnel sync.WaitGroup
@@ -748,10 +753,20 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	if assignment.SandboxID != "" {
 		log = log.With("sandboxId", assignment.SandboxID)
 	}
+	build := h.baseBuildOf(assignment)
+	if build != nil {
+		log = log.With("base", build.base.Name)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, build.budget)
+		defer cancel()
+	}
 
 	holding := h.hold(assignment.SandboxID)
 	kept := false
 	defer func() {
+		if build != nil {
+			h.reportBase(ctx, build, log)
+		}
 		if !kept {
 			h.release(holding)
 		}
@@ -759,6 +774,7 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 
 	if ctx.Err() != nil {
 		log.Info("the host is stopping, so the work is left to be claimed again")
+		build.fail(errHostStopping)
 		return
 	}
 
@@ -767,6 +783,7 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	body, err := json.Marshal(inSandbox)
 	if err != nil {
 		log.Error("could not encode the assignment", "error", err)
+		build.fail(fmt.Errorf("encode the assignment: %w", err))
 		h.reported(err, assignment)
 		return
 	}
@@ -783,36 +800,55 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	stopRenewing, stopRequested := h.renewingLease(ctx, assignment, client, log)
 	defer stopRenewing()
 
-	ready, ok := h.readied(ctx, image, assignment, client, log)
-	if !ok {
+	ready, err := h.readied(ctx, image, assignment, client, log)
+	if err != nil {
+		build.fail(err)
 		return
 	}
 	if stopRequested() {
 		log.Info("a stop was requested, so no sandbox starts")
+		build.fail(errors.New("a stop was requested before the sandbox started"))
 		return
 	}
 
-	workingCopy, err := h.openWorkingCopy(ctx, assignment, log)
+	var workingCopy *sandboxCopy
+	if build != nil {
+		workingCopy, err = h.openBase(ctx, build, assignment, log)
+	} else {
+		workingCopy, err = h.openWorkingCopy(ctx, assignment, log)
+	}
 	if err != nil {
 		log.Warn("failed the work: its working copy did not open", "error", err)
+		build.fail(err)
 		h.reported(err, assignment)
 		h.failWork(ctx, assignment, client, fmt.Sprintf("The sandbox's working copy didn't open. Error: %v", err), log)
 		return
 	}
 	defer func() {
-		if kept {
+		switch {
+		case kept:
 			workingCopy.stop()
-		} else {
+		case build != nil:
+			h.finishBase(ctx, build, workingCopy, log)
+		default:
 			workingCopy.close(ctx, log)
 		}
 	}()
 
+	if build != nil {
+		if err := h.refreshBaseMirrors(ctx, build, *assignment.Work.Warm); err != nil {
+			log.Warn("failed the base: its mirrors are not up to date", "error", err)
+			build.fail(err)
+			return
+		}
+	}
 	mounts := append(h.mountMirrors(ctx, assignment, log), workingCopy.mounts()...)
 	if volume, ok := h.editorServers(); ok && assignment.SandboxID != "" {
 		mounts = append(mounts, sandbox.Mount{Source: volume, Target: protocol.SandboxEditorServers, Volume: true})
 	}
 	if ctx.Err() != nil {
 		log.Info("the host is stopping, so the work is left to be claimed again")
+		build.fail(errHostStopping)
 		return
 	}
 
@@ -829,6 +865,7 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	}()
 	if err != nil {
 		log.Warn("failed the work: its egress sidecar did not start", "error", err)
+		build.fail(fmt.Errorf("start the egress: %w", err))
 		h.reported(err, assignment)
 		h.failWork(ctx, assignment, client, fmt.Sprintf("The sandbox's egress didn't start. Error: %v", err), log)
 		return
@@ -836,6 +873,7 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 
 	if stopRequested() {
 		log.Info("a stop was requested, so no sandbox starts")
+		build.fail(errors.New("a stop was requested before the sandbox started"))
 		return
 	}
 
@@ -860,7 +898,11 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	if assignment.SandboxID != "" {
 		labels[LabelSandbox] = assignment.SandboxID
 	}
+	if build != nil {
+		labels[LabelBase] = build.base.Name
+	}
 
+	starts := h.clock()
 	id, err := h.engine.Start(starting, sandbox.Spec{
 		Name:    "spotlight-" + nameOf(assignment),
 		Image:   ready.id,
@@ -876,33 +918,46 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	if err != nil {
 		h.destroy(id)
 		log.Error("could not start a sandbox; claiming from this image pauses", "image", ready.digest, "error", err)
+		build.fail(fmt.Errorf("start the sandbox: %w", err))
 		h.reported(err, assignment)
 		return
 	}
 
 	stopRenewing()
-	if assignment.StartsSandboxOnly() {
+	switch {
+	case build != nil:
+		log.Info("started a sandbox that warms a base", "sandbox", id)
+	case assignment.StartsSandboxOnly():
 		log.Info("started a sandbox with no run; it restores its workspace and waits for runs", "sandbox", id)
-	} else {
+	default:
 		log.Info("started a sandbox", "sandbox", id)
 	}
 
 	h.placed(holding, id)
-	kept = h.supervise(ctx, claiming, liveSandbox{
+	ended := h.supervise(ctx, claiming, liveSandbox{
 		id: id, sandboxID: assignment.SandboxID, runnerID: assignment.RunnerID, image: image, digest: ready.digest,
-		sidecar: sidecar, started: time.Now(),
+		sidecar: sidecar, started: time.Now(), base: build != nil,
 	}, holding, time.Time{}, log)
+	kept = ended.kept
+	build.warmed(ended, starts)
+}
+
+type ended struct {
+	kept    bool
+	exited  bool
+	code    int
+	failure string
 }
 
 func (h *Host) supervise(
 	ctx, claiming context.Context, live liveSandbox, holding *held, since time.Time, log *slog.Logger,
-) (kept bool) {
+) (end ended) {
 	id := live.id
 	if live.runnerID != "" {
 		h.track(id, live.runnerID)
 	}
 	defer func() {
-		if !kept {
+		if !end.kept {
 			h.untrack(id)
 			h.destroy(id)
 		}
@@ -911,10 +966,10 @@ func (h *Host) supervise(
 	watching, stopWatching := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWatching()
 
-	followed := make(chan struct{})
+	followed, output := make(chan struct{}), &echo{log: log}
 	go func() {
 		defer close(followed)
-		if err := h.engine.Follow(watching, id, since, &echo{log: log}); err != nil && watching.Err() == nil {
+		if err := h.engine.Follow(watching, id, since, output); err != nil && watching.Err() == nil {
 			log.Warn("stopped following the sandbox", "error", err)
 		}
 	}()
@@ -926,7 +981,10 @@ func (h *Host) supervise(
 	var timeout <-chan time.Time
 	broken := make(chan error, 1)
 	delivered, stopTaking := make(chan struct{}), func() {}
-	if live.sandboxID != "" {
+	switch {
+	case live.base:
+		close(delivered)
+	case live.sandboxID != "":
 		delivering, stopDelivering := context.WithCancel(ctx)
 		var taking context.Context
 		taking, stopTaking = context.WithCancel(delivering)
@@ -942,7 +1000,7 @@ func (h *Host) supervise(
 				broken <- err
 			}
 		}()
-	} else {
+	default:
 		close(delivered)
 		timer := time.NewTimer(h.now().RunTimeout - time.Since(live.started))
 		defer timer.Stop()
@@ -957,11 +1015,11 @@ func (h *Host) supervise(
 		case <-drained.C:
 		}
 	}
-	finished := func(code int) bool {
+	finished := func(code int) ended {
 		close(gone)
 		drain()
 		log.Info("the sandbox finished", "exit", code)
-		return false
+		return ended{exited: true, code: code, failure: output.lastFailure()}
 	}
 
 	select {
@@ -976,6 +1034,10 @@ func (h *Host) supervise(
 	case <-ctx.Done():
 		log.Info("the host is stopping, so is the sandbox")
 	case <-h.handover:
+		if live.base {
+			log.Info("the host restarts, so the base it builds stops")
+			break
+		}
 		stopTaking()
 		select {
 		case <-delivered:
@@ -987,7 +1049,7 @@ func (h *Host) supervise(
 			log.Warn("the sandbox stops, because a run could not be delivered into it", "error", err)
 		default:
 			log.Info("the host restarts, and leaves the sandbox running for the restarted host", "sandbox", id)
-			return true
+			return ended{kept: true}
 		}
 	}
 	close(gone)
@@ -998,7 +1060,7 @@ func (h *Host) supervise(
 		log.Warn("could not stop the sandbox", "error", err)
 	}
 	drain()
-	return false
+	return ended{}
 }
 
 func nameOf(assignment protocol.Assignment) string {
@@ -1016,6 +1078,7 @@ type liveSandbox struct {
 	digest    string
 	sidecar   *egressSidecar
 	started   time.Time
+	base      bool
 }
 
 func (h *Host) nextRuns(
@@ -1151,7 +1214,7 @@ func (h *Host) handedOver(ctx context.Context, id string, gone <-chan struct{}, 
 
 func (h *Host) readied(
 	ctx context.Context, image string, assignment protocol.Assignment, client RunClient, log *slog.Logger,
-) (examined, bool) {
+) (examined, error) {
 	h.mu.Lock()
 	each, ok := h.served[image]
 	h.mu.Unlock()
@@ -1163,7 +1226,7 @@ func (h *Host) readied(
 	ready, err := h.examine(ctx, each)
 	if ctx.Err() != nil {
 		log.Info("the host is stopping, so the work is left to be claimed again")
-		return examined{}, false
+		return examined{}, errHostStopping
 	}
 
 	reason := ""
@@ -1185,7 +1248,7 @@ func (h *Host) readied(
 	if reason != "" {
 		log.Warn("failed the work it could not start", "reason", reason)
 		h.failWork(ctx, assignment, client, reason, log)
-		return examined{}, false
+		return examined{}, errors.New(reason)
 	}
 
 	if run := assignment.Work.Run; run != nil {
@@ -1194,7 +1257,7 @@ func (h *Host) readied(
 		}
 	}
 
-	return ready, true
+	return ready, nil
 }
 
 func (h *Host) renewingLease(
@@ -1374,7 +1437,7 @@ func (h *Host) mirrored(ctx, budget context.Context, subject, repository, token 
 	h.refreshes.Go(func() {
 		defer cancel()
 		dir, err := h.mirrors.Refresh(refreshing, mirror.Fetch{
-			Workspace: h.workspace, Repository: repository, Remote: remote, Token: token,
+			Workspace: h.workspace, Repository: repository, Remote: remote, Headers: []string{"Authorization: Bearer " + token},
 		})
 		if err != nil {
 			log.Warn("could not bring the mirror up to date", "repository", repository, "error", err)

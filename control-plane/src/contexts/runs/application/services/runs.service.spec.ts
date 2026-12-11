@@ -1,3 +1,4 @@
+import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { LineView } from '@lines/application/contracts/line-view.contract';
 import type { LinesPort } from '@lines/application/ports/lines.port';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
@@ -226,8 +227,13 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
     const spec = {
       ...ORDER.spec,
       checkouts: [
-        { remote: REMOTE_VIA_GIT_PROXY, path: 'widgets', setup: 'npm ci' },
-        { remote: REMOTE_VIA_GIT_PROXY, path: 'api' },
+        {
+          remote: REMOTE_VIA_GIT_PROXY,
+          repository: 'acme/widgets',
+          path: 'widgets',
+          setup: 'npm ci',
+        },
+        { remote: REMOTE_VIA_GIT_PROXY, repository: 'acme/api', path: 'api' },
       ],
     };
     const [warm] = await new LinesWarmLines(
@@ -245,6 +251,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       partial<WorkingCopyStoresPort>({
         ofWorkspace: async () => WorkingCopyRequirement.spotlight(),
       }),
+      partial<TeamDirectoryPort>({}),
     ).keepingWarmSandboxes();
 
     await runs.enqueue({ ...ORDER, placement, spec, line: 'line_1' });
@@ -254,11 +261,35 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       placement,
       spec: {
         ...spec,
-        checkouts: [{ remote: REMOTE_VIA_GIT_PROXY, path: 'widgets' }],
+        checkouts: [
+          {
+            remote: REMOTE_VIA_GIT_PROXY,
+            repository: 'acme/widgets',
+            path: 'widgets',
+          },
+        ],
       },
       line: 'line_1',
     });
     await runs.enqueue({ ...ORDER, runId: 'run_3', placement, spec });
+    await runs.enqueue({
+      ...ORDER,
+      runId: 'run_4',
+      placement,
+      spec: {
+        ...spec,
+        checkouts: [
+          {
+            remote: REMOTE_VIA_GIT_PROXY,
+            repository: 'fork/widgets',
+            path: 'widgets',
+            setup: 'npm ci',
+          },
+          { remote: REMOTE_VIA_GIT_PROXY, repository: 'acme/api', path: 'api' },
+        ],
+      },
+      line: 'line_1',
+    });
 
     expect(
       stored
@@ -271,6 +302,11 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
         ?.lineFingerprint?.equals(WarmFingerprint.ofSetup(warm)),
     ).toBe(false);
     expect(stored.get('run_3')?.lineFingerprint).toBeNull();
+    expect(
+      stored
+        .get('run_4')
+        ?.lineFingerprint?.equals(WarmFingerprint.ofSetup(warm)),
+    ).toBe(false);
   });
 
   it('keeps what the order asks of the run: its working copy, the exact archive, extensions and tags', async () => {

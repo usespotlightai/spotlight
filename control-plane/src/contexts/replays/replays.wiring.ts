@@ -1318,7 +1318,13 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     StopStationCalibrationCommand,
     StopStationCalibrationHandler,
-    [ReplaysAccess, DrizzleReplayRepository, CLOCK, TRANSACTION],
+    [
+      ReplaysAccess,
+      DrizzleReplayRepository,
+      DrizzleSearchRepository,
+      CLOCK,
+      TRANSACTION,
+    ],
   ),
   ...bindCommandHandler(StopSearchCommand, StopSearchHandler, [
     ReplaysAccess,

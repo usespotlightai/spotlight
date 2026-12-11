@@ -75,6 +75,10 @@ const optionalListAt = <T>(
 
 export const checkoutOf = (raw: unknown): RunCheckout => {
   const input = objectAt(raw, 'its checkouts');
+  const repository = optionalStringAt(
+    input.repository,
+    'which repository a checkout is of',
+  );
   const path = optionalStringAt(input.path, 'where a checkout goes');
   const branch = optionalStringAt(input.branch, 'which branch to check out');
   const base = optionalStringAt(
@@ -93,6 +97,7 @@ export const checkoutOf = (raw: unknown): RunCheckout => {
 
   return {
     remote: stringAt(input.remote, 'where a checkout comes from'),
+    ...(repository !== undefined ? { repository } : {}),
     ...(path !== undefined ? { path } : {}),
     ...(branch !== undefined ? { branch } : {}),
     ...(base !== undefined ? { base } : {}),

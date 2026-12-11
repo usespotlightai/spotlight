@@ -820,6 +820,7 @@ describe('ClaimHostWorkHandler', () => {
       warm: {
         line: 'line_1',
         checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+        base: null,
       },
     };
     const keeping: SandboxTakingRuns = {

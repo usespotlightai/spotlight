@@ -62,6 +62,19 @@ export class WarmPart {
     return this.placement.image;
   }
 
+  describeNeeds(): string {
+    const needs = [
+      ...this.placement.labelGroups.map((group) =>
+        group.length === 1
+          ? `the label ${group.join('')}`
+          : `one of the labels ${group.join(', ')}`,
+      ),
+      ...(this.image === null ? [] : [`the image ${this.image.value}`]),
+    ];
+
+    return needs.length === 0 ? '' : ` that offers ${needs.join(' and ')}`;
+  }
+
   fits(offer: RunnerOffer): boolean {
     return this.placement.matches(offer);
   }

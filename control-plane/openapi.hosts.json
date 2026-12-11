@@ -1106,6 +1106,167 @@
         ]
       }
     },
+    "/hosts/bases": {
+      "post": {
+        "description": "A host of the same pool or trust takes the order like a warm sandbox of the line: it opens the working copy from `from`, or an empty one, clones the line’s repositories from its mirrors and runs their setup, then snapshots the working copy as `name` and reports the build. A failed setup fails the build. Poll GET /api/hosts/bases/{id} for the outcome.",
+        "operationId": "buildBase",
+        "parameters": [
+          {
+            "name": "Spotlight-Trust",
+            "in": "header",
+            "description": "The runner trust to claim through; the bearer is then the workload’s token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildBaseRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseBuildResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, rotated or unknown pool token, or a workload the trust does not match"
+          },
+          "422": {
+            "description": "The pool or trust keeps no store, the workspace has no such line, the line keeps its working copies elsewhere or has no repositories, name or from is not a snapshot name, name starts with spotlight-, from is the same as name, a build of name is already running, or a base of name was built in the same store in the last 24 hours"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Order a base: a snapshot in the store of the pool or trust of a line’s repositories, cloned and set up",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/hosts/bases/{id}": {
+      "get": {
+        "operationId": "readBaseBuild",
+        "parameters": [
+          {
+            "name": "Spotlight-Trust",
+            "in": "header",
+            "description": "The runner trust to claim through; the bearer is then the workload’s token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseBuildResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, rotated or unknown pool token, or a workload the trust does not match"
+          },
+          "404": {
+            "description": "No such build ordered through the host’s pool or trust"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A base build that this pool or trust ordered",
+        "tags": [
+          "runners"
+        ]
+      },
+      "put": {
+        "description": "The host the build is placed on reports it once the snapshot is made and the working copy is closed, or once a step failed. Spotlight then drains the sandbox.",
+        "operationId": "reportBaseBuild",
+        "parameters": [
+          {
+            "name": "Spotlight-Trust",
+            "in": "header",
+            "description": "The runner trust to claim through; the bearer is then the workload’s token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportBaseBuildRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, rotated or unknown pool token, or a workload the trust does not match"
+          },
+          "404": {
+            "description": "No such build ordered through the host’s pool or trust, or one that is not placed on the host the report names"
+          },
+          "409": {
+            "description": "The build is already built or failed"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Say whether the host made the snapshot of a base build",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/hosts/claim": {
       "post": {
         "description": "Each claim starts a one-run runner through the pool or trust. The host passes its credential into the sandbox and never its own; the runner there carries it on every later call. A run of a working copy key that a ready sandbox keeps goes only to that sandbox: its host claims it with `sandbox`, and the run reuses the sandbox. Other runs start a new sandbox. When no run waits, the claim can start a requested sandbox with no run (`work.kind` is `sandbox`): it restores the newest archive of its working copy key and waits for runs. A warm sandbox (`work.warm`) has no key: the host clones the line’s repositories from its mirrors and runs their setup, then claims with `sandbox` like any live sandbox, and a task’s first run on that line is claimed into it.",
@@ -3527,6 +3688,24 @@
           "path"
         ]
       },
+      "WarmBaseResponseDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "base-v1",
+            "description": "The snapshot to make of the working copy once its repositories are set up"
+          },
+          "from": {
+            "type": "string",
+            "example": "base-v0",
+            "description": "The snapshot to open the working copy from. Absent when it starts empty"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "WarmSandboxResponseDto": {
         "type": "object",
         "properties": {
@@ -3540,6 +3719,14 @@
             "items": {
               "$ref": "#/components/schemas/WarmCheckoutResponseDto"
             }
+          },
+          "base": {
+            "description": "Present when the sandbox builds a base: the host snapshots the working copy once the runner has set it up and exits, and reports the build. It takes no runs",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WarmBaseResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -4334,6 +4521,173 @@
         "required": [
           "store",
           "removals"
+        ]
+      },
+      "BuildBaseRequestDto": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "example": "acme/delivery",
+            "description": "The line, as team key and line key, whose repositories the base checks out and sets up"
+          },
+          "name": {
+            "type": "string",
+            "example": "base-v1",
+            "description": "The name of the snapshot to make in the store of the pool or trust: 1 to 128 letters, digits, dots, dashes or underscores, starting with a letter or digit, and not starting with spotlight-"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "example": "base-v0",
+            "description": "The snapshot to open the working copy from, such as the base this one replaces. Null or left out to start from an empty working copy"
+          }
+        },
+        "required": [
+          "line",
+          "name"
+        ]
+      },
+      "BaseTimingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "openMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 1200,
+            "description": "Milliseconds to open the working copy"
+          },
+          "warmMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 723000,
+            "description": "Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up"
+          },
+          "snapshotMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 241000,
+            "description": "Milliseconds to snapshot the working copy"
+          },
+          "closeMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 2000,
+            "description": "Milliseconds to close the working copy"
+          }
+        },
+        "required": [
+          "openMs",
+          "warmMs",
+          "snapshotMs",
+          "closeMs"
+        ]
+      },
+      "BaseBuildResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b6f4f62-3a8e-4c38-9d0e-6a2f6f1c7d21",
+            "description": "The build, which is also the sandbox that builds it"
+          },
+          "name": {
+            "type": "string",
+            "example": "base-v1"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "example": "base-v0"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "building",
+              "built",
+              "failed"
+            ],
+            "example": "building",
+            "description": "A build fails when no host of the pool or trust takes it within 15 minutes, or when no host reports it within 2 hours of taking it"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Why the build failed"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/BaseTimingsResponseDto"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "from",
+          "state",
+          "error",
+          "timings"
+        ]
+      },
+      "BaseTimingsRequestDto": {
+        "type": "object",
+        "properties": {
+          "openMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 1200,
+            "description": "Milliseconds to open the working copy"
+          },
+          "warmMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 723000,
+            "description": "Milliseconds from the sandbox start until the runner exited, with the repositories cloned and set up"
+          },
+          "snapshotMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 241000,
+            "description": "Milliseconds to snapshot the working copy"
+          },
+          "closeMs": {
+            "type": "number",
+            "nullable": true,
+            "example": 2000,
+            "description": "Milliseconds to close the working copy"
+          }
+        }
+      },
+      "ReportBaseBuildRequestDto": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "example": "K7Q2M4ZC3VYH6N5RB8WX1TDJ9P",
+            "description": "The host reporting, as it names itself in its heartbeat. Spotlight takes the report only when it names the host the build is placed on, and the credential is of that pool or trust"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "built",
+              "failed"
+            ],
+            "example": "built",
+            "description": "Whether the host made the snapshot"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": "The setup of spotlight exited with code 1.",
+            "description": "Why the build failed. Only with failed. Spotlight keeps at most 2000 characters and cuts a longer error"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/BaseTimingsRequestDto"
+          }
+        },
+        "required": [
+          "host",
+          "outcome"
         ]
       },
       "ClaimHostWorkRequestDto": {

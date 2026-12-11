@@ -59,3 +59,10 @@ export const FAILURE_MODES = {
 } as const satisfies Readonly<Record<UsageDetector, FailureModeRule>>;
 
 export const CORRECTION_MODE: FailureModeRule = { gate: 'judge-stable' };
+
+// The runner gives these only on live runs: a replay owes no pull request.
+export const LIVE_ONLY_REFUSALS = ['the task has no pull request'] as const;
+
+export const failsOnlyLive = (signal: PatternSignal): boolean =>
+  signal.mode === 'failing-tool-call' &&
+  LIVE_ONLY_REFUSALS.some((refusal) => signal.failure.includes(refusal));
