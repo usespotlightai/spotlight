@@ -157,8 +157,20 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
   private async calibrationAt(
     stationId: StationId,
   ): Promise<RunningCalibrationDto | null> {
-    const calibrating = (await this.replays.dispatchingAtStation(stationId))
-      .filter((each) => each.calibratesOutsideSearchNow)
+    const dispatching = await this.replays.dispatchingAtStation(stationId);
+    const searches = await this.searches.findMany(
+      dispatching.flatMap((each) => (each.searchId ? [each.searchId] : [])),
+    );
+    const calibrating = dispatching
+      .filter(
+        (each) =>
+          each.calibratesOutsideSearchNow ||
+          searches.some(
+            (search) =>
+              each.searchId?.equals(search.id) === true &&
+              search.keepsReplay(each.id),
+          ),
+      )
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 
     if (calibrating.length === 0) {

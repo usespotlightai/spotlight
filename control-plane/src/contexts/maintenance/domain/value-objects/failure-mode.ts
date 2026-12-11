@@ -60,12 +60,9 @@ export const FAILURE_MODES = {
 
 export const CORRECTION_MODE: FailureModeRule = { gate: 'judge-stable' };
 
-// Refusals Spotlight's runner gives only on live runs: a replay owes no pull request, so it never refuses a done hand-over for one.
-export const LIVE_ONLY_REFUSALS = [
-  'the task has no pull request, and this station opens it',
-] as const;
+// The runner gives these only on live runs: a replay owes no pull request.
+export const LIVE_ONLY_REFUSALS = ['the task has no pull request'] as const;
 
-// A failing call no replay can make fail: only a canary on live tasks can show its fix.
 export const failsOnlyLive = (signal: PatternSignal): boolean =>
   signal.mode === 'failing-tool-call' &&
   LIVE_ONLY_REFUSALS.some((refusal) => signal.failure.includes(refusal));

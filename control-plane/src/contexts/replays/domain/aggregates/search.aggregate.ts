@@ -514,7 +514,6 @@ export class Search extends EventRecorder {
     return this.isActive && !this.isWaiting;
   }
 
-  // How many of its replay runs go at once: none once it ended, but for a calibrating seed it keeps.
   get replayConcurrency(): number {
     return this.runsReplays || this.keepsSeed
       ? this.state.budget.concurrency
@@ -530,7 +529,7 @@ export class Search extends EventRecorder {
     return this.isActive || this.state.gate?.isPending === true;
   }
 
-  // What a waiting search keeps of the line's month for its gate replays, or an ended one for the calibrating seed it keeps.
+  // What a waiting search keeps of the line's month for its gate replays, or an ended one for a seed it keeps.
   get held(): Money {
     if (this.waitsForGateTasks) {
       return this.gateReserve;
@@ -1066,7 +1065,7 @@ export class Search extends EventRecorder {
     return this.replays.map((each) => each.replayId);
   }
 
-  // A calibrating seed that its pattern's reading cut short goes on to its end, so the station's reading is not paid for again.
+  // A calibrating seed its pattern's reading cut short runs on as the station's calibration.
   keepsReplay(replayId: ReplayId): boolean {
     const reason = this.stopReason;
 

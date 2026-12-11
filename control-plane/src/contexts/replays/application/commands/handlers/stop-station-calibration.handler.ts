@@ -7,6 +7,7 @@ import type { ReplaysAccess } from '@replays/application/services/replays-access
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import { UnknownReplayError } from '@replays/domain/exceptions/unknown-replay.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
   forbiddenTo,
   type ResourceUpdated,
@@ -26,6 +27,7 @@ export class StopStationCalibrationHandler implements CommandHandlerPort<
   constructor(
     private readonly access: ReplaysAccess,
     private readonly replays: ReplayRepository,
+    private readonly searches: SearchRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -58,8 +60,16 @@ export class StopStationCalibrationHandler implements CommandHandlerPort<
               throw new UnknownReplayError(command.replayId);
             }
 
+            const search = fresh.searchId
+              ? await this.searches.find(fresh.searchId)
+              : null;
+
             await this.replays.save(
-              fresh.stopCalibration(this.clock.now(), by),
+              fresh.stopCalibration(
+                this.clock.now(),
+                by,
+                search?.keepsReplay(fresh.id) === true,
+              ),
             );
           });
 
