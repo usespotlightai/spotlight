@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
   SentBackLackText,
   StationSearchabilityDto,
@@ -47,12 +48,22 @@ export class NotSearchableResponseDto {
   })
   readonly severity: Severity;
 
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'Set when the last calibration stopped short and a calibration started now can pay for what it needs: the ceiling it replays under',
+  })
+  readonly retryCeiling: MoneyResponseDto | null;
+
   constructor(reason: NotSearchableText) {
     this.kind = reason.kind;
     this.reason = reason.reason;
     this.todo = reason.todo;
     this.blocking = reason.blocking;
     this.severity = reason.severity;
+    this.retryCeiling =
+      reason.retryCeiling && new MoneyResponseDto(reason.retryCeiling);
   }
 }
 

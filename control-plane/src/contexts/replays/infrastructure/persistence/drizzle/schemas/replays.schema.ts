@@ -633,6 +633,7 @@ export const replay = pgTable(
     // The part of the ceiling kept for judging its runs, in its currency (R10-21).
     judgingAmount: amount('judging_amount').notNull().default(0),
     unpricedRate: doublePrecision('unpriced_rate'),
+    plannedRate: doublePrecision('planned_rate'),
     runSubset: jsonb('run_subset').$type<string[]>(),
     answers:
       jsonb('answers').$type<

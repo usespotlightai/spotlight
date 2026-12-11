@@ -92,6 +92,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   scoringHash: replay.scoringHash,
   ceiling: replay.ceiling,
   unpricedRate: replay.unpricedRate,
+  plannedRate: replay.plannedRate,
   runSubset: replay.runSubset,
   answers: replay.answers,
   repeats: replay.repeats,
@@ -1337,6 +1338,32 @@ describe('Replay', () => {
         run(2),
         run(3),
       ]);
+    });
+
+    it('replays on under a raised ceiling while it dispatches, and only ever raises it (R11-P3-15)', () => {
+      const ran = ranToEnd(
+        aReplay({ count: 3, ceiling: 100 }).reserving(
+          slots(1),
+          runIds(),
+          new Date(),
+        ),
+        run(0),
+        'completed',
+        1,
+      );
+      const stored = Replay.rehydrate({
+        ...stateOf(ran),
+        ceiling: Money.ceiling(1.5, 'USD'),
+      });
+      const raised = stored.raisedTo(Money.of(10, 'USD'));
+
+      expect(raised.ceiling).toEqual(Money.of(10, 'USD'));
+      expect(raised.ceilingReachedAt(NOW).current).toBe('running');
+      expect(stored.raisedTo(Money.of(1, 'USD'))).toBe(stored);
+      expect(stored.raisedTo(Money.of(10, 'EUR'))).toBe(stored);
+      expect(
+        stored.ceilingReachedAt(NOW).raisedTo(Money.of(10, 'USD')).ceiling,
+      ).toEqual(Money.ceiling(1.5, 'USD'));
     });
 
     it('ends at its ceiling when asked, though no run changed, once a stored replay has nothing in flight and no run fits', () => {

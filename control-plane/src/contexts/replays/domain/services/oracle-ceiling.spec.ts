@@ -16,7 +16,9 @@ describe('oracleCeilingOf', () => {
       ceiling: 4,
     });
 
-    expect(oracleCeilingOf(baseline, null).equals(baseline.ceiling)).toBe(true);
+    expect(oracleCeilingOf(baseline, null)?.equals(baseline.ceiling)).toBe(
+      true,
+    );
   });
 
   it('gives it the share its search keeps for it, when that is within the ceiling of the seed', () => {
@@ -31,7 +33,7 @@ describe('oracleCeilingOf', () => {
       ceiling: share.amount * 3,
     });
 
-    expect(oracleCeilingOf(baseline, search).equals(share)).toBe(true);
+    expect(oracleCeilingOf(baseline, search)?.equals(share)).toBe(true);
   });
 
   it('never gives it more than the ceiling of the seed it is read beside', () => {
@@ -47,7 +49,34 @@ describe('oracleCeilingOf', () => {
     });
 
     expect(
-      oracleCeilingOf(baseline, search).equals(Money.ceiling(below, 'USD')),
+      oracleCeilingOf(baseline, search)?.equals(Money.ceiling(below, 'USD')),
     ).toBe(true);
+  });
+
+  it('gives it only what a seed sized to its calibration left of its share, and none when it took all of it', () => {
+    const search = aSearch({ count: 28, calibrates: true });
+    const { seedReplay, oracle } = search.ceilingSplit;
+    const baseline = aReplay({
+      baseline: true,
+      candidate: candidateOf('live'),
+      calibration: true,
+      searchId: SEARCH_ID,
+      repeats: 3,
+      ceiling: 20,
+    });
+    const half = search.seedSizedFor(
+      {
+        p90: Money.of((seedReplay.amount + oracle.amount / 2) / 24, 'USD'),
+        runs: 6,
+      },
+      10,
+    );
+    const all = search.seedSizedFor({ p90: Money.of(5, 'USD'), runs: 6 }, 10);
+
+    expect(oracleCeilingOf(baseline, half)?.equals(half.oracleShare)).toBe(
+      true,
+    );
+    expect(half.oracleShare.amount).toBeLessThan(oracle.amount);
+    expect(oracleCeilingOf(baseline, all)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import type { MoneyDto } from '@replays/application/dto/replays.dto';
+import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
 import type {
   PatternFailureKind,
   PatternProof,
@@ -68,6 +69,12 @@ export interface EndedCalibrationDto {
   readonly endedAt: string;
   readonly spent: MoneyDto;
   readonly ceiling: MoneyDto;
+  readonly outcome: CalibrationOutcome;
+  // What its runs cost against the price its plan showed, when it stopped for that.
+  readonly rates: {
+    readonly measured: MoneyDto;
+    readonly planned: MoneyDto;
+  } | null;
 }
 
 export interface StationRunningReplaysDto {

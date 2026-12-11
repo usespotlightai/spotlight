@@ -16,6 +16,7 @@ import type {
 import { RAISE_DETAIL, searchRaiseNote } from '@/lib/ceiling-raise';
 import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
+import { spentIn } from '@/lib/inbox';
 import { failed } from '@/lib/query';
 import {
   asksForCalibration,
@@ -106,6 +107,9 @@ export function StationSearchability({
   );
 }
 
+const retryLabel = (ceiling: { amount: number; currency: string }): string =>
+  `Retry for ${spentIn(ceiling.amount, ceiling.currency)}`;
+
 function Reason({
   reason,
   slug,
@@ -163,6 +167,9 @@ function Reason({
             <StartCalibration
               teamId={teamId}
               stationId={targetStation.stationId}
+              {...(reason.retryCeiling
+                ? { label: retryLabel(reason.retryCeiling) }
+                : {})}
             />
             {improve}
           </span>

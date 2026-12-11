@@ -26,6 +26,7 @@ const UNCALIBRATED: NotSearchableResponseDto = {
   todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
   blocking: true,
   severity: 'warning',
+  retryCeiling: null,
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
@@ -34,6 +35,7 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
   todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
   blocking: true,
   severity: 'info',
+  retryCeiling: null,
 };
 
 const NO_RUNS: NotSearchableResponseDto = {
@@ -42,6 +44,7 @@ const NO_RUNS: NotSearchableResponseDto = {
   todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
   blocking: true,
   severity: 'info',
+  retryCeiling: null,
 };
 
 const NO_REPLAY_CHECK: NotSearchableResponseDto = {
@@ -50,6 +53,7 @@ const NO_REPLAY_CHECK: NotSearchableResponseDto = {
   todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
   blocking: true,
   severity: 'warning',
+  retryCeiling: null,
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
@@ -58,6 +62,7 @@ const NO_JUDGE: NotSearchableResponseDto = {
   todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
   blocking: false,
   severity: 'info',
+  retryCeiling: null,
 };
 
 const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
@@ -66,6 +71,7 @@ const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
   todo: 'The next search calibrates the station once 3 live runs end (1 so far).',
   blocking: true,
   severity: 'info',
+  retryCeiling: null,
 };
 
 type Query = ComponentProps<typeof StationSearchability>['searchability'];
@@ -214,6 +220,23 @@ describe('StationSearchability', () => {
       within(uncalibrated).getByRole('button', { name: 'Calibrate' }),
     ).toBeTruthy();
     expect(within(replayCheck).queryByRole('button')).toBeNull();
+  });
+
+  it('offers to retry a calibration that stopped at its ceiling for what one sized to the station costs (R11-P3-15)', () => {
+    show(
+      loaded([
+        {
+          ...UNCALIBRATED,
+          reason: 'The calibration stopped at its 9.26 USD ceiling.',
+          todo: 'Tasks replayed twice: 7 of 10 needed. Please calibrate again for about 22.00 USD.',
+          retryCeiling: { amount: 22, currency: 'USD' },
+        },
+      ]),
+    );
+
+    expect(
+      within(reasons()[0]).getByRole('button', { name: 'Retry for $22.00' }),
+    ).toBeVisible();
   });
 
   it('lists several reasons, blocking ones first', () => {

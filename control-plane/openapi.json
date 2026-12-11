@@ -51135,6 +51135,7 @@
               "stale",
               "check-failed",
               "requested",
+              "mispriced",
               null
             ],
             "nullable": true,
@@ -54094,6 +54095,16 @@
               "info"
             ],
             "description": "How to show it. A warning needs a fix. Info clears as people accept work, or says what a person chose, such as searches off"
+          },
+          "retryCeiling": {
+            "nullable": true,
+            "description": "Set when the last calibration stopped short and a calibration started now can pay for what it needs: the ceiling it replays under",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -54101,7 +54112,8 @@
           "reason",
           "todo",
           "blocking",
-          "severity"
+          "severity",
+          "retryCeiling"
         ]
       },
       "SentBackLackResponseDto": {
@@ -54271,6 +54283,21 @@
               }
             ]
           },
+          "perRun": {
+            "nullable": true,
+            "description": "A run of the live config as it was priced; none until it is",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "paidRuns": {
+            "type": "number",
+            "nullable": true,
+            "description": "The runs the ceiling pays for at that price beside judging them, when fewer than it plans; none otherwise"
+          },
           "judging": {
             "nullable": true,
             "description": "Judging those runs twice with the station’s judge, within the ceiling with the runs; none until the judge is priced",
@@ -54321,6 +54348,8 @@
           "repeats",
           "runs",
           "expected",
+          "perRun",
+          "paidRuns",
           "judging",
           "ceiling",
           "needed",
@@ -54628,6 +54657,21 @@
           "ceiling"
         ]
       },
+      "CalibrationRatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "measured": {
+            "$ref": "#/components/schemas/MoneyResponseDto"
+          },
+          "planned": {
+            "$ref": "#/components/schemas/MoneyResponseDto"
+          }
+        },
+        "required": [
+          "measured",
+          "planned"
+        ]
+      },
       "EndedCalibrationResponseDto": {
         "type": "object",
         "properties": {
@@ -54652,13 +54696,35 @@
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "read",
+              "ceiling",
+              "mispriced",
+              "unread"
+            ],
+            "description": "How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading"
+          },
+          "rates": {
+            "nullable": true,
+            "description": "What its runs cost against the price its plan showed, when it stopped for that",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationRatesResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "replayId",
           "endedAt",
           "spent",
-          "ceiling"
+          "ceiling",
+          "outcome",
+          "rates"
         ]
       },
       "RunningReplayCheckPlanResponseDto": {

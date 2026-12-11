@@ -33,11 +33,13 @@ import type { RequestReplayRecheck } from '@replays/application/services/request
 import type { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
 import type { RequestReplaySideBySideJudging } from '@replays/application/services/request-replay-side-by-side-judging.service';
 import type { SearchSchedules } from '@replays/application/services/search-schedules.service';
+import type { SizeSeedCalibrations } from '@replays/application/services/size-seed-calibrations.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import type { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import type { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import type { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import type { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
+import type { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
 import type { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import type { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import type { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -194,9 +196,11 @@ export interface ReplaysReactions {
   readonly deletingBudgets: DeleteLineSearchBudgets;
   readonly deletingRunDecisions: DeleteReplayRunDecisions;
   readonly startingSearchReplays: StartSearchReplays;
+  readonly sizingSeeds: SizeSeedCalibrations;
   readonly startingCheckReplays: StartCheckReplays;
   readonly stoppingSupersededChecks: StopSupersededChecks;
   readonly stoppingFailedChecks: StopFailedChecks;
+  readonly stoppingMispriced: StopMispricedCalibrations;
   readonly noticingResults: NoticeSearchResults;
   readonly picking: PickSearchCandidates;
   readonly schedules: SearchSchedules;
@@ -358,6 +362,16 @@ export const replaysSubscribers = (
     'replays.stop-failed-checks',
     ['replay.entry-concluded'],
     (event) => reactions.stoppingFailedChecks.concluded(event),
+  ),
+  subscribing<ReplayEntryConcluded>(
+    'replays.size-seed-calibration',
+    ['replay.entry-concluded'],
+    (event) => reactions.sizingSeeds.entryConcluded(event),
+  ),
+  subscribing<ReplayEntryConcluded>(
+    'replays.stop-mispriced-calibration',
+    ['replay.entry-concluded'],
+    (event) => reactions.stoppingMispriced.entryConcluded(event),
   ),
   subscribing<ReplayEntryConcluded>(
     'replays.reproduce-pattern-from-seed-entries',

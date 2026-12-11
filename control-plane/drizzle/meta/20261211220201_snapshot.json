@@ -1,6 +1,6 @@
 {
-  "id": "7818f16b-7872-4bb7-b8e6-7601036d044c",
-  "prevId": "3606f5b7-db7e-4625-b084-138944ffc1cf",
+  "id": "16c73b84-5d96-4421-90ff-e472fb2f4d10",
+  "prevId": "da8baefd-7453-4d0e-bd48-0bf544caf540",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14742,6 +14742,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "planned_rate": {
+          "name": "planned_rate",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
         "run_subset": {
           "name": "run_subset",
           "type": "jsonb",
@@ -25978,7 +25984,8 @@
         "search-ended",
         "stale",
         "check-failed",
-        "requested"
+        "requested",
+        "mispriced"
       ]
     },
     "public.search_skip_reason": {

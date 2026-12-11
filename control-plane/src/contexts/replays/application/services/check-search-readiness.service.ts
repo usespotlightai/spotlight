@@ -183,9 +183,10 @@ export class CheckSearchReadiness {
       calibrates,
       this.calibrations.standard,
     );
-    const calibrationTasks = seedPriced
-      ? this.calibrations.standard.minTasks
-      : null;
+    const calibrationTasks =
+      seedPriced && typeof split !== 'string'
+        ? await this.calibrations.seedCalibrationTasksOf(set, split, aim)
+        : null;
     // Proposing for a canary replays none of the pattern's tasks.
     const patternTasks =
       aim && !aim.provesOnCanary

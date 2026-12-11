@@ -69,6 +69,11 @@ export class StartOracleReplay {
       ? await this.searches.find(baseline.searchId)
       : null;
     const ceiling = oracleCeilingOf(baseline, search);
+
+    if (!ceiling) {
+      return;
+    }
+
     const oracle = Candidate.oracleOf(live, {
       id: CandidateId.of(this.ids.generate()),
       at: this.clock.now(),

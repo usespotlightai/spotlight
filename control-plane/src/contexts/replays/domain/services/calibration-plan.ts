@@ -20,6 +20,10 @@ export interface CalibrationPlan {
   readonly repeats: number;
   readonly runs: number;
   readonly expected: Money | null;
+  // A run of the live config as it was priced; null until it is.
+  readonly perRun: Money | null;
+  // The runs the ceiling pays for at that price beside judging them, when fewer than it plans (R11-P3-16); null otherwise.
+  readonly paidRuns: number | null;
   readonly judging: Money | null;
   readonly ceiling: Money;
   // What a start needs when the ceiling cannot pay for it; null when it can.
@@ -49,6 +53,8 @@ export const calibrationPlanOf = (plan: {
       repeats,
       runs,
       expected: null,
+      perRun: null,
+      paidRuns: null,
       judging: null,
       ceiling,
       needed,
@@ -69,6 +75,10 @@ export const calibrationPlanOf = (plan: {
     repeats,
     runs,
     expected,
+    perRun,
+    paidRuns: priced.isWithin(forRuns)
+      ? null
+      : Math.floor(forRuns.amount / perRun.amount),
     judging: judging && (judging.isWithin(leftToJudge) ? judging : leftToJudge),
     ceiling,
     needed,

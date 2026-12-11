@@ -665,6 +665,27 @@ describe('TakeTurn', () => {
         'Task complete. Ready to close.',
       );
     });
+
+    it('says so on the question when the run ends without a hand-over but its last words say the work is complete (R11-P3-19)', async () => {
+      const lastWords = 'Handover complete. All changes are sound and ready.';
+      const turn = turning({
+        task: claimedByTheRun(),
+        line: opening,
+        lastWords,
+      });
+
+      await turn.take(turnFacts({ session: 'session_1' }));
+
+      expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
+        [
+          'The run finished without saying where the task should go next.',
+          '',
+          lastWords,
+          '',
+          '**This note says the work is complete, but the task has no pull request.**',
+        ].join('\n'),
+      );
+    });
   });
 
   describe('a turn a person drives', () => {

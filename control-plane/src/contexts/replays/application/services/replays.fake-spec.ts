@@ -234,6 +234,7 @@ export class InMemoryReplays {
     onConfig: 0,
     onOtherConfigs: 0,
     latestCosts: [],
+    newestAt: null,
   };
 
   liveRunsAskedOf: StationFingerprint | null = null;

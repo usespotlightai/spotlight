@@ -60,20 +60,21 @@ export class HandOver implements RunEndingReactions {
     const session = RunEndedFacts.session(event);
 
     const outcome = RunEndedFacts.result(event);
+    const lastWords =
+      event.reported && !handed
+        ? this.readings.lastWordsIn(
+            await this.journals.attemptsOfRun(runId),
+            task.lastPersonNoteAt,
+          )
+        : null;
     const handover = HandoverFor.after({
       outcome,
       handover: handed,
       line,
       currentStation: task.stationId,
-      lastWords:
-        event.reported && !handed
-          ? this.readings.lastWordsIn(
-              await this.journals.attemptsOfRun(runId),
-              task.lastPersonNoteAt,
-            )
-          : null,
+      lastWords,
       unbacked: outcome.handsOver
-        ? await this.claims.unbackedIn(runId, handed, task, line)
+        ? await this.claims.unbackedIn(runId, handed, task, line, lastWords)
         : [],
     });
 

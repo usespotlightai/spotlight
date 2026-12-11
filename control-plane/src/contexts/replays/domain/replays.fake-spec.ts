@@ -266,6 +266,7 @@ export const aReplay = (
     patternClaim?: string;
     grows?: string;
     judgingPart?: number;
+    plannedRate?: number;
   } = {},
 ): Replay => {
   const started = Replay.start({
@@ -293,6 +294,9 @@ export const aReplay = (
     ...(input.judgingPart === undefined
       ? {}
       : { judgingPart: Money.of(input.judgingPart, 'USD') }),
+    ...(input.plannedRate === undefined
+      ? {}
+      : { plannedRate: Money.of(input.plannedRate, 'USD') }),
   });
 
   started.pullEvents();

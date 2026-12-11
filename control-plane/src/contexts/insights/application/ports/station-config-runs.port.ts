@@ -10,6 +10,8 @@ export interface StationConfigRuns {
   readonly onOtherConfigs: number;
   // What the latest runs on the config priced in the currency cost, newest first.
   readonly latestCosts: readonly StationConfigRunCost[];
+  // When the newest of those ended; null without any.
+  readonly newestEndedAt: Date | null;
 }
 
 export interface StationConfigRunsPort {

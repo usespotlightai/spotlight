@@ -97,20 +97,21 @@ export class TakeTurn {
             RunsTranslation.handover(turn.handover),
           )
         : null;
+    const lastWords = handover
+      ? null
+      : this.readings.lastWordsIn(
+          await this.journals.attemptsOfRun(runId),
+          task.lastPersonNoteAt,
+        );
     const decision = TurnDecision.after({
       task,
       line,
       outcome,
       handover,
-      lastWords: handover
-        ? null
-        : this.readings.lastWordsIn(
-            await this.journals.attemptsOfRun(runId),
-            task.lastPersonNoteAt,
-          ),
+      lastWords,
       stopRequested: turn.stopRequested,
       unbacked: outcome.handsOver
-        ? await this.claims.unbackedIn(runId, handover, task, line)
+        ? await this.claims.unbackedIn(runId, handover, task, line, lastWords)
         : [],
     });
 
