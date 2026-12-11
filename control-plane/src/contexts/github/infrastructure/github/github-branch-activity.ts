@@ -8,6 +8,7 @@ import {
   answered,
   callRetrying,
 } from '@github/infrastructure/github/github.rest';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -86,6 +87,15 @@ export class GitHubBranchActivity implements BranchActivityPort {
       }
 
       path = nextOf(response);
+    }
+
+    if (before !== null && !found.some((each) => each.id < before)) {
+      throw new UpstreamError(
+        `GitHub's activity of ${branch} in ${repository.value}`,
+        'it does not reach back to the push asked about',
+        null,
+        false,
+      );
     }
 
     return found;

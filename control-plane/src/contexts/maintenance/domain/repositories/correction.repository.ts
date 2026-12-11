@@ -51,4 +51,5 @@ export interface CorrectionRepository {
   ): Promise<UnreadCause[]>;
   causeFound(id: CorrectionId, cause: OutsideCause): Promise<void>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;
+  readCauseLater(id: CorrectionId): Promise<void>;
 }

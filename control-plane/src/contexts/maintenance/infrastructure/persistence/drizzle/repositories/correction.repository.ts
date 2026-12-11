@@ -441,6 +441,13 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .where(eq(causeUnreadCorrection.correctionId, id.value));
   }
 
+  async readCauseLater(id: CorrectionId): Promise<void> {
+    await this.context.db
+      .insert(causeUnreadCorrection)
+      .values({ correctionId: id.value })
+      .onConflictDoNothing();
+  }
+
   async causeRead(ids: readonly CorrectionId[]): Promise<void> {
     if (ids.length === 0) {
       return;

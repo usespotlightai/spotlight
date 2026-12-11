@@ -94,6 +94,12 @@ describe('GitHubBranchActivity', () => {
     );
   });
 
+  it('refuses to say when GitHub’s activity does not reach back to the push asked about', async () => {
+    await expect(
+      activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 1),
+    ).rejects.toMatchObject({ retryable: false });
+  });
+
   it('stops at the first page that reaches before the given push', async () => {
     await activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 40);
 

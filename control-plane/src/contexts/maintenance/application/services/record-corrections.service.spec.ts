@@ -30,6 +30,7 @@ import type {
 } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionWithoutRun } from '@maintenance/domain/value-objects/correction-without-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -138,7 +139,7 @@ const recording = (
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
-    pushes?: readonly PushOnBase[];
+    pushes?: readonly PushOnBase[] | Error;
     stopAnswered?: AnsweredStop | null;
   } = {},
 ) => {
@@ -148,6 +149,7 @@ const recording = (
   const info = vi.fn();
   const warn = vi.fn();
   const withoutRun: CorrectionWithoutRun[] = [];
+  const readLater: string[] = [];
   const service = new RecordCorrections(
     partial<WorkPort>({
       taskWithPullRequest: async () => (over.task === false ? null : TASK),
@@ -244,6 +246,9 @@ const recording = (
       attributeAgain: async (ids) => {
         queued.push(...ids.map((each) => each.value));
       },
+      readCauseLater: async (id) => {
+        readLater.push(id.value);
+      },
     }),
     partial<CorrectionsWithoutRunPort>({
       add: async (said) => {
@@ -258,7 +263,14 @@ const recording = (
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     new BaseMovedCauses(
       { producingRuns: async () => [...(over.runs ?? [])] },
-      { of: async () => over.pushes ?? [] },
+      {
+        of: async () => {
+          if (over.pushes instanceof Error) {
+            throw over.pushes;
+          }
+          return over.pushes ?? [];
+        },
+      },
     ),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
@@ -266,7 +278,7 @@ const recording = (
     { now: () => over.now ?? AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, queued, info, warn, withoutRun };
+  return { service, added, saved, queued, readLater, info, warn, withoutRun };
 };
 
 describe('recording review feedback as corrections', () => {
@@ -619,6 +631,20 @@ describe('recording what a reviewing agent sent back as a correction', () => {
       expect(
         added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
       ).toEqual([['base-moved', false, false]]);
+    });
+
+    it('is recorded as the station’s and read again later when GitHub does not answer', async () => {
+      const { service, added, readLater } = recording({
+        runs: [BUILT],
+        pushes: new UpstreamError('GitHub', 'busy', 502, true),
+      });
+
+      await service.passed(SENT_BACK);
+
+      expect(added.map((each) => [each.outside, each.faultsItsRun])).toEqual([
+        [null, true],
+      ]);
+      expect(readLater).toEqual(added.map((each) => each.id.value));
     });
 
     it('is the station’s when the run pushed its head already behind its base', async () => {

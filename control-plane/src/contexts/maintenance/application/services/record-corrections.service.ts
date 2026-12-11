@@ -390,11 +390,20 @@ export class RecordCorrections {
       return;
     }
 
-    await this.recordedOn(
+    const outside = await this.causes
+      .of(task, reviewed.runId, note.at)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          { err: error, taskId: task.id.value },
+          'Could not read whether a send-back came of its base moving; reading it later',
+        );
+        return 'unread' as const;
+      });
+    const added = await this.recordedOn(
       task,
       { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
       {
-        outside: await this.causes.of(task, reviewed.runId, note.at),
+        outside: outside === 'unread' ? null : outside,
         source: 'agent-review',
         key: `agent-review:${pass.runId.value}`,
         text: note.text,
@@ -406,6 +415,10 @@ export class RecordCorrections {
         at: note.at,
       },
     );
+
+    if (added && outside === 'unread') {
+      await this.corrections.readCauseLater(added.id);
+    }
   }
 
   // A person's words that the station passed on back up the line correct the work of the station it passed them to, as a send-back does.
@@ -561,23 +574,23 @@ export class RecordCorrections {
     task: CorrectedTask,
     run: CorrectedRun,
     recorded: Recorded,
-  ): Promise<void> {
+  ): Promise<Correction | null> {
     if (await this.corrections.withKey(task.id, recorded.key)) {
-      return;
+      return null;
     }
 
-    await this.corrections.add(
-      Correction.noted({
-        id: CorrectionId.of(this.ids.generate()),
-        workspaceId: task.workspaceId,
-        teamId: task.teamId,
-        lineId: run.lineId,
-        stationId: run.stationId,
-        taskId: task.id,
-        runId: run.runId,
-        ...recorded,
-      }),
-    );
+    const added = Correction.noted({
+      id: CorrectionId.of(this.ids.generate()),
+      workspaceId: task.workspaceId,
+      teamId: task.teamId,
+      lineId: run.lineId,
+      stationId: run.stationId,
+      taskId: task.id,
+      runId: run.runId,
+      ...recorded,
+    });
+
+    await this.corrections.add(added);
 
     await this.withoutRun.remove({
       taskId: task.id,
@@ -589,6 +602,8 @@ export class RecordCorrections {
     if (grouping && !grouping.pending) {
       await this.groupings.save(grouping.decidedAgain());
     }
+
+    return added;
   }
 
   // A send-back with a move corrects the last run of the station the task was moved to.
