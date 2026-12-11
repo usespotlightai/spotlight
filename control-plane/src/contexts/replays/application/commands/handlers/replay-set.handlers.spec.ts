@@ -320,9 +320,11 @@ describe('RefreshReplaySets', () => {
 
   it('keeps the few first runs people accepted at a station that sends most back, so a calibration reads both sides (DOP-61)', async () => {
     await memory.setRepository.add(unrefreshed());
-    const sentBack = Array.from({ length: 33 }, (_, at) =>
-      recent(`sent_back_${at}`),
-    );
+    const sentBack = Array.from({ length: 33 }, (_, at) => {
+      insights.sentBack.add(`sent_back_${at}`);
+
+      return recent(`sent_back_${at}`);
+    });
     // Accepted as they left the station, but unlabelled: insights gives them no outcome.
     const accepted = ['accepted_0', 'accepted_1'].map((run) => {
       insights.acceptedLater.set(run, run);

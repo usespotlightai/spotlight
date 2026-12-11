@@ -291,10 +291,10 @@ const recordingOver = (
       add: async (correction) => {
         added.push(correction);
       },
+      readCauseLater: async () => {},
     }),
     partial<CorrectionsWithoutRunPort>({ remove: async () => {} }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
-    { of: async () => [] },
     { generate: () => randomUUID() },
     { inTransaction: (unit) => unit() },
     silentLogger,

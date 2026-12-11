@@ -6,7 +6,6 @@ import type {
 import { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
 import { PullRequest } from '@github/domain/aggregates/pull-request.aggregate';
 import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
-import { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
@@ -69,7 +68,6 @@ const MERGES: PullRequestMergeabilityDto = {
   mergeable: true,
   branch: 'spotlight/task_18',
   base: 'main',
-  head: 'a'.repeat(40),
 };
 
 const mergeabilityOver = (
@@ -143,35 +141,6 @@ describe('PullRequestMergeability', () => {
       await service.baseMoved(FROM, REPOSITORY, 'main');
 
       expect(dispatched).toEqual([]);
-    });
-  });
-
-  describe('checking a pull request just pushed to (R11-P3-6)', () => {
-    it('keeps the head GitHub read as merging cleanly, from GitHub’s read', async () => {
-      const { service, rows, github } = mergeabilityOver(
-        [recorded(18)],
-        [{ ...MERGES, head: 'c'.repeat(40) }],
-      );
-
-      await service.pushed(
-        new PullRequestPushed(
-          WORKSPACE,
-          urlOf(18),
-          REPOSITORY,
-          'c'.repeat(40),
-          'b'.repeat(40),
-          'spotlight',
-          true,
-          new Date('2026-12-10T10:00:00.000Z'),
-        ),
-      );
-
-      expect(github.mergeabilityOf).toHaveBeenCalledWith({
-        workspaceId: WORKSPACE,
-        repository: REPOSITORY,
-        number: 18,
-      });
-      expect(rows.get(urlOf(18).value)?.cleanHead).toBe('c'.repeat(40));
     });
   });
 

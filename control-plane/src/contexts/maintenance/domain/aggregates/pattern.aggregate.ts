@@ -2341,25 +2341,47 @@ export class Pattern extends EventRecorder {
         : this.with({ evidence: { ...evidence, finding } });
     }
 
-    const kept = evidence.members.filter((each) => !each.taskId.equals(taskId));
+    return this.keeping((each) => !each.taskId.equals(taskId));
+  }
 
-    if (kept.length === evidence.members.length) {
+  // Whether it keeps a correction found caused outside the station until it settles: while it is filed or fixing, its search's open config change and canary included, so letting the correction go never withdraws a pattern with a change on its way.
+  get holdsFoundCauses(): boolean {
+    return this.keepsMembers || this.awaitsConfigChange;
+  }
+
+  // One of its corrections turned out to be caused outside the station: it is grouped again with that cause known. A resolved or dismissed pattern keeps it as history.
+  without(correctionId: CorrectionId): Pattern {
+    return this.state === 'resolved' || this.state === 'dismissed'
+      ? this
+      : this.keeping((each) => !each.correctionId.equals(correctionId));
+  }
+
+  private keeping(kept: (member: PatternMember) => boolean): Pattern {
+    const { evidence } = this.s;
+
+    if (evidence.source !== 'corrections') {
       return this;
     }
 
-    if (kept.length === 0) {
+    const members = evidence.members.filter(kept);
+
+    if (members.length === evidence.members.length) {
+      return this;
+    }
+
+    if (members.length === 0) {
       return this.withdrawn();
     }
 
     const check = evidence.historyCheck;
     const results = check?.results.filter((each) =>
-      kept.some((member) => member.correctionId.equals(each.correctionId)),
+      members.some((member) => member.correctionId.equals(each.correctionId)),
     );
 
     return this.with({
       evidence: {
         ...evidence,
-        members: kept,
+        members,
         historyCheck:
           check && results && results.length > 0
             ? HistoryCheck.of({ command: check.command, at: check.at, results })

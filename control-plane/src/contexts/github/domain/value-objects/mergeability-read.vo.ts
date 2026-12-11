@@ -7,8 +7,6 @@ export class MergeabilityRead {
     readonly mergeable: boolean | null,
     readonly branch: string | null,
     readonly base: string,
-    // The head GitHub read it at, when it said.
-    readonly head: string | null,
   ) {}
 
   static of(input: {
@@ -16,14 +14,12 @@ export class MergeabilityRead {
     mergeable: boolean | null;
     branch: string | null;
     base: string;
-    head?: string | null;
   }): MergeabilityRead {
     return new MergeabilityRead(
       input.state,
       input.mergeable,
       input.branch,
       input.base,
-      input.head ?? null,
     );
   }
 

@@ -24,9 +24,6 @@ const summary = (
   changedFiles: 2,
   updatedAt: new Date('2026-11-21T10:00:00.000Z'),
   checks: null,
-  mergeable: null,
-  cleanHead: null,
-  head: null,
 });
 
 const imageOf = async (stored: PullRequestSummaryDto) => {

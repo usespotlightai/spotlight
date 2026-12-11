@@ -199,6 +199,7 @@ export class GitHubAppAccess
       throw new UpstreamError(
         'GitHub would not mint an installation token',
         `${response.status}`,
+        response.status,
       );
     }
 
