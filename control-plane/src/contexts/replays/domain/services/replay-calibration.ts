@@ -3,6 +3,7 @@ import {
   passRuleOf,
 } from '@replays/domain/services/accepted-pass-rule';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
+import { neverReachedTheAgent } from '@replays/domain/services/failure-blame';
 import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { ScoredCandidate } from '@replays/domain/services/set-noise';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -49,6 +50,8 @@ export interface CalibrationFigures {
   readonly missedClaims: readonly ClaimMiss[];
   // Failed replays of accepted work that missed the judge's reference question, the comparison with the accepted run.
   readonly referenceMisses: number;
+  // Replays of the set's first runs that failed before their agent took a turn, such as on a rejected credential: the reading leaves them out (R11-P3-14).
+  readonly unreachedRuns: number;
 }
 
 export const CALIBRATION_SHORTFALLS = [
@@ -71,7 +74,11 @@ const shareOf = (count: number, of: number): number | null =>
 
 type SentBackCounts = Pick<
   CalibrationFigures,
-  'sentBackRuns' | 'sentBackSucceeded' | 'sentBackTasks' | 'referenceMisses'
+  | 'sentBackRuns'
+  | 'sentBackSucceeded'
+  | 'sentBackTasks'
+  | 'referenceMisses'
+  | 'unreachedRuns'
 > & {
   // Misses read before claims could be must-hold have no flag.
   readonly missedClaims: readonly (Omit<ClaimMiss, 'mustHold'> & {
@@ -86,6 +93,7 @@ const NONE_SENT_BACK: SentBackCounts = {
   missedClaims: [],
   // Readings kept before Spotlight counted them have none.
   referenceMisses: 0,
+  unreachedRuns: 0,
 };
 
 export const figuresOf = (
@@ -121,6 +129,7 @@ export const figuresOf = (
       mustHold: each.mustHold ?? false,
     })),
     referenceMisses: counts.referenceMisses,
+    unreachedRuns: counts.unreachedRuns,
   };
 };
 
@@ -434,6 +443,12 @@ export const calibrationFiguresOf = (
     sentBackTasks: tasksOf(sentBackJudged),
     missedClaims: missedClaimsOf(judged, verdictAt),
     referenceMisses: referenceMissesOf(judged, verdictAt),
+    unreachedRuns: replay.entries.filter(
+      (each) =>
+        (uncorrected.has(each.original.value) ||
+          sentBack.has(each.original.value)) &&
+        neverReachedTheAgent(each),
+    ).length,
   });
 };
 

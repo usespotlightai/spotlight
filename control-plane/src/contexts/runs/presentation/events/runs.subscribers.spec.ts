@@ -1,8 +1,8 @@
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
@@ -16,6 +16,10 @@ import {
   LINE_CHANGED,
   type LineChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import {
+  SECRET_CHANGED,
+  type SecretChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/secret-changed.integration-event';
 import {
   WORKSPACE_RUNNERS_CHANGED,
   type WorkspaceRunnersChangedIntegrationEvent,
@@ -160,6 +164,7 @@ describe('runsSubscribers', () => {
       'run.suspended',
       'run.unfetched',
       'run.usage-limited',
+      'run.credential-rejected',
     ]);
     expect(leaseLost.mock.calls).toEqual([
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 1 }],
@@ -171,7 +176,7 @@ describe('runsSubscribers', () => {
     const probeLeft = vi.fn(async () => {});
     const freeing = runsSubscribers(
       partial<Parameters<typeof runsSubscribers>[0]>({
-        usageLimitHolds: partial<UsageLimitHolds>({ probeLeft }),
+        harnessHolds: partial<HarnessHolds>({ probeLeft }),
       }),
     ).find((each) => each.name === 'runs.free-usage-limit-probe-of-left-run');
     const run = RunId.of('run_1');
@@ -189,6 +194,35 @@ describe('runsSubscribers', () => {
       'run.unclaimed',
     ]);
     expect(probeLeft).toHaveBeenCalledWith(workspace, run);
+  });
+
+  it('lets a harness held for a rejected credential try again when a workspace secret changes (R11-P3-14)', async () => {
+    const keyChanged = vi.fn(async () => {});
+    const retrying = runsSubscribers(
+      partial<Parameters<typeof runsSubscribers>[0]>({
+        harnessHolds: partial<HarnessHolds>({ keyChanged }),
+      }),
+    ).find(
+      (each) =>
+        each.name ===
+        'runs.retry-harness-held-for-its-credential-when-its-key-changed',
+    );
+    const record = anOutboxRecord();
+    const changed: SecretChangedIntegrationEvent = {
+      kind: SECRET_CHANGED,
+      workspaceId: 'ws_1',
+      name: 'CLAUDE_CODE_OAUTH_TOKEN',
+      action: 'updated',
+    };
+
+    await retrying?.handle(changed, record);
+
+    expect(retrying?.kinds).toEqual(['secrets.secret-changed.v1']);
+    expect(keyChanged).toHaveBeenCalledWith(
+      WorkspaceId.of('ws_1'),
+      'CLAUDE_CODE_OAUTH_TOKEN',
+      record.recordedAt,
+    );
   });
 
   it('tells Runners of the runner whose lease expired, the runner that suspended a run, and the runner a run no longer waits for', async () => {
@@ -284,6 +318,7 @@ describe('runsSubscribers', () => {
       'run.suspended',
       'run.unfetched',
       'run.usage-limited',
+      'run.credential-rejected',
     ]);
     expect(sandboxes.runLeft.mock.calls).toEqual([[run]]);
     expect(sandboxes.runEnded.mock.calls).toEqual([[run]]);

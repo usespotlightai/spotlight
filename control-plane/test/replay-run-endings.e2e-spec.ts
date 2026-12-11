@@ -96,7 +96,7 @@ const replayRun = (id = 'run_1') =>
       asks: 'recorded',
       listed: false,
       exclusive: false,
-      waitsOutUsageLimits: false,
+      waitsOutHolds: false,
     }),
     workingCopy: RunWorkingCopy.of({
       key: WorkingCopyKey.of('replays', `replay-${id}`),

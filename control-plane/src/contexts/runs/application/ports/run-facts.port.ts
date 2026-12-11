@@ -34,6 +34,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'no-pool-keeps-its-working-copies',
   'no-pool-matches',
   'usage-limit',
+  'rejected-credential',
 ] as const;
 
 type RunWaitReasonFact = (typeof RUN_WAIT_REASON_FACTS)[number];

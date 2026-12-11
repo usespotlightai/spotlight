@@ -1,7 +1,7 @@
 import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-claim-locks.port';
 import type { RunTraceLinksPort } from '@runs/application/ports/run-trace-links.port';
 import type { RunWaitsPort } from '@runs/application/ports/run-waits.port';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -25,7 +25,7 @@ export class RunClaims {
     private readonly locks: ExclusiveClaimLocksPort,
     private readonly archives: WorkingCopyArchiveRepository,
     private readonly waits: RunWaitsPort,
-    private readonly holds: UsageLimitHolds,
+    private readonly holds: HarnessHolds,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -128,14 +128,14 @@ export class RunClaims {
     }
   }
 
-  // A run let through a usage-limit hold that another claim took first frees the hold for the next; should this fail, the hold opens after its probe timeout.
+  // A run let through a harness hold that another claim took first frees the hold for the next; should this fail, the hold opens after its probe timeout.
   private async unprobed(run: Run): Promise<void> {
     try {
       await this.holds.unprobedBy(run);
     } catch (error) {
       this.logger.warn(
         { err: error, runId: run.id.value },
-        'Could not free the usage-limit hold a lost claim was let through',
+        'Could not free the harness hold a lost claim was let through',
       );
     }
   }

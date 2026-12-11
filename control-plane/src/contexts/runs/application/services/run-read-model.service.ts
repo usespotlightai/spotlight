@@ -1,3 +1,7 @@
+import type {
+  HarnessHoldContract,
+  HeldHarnessesPort,
+} from '@runs/application/ports/held-harnesses.port';
 import type { RunArchivesPort } from '@runs/application/ports/run-archives.port';
 import type { RunFactsReaderPort } from '@runs/application/ports/run-facts-reader.port';
 import type {
@@ -19,12 +23,11 @@ import type {
   TurnsCursor,
 } from '@runs/application/ports/run-turns.port';
 import type { TeamRunsPort } from '@runs/application/ports/team-runs.port';
-import type { UsageLimitsPort } from '@runs/application/ports/usage-limits.port';
 import { runOutcomeText } from '@runs/application/rendering/run-outcome.text';
+import type { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
-import type { UsageLimitHold } from '@runs/domain/aggregates/usage-limit-hold.aggregate';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
-import type { UsageLimitHoldRepository } from '@runs/domain/repositories/usage-limit-hold.repository';
+import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-hold.repository';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RequesterOwner } from '@runs/domain/value-objects/run-requester.vo';
 import {
@@ -173,11 +176,11 @@ export class RunReadModel
     RunProgressPort,
     RunArchivesPort,
     TeamRunsPort,
-    UsageLimitsPort
+    HeldHarnessesPort
 {
   constructor(
     private readonly reader: RunFactsReaderPort,
-    private readonly holds: UsageLimitHoldRepository,
+    private readonly holds: HarnessHoldRepository,
     private readonly clock: ClockPort,
   ) {}
 
@@ -195,9 +198,9 @@ export class RunReadModel
     );
   }
 
-  async heldUntil(
+  async heldFor(
     runIds: readonly RunId[],
-  ): Promise<ReadonlyMap<string, Date>> {
+  ): Promise<ReadonlyMap<string, HarnessHoldContract>> {
     const found = await this.found(runIds);
     const holding = await this.holdingFor(found);
 
@@ -205,15 +208,15 @@ export class RunReadModel
       found.flatMap((run) => {
         const hold = holding(run);
 
-        return hold ? [[run.id.value, hold.opensAt] as const] : [];
+        return hold ? [[run.id.value, hold.cause] as const] : [];
       }),
     );
   }
 
-  // The usage-limit hold that holds the harness of a run now, if one does.
+  // The hold that keeps the harness of a run from starting now, if one does.
   private async holdingFor(
     runs: readonly Run[],
-  ): Promise<(run: Run) => UsageLimitHold | undefined> {
+  ): Promise<(run: Run) => HarnessHold | undefined> {
     if (runs.length === 0) {
       return () => undefined;
     }
@@ -259,7 +262,9 @@ export class RunReadModel
             reserved: run.reservation !== null,
           },
           noted.get(run.id.value) ?? null,
-          hold ? { since: hold.since, until: hold.opensAt } : null,
+          hold
+            ? { cause: hold.cause, since: hold.since, until: hold.opensAt }
+            : null,
         );
 
         return wait ? [[run.id.value, wait] as const] : [];

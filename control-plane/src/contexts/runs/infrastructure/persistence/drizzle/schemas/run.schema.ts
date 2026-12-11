@@ -99,9 +99,8 @@ export const run = pgTable(
     asks: runAsks('asks').notNull(),
     listed: boolean('listed').notNull(),
     exclusive: boolean('exclusive').notNull(),
-    waitsOutUsageLimits: boolean('waits_out_usage_limits')
-      .notNull()
-      .default(false),
+    // The columns keep their first names, which the control plane still running during a deploy writes (R11-P3-14).
+    waitsOutHolds: boolean('waits_out_usage_limits').notNull().default(false),
     injectsSecrets: boolean('injects_secrets').notNull().default(false),
     workingCopyKey: text('working_copy_key'),
     workingCopyRejoinable: boolean('working_copy_rejoinable'),
@@ -153,7 +152,7 @@ export const run = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::integer[]`),
-    limitedAttempts: integer('limited_attempts')
+    heldAttempts: integer('limited_attempts')
       .array()
       .notNull()
       .default(sql`'{}'::integer[]`),

@@ -10,6 +10,7 @@ import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
+import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { ApiConventions } from '@platform/http/api-conventions';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -21,6 +22,7 @@ import { SetSecretValueHandler } from '@secrets/application/commands/handlers/se
 import { UpdateSecretHandler } from '@secrets/application/commands/handlers/update-secret.handler';
 import { SetSecretValueCommand } from '@secrets/application/commands/set-secret-value.command';
 import { UpdateSecretCommand } from '@secrets/application/commands/update-secret.command';
+import { SECRETS_EVENT_MAPPERS } from '@secrets/application/integration-events/secrets.event-mappers';
 import { BOUND_SECRETS } from '@secrets/application/ports/bound-secrets.port';
 import { CALL_SECRET_FETCHES } from '@secrets/application/ports/call-secret-fetches.port';
 import { CREDENTIAL_ENCRYPTION } from '@secrets/application/ports/credential-encryption.port';
@@ -306,6 +308,7 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
     provide: SECRETS_EVENTS,
     inject: [
       PayloadTypes,
+      IntegrationEventMappers,
       EventSubscribers,
       SECRETS,
       WorkspaceKeys,
@@ -314,6 +317,7 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       types: PayloadTypes,
+      mappers: IntegrationEventMappers,
       subscribers: EventSubscribers,
       secrets: SecretRepository,
       keys: WorkspaceKeys,
@@ -321,6 +325,7 @@ export const SECRETS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
     ) => {
       types.register('secrets', SECRETS_PAYLOAD_TYPES);
+      mappers.register(SECRETS_EVENT_MAPPERS);
       subscribers.register(
         secretsSubscribers({
           deleting: new DeleteWorkspaceSecrets(secrets, transaction),

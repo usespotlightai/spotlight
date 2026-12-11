@@ -14,12 +14,12 @@ import {
 import type { ContentHashPort } from '@runs/application/ports/content-hash.port';
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import { RunLeases } from '@runs/application/services/run-leases.service';
 import { Runs } from '@runs/application/services/runs.service';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
@@ -165,8 +165,8 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     partial<RunFileSources>({}),
     partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
     partial<PrepareFailuresPort>({ showsAPassingFetchFailure: () => false }),
-    partial<UsageLimitHolds>({
-      limited: async () => {},
+    partial<HarnessHolds>({
+      struck: async () => {},
       ranPast: async () => {},
     }),
   );

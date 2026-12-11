@@ -322,18 +322,29 @@ const BORDERLINE_NEXT = {
   measuring: 'A calibration of the station is reading it again now',
 } as const;
 
+// Replays a reading left out because they failed before their agent took a turn, such as on a rejected credential (R11-P3-14).
+export const unreachedText = (unreachedRuns = 0): string | null =>
+  unreachedRuns === 0
+    ? null
+    : `${unreachedRuns} of its replays never reached the agent, so the reading leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
+
 // A reading that misses a bar by less than its own sampling error, on every task the set could give it, or on the more a calibration reads now.
 export const calibratedWithCaveat = (
   warning: Borderline,
   progress: CaveatProgress = null,
 ): string =>
-  `Calibrated with a caveat: ${CALIBRATION_SHORTFALLS.flatMap((figure) =>
-    warning.borderlines.filter((each) => each.figure === figure),
-  )
-    .map((each) => nearBar(warning, each))
-    .join(
-      ', and ',
-    )}. ${BORDERLINE_NEXT[progress ?? 'settled']}; its replay scores may track live runs less closely than the standard asks.`;
+  [
+    `Calibrated with a caveat: ${CALIBRATION_SHORTFALLS.flatMap((figure) =>
+      warning.borderlines.filter((each) => each.figure === figure),
+    )
+      .map((each) => nearBar(warning, each))
+      .join(
+        ', and ',
+      )}. ${BORDERLINE_NEXT[progress ?? 'settled']}; its replay scores may track live runs less closely than the standard asks.`,
+    unreachedText(warning.unreachedRuns),
+  ]
+    .filter((each) => each !== null)
+    .join(' ');
 
 // What a search says about the calibration of its station, whenever that is not plainly calibrated.
 export const calibrationCaveatText = (

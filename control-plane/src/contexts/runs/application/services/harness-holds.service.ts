@@ -1,0 +1,157 @@
+import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
+import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
+import { HarnessHoldVersionConflictError } from '@runs/domain/exceptions/harness-hold-version-conflict.error';
+import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-hold.repository';
+import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const ATTEMPTS = 3;
+
+interface HarnessedRun {
+  readonly id: RunId;
+  readonly workspaceId: WorkspaceId;
+  readonly harness: HarnessId;
+}
+
+// Many runs meet a limit or a rejected credential at once; when another of them changed the hold first, the change is made again on what it saved, a few times at most.
+export class HarnessHolds {
+  constructor(
+    private readonly holds: HarnessHoldRepository,
+    private readonly launch: HarnessLaunchPort,
+  ) {}
+
+  struck(
+    run: HarnessedRun,
+    cause: HoldCause,
+    resetsAt: Date | null,
+    now: Date,
+  ): Promise<void> {
+    return this.changed(run, (found) =>
+      found
+        ? found.struck(cause, resetsAt, now, run.id)
+        : HarnessHold.placed({
+            workspaceId: run.workspaceId,
+            harness: run.harness,
+            cause,
+            resetsAt,
+            now,
+          }),
+    );
+  }
+
+  /** A person fixed the runner's credential and asked to try again now: each harness of the workspace held for a rejected credential lets its next claim through (R11-P3-14). */
+  async retriedIn(workspaceId: WorkspaceId, now: Date): Promise<void> {
+    const held = (await this.holds.in([workspaceId])).filter(
+      (each) => each.cause === 'rejected-credential',
+    );
+
+    for (const hold of held) {
+      await this.changedOn(workspaceId, hold.harness, (found) =>
+        found ? found.keyChanged(now) : null,
+      );
+    }
+  }
+
+  /** A workspace secret a harness takes as its key changed, so a credential it was held for may work now (R11-P3-14). */
+  async keyChanged(
+    workspaceId: WorkspaceId,
+    key: string,
+    now: Date,
+  ): Promise<void> {
+    const keyed = new Set(
+      this.launch
+        .catalogue()
+        .filter((each) => each.harnessKeys.includes(key))
+        .map((each) => each.id),
+    );
+    const held = (await this.holds.in([workspaceId])).filter((each) =>
+      keyed.has(each.harness.value),
+    );
+
+    for (const hold of held) {
+      await this.changedOn(workspaceId, hold.harness, (found) =>
+        found ? found.keyChanged(now) : null,
+      );
+    }
+  }
+
+  ranPast(run: HarnessedRun, now: Date): Promise<void> {
+    return this.changed(run, (found) => found?.passedBy(run.id, now) ?? null);
+  }
+
+  unprobedBy(run: HarnessedRun): Promise<void> {
+    return this.changed(run, (found) => found?.unprobedBy(run.id) ?? null);
+  }
+
+  /** Whether a hold on its harness lets this run be claimed now. The first claim once the hold expired takes the one run it lets through; a claim that loses that race is turned away. */
+  async letsThrough(run: HarnessedRun, now: Date): Promise<boolean> {
+    const found = await this.holds.find(run.workspaceId, run.harness);
+    const admitted = found ? found.admit(run.id, now) : null;
+
+    if (!found || admitted === found) {
+      return true;
+    }
+
+    if (!admitted) {
+      return false;
+    }
+
+    try {
+      await this.holds.save(admitted);
+      return true;
+    } catch (error) {
+      if (error instanceof HarnessHoldVersionConflictError) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  /** The run let through left its attempt without ending it, so it never showed whether the limit reset: the next claim is let through instead. */
+  async probeLeft(workspaceId: WorkspaceId, runId: RunId): Promise<void> {
+    const probed = (await this.holds.in([workspaceId])).find((each) =>
+      each.probedBy(runId),
+    );
+
+    if (probed) {
+      await this.unprobedBy({
+        id: runId,
+        workspaceId,
+        harness: probed.harness,
+      });
+    }
+  }
+
+  private changed(
+    run: HarnessedRun,
+    change: (found: HarnessHold | null) => HarnessHold | null,
+  ): Promise<void> {
+    return this.changedOn(run.workspaceId, run.harness, change);
+  }
+
+  private async changedOn(
+    workspaceId: WorkspaceId,
+    harness: HarnessId,
+    change: (found: HarnessHold | null) => HarnessHold | null,
+  ): Promise<void> {
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+      const found = await this.holds.find(workspaceId, harness);
+      const changed = change(found);
+
+      if (changed === null || changed === found) {
+        return;
+      }
+
+      try {
+        await this.holds.save(changed);
+        return;
+      } catch (error) {
+        if (!(error instanceof HarnessHoldVersionConflictError)) {
+          throw error;
+        }
+      }
+    }
+  }
+}

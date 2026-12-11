@@ -249,7 +249,7 @@ const policyFor = (requested: Requested): RunPolicyContract =>
         asks: 'recorded',
         listed: false,
         exclusive: false,
-        waitsOutUsageLimits: false,
+        waitsOutHolds: false,
       }
     : requested === 'chat'
       ? WorkRequesters.chatPolicy

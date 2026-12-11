@@ -115,6 +115,7 @@ const storedFiguresOf = (
   sentBackTasks: figures.sentBackTasks,
   missedClaims: figures.missedClaims,
   referenceMisses: figures.referenceMisses,
+  unreachedRuns: figures.unreachedRuns,
 });
 
 const toProposal = (row: ProposalRow): JudgeProposal =>

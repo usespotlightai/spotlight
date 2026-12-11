@@ -4,6 +4,7 @@ import {
   leaseEndOf,
   orderedFor,
 } from '@runs/domain/aggregates/run.fake-spec';
+import { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
@@ -64,7 +65,7 @@ describe('a run that meets its model account’s usage limit (R11-P3-4)', () => 
     expect(run.hasEnded).toBe(false);
     expect(run.claimedBy).toBeNull();
     expect(run.attempt.number).toBe(2);
-    expect(run.limitedAttempts.map((each) => each.number)).toEqual([1]);
+    expect(run.heldAttempts.map((each) => each.number)).toEqual([1]);
 
     const [event] = run.pullEvents();
     expect(event).toBeInstanceOf(RunUsageLimited);
@@ -96,14 +97,14 @@ describe('a run that meets its model account’s usage limit (R11-P3-4)', () => 
 
     expect(run.hasEnded).toBe(true);
     expect(run.outcome?.failure?.code).toBe('usage-limited');
-    expect(run.limitedAttempts).toEqual([]);
+    expect(run.heldAttempts).toEqual([]);
   });
 
   it('ends at once when a person asked it to stop', () => {
     const run = limited(claimed().requestStop(NOW));
 
     expect(run.hasEnded).toBe(true);
-    expect(run.limitedAttempts).toEqual([]);
+    expect(run.heldAttempts).toEqual([]);
   });
 
   it('keeps its whole budget for runners lost later', () => {
@@ -124,9 +125,54 @@ describe('a run that meets its model account’s usage limit (R11-P3-4)', () => 
       attempt: run.attempt.number,
       suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
       unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
-      limitedAttempts: run.limitedAttempts.map((each) => each.number),
+      heldAttempts: run.heldAttempts.map((each) => each.number),
     });
 
-    expect(stored.limitedAttempts.map((each) => each.number)).toEqual([1]);
+    expect(stored.heldAttempts.map((each) => each.number)).toEqual([1]);
+  });
+});
+
+describe('a run whose model provider rejected the runner’s credential (R11-P3-14)', () => {
+  const REJECTED = RunOutcome.of({
+    exitCode: ExitCode.of(1),
+    failed: true,
+    credentialRejected: true,
+    detail:
+      'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token',
+  });
+  const rejected = (run: Run): Run =>
+    run.complete(RUNNER, REJECTED, NO_REPORT, NOW);
+
+  it('goes back on the queue to wait for the credential when it works a task, as never its agent’s failure', () => {
+    const run = rejected(claimed());
+
+    expect(run.state).toBe('queued');
+    expect(run.heldAttempts.map((each) => each.number)).toEqual([1]);
+
+    const [event] = run.pullEvents();
+    expect(event).toBeInstanceOf(RunCredentialRejected);
+    expect(event).toMatchObject({ runner: RUNNER, at: NOW });
+  });
+
+  it('ends as infrastructure for a requester that re-runs it itself, such as a replay', () => {
+    const run = rejected(claimed(enqueued(orderedFor.isolated('replay_1'))));
+
+    expect(run.hasEnded).toBe(true);
+    expect(run.outcome?.failure?.code).toBe('credential-rejected');
+    expect(run.outcome?.failure?.cause).toBe('infrastructure');
+  });
+
+  it('fails with the attempts it made after six', () => {
+    let run = rejected(claimed());
+
+    for (let attempt = 2; attempt < 6; attempt++) {
+      run = rejected(claimed(quiet(run)));
+    }
+
+    const last = rejected(claimed(quiet(run)));
+
+    expect(last.state).toBe('failed');
+    expect(last.outcome?.failure?.code).toBe('credential-rejected');
+    expect(last.outcome?.attempts).toBe(6);
   });
 });

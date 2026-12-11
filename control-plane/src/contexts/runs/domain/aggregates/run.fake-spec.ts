@@ -30,7 +30,7 @@ const TURN_POLICY = RunPolicy.of({
   asks: 'requester',
   listed: true,
   exclusive: true,
-  waitsOutUsageLimits: true,
+  waitsOutHolds: true,
 });
 
 const CONVERSATION_POLICY = RunPolicy.of({
@@ -40,7 +40,7 @@ const CONVERSATION_POLICY = RunPolicy.of({
   asks: 'requester',
   listed: true,
   exclusive: true,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 });
 
 const ISOLATED_POLICY = RunPolicy.of({
@@ -50,7 +50,7 @@ const ISOLATED_POLICY = RunPolicy.of({
   asks: 'recorded',
   listed: false,
   exclusive: false,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 });
 
 const SPEC_POLICY = RunPolicy.of({
@@ -60,7 +60,7 @@ const SPEC_POLICY = RunPolicy.of({
   asks: 'requester',
   listed: true,
   exclusive: false,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 });
 
 export const orderedFor = {

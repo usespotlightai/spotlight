@@ -1563,6 +1563,38 @@
         ]
       }
     },
+    "/workspaces/{slug}/harnesses/retry": {
+      "post": {
+        "description": "After the runner credential was fixed, each harness of the workspace that its provider rejected the credential of lets its next queued run start, to see whether the credential works now.",
+        "operationId": "retryHeldHarnesses",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "acme",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The next queued runs may start"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such workspace for this caller"
+          }
+        },
+        "summary": "Try the harnesses held for a rejected credential again",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
     "/workspaces/{slug}/harnesses": {
       "get": {
         "operationId": "listHarnesses",
@@ -10894,10 +10926,11 @@
               "platform-pool-not-allowed",
               "no-pool-keeps-its-working-copies",
               "no-pool-matches",
-              "usage-limit"
+              "usage-limit",
+              "rejected-credential"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)"
+            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)"
           },
           "since": {
             "type": "string",
@@ -10918,7 +10951,7 @@
             "type": "string",
             "nullable": true,
             "example": "2026-12-10T14:20:00.000Z",
-            "description": "When the usage limit resets and the run may start; set for usage-limit"
+            "description": "When the usage limit resets, or the run may start to see whether the credential works again; set for usage-limit and rejected-credential"
           }
         },
         "required": [

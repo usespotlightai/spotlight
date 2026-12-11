@@ -35,7 +35,7 @@ const RUN_POLICY: RunPolicyContract = {
   asks: 'recorded',
   listed: false,
   exclusive: false,
-  waitsOutUsageLimits: true,
+  waitsOutHolds: true,
 };
 
 /** After task runs, ahead of searches and trials. */

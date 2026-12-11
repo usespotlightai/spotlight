@@ -24,7 +24,7 @@ const POLICY: RunPolicyContract = {
   asks: 'requester',
   listed: true,
   exclusive: true,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 };
 
 const leasedRun = (

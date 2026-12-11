@@ -75,6 +75,8 @@ export interface StoredCalibrationFigures {
   }[];
   // Absent on figures stored before Spotlight counted reference misses.
   readonly referenceMisses?: number;
+  // Absent on figures stored before R11-P3-14 counted runs that never reached the agent.
+  readonly unreachedRuns?: number;
 }
 
 export interface StoredClaimEffect {

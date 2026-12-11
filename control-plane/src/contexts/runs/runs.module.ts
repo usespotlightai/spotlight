@@ -11,6 +11,7 @@ import { HARNESS_COMMANDS } from '@runs/application/ports/harness-commands.port'
 import { HARNESS_LAUNCH } from '@runs/application/ports/harness-launch.port';
 import { HARNESS_PROFILE_REVIEW } from '@runs/application/ports/harness-profile-review.port';
 import { HARNESS_TOOL_NAMES } from '@runs/application/ports/harness-tool-names.port';
+import { HELD_HARNESSES } from '@runs/application/ports/held-harnesses.port';
 import { HOOK_TRACES } from '@runs/application/ports/hook-traces.port';
 import { NETWORK_CALLS } from '@runs/application/ports/network-calls.port';
 import { RUN_ARCHIVES } from '@runs/application/ports/run-archives.port';
@@ -33,7 +34,6 @@ import { RUNS } from '@runs/application/ports/runs.port';
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
-import { USAGE_LIMITS } from '@runs/application/ports/usage-limits.port';
 import { RUNS_CONTROLLERS, RUNS_PROVIDERS } from '@runs/runs.wiring';
 import { SecretsModule } from '@secrets/secrets.module';
 
@@ -73,7 +73,7 @@ const BINDINGS = contextBindings([
     NETWORK_CALLS,
     STARTING_POINT_HOLDS,
     TEAM_RUNS,
-    USAGE_LIMITS,
+    HELD_HARNESSES,
     ...BINDINGS.exposedTokens,
   ],
 })

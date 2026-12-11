@@ -41,7 +41,7 @@ const RUN_POLICY: RunPolicyContract = {
   asks: 'recorded',
   listed: false,
   exclusive: false,
-  waitsOutUsageLimits: false,
+  waitsOutHolds: false,
 };
 
 const TRIAL_POLICY: RunPolicyContract = { ...RUN_POLICY, gated: true };

@@ -2,11 +2,12 @@ import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import { check, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 
-export const usageLimitHold = pgTable(
-  'usage_limit_hold',
+export const harnessHold = pgTable(
+  'harness_hold',
   {
     workspaceId: text('workspace_id').notNull(),
     harness: text('harness').notNull(),
+    cause: text('cause').notNull(),
     since: timestamptz('since').notNull(),
     until: timestamptz('until').notNull(),
     strikes: integer('strikes').notNull(),
@@ -18,13 +19,17 @@ export const usageLimitHold = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.harness] }),
-    check('usage_limit_hold_strikes_positive', sql`${table.strikes} >= 1`),
     check(
-      'usage_limit_hold_passed_probe',
+      'harness_hold_cause_known',
+      sql`${table.cause} in ('usage-limit', 'rejected-credential')`,
+    ),
+    check('harness_hold_strikes_positive', sql`${table.strikes} >= 1`),
+    check(
+      'harness_hold_passed_probe',
       sql`${table.probePassedAt} is null or ${table.probeRunId} is not null`,
     ),
     check(
-      'usage_limit_hold_probe_whole',
+      'harness_hold_probe_whole',
       sql`(${table.probeRunId} is null) = (${table.probedAt} is null)`,
     ),
   ],

@@ -1,6 +1,15 @@
-import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -10,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+import { RetryHeldHarnessesCommand } from '@runs/application/commands/harness-hold.commands';
 import type { HarnessDto } from '@runs/application/dto/harness.dto';
 import { ListHarnessesQuery } from '@runs/application/queries/list-harnesses.query';
 import {
@@ -22,7 +32,34 @@ import {
 @ApiParam({ name: 'slug', example: 'acme' })
 @Controller('workspaces/:slug/harnesses')
 export class HarnessController {
-  constructor(private readonly queryBus: QueryBus) {}
+  constructor(
+    private readonly queryBus: QueryBus,
+    private readonly commandBus: CommandBus,
+  ) {}
+
+  @Post('retry')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'retryHeldHarnesses',
+    summary: 'Try the harnesses held for a rejected credential again',
+    description:
+      'After the runner credential was fixed, each harness of the workspace that its provider rejected the credential of lets its next queued run start, to see whether the credential works now.',
+  })
+  @ApiNoContentResponse({ description: 'The next queued runs may start' })
+  @ApiNotFoundResponse({ description: 'No such workspace for this caller' })
+  async retry(
+    @Param('slug') slug: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    const retried = await this.commandBus.execute<
+      RetryHeldHarnessesCommand,
+      boolean
+    >(new RetryHeldHarnessesCommand(slug, user.id));
+
+    if (!retried) {
+      throw new NotFoundException();
+    }
+  }
 
   @Get()
   @ApiOperation({

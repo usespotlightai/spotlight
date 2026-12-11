@@ -1,6 +1,6 @@
 import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-claim-locks.port';
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import { RunClaims } from '@runs/application/services/run-claims.service';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import {
   orderedFor,
@@ -78,7 +78,7 @@ const claimsOver = (
       completedKeysAmong: vi.fn(async () => []),
     }),
     waits,
-    partial<UsageLimitHolds>(holds),
+    partial<HarnessHolds>(holds),
     partial<LoggerPort>(logger),
   );
 

@@ -321,7 +321,7 @@ export class ReplayEntry {
     return this.state.dueAt;
   }
 
-  // A run that ended for its runner's usage limit tells nothing of the config, so its task runs again after a wait while tries are left (R10-36).
+  // A run that ended for its runner's usage limit, or for a credential the model provider rejected, tells nothing of the config, so its task runs again after a wait while tries are left (R10-36, R11-P3-14).
   get wantsAnotherRun(): boolean {
     const end = this.state.end;
 
