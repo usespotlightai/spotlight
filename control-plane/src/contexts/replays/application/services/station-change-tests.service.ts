@@ -986,6 +986,7 @@ export class StationChangeTests {
               price?.kind === 'priced' ? price.judging : null,
               runs,
               ready.calibrates,
+              tasks,
             ),
             ceiling,
             searchCeiling,

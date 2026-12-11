@@ -29,6 +29,8 @@ export interface ChangeJudgeRequest {
   readonly reference: JudgedReference;
   readonly guidanceRequested: boolean;
   readonly blockedTools: readonly string[];
+  /** A replay's run, in a sandbox; false for the work a station did on the task itself, as people received it. */
+  readonly replayed: boolean;
 }
 
 export interface ChangeJudgeAnswer {

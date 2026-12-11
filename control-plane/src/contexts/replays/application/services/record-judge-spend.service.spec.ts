@@ -2,9 +2,12 @@ import type { ChangeJudgePort } from '@replays/application/ports/change-judge.po
 import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import { RecordJudgeSpend } from '@replays/application/services/record-judge-spend.service';
 import { InMemoryReplays } from '@replays/application/services/replays.fake-spec';
+import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -14,6 +17,8 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-03T18:00:00.000Z');
@@ -77,6 +82,7 @@ const recorder = (memory: InMemoryReplays) =>
     memory.proposalRepository,
     memory.proposalSpendRepository,
     memory.replaySpendRepository,
+    memory.ownWorkRepository,
   );
 
 const spent = (purpose: string, key: string, amount: number) => ({
@@ -175,5 +181,57 @@ describe('RecordJudgeSpend', () => {
     ).toEqual([['replay_true', 'station_1']]);
     expect(spends.map((each) => each.spent)).toEqual([Money.of(0.07, 'USD')]);
     expect(memory.judgeSpends.size).toBe(1);
+  });
+
+  it('counts judging the own work of a first run people sent back against the calibration that asked for it (R11-P3-18)', async () => {
+    const memory = new InMemoryReplays();
+    const sentBack = RunId.of('run_sent_back');
+    const calibrating = replayOf(null, true);
+
+    await memory.ownWorkRepository.add(
+      OwnWorkJudgment.requested({
+        replayId: calibrating.id,
+        workspaceId: WorkspaceId.of('ws_1'),
+        original: sentBack,
+        taskId: TaskId.of('task_1'),
+        reference: AcceptedReference.of({
+          run: RunId.of('run_accepted'),
+          stacks: [],
+        }),
+        at: NOW,
+      }),
+    );
+    const recording = new RecordJudgeSpend(
+      partial<ChangeJudgePort>({
+        roundOf: (session) =>
+          ChangeJudgingRound.of({
+            runId: RunId.of(session.key),
+            judging: OWN_WORK_ATTEMPT,
+            attempt: 1,
+          }),
+      }),
+      partial<PairJudgePort>({ roundOf: () => null }),
+      partial<ReplayRepository>({
+        ranAs: async () => null,
+        find: async (id) => (id.equals(calibrating.id) ? calibrating : null),
+      }),
+      memory.judgeSpendRepository,
+      partial<ClockPort>({ now: () => NOW }),
+      memory.proposalRepository,
+      memory.proposalSpendRepository,
+      memory.replaySpendRepository,
+      memory.ownWorkRepository,
+    );
+
+    await recording.spent(spent('replays.change-judge', sentBack.value, 0.04));
+    await recording.spent(
+      spent('replays.change-judge', 'run_never_asked', 0.04),
+    );
+
+    const spends = await memory.replaySpendRepository.ofReplays([
+      calibrating.id,
+    ]);
+
+    expect(spends.map((each) => each.spent)).toEqual([Money.of(0.04, 'USD')]);
   });
 });

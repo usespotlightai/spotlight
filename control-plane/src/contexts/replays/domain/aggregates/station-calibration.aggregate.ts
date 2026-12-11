@@ -239,6 +239,7 @@ const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.sentBackRuns === other.sentBackRuns &&
   one.sentBackSucceeded === other.sentBackSucceeded &&
   one.sentBackTasks === other.sentBackTasks &&
+  one.sentBackMeasure === other.sentBackMeasure &&
   one.referenceMisses === other.referenceMisses &&
   one.unreachedRuns === other.unreachedRuns &&
   one.missedClaims.length === other.missedClaims.length &&

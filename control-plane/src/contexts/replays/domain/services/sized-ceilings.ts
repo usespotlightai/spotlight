@@ -5,7 +5,7 @@ import {
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
-  CALIBRATION_JUDGINGS,
+  calibrationJudgingsOf,
   judgingCost,
 } from '@replays/domain/services/judging-price';
 import { checkCostOf } from '@replays/domain/services/replay-check-plan';
@@ -49,7 +49,10 @@ const plannedSearchCost = (
     price.judging &&
     judgingCost(
       price.judging,
-      runs + (calibrates ? seedRuns * (CALIBRATION_JUDGINGS - 1) : 0),
+      runs +
+        (calibrates
+          ? calibrationJudgingsOf(seedRuns, split.runs) - seedRuns
+          : 0),
     );
 
   return (

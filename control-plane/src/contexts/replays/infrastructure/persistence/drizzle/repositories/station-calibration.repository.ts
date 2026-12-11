@@ -59,6 +59,7 @@ const measureOf = (calibration: StationCalibration) => ({
   sentBackRuns: calibration.figures.sentBackRuns,
   sentBackSucceeded: calibration.figures.sentBackSucceeded,
   sentBackTasks: calibration.figures.sentBackTasks,
+  sentBackMeasure: calibration.figures.sentBackMeasure,
   missedClaims: calibration.figures.missedClaims,
   referenceMisses: calibration.figures.referenceMisses,
   unreachedRuns: calibration.figures.unreachedRuns,

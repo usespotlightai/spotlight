@@ -19,6 +19,7 @@ const OFF_LIVE = {
   pairedTasks: 25,
   sentBackRuns: 0,
   sentBackSucceeded: 0,
+  sentBackMeasure: 'replays',
   uncorrectedTasks: 31,
   sentBackTasks: 0,
   sidesRead: ['accepted'],
@@ -541,14 +542,40 @@ describe('stationChangeRefusalReason', () => {
           succeeded: 5,
           pairedTasks: 30,
           uncorrectedTasks: 3,
-          sentBackRuns: 54,
-          sentBackSucceeded: 30,
+          sentBackRuns: 27,
+          sentBackSucceeded: 15,
           sentBackTasks: 27,
+          sentBackMeasure: 'own-work',
           sidesRead: ['sent-back'],
         },
       }),
     ).toBe(
-      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back (30 of 54 replays of first runs they sent back or corrected succeeded; Spotlight allows at most 30%). Two replays of the same task disagreed on 10% of 30 tasks, within the 20% Spotlight allows. The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too, then start a calibration again.',
+      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). Two replays of the same task disagreed on 10% of 30 tasks, within the 20% Spotlight allows. The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too, then start a calibration again.',
+    );
+  });
+
+  it('says what each side of an off-live reading measured: replays of accepted work, the judge’s verdict on work sent back (R11-P3-18)', () => {
+    const said = stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+      warning: {
+        ...OFF_LIVE,
+        shortfalls: ['discordance'],
+        success: 0.9,
+        runs: 20,
+        succeeded: 18,
+        uncorrectedTasks: 10,
+        sentBackRuns: 10,
+        sentBackSucceeded: 1,
+        sentBackTasks: 10,
+        sentBackMeasure: 'own-work',
+        sidesRead: ['accepted', 'sent-back'],
+      },
+    });
+
+    expect(said).toContain(
+      'Replays of first runs people accepted succeeded in 90% of 20 runs, enough against the 70% Spotlight needs.',
+    );
+    expect(said).toContain(
+      'The judge passed 10% of 10 runs people sent back, as they received them, within the 30% Spotlight allows.',
     );
   });
 

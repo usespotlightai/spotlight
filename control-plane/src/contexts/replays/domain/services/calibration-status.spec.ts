@@ -215,6 +215,7 @@ describe('calibrationGateOf', () => {
     pairedTasks: 10,
     sentBackRuns: 0,
     sentBackSucceeded: 0,
+    sentBackMeasure: 'replays',
     uncorrectedTasks: 10,
     sentBackTasks: 0,
     sidesRead: ['accepted'],

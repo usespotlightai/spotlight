@@ -32,6 +32,7 @@ export class JudgedRuns implements JudgedRunsPort {
           lines: each.lines,
         })),
         blockedTools: [...run.blockedTools],
+        replayed: run.trial,
         handover: run.handover && {
           note: run.handover.note,
           to: run.handover.to,

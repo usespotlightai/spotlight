@@ -15,7 +15,7 @@ import type { TaskGroupingRepository } from '@maintenance/domain/repositories/ta
 import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
 import {
   type OutsideCause,
-  outsideCauseOfAnswer,
+  outsideCauseOfMessage,
 } from '@maintenance/domain/services/outside-cause';
 import {
   correctedWorkOf,
@@ -163,10 +163,12 @@ export class RecordCorrections {
       return;
     }
 
-    const outside =
+    const outside = outsideCauseOfMessage(
+      note.text,
       noteKind === 'answered'
-        ? outsideCauseOfAnswer(await this.work.stopAnswered(taskId, position))
-        : null;
+        ? await this.work.stopAnswered(taskId, position)
+        : null,
+    );
 
     await this.recorded(task, { ...this.fromNote(note, 'message'), outside });
   }

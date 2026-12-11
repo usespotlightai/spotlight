@@ -26,6 +26,7 @@ const OFF_LIVE = {
   succeeded: 5,
   sentBackRuns: 0,
   sentBackSucceeded: 0,
+  sentBackMeasure: 'replays',
   uncorrectedTasks: 12,
   sentBackTasks: 0,
   sidesRead: ['accepted'],

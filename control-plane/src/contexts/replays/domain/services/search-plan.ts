@@ -1,6 +1,6 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
-  CALIBRATION_JUDGINGS,
+  calibrationJudgingsOf,
   judgingCost,
   runsPaidBy,
 } from '@replays/domain/services/judging-price';
@@ -99,7 +99,8 @@ export const searchPlanOf = (
       judgingPerSession,
       judged +
         (search.calibrates
-          ? Math.min(seedRuns, judged) * (CALIBRATION_JUDGINGS - 1)
+          ? calibrationJudgingsOf(Math.min(seedRuns, judged), split.runs) -
+            Math.min(seedRuns, judged)
           : 0),
     );
 

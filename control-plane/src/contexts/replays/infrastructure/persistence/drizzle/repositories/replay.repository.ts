@@ -180,7 +180,9 @@ const reasonsOf = (row: EntryRow): EntryReason[] =>
     return reasonOf(each.code, each.detail, each);
   });
 
-const judgingOf = (stored: StoredEntryJudging | null): EntryJudging | null => {
+export const judgingOf = (
+  stored: StoredEntryJudging | null,
+): EntryJudging | null => {
   if (!stored) {
     return null;
   }
@@ -193,7 +195,9 @@ const judgingOf = (stored: StoredEntryJudging | null): EntryJudging | null => {
     : EntryJudging.requested();
 };
 
-const judgingRow = (judging: EntryJudging | null): StoredEntryJudging | null =>
+export const judgingRow = (
+  judging: EntryJudging | null,
+): StoredEntryJudging | null =>
   judging && {
     verdict: judging.verdict && {
       reference: judging.verdict.reference,

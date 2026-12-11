@@ -1,6 +1,6 @@
 {
-  "id": "16c73b84-5d96-4421-90ff-e472fb2f4d10",
-  "prevId": "da8baefd-7453-4d0e-bd48-0bf544caf540",
+  "id": "c0d84ba1-342a-4071-a493-4c4b25a3b932",
+  "prevId": "c7ddc39d-f712-4d8b-a4bd-63294e7088c4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12552,6 +12552,591 @@
       },
       "isRLSEnabled": false
     },
+    "public.memory_proposal": {
+      "name": "memory_proposal",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "set_id": {
+          "name": "set_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "station_id": {
+          "name": "station_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repository": {
+          "name": "repository",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paths": {
+          "name": "paths",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "steps": {
+          "name": "steps",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notes": {
+          "name": "notes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "forgets": {
+          "name": "forgets",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "forget_reason": {
+          "name": "forget_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "memory_proposal_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'proposed'"
+        },
+        "pull_request_repository": {
+          "name": "pull_request_repository",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pull_request_url": {
+          "name": "pull_request_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_set_id": {
+          "name": "written_set_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_name": {
+          "name": "written_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_by_id": {
+          "name": "closed_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_by_id": {
+          "name": "accepted_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unwritable": {
+          "name": "unwritable",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "memory_proposal_position_idx": {
+          "name": "memory_proposal_position_idx",
+          "columns": [
+            {
+              "expression": "set_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_proposal_settled_idx": {
+          "name": "memory_proposal_settled_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "settled_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_proposal_pull_request_idx": {
+          "name": "memory_proposal_pull_request_idx",
+          "columns": [
+            {
+              "expression": "pull_request_url",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_proposal_unwritable_idx": {
+          "name": "memory_proposal_unwritable_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"memory_proposal\".\"unwritable\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "memory_proposal_set_id_memory_proposal_set_id_fk": {
+          "name": "memory_proposal_set_id_memory_proposal_set_id_fk",
+          "tableFrom": "memory_proposal",
+          "tableTo": "memory_proposal_set",
+          "columnsFrom": [
+            "set_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "memory_proposal_position_not_negative": {
+          "name": "memory_proposal_position_not_negative",
+          "value": "\"memory_proposal\".\"position\" >= 0"
+        },
+        "memory_proposal_forgets_with_reason": {
+          "name": "memory_proposal_forgets_with_reason",
+          "value": "(\"memory_proposal\".\"forgets\" is null) = (\"memory_proposal\".\"forget_reason\" is null)"
+        },
+        "memory_proposal_written_whole": {
+          "name": "memory_proposal_written_whole",
+          "value": "(\"memory_proposal\".\"written_set_id\" is null) = (\"memory_proposal\".\"written_name\" is null) and (\"memory_proposal\".\"written_set_id\" is null) = (\"memory_proposal\".\"pull_request_url\" is null) and (\"memory_proposal\".\"pull_request_url\" is null) = (\"memory_proposal\".\"pull_request_repository\" is null)"
+        },
+        "memory_proposal_opened_has_pull_request": {
+          "name": "memory_proposal_opened_has_pull_request",
+          "value": "\"memory_proposal\".\"state\" <> 'opened' or \"memory_proposal\".\"pull_request_url\" is not null"
+        },
+        "memory_proposal_unwritable_only_accepted": {
+          "name": "memory_proposal_unwritable_only_accepted",
+          "value": "not \"memory_proposal\".\"unwritable\" or \"memory_proposal\".\"state\" = 'accepted'"
+        },
+        "memory_proposal_accepted_has_no_pull_request": {
+          "name": "memory_proposal_accepted_has_no_pull_request",
+          "value": "\"memory_proposal\".\"state\" <> 'accepted' or \"memory_proposal\".\"pull_request_url\" is null"
+        },
+        "memory_proposal_settled_matches_state": {
+          "name": "memory_proposal_settled_matches_state",
+          "value": "(\"memory_proposal\".\"state\" in ('merged', 'closed')) = (\"memory_proposal\".\"settled_at\" is not null) and (\"memory_proposal\".\"closed_by_id\" is null or \"memory_proposal\".\"state\" = 'closed')"
+        },
+        "memory_proposal_accepted_whole": {
+          "name": "memory_proposal_accepted_whole",
+          "value": "(\"memory_proposal\".\"accepted_by_id\" is null) = (\"memory_proposal\".\"accepted_at\" is null)"
+        },
+        "memory_proposal_accepted_matches_state": {
+          "name": "memory_proposal_accepted_matches_state",
+          "value": "(\"memory_proposal\".\"state\" <> 'proposed' or \"memory_proposal\".\"accepted_by_id\" is null) and (\"memory_proposal\".\"state\" not in ('accepted', 'opened', 'merged') or \"memory_proposal\".\"accepted_by_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.memory_proposal_set": {
+      "name": "memory_proposal_set",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discarded": {
+          "name": "discarded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "drafting": {
+          "name": "drafting",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "stalled": {
+          "name": "stalled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "draft_failures": {
+          "name": "draft_failures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "job_attempts": {
+          "name": "job_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "job_due_at": {
+          "name": "job_due_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "waiting_since": {
+          "name": "waiting_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "memory_proposal_set_task_idx": {
+          "name": "memory_proposal_set_task_idx",
+          "columns": [
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_proposal_set_stalled_idx": {
+          "name": "memory_proposal_set_stalled_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"memory_proposal_set\".\"stalled\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_proposal_set_drafting_idx": {
+          "name": "memory_proposal_set_drafting_idx",
+          "columns": [
+            {
+              "expression": "job_due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"memory_proposal_set\".\"drafting\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "memory_proposal_set_attempts_not_negative": {
+          "name": "memory_proposal_set_attempts_not_negative",
+          "value": "\"memory_proposal_set\".\"job_attempts\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.memory_pull_request": {
+      "name": "memory_pull_request",
+      "schema": "",
+      "columns": {
+        "set_id": {
+          "name": "set_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repository": {
+          "name": "repository",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch": {
+          "name": "branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "memory_pull_request_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "held": {
+          "name": "held",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "memory_pull_request_branch_idx": {
+          "name": "memory_pull_request_branch_idx",
+          "columns": [
+            {
+              "expression": "set_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "repository",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_pull_request_current_idx": {
+          "name": "memory_pull_request_current_idx",
+          "columns": [
+            {
+              "expression": "set_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "repository",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"memory_pull_request\".\"state\" in ('open', 'closing')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_pull_request_url_idx": {
+          "name": "memory_pull_request_url_idx",
+          "columns": [
+            {
+              "expression": "url",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "memory_pull_request_set_id_memory_proposal_set_id_fk": {
+          "name": "memory_pull_request_set_id_memory_proposal_set_id_fk",
+          "tableFrom": "memory_pull_request",
+          "tableTo": "memory_proposal_set",
+          "columnsFrom": [
+            "set_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "memory_pull_request_set_id_url_pk": {
+          "name": "memory_pull_request_set_id_url_pk",
+          "columns": [
+            "set_id",
+            "url"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.memory_retirement": {
       "name": "memory_retirement",
       "schema": "",
@@ -13078,6 +13663,89 @@
           "value": "(\"memory_set\".\"source_repository\" is null) = (\"memory_set\".\"source_path\" is null) and (not \"memory_set\".\"writable\" or \"memory_set\".\"source_repository\" is not null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.memory_use": {
+      "name": "memory_use",
+      "schema": "",
+      "columns": {
+        "revision_id": {
+          "name": "revision_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "via": {
+          "name": "via",
+          "type": "memory_use_via",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "memory_use_run_idx": {
+          "name": "memory_use_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "memory_use_revision_id_memory_revision_id_fk": {
+          "name": "memory_use_revision_id_memory_revision_id_fk",
+          "tableFrom": "memory_use",
+          "tableTo": "memory_revision",
+          "columnsFrom": [
+            "revision_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "memory_use_revision_id_run_id_via_pk": {
+          "name": "memory_use_revision_id_run_id_via_pk",
+          "columns": [
+            "revision_id",
+            "run_id",
+            "via"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.arrival_ledger": {
@@ -14635,6 +15303,109 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.own_work_judgment": {
+      "name": "own_work_judgment",
+      "schema": "",
+      "columns": {
+        "replay_id": {
+          "name": "replay_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "original_run_id": {
+          "name": "original_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference_run_id": {
+          "name": "reference_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_stacks": {
+          "name": "reference_stacks",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "judging": {
+          "name": "judging",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pending": {
+          "name": "pending",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "own_work_judgment_original_idx": {
+          "name": "own_work_judgment_original_idx",
+          "columns": [
+            {
+              "expression": "original_run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "own_work_judgment_replay_id_original_run_id_pk": {
+          "name": "own_work_judgment_replay_id_original_run_id_pk",
+          "columns": [
+            "replay_id",
+            "original_run_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "own_work_judgment_pending_has_reference": {
+          "name": "own_work_judgment_pending_has_reference",
+          "value": "not \"own_work_judgment\".\"pending\" or \"own_work_judgment\".\"reference_run_id\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.replay": {
       "name": "replay",
       "schema": "",
@@ -15056,6 +15827,13 @@
         },
         "planned_hooks": {
           "name": "planned_hooks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "planned_memories": {
+          "name": "planned_memories",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -17456,6 +18234,14 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "sent_back_measure": {
+          "name": "sent_back_measure",
+          "type": "sent_back_measure",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'replays'"
         },
         "missed_claims": {
           "name": "missed_claims",
@@ -25603,7 +26389,8 @@
       "schema": "public",
       "values": [
         "base-moved",
-        "infrastructure-stop"
+        "infrastructure-stop",
+        "retry"
       ]
     },
     "public.pattern_concern": {
@@ -25690,6 +26477,27 @@
         "another-task",
         "time",
         "window-end"
+      ]
+    },
+    "public.memory_proposal_state": {
+      "name": "memory_proposal_state",
+      "schema": "public",
+      "values": [
+        "proposed",
+        "accepted",
+        "opened",
+        "merged",
+        "closed"
+      ]
+    },
+    "public.memory_pull_request_state": {
+      "name": "memory_pull_request_state",
+      "schema": "public",
+      "values": [
+        "open",
+        "closing",
+        "merged",
+        "closed"
       ]
     },
     "public.memory_retirement_state": {
@@ -26009,6 +26817,14 @@
         "control-underpowered",
         "source-drifted",
         "awaiting-live-runs"
+      ]
+    },
+    "public.sent_back_measure": {
+      "name": "sent_back_measure",
+      "schema": "public",
+      "values": [
+        "own-work",
+        "replays"
       ]
     },
     "public.unreplayable_reason": {

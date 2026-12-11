@@ -1,4 +1,7 @@
-import { headsAgainstBase } from '@github/domain/services/pushes-on-base';
+import {
+  baseTipAt,
+  headsAgainstBase,
+} from '@github/domain/services/pushes-on-base';
 import { describe, expect, it } from 'vitest';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 10, 10, minute));
@@ -64,5 +67,19 @@ describe('headsAgainstBase', () => {
         LATER,
       ),
     ).toEqual([]);
+  });
+});
+
+describe('baseTipAt', () => {
+  const base = [
+    { id: 40, after: 'base_3', at: at(4) },
+    { id: 20, after: 'base_2', at: at(2) },
+  ];
+
+  it('reads the base’s tip when a run started, and nothing when the listed pushes or the start do not say (DDD audit)', () => {
+    expect(baseTipAt(base, at(3))).toBe('base_2');
+    expect(baseTipAt(base, at(4))).toBe('base_3');
+    expect(baseTipAt(base, at(1))).toBeNull();
+    expect(baseTipAt(base, null)).toBeNull();
   });
 });

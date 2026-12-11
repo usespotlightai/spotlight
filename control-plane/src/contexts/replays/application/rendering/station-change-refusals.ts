@@ -14,6 +14,7 @@ import {
   SKIP_ADVICE,
   START_CALIBRATION,
   sentBackNeeded,
+  sentBackScoredOf,
   sentBackSuccessOf,
   shortfallsFirst,
   tooFewSides,
@@ -147,7 +148,7 @@ const offLiveFigures = (warning: OffLive): readonly string[] => {
     'sent-back': shortfalls.includes('sent-back')
       ? `${capitalized(judgeLooserThanTeam(warning))}.`
       : sidesRead.includes('sent-back')
-        ? `Replays of first runs people sent back succeeded in ${percent(sentBackSuccessOf(warning))} of ${runsOf(warning.sentBackRuns)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
+        ? `The judge passed ${percent(sentBackSuccessOf(warning))} of ${sentBackScoredOf(warning)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
         : null,
     discordance: discordanceSaid(
       Math.round(warning.discordance * warning.pairedTasks),

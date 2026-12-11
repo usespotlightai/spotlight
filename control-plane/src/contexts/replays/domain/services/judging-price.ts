@@ -4,7 +4,13 @@ import type { RubricVersion } from '@replays/domain/value-objects/rubric-version
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 // A calibration judges every run twice, to read the judge's agreement with itself (DOP-76); other replays judge a run once.
-export const CALIBRATION_JUDGINGS = 2;
+const CALIBRATION_JUDGINGS = 2;
+
+// The sessions a calibration judges: its runs, each CALIBRATION_JUDGINGS times, and once the work each first run people sent back handed over (R11-P3-18). Which originals people sent back is read only as it starts, so every one is planned for.
+export const calibrationJudgingsOf = (
+  runs: number,
+  originals: number,
+): number => runs * CALIBRATION_JUDGINGS + originals;
 
 // Older replays may predate judging being recorded (DOP-77): a price is read from the newest few only.
 const PRICED_FROM_NEWEST = 3;

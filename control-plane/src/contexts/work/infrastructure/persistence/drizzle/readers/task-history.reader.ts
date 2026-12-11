@@ -179,6 +179,23 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     taskId: TaskId,
     position: number,
   ): Promise<RunEndingCauseContract | null> {
+    const answer = firstOf(
+      await this.context.db
+        .select({ kind: taskNote.kind })
+        .from(taskNote)
+        .where(
+          and(
+            eq(taskNote.taskId, taskId.value),
+            eq(taskNote.position, position),
+          ),
+        ),
+    );
+
+    // Only an answer answers a stop; a message after one says nothing of it.
+    if (answer?.kind !== 'answered') {
+      return null;
+    }
+
     const asked = firstOf(
       await this.context.db
         .select({ failure: taskNote.failure })

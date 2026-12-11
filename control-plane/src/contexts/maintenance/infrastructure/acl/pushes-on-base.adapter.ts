@@ -12,6 +12,7 @@ export class PushesOnBase implements PushesOnBasePort {
     pullRequests: readonly string[],
     heads: readonly string[],
     until: Date,
+    startedAt: Date | null,
   ): Promise<readonly PushOnBase[] | null> {
     if (heads.length === 0) {
       return [];
@@ -19,7 +20,13 @@ export class PushesOnBase implements PushesOnBasePort {
 
     const found = await Promise.all(
       pullRequests.map((each) =>
-        this.pushes.onBase(workspaceId, PullRequestUrl.of(each), heads, until),
+        this.pushes.onBase(
+          workspaceId,
+          PullRequestUrl.of(each),
+          heads,
+          until,
+          startedAt,
+        ),
       ),
     );
 

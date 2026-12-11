@@ -1,5 +1,5 @@
 import {
-  CALIBRATION_JUDGINGS,
+  calibrationJudgingsOf,
   judgingCost,
   runsPaidBy,
 } from '@replays/domain/services/judging-price';
@@ -11,7 +11,8 @@ import type { Money } from '@replays/domain/value-objects/money.vo';
  * replay_check. The ceiling pays for the runs and for judging them (R10-21):
  * expected prices the runs by a run of the live config and never says more
  * than what the ceiling leaves runs once judging's part is kept; judging
- * prices each of those runs judged twice, and with expected stays within the
+ * prices each of those runs judged twice, and the work of each original
+ * people sent back once (R11-P3-18), and with expected stays within the
  * ceiling. Both are null until the live config is priced, judging also until
  * its judge is.
  */
@@ -67,7 +68,7 @@ export const calibrationPlanOf = (plan: {
   const judged = Math.min(runs, runsPaidBy(expected, perRun));
   const judging =
     judgingPerSession &&
-    judgingCost(judgingPerSession, judged * CALIBRATION_JUDGINGS);
+    judgingCost(judgingPerSession, calibrationJudgingsOf(judged, tasks));
   const leftToJudge = expected.leftUnder(ceiling);
 
   return {

@@ -6,6 +6,7 @@ import type {
   ClaimMiss,
 } from '@replays/domain/services/replay-calibration';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import type { SentBackMeasure } from '@replays/domain/value-objects/sent-back-measure';
 
 export interface CalibrationPassRuleDto {
   readonly claims: number;
@@ -29,6 +30,7 @@ export interface CalibrationReadingDto {
   readonly sentBackSucceeded: number;
   readonly sentBackSuccess: number | null;
   readonly sentBackTasks: number;
+  readonly sentBackMeasure: SentBackMeasure;
   readonly missedClaims: readonly ClaimMiss[];
   readonly referenceMisses: number;
   readonly unreachedRuns: number;

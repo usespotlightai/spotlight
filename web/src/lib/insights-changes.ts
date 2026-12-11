@@ -236,7 +236,7 @@ export const CHANGES_NOTE =
 
 const JUDGE_SIDES: Readonly<Record<JudgeReading['side'], string>> = {
   accepted: 'Accepted succeed',
-  'sent-back': 'Sent back succeed',
+  'sent-back': 'Sent back the judge passes',
   discordance: 'A/A discordance',
 };
 

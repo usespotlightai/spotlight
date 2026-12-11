@@ -5,6 +5,7 @@ import {
   InMemoryReplays,
   refreshingFor,
 } from '@replays/application/services/replays.fake-spec';
+import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -41,6 +42,7 @@ import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,6 +72,40 @@ const ended = async (
   await memory.replayRepository.add(replay);
 
   return replay;
+};
+
+const verdictOf = (passes: boolean) =>
+  JudgeVerdict.of({
+    reference: passes,
+    claimResults: [],
+    claims: [],
+    passThreshold: 1,
+    model: 'judge/model',
+    reasons: [],
+    guidance: null,
+  });
+
+// The judge's verdict on the own work of first runs people sent back, as the replay asked for it: it passes those named.
+const ownWorkJudged = async (
+  replayId: string,
+  originals: readonly string[],
+  passing: readonly string[] = [],
+) => {
+  for (const each of originals) {
+    await memory.ownWorkRepository.add(
+      OwnWorkJudgment.requested({
+        replayId: ReplayId.of(replayId),
+        workspaceId: STATION.workspaceId,
+        original: RunId.of(each),
+        taskId: TaskId.of(each.replace('original_', 'task_')),
+        reference: AcceptedReference.of({
+          run: RunId.of(`accepted_${each}`),
+          stacks: [],
+        }),
+        at: NOW,
+      }).judged(verdictOf(passing.includes(each))),
+    );
+  }
 };
 
 const endedOf = (replayId: string, searchId: SearchId | null = null) =>
@@ -173,6 +209,11 @@ describe('ReplayCalibrations', () => {
       suppliers.corrections.corrected.add(`original_${each}`);
     }
     await ended('replay_live', ['original_0', 'original_1', 'original_2']);
+    await ownWorkJudged('replay_live', [
+      'original_0',
+      'original_1',
+      'original_2',
+    ]);
 
     expect(
       await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
@@ -183,20 +224,22 @@ describe('ReplayCalibrations', () => {
           uncorrectedTasks: 9,
           success: 1,
           sentBackTasks: 3,
-          sentBackRuns: 6,
+          sentBackRuns: 3,
           sentBackSuccess: 0,
+          sentBackMeasure: 'own-work',
         },
       },
     });
   });
 
-  it('calibrates a station that sends most first runs back on those alone, once their replays fail (DOP-61)', async () => {
+  it('calibrates a station that sends most first runs back on those alone, once the judge fails their own work (DOP-61, R11-P3-18)', async () => {
     const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
 
     for (const each of sentBack) {
       suppliers.corrections.corrected.add(each);
     }
     await ended('replay_live', sentBack);
+    await ownWorkJudged('replay_live', sentBack);
 
     expect(
       await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
@@ -208,18 +251,66 @@ describe('ReplayCalibrations', () => {
     });
   });
 
-  it('reads off live when the judge passes the first runs people sent back (DOP-61)', async () => {
-    for (const each of Array(9).keys()) {
-      suppliers.corrections.corrected.add(`original_${each}`);
+  it('reads off live when the judge passes the own work of first runs people sent back (DOP-61, R11-P3-18)', async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
     }
     await ended('replay_live', ['original_0']);
+    await ownWorkJudged('replay_live', sentBack, sentBack.slice(1));
 
     expect(
       await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
     ).toMatchObject({
       kind: 'off-live',
       shortfalls: ['sent-back'],
-      calibration: { figures: { sentBackRuns: 18, sentBackSucceeded: 16 } },
+      calibration: { figures: { sentBackRuns: 9, sentBackSucceeded: 8 } },
+    });
+  });
+
+  it('tracks live when replays of work people sent back succeed but the judge fails the work itself (R11-P3-18)', async () => {
+    // r11-a Implementation: replays of conflict and CHANGELOG send-backs succeeded, and the judge was right that they did.
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await ended('replay_live', []);
+    await ownWorkJudged('replay_live', sentBack, ['original_0']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'tracks-live',
+      calibration: {
+        figures: {
+          sentBackRuns: 9,
+          sentBackSucceeded: 1,
+          sentBackMeasure: 'own-work',
+        },
+      },
+    });
+  });
+
+  it('reads the reading again when the judge’s verdict on own work comes in after its replay ended (R11-P3-18)', async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await ended('replay_live', []);
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+    expect([...memory.calibrations.values()][0]?.figures.sentBackRuns).toBe(0);
+
+    await ownWorkJudged('replay_live', sentBack);
+    await calibrations.ownWorkJudged(ReplayId.of('replay_live'));
+
+    expect([...memory.calibrations.values()][0]?.figures).toMatchObject({
+      sentBackRuns: 9,
+      sentBackSucceeded: 0,
     });
   });
 
@@ -539,6 +630,7 @@ describe('ReplayCalibrations', () => {
 
     it('reads again a kept reading whose replays answered the question asked before', async () => {
       await ended('replay_before', SENT_BACK);
+      await ownWorkJudged('replay_before', SENT_BACK);
       const calibrations = calibrationsFor(memory, suppliers, REFUSING);
       await calibrations.replayEnded(endedOf('replay_before'));
 
@@ -558,6 +650,7 @@ describe('ReplayCalibrations', () => {
         () => ON_HANDOVER,
       );
       await memory.replayRepository.add(replay);
+      await ownWorkJudged('replay_after', SENT_BACK);
       const calibrations = calibrationsFor(memory, suppliers, REFUSING);
       await calibrations.replayEnded(endedOf('replay_after'));
 
@@ -1259,9 +1352,9 @@ describe('ReplayCalibrations', () => {
       ).toMatchObject({
         outcome: 'ceiling-too-low',
         // 7.04 USD of runs and their judging, which the ceiling pays for too (R10-21).
-        needed: Money.of(17.04, 'USD'),
-        // 10 tasks twice, each run judged twice, at 0.25 USD a session.
-        judging: Money.of(10, 'USD'),
+        needed: Money.of(19.54, 'USD'),
+        // 10 tasks twice, each run judged twice, and each original's own work once (R11-P3-18), at 0.25 USD a session.
+        judging: Money.of(12.5, 'USD'),
       });
     });
 
@@ -1296,9 +1389,9 @@ describe('ReplayCalibrations', () => {
       const expected = present(plan?.expected ?? null).amount;
       const judging = present(plan?.judging ?? null).amount;
 
-      // 24 runs at 0.32 USD and 12 USD judging them twice would pass 15 USD: judging a run keeps 9.14 USD, runs get the 5.86 USD left.
-      expect(expected).toBeCloseTo(5.86);
-      expect(judging).toBeCloseTo(9.14);
+      // 24 runs at 0.32 USD and 15 USD judging them twice and each original's own work once would pass 15 USD: judging keeps 9.92 USD, runs get the 5.08 USD left.
+      expect(expected).toBeCloseTo(5.08);
+      expect(judging).toBeCloseTo(9.92);
       expect(expected + judging).toBeLessThanOrEqual(15 + 1e-9);
     });
 

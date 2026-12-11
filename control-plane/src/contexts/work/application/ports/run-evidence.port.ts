@@ -47,6 +47,8 @@ export interface EvidencedRun {
   readonly hunks: readonly EvidencedHunk[];
   /** The tools of the station that its trial left out, so that the run could not call them. */
   readonly blockedTools: readonly string[];
+  /** A trial's run, which replayed the task in a sandbox; false for a run on the task itself. */
+  readonly trial: boolean;
   /** The handover the run made on its task; null for a trial, whose handover never reached the task, or a run that made none. */
   readonly handover: EvidencedHandover | null;
   /** The round of the task at the station the run (or a trial's original) was ordered for; null for its first. */

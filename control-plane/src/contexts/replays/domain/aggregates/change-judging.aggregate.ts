@@ -8,6 +8,7 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import {
   type ClaimAttempt,
   type JudgingAttempt,
+  OWN_WORK_ATTEMPT,
   PROPOSAL_ATTEMPT,
   type ProposalAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
@@ -111,6 +112,21 @@ export class ChangeJudging
       ...first.state,
       attempt: input.attempt ?? PROPOSAL_ATTEMPT,
     });
+  }
+
+  // The work a first run people sent back submitted, judged by a calibration's judge against the change people accepted in the end (R11-P3-18).
+  static ownWork(input: {
+    runId: RunId;
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    criteria: JudgeCriteria;
+    reference: RunId;
+    referenceStacks: readonly string[];
+    now: Date;
+  }): ChangeJudging {
+    const first = ChangeJudging.requested(input);
+
+    return new ChangeJudging({ ...first.state, attempt: OWN_WORK_ATTEMPT });
   }
 
   static rehydrate(state: State): ChangeJudging {

@@ -22,7 +22,13 @@ const mergeability = {
 const FILES: Readonly<Record<string, readonly string[]>> = {
   'm1...h1': ['CHANGELOG.md', 'api/src/a.ts'],
   'm1...m2': ['CHANGELOG.md'],
+  'm2...h0': ['CHANGELOG.md', 'api/src/a.ts'],
+  'm0...m3': ['CHANGELOG.md', 'api/src/b.ts'],
+  'm2...m3': ['api/src/b.ts'],
 };
+
+// The commit each head was built on: h0 started from m0 and was pushed after main took m1 and m2.
+const BUILT_ON: Readonly<Record<string, string>> = { h1: 'm1', h0: 'm0' };
 
 // The branch took h1 after main's m1; main took m2 at minute 3 and m3 at minute 9.
 const activity = (asked: string[]): BranchActivityPort => ({
@@ -38,7 +44,7 @@ const activity = (asked: string[]): BranchActivityPort => ({
     asked.push(`${base}...${head}`);
 
     return {
-      headHoldsBase: head === 'h1',
+      mergeBase: BUILT_ON[head] ?? null,
       changed: FILES[`${base}...${head}`] ?? [],
     };
   },
@@ -54,13 +60,14 @@ describe('BranchPushes', () => {
         PULL_REQUEST,
         ['h1'],
         at(5),
+        null,
       ),
     ).toEqual([
       {
         head: 'h1',
-        heldBase: true,
         changed: ['CHANGELOG.md', 'api/src/a.ts'],
         baseChangedSince: ['CHANGELOG.md'],
+        baseChangedSinceStart: null,
       },
     ]);
     expect(asked).toEqual(['m1...h1', 'm1...m2']);
@@ -77,7 +84,7 @@ describe('BranchPushes', () => {
           branch === 'main'
             ? null
             : known.pushesTo(workspace, repository, branch, before),
-      }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], at(5)),
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], at(5), null),
     ).toBeNull();
     expect(asked).toEqual([]);
   });
@@ -91,8 +98,55 @@ describe('BranchPushes', () => {
         PULL_REQUEST,
         ['h1'],
         at(2),
+        null,
       ),
     ).toMatchObject([{ head: 'h1', baseChangedSince: [] }]);
     expect(asked).toEqual(['m1...h1']);
+  });
+
+  it('reads the base’s work from the commit a head was built on, when the base moved while its run went on (R11-P3-18)', async () => {
+    const asked: string[] = [];
+    const known = activity(asked);
+
+    expect(
+      await new BranchPushes(mergeability, {
+        ...known,
+        pushesTo: async (workspace, repository, branch, before) =>
+          branch === 'main'
+            ? known.pushesTo(workspace, repository, branch, before)
+            : [{ id: 40, after: 'h0', at: at(4) }],
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], at(10), at(0)),
+    ).toEqual([
+      {
+        head: 'h0',
+        changed: ['CHANGELOG.md', 'api/src/a.ts'],
+        baseChangedSince: ['CHANGELOG.md', 'api/src/b.ts'],
+        baseChangedSinceStart: null,
+      },
+    ]);
+    expect(asked).toEqual(['m2...h0', 'm0...m3']);
+  });
+
+  it('also reads the base’s work from the base’s tip when the run started, when that is later than the commit its head was built on (DDD audit)', async () => {
+    const asked: string[] = [];
+    const known = activity(asked);
+
+    expect(
+      await new BranchPushes(mergeability, {
+        ...known,
+        pushesTo: async (workspace, repository, branch, before) =>
+          branch === 'main'
+            ? known.pushesTo(workspace, repository, branch, before)
+            : [{ id: 40, after: 'h0', at: at(4) }],
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], at(10), at(3)),
+    ).toEqual([
+      {
+        head: 'h0',
+        changed: ['CHANGELOG.md', 'api/src/a.ts'],
+        baseChangedSince: ['CHANGELOG.md', 'api/src/b.ts'],
+        baseChangedSinceStart: ['api/src/b.ts'],
+      },
+    ]);
+    expect(asked).toEqual(['m2...h0', 'm0...m3', 'm2...m3']);
   });
 });

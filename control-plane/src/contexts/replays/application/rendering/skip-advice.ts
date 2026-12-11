@@ -162,8 +162,16 @@ export const sentBackSuccessOf = (
     ? warning.sentBackSucceeded / warning.sentBackRuns
     : 0;
 
+// What a reading's sent-back side scored: the work people sent back as they received it, or on an older reading replays of it (R11-P3-18).
+export const sentBackScoredOf = (
+  warning: Pick<OffLive, 'sentBackRuns' | 'sentBackMeasure'>,
+): string =>
+  warning.sentBackMeasure === 'own-work'
+    ? `${runsOf(warning.sentBackRuns)} people sent back, as they received ${warning.sentBackRuns === 1 ? 'it' : 'them'}`
+    : `${warning.sentBackRuns} ${warning.sentBackRuns === 1 ? 'replay' : 'replays'} of first runs people sent back`;
+
 export const judgeLooserThanTeam = (warning: OffLive): string =>
-  `the judge passes work people sent back (${warning.sentBackSucceeded} of ${warning.sentBackRuns} replays of first runs they sent back or corrected succeeded; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+  `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
 
 const tasksCount = (count: number): string =>
   count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;

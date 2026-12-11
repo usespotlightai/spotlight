@@ -15,7 +15,7 @@ export interface GroupedCorrection {
   readonly text: string | null;
   readonly place: string | null;
   readonly commits: { readonly before: string; readonly after: string } | null;
-  // Why part of it is no mistake of the agent, as when the base moved after the agent pushed.
+  // Why part of it is no mistake of the agent, as when the base moved after the agent's run started.
   readonly outside: OutsideCause | null;
 }
 

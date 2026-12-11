@@ -3,12 +3,12 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export interface PushOnBaseDto {
   readonly head: string;
-  // Whether the head held its base branch's tip as it was when the head was pushed.
-  readonly heldBase: boolean;
-  // The files the head changed from that tip.
+  // The files the head changed from the base commit it was built on.
   readonly changed: readonly string[];
-  // The files the base changed after that tip, by the branch's next push or `until`.
+  // The files the base changed after that commit, by the branch's next push or `until`: while the run went on, and after it pushed.
   readonly baseChangedSince: readonly string[];
+  // The files the base changed after the run started, by the same push; null when its start is unknown or it started on the commit the head was built on.
+  readonly baseChangedSinceStart: readonly string[] | null;
 }
 
 export const BRANCH_PUSHES = Symbol('BRANCH_PUSHES');
@@ -20,5 +20,7 @@ export interface BranchPushesPort {
     pullRequest: PullRequestUrl,
     heads: readonly string[],
     until: Date,
+    // When the run that pushed the heads started.
+    startedAt: Date | null,
   ): Promise<readonly PushOnBaseDto[] | null>;
 }

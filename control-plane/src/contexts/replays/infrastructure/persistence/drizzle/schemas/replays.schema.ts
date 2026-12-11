@@ -49,6 +49,7 @@ import {
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-reason';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
+import { SENT_BACK_MEASURES } from '@replays/domain/value-objects/sent-back-measure';
 import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable-reason';
 import type {
   StoredAddedClaim,
@@ -1262,6 +1263,32 @@ export const changeJudging = pgTable(
   ],
 );
 
+// The judge's verdict, for one calibration replay, on the work a first run people sent back submitted (R11-P3-18).
+// An aggregate of its own: a replay's deletion deletes its judgments through the aggregate, never by a cascade.
+export const ownWorkJudgment = pgTable(
+  'own_work_judgment',
+  {
+    replayId: text('replay_id').notNull(),
+    originalRunId: text('original_run_id').notNull(),
+    workspaceId: text('workspace_id').notNull(),
+    taskId: text('task_id').notNull(),
+    referenceRunId: text('reference_run_id'),
+    referenceStacks: text('reference_stacks').array().notNull(),
+    judging: jsonb('judging').$type<StoredEntryJudging>().notNull(),
+    pending: boolean('pending').notNull(),
+    requestedAt: timestamptz('requested_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.replayId, table.originalRunId] }),
+    index('own_work_judgment_original_idx').on(table.originalRunId),
+    check(
+      'own_work_judgment_pending_has_reference',
+      sql`not ${table.pending} or ${table.referenceRunId} is not null`,
+    ),
+  ],
+);
+
 export const sideBySideJudging = pgTable(
   'side_by_side_judging',
   {
@@ -1327,6 +1354,8 @@ export const replayRunDecision = pgTable(
   ],
 );
 
+export const sentBackMeasure = pgEnum('sent_back_measure', SENT_BACK_MEASURES);
+
 export const stationCalibration = pgTable(
   'station_calibration',
   {
@@ -1349,6 +1378,10 @@ export const stationCalibration = pgTable(
     sentBackRuns: integer('sent_back_runs').notNull(),
     sentBackSucceeded: integer('sent_back_succeeded').notNull(),
     sentBackTasks: integer('sent_back_tasks').notNull(),
+    // Readings stored before R11-P3-18 read replays of the work people sent back.
+    sentBackMeasure: sentBackMeasure('sent_back_measure')
+      .notNull()
+      .default('replays'),
     missedClaims: jsonb('missed_claims')
       .$type<
         readonly {

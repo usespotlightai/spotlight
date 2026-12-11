@@ -385,7 +385,7 @@ describe('the Changes tab', () => {
         .map((each) => each.textContent),
     ).toEqual([
       'Accepted succeed not read',
-      'Sent back succeed 79% → 32% (at most 30%)',
+      'Sent back the judge passes 79% → 32% (at most 30%)',
       'A/A discordance 43% → 14% (at most 20%)',
     ]);
   });

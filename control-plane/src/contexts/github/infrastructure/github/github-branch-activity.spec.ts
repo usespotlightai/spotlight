@@ -93,7 +93,15 @@ beforeEach(() => {
     if (url.includes('/compare/m1...h1')) {
       return json({
         status: 'ahead',
+        merge_base_commit: { sha: 'm1' },
         files: [{ filename: 'CHANGELOG.md' }, { filename: 'api/src/a.ts' }],
+      });
+    }
+    if (url.includes('/compare/m2...h2')) {
+      return json({
+        status: 'diverged',
+        merge_base_commit: { sha: 'm1' },
+        files: [],
       });
     }
     return json({ status: 'diverged', files: [] });
@@ -175,15 +183,18 @@ describe('GitHubBranchActivity', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('says whether a head holds the base it is compared with, and the files it changed', async () => {
+  it('says which base commit a head was built on, and the files it changed from it (R11-P3-18)', async () => {
     expect(await activity.compared(WORKSPACE, REPOSITORY, 'm1', 'h1')).toEqual({
-      headHoldsBase: true,
+      mergeBase: 'm1',
       changed: ['CHANGELOG.md', 'api/src/a.ts'],
     });
     expect(await activity.compared(WORKSPACE, REPOSITORY, 'm2', 'h2')).toEqual({
-      headHoldsBase: false,
+      mergeBase: 'm1',
       changed: [],
     });
+    expect(
+      (await activity.compared(WORKSPACE, REPOSITORY, 'm3', 'h3')).mergeBase,
+    ).toBeNull();
   });
 
   it('reads a renamed file under both its paths, and no files from a list GitHub cut short', async () => {

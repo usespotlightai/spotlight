@@ -18,7 +18,7 @@ export type CauseRead =
 
 const UNPERMITTED: ReadonlySet<number> = new Set([401, 403]);
 
-// Whether a send-back at `at` of the run's work comes of its base moving after the run pushed, by commit order. A failure GitHub may recover from is thrown, to be read again.
+// Whether a send-back at `at` of the run's work comes of its base moving after the run started, by commit order. A failure GitHub may recover from is thrown, to be read again.
 export class BaseMovedCauses {
   constructor(
     private readonly work: Pick<WorkPort, 'producingRuns'>,
@@ -41,6 +41,7 @@ export class BaseMovedCauses {
         task.pullRequests.map((each) => each.url),
         heads,
         at,
+        run?.orderedAt ?? null,
       );
 
       return pushes === null
