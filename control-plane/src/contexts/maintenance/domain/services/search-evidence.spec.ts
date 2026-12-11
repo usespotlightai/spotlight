@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { signalOfCode } from '@maintenance/domain/services/pattern-signal';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { LIVE_ONLY_REFUSALS } from '@maintenance/domain/value-objects/failure-mode';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
   UsageFinding,
@@ -144,6 +148,37 @@ describe('what a station search compares on for a pattern', () => {
         .searchEnded('No candidate did better.', NOW)
         .searchesAutomatically(NOW),
     ).toBe(false);
+  });
+
+  it('proposes a failing call only a live run refuses for a canary from the start, since no replay can make it fail', () => {
+    const refused = found({
+      subject: JSON.stringify([
+        'Bash',
+        'spotlight handover',
+        'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again.',
+      ]),
+    });
+
+    expect(searchEvidenceOf(refused)).toMatchObject({
+      gate: 'yes',
+      proof: 'canary',
+      countsToolErrors: true,
+    });
+    expect(searchEvidenceOf(found())?.proof).toBe('replay');
+  });
+
+  it('knows the runner’s live-only refusals word for word', () => {
+    const runner = readFileSync(
+      join(
+        __dirname,
+        '../../../../../../data-plane/runner/internal/agentapi/agentapi.go',
+      ),
+      'utf8',
+    ).replace(/"\s*\+\s*"/g, '');
+
+    for (const refusal of LIVE_ONLY_REFUSALS) {
+      expect(runner).toContain(refusal);
+    }
   });
 
   it('gives none for a pattern found on no named task', () => {

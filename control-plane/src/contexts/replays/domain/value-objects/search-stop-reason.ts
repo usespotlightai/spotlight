@@ -42,3 +42,12 @@ const WITHOUT_A_VERDICT = [
 
 export const isWithoutAVerdict = (reason: SearchStopReason): boolean =>
   (WITHOUT_A_VERDICT as readonly SearchStopReason[]).includes(reason);
+
+// Read off the seed's pattern tasks: the rest of a calibrating seed still measures the station.
+const READ_OFF_THE_SEED = [
+  'not-replay-provable',
+  'pattern-unmeasured',
+] as const satisfies readonly SearchCutShort[];
+
+export const leavesSeedMeasuring = (reason: SearchStopReason): boolean =>
+  (READ_OFF_THE_SEED as readonly SearchStopReason[]).includes(reason);

@@ -6,7 +6,10 @@ import {
   patternSignalOf,
   signalCodeOf,
 } from '@maintenance/domain/services/pattern-signal';
-import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
+import {
+  FAILURE_MODES,
+  failsOnlyLive,
+} from '@maintenance/domain/value-objects/failure-mode';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -203,7 +206,7 @@ export const searchEvidenceOf = (
     code: signalCodeOf(defined.signal),
     shows: defined.shows,
     gate: defined.gate,
-    proof: forCanary ? 'canary' : 'replay',
+    proof: forCanary || failsOnlyLive(defined.signal) ? 'canary' : 'replay',
     unusedSkills: [],
     tasks,
     runs: runsOf(pattern),

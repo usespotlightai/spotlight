@@ -77,10 +77,11 @@ import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import type { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { SearchStartDetail } from '@replays/domain/value-objects/search-start-detail.vo';
 import type { SearchState } from '@replays/domain/value-objects/search-state';
-import type {
-  SearchCourseStopReason,
-  SearchCutShort,
-  SearchStopReason,
+import {
+  leavesSeedMeasuring,
+  type SearchCourseStopReason,
+  type SearchCutShort,
+  type SearchStopReason,
 } from '@replays/domain/value-objects/search-stop-reason';
 import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger';
 import type { SeedCandidate } from '@replays/domain/value-objects/seed-candidate.vo';
@@ -513,15 +514,30 @@ export class Search extends EventRecorder {
     return this.isActive && !this.isWaiting;
   }
 
+  // How many of its replay runs go at once: none once it ended, but for a calibrating seed it keeps.
+  get replayConcurrency(): number {
+    return this.runsReplays || this.keepsSeed
+      ? this.state.budget.concurrency
+      : 0;
+  }
+
+  private get keepsSeed(): boolean {
+    return this.keepsReplay(this.state.seed.replay.replayId);
+  }
+
   // It still runs replays: while it searches, or a finished search's reopened gate.
   get runsReplays(): boolean {
     return this.isActive || this.state.gate?.isPending === true;
   }
 
-  // What a waiting search keeps of the line's month for its gate replays.
+  // What a waiting search keeps of the line's month for its gate replays, or an ended one for the calibrating seed it keeps.
   get held(): Money {
-    return this.waitsForGateTasks
-      ? this.gateReserve
+    if (this.waitsForGateTasks) {
+      return this.gateReserve;
+    }
+
+    return this.keepsSeed
+      ? this.ceilingSplit.seedReplay
       : Money.none(this.state.budget.ceiling.currency);
   }
 
@@ -1048,6 +1064,27 @@ export class Search extends EventRecorder {
 
   get replayIds(): readonly ReplayId[] {
     return this.replays.map((each) => each.replayId);
+  }
+
+  // A calibrating seed that its pattern's reading cut short goes on to its end, so the station's reading is not paid for again.
+  keepsReplay(replayId: ReplayId): boolean {
+    const reason = this.stopReason;
+
+    return reason !== null && this.keepsSeedAfter(reason, replayId);
+  }
+
+  private keepsSeedAfter(
+    reason: SearchStopReason,
+    replayId: ReplayId,
+  ): boolean {
+    const { seed } = this.state;
+
+    return (
+      this.state.calibrates &&
+      leavesSeedMeasuring(reason) &&
+      seed.replay.is(replayId) &&
+      !seed.replay.hasEnded
+    );
   }
 
   get unendedReplays(): readonly ReplayId[] {
@@ -2436,7 +2473,9 @@ export class Search extends EventRecorder {
         ? { ...end, kind: SEARCH_LIFECYCLE.next(event, kind), pick: null }
         : { ...end, kind: SEARCH_LIFECYCLE.next(event, kind) };
     const runToCancel = this.activeRun;
-    const stopping = this.unendedReplays;
+    const stopping = this.unendedReplays.filter(
+      (each) => !this.keepsSeedAfter(stopReason, each),
+    );
     const ended = this.with({ stage });
 
     ended.record(

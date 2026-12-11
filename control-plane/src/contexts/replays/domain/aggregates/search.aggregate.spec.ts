@@ -2716,6 +2716,48 @@ describe('a search that aims at a pattern', () => {
     );
   });
 
+  it('lets a calibrating seed run to its end when its pattern tasks cut the search short, so the station’s reading is not paid for again', () => {
+    const runIds = searchRunIds();
+    const calibrating = startedFor({ calibrates: true });
+
+    for (const ended of [
+      calibrating.reproduced(seen(1, 6), later(1), runIds),
+      calibrating.reproduced(
+        { tasks: 0, shown: 0, scored: 0, otherShown: 0, otherScored: 35 },
+        later(1),
+        runIds,
+      ),
+    ]) {
+      expect(ended.pullEvents()).toContainEqual(
+        expect.objectContaining({ kind: 'search.ended', stopping: [] }),
+      );
+      expect(ended.keepsReplay(SEED)).toBe(true);
+      expect(ended.replayConcurrency).toBe(calibrating.concurrency);
+      expect(ended.held.amount).toBeGreaterThan(0);
+      expect(
+        ended
+          .recordReplayEndState(
+            SEED,
+            'finished',
+            charged(1),
+            later(2),
+            runIds,
+            false,
+          )
+          .keepsReplay(SEED),
+      ).toBe(false);
+    }
+
+    const turnedOff = calibrating.turnOff(later(1));
+
+    expect(turnedOff.keepsReplay(SEED)).toBe(false);
+    expect(turnedOff.replayConcurrency).toBe(0);
+    expect(turnedOff.held.amount).toBe(0);
+    expect(turnedOff.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'search.ended', stopping: [SEED] }),
+    );
+  });
+
   it('stops as unmeasured, not as not provable, when none of the pattern’s tasks could be scored (DOP-10)', () => {
     const runIds = searchRunIds();
     const ended = startedFor().reproduced(

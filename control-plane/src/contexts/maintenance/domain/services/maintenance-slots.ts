@@ -1,7 +1,11 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
+import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { searchAgainOf } from '@maintenance/domain/services/search-again';
-import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
+import {
+  FAILURE_MODES,
+  failsOnlyLive,
+} from '@maintenance/domain/value-objects/failure-mode';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -52,9 +56,15 @@ const CANARY_PROPOSALS_OPEN = 1;
 const proposesForCanary = (pattern: Pattern): boolean => {
   const { evidence } = pattern;
 
+  if (evidence.source !== 'usage') {
+    return false;
+  }
+
+  const defined = patternSignalOf(pattern);
+
   return (
-    evidence.source === 'usage' &&
-    FAILURE_MODES[evidence.finding.detector].gate === 'no'
+    FAILURE_MODES[evidence.finding.detector].gate === 'no' ||
+    (defined.observable && failsOnlyLive(defined.signal))
   );
 };
 
