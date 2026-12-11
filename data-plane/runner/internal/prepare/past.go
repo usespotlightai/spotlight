@@ -21,7 +21,7 @@ type Past struct {
 	At time.Time
 	// Bases holds, by checkout path, the commit the replayed run's base branch was at when it started. Where one is
 	// known, the base branch is served at exactly that commit and the other branches are put back by git's commit
-	// times, so a control plane whose clock runs ahead of git's does not serve commits the run never saw (R11-P3-12).
+	// times, so a control plane whose clock runs ahead of git's does not serve commits the run never saw.
 	Bases map[string]string
 	// Root holds the copies, outside the workspace.
 	Root string
@@ -78,7 +78,6 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 
 	at := o.Past.At
 	if base != "" {
-		// Both by git's clock: the later of the base branch's commit and the one the run started from.
 		at = time.Unix(max(committed(past, base), committed(past, checkout.Ref)), 0)
 	} else if at.IsZero() {
 		started, err := tree.output("log", "-1", "--format=%cI", checkout.Ref)
@@ -145,6 +144,9 @@ func rewind(past repository, at time.Time, pinned, pinnedAt string) (string, err
 		} else if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
 			branches[name] = true
 		}
+	}
+	if pinned != "" {
+		branches[pinned] = true
 	}
 
 	for name := range branches {

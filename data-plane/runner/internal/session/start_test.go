@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +46,7 @@ func TestRecordsTheArchiveRestoredAndTheCommitEachCheckoutIsAt(t *testing.T) {
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Attempt: 2, Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api"}, {Path: "web"}}}}
 
-	if err := recordStart(context.Background(), to, run, dir, "archive_1"); err != nil {
+	if err := recordStart(context.Background(), to, run, dir, "archive_1", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
@@ -71,7 +72,7 @@ func TestRecordsTheArchiveRestoredAndTheCommitEachCheckoutIsAt(t *testing.T) {
 func TestRecordsARunThatRestoredNothingAsStartingAfresh(t *testing.T) {
 	to := &recordedStarts{}
 
-	if err := recordStart(context.Background(), to, protocol.Run{ID: "run_1"}, t.TempDir(), ""); err != nil {
+	if err := recordStart(context.Background(), to, protocol.Run{ID: "run_1"}, t.TempDir(), "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
@@ -90,7 +91,7 @@ func TestTellsNothingWhenACheckoutHasNoCommitToName(t *testing.T) {
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api"}, {Path: "missing"}}}}
 
-	err := recordStart(context.Background(), to, run, dir, "")
+	err := recordStart(context.Background(), to, run, dir, "", slog.New(slog.DiscardHandler))
 
 	if err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Errorf("recording a checkout that is not there said %v", err)
@@ -115,12 +116,12 @@ func TestRecordsTheCommitEachCheckoutsBaseBranchWasAtAsTheRunFetchedIt(t *testin
 	to := &recordedStarts{}
 	run := protocol.Run{ID: "run_1", Spec: protocol.Spec{Checkouts: []protocol.Checkout{{Path: "api", Base: "develop"}}}}
 
-	if err := recordStart(context.Background(), to, run, dir, ""); err != nil {
+	if err := recordStart(context.Background(), to, run, dir, "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("record: %v", err)
 	}
 
 	want := protocol.CheckoutHead{Path: "api", Commit: head, Base: api}
 	if len(to.points) != 1 || len(to.points[0].Checkouts) != 1 || to.points[0].Checkouts[0] != want {
-		t.Errorf("recorded %+v, want %+v (R11-P3-12)", to.points, want)
+		t.Errorf("recorded %+v, want %+v", to.points, want)
 	}
 }

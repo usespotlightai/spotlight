@@ -6,7 +6,7 @@ const COMMIT = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 
 describe('CheckoutHead', () => {
-  it('keeps the commit its base branch was at, so a replay serves the base there (R11-P3-12)', () => {
+  it('keeps the commit its base branch was at, so a replay serves the base there', () => {
     const head = CheckoutHead.of({ path: 'api', commit: COMMIT, base: BASE });
 
     expect(head.base).toBe(BASE);

@@ -91,7 +91,6 @@ describe('Runs (Replays ACL)', () => {
     expect(order.workingCopy?.key).toBe(`replays/replay-${RUN.value}`);
     expect(order.extensions.replay).toEqual({
       archive: 'archive_1',
-      // The runner serves the base branch at the commit the original saw (R11-P3-12).
       checkouts: [
         { path: 'api', commit: 'abc', repository: 'acme/api', base: 'def' },
       ],

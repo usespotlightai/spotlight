@@ -123,7 +123,7 @@ describe('trialPlanFor', () => {
     ]);
   });
 
-  it('serves each checkout’s base branch where the original saw it start, by the recorded commit (R11-P3-12)', () => {
+  it('serves each checkout’s base branch where the original saw it start, by the recorded commit', () => {
     const BASE = 'b'.repeat(40);
     const started = original(FORK_API);
     const plan = trialPlanFor({

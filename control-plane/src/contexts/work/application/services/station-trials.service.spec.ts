@@ -512,7 +512,7 @@ describe('StationTrials', () => {
     expect(trials[0]?.configuredAs?.fingerprint).toBe(trial.fingerprint);
   });
 
-  it('orders the trial to serve the base branch where the run saw it start (R11-P3-12)', async () => {
+  it('orders the trial to serve the base branch where the run saw it start', async () => {
     const BASE = 'b'.repeat(40);
     facts = factsOf({
       startedFrom: {

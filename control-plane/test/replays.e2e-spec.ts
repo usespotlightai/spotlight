@@ -612,7 +612,6 @@ describe('a replay claimed by a runner', () => {
     expect(run.attempt).toBe(1);
     expect(spec.replay).toEqual({
       archive: original.archiveId,
-      // Served at the commit the original saw its base branch at, whatever either clock says (R11-P3-12).
       checkouts: [
         {
           path: 'api',

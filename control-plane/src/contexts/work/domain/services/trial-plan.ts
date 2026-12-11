@@ -151,15 +151,15 @@ export const trialPlanFor = ({
       resume: Resume.of({}),
       checkouts,
     },
-    checkouts: checkouts.map((each, at) => {
-      // The trial serves the base branch where the original saw it, not where either clock puts it (R11-P3-12).
-      const base = original.checkouts.find(
-        (started) => started.repository?.equals(each.repository) ?? false,
-      )?.base;
+    checkouts: checkouts.map((each) => {
+      const started = original.checkouts.find(
+        (checkout) => checkout.repository?.equals(each.repository) ?? false,
+      );
+      const base = started?.base;
 
       return {
         repository: each.repository,
-        commit: original.checkouts[at]?.commit ?? '',
+        commit: started?.commit ?? '',
         ...(nonEmpty(base) ? { base } : {}),
       };
     }),
