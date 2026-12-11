@@ -110,7 +110,7 @@ export class TakeTurn {
           ),
       stopRequested: turn.stopRequested,
       unbacked: outcome.handsOver
-        ? await this.claims.unbackedIn(runId, handover)
+        ? await this.claims.unbackedIn(runId, handover, task.ownedPullRequests)
         : [],
     });
 

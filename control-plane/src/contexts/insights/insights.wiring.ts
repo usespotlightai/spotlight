@@ -21,6 +21,7 @@ import {
   INSIGHTS_READER,
   type InsightsReaderPort,
 } from '@insights/application/ports/insights-reader.port';
+import { JUDGE_CHANGES } from '@insights/application/ports/judge-changes.port';
 import { LINE_HAND_OFFS } from '@insights/application/ports/line-hand-offs.port';
 import { LINE_RUN_SPEND } from '@insights/application/ports/line-run-spend.port';
 import {
@@ -288,6 +289,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     TeamScopes,
     INSIGHTS_READER,
     WORK,
+    JUDGE_CHANGES,
   ]),
   ...bindQueryHandler(
     ReadInsightsAgentConfigsQuery,

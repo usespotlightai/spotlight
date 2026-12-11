@@ -647,6 +647,53 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       anOutboxRecord(),
     );
     expect(await proposalsAt(SENT_BACK)).toHaveLength(1);
+
+    // Once merged and applied, its re-judging shows as its result among the team's config changes (R11-P3-10).
+    const applied = new Date();
+    await db
+      .update(schema.configPullRequest)
+      .set({
+        state: 'merged',
+        open: false,
+        dueAt: null,
+        mergedAt: applied,
+        appliedAt: applied,
+      })
+      .where(eq(schema.configPullRequest.id, present(pullRequest).id));
+
+    const changes = bodyOf<{ judgeChanges: readonly { stationId: string }[] }>(
+      await http()
+        .get(`/api/teams/${team.teamId.value}/insights/changes?period=7d`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+
+    expect(
+      changes.judgeChanges.filter((each) => each.stationId === SENT_BACK),
+    ).toEqual([
+      expect.objectContaining({
+        appliedAt: applied.toISOString(),
+        readings: [
+          expect.objectContaining({ side: 'accepted', before: 1, after: 1 }),
+          {
+            side: 'sent-back',
+            before: 1,
+            after: 0,
+            bar: 0.3,
+            atMost: true,
+            meets: true,
+          },
+          expect.objectContaining({ side: 'discordance' }),
+        ],
+      }),
+    ]);
+
+    // The line's later proposals open their own pull requests, so this one goes back to opening.
+    const { state, open, dueAt, mergedAt, appliedAt } = present(pullRequest);
+    await db
+      .update(schema.configPullRequest)
+      .set({ state, open, dueAt, mergedAt, appliedAt })
+      .where(eq(schema.configPullRequest.id, present(pullRequest).id));
   }, 180_000);
 
   it('keeps a claim the judge fails accepted work on once people started correcting work for it, as the accepted runs are older than the standard', async () => {

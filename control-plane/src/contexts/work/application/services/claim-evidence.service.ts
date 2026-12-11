@@ -3,12 +3,14 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import {
   claimedChecksIn,
+  type KnownPullRequest,
+  misstatedPullRequests,
   type UnbackedClaim,
   unbackedClaims,
 } from '@work/domain/services/claimed-checks';
 import type { Handover } from '@work/domain/value-objects/handover.vo';
 
-/** Holds what a hand-over note claims passes against the commands its run journalled. */
+/** Holds what a hand-over note claims against the commands its run journalled and the task's pull requests. */
 export class ClaimEvidence {
   constructor(
     private readonly journals: RunJournalReaderPort,
@@ -18,8 +20,23 @@ export class ClaimEvidence {
   async unbackedIn(
     runId: RunId,
     handover: Handover | null,
+    pullRequests: readonly KnownPullRequest[],
   ): Promise<readonly UnbackedClaim[]> {
-    if (!handover || claimedChecksIn(handover.note).length === 0) {
+    if (!handover) {
+      return [];
+    }
+
+    return [
+      ...misstatedPullRequests(handover.note, pullRequests),
+      ...(await this.checksIn(runId, handover)),
+    ];
+  }
+
+  private async checksIn(
+    runId: RunId,
+    handover: Handover,
+  ): Promise<readonly UnbackedClaim[]> {
+    if (claimedChecksIn(handover.note).length === 0) {
       return [];
     }
 

@@ -10,6 +10,7 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
@@ -571,6 +572,31 @@ describe('TakeTurn', () => {
 
       expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
         'Sorted by name. `npm run typecheck` and `npm test` pass.',
+      );
+    });
+  });
+
+  describe('a note that says its pull request is merged (R11-P3-9)', () => {
+    it('says so where Spotlight sees the pull request open', async () => {
+      const turn = turning({
+        task: claimedByTheRun().recordPullRequest(
+          RunId.of('run_1'),
+          PullRequestUrl.of('https://github.com/acme/widgets/pull/699'),
+          NOW,
+          line(),
+        ),
+      });
+
+      await turn.take(
+        handingOver('deploy', 'Task complete: the test added and merged.'),
+      );
+
+      expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
+        [
+          'Task complete: the test added and merged.',
+          '',
+          '**This note says #699 is merged, but Spotlight sees it open.**',
+        ].join('\n'),
       );
     });
   });
