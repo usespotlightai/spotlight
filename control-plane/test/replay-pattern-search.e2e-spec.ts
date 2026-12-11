@@ -39,21 +39,21 @@ import {
   CONFIG_FILE,
   CONFIG_LINE,
   createSet,
-  DELIVERY,
   db,
+  DELIVERY,
   drained,
   endedSearchRun,
   github,
   judged,
   leasedSearchRun,
   liveBlock,
-  type Original,
-  oraclesForgotten,
   openSearchFlow,
+  oraclesForgotten,
   originalsOf,
   owner,
   PROMPT_FILE,
   proposing,
+  replayRow,
   searchedAt,
   searchOf,
   searchRow,
@@ -61,6 +61,7 @@ import {
   team,
   teamPath,
   tenTasks,
+  type Original,
   WITHIN,
 } from './support/search-flow';
 
@@ -472,7 +473,7 @@ const probeRead = (searchId: string) =>
   }, WITHIN);
 
 describe('a station search asked to fix a pattern', () => {
-  it('replays the pattern’s tasks first when they join an existing set, and stops before the rest of its seed once they do not show it (DOP-10)', async () => {
+  it('replays the pattern’s tasks first when they join an existing set, and stops the search once they do not show it, and lets its calibrating seed run on to read the station (DOP-10)', async () => {
     await createSet(tenTasks.slice(0, 7));
     await policyAt(searchedAt(), {
       iterations: 1,
@@ -513,11 +514,23 @@ describe('a station search asked to fix a pattern', () => {
     );
 
     const row = await searchRow(started.id);
-    const ran = (await seedEntries()).filter((each) => each.runId !== null);
 
     expect(row?.stopReason).toBe('not-replay-provable');
     expect(row?.aim?.reproduction).toMatchObject({ tasks: 3, shown: 0 });
-    expect(ran.length).toBeLessThan(placed.length);
+
+    await eventually(async () => {
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+
+      return (await replayRow(started.seedReplay.replayId))?.state ===
+        'finished'
+        ? true
+        : null;
+    }, WITHIN);
+
+    expect((await seedEntries()).every((each) => each.runId !== null)).toBe(
+      true,
+    );
     expect(
       (await seedEntries())
         .filter(
@@ -563,7 +576,7 @@ describe('a station search asked to fix a pattern', () => {
     );
   });
 
-  it('ends as not provable by replay when the seed does not reproduce the pattern on its tasks, and sends the pattern on to a canary', async () => {
+  it('ends as not provable by replay when the seed does not reproduce the pattern on its tasks, sends the pattern on to a canary, and lets its calibrating seed finish', async () => {
     await createSet(await twentyTasks());
     await policyAt(searchedAt(), {
       iterations: 1,
@@ -594,6 +607,15 @@ describe('a station search asked to fix a pattern', () => {
         name,
       }),
     ).toMatchObject({ state: 'ended', waitsFor: 'canary' });
+    await eventually(async () => {
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+
+      return (await replayRow(started.seedReplay.replayId))?.state ===
+        'finished'
+        ? true
+        : null;
+    }, WITHIN);
   }, 180_000);
 
   it('ends inconclusive, saying why, when too few new failing tasks come within the wait', async () => {
