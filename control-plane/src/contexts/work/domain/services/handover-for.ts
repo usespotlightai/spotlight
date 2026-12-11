@@ -170,6 +170,15 @@ export const HandoverFor = {
       );
     }
 
+    if (outcome.failure?.code === 'credential-rejected') {
+      return ResolvedHandover.failed(
+        TaskNoteBody.of(
+          'The model provider kept rejecting the runner’s credential; fix it, then answer the task to try again.',
+        ),
+        TaskFailure.fromRun(outcome.failure.code),
+      );
+    }
+
     if (outcome.failure?.code === 'usage-limited') {
       return ResolvedHandover.failed(
         TaskNoteBody.of(

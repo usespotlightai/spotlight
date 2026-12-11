@@ -30,6 +30,8 @@ interface Reported {
   readonly message?: string | null;
   // Its harness's message says the model provider turned the runner's account away at a usage limit (R10-36).
   readonly usageLimited?: boolean;
+  // Its harness's message says the model provider rejected the runner's credential (R11-P3-14).
+  readonly credentialRejected?: boolean;
   // Its runner's message says GitHub refused or dropped a fetch for a reason that passes (R11-P3-1).
   readonly unfetched?: boolean;
   readonly handover?: object | null;
@@ -60,6 +62,7 @@ export class RunCompletion {
     readonly exitCode: ExitCode,
     readonly message: string | null,
     private readonly usageLimited: boolean,
+    private readonly credentialRejected: boolean,
     private readonly unfetched: boolean,
   ) {}
 
@@ -103,6 +106,7 @@ export class RunCompletion {
       exitCode,
       message,
       reported.usageLimited === true,
+      reported.credentialRejected === true,
       reported.unfetched === true,
     );
   }
@@ -120,6 +124,7 @@ export class RunCompletion {
           exitCode: this.exitCode,
           failed: true,
           usageLimited: this.usageLimited,
+          credentialRejected: this.credentialRejected,
           detail: this.message,
         });
       case 'setup-failed':

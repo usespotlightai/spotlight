@@ -3,6 +3,7 @@ import { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
 import { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
+import { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
@@ -113,6 +114,7 @@ export const RUNS_PAYLOAD_TYPES = [
   RunSuspended,
   RunUnfetched,
   RunUsageLimited,
+  RunCredentialRejected,
   RunPaused,
   RunBriefed,
   RunStartHooksSkipped,

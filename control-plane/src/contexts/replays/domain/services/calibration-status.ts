@@ -172,6 +172,7 @@ export const caveatOf = (
     ? {
         kind: 'replay-borderline',
         borderlines: status.borderlines,
+        unreachedRuns: status.calibration.figures.unreachedRuns,
         minSuccess: standard.minSuccess,
         maxSentBackSuccess: standard.maxSentBackSuccess,
         maxDiscordance: standard.maxDiscordance,
@@ -316,6 +317,7 @@ const warningOf = (
       sidesRead: sidesReadOf(figures, standard),
       missedClaims: figures.missedClaims,
       referenceMisses: figures.referenceMisses,
+      unreachedRuns: figures.unreachedRuns,
       minSuccess: standard.minSuccess,
       maxSentBackSuccess: standard.maxSentBackSuccess,
       maxDiscordance: standard.maxDiscordance,

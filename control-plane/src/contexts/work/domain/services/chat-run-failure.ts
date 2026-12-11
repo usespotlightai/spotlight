@@ -18,6 +18,12 @@ export const ChatRunFailure = {
       return null;
     }
 
+    if (result.failure.code === 'credential-rejected') {
+      return ChatMessageBody.of(
+        'The model provider kept rejecting the runner’s credential; fix it, then send again.',
+      );
+    }
+
     if (result.failure.code === 'usage-limited') {
       return ChatMessageBody.of(
         'The usage limit kept stopping the run; send it again later.',

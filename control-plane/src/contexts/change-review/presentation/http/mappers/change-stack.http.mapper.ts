@@ -36,6 +36,7 @@ import {
   PublicStackLayerResponseDto,
 } from '@change-review/presentation/http/dto/public-change-stack.response.dto';
 import { changeStackFailureText } from '@change-review/presentation/http/mappers/change-stack-failure.text';
+import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
 
 const stepOf = (step: CheckedStepDto): CheckedStepResponseDto =>
   new CheckedStepResponseDto(
@@ -150,7 +151,7 @@ const toStack = (stack: ChangeStackDto): ChangeStackResponseDto =>
     stack.runId,
     stack.push &&
       new PushOriginResponseDto(stack.push.head, stack.push.pushedBy),
-    stack.waiting && USAGE_LIMIT_WAIT,
+    stack.waiting && HOLD_WAITS[stack.waiting],
   );
 
 const toPublicStack = (
@@ -193,7 +194,10 @@ const toPublicStack = (
     removedOf(stack.removed),
   );
 
-const USAGE_LIMIT_WAIT = 'Waiting for the usage limit to reset.';
+const HOLD_WAITS: Readonly<Record<HarnessHoldContract, string>> = {
+  'usage-limit': 'Waiting for the usage limit to reset.',
+  'rejected-credential': "Waiting for the runner's credential to be fixed.",
+};
 
 export const ChangeStackHttpMapper = {
   toAnswer: answerOf,

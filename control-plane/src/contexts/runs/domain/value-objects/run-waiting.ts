@@ -1,3 +1,4 @@
+import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import type { RunState } from '@runs/domain/value-objects/run-state';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 
@@ -88,11 +89,11 @@ export const WaitCauses = {
   },
 };
 
-// Why a queued run waits, and since when; or that its harness's model account is held at a usage limit until a time (R11-P3-4).
+// Why a queued run waits, and since when; or that its harness is held, at a usage limit or for a rejected credential, until a time (R11-P3-4, R11-P3-14).
 export type RunWait =
   | (WaitCause & { readonly since: Date; readonly until: null })
   | {
-      readonly reason: 'usage-limit';
+      readonly reason: HoldCause;
       readonly quiet: null;
       readonly since: Date;
       readonly until: Date;
@@ -104,8 +105,9 @@ export interface QueuedRunWait extends WaitCause {
   readonly queuedAt: Date;
 }
 
-// A usage-limit hold on the run's harness, from when it began until runs may start again.
-export interface UsageLimitWait {
+// A hold on the run's harness, why, from when it began until runs may start again.
+export interface HarnessHoldWait {
+  readonly cause: HoldCause;
   readonly since: Date;
   readonly until: Date;
 }
@@ -116,11 +118,11 @@ interface WaitFacts {
   readonly reserved: boolean;
 }
 
-// A queued run waits out a usage-limit hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it, and a wait from an earlier queueing of the run no longer holds.
+// A queued run waits out a hold on its harness before anything else. Otherwise a wait holds while the run is queued and no runner is reserved for it, and a wait from an earlier queueing of the run no longer holds.
 export const currentWait = (
   run: WaitFacts,
   wait: QueuedRunWait | null,
-  held: UsageLimitWait | null = null,
+  held: HarnessHoldWait | null = null,
 ): RunWait | null => {
   if (run.state !== 'queued') {
     return null;
@@ -128,7 +130,7 @@ export const currentWait = (
 
   if (held) {
     return {
-      reason: 'usage-limit',
+      reason: held.cause,
       quiet: null,
       since: held.since,
       until: held.until,

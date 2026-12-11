@@ -1,3 +1,4 @@
+import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { Retry } from '@shared-kernel/domain/value-objects/retry.vo';
 import {
@@ -10,6 +11,7 @@ type Blame = 'candidate' | 'infrastructure';
 export const FAILURE_BLAME: Readonly<Record<RunFailureCode, Blame>> = {
   exited: 'candidate',
   'usage-limited': 'infrastructure',
+  'credential-rejected': 'infrastructure',
   refused: 'candidate',
   unprepared: 'infrastructure',
   unfetched: 'infrastructure',
@@ -36,5 +38,35 @@ const PAST_THE_LIMIT = Retry.backoff({
   maxDelayMs: 2 * 60 * 60_000,
 });
 
+// A run whose harness's provider rejected the runner's credential never reached its agent: it runs again on the same backoff, once its harness's hold lets it (R11-P3-14).
+const RUNS_AGAIN: ReadonlySet<string> = new Set<RunFailureCode>([
+  'usage-limited',
+  'credential-rejected',
+]);
+
 export const runAgainAfter = (end: RunEnd): Retry =>
-  end.failure === 'usage-limited' ? PAST_THE_LIMIT : Retry.never();
+  end.failure !== null && RUNS_AGAIN.has(end.failure)
+    ? PAST_THE_LIMIT
+    : Retry.never();
+
+// Failures that stop a run before its agent takes a turn: the provider rejected the runner's credential, or the runner never got ready or never started.
+const BEFORE_THE_AGENT: ReadonlySet<string> = new Set<RunFailureCode>([
+  'credential-rejected',
+  'unprepared',
+  'unfetched',
+  'unprovisioned',
+  'start-gate-unanswered',
+]);
+
+// An entry left unscored because its run failed before its agent took a turn, so a reading says it read nothing of it (R11-P3-14).
+export const neverReachedTheAgent = (entry: {
+  readonly succeeded: boolean | null;
+  readonly reasons: readonly EntryReason[];
+}): boolean =>
+  entry.succeeded === null &&
+  entry.reasons.some(
+    (each) =>
+      each.code === 'run-failed' &&
+      each.detail !== null &&
+      BEFORE_THE_AGENT.has(each.detail),
+  );

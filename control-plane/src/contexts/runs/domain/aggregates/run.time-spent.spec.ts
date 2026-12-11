@@ -147,7 +147,7 @@ describe('the time a run spends', () => {
       attempt: run.attempt.number,
       suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
       unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
-      limitedAttempts: run.limitedAttempts.map((each) => each.number),
+      heldAttempts: run.heldAttempts.map((each) => each.number),
     };
 
     expect(() => Run.rehydrate(stored)).not.toThrow();

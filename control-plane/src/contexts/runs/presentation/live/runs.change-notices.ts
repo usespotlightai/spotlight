@@ -6,6 +6,7 @@ import {
 import type { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunClaimed } from '@runs/domain/events/run-claimed.event';
+import type { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import type { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
@@ -44,6 +45,7 @@ type RunEvent =
   | RunUnclaimed
   | RunUnfetched
   | RunUsageLimited
+  | RunCredentialRejected
   | RunUsageRecorded;
 
 const RUN_KINDS = [
@@ -66,6 +68,7 @@ const RUN_KINDS = [
   'run.unclaimed',
   'run.unfetched',
   'run.usage-limited',
+  'run.credential-rejected',
   'run.usage-recorded',
 ];
 

@@ -1,5 +1,6 @@
 import type { QuietHostsResponseDto, RunWaitingResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
+import { workspacePath } from '@/lib/workspace';
 
 export type RunWaiting = RunWaitingResponseDto;
 
@@ -35,13 +36,25 @@ const resetAt = (at: string): string => {
       });
 };
 
-// A queued run whose model account met its usage limit says when it starts by itself.
+// A queued run whose model account met its usage limit says when it starts by itself; one whose credential the model provider rejected says so (R11-P3-14).
 export const pausedWordsOf = (
   waiting: RunWaiting | null | undefined,
-): string | null =>
-  waiting?.reason === 'usage-limit' && waiting.until !== null
+): string | null => {
+  if (waiting?.reason === 'rejected-credential') {
+    return 'Paused: the model provider rejected the runner’s credential.';
+  }
+
+  return waiting?.reason === 'usage-limit' && waiting.until !== null
     ? `Paused: usage limit until ${resetAt(waiting.until)}.`
     : null;
+};
+
+export const rejectsCredential = (
+  waiting: RunWaiting | null | undefined,
+): boolean => waiting?.reason === 'rejected-credential';
+
+export const secretsPath = (slug: string): string =>
+  `${workspacePath(slug)}/settings/secrets`;
 
 export const offlineWordsOf = (
   quiet: QuietHosts,

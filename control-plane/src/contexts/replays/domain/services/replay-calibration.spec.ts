@@ -2,9 +2,17 @@ import {
   aSet,
   BY,
   candidateOf,
+  endOf,
+  FINGERPRINT,
+  later,
+  measuresOf,
   NOW,
+  PASSED,
+  REFERENCE_MET,
   replayedAs,
   replayFor,
+  runIds,
+  slots,
 } from '@replays/domain/replays.fake-spec';
 import {
   barReadingOf,
@@ -79,9 +87,52 @@ const NONE_SENT_BACK = {
   sentBackTasks: 0,
   missedClaims: [],
   referenceMisses: 0,
+  unreachedRuns: 0,
 };
 
 describe('calibrationFiguresOf', () => {
+  it('counts the replays of first runs that never reached the agent, and reads nothing of them (R11-P3-14)', () => {
+    const replay = replayFor(
+      aSet(2),
+      'replay_live',
+      LIVE.id.value,
+      null,
+      true,
+      2,
+    );
+    const reserved = replay.reserving(
+      slots(replay.entries.length),
+      runIds(),
+      NOW,
+    );
+    const ended = reserved.entries.reduce((built, entry) => {
+      const run = entry.run;
+
+      if (!run) {
+        throw new Error('the entry has no run');
+      }
+
+      const confirmed = built.confirm(run, FINGERPRINT, NOW);
+
+      return entry.original.value === 'original_0' && entry.repeat === 1
+        ? confirmed.recordRunEnd(
+            run,
+            endOf('failed', { failure: 'credential-rejected' }),
+          )
+        : confirmed
+            .recordRunEnd(run, endOf('completed'))
+            .recordReview(run, PASSED, null, later(60_000))
+            .measure(run, measuresOf(1, 60_000, 10, 'USD'), later(61_000))
+            .recordVerdict(run, REFERENCE_MET, later(62_000));
+    }, reserved);
+    const outcome = ended.outcome();
+    const figures = calibrationFiguresOf(outcome, allOf(outcome));
+
+    expect(figures.unreachedRuns).toBe(1);
+    expect(figures.runs).toBe(3);
+    expect(figures.succeeded).toBe(3);
+  });
+
   it('measures success over every scored run and discordance over the tasks scored twice', () => {
     const outcome = liveReplay(4, 2, [
       'original_0#1',

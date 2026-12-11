@@ -99,9 +99,7 @@ export const run = pgTable(
     asks: runAsks('asks').notNull(),
     listed: boolean('listed').notNull(),
     exclusive: boolean('exclusive').notNull(),
-    waitsOutUsageLimits: boolean('waits_out_usage_limits')
-      .notNull()
-      .default(false),
+    waitsOutHolds: boolean('waits_out_holds').notNull().default(false),
     injectsSecrets: boolean('injects_secrets').notNull().default(false),
     workingCopyKey: text('working_copy_key'),
     workingCopyRejoinable: boolean('working_copy_rejoinable'),
@@ -153,7 +151,7 @@ export const run = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::integer[]`),
-    limitedAttempts: integer('limited_attempts')
+    heldAttempts: integer('held_attempts')
       .array()
       .notNull()
       .default(sql`'{}'::integer[]`),

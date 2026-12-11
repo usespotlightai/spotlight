@@ -17,6 +17,7 @@ describe('RunFailure', () => {
     ['timed-out', true, 3],
     ['unfetched', true, 4],
     ['usage-limited', true, 6],
+    ['credential-rejected', true, 6],
   ])(
     'states whether a run that %s may be retried (%s, %i attempts in all)',
     (code, allowsRetry, maxAttempts) => {
@@ -31,6 +32,7 @@ describe('RunFailure', () => {
     expect(Object.keys(RUN_FAILURES).sort()).toEqual(
       [
         'cancelled',
+        'credential-rejected',
         'exited',
         'start-gate-unanswered',
         'refused',

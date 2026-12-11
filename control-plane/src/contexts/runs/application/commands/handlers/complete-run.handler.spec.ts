@@ -5,7 +5,7 @@ import type {
   RunFileFacts,
   RunFileSource,
 } from '@runs/application/ports/run-files.port';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
@@ -77,7 +77,7 @@ const completing = (
   stored: {
     run?: () => Run;
     files?: RunFileSource;
-    holds?: UsageLimitHolds;
+    holds?: HarnessHolds;
   } = {},
 ) =>
   new CompleteRunHandler(
@@ -92,6 +92,7 @@ const completing = (
     stored.files ? runFilesFrom(stored.files) : runFilesFrom(),
     {
       showsAUsageLimit: (message) => message.includes('usage limit'),
+      showsARejectedCredential: (message) => message.includes('401'),
       usageLimitResetIn: (message) =>
         message.includes('resets') ? RESET : null,
     },
@@ -100,8 +101,8 @@ const completing = (
         message.includes('returned error: 403'),
     },
     stored.holds ??
-      partial<UsageLimitHolds>({
-        limited: async () => {},
+      partial<HarnessHolds>({
+        struck: async () => {},
         ranPast: async () => {},
       }),
   );
@@ -244,17 +245,20 @@ describe('CompleteRunHandler', () => {
     expect(await failedWith('Claude AI usage limit reached')).toBe(
       'usage-limited',
     );
+    expect(await failedWith('API Error: 401 Invalid bearer token')).toBe(
+      'credential-rejected',
+    );
     expect(await failedWith('boom')).toBe('exited');
   });
 
   it('holds the harness until the limit resets and puts a task’s run back on the queue to wait it out (R11-P3-4)', async () => {
     const saved: Run[] = [];
-    const limited: [string, Date | null, Date][] = [];
+    const limited: [string, string, Date | null, Date][] = [];
 
     await completing(async (run) => void saved.push(run), {
-      holds: partial<UsageLimitHolds>({
-        limited: async (at, resetsAt, now) =>
-          void limited.push([at.harness.value, resetsAt, now]),
+      holds: partial<HarnessHolds>({
+        struck: async (at, cause, resetsAt, now) =>
+          void limited.push([at.harness.value, cause, resetsAt, now]),
         ranPast: async () => {},
       }),
     }).execute(
@@ -267,17 +271,42 @@ describe('CompleteRunHandler', () => {
       ),
     );
 
-    expect(limited).toEqual([['dev', RESET, NOW]]);
+    expect(limited).toEqual([['dev', 'usage-limit', RESET, NOW]]);
     expect(saved[0]?.state).toBe('queued');
-    expect(saved[0]?.limitedAttempts.map((each) => each.number)).toEqual([1]);
+    expect(saved[0]?.heldAttempts.map((each) => each.number)).toEqual([1]);
+  });
+
+  it('holds the harness when the provider rejected the runner’s credential, and puts a task’s run back on the queue to wait it out (R11-P3-14)', async () => {
+    const saved: Run[] = [];
+    const struck: [string, string, Date | null][] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      holds: partial<HarnessHolds>({
+        struck: async (at, cause, resetsAt) =>
+          void struck.push([at.harness.value, cause, resetsAt]),
+        ranPast: async () => {},
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token',
+      ),
+    );
+
+    expect(struck).toEqual([['dev', 'rejected-credential', null]]);
+    expect(saved[0]?.state).toBe('queued');
+    expect(saved[0]?.heldAttempts.map((each) => each.number)).toEqual([1]);
   });
 
   it('lifts a hold the run let through when it ends past the limit (R11-P3-4)', async () => {
     const ranPast: string[] = [];
 
     await completing(async () => {}, {
-      holds: partial<UsageLimitHolds>({
-        limited: async () => {},
+      holds: partial<HarnessHolds>({
+        struck: async () => {},
         ranPast: async (run) => void ranPast.push(run.id.value),
       }),
     }).execute(new CompleteRunCommand('run_1', 'runner_1', 0, 'ended'));

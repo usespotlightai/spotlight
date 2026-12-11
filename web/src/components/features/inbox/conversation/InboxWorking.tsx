@@ -9,12 +9,14 @@ import { useParams } from 'react-router';
 
 import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOfflineHosts';
+import { CredentialFix } from '@/components/features/runs/CredentialFix';
 import { ARRIVING, type RunJournal, workingWordsOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import type { ShownProgress } from '@/lib/run';
 import {
   pausedWordsOf,
   quietHostsOf,
+  rejectsCredential,
   type RunWaiting,
 } from '@/lib/run-waiting';
 import { stationShare } from '@/lib/station';
@@ -73,6 +75,9 @@ export function InboxWorking({
           >
             {paused ?? workingWordsOf(progress, station, session)}
           </span>
+        )}
+        {paused !== null && rejectsCredential(waiting) && nonEmpty(slug) && (
+          <CredentialFix slug={slug} />
         )}
       </div>
 

@@ -2,8 +2,8 @@ import type { CompleteRunCommand } from '@runs/application/commands/runner.comma
 import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
@@ -36,7 +36,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly files: RunFileSources,
     private readonly harnessFailures: HarnessFailuresPort,
     private readonly prepareFailures: PrepareFailuresPort,
-    private readonly holds: UsageLimitHolds,
+    private readonly holds: HarnessHolds,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -54,6 +54,9 @@ export class CompleteRunHandler implements CommandHandlerPort<
         usageLimited:
           nonEmpty(command.message) &&
           this.harnessFailures.showsAUsageLimit(command.message),
+        credentialRejected:
+          nonEmpty(command.message) &&
+          this.harnessFailures.showsARejectedCredential(command.message),
         unfetched:
           nonEmpty(command.message) &&
           this.prepareFailures.showsAPassingFetchFailure(command.message),
@@ -100,7 +103,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     }
   }
 
-  // Once the completion is saved, so that a retried save places no second hold: a usage limit holds the harness, and a run let through that ended past it lifts the hold (R11-P3-4).
+  // Once the completion is saved, so that a retried save places no second hold: a usage limit or a rejected credential holds the harness, and a run let through that ended past it lifts the hold (R11-P3-4, R11-P3-14).
   private async holdAfter(
     run: Run,
     outcome: RunOutcome,
@@ -108,12 +111,19 @@ export class CompleteRunHandler implements CommandHandlerPort<
   ): Promise<void> {
     const now = this.clock.now();
 
-    if (outcome.failure?.code === 'usage-limited') {
-      await this.holds.limited(
+    const code = outcome.failure?.code;
+
+    if (code === 'usage-limited') {
+      await this.holds.struck(
         run,
+        'usage-limit',
         this.harnessFailures.usageLimitResetIn(message ?? '', now),
         now,
       );
+      return;
+    }
+    if (code === 'credential-rejected') {
+      await this.holds.struck(run, 'rejected-credential', null, now);
       return;
     }
 

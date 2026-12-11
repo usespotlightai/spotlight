@@ -62,3 +62,39 @@ describe('HarnessFailures.usageLimitResetIn (R11-P3-4)', () => {
     );
   });
 });
+
+describe('HarnessFailures.showsARejectedCredential (R11-P3-14)', () => {
+  const failures = new HarnessFailures();
+
+  it('tells a provider that rejected the runner’s credential from a run whose agent failed', () => {
+    expect(
+      failures.showsARejectedCredential(
+        'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token',
+      ),
+    ).toBe(true);
+    expect(
+      failures.showsARejectedCredential(
+        'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired"}}',
+      ),
+    ).toBe(true);
+    expect(
+      failures.showsARejectedCredential('Invalid API key · Please run /login'),
+    ).toBe(true);
+    expect(
+      failures.showsARejectedCredential('unexpected status 401 Unauthorized'),
+    ).toBe(true);
+    expect(
+      failures.showsARejectedCredential(
+        'Error: expected the endpoint to return 401 for a missing session',
+      ),
+    ).toBe(false);
+    expect(failures.showsARejectedCredential('Internal error: ENOSPC')).toBe(
+      false,
+    );
+    expect(
+      failures.showsARejectedCredential(
+        "You've hit your 5-hour limit · resets 2:20pm (UTC)",
+      ),
+    ).toBe(false);
+  });
+});

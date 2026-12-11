@@ -22,6 +22,7 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
     case 'cancelled':
     case 'exited':
     case 'usage-limited':
+    case 'credential-rejected':
     case 'refused':
     case 'unprepared':
       return outcome.detail;

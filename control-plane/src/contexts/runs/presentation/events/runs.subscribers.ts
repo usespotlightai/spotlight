@@ -1,14 +1,15 @@
 import type { RecordRunUsage } from '@runs/application/events/handlers/record-run-usage.handler';
 import type { BriefingMarks } from '@runs/application/services/briefing-marks.service';
+import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { PauseMarks } from '@runs/application/services/pause-marks.service';
 import type { ProvisionFailureMarks } from '@runs/application/services/provision-failure-marks.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
-import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
+import type { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import type { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
@@ -23,6 +24,10 @@ import {
   LINE_CHANGED,
   type LineChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import {
+  SECRET_CHANGED,
+  type SecretChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/secret-changed.integration-event';
 import {
   WORKSPACE_RUNNERS_CHANGED,
   type WorkspaceRunnersChangedIntegrationEvent,
@@ -41,13 +46,19 @@ const LEFT = [
   'run.suspended',
   'run.unfetched',
   'run.usage-limited',
+  'run.credential-rejected',
 ];
 
 type Ended = RunEnded | RunExhausted | RunCancelled;
 
-type Left = RunLeaseExpired | RunSuspended | RunUnfetched | RunUsageLimited;
+type Left =
+  | RunLeaseExpired
+  | RunSuspended
+  | RunUnfetched
+  | RunUsageLimited
+  | RunCredentialRejected;
 
-// An attempt that left its runner, or was never taken, without meeting the usage limit; one that met it changes the hold as it completes.
+// An attempt that left its runner, or was never taken, without meeting the hold's cause; one that met it changes the hold as it completes.
 const LEFT_SHORT_OF_THE_LIMIT = [
   'run.lease-expired',
   'run.suspended',
@@ -70,7 +81,7 @@ export const runsSubscribers = (reactions: {
   provisionFailures: ProvisionFailureMarks;
   usages: RecordRunUsage;
   queuedRunStores: QueuedRunStores;
-  usageLimitHolds: UsageLimitHolds;
+  harnessHolds: HarnessHolds;
 }): readonly DomainEventSubscriber[] => [
   subscribing<Ended>('runs.end-secret-grants-of-ended-run', ENDED, (event) =>
     reactions.credentials.endGrantsOf(event),
@@ -93,8 +104,7 @@ export const runsSubscribers = (reactions: {
   subscribing<LeftShortOfTheLimit>(
     'runs.free-usage-limit-probe-of-left-run',
     LEFT_SHORT_OF_THE_LIMIT,
-    (event) =>
-      reactions.usageLimitHolds.probeLeft(event.workspaceId, event.runId),
+    (event) => reactions.harnessHolds.probeLeft(event.workspaceId, event.runId),
   ),
   subscribing<RunPaused>(
     'runs.journal-when-a-run-paused',
@@ -152,6 +162,16 @@ export const runsSubscribers = (reactions: {
     (event) =>
       reactions.queuedRunStores.workspaceChanged(
         WorkspaceId.of(event.workspaceId),
+      ),
+  ),
+  subscribing<SecretChangedIntegrationEvent>(
+    'runs.retry-harness-held-for-its-credential-when-its-key-changed',
+    [SECRET_CHANGED],
+    (event, record) =>
+      reactions.harnessHolds.keyChanged(
+        WorkspaceId.of(event.workspaceId),
+        event.name,
+        record.recordedAt,
       ),
   ),
 ];

@@ -42,6 +42,21 @@ describe('calibrationCaveatText', () => {
     );
   });
 
+  it('says how many of its replays never reached the agent, if any (R11-P3-14)', () => {
+    expect(
+      calibrationCaveatText({
+        kind: 'replay-borderline',
+        borderlines: [{ figure: 'success', count: 13, of: 20 }],
+        unreachedRuns: 2,
+        minSuccess: 0.7,
+        maxSentBackSuccess: 0.5,
+        maxDiscordance: 0.2,
+      }),
+    ).toMatch(
+      / 2 of its replays never reached the agent, so the reading leaves them out\.$/,
+    );
+  });
+
   it('says a calibration is reading the station instead of asking for one (DOP-74)', () => {
     expect(
       calibrationCaveatText({ kind: 'replay-unread' }, 'measuring'),

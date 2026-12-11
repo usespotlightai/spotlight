@@ -1,14 +1,14 @@
 import type { RunFactsReaderPort } from '@runs/application/ports/run-facts-reader.port';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
+import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
-import { UsageLimitHold } from '@runs/domain/aggregates/usage-limit-hold.aggregate';
 import type { WorkingCopyArchive } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import {
   aCompletedArchive,
   anArchive,
 } from '@runs/domain/aggregates/working-copy-archive.fake-spec';
-import type { UsageLimitHoldRepository } from '@runs/domain/repositories/usage-limit-hold.repository';
+import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-hold.repository';
 import { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
@@ -61,7 +61,7 @@ const reading = ({
         archives.filter((each) => ids.some((id) => id.equals(each.id))),
       newestArchiveOf: async () => newest,
     }),
-    partial<UsageLimitHoldRepository>({ in: async () => [] }),
+    partial<HarnessHoldRepository>({ in: async () => [] }),
     partial<ClockPort>({ now: () => new Date('2026-11-01T00:00:00.000Z') }),
   );
 
@@ -135,9 +135,10 @@ describe('RunReadModel.of', () => {
     });
 
   it('says a queued run waits for the usage limit on its harness to reset (R11-P3-4)', async () => {
-    const hold = UsageLimitHold.placed({
+    const hold = HarnessHold.placed({
       workspaceId: WorkspaceId.of('ws_1'),
       harness: HarnessId.of('dev'),
+      cause: 'usage-limit',
       resetsAt: new Date('2026-11-01T02:20:00.000Z'),
       now: NOW,
     });
@@ -147,7 +148,7 @@ describe('RunReadModel.of', () => {
         waits: async () => [],
         archives: async () => [],
       }),
-      partial<UsageLimitHoldRepository>({ in: async () => [hold] }),
+      partial<HarnessHoldRepository>({ in: async () => [hold] }),
       partial<ClockPort>({ now: () => NOW }),
     );
 
@@ -194,7 +195,7 @@ describe('RunReadModel.of', () => {
         archives: async () => read([]),
         waits: async () => read([]),
       }),
-      partial<UsageLimitHoldRepository>({ in: async () => read([]) }),
+      partial<HarnessHoldRepository>({ in: async () => read([]) }),
       partial<ClockPort>({ now: () => NOW }),
     );
 

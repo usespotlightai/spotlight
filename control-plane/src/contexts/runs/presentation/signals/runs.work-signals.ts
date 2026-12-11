@@ -4,6 +4,7 @@ import {
 } from '@platform/signals/work-signal-mappers';
 import type { NetworkCallQueued } from '@runs/domain/events/network-call-queued.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
+import type { RunCredentialRejected } from '@runs/domain/events/run-credential-rejected.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
 import type { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import type { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
@@ -34,7 +35,8 @@ type ClaimableChange =
   | RunExhausted
   | RunSuspended
   | RunUnfetched
-  | RunUsageLimited;
+  | RunUsageLimited
+  | RunCredentialRejected;
 
 export const RUNS_WORK_SIGNALS: readonly WorkSignalMapper[] = [
   signalling<ClaimableChange>(
@@ -53,6 +55,7 @@ export const RUNS_WORK_SIGNALS: readonly WorkSignalMapper[] = [
       'run.suspended',
       'run.unfetched',
       'run.usage-limited',
+      'run.credential-rejected',
     ],
     (event) => workIn(event.workspaceId.value),
   ),

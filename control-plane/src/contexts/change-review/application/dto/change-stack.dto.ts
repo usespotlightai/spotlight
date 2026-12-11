@@ -2,6 +2,7 @@ import { CHANGE_STACK_STATES } from '@change-review/domain/lifecycles/change-sta
 import { ANSWER_GRADINGS } from '@change-review/domain/lifecycles/question-answer.lifecycle';
 import type { SkipCode } from '@change-review/domain/value-objects/stack-check.vo';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
+import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
 
 export const CHANGE_STACK_STATE_NAMES = CHANGE_STACK_STATES;
 
@@ -145,8 +146,8 @@ export interface ChangeStackDto {
   readonly check: StackCheckDto | null;
   readonly runId: string | null;
   readonly push: PushOriginDto | null;
-  // What a stack still drafting waits for: the usage limit on the model account that drafts it (R11-P3-4).
-  readonly waiting: 'usage-limit' | null;
+  // What a stack still drafting waits for: the hold on the harness that drafts it, at a usage limit or for a rejected credential (R11-P3-4, R11-P3-14).
+  readonly waiting: HarnessHoldContract | null;
 }
 
 interface PushOriginDto {

@@ -7,6 +7,17 @@ const SAYINGS: readonly RegExp[] = [
   /\brate_limit_error\b/i,
 ];
 
+// What a harness says when its model provider turned the runner's credential away. Claude Code relays the API's 401 "Invalid bearer token" or authentication_error, says "Invalid API key · Please run /login" or "OAuth token has expired"; other harnesses say 401 Unauthorized.
+const REJECTIONS: readonly RegExp[] = [
+  /\b(?:api error|status|http)[: ]*401\b/i,
+  /\b401 unauthori[sz]ed\b/i,
+  /\bauthentication_error\b/i,
+  /\binvalid (?:bearer token|api[ _-]?key|x-api-key|access token|oauth token)\b/i,
+  /\boauth token (?:has )?expired\b/i,
+  /\bauthentication (?:required|failed)\b/i,
+  /\bplease run \/login\b/i,
+];
+
 const DAY_MS = 24 * 60 * 60_000;
 
 const MONTHS = [
@@ -137,6 +148,10 @@ const resetIn = (said: RegExpExecArray, now: Date): Date | null => {
 export class HarnessFailures implements HarnessFailuresPort {
   showsAUsageLimit(message: string): boolean {
     return SAYINGS.some((each) => each.test(message));
+  }
+
+  showsARejectedCredential(message: string): boolean {
+    return REJECTIONS.some((each) => each.test(message));
   }
 
   usageLimitResetIn(message: string, now: Date): Date | null {

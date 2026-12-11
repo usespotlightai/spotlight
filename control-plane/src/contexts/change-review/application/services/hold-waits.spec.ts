@@ -1,5 +1,6 @@
 import type { ChangeStackDto } from '@change-review/application/dto/change-stack.dto';
-import { withUsageLimitWaits } from '@change-review/application/services/usage-limit-waits';
+import { withHarnessHoldWaits } from '@change-review/application/services/hold-waits';
+import type { HarnessHoldContract } from '@runs/application/ports/held-harnesses.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -23,46 +24,55 @@ const stack = (
   waiting: null,
 });
 
-describe('withUsageLimitWaits (R11-P3-4)', () => {
-  it('says a stack still drafting waits while a usage limit holds the model account of its run', async () => {
-    const heldUntil = vi.fn(
+describe('withHarnessHoldWaits (R11-P3-4, R11-P3-14)', () => {
+  it('says a stack still drafting waits while a hold keeps the harness of its run, and why', async () => {
+    const holds: Readonly<Partial<Record<string, HarnessHoldContract>>> = {
+      run_held: 'usage-limit',
+      run_rejected: 'rejected-credential',
+    };
+    const heldFor = vi.fn(
       async (runIds: readonly RunId[]) =>
         new Map(
-          runIds
-            .filter((each) => each.value === 'run_held')
-            .map((each) => [each.value, new Date('2026-12-10T14:20:00Z')]),
+          runIds.flatMap((each): [string, HarnessHoldContract][] => {
+            const cause = holds[each.value];
+
+            return cause ? [[each.value, cause]] : [];
+          }),
         ),
     );
 
-    const stacks = await withUsageLimitWaits(
+    const stacks = await withHarnessHoldWaits(
       [
         stack('drafting', 'generating', 'run_held'),
         stack('free', 'generating', 'run_free'),
+        stack('rejected', 'generating', 'run_rejected'),
         stack('ready', 'ready', 'run_held'),
         stack('pushed', 'generating', null),
       ],
-      { heldUntil },
+      { heldFor },
     );
 
     expect(stacks.map((each) => [each.id, each.waiting])).toEqual([
       ['drafting', 'usage-limit'],
       ['free', null],
+      ['rejected', 'rejected-credential'],
       ['ready', null],
       ['pushed', null],
     ]);
-    expect(heldUntil.mock.calls[0]?.[0].map((each) => each.value)).toEqual([
+    expect(heldFor.mock.calls[0]?.[0].map((each) => each.value)).toEqual([
       'run_held',
       'run_free',
+      'run_rejected',
     ]);
   });
 
   it('asks nothing when no stack is drafting', async () => {
-    const heldUntil = vi.fn();
+    const heldFor = vi.fn();
 
-    await withUsageLimitWaits([stack('ready', 'ready', 'run_1')], {
-      heldUntil,
+    await withHarnessHoldWaits([stack('ready', 'ready', 'run_1')], {
+      heldFor,
     });
 
-    expect(heldUntil).not.toHaveBeenCalled();
+    expect(heldFor).not.toHaveBeenCalled();
   });
 });
