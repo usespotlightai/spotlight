@@ -12,6 +12,8 @@ import { FoldToggle } from '@/components/shared/FoldToggle';
 import { useFocusAfterDecision } from '@/hooks/useFocusAfterDecision';
 import { DockedContext } from '@/lib/decision-tray';
 import {
+  dismissable,
+  type MemoryDraftFailure,
   type ProposedMemory,
   proposalStatusOf,
   proposalTitleOf,
@@ -23,9 +25,11 @@ import { cn } from '@/lib/utils';
 
 type ProposedMemoryCardProps = {
   memory: ProposedMemory;
+  failure: MemoryDraftFailure | null;
   position: number;
   run: SourceRun;
   pending: boolean;
+  onAccept: () => void;
   onReject: () => void;
 };
 
@@ -52,9 +56,11 @@ function ProposedMemoryTitle({
 
 export function ProposedMemoryCard({
   memory,
+  failure,
   position,
   run,
   pending,
+  onAccept,
   onReject,
 }: ProposedMemoryCardProps) {
   const card = useRef<HTMLElement>(null);
@@ -63,7 +69,7 @@ export function ProposedMemoryCard({
   const docked = use(DockedContext) !== null;
   const closed = memory.state === 'closed';
   const folded = closed && !unfolded;
-  const open = undecided(memory);
+  const open = dismissable(memory);
   const bodyId = useId();
 
   return (
@@ -105,7 +111,12 @@ export function ProposedMemoryCard({
 
       <Collapsible open={!folded} appear={false}>
         <div className="pt-2">
-          <ProposedMemoryFacts memory={memory} run={run} bodyId={bodyId} />
+          <ProposedMemoryFacts
+            memory={memory}
+            failure={failure}
+            run={run}
+            bodyId={bodyId}
+          />
         </div>
       </Collapsible>
 
@@ -116,6 +127,12 @@ export function ProposedMemoryCard({
             position={position}
             pending={pending}
             bodyId={bodyId}
+            onAccept={() => {
+              if (memory.draft.writable) {
+                decided();
+              }
+              onAccept();
+            }}
             onReject={() => {
               decided();
               onReject();

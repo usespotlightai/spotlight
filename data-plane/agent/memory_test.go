@@ -181,7 +181,7 @@ func TestRememberSendsTheBodyScopeAndAbsolutePaths(t *testing.T) {
 		t.Errorf("paths %v", got.Paths)
 	}
 	want := "Proposed delivery/upload-retries for the team: Retry in the request.\n" +
-		"Spotlight opens a pull request in acme/handbook. Later runs get the memory when a person merges it.\n"
+		"It waits in the inbox. A person chooses Remember or Dismiss before it goes into a pull request in acme/handbook. Later runs get the memory when a person merges it.\n"
 	if out.String() != want {
 		t.Errorf("output %q", out.String())
 	}
@@ -226,7 +226,7 @@ func TestRememberSaysTheProposalWaitsInTheInboxWhereSpotlightCannotWriteIt(t *te
 	}
 
 	want := "Proposed delivery/upload-retries for the line: Retry in the request.\n" +
-		"It waits in the inbox. Later runs get the memory when a person adds it to the team's memory set.\n"
+		"It waits in the inbox. A person chooses Remember or Dismiss. Later runs get the memory when a person adds it to the team's memory set.\n"
 	if out.String() != want {
 		t.Errorf("output %q", out.String())
 	}
@@ -325,7 +325,7 @@ func TestForgetSendsTheKeyAndTheReason(t *testing.T) {
 		t.Errorf("forgot %+v", *seen)
 	}
 	want := "Proposed to forget delivery/upload-retries: Uploads retry from a queue.\n" +
-		"Spotlight opens a pull request in acme/handbook that deletes its file. The team keeps the memory until a person merges it.\n"
+		"It waits in the inbox. A person chooses Forget or Dismiss before it goes into a pull request in acme/handbook that deletes its file. The team keeps the memory until a person merges it.\n"
 	if out.String() != want {
 		t.Errorf("output %q", out.String())
 	}
@@ -343,7 +343,7 @@ func TestForgetTakesATeamKeyAndAReasonFromStandardInput(t *testing.T) {
 	if len(*seen) != 1 || (*seen)[0] != (protocol.ForgetRequest{Key: "upload-retries", Because: "The queue was removed."}) {
 		t.Errorf("forgot %+v", *seen)
 	}
-	if !strings.Contains(out.String(), "It waits in the inbox. The team keeps the memory until a person removes it") {
+	if !strings.Contains(out.String(), "It waits in the inbox. A person chooses Forget or Dismiss. The team keeps the memory until a person removes it") {
 		t.Errorf("output %q", out.String())
 	}
 }

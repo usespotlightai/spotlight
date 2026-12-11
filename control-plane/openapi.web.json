@@ -5841,6 +5841,70 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/accept": {
+      "post": {
+        "operationId": "acceptMemory",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryReviewResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such memory for this caller"
+          },
+          "409": {
+            "description": "It was accepted, merged or closed meanwhile"
+          }
+        },
+        "summary": "Accept a proposed memory: Spotlight writes it into its memory pull request, and merging that pull request makes it real",
+        "tags": [
+          "memories"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/reject": {
       "post": {
         "operationId": "rejectMemory",
@@ -5899,7 +5963,7 @@
             "description": "It was merged or closed meanwhile, or it is in a pull request a person pushed to, which Spotlight no longer changes"
           }
         },
-        "summary": "Let a proposed memory go: it leaves its pull request, and a pull request left with nothing is closed",
+        "summary": "Dismiss a proposed memory: it is never written, or it leaves its pull request, and a pull request left with nothing is closed",
         "tags": [
           "memories"
         ]
@@ -17875,12 +17939,13 @@
             "type": "string",
             "enum": [
               "proposed",
+              "accepted",
               "opened",
               "merged",
               "closed"
             ],
             "example": "opened",
-            "description": "proposed: not in a pull request yet; opened: in an open pull request; merged: written; closed: let go"
+            "description": "proposed: waits for a person to accept or dismiss it; accepted: waits to be written into a pull request, or to be copied when Spotlight cannot write its folder; opened: in an open pull request; merged: written; closed: let go"
           },
           "scope": {
             "type": "string",
@@ -17928,9 +17993,19 @@
               }
             ]
           },
+          "acceptedBy": {
+            "nullable": true,
+            "description": "Who accepted it to be written into a pull request; null while proposed, or when dismissed before it was accepted",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryPersonResponseDto"
+              }
+            ]
+          },
           "closedBy": {
             "nullable": true,
-            "description": "Who rejected it in Spotlight; null otherwise",
+            "description": "Who dismissed it in Spotlight; null otherwise",
             "type": "object",
             "allOf": [
               {
@@ -17971,6 +18046,7 @@
           "forgets",
           "draft",
           "pullRequest",
+          "acceptedBy",
           "closedBy",
           "settledAt",
           "harness",

@@ -6576,9 +6576,9 @@ export type ProposedMemoryResponseDto = {
   id: string;
   body: string;
   /**
-   * proposed: not in a pull request yet; opened: in an open pull request; merged: written; closed: let go
+   * proposed: waits for a person to accept or dismiss it; accepted: waits to be written into a pull request, or to be copied when Spotlight cannot write its folder; opened: in an open pull request; merged: written; closed: let go
    */
-  state: 'proposed' | 'opened' | 'merged' | 'closed';
+  state: 'proposed' | 'accepted' | 'opened' | 'merged' | 'closed';
   scope: 'team' | 'line' | 'station';
   repository: string | null;
   paths: Array<string>;
@@ -6592,7 +6592,11 @@ export type ProposedMemoryResponseDto = {
    */
   pullRequest: MemoryPullRequestResponseDto | null;
   /**
-   * Who rejected it in Spotlight; null otherwise
+   * Who accepted it to be written into a pull request; null while proposed, or when dismissed before it was accepted
+   */
+  acceptedBy: MemoryPersonResponseDto | null;
+  /**
+   * Who dismissed it in Spotlight; null otherwise
    */
   closedBy: MemoryPersonResponseDto | null;
   settledAt: string | null;
@@ -22362,6 +22366,39 @@ export type ReadMemoryReviewResponses = {
 };
 
 export type ReadMemoryReviewResponse = ReadMemoryReviewResponses[keyof ReadMemoryReviewResponses];
+
+export type AcceptMemoryData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+    runId: string;
+    memoryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/accept';
+};
+
+export type AcceptMemoryErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such memory for this caller
+   */
+  404: unknown;
+  /**
+   * It was accepted, merged or closed meanwhile
+   */
+  409: unknown;
+};
+
+export type AcceptMemoryResponses = {
+  200: MemoryReviewResponseDto;
+};
+
+export type AcceptMemoryResponse = AcceptMemoryResponses[keyof AcceptMemoryResponses];
 
 export type RejectMemoryData = {
   body?: never;

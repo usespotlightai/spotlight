@@ -91,6 +91,9 @@ export class MemoryReviews {
                 held: pullRequest.held,
               }
             : null,
+          acceptedBy: proposal.acceptance
+            ? await person(proposal.acceptance.by)
+            : null,
           closedBy:
             stage.kind === 'closed' && stage.by ? await person(stage.by) : null,
           settledAt: proposal.settledAt?.toISOString() ?? null,

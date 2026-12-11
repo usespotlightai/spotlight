@@ -57,6 +57,7 @@ const proposal = (over: Partial<ProposedMemory>): ProposedMemory => ({
     writable: true,
   },
   pullRequest: null,
+  acceptedBy: null,
   closedBy: null,
   settledAt: null,
   harness: null,

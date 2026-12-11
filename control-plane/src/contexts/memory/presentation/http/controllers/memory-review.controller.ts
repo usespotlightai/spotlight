@@ -1,3 +1,4 @@
+import { AcceptMemoryCommand } from '@memory/application/commands/accept-memory.command';
 import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
 import type { MemoryReviewDto } from '@memory/application/dto/memory-review.dto';
 import { ReadMemoryReviewQuery } from '@memory/application/queries/read-memory-review.query';
@@ -53,12 +54,39 @@ export class MemoryReviewController {
     return this.reviewOf(teamId, taskId, runId, user.id);
   }
 
+  @Post(':memoryId/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    operationId: 'acceptMemory',
+    summary:
+      'Accept a proposed memory: Spotlight writes it into its memory pull request, and merging that pull request makes it real',
+  })
+  @ApiParam({ name: 'memoryId', type: String })
+  @ApiOkResponse({ type: MemoryReviewResponseDto })
+  @ApiNotFoundResponse({ description: 'No such memory for this caller' })
+  @ApiConflictResponse({
+    description: 'It was accepted, merged or closed meanwhile',
+  })
+  async accept(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @Param('runId') runId: string,
+    @Param('memoryId') memoryId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<MemoryReviewResponseDto> {
+    await this.commandBus.execute<AcceptMemoryCommand, void>(
+      new AcceptMemoryCommand(teamId, taskId, runId, memoryId, user.id),
+    );
+
+    return this.reviewOf(teamId, taskId, runId, user.id);
+  }
+
   @Post(':memoryId/reject')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     operationId: 'rejectMemory',
     summary:
-      'Let a proposed memory go: it leaves its pull request, and a pull request left with nothing is closed',
+      'Dismiss a proposed memory: it is never written, or it leaves its pull request, and a pull request left with nothing is closed',
   })
   @ApiParam({ name: 'memoryId', type: String })
   @ApiOkResponse({ type: MemoryReviewResponseDto })

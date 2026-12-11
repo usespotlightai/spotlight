@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import {
+  acceptedMemory,
+  copyable,
+  dismissable,
+  draftFailureOf,
+  draftFailureText,
   filterOf,
   type Memory,
   type MemorySet,
@@ -21,7 +26,9 @@ import {
   scopeOf,
   setForScope,
   suppliedMemories,
+  undecided,
   writableSource,
+  writing,
 } from '@/lib/memory';
 import { partial } from '@/test/partial';
 
@@ -42,6 +49,7 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
     writable: true,
   },
   pullRequest: null,
+  acceptedBy: null,
   closedBy: null,
   settledAt: null,
   harness: null,
@@ -49,6 +57,8 @@ const memory = (over: Partial<ProposedMemory> = {}): ProposedMemory => ({
   notes: [],
   ...over,
 });
+
+const ADA = { id: 'user_1', name: 'Ada', image: null };
 
 const FORGETTING = {
   key: 'delivery/retries',
@@ -73,13 +83,17 @@ describe('scopeOf', () => {
 });
 
 describe('proposedSummary', () => {
-  it('counts what the agent proposed, and what still waits, a pull request included', () => {
+  it('counts what the agent proposed, and what still waits for a person to accept or dismiss', () => {
     expect(
       proposedSummary(
-        [memory(), memory({ id: 'memory_2', state: 'opened' })],
+        [
+          memory(),
+          memory({ id: 'memory_2', state: 'accepted', acceptedBy: ADA }),
+          memory({ id: 'memory_3', state: 'opened', acceptedBy: ADA }),
+        ],
         'Claude Code',
       ),
-    ).toBe('Claude Code proposed 2 memories, 2 to review');
+    ).toBe('Claude Code proposed 3 memories, 1 to review');
     expect(proposedSummary([memory({ state: 'merged' })])).toBe(
       'The agent proposed 1 memory, all decided',
     );
@@ -89,7 +103,8 @@ describe('proposedSummary', () => {
 describe('proposalTitleOf', () => {
   it('asks while it waits, then says how it was settled', () => {
     expect(proposalTitleOf(memory())).toBe('Remember this?');
-    expect(proposalTitleOf(memory({ state: 'opened' }))).toBe('Remember this?');
+    expect(proposalTitleOf(memory({ state: 'accepted' }))).toBe('Remembering');
+    expect(proposalTitleOf(memory({ state: 'opened' }))).toBe('Remembering');
     expect(proposalTitleOf(memory({ state: 'merged' }))).toBe('Remembered');
     expect(proposalTitleOf(memory({ state: 'closed' }))).toBe('Dismissed');
   });
@@ -99,15 +114,86 @@ describe('proposalTitleOf', () => {
       'Forget delivery/retries?',
     );
     expect(
+      proposalTitleOf(memory({ forgets: FORGETTING, state: 'accepted' })),
+    ).toBe('Forgetting delivery/retries');
+    expect(
       proposalTitleOf(memory({ forgets: FORGETTING, state: 'merged' })),
     ).toBe('Forgot delivery/retries');
   });
 
-  it('waits while it is proposed or in a pull request', () => {
+  it('waits while it is proposed, accepted or in a pull request', () => {
     expect(proposalStatusOf(memory())).toBe('pending');
+    expect(proposalStatusOf(memory({ state: 'accepted' }))).toBe('pending');
     expect(proposalStatusOf(memory({ state: 'opened' }))).toBe('pending');
     expect(proposalStatusOf(memory({ state: 'merged' }))).toBe('approved');
     expect(proposalStatusOf(memory({ state: 'closed' }))).toBe('dismissed');
+  });
+});
+
+describe('what a person can do with a proposal', () => {
+  it('asks to accept or dismiss only while proposed', () => {
+    expect(undecided(memory())).toBe(true);
+    expect(undecided(memory({ state: 'accepted' }))).toBe(false);
+    expect(undecided(memory({ state: 'opened' }))).toBe(false);
+  });
+
+  it('dismisses it until it is merged or closed', () => {
+    expect(
+      (['proposed', 'accepted', 'opened', 'merged', 'closed'] as const).map(
+        (state) => dismissable(memory({ state })),
+      ),
+    ).toEqual([true, true, true, false, false]);
+  });
+
+  it('offers to copy only an accepted proposal Spotlight cannot write', () => {
+    const unwritable = { ...memory().draft, writable: false };
+
+    expect(copyable(memory({ draft: unwritable }))).toBe(false);
+    expect(copyable(memory({ state: 'accepted', draft: unwritable }))).toBe(
+      true,
+    );
+    expect(copyable(memory({ state: 'accepted' }))).toBe(false);
+    expect(writing(memory({ state: 'accepted' }))).toBe(true);
+    expect(writing(memory({ state: 'accepted', draft: unwritable }))).toBe(
+      false,
+    );
+  });
+});
+
+describe('draftFailureOf', () => {
+  const FAILURE = {
+    repository: 'acme/handbook',
+    reason: 'Repository was archived so is read-only',
+    at: '2026-12-10T09:00:00.000Z',
+  };
+  const inHandbook = memory({
+    draft: {
+      ...memory().draft,
+      folder: { repository: 'acme/handbook', path: 'memory/core' },
+    },
+  });
+
+  it('finds the failure of the repository a memory is written to, and says it', () => {
+    expect(draftFailureOf(inHandbook, [FAILURE])).toBe(FAILURE);
+    expect(
+      draftFailureOf(inHandbook, [{ ...FAILURE, repository: 'acme/api' }]),
+    ).toBeNull();
+    expect(draftFailureOf(memory(), [FAILURE])).toBeNull();
+    expect(draftFailureText(FAILURE)).toBe(
+      'Spotlight could not write to acme/handbook: Repository was archived so is read-only. It tries again each hour.',
+    );
+  });
+});
+
+describe('acceptedMemory', () => {
+  it('accepts one memory, leaving the others as they are', () => {
+    const review = {
+      memories: [memory({ id: 'one' }), memory({ id: 'two' })],
+    };
+
+    expect(
+      acceptedMemory(review, 'one').memories.map((each) => each.state),
+    ).toEqual(['accepted', 'proposed']);
   });
 });
 
@@ -332,11 +418,15 @@ describe('the memories of a run', () => {
 
   it('says the state of a proposal', () => {
     expect(proposalStateOf(memory())).toBe('Waiting for you');
+    expect(proposalStateOf(memory({ state: 'accepted' }))).toBe('Remembering');
+    expect(
+      proposalStateOf(memory({ state: 'accepted', forgets: FORGETTING })),
+    ).toBe('Forgetting');
     expect(proposalStateOf(memory({ state: 'opened' }))).toBe(
       'Pull request open',
     );
     expect(proposalStateOf(memory({ state: 'merged' }))).toBe('Merged');
-    expect(proposalStateOf(memory({ state: 'closed' }))).toBe('Rejected');
+    expect(proposalStateOf(memory({ state: 'closed' }))).toBe('Dismissed');
   });
 
   it('links to one memory on the team’s memory page by its key', () => {

@@ -1,5 +1,6 @@
 import { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import { MemoryProposal } from '@memory/domain/entities/memory-proposal.entity';
+import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
 import { MemoryInHeldPullRequestError } from '@memory/domain/exceptions/memory-in-held-pull-request.error';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
@@ -63,6 +64,24 @@ const waiting = (...ids: string[]) =>
     ),
   );
 
+const PERSON = UserId.of('user_1');
+
+const acceptedIn = (set: MemoryProposalSet, ...ids: string[]) =>
+  stored(
+    ids.reduce(
+      (each, id) =>
+        each.accept({
+          runId: RUN,
+          id: MemoryProposalId.of(id),
+          by: PERSON,
+          at: AT,
+        }),
+      set,
+    ),
+  );
+
+const accepted = (...ids: string[]) => acceptedIn(waiting(...ids), ...ids);
+
 const openedIn = (
   set: MemoryProposalSet,
   ids: readonly string[],
@@ -108,23 +127,24 @@ const statesOf = (set: MemoryProposalSet) =>
 
 describe('a task’s memory proposal set', () => {
   it('sends a proposal its redrafted pull request no longer holds back to wait, so a merge or close of that pull request leaves it alone', () => {
-    const opened = openedIn(waiting('proposal_1', 'proposal_2'), [
+    const opened = openedIn(accepted('proposal_1', 'proposal_2'), [
       'proposal_1',
       'proposal_2',
     ]);
-    const redrafted = stored(opened.remember(proposalOf('proposal_3'))).drafted(
-      {
-        ...NOTHING,
-        opened: [
-          { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
-        ],
-      },
-    );
+    const redrafted = acceptedIn(
+      stored(opened.remember(proposalOf('proposal_3'))),
+      'proposal_3',
+    ).drafted({
+      ...NOTHING,
+      opened: [
+        { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
+      ],
+    });
 
     expect(statesOf(redrafted)).toEqual([
       ['proposal_1', 'opened'],
-      ['proposal_2', 'proposed'],
-      ['proposal_3', 'proposed'],
+      ['proposal_2', 'accepted'],
+      ['proposal_3', 'accepted'],
     ]);
     expect(
       statesOf(
@@ -136,13 +156,13 @@ describe('a task’s memory proposal set', () => {
       ),
     ).toEqual([
       ['proposal_1', 'closed'],
-      ['proposal_2', 'proposed'],
-      ['proposal_3', 'proposed'],
+      ['proposal_2', 'accepted'],
+      ['proposal_3', 'accepted'],
     ]);
   });
 
   it('marks a pull request left with nothing closing and waits to close it, then rejects nothing when the close comes back', () => {
-    const opened = openedIn(waiting('proposal_1'), ['proposal_1']);
+    const opened = openedIn(accepted('proposal_1'), ['proposal_1']);
     const emptied = stored(opened).drafted({
       ...NOTHING,
       emptied: [HANDBOOK],
@@ -161,11 +181,12 @@ describe('a task’s memory proposal set', () => {
     });
 
     expect(closed.pullRequests.current).toEqual([]);
-    expect(statesOf(closed)).toEqual([['proposal_1', 'proposed']]);
+    expect(statesOf(closed)).toEqual([['proposal_1', 'accepted']]);
+    expect(closed.proposals[0]?.acceptance).toEqual({ by: PERSON, at: AT });
   });
 
   it('keeps what a pull request marked closing holds opened in it once a person turns out to have pushed to it, so a reject of it is refused', () => {
-    const opened = openedIn(waiting('proposal_1'), ['proposal_1']);
+    const opened = openedIn(accepted('proposal_1'), ['proposal_1']);
     const kept = stored(
       stored(
         opened.drafted({ ...NOTHING, emptied: [HANDBOOK] }),
@@ -188,7 +209,7 @@ describe('a task’s memory proposal set', () => {
 
   it('keeps a settled pull request, so a late merge of it still settles nothing twice and a new one takes a new branch', () => {
     const merged = stored(
-      openedIn(waiting('proposal_1'), ['proposal_1']).pullRequestSettled({
+      openedIn(accepted('proposal_1'), ['proposal_1']).pullRequestSettled({
         url: FIRST,
         merged: true,
         at: AT,
@@ -205,17 +226,35 @@ describe('a task’s memory proposal set', () => {
     ).toBe('spotlight/memory-task_1-2');
   });
 
-  it('closes what waits once its task is deleted, and keeps a job to close what a drafting running now opens before it goes', () => {
-    const discarded = waiting('proposal_1').discard(AT);
+  it('closes what is proposed, accepted or opened once its task is deleted, and keeps a job to close what a drafting running now opens before it goes', () => {
+    const discarded = openedIn(
+      acceptedIn(
+        waiting('proposal_1', 'proposal_2', 'proposal_3'),
+        'proposal_2',
+        'proposal_3',
+      ),
+      ['proposal_3'],
+    ).discard(AT);
 
-    expect(statesOf(discarded)).toEqual([['proposal_1', 'closed']]);
+    expect(statesOf(discarded)).toEqual([
+      ['proposal_1', 'closed'],
+      ['proposal_2', 'closed'],
+      ['proposal_3', 'closed'],
+    ]);
+    expect(
+      discarded.proposals.map(
+        (each) => each.stage.kind === 'closed' && each.stage.by,
+      ),
+    ).toEqual([null, null, null]);
     expect(discarded.isDeleted).toBe(false);
     expect(discarded.hasPendingJob).toBe(true);
-    expect(discarded.closedOut().isDeleted).toBe(true);
+    expect(discarded.pullRequests.closing.map((each) => each.url)).toEqual([
+      FIRST,
+    ]);
   });
 
   it('records what it wrote in one repository when another fails, and drafts again later', () => {
-    const drafted = waiting('proposal_1', 'proposal_2').drafted({
+    const drafted = accepted('proposal_1', 'proposal_2').drafted({
       ...NOTHING,
       opened: [
         { pullRequest: pullRequestOf(1), written: writtenOf('proposal_1') },
@@ -230,7 +269,7 @@ describe('a task’s memory proposal set', () => {
 
     expect(statesOf(drafted)).toEqual([
       ['proposal_1', 'opened'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
     expect(drafted.pullRequests.open.map((each) => each.number)).toEqual([1]);
     expect(drafted.job?.nextAttemptAt).toEqual(new Date(AT.getTime() + 30_000));
@@ -240,7 +279,7 @@ describe('a task’s memory proposal set', () => {
   });
 
   it('settles what it wrote into a pull request it found merged or closed before it recorded it', () => {
-    const found = waiting('proposal_1', 'proposal_2').drafted({
+    const found = accepted('proposal_1', 'proposal_2').drafted({
       ...NOTHING,
       found: [
         {
@@ -261,9 +300,12 @@ describe('a task’s memory proposal set', () => {
   });
 
   it('refuses to reject a proposal in a pull request a person pushed to, which Spotlight no longer changes', () => {
-    const opened = openedIn(waiting('proposal_1'), ['proposal_1']);
+    const opened = openedIn(accepted('proposal_1'), ['proposal_1']);
     const held = stored(
-      stored(opened.remember(proposalOf('proposal_2'))).drafted({
+      acceptedIn(
+        stored(opened.remember(proposalOf('proposal_2'))),
+        'proposal_2',
+      ).drafted({
         ...NOTHING,
         held: [pullRequestOf(1)],
       }),
@@ -272,7 +314,7 @@ describe('a task’s memory proposal set', () => {
     expect(held.pullRequests.isHeld(HANDBOOK)).toBe(true);
     expect(statesOf(held)).toEqual([
       ['proposal_1', 'opened'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
     expect(() =>
       held.reject({
@@ -301,7 +343,7 @@ describe('a task’s memory proposal set', () => {
 
   it('closes its open pull requests before it goes once its task is deleted, and takes no new proposal meanwhile', () => {
     const discarded = stored(
-      openedIn(waiting('proposal_1'), ['proposal_1']).discard(AT),
+      openedIn(accepted('proposal_1'), ['proposal_1']).discard(AT),
     );
 
     expect(discarded.isDeleted).toBe(false);
@@ -323,8 +365,8 @@ describe('a task’s memory proposal set', () => {
     expect(closed.closedOut().isDeleted).toBe(true);
   });
 
-  it('redrafts once a proposal is rejected, even when it never opened', () => {
-    const rejected = waiting('proposal_1', 'proposal_2').reject({
+  it('redrafts once an accepted proposal is dismissed, even when it never opened', () => {
+    const rejected = accepted('proposal_1', 'proposal_2').reject({
       runId: RUN,
       id: MemoryProposalId.of('proposal_1'),
       by: UserId.of('user_1'),
@@ -333,13 +375,198 @@ describe('a task’s memory proposal set', () => {
 
     expect(statesOf(rejected)).toEqual([
       ['proposal_1', 'closed'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
     expect(rejected.hasPendingJob).toBe(true);
   });
 
+  it('records a proposal as proposed and drafts nothing until a person accepts it', () => {
+    const remembered = waiting('proposal_1');
+
+    expect(statesOf(remembered)).toEqual([['proposal_1', 'proposed']]);
+    expect(remembered.hasPendingJob).toBe(false);
+    expect(remembered.toWrite).toEqual([]);
+    expect(remembered.awaitsReviewIn(RUN)).toBe(true);
+  });
+
+  it('drafts a proposal once a person accepts it, and refuses to accept it twice', () => {
+    const once = waiting('proposal_1').accept({
+      runId: RUN,
+      id: MemoryProposalId.of('proposal_1'),
+      by: PERSON,
+      at: AT,
+    });
+
+    expect(statesOf(once)).toEqual([['proposal_1', 'accepted']]);
+    expect(once.proposals[0]?.acceptance).toEqual({ by: PERSON, at: AT });
+    expect(once.hasPendingJob).toBe(true);
+    expect(once.toWrite.map((each) => each.id.value)).toEqual(['proposal_1']);
+    expect(() =>
+      stored(once).accept({
+        runId: RUN,
+        id: MemoryProposalId.of('proposal_1'),
+        by: PERSON,
+        at: AT,
+      }),
+    ).toThrow(MemoryAlreadyDecidedError);
+    expect(() =>
+      openedIn(stored(once), ['proposal_1']).accept({
+        runId: RUN,
+        id: MemoryProposalId.of('proposal_1'),
+        by: PERSON,
+        at: AT,
+      }),
+    ).toThrow(MemoryAlreadyDecidedError);
+  });
+
+  it('writes only accepted and opened proposals, never one still proposed', () => {
+    const mixed = openedIn(
+      acceptedIn(
+        waiting('proposal_1', 'proposal_2', 'proposal_3'),
+        'proposal_1',
+        'proposal_2',
+      ),
+      ['proposal_1'],
+    );
+
+    expect(mixed.toWrite.map((each) => each.id.value)).toEqual([
+      'proposal_1',
+      'proposal_2',
+    ]);
+    expect(() =>
+      mixed.drafted({
+        ...NOTHING,
+        opened: [
+          {
+            pullRequest: pullRequestOf(1),
+            written: writtenOf('proposal_1', 'proposal_3'),
+          },
+        ],
+      }),
+    ).toThrow('drafted a proposal that is not accepted');
+  });
+
+  it('dismisses a proposal that is proposed, accepted or opened, and drafts again only when one was to be written', () => {
+    const set = openedIn(
+      acceptedIn(
+        waiting('proposal_1', 'proposal_2', 'proposal_3'),
+        'proposal_2',
+        'proposal_3',
+      ),
+      ['proposal_3'],
+    );
+    const dismiss = (id: string) =>
+      set.reject({
+        runId: RUN,
+        id: MemoryProposalId.of(id),
+        by: PERSON,
+        at: AT,
+      });
+
+    expect(statesOf(dismiss('proposal_1'))[0]).toEqual([
+      'proposal_1',
+      'closed',
+    ]);
+    expect(dismiss('proposal_1').hasPendingJob).toBe(false);
+    expect(statesOf(dismiss('proposal_2'))[1]).toEqual([
+      'proposal_2',
+      'closed',
+    ]);
+    expect(dismiss('proposal_2').hasPendingJob).toBe(true);
+    expect(statesOf(dismiss('proposal_3'))[2]).toEqual([
+      'proposal_3',
+      'closed',
+    ]);
+    expect(dismiss('proposal_3').hasPendingJob).toBe(true);
+  });
+
+  it('resolves the review of a run once none of its proposals is still proposed, whether accepted or dismissed', () => {
+    const set = waiting('proposal_1', 'proposal_2');
+    const first = set.accept({
+      runId: RUN,
+      id: MemoryProposalId.of('proposal_1'),
+      by: PERSON,
+      at: AT,
+    });
+
+    expect(first.awaitsReviewIn(RUN)).toBe(true);
+    expect(first.pullEvents()).toEqual([]);
+
+    const both = stored(first).reject({
+      runId: RUN,
+      id: MemoryProposalId.of('proposal_2'),
+      by: PERSON,
+      at: AT,
+    });
+
+    expect(both.awaitsReviewIn(RUN)).toBe(false);
+    expect(both.pullEvents().map((each) => each.constructor.name)).toEqual([
+      'MemoryReviewResolved',
+    ]);
+
+    const merged = stored(
+      openedIn(stored(both), ['proposal_1']),
+    ).pullRequestSettled({
+      url: FIRST,
+      merged: true,
+      at: AT,
+    });
+
+    expect(merged.pullEvents()).toEqual([]);
+  });
+
+  it('drafts again what a person closed a pull request on, when an accepted proposal of the task still waits to be written', () => {
+    const opened = openedIn(accepted('proposal_1', 'proposal_2'), [
+      'proposal_1',
+    ]);
+
+    expect(opened.hasPendingJob).toBe(false);
+
+    const closed = opened.pullRequestSettled({
+      url: FIRST,
+      merged: false,
+      at: AT,
+    });
+
+    expect(statesOf(closed)).toEqual([
+      ['proposal_1', 'closed'],
+      ['proposal_2', 'accepted'],
+    ]);
+    expect(closed.hasPendingJob).toBe(true);
+  });
+
+  it('is stalled while an accepted proposal waits to be written with no drafting due, and revives it, but not for one already open', () => {
+    const lost = stored(accepted('proposal_1').deadLetter(AT));
+    const opened = openedIn(accepted('proposal_1'), ['proposal_1']);
+
+    expect(lost.stalled).toBe(true);
+    expect(lost.revive().hasPendingJob).toBe(true);
+    expect(opened.hasPendingJob).toBe(false);
+    expect(opened.stalled).toBe(false);
+  });
+
+  it('keeps a fresh drafting once a person accepts while a drafting holds the lease', () => {
+    const leased = stored(
+      accepted('proposal_1').leaseJob(new Date(AT.getTime() + 60_000)),
+    );
+    const now = new Date(AT.getTime() + 61_000);
+
+    expect(leased.isDue(now)).toBe(false);
+
+    const both = stored(
+      stored(leased.remember(proposalOf('proposal_2'))).accept({
+        runId: RUN,
+        id: MemoryProposalId.of('proposal_2'),
+        by: PERSON,
+        at: now,
+      }),
+    );
+
+    expect(both.isDue(now)).toBe(true);
+  });
+
   it('is never stored with a proposal opened in a pull request that is not open, nor one still waiting after its task was deleted', () => {
-    const opened = openedIn(waiting('proposal_1'), ['proposal_1']);
+    const opened = openedIn(accepted('proposal_1'), ['proposal_1']);
 
     expect(() =>
       MemoryProposalSet.rehydrate({

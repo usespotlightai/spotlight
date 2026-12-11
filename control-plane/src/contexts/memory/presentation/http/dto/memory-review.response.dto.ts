@@ -201,7 +201,7 @@ export class ProposedMemoryResponseDto {
     enum: MEMORY_STATE_NAMES,
     example: 'opened',
     description:
-      'proposed: not in a pull request yet; opened: in an open pull request; merged: written; closed: let go',
+      'proposed: waits for a person to accept or dismiss it; accepted: waits to be written into a pull request, or to be copied when Spotlight cannot write its folder; opened: in an open pull request; merged: written; closed: let go',
   })
   readonly state: string;
 
@@ -234,7 +234,15 @@ export class ProposedMemoryResponseDto {
   @ApiProperty({
     type: MemoryPersonResponseDto,
     nullable: true,
-    description: 'Who rejected it in Spotlight; null otherwise',
+    description:
+      'Who accepted it to be written into a pull request; null while proposed, or when dismissed before it was accepted',
+  })
+  readonly acceptedBy: MemoryPersonResponseDto | null;
+
+  @ApiProperty({
+    type: MemoryPersonResponseDto,
+    nullable: true,
+    description: 'Who dismissed it in Spotlight; null otherwise',
   })
   readonly closedBy: MemoryPersonResponseDto | null;
 
@@ -263,6 +271,9 @@ export class ProposedMemoryResponseDto {
     this.draft = new MemoryDraftResponseDto(memory.draft);
     this.pullRequest = memory.pullRequest
       ? new MemoryPullRequestResponseDto(memory.pullRequest)
+      : null;
+    this.acceptedBy = memory.acceptedBy
+      ? new MemoryPersonResponseDto(memory.acceptedBy)
       : null;
     this.closedBy = memory.closedBy
       ? new MemoryPersonResponseDto(memory.closedBy)

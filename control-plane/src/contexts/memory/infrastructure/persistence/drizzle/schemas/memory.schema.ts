@@ -211,6 +211,8 @@ export const memoryProposal = pgTable(
     writtenName: text('written_name'),
     settledAt: timestamptz('settled_at'),
     closedById: text('closed_by_id'),
+    acceptedById: text('accepted_by_id'),
+    acceptedAt: timestamptz('accepted_at'),
   },
   (table) => [
     check('memory_proposal_position_not_negative', sql`${table.position} >= 0`),
@@ -227,8 +229,20 @@ export const memoryProposal = pgTable(
       sql`${table.state} <> 'opened' or ${table.pullRequestUrl} is not null`,
     ),
     check(
+      'memory_proposal_accepted_has_no_pull_request',
+      sql`${table.state} <> 'accepted' or ${table.pullRequestUrl} is null`,
+    ),
+    check(
       'memory_proposal_settled_matches_state',
       sql`(${table.state} in ('merged', 'closed')) = (${table.settledAt} is not null) and (${table.closedById} is null or ${table.state} = 'closed')`,
+    ),
+    check(
+      'memory_proposal_accepted_whole',
+      sql`(${table.acceptedById} is null) = (${table.acceptedAt} is null)`,
+    ),
+    check(
+      'memory_proposal_accepted_matches_state',
+      sql`(${table.state} <> 'proposed' or ${table.acceptedById} is null) and (${table.state} not in ('accepted', 'opened', 'merged') or ${table.acceptedById} is not null)`,
     ),
     uniqueIndex('memory_proposal_position_idx').on(table.setId, table.position),
     index('memory_proposal_settled_idx').on(

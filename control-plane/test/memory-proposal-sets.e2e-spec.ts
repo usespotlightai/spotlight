@@ -21,6 +21,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -127,7 +128,7 @@ describe('storing a task’s memory proposal set', () => {
     expect(remembered?.provenance.notes).toEqual([4]);
     expect(forgotten?.forgets?.key.value).toBe('delivery/queues');
     expect(forgotten?.forgets?.reason).toBe('The queue was removed.');
-    expect((await stored(set)).hasPendingJob).toBe(true);
+    expect((await stored(set)).hasPendingJob).toBe(false);
   });
 
   it('stores the pull request a proposal was written in, and where, until it settles', async () => {
@@ -135,8 +136,20 @@ describe('storing a task’s memory proposal set', () => {
     await sets.add(set);
     const read = await stored(set);
     await sets.save(read.remember(remembering(read, 'drafted')));
+    const remembered = await stored(set);
+    await sets.save(
+      remembered.accept({
+        runId: FIRST,
+        id: MemoryProposalId.of(`${set.id.value}_drafted`),
+        by: UserId.of('user_1'),
+        at: NOW,
+      }),
+    );
     const waiting = await stored(set);
     const proposal = firstOf(waiting.proposals);
+    expect(waiting.hasPendingJob).toBe(true);
+    expect(proposal?.state).toBe('accepted');
+    expect(proposal?.acceptance).toEqual({ by: UserId.of('user_1'), at: NOW });
 
     await sets.save(
       waiting.drafted({
@@ -168,6 +181,7 @@ describe('storing a task’s memory proposal set', () => {
     const drafted = await stored(set);
     expect(drafted.hasPendingJob).toBe(false);
     expect(firstOf(drafted.proposals)?.state).toBe('opened');
+    expect(firstOf(drafted.proposals)?.acceptance?.by.value).toBe('user_1');
     expect(drafted.pullRequests.holds(URL)).toBe(true);
 
     await sets.save(
@@ -180,6 +194,28 @@ describe('storing a task’s memory proposal set', () => {
     );
 
     expect(firstOf((await stored(set)).proposals)?.state).toBe('merged');
+  });
+
+  it('lists a set whose accepted proposal waits with no drafting due as stalled', async () => {
+    const set = newSet();
+    await sets.add(set);
+    const read = await stored(set);
+    await sets.save(read.remember(remembering(read, 'stalled')));
+    const remembered = await stored(set);
+    await sets.save(
+      remembered
+        .accept({
+          runId: FIRST,
+          id: MemoryProposalId.of(`${set.id.value}_stalled`),
+          by: UserId.of('user_1'),
+          at: NOW,
+        })
+        .deadLetter(NOW),
+    );
+
+    expect((await sets.stalled()).map((each) => each.id.value)).toContain(
+      set.id.value,
+    );
   });
 
   it('refuses a second set for a task that already has one', async () => {

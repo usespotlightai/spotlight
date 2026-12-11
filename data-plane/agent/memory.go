@@ -123,9 +123,9 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 
 	fmt.Fprintf(out, "Proposed %s for the %s: %s\n", proposed.Draft.Key, appliesTo(proposed.Scope, proposed.Repository, proposed.Paths), flat(proposed.Body))
 	if into := pullRequestRepository(proposed.Draft); into != "" {
-		fmt.Fprintf(out, "Spotlight opens a pull request in %s. Later runs get the memory when a person merges it.\n", into)
+		fmt.Fprintf(out, "It waits in the inbox. A person chooses Remember or Dismiss before it goes into a pull request in %s. Later runs get the memory when a person merges it.\n", into)
 	} else {
-		fmt.Fprintln(out, "It waits in the inbox. Later runs get the memory when a person adds it to the team's memory set.")
+		fmt.Fprintln(out, "It waits in the inbox. A person chooses Remember or Dismiss. Later runs get the memory when a person adds it to the team's memory set.")
 	}
 
 	return nil
@@ -174,9 +174,9 @@ func forget(args []string, in io.Reader, out io.Writer) error {
 
 	fmt.Fprintf(out, "Proposed to forget %s: %s\n", key, flat(proposed.Body))
 	if into := pullRequestRepository(proposed.Draft); into != "" {
-		fmt.Fprintf(out, "Spotlight opens a pull request in %s that deletes its file. The team keeps the memory until a person merges it.\n", into)
+		fmt.Fprintf(out, "It waits in the inbox. A person chooses Forget or Dismiss before it goes into a pull request in %s that deletes its file. The team keeps the memory until a person merges it.\n", into)
 	} else {
-		fmt.Fprintln(out, "It waits in the inbox. The team keeps the memory until a person removes it from the team's memory set.")
+		fmt.Fprintln(out, "It waits in the inbox. A person chooses Forget or Dismiss. The team keeps the memory until a person removes it from the team's memory set.")
 	}
 
 	return nil

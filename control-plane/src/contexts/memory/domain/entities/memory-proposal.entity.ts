@@ -39,13 +39,25 @@ export interface WrittenMemory {
   readonly pullRequest: PullRequestUrl;
 }
 
+/** Who accepted a proposal to be written into a pull request, and when. */
+export interface MemoryAcceptance {
+  readonly by: UserId;
+  readonly at: Date;
+}
+
 export type MemoryProposalStage = StateOf<
   MemoryProposalState,
   {
     proposed: object;
-    opened: { written: WrittenMemory };
-    merged: { written: WrittenMemory; at: Date };
-    closed: { written: WrittenMemory | null; at: Date; by: UserId | null };
+    accepted: { acceptance: MemoryAcceptance };
+    opened: { written: WrittenMemory; acceptance: MemoryAcceptance };
+    merged: { written: WrittenMemory; at: Date; acceptance: MemoryAcceptance };
+    closed: {
+      written: WrittenMemory | null;
+      at: Date;
+      by: UserId | null;
+      acceptance: MemoryAcceptance | null;
+    };
   }
 >;
 
@@ -55,9 +67,9 @@ export interface Forgetting {
 }
 
 /**
- * What a run asked the team to remember, or to forget. It waits to be written into a pull request of the folder
- * its memory set sends, and settles when that pull request merges or closes. With no folder to write to, it waits
- * for a person to copy it into their configuration, or to reject it.
+ * What a run asked the team to remember, or to forget. It waits for a person to accept or dismiss it. Once accepted,
+ * it waits to be written into a pull request of the folder its memory set sends, and settles when that pull request
+ * merges or closes. With no folder to write to, it stays accepted for a person to copy into their configuration.
  */
 export class MemoryProposal {
   private constructor(
@@ -135,12 +147,35 @@ export class MemoryProposal {
   }
 
   get written(): WrittenMemory | null {
-    return this.stage.kind === 'proposed' ? null : this.stage.written;
+    const { stage } = this;
+
+    return stage.kind === 'proposed' || stage.kind === 'accepted'
+      ? null
+      : stage.written;
   }
 
-  /** Waiting on a person: not yet written, or in a pull request still open. */
+  /** Who accepted it to be written, and when; null while proposed, or when closed before it was accepted. */
+  get acceptance(): MemoryAcceptance | null {
+    return this.stage.kind === 'proposed' ? null : this.stage.acceptance;
+  }
+
+  /** Not settled yet: proposed, accepted, or in a pull request still open. */
   get pending(): boolean {
-    return this.stage.kind === 'proposed' || this.stage.kind === 'opened';
+    return (
+      this.stage.kind === 'proposed' ||
+      this.stage.kind === 'accepted' ||
+      this.stage.kind === 'opened'
+    );
+  }
+
+  /** Waiting for a person to accept or dismiss it. */
+  get undecided(): boolean {
+    return this.stage.kind === 'proposed';
+  }
+
+  /** Accepted, so a drafting writes it into a pull request: not written yet, or in one still open. */
+  get toWrite(): boolean {
+    return this.stage.kind === 'accepted' || this.stage.kind === 'opened';
   }
 
   get settledAt(): Date | null {
@@ -149,7 +184,11 @@ export class MemoryProposal {
       : null;
   }
 
-  proposedIn(runId: RunId): boolean {
+  undecidedIn(runId: RunId): boolean {
+    return this.undecided && this.provenance.runId.equals(runId);
+  }
+
+  pendingIn(runId: RunId): boolean {
     return this.pending && this.provenance.runId.equals(runId);
   }
 
@@ -179,23 +218,41 @@ export class MemoryProposal {
     return this.written?.pullRequest.equals(url) ?? false;
   }
 
-  opened(written: WrittenMemory): MemoryProposal {
+  /** A person accepts it, so the next drafting writes it into a pull request. */
+  accepted(by: UserId, at: Date): MemoryProposal {
     return this.moved({
-      kind: MEMORY_PROPOSAL_LIFECYCLE.next('open', this.state, () =>
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('accept', this.state, () =>
         this.alreadyDecided(),
       ),
-      written,
+      acceptance: { by, at },
     });
   }
 
-  /** Takes it back out of the pull request it was written into, to wait to be written again. */
-  withdrawn(): MemoryProposal {
-    if (this.stage.kind !== 'opened') {
+  opened(written: WrittenMemory): MemoryProposal {
+    const { stage } = this;
+
+    if (stage.kind !== 'accepted' && stage.kind !== 'opened') {
       throw this.alreadyDecided();
     }
 
     return this.moved({
-      kind: MEMORY_PROPOSAL_LIFECYCLE.next('withdraw', this.stage.kind),
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('open', stage.kind),
+      written,
+      acceptance: stage.acceptance,
+    });
+  }
+
+  /** Takes it back out of the pull request it was written into, to wait, still accepted, to be written again. */
+  withdrawn(): MemoryProposal {
+    const { stage } = this;
+
+    if (stage.kind !== 'opened') {
+      throw this.alreadyDecided();
+    }
+
+    return this.moved({
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('withdraw', stage.kind),
+      acceptance: stage.acceptance,
     });
   }
 
@@ -210,6 +267,7 @@ export class MemoryProposal {
       kind: MEMORY_PROPOSAL_LIFECYCLE.next('merge', stage.kind),
       written: stage.written,
       at,
+      acceptance: stage.acceptance,
     });
   }
 
@@ -221,6 +279,7 @@ export class MemoryProposal {
       written: this.written,
       at,
       by,
+      acceptance: this.acceptance,
     });
   }
 

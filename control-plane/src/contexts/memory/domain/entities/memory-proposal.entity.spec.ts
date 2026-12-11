@@ -30,6 +30,9 @@ const WRITTEN = {
   pullRequest: PullRequestUrl.of('https://github.com/acme/handbook/pull/1'),
 };
 
+const ACCEPTER = UserId.of('user_1');
+const ACCEPTANCE = { by: ACCEPTER, at: AT };
+
 const proposed = () =>
   MemoryProposal.remembering({
     id: MemoryProposalId.of('proposal_1'),
@@ -39,33 +42,76 @@ const proposed = () =>
     recordedAt: AT,
   });
 
+const accepted = () => proposed().accepted(ACCEPTER, AT);
+
 describe('a memory proposal', () => {
-  it('opens in a pull request, and merges or closes there', () => {
-    const opened = proposed().opened(WRITTEN);
+  it('waits for a person, with no acceptance and nothing to write', () => {
+    const waiting = proposed();
+
+    expect(waiting.state).toBe('proposed');
+    expect(waiting.undecided).toBe(true);
+    expect(waiting.toWrite).toBe(false);
+    expect(waiting.acceptance).toBeNull();
+    expect(waiting.pending).toBe(true);
+  });
+
+  it('is accepted once by a person, and only then waits to be written', () => {
+    const once = accepted();
+
+    expect(once.state).toBe('accepted');
+    expect(once.acceptance).toEqual(ACCEPTANCE);
+    expect(once.undecided).toBe(false);
+    expect(once.toWrite).toBe(true);
+    expect(once.written).toBeNull();
+    expect(() => once.accepted(ACCEPTER, AT)).toThrow(
+      MemoryAlreadyDecidedError,
+    );
+    expect(() => once.opened(WRITTEN).accepted(ACCEPTER, AT)).toThrow(
+      MemoryAlreadyDecidedError,
+    );
+  });
+
+  it('opens in a pull request only once accepted', () => {
+    expect(() => proposed().opened(WRITTEN)).toThrow(MemoryAlreadyDecidedError);
+  });
+
+  it('opens in a pull request, and merges or closes there, keeping who accepted it', () => {
+    const opened = accepted().opened(WRITTEN);
 
     expect(opened.state).toBe('opened');
     expect(opened.inPullRequest(WRITTEN.pullRequest)).toBe(true);
     expect(opened.writtenTo(WRITTEN.setId, WRITTEN.name)).toBe(true);
+    expect(opened.acceptance).toEqual(ACCEPTANCE);
     expect(opened.merged(AT).state).toBe('merged');
+    expect(opened.merged(AT).acceptance).toEqual(ACCEPTANCE);
     expect(opened.closed(AT, null).settledAt).toEqual(AT);
+    expect(opened.closed(AT, null).acceptance).toEqual(ACCEPTANCE);
   });
 
-  it('goes back to wait once its pull request no longer holds it, keeping no pull request', () => {
-    const withdrawn = proposed().opened(WRITTEN).withdrawn();
+  it('goes back to accepted once its pull request no longer holds it, keeping who accepted it and no pull request', () => {
+    const withdrawn = accepted().opened(WRITTEN).withdrawn();
 
-    expect(withdrawn.state).toBe('proposed');
+    expect(withdrawn.state).toBe('accepted');
+    expect(withdrawn.acceptance).toEqual(ACCEPTANCE);
     expect(withdrawn.written).toBeNull();
     expect(withdrawn.inPullRequest(WRITTEN.pullRequest)).toBe(false);
   });
 
-  it('is rejected by a person while it waits or is open, and decided only once', () => {
-    const rejected = proposed().closed(AT, UserId.of('user_1'));
+  it('is dismissed by a person while proposed, accepted or open, and decided only once', () => {
+    const dismissed = proposed().closed(AT, UserId.of('user_2'));
 
-    expect(rejected.state).toBe('closed');
-    expect(() => rejected.closed(AT, null)).toThrow(MemoryAlreadyDecidedError);
-    expect(() => rejected.opened(WRITTEN)).toThrow(MemoryAlreadyDecidedError);
-    expect(() => proposed().merged(AT)).toThrow(MemoryAlreadyDecidedError);
-    expect(() => proposed().withdrawn()).toThrow(MemoryAlreadyDecidedError);
+    expect(dismissed.state).toBe('closed');
+    expect(dismissed.acceptance).toBeNull();
+    expect(accepted().closed(AT, UserId.of('user_2')).acceptance).toEqual(
+      ACCEPTANCE,
+    );
+    expect(() => dismissed.closed(AT, null)).toThrow(MemoryAlreadyDecidedError);
+    expect(() => dismissed.accepted(ACCEPTER, AT)).toThrow(
+      MemoryAlreadyDecidedError,
+    );
+    expect(() => dismissed.opened(WRITTEN)).toThrow(MemoryAlreadyDecidedError);
+    expect(() => accepted().merged(AT)).toThrow(MemoryAlreadyDecidedError);
+    expect(() => accepted().withdrawn()).toThrow(MemoryAlreadyDecidedError);
   });
 
   it('forgets a memory only for a reason of at most 500 characters', () => {

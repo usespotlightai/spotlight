@@ -215,6 +215,10 @@ export class DrizzleMemoryProposalSetRepository implements MemoryProposalSetRepo
       .select({ id: memoryPullRequest.setId })
       .from(memoryPullRequest)
       .where(eq(memoryPullRequest.state, 'closing'));
+    const accepted = this.context.db
+      .select({ id: memoryProposal.setId })
+      .from(memoryProposal)
+      .where(eq(memoryProposal.state, 'accepted'));
     const ids = await this.context.db
       .select({ id: memoryProposalSet.id })
       .from(memoryProposalSet)
@@ -225,6 +229,7 @@ export class DrizzleMemoryProposalSetRepository implements MemoryProposalSetRepo
             memoryProposalSet.discarded,
             sql`jsonb_array_length(${memoryProposalSet.draftFailures}) > 0`,
             inArray(memoryProposalSet.id, closing),
+            inArray(memoryProposalSet.id, accepted),
           ),
         ),
       );

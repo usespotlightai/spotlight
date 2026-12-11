@@ -78,8 +78,9 @@ interface State {
 }
 
 /**
- * What the runs of one task asked the team to remember or forget, and the pull requests that write it into the
- * folders the team's memory sets send: one per repository, redrafted whenever a proposal comes in or is rejected.
+ * What the runs of one task asked the team to remember or forget, and the pull requests that write what a person
+ * accepted into the folders the team's memory sets send: one per repository, redrafted whenever a proposal is
+ * accepted or one to be written is dismissed.
  */
 export class MemoryProposalSet
   extends EventRecorder
@@ -205,14 +206,15 @@ export class MemoryProposalSet
   }
 
   /**
-   * Has work its drafting gave up on: a repository it could not write to, a pull request still to close, or a
-   * deleted task's set still to go.
+   * Has work its drafting gave up on: a repository it could not write to, a pull request still to close, an accepted
+   * proposal not written yet, or a deleted task's set still to go.
    */
   get stalled(): boolean {
     return (
       this.state.job === null &&
       (this.state.failures.length > 0 ||
         this.pullRequests.closing.length > 0 ||
+        this.proposals.some((each) => each.state === 'accepted') ||
         this.isDiscarded)
     );
   }
@@ -230,9 +232,9 @@ export class MemoryProposalSet
     return this.with({ pullRequests: this.pullRequests.heldBy(url) });
   }
 
-  /** Still waiting on a person: not written yet, or written into a pull request still open. */
-  get waiting(): readonly MemoryProposal[] {
-    return this.state.proposals.filter((each) => each.pending);
+  /** What a drafting writes: accepted proposals, not written yet or in a pull request still open. */
+  get toWrite(): readonly MemoryProposal[] {
+    return this.state.proposals.filter((each) => each.toWrite);
   }
 
   remember(proposal: MemoryProposal): MemoryProposalSet {
@@ -258,7 +260,7 @@ export class MemoryProposalSet
 
     const remembered = this.with({
       proposals: [...this.proposals, proposal],
-    }).redrafting();
+    });
 
     remembered.record(
       new MemoryReviewRequested(
@@ -278,8 +280,9 @@ export class MemoryProposalSet
     );
   }
 
+  /** A person still has to accept or dismiss a proposal of this run. */
   awaitsReviewIn(runId: RunId): boolean {
-    return this.proposals.some((each) => each.proposedIn(runId));
+    return this.proposals.some((each) => each.undecidedIn(runId));
   }
 
   stepsRemembered(runId: RunId): readonly number[] {
@@ -288,9 +291,22 @@ export class MemoryProposalSet
       .flatMap((each) => each.provenance.steps);
   }
 
+  /** Accepts a proposal, so a drafting writes it into its repository's pull request. */
+  accept(input: {
+    runId: RunId;
+    id: MemoryProposalId;
+    by: UserId;
+    at: Date;
+  }): MemoryProposalSet {
+    const found = this.proposalNamed(input.id, input.runId);
+
+    return this.decided([found.accepted(input.by, input.at)]).redrafting();
+  }
+
   /**
-   * Rejects a proposal: it closes, and its pull requests are redrafted without it. Always redrafted, since a drafting
-   * running now may be writing it. One in a pull request a person pushed to stays: Spotlight cannot take it out.
+   * Rejects a proposal: it closes. One a person accepted is redrafted out of its pull requests, even when it never
+   * opened, since a drafting running now may be writing it. One in a pull request a person pushed to stays: Spotlight
+   * cannot take it out.
    */
   reject(input: {
     runId: RunId;
@@ -306,7 +322,9 @@ export class MemoryProposalSet
       throw new MemoryInHeldPullRequestError(held.url.value);
     }
 
-    return this.settled([found.closed(input.at, input.by)]).redrafting();
+    const rejected = this.decided([found.closed(input.at, input.by)]);
+
+    return found.toWrite ? rejected.redrafting() : rejected;
   }
 
   /**
@@ -323,10 +341,10 @@ export class MemoryProposalSet
           one.id.equals(written.proposal),
         );
 
-        if (!proposal?.pending) {
+        if (!proposal?.toWrite) {
           throw new InconsistentStateError(
             'memory proposal set',
-            'drafted a proposal that no longer waits',
+            'drafted a proposal that is not accepted',
           );
         }
 
@@ -399,7 +417,7 @@ export class MemoryProposalSet
             : retry
           : pullRequests.closing.length > 0 ||
               (result.found.length > 0 &&
-                found.proposals.some((each) => each.state === 'proposed'))
+                found.proposals.some((each) => each.state === 'accepted'))
             ? PendingJob.fresh()
             : null,
     });
@@ -438,9 +456,9 @@ export class MemoryProposalSet
       proposals: this.proposals.map(
         (each) => withdrawn.find((one) => one.id.equals(each.id)) ?? each,
       ),
-    }).settled(settled);
+    }).decided(settled);
 
-    return next.proposals.some((each) => each.state === 'proposed')
+    return next.proposals.some((each) => each.state === 'accepted')
       ? next.redrafting()
       : next;
   }
@@ -462,7 +480,7 @@ export class MemoryProposalSet
       )
       .map((each) => each.merged(input.at));
 
-    return settled.length === 0 ? this : this.settled(settled);
+    return settled.length === 0 ? this : this.decided(settled);
   }
 
   /**
@@ -546,7 +564,7 @@ export class MemoryProposalSet
     return (
       this.proposals.find(
         (each) =>
-          each.proposedIn(proposal.provenance.runId) && each.matches(proposal),
+          each.pendingIn(proposal.provenance.runId) && each.matches(proposal),
       ) ?? null
     );
   }
@@ -563,15 +581,16 @@ export class MemoryProposalSet
     return found;
   }
 
-  private settled(settled: readonly MemoryProposal[]): MemoryProposalSet {
+  /** Takes in proposals that moved, and resolves the review of each run that no longer has one still proposed. */
+  private decided(moved: readonly MemoryProposal[]): MemoryProposalSet {
     const next = this.with({
       proposals: this.proposals.map(
-        (each) => settled.find((one) => one.id.equals(each.id)) ?? each,
+        (each) => moved.find((one) => one.id.equals(each.id)) ?? each,
       ),
     });
 
-    for (const runId of runsOf(settled)) {
-      if (!next.awaitsReviewIn(runId)) {
+    for (const runId of runsOf(moved)) {
+      if (this.awaitsReviewIn(runId) && !next.awaitsReviewIn(runId)) {
         next.record(new MemoryReviewResolved(this.id, this.taskId, runId));
       }
     }

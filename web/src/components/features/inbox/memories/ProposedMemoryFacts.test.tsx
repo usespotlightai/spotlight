@@ -9,7 +9,7 @@ import { scrollViewport, watchResizes } from '@/test/resize';
 const MEMORY: ProposedMemory = {
   id: 'memory_1',
   body: 'Name branches after the ticket.',
-  state: 'proposed',
+  state: 'accepted',
   scope: 'team',
   repository: null,
   paths: [],
@@ -23,6 +23,7 @@ const MEMORY: ProposedMemory = {
     writable: false,
   },
   pullRequest: null,
+  acceptedBy: { id: 'user_1', name: 'Ada', image: null },
   closedBy: null,
   settledAt: null,
   harness: null,
@@ -43,7 +44,12 @@ describe('ProposedMemoryFacts', () => {
   it('names the file to add where Spotlight cannot write it', () => {
     render(
       <MemoryRouter>
-        <ProposedMemoryFacts memory={MEMORY} run={RUN} bodyId="memory-body" />
+        <ProposedMemoryFacts
+          memory={MEMORY}
+          failure={null}
+          run={RUN}
+          bodyId="memory-body"
+        />
       </MemoryRouter>,
     );
 
@@ -56,6 +62,7 @@ describe('ProposedMemoryFacts', () => {
     render(
       <MemoryRouter>
         <ProposedMemoryFacts
+          failure={null}
           memory={{ ...MEMORY, draft: { ...MEMORY.draft, writable: true } }}
           run={RUN}
           bodyId="memory-body"
@@ -70,7 +77,12 @@ describe('ProposedMemoryFacts', () => {
     const measure = watchResizes();
     const { container } = render(
       <MemoryRouter>
-        <ProposedMemoryFacts memory={MEMORY} run={RUN} bodyId="memory-body" />
+        <ProposedMemoryFacts
+          memory={MEMORY}
+          failure={null}
+          run={RUN}
+          bodyId="memory-body"
+        />
       </MemoryRouter>,
     );
     measure(scrollViewport(container), {
@@ -87,6 +99,7 @@ describe('ProposedMemoryFacts', () => {
     render(
       <MemoryRouter>
         <ProposedMemoryFacts
+          failure={null}
           memory={{
             ...MEMORY,
             harness: 'claude-code',

@@ -1,5 +1,6 @@
 import {
   type Forgetting,
+  type MemoryAcceptance,
   MemoryProposal,
   type MemoryProposalStage,
   type WrittenMemory,
@@ -46,8 +47,14 @@ const writtenOf = (row: ProposalRow): WrittenMemory | null =>
       }
     : null;
 
+const acceptanceOf = (row: ProposalRow): MemoryAcceptance | null =>
+  nonEmpty(row.acceptedById) && row.acceptedAt
+    ? { by: UserId.of(row.acceptedById), at: row.acceptedAt }
+    : null;
+
 const stageOf = (row: ProposalRow): MemoryProposalStage => {
   const written = writtenOf(row);
+  const acceptance = acceptanceOf(row);
   const malformed = (): InconsistentStateError =>
     new InconsistentStateError(
       'memory proposal',
@@ -56,17 +63,34 @@ const stageOf = (row: ProposalRow): MemoryProposalStage => {
 
   switch (row.state) {
     case 'proposed':
+      if (row.acceptedById !== null || row.acceptedAt !== null) {
+        throw new InconsistentStateError(
+          'memory proposal',
+          'is proposed with who accepted it',
+        );
+      }
       return { kind: 'proposed' };
+    case 'accepted':
+      if (!acceptance) {
+        throw malformed();
+      }
+      if (written) {
+        throw new InconsistentStateError(
+          'memory proposal',
+          'is accepted with a pull request it was written in',
+        );
+      }
+      return { kind: 'accepted', acceptance };
     case 'opened':
-      if (!written) {
+      if (!written || !acceptance) {
         throw malformed();
       }
-      return { kind: 'opened', written };
+      return { kind: 'opened', written, acceptance };
     case 'merged':
-      if (!written || !row.settledAt) {
+      if (!written || !row.settledAt || !acceptance) {
         throw malformed();
       }
-      return { kind: 'merged', written, at: row.settledAt };
+      return { kind: 'merged', written, at: row.settledAt, acceptance };
     case 'closed':
       if (!row.settledAt) {
         throw malformed();
@@ -76,6 +100,7 @@ const stageOf = (row: ProposalRow): MemoryProposalStage => {
         written,
         at: row.settledAt,
         by: nonEmpty(row.closedById) ? UserId.of(row.closedById) : null,
+        acceptance,
       };
   }
 };
@@ -109,7 +134,7 @@ export const proposalRowOf = (
   proposal: MemoryProposal,
   position: number,
 ): ProposalInsert => {
-  const { stage, written } = proposal;
+  const { stage, written, acceptance } = proposal;
 
   return {
     id: proposal.id.value,
@@ -135,5 +160,7 @@ export const proposalRowOf = (
     writtenName: written?.name.value ?? null,
     settledAt: proposal.settledAt,
     closedById: stage.kind === 'closed' ? (stage.by?.value ?? null) : null,
+    acceptedById: acceptance?.by.value ?? null,
+    acceptedAt: acceptance?.at ?? null,
   };
 };

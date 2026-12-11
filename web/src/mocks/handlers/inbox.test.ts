@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  acceptMemory,
   acceptTaskProposal,
   answerInboxItem,
   deleteReviewComment,
@@ -570,6 +571,30 @@ describe('the mock inbox', () => {
     expect(after.decisions[0]?.disputes).toEqual([
       expect.objectContaining({ byName: 'Sam Rivera' }),
     ]);
+  });
+
+  it('accepts a proposed memory once, and resolves the inbox request once none is still proposed', async () => {
+    const { data: accepted } = await acceptMemory({
+      path: { ...RETRIES, memoryId: 'memory_redeploy_check' },
+      throwOnError: true,
+    });
+
+    expect(
+      accepted.memories.map((memory) => [
+        memory.state,
+        memory.acceptedBy?.name ?? null,
+      ]),
+    ).toEqual([
+      ['merged', null],
+      ['merged', null],
+      ['accepted', 'Sam Rivera'],
+    ]);
+    expect((await itemIn(MEMORIES_REQUEST_ID))?.resolved).toBe(true);
+
+    const again = await acceptMemory({
+      path: { ...RETRIES, memoryId: 'memory_redeploy_check' },
+    });
+    expect(again.response?.status).toBe(409);
   });
 
   it('shows the memories of the run as merged, and resolves the inbox request once the last is rejected', async () => {

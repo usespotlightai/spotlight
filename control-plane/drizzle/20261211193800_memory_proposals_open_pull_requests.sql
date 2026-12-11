@@ -1,4 +1,4 @@
-CREATE TYPE "public"."memory_proposal_state" AS ENUM('proposed', 'opened', 'merged', 'closed');--> statement-breakpoint
+CREATE TYPE "public"."memory_proposal_state" AS ENUM('proposed', 'accepted', 'opened', 'merged', 'closed');--> statement-breakpoint
 CREATE TYPE "public"."memory_pull_request_state" AS ENUM('open', 'closing', 'merged', 'closed');--> statement-breakpoint
 CREATE TABLE "memory_proposal" (
 	"id" text PRIMARY KEY NOT NULL,
@@ -24,11 +24,16 @@ CREATE TABLE "memory_proposal" (
 	"written_name" text,
 	"settled_at" timestamp (3) with time zone,
 	"closed_by_id" text,
+	"accepted_by_id" text,
+	"accepted_at" timestamp (3) with time zone,
 	CONSTRAINT "memory_proposal_position_not_negative" CHECK ("memory_proposal"."position" >= 0),
 	CONSTRAINT "memory_proposal_forgets_with_reason" CHECK (("memory_proposal"."forgets" is null) = ("memory_proposal"."forget_reason" is null)),
 	CONSTRAINT "memory_proposal_written_whole" CHECK (("memory_proposal"."written_set_id" is null) = ("memory_proposal"."written_name" is null) and ("memory_proposal"."written_set_id" is null) = ("memory_proposal"."pull_request_url" is null) and ("memory_proposal"."pull_request_url" is null) = ("memory_proposal"."pull_request_repository" is null)),
 	CONSTRAINT "memory_proposal_opened_has_pull_request" CHECK ("memory_proposal"."state" <> 'opened' or "memory_proposal"."pull_request_url" is not null),
-	CONSTRAINT "memory_proposal_settled_matches_state" CHECK (("memory_proposal"."state" in ('merged', 'closed')) = ("memory_proposal"."settled_at" is not null) and ("memory_proposal"."closed_by_id" is null or "memory_proposal"."state" = 'closed'))
+	CONSTRAINT "memory_proposal_accepted_has_no_pull_request" CHECK ("memory_proposal"."state" <> 'accepted' or "memory_proposal"."pull_request_url" is null),
+	CONSTRAINT "memory_proposal_settled_matches_state" CHECK (("memory_proposal"."state" in ('merged', 'closed')) = ("memory_proposal"."settled_at" is not null) and ("memory_proposal"."closed_by_id" is null or "memory_proposal"."state" = 'closed')),
+	CONSTRAINT "memory_proposal_accepted_whole" CHECK (("memory_proposal"."accepted_by_id" is null) = ("memory_proposal"."accepted_at" is null)),
+	CONSTRAINT "memory_proposal_accepted_matches_state" CHECK (("memory_proposal"."state" <> 'proposed' or "memory_proposal"."accepted_by_id" is null) and ("memory_proposal"."state" not in ('accepted', 'opened', 'merged') or "memory_proposal"."accepted_by_id" is not null))
 );
 --> statement-breakpoint
 CREATE TABLE "memory_proposal_set" (

@@ -38,6 +38,7 @@ interface ReviewBody {
     readonly id: string;
     readonly body: string;
     readonly state: string;
+    readonly acceptedBy: { readonly id: string; readonly name: string } | null;
     readonly closedBy: { readonly id: string; readonly name: string } | null;
     readonly settledAt: string | null;
   }[];
@@ -111,6 +112,11 @@ const proposing = async (
 const rejecting = (runId: RunId, id: string | undefined) =>
   served(app)
     .post(`${reviewPath(runId)}/${id}/reject`)
+    .set(TEST_USER_HEADER, team.owner.value);
+
+const accepting = (runId: RunId, id: string | undefined) =>
+  served(app)
+    .post(`${reviewPath(runId)}/${id}/accept`)
     .set(TEST_USER_HEADER, team.owner.value);
 
 const proposalsOf = async (runId: RunId) =>
@@ -227,6 +233,69 @@ describe('reviewing the memories a run proposed', () => {
     expect(resolvedItem.resolved).toBe(true);
   });
 
+  it('accepts a memory as the person’s decision, and resolves the item once each one is accepted or dismissed', async () => {
+    const runId = await proposing(['Accept me.', 'Dismiss me.']);
+    await eventually(async () =>
+      inboxRequestFor(await inbox(team.owner.value), runId),
+    );
+    const proposals = await proposalsOf(runId);
+
+    const accepted = await accepting(runId, itemAt(proposals, 0)?.id);
+
+    expect(accepted.status).toBe(200);
+    expect(
+      bodyOf<ReviewBody>(accepted).memories.map((each) => [
+        each.body,
+        each.state,
+        each.acceptedBy?.name ?? null,
+      ]),
+    ).toEqual([
+      ['Accept me.', 'accepted', 'Ada'],
+      ['Dismiss me.', 'proposed', null],
+    ]);
+    expect(
+      inboxRequestFor(await inbox(team.owner.value), runId)?.resolved,
+    ).toBe(false);
+
+    await rejecting(runId, itemAt(proposals, 1)?.id).expect(200);
+
+    const resolvedItem = await eventually(async () => {
+      const item = inboxRequestFor(await inbox(team.owner.value), runId);
+      return item?.resolved === true ? item : item?.resolved;
+    });
+    expect(resolvedItem.resolved).toBe(true);
+  });
+
+  it('answers a second acceptance with a conflict, and dismisses an accepted memory', async () => {
+    const runId = await proposing(['Accept me once.']);
+    const only = firstOf(await proposalsOf(runId));
+
+    await accepting(runId, only?.id).expect(200);
+
+    expect((await accepting(runId, only?.id)).status).toBe(409);
+
+    const dismissed = bodyOf<ReviewBody>(
+      await rejecting(runId, only?.id).expect(200),
+    );
+    expect(
+      dismissed.memories.map((each) => [
+        each.state,
+        each.acceptedBy?.name ?? null,
+        each.closedBy?.name ?? null,
+      ]),
+    ).toEqual([['closed', 'Ada', 'Ada']]);
+  });
+
+  it('accepts nothing a person already dismissed', async () => {
+    const runId = await proposing(['Dismiss me first.']);
+    const only = firstOf(await proposalsOf(runId));
+
+    await rejecting(runId, only?.id).expect(200);
+
+    expect((await accepting(runId, only?.id)).status).toBe(409);
+    expect(firstOf(await proposalsOf(runId))?.acceptedBy).toBeNull();
+  });
+
   it('opens the item of a run again when it proposes more after everything it proposed was settled', async () => {
     const runId = await proposing(['Decide me first.']);
     await rejecting(runId, firstOf(await proposalsOf(runId))?.id).expect(200);
@@ -259,6 +328,42 @@ describe('reviewing the memories a run proposed', () => {
     const second = await proposing(['From the second run.']);
 
     expect((await rejecting(second, earlier?.id)).status).toBe(404);
+  });
+
+  it('accepts a memory only under the run that proposed it, for someone who can reach its task, through its own team', async () => {
+    const first = await proposing(['Accept me where I was proposed.']);
+    const earlier = firstOf(await proposalsOf(first));
+    const second = await proposing(['From another run.']);
+    const stranger = randomUUID();
+    await db.insert(schema.user).values({
+      id: stranger,
+      name: 'Dee',
+      email: `${stranger}@example.com`,
+    });
+    const other = await createTeam(
+      db,
+      app.get(DrizzleTaskRepository),
+      `other-${randomUUID().slice(0, 8)}`,
+    );
+
+    expect((await accepting(second, earlier?.id)).status).toBe(404);
+    expect(
+      (
+        await served(app)
+          .post(`${reviewPath(first)}/${earlier?.id}/accept`)
+          .set(TEST_USER_HEADER, stranger)
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await served(app)
+          .post(
+            `/api/teams/${other.teamId.value}/tasks/${team.list.id.value}/runs/${first.value}/memories/${earlier?.id}/accept`,
+          )
+          .set(TEST_USER_HEADER, other.owner.value)
+      ).status,
+    ).toBe(404);
+    expect(firstOf(await proposalsOf(first))?.state).toBe('proposed');
   });
 
   it('shows nothing to anyone outside the task’s workspace', async () => {

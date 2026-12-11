@@ -273,7 +273,14 @@ describe('a task’s memory proposal set', () => {
       id: MemoryProposalSetId.of('proposals_1'),
       taskId: TaskId.of('task_12345678'),
       workspaceId: WORKSPACE,
-    }).remember(remembering('proposal_1', 'Retry uploads.'));
+    })
+      .remember(remembering('proposal_1', 'Retry uploads.'))
+      .accept({
+        runId: RunId.of('run_1'),
+        id: MemoryProposalId.of('proposal_1'),
+        by: UserId.of('user_1'),
+        at: AT,
+      });
     const url = PullRequestUrl.of('https://github.com/acme/handbook/pull/7');
 
     return {
@@ -305,16 +312,25 @@ describe('a task’s memory proposal set', () => {
     };
   };
 
-  it('waits to be drafted once something is remembered, and stops waiting once drafted', () => {
+  it('waits to be drafted once something remembered is accepted, and stops waiting once drafted', () => {
     const fresh = MemoryProposalSet.create({
       id: MemoryProposalSetId.of('proposals_1'),
       taskId: TaskId.of('task_12345678'),
       workspaceId: WORKSPACE,
     });
+    const remembered = fresh.remember(
+      remembering('proposal_1', 'Retry uploads.'),
+    );
 
     expect(fresh.hasPendingJob).toBe(false);
+    expect(remembered.hasPendingJob).toBe(false);
     expect(
-      fresh.remember(remembering('proposal_1', 'Retry uploads.')).hasPendingJob,
+      remembered.accept({
+        runId: RunId.of('run_1'),
+        id: MemoryProposalId.of('proposal_1'),
+        by: UserId.of('user_1'),
+        at: AT,
+      }).hasPendingJob,
     ).toBe(true);
     expect(opened().set.hasPendingJob).toBe(false);
     expect(opened().set.proposals[0]?.state).toBe('opened');

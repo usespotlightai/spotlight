@@ -48,6 +48,8 @@ const storedRow = (proposal: MemoryProposal): Row => {
     writtenName: row.writtenName ?? null,
     settledAt: row.settledAt ?? null,
     closedById: row.closedById ?? null,
+    acceptedById: row.acceptedById ?? null,
+    acceptedAt: row.acceptedAt ?? null,
   };
 };
 
@@ -70,18 +72,25 @@ const remembering = () =>
     recordedAt: AT,
   });
 
+const accepted = () => remembering().accepted(UserId.of('user_2'), AT);
+
 describe('a stored memory proposal', () => {
   it.each([
     ['waiting', () => remembering()],
-    ['opened', () => remembering().opened(WRITTEN)],
-    ['merged', () => remembering().opened(WRITTEN).merged(AT)],
+    ['accepted', () => accepted()],
+    ['opened', () => accepted().opened(WRITTEN)],
+    ['merged', () => accepted().opened(WRITTEN).merged(AT)],
     [
       'rejected by a person',
       () => remembering().closed(AT, UserId.of('user_1')),
     ],
     [
+      'rejected by a person after it was accepted',
+      () => accepted().closed(AT, UserId.of('user_1')),
+    ],
+    [
       'closed on the code host',
-      () => remembering().opened(WRITTEN).closed(AT, null),
+      () => accepted().opened(WRITTEN).closed(AT, null),
     ],
     [
       'forgetting a memory',
@@ -110,7 +119,7 @@ describe('a stored memory proposal', () => {
   });
 
   it('is never read in a state without what that state needs', () => {
-    const opened = storedRow(remembering().opened(WRITTEN));
+    const opened = storedRow(accepted().opened(WRITTEN));
 
     expect(() => toProposal({ ...opened, pullRequestUrl: null })).toThrow(
       'is opened without what that state needs',
@@ -121,5 +130,30 @@ describe('a stored memory proposal', () => {
     expect(() => toProposal({ ...opened, state: 'closed' })).toThrow(
       'is closed without what that state needs',
     );
+    expect(() =>
+      toProposal({ ...opened, acceptedById: null, acceptedAt: null }),
+    ).toThrow('is opened without what that state needs');
+    expect(() =>
+      toProposal({ ...storedRow(accepted()), acceptedAt: null }),
+    ).toThrow('is accepted without what that state needs');
+  });
+
+  it('is never read as accepted with a pull request it was written in', () => {
+    expect(() =>
+      toProposal({
+        ...storedRow(accepted().opened(WRITTEN)),
+        state: 'accepted',
+      }),
+    ).toThrow('is accepted with a pull request it was written in');
+  });
+
+  it('is never read as proposed with someone who accepted it', () => {
+    expect(() =>
+      toProposal({
+        ...storedRow(remembering()),
+        acceptedById: 'user_2',
+        acceptedAt: AT,
+      }),
+    ).toThrow('is proposed with who accepted it');
   });
 });

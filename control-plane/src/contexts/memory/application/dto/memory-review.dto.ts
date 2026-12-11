@@ -65,6 +65,7 @@ export interface ProposedMemoryDto {
   readonly forgets: ForgettingDto | null;
   readonly draft: MemoryDraftDto;
   readonly pullRequest: MemoryPullRequestDto | null;
+  readonly acceptedBy: PersonDto | null;
   readonly closedBy: PersonDto | null;
   readonly settledAt: string | null;
   readonly harness: string | null;

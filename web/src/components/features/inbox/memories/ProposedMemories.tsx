@@ -8,7 +8,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useMemoryReview } from '@/hooks/api/useMemoryReview';
-import { proposedSummary } from '@/lib/memory';
+import { draftFailureText, proposedSummary } from '@/lib/memory';
 import { failed, loading } from '@/lib/query';
 
 type ProposedMemoriesProps = {
@@ -71,6 +71,7 @@ export function ProposedMemories({
             runId={runId}
             runTitle={runTitle}
             memories={memories}
+            failures={failures}
           />
           {failures.map((failure) => (
             <p
@@ -78,8 +79,7 @@ export function ProposedMemories({
               data-slot="memory-draft-failure"
               className="pt-3 text-sm text-muted-foreground"
             >
-              Spotlight could not write to {failure.repository}:{' '}
-              {failure.reason}. It tries again each hour.
+              {draftFailureText(failure)}
             </p>
           ))}
         </div>

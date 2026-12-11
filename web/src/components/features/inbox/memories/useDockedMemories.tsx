@@ -1,7 +1,7 @@
 import { MemoryDecision } from '@/components/features/inbox/memories/MemoryDecision';
 import { useMemoryReviews } from '@/hooks/api/useMemoryReview';
 import type { DockedDecision } from '@/lib/decision-tray';
-import { memoryDecisionId, undecided } from '@/lib/memory';
+import { copyable, memoryDecisionId, undecided } from '@/lib/memory';
 
 type DockedMemoriesOf = {
   slug: string;
@@ -23,7 +23,7 @@ export function useDockedMemories({
   return runIds.flatMap((runId, run) =>
     (reviews[run]?.data?.memories ?? []).flatMap(
       (memory, at): DockedDecision[] =>
-        undecided(memory)
+        undecided(memory) || copyable(memory)
           ? [
               {
                 id: memoryDecisionId(memory),
@@ -38,6 +38,7 @@ export function useDockedMemories({
                     runId={runId}
                     runTitle={runTitle}
                     memory={memory}
+                    failures={reviews[run]?.data?.failures ?? []}
                     position={at + 1}
                   />
                 ),

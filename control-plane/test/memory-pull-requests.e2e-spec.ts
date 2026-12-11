@@ -32,18 +32,20 @@ import {
 } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
-import { createTeam } from './support/team';
+import { addedTask, createTeam } from './support/team';
 
 interface Proposed {
   readonly id: string;
   readonly body: string;
   readonly state: string;
+  readonly acceptedBy: { readonly name: string } | null;
   readonly draft: { readonly key: string; readonly file: string | null };
   readonly pullRequest: { readonly url: string; readonly state: string } | null;
 }
@@ -97,19 +99,22 @@ const pullRequests: MemoryPullRequestsPort = {
   heldByAPerson: async () => pushedByAPerson,
 };
 
-const reviewPath = (runId: RunId) =>
-  `/api/teams/${team.teamId.value}/tasks/${team.list.id.value}/runs/${runId.value}/memories`;
+const reviewPath = (runId: RunId, of: Task = team.list) =>
+  `/api/teams/${team.teamId.value}/tasks/${of.id.value}/runs/${runId.value}/memories`;
 
-const proposing = async (body: string): Promise<RunId> => {
+const proposing = async (
+  body: string,
+  of: Task = team.list,
+): Promise<RunId> => {
   const runId = RunId.of(`run_${randomUUID().slice(0, 8)}`);
   const sets = app.get<MemoryProposalSetRepository>(MEMORY_PROPOSAL_SETS);
   await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
-    const existing = await sets.forTaskLocked(team.list.id);
+    const existing = await sets.forTaskLocked(of.id);
     const remembered = (
       existing ??
       MemoryProposalSet.create({
         id: MemoryProposalSetId.of(randomUUID()),
-        taskId: team.list.id,
+        taskId: of.id,
         workspaceId: team.workspaceId,
       })
     ).remember(
@@ -118,7 +123,7 @@ const proposing = async (body: string): Promise<RunId> => {
         body: MemoryBody.of(body),
         scope: MemoryScope.of({ teamId: team.teamId }),
         provenance: MemoryProvenance.of({
-          taskId: team.list.id,
+          taskId: of.id,
           runId,
           steps: [3],
           notes: [],
@@ -137,18 +142,43 @@ const proposing = async (body: string): Promise<RunId> => {
   return runId;
 };
 
-const proposalsOf = async (runId: RunId): Promise<Proposed[]> =>
+const accepting = (
+  runId: RunId,
+  id: string | undefined,
+  of: Task = team.list,
+) =>
+  served(app)
+    .post(`${reviewPath(runId, of)}/${id}/accept`)
+    .set(TEST_USER_HEADER, team.owner.value);
+
+const proposingAccepted = async (body: string): Promise<RunId> => {
+  const runId = await proposing(body);
+
+  for (const each of await proposalsOf(runId)) {
+    await accepting(runId, each.id).expect(200);
+  }
+
+  return runId;
+};
+
+const proposalsOf = async (
+  runId: RunId,
+  of: Task = team.list,
+): Promise<Proposed[]> =>
   bodyOf<{ memories: Proposed[] }>(
     await served(app)
-      .get(reviewPath(runId))
+      .get(reviewPath(runId, of))
       .set(TEST_USER_HEADER, team.owner.value)
       .expect(200),
   ).memories;
 
-const drafted = async (runId: RunId): Promise<Proposed[]> =>
+const drafted = async (
+  runId: RunId,
+  of: Task = team.list,
+): Promise<Proposed[]> =>
   eventually(async () => {
     await app.get(DraftMemoryPullRequests).processDue();
-    const proposals = await proposalsOf(runId);
+    const proposals = await proposalsOf(runId, of);
 
     return proposals.every((each) => each.pullRequest !== null) && proposals;
   });
@@ -208,7 +238,7 @@ afterAll(async () => {
 
 describe('writing what runs remember into the team’s memory folder', () => {
   it('opens one pull request for the task that writes a markdown file into the folder, and merges the proposal once an apply brings the file in', async () => {
-    const runId = await proposing('Uploads retry in the request.');
+    const runId = await proposingAccepted('Uploads retry in the request.');
 
     const opened = firstOf(await drafted(runId));
     const draft = itemAt(drafts, drafts.length - 1);
@@ -257,8 +287,59 @@ describe('writing what runs remember into the team’s memory folder', () => {
     }
   });
 
+  it('writes nothing into a pull request until a person accepts it, then drafts it there', async () => {
+    const task = await addedTask(app.get(DrizzleTaskRepository), team);
+    const runId = await proposing('Caches expire after a deploy.', task);
+    const before = drafts.length;
+
+    await app.get(DraftMemoryPullRequests).processDue();
+    const waiting = firstOf(await proposalsOf(runId, task));
+
+    expect(waiting).toMatchObject({
+      state: 'proposed',
+      acceptedBy: null,
+      pullRequest: null,
+    });
+    expect(drafts).toHaveLength(before);
+
+    const accepted = bodyOf<{ memories: Proposed[] }>(
+      await accepting(runId, waiting?.id, task).expect(200),
+    );
+    expect(firstOf(accepted.memories)).toMatchObject({
+      state: 'accepted',
+      acceptedBy: { name: 'Ada' },
+    });
+
+    const opened = firstOf(await drafted(runId, task));
+    expect(opened).toMatchObject({
+      state: 'opened',
+      acceptedBy: { name: 'Ada' },
+      pullRequest: { state: 'open' },
+    });
+    expect(itemAt(drafts, drafts.length - 1)).toMatchObject({
+      branch: `spotlight/memory-${task.id.value.slice(0, 8)}`,
+      files: [
+        {
+          path: 'teams/core/memory/caches-expire-after-a-deploy.md',
+          content: 'Caches expire after a deploy.\n',
+        },
+      ],
+    });
+
+    const number = Number(opened?.pullRequest?.url.split('/').pop());
+
+    await served(app)
+      .post(`${reviewPath(runId, task)}/${opened?.id}/reject`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200);
+    await eventually(async () => {
+      await app.get(DraftMemoryPullRequests).processDue();
+      return closes.includes(number);
+    });
+  });
+
   it('closes the pull request once a person rejects the only proposal it holds', async () => {
-    const runId = await proposing('Deploys wait for the canary.');
+    const runId = await proposingAccepted('Deploys wait for the canary.');
     const proposal = firstOf(await drafted(runId));
     const number = Number(proposal?.pullRequest?.url.split('/').pop());
     expect(itemAt(drafts, drafts.length - 1)?.branch).toBe(
@@ -280,7 +361,7 @@ describe('writing what runs remember into the team’s memory folder', () => {
   });
 
   it('refuses a reject once a person pushed to the pull request, before any drafting saw it, and shows the pull request held', async () => {
-    const runId = await proposing('Releases tag the merge commit.');
+    const runId = await proposingAccepted('Releases tag the merge commit.');
     const proposal = firstOf(await drafted(runId));
     pushedByAPerson = true;
 

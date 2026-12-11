@@ -27,9 +27,11 @@ import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
 } from '@lines/application/ports/lines.port';
+import { AcceptMemoryCommand } from '@memory/application/commands/accept-memory.command';
 import { CreateMemorySetCommand } from '@memory/application/commands/create-memory-set.command';
 import { DeleteMemorySetCommand } from '@memory/application/commands/delete-memory-set.command';
 import { ForgetCommand } from '@memory/application/commands/forget.command';
+import { AcceptMemoryHandler } from '@memory/application/commands/handlers/accept-memory.handler';
 import { CreateMemorySetHandler } from '@memory/application/commands/handlers/create-memory-set.handler';
 import { DeleteMemorySetHandler } from '@memory/application/commands/handlers/delete-memory-set.handler';
 import { ForgetHandler } from '@memory/application/commands/handlers/forget.handler';
@@ -661,6 +663,12 @@ const resourceHandlers: Provider[] = [
 ];
 
 const handlers: Provider[] = [
+  ...bindCommandHandler(AcceptMemoryCommand, AcceptMemoryHandler, [
+    MemoryAccess,
+    MEMORY_PROPOSAL_SETS,
+    TRANSACTION,
+    CLOCK,
+  ]),
   ...bindCommandHandler(RejectMemoryCommand, RejectMemoryHandler, [
     MemoryAccess,
     MEMORY_PROPOSAL_SETS,

@@ -8,14 +8,18 @@ import { VALUE_BLOCK } from '@/components/shared/value-block';
 import { DockedContext } from '@/lib/decision-tray';
 import {
   copyable,
+  draftFailureText,
+  type MemoryDraftFailure,
   type ProposedMemory,
   scopeOf,
   type SourceRun,
+  writing,
 } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ProposedMemoryFactsProps = {
   memory: ProposedMemory;
+  failure: MemoryDraftFailure | null;
   run: SourceRun;
   bodyId: string;
 };
@@ -63,8 +67,49 @@ function TargetFile({ memory }: { memory: ProposedMemory }) {
   );
 }
 
+const nextStepOf = (
+  memory: ProposedMemory,
+  failure: MemoryDraftFailure | null,
+): string => {
+  if (copyable(memory)) {
+    return 'Spotlight cannot write to its memory folder. Copy it into your configuration.';
+  }
+
+  return failure
+    ? draftFailureText(failure)
+    : 'Spotlight is writing it into the memory pull request.';
+};
+
+function Acceptance({
+  memory,
+  failure,
+}: {
+  memory: ProposedMemory;
+  failure: MemoryDraftFailure | null;
+}) {
+  if (!writing(memory) && !copyable(memory)) {
+    return null;
+  }
+
+  const verb = memory.forgets ? 'forget' : 'remember';
+  const name = memory.acceptedBy?.name;
+  const chosen = nonEmpty(name)
+    ? `${name} chose to ${verb} it.`
+    : `Chosen to ${verb}.`;
+
+  return (
+    <p
+      data-slot="memory-acceptance"
+      className="text-muted-foreground text-sm leading-5"
+    >
+      {chosen} {nextStepOf(memory, failure)}
+    </p>
+  );
+}
+
 export function ProposedMemoryFacts({
   memory,
+  failure,
   run,
   bodyId,
 }: ProposedMemoryFactsProps) {
@@ -102,6 +147,8 @@ export function ProposedMemoryFacts({
       )}
 
       <TargetFile memory={memory} />
+
+      <Acceptance memory={memory} failure={failure} />
     </div>
   );
 }

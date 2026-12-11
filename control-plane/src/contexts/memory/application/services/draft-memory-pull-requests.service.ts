@@ -86,7 +86,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
           workspaceId: set.workspaceId.value,
           taskId: set.taskId.value,
         }),
-        about: (set) => ({ waiting: set.waiting.length }),
+        about: (set) => ({ toWrite: set.toWrite.length }),
         process: (set) => this.drafted(set),
         stale: (error) =>
           error instanceof MemoryProposalSetVersionConflictError,
@@ -118,9 +118,9 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
       return this.discarded(settled, failed);
     }
 
-    const memorySets = await this.memorySetsOf(settled, settled.waiting);
+    const memorySets = await this.memorySetsOf(settled, settled.toWrite);
     const drafts = draftsOf(
-      settled.waiting,
+      settled.toWrite,
       memorySets,
       await this.openElsewhere(settled, memorySets),
     );

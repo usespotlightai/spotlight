@@ -715,6 +715,12 @@ const memoryReviewOf = (
 
 const MEMORIES = '/teams/:teamId/tasks/:taskId/runs/:runId/memories';
 
+const resolvedOnceDecided = (review: MemoryReviewResponseDto) => {
+  if (review.memories.every((each) => each.state !== 'proposed')) {
+    resolveMemoryRequests(review.runId);
+  }
+};
+
 const memoryHandlers = [
   api.get(MEMORIES, ({ params }) => {
     const review = memoryReviewOf(
@@ -723,6 +729,28 @@ const memoryHandlers = [
     );
 
     return review ? json(review) : notFound();
+  }),
+
+  api.post(`${MEMORIES}/:memoryId/accept`, ({ params }) => {
+    const review = memoryReviewOf(
+      param(params, 'taskId'),
+      param(params, 'runId'),
+    );
+    const memory = review?.memories.find(
+      (each) => each.id === param(params, 'memoryId'),
+    );
+
+    if (!review || !memory) {
+      return notFound();
+    }
+    if (memory.state !== 'proposed') {
+      return problem(409, 'Sorry, that memory was already decided.');
+    }
+    memory.state = 'accepted';
+    memory.acceptedBy = { id: SAM.id, name: SAM.name, image: SAM.image };
+    resolvedOnceDecided(review);
+
+    return json(review);
   }),
 
   api.post(`${MEMORIES}/:memoryId/reject`, ({ params }) => {
@@ -737,7 +765,7 @@ const memoryHandlers = [
     if (!review || !memory) {
       return notFound();
     }
-    if (memory.state !== 'proposed' && memory.state !== 'opened') {
+    if (memory.state === 'merged' || memory.state === 'closed') {
       return problem(
         409,
         'Sorry, that memory is no longer waiting for a decision.',
@@ -750,14 +778,7 @@ const memoryHandlers = [
       ...memory.pullRequest,
       state: 'closed',
     };
-
-    if (
-      review.memories.every(
-        (each) => each.state !== 'proposed' && each.state !== 'opened',
-      )
-    ) {
-      resolveMemoryRequests(review.runId);
-    }
+    resolvedOnceDecided(review);
 
     return json(review);
   }),

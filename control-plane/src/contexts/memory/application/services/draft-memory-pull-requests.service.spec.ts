@@ -354,6 +354,17 @@ const proposalOf = (id: string, text: string, teamId = TEAM) =>
     recordedAt: new Date('2026-12-01T00:00:00Z'),
   });
 
+const accepted = (
+  set: MemoryProposalSet,
+  proposal: MemoryProposal,
+): MemoryProposalSet =>
+  set.remember(proposal).accept({
+    runId: RUN,
+    id: proposal.id,
+    by: UserId.of('user_1'),
+    at: new Date('2026-12-01T00:00:00Z'),
+  });
+
 const drafting = () => {
   let now = new Date('2026-12-10T09:00:00Z');
   const host = gitHub();
@@ -379,11 +390,14 @@ const drafting = () => {
   );
 
   sets.put(
-    MemoryProposalSet.create({
-      id: MemoryProposalSetId.of('proposals_1'),
-      taskId: TASK,
-      workspaceId: WORKSPACE,
-    }).remember(proposalOf('proposal_1', 'Uploads retry in the request.')),
+    accepted(
+      MemoryProposalSet.create({
+        id: MemoryProposalSetId.of('proposals_1'),
+        taskId: TASK,
+        workspaceId: WORKSPACE,
+      }),
+      proposalOf('proposal_1', 'Uploads retry in the request.'),
+    ),
   );
 
   return {
@@ -403,7 +417,14 @@ const drafting = () => {
       const current = sets.current;
 
       if (current) {
-        sets.put(current.remember(proposalOf(id, text, teamId)));
+        sets.put(accepted(current, proposalOf(id, text, teamId)));
+      }
+    },
+    proposeOnly: (id: string, text: string) => {
+      const current = sets.current;
+
+      if (current) {
+        sets.put(current.remember(proposalOf(id, text)));
       }
     },
   };
@@ -413,6 +434,22 @@ const statesOf = (set: MemoryProposalSet | null) =>
   set?.proposals.map((each) => [each.id.value, each.state]) ?? [];
 
 describe('drafting memory pull requests', () => {
+  it('writes nothing a person has not accepted yet', async () => {
+    const { host, sets, settle, proposeOnly } = drafting();
+
+    await settle();
+    proposeOnly('proposal_2', 'Queues drain oldest first.');
+    await settle();
+
+    expect(statesOf(sets.current)).toEqual([
+      ['proposal_1', 'opened'],
+      ['proposal_2', 'proposed'],
+    ]);
+    expect(host.pulls.map((each) => each.title)).toEqual([
+      'Remember: uploads-retry-in-the-request.md',
+    ]);
+  });
+
   it('opens one pull request for the waiting proposals and records them opened in it', async () => {
     const { host, sets, settle } = drafting();
 
@@ -436,6 +473,38 @@ describe('drafting memory pull requests', () => {
     ]);
     expect(statesOf(sets.current)).toEqual([['proposal_1', 'opened']]);
     expect(sets.current?.pullRequests.in(HANDBOOK)?.number).toBe(1);
+  });
+
+  it('drafts again what a person accepted while a drafting ran, once that drafting finds the set changed', async () => {
+    const { host, sets, settle, proposeOnly } = drafting();
+    proposeOnly('proposal_2', 'Queues drain oldest first.');
+    host.hooks.opened = () => {
+      host.hooks.opened = () => undefined;
+      const current = sets.current;
+
+      if (current) {
+        sets.put(
+          current.accept({
+            runId: RUN,
+            id: MemoryProposalId.of('proposal_2'),
+            by: UserId.of('user_1'),
+            at: new Date(),
+          }),
+        );
+      }
+    };
+
+    await settle(1);
+
+    expect(sets.current?.hasPendingJob).toBe(true);
+
+    await settle();
+
+    expect(host.pulls.map((each) => each.number)).toEqual([1]);
+    expect(statesOf(sets.current)).toEqual([
+      ['proposal_1', 'opened'],
+      ['proposal_2', 'opened'],
+    ]);
   });
 
   it('takes up its own work when a proposal came in while it drafted, and writes both', async () => {
@@ -498,7 +567,7 @@ describe('drafting memory pull requests', () => {
     ]);
     expect(statesOf(sets.current)).toEqual([
       ['proposal_1', 'opened'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
     expect(sets.current?.hasPendingJob).toBe(false);
     expect(sets.current?.pullRequests.isHeld(HANDBOOK)).toBe(true);
@@ -528,7 +597,13 @@ describe('drafting memory pull requests', () => {
             by: UserId.of('user_1'),
             at: new Date(),
           })
-          .remember(proposalOf('proposal_2', 'Queues drain.')),
+          .remember(proposalOf('proposal_2', 'Queues drain.'))
+          .accept({
+            runId: RUN,
+            id: MemoryProposalId.of('proposal_2'),
+            by: UserId.of('user_1'),
+            at: new Date(),
+          }),
       );
     }
     await settle();
@@ -538,7 +613,7 @@ describe('drafting memory pull requests', () => {
     ]);
     expect(statesOf(sets.current)).toEqual([
       ['proposal_1', 'closed'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
     expect(
       sets.current
@@ -548,7 +623,7 @@ describe('drafting memory pull requests', () => {
           at: new Date(),
         })
         .proposals.map((each) => each.state),
-    ).toEqual(['closed', 'proposed']);
+    ).toEqual(['closed', 'accepted']);
   });
 
   it('closes the open pull requests of a deleted task, then lets the set go', async () => {
@@ -579,7 +654,7 @@ describe('drafting memory pull requests', () => {
     ).toEqual([['acme/handbook', 1, 'open']]);
     expect(statesOf(sets.current)).toEqual([
       ['proposal_1', 'opened'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
 
     host.failing.refusing.clear();
@@ -598,7 +673,8 @@ describe('drafting memory pull requests', () => {
     const current = sets.current;
     if (current) {
       sets.put(
-        current.remember(
+        accepted(
+          current,
           proposalOf('proposal_2', 'Fixes #42 for @octocat: retry uploads.'),
         ),
       );
@@ -625,7 +701,7 @@ describe('drafting memory pull requests', () => {
     ]);
     expect(statesOf(sets.current)).toEqual([
       ['proposal_1', 'merged'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
 
     host.lagging.clear();
@@ -784,7 +860,7 @@ describe('drafting memory pull requests', () => {
     expect(sets.current?.pullRequests.closing).toEqual([]);
     expect(statesOf(sets.current)).toEqual([
       ['proposal_1', 'opened'],
-      ['proposal_2', 'proposed'],
+      ['proposal_2', 'accepted'],
     ]);
     expect(() =>
       sets.current?.reject({

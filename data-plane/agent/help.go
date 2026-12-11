@@ -103,7 +103,7 @@ var recallHelp = help.Command{
 
 var rememberHelp = help.Command{
 	Path:    "remember",
-	Summary: "Propose a memory for later runs. A person merges it first.",
+	Summary: "Propose a memory for later runs. A person chooses Remember or Dismiss before it goes into a pull request.",
 	Usage:   []string{"spotlight remember --body <text> [flags]"},
 	Flags: []help.Flag{
 		{Name: "body", Value: "<text>", Usage: "What to remember. Use - to read standard input. Required."},
@@ -123,7 +123,7 @@ var rememberHelp = help.Command{
 
 var forgetHelp = help.Command{
 	Path:    "forget",
-	Summary: "Propose to forget a memory that is wrong. A person merges it first.",
+	Summary: "Propose to forget a memory that is wrong. A person chooses Forget or Dismiss before it goes into a pull request.",
 	Usage:   []string{`spotlight forget <key> --because <text>`},
 	Flags: []help.Flag{
 		{Name: "because", Value: "<text>", Usage: "Why the memory is wrong. Use - to read standard input. Required."},

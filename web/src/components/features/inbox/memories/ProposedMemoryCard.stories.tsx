@@ -10,6 +10,8 @@ const PULL_REQUEST: NonNullable<ProposedMemory['pullRequest']> = {
   held: false,
 };
 
+const ADA = { id: 'user_ada', name: 'Ada Lovelace', image: null };
+
 const PROPOSED: ProposedMemory = {
   id: 'memory_staging_restart',
   body: 'The staging queue worker must be restarted after every deploy, or it keeps the old retry limits.',
@@ -27,6 +29,7 @@ const PROPOSED: ProposedMemory = {
     writable: true,
   },
   pullRequest: PULL_REQUEST,
+  acceptedBy: ADA,
   closedBy: null,
   settledAt: null,
   harness: null,
@@ -49,12 +52,14 @@ const meta = {
   render: ({ memory }) => (
     <ProposedMemoryCard
       memory={memory}
+      failure={null}
       position={1}
       run={{
         path: '/w/acme/team/team_platform/runs/run_1',
         title: 'Add retries to the billing webhook',
       }}
       pending={false}
+      onAccept={() => undefined}
       onReject={() => undefined}
     />
   ),
@@ -62,13 +67,44 @@ const meta = {
 
 export default meta;
 
+const UNDECIDED: ProposedMemory = {
+  ...PROPOSED,
+  state: 'proposed',
+  pullRequest: null,
+  acceptedBy: null,
+};
+
+const FORGETS = {
+  key: 'delivery/staging-restart',
+  reason:
+    'The worker reloads its retry limits on deploy since the config watcher landed. No restart is needed.',
+};
+
+export const Proposed: StoryObj<typeof meta> = {
+  args: { memory: UNDECIDED },
+};
+
+export const ProposedForget: StoryObj<typeof meta> = {
+  args: {
+    memory: {
+      ...UNDECIDED,
+      forgets: FORGETS,
+      draft: { ...PROPOSED.draft, text: '' },
+    },
+  },
+};
+
+export const Accepted: StoryObj<typeof meta> = {
+  args: { memory: { ...PROPOSED, state: 'accepted', pullRequest: null } },
+};
+
 export const InAPullRequest: StoryObj<typeof meta> = {};
 
 export const CannotWriteTheFile: StoryObj<typeof meta> = {
   args: {
     memory: {
       ...PROPOSED,
-      state: 'proposed',
+      state: 'accepted',
       pullRequest: null,
       draft: { ...PROPOSED.draft, writable: false },
     },
@@ -79,11 +115,7 @@ export const Forgetting: StoryObj<typeof meta> = {
   args: {
     memory: {
       ...PROPOSED,
-      forgets: {
-        key: 'delivery/staging-restart',
-        reason:
-          'The worker reloads its retry limits on deploy since the config watcher landed. No restart is needed.',
-      },
+      forgets: FORGETS,
       draft: { ...PROPOSED.draft, text: '' },
     },
   },

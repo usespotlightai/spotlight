@@ -49,6 +49,7 @@ const proposed = (
       writable,
     },
     pullRequest: null,
+    acceptedBy: null,
     closedBy: null,
     settledAt: null,
     harness: 'claude-code',

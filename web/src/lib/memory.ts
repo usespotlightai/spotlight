@@ -1,5 +1,6 @@
 import type {
   LineResponseDto,
+  MemoryDraftFailureResponseDto,
   MemoryResponseDto,
   ProposedMemoryResponseDto,
   RunMemoriesResponseDto,
@@ -12,6 +13,8 @@ import { teamSectionPath } from '@/lib/team';
 export type Memory = MemoryResponseDto;
 
 export type ProposedMemory = ProposedMemoryResponseDto;
+
+export type MemoryDraftFailure = MemoryDraftFailureResponseDto;
 
 export type RunMemoriesData = RunMemoriesResponseDto;
 
@@ -49,10 +52,18 @@ type Scoped = Pick<ProposedMemory, 'scope'>;
 export const scopeOf = (memory: Scoped): string => SCOPE_LABELS[memory.scope];
 
 export const undecided = (memory: ProposedMemory): boolean =>
-  memory.state === 'proposed' || memory.state === 'opened';
+  memory.state === 'proposed';
+
+export const dismissable = (memory: ProposedMemory): boolean =>
+  memory.state === 'proposed' ||
+  memory.state === 'accepted' ||
+  memory.state === 'opened';
 
 export const copyable = (memory: ProposedMemory): boolean =>
-  memory.state === 'proposed' && !memory.draft.writable;
+  memory.state === 'accepted' && !memory.draft.writable;
+
+export const writing = (memory: ProposedMemory): boolean =>
+  memory.state === 'accepted' && memory.draft.writable;
 
 export const proposedSummary = (
   memories: readonly ProposedMemory[],
@@ -77,6 +88,10 @@ export const proposalTitleOf = (memory: ProposedMemory): string => {
     return memory.forgets ? `Forgot ${memory.forgets.key}` : 'Remembered';
   }
 
+  if (memory.state === 'accepted' || memory.state === 'opened') {
+    return memory.forgets ? `Forgetting ${memory.forgets.key}` : 'Remembering';
+  }
+
   return memory.forgets ? `Forget ${memory.forgets.key}?` : 'Remember this?';
 };
 
@@ -90,13 +105,32 @@ export const proposalStatusOf = (memory: ProposedMemory): ApprovalStatus => {
 
 const PROPOSAL_STATES: Record<ProposedMemory['state'], string> = {
   proposed: 'Waiting for you',
+  accepted: 'Remembering',
   opened: 'Pull request open',
   merged: 'Merged',
-  closed: 'Rejected',
+  closed: 'Dismissed',
 };
 
 export const proposalStateOf = (proposal: ProposedMemory): string =>
-  PROPOSAL_STATES[proposal.state];
+  proposal.state === 'accepted' && proposal.forgets
+    ? 'Forgetting'
+    : PROPOSAL_STATES[proposal.state];
+
+export const draftFailureOf = (
+  memory: ProposedMemory,
+  failures: readonly MemoryDraftFailure[],
+): MemoryDraftFailure | null => {
+  const { folder } = memory.draft;
+
+  return (
+    (folder &&
+      failures.find((each) => each.repository === folder.repository)) ??
+    null
+  );
+};
+
+export const draftFailureText = (failure: MemoryDraftFailure): string =>
+  `Spotlight could not write to ${failure.repository}: ${failure.reason}. It tries again each hour.`;
 
 export type MemoryFilter = {
   readonly line: string | null;
@@ -246,6 +280,16 @@ export const repositoriesOf = (
     ),
   ),
 ];
+
+export const acceptedMemory = <Review extends { memories: ProposedMemory[] }>(
+  review: Review,
+  id: string,
+): Review => ({
+  ...review,
+  memories: review.memories.map((memory) =>
+    memory.id === id ? { ...memory, state: 'accepted' } : memory,
+  ),
+});
 
 export const rejectedMemory = <Review extends { memories: ProposedMemory[] }>(
   review: Review,

@@ -7269,12 +7269,13 @@
             "type": "string",
             "enum": [
               "proposed",
+              "accepted",
               "opened",
               "merged",
               "closed"
             ],
             "example": "opened",
-            "description": "proposed: not in a pull request yet; opened: in an open pull request; merged: written; closed: let go"
+            "description": "proposed: waits for a person to accept or dismiss it; accepted: waits to be written into a pull request, or to be copied when Spotlight cannot write its folder; opened: in an open pull request; merged: written; closed: let go"
           },
           "scope": {
             "type": "string",
@@ -7322,9 +7323,19 @@
               }
             ]
           },
+          "acceptedBy": {
+            "nullable": true,
+            "description": "Who accepted it to be written into a pull request; null while proposed, or when dismissed before it was accepted",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemoryPersonResponseDto"
+              }
+            ]
+          },
           "closedBy": {
             "nullable": true,
-            "description": "Who rejected it in Spotlight; null otherwise",
+            "description": "Who dismissed it in Spotlight; null otherwise",
             "type": "object",
             "allOf": [
               {
@@ -7365,6 +7376,7 @@
           "forgets",
           "draft",
           "pullRequest",
+          "acceptedBy",
           "closedBy",
           "settledAt",
           "harness",

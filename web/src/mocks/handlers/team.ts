@@ -118,6 +118,7 @@ const memoryHandlers = [
           writable: false,
         },
         pullRequest: null,
+        acceptedBy: null,
         closedBy: null,
         settledAt: null,
         harness: run.harness,

@@ -16,6 +16,7 @@ const reviewState = {
   errorUpdateCount: 0,
   refetch,
 };
+const accept = { mutate: vi.fn(), isPending: false };
 const reject = { mutate: vi.fn(), isPending: false };
 
 vi.mock('@/hooks/api/useHarnesses', () => ({
@@ -23,6 +24,9 @@ vi.mock('@/hooks/api/useHarnesses', () => ({
 }));
 vi.mock('@/hooks/api/useMemoryReview', () => ({
   useMemoryReview: () => reviewState,
+}));
+vi.mock('@/hooks/api/useAcceptMemory', () => ({
+  useAcceptMemory: () => accept,
 }));
 vi.mock('@/hooks/api/useRejectMemory', () => ({
   useRejectMemory: () => reject,
@@ -45,6 +49,7 @@ const memory = (over: Partial<ProposedMemory>): ProposedMemory => ({
     writable: true,
   },
   pullRequest: null,
+  acceptedBy: null,
   closedBy: null,
   settledAt: null,
   harness: null,
@@ -52,6 +57,8 @@ const memory = (over: Partial<ProposedMemory>): ProposedMemory => ({
   notes: [],
   ...over,
 });
+
+const ADA = { id: 'user_1', name: 'Ada', image: null };
 
 const PULL_REQUEST = {
   url: 'https://github.com/acme/handbook/pull/88',
@@ -79,6 +86,7 @@ const showing = (
 };
 
 beforeEach(() => {
+  accept.mutate.mockReset();
   reject.mutate.mockReset();
   reviewState.isPending = false;
   reviewState.errorUpdateCount = 0;
@@ -102,7 +110,9 @@ describe('ProposedMemories', () => {
   });
 
   it('shows the pull request that writes a memory, and still takes a dismissal', () => {
-    showing([memory({ state: 'opened', pullRequest: PULL_REQUEST })]);
+    showing([
+      memory({ state: 'opened', pullRequest: PULL_REQUEST, acceptedBy: ADA }),
+    ]);
 
     expect(
       screen.getByRole('link', {
@@ -113,6 +123,9 @@ describe('ProposedMemories', () => {
       screen.getByRole('button', { name: 'Dismiss memory 1' }),
     ).toBeEnabled();
     expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Remember memory 1' }),
+    ).toBeNull();
   });
 
   it('says which repository Spotlight could not write to, and why', () => {
@@ -149,10 +162,35 @@ describe('ProposedMemories', () => {
     ).toHaveAttribute('data-held', 'true');
   });
 
-  it('offers the file and its Terraform to copy where Spotlight cannot write it', async () => {
+  it('offers nothing to copy before a person accepts it, even where Spotlight cannot write it', () => {
+    showing([memory({ draft: { ...memory({}).draft, writable: false } })]);
+
+    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /as HCL$/ })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Remember memory 1' }),
+    ).toBeEnabled();
+  });
+
+  it('offers the file and its Terraform to copy once accepted where Spotlight cannot write it, and still takes a dismissal', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    showing([memory({ draft: { ...memory({}).draft, writable: false } })]);
+    showing([
+      memory({
+        state: 'accepted',
+        acceptedBy: ADA,
+        draft: { ...memory({}).draft, writable: false },
+      }),
+    ]);
+
+    expect(
+      screen.getByText(
+        'Ada chose to remember it. Spotlight cannot write to its memory folder. Copy it into your configuration.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
+    ).toBeEnabled();
 
     expect(
       screen.getByText('memory/core/branch-names.md', { exact: false }),
@@ -262,6 +300,118 @@ describe('ProposedMemories', () => {
     const [card] = screen.getAllByRole('listitem');
     expect(card.querySelector('p')).toHaveTextContent(
       /^Remember this as branch-names for the whole team, learned in /,
+    );
+  });
+
+  it('remembers a memory', async () => {
+    showing([memory({ id: 'one', body: 'One.' })]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remember memory 1' }),
+    );
+
+    expect(accept.mutate).toHaveBeenCalledWith({ ...ABOUT, memoryId: 'one' });
+  });
+
+  it('forgets a memory by its own button', async () => {
+    showing([
+      memory({
+        id: 'one',
+        forgets: { key: 'delivery/retries', reason: 'It changed.' },
+      }),
+    ]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Forget memory 1' }),
+    );
+
+    expect(accept.mutate).toHaveBeenCalledWith({ ...ABOUT, memoryId: 'one' });
+    expect(
+      screen.queryByRole('button', { name: 'Remember memory 1' }),
+    ).toBeNull();
+  });
+
+  it('says an accepted memory is being written into the pull request, and still takes a dismissal', () => {
+    showing([memory({ id: 'one', state: 'accepted', acceptedBy: ADA })]);
+
+    expect(screen.getByRole('heading', { name: 'Remembering' })).toBeVisible();
+    expect(
+      screen.getByText(
+        'Ada chose to remember it. Spotlight is writing it into the memory pull request.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Remember memory 1' }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy the file/ })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Dismiss memory 1' }),
+    ).toBeEnabled();
+  });
+
+  it('says why Spotlight could not write a remembered memory, in place of saying it is writing it', () => {
+    showing(
+      [memory({ id: 'one', state: 'accepted', acceptedBy: ADA })],
+      [
+        {
+          repository: 'acme/handbook',
+          reason: 'Repository was archived so is read-only',
+          at: '2026-12-10T09:00:00.000Z',
+        },
+      ],
+    );
+
+    const [card] = screen.getAllByRole('listitem');
+    expect(
+      within(card).getByText(
+        'Ada chose to remember it. Spotlight could not write to acme/handbook: Repository was archived so is read-only. It tries again each hour.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/is writing it/)).toBeNull();
+  });
+
+  it('says who chose to forget a memory', () => {
+    showing([
+      memory({
+        id: 'one',
+        state: 'accepted',
+        acceptedBy: ADA,
+        forgets: { key: 'delivery/retries', reason: 'It changed.' },
+      }),
+    ]);
+
+    expect(
+      screen.getByText(
+        'Ada chose to forget it. Spotlight is writing it into the memory pull request.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('keeps focus on the card when a memory Spotlight cannot write is remembered, so its copy buttons are next', async () => {
+    const view = showing([
+      memory({ id: 'one', draft: { ...memory({}).draft, writable: false } }),
+    ]);
+    const remember = screen.getByRole('button', { name: 'Remember memory 1' });
+    remember.focus();
+
+    await userEvent.click(remember);
+    reviewState.data = {
+      taskId: 'task_1',
+      runId: 'run_1',
+      memories: [
+        memory({
+          id: 'one',
+          state: 'accepted',
+          acceptedBy: ADA,
+          draft: { ...memory({}).draft, writable: false },
+        }),
+      ],
+      failures: [],
+    };
+    view.rerender(<ProposedMemories {...ABOUT} runTitle={RUN_TITLE} />);
+
+    expect(document.activeElement?.getAttribute('data-slot')).not.toBe(
+      'proposed-memory',
     );
   });
 
