@@ -1,0 +1,149 @@
+import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
+import { InMemoryChangeJudgings } from '@replays/application/services/judgings.fake-spec';
+import {
+  CLOCK,
+  InMemoryReplays,
+  TRANSACTION,
+} from '@replays/application/services/replays.fake-spec';
+import { owesOwnWork } from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import {
+  aSet,
+  candidateOf,
+  replayFor,
+} from '@replays/domain/replays.fake-spec';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+const SET = aSet(4);
+const LIVE = candidateOf('live');
+const SEARCHED = candidateOf('searched', 'searched_1');
+const SENT_BACK = new Set(['original_1', 'original_2']);
+
+const VERDICT = JudgeVerdict.of({
+  reference: false,
+  claimResults: [],
+  claims: [],
+  passThreshold: 1,
+  model: 'judge/model',
+  reasons: [],
+  guidance: null,
+});
+
+let memory: InMemoryReplays;
+let judgings: InMemoryChangeJudgings;
+let judging: JudgeOwnWork;
+
+beforeEach(async () => {
+  memory = new InMemoryReplays();
+  judgings = new InMemoryChangeJudgings();
+  await memory.setRepository.add(SET);
+  await memory.candidateRepository.add(LIVE);
+  await memory.candidateRepository.add(SEARCHED);
+  judging = new JudgeOwnWork(
+    memory.replayRepository,
+    memory.candidateRepository,
+    memory.setRepository,
+    {
+      among: async (runs) => ({
+        firstRuns: new Set(runs.map((each) => each.value)),
+        uncorrected: new Set(
+          runs.map((each) => each.value).filter((each) => !SENT_BACK.has(each)),
+        ),
+        sentBack: SENT_BACK,
+      }),
+    },
+    memory.ownWorkRepository,
+    judgings,
+    TRANSACTION,
+    CLOCK,
+  );
+});
+
+const started = async (id: string, candidate = LIVE.id.value, repeats = 2) => {
+  await memory.replayRepository.add(
+    replayFor(SET, id, candidate, null, true, repeats, null),
+  );
+  await judging.replayStarted(ReplayId.of(id));
+};
+
+describe('JudgeOwnWork (R11-P3-18)', () => {
+  it('asks the live config’s judge about the work each first run people sent back handed over, against the change they accepted, once', async () => {
+    await started('replay_live');
+    await judging.replayStarted(ReplayId.of('replay_live'));
+
+    expect(
+      [...memory.ownWork.values()].map((each) => [
+        each.original.value,
+        each.reference?.run.value,
+        each.isPending,
+      ]),
+    ).toEqual([
+      ['original_1', 'accepted_original_1', true],
+      ['original_2', 'accepted_original_2', true],
+    ]);
+    const asked = await judgings.of(RunId.of('original_1'), OWN_WORK_ATTEMPT);
+    expect(asked?.reference.value).toBe('accepted_original_1');
+    expect(asked?.criteria).toEqual(LIVE.judge);
+    expect(
+      owesOwnWork(
+        await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_live')]),
+      ),
+    ).toBe(true);
+  });
+
+  it('asks nothing of a replay that reads no calibration', async () => {
+    await started('replay_once', LIVE.id.value, 1);
+
+    expect(memory.ownWork.size).toBe(0);
+    expect(judgings.stored.size).toBe(0);
+  });
+
+  it('settles the newest judgment asked of the work with the judge’s verdict, and tells the calibration', async () => {
+    await started('replay_live');
+
+    await judging.judged(RunId.of('original_1'), VERDICT);
+    await judging.failed(RunId.of('original_2'), 'unreadable');
+
+    const [first, second] = [...memory.ownWork.values()];
+    expect(first.verdict?.passes).toBe(false);
+    expect(second).toMatchObject({ isPending: false, verdict: null });
+    expect(
+      owesOwnWork(
+        await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_live')]),
+      ),
+    ).toBe(false);
+    expect(memory.ownWorkEvents.map((each) => each.kind)).toEqual([
+      'own-work.judged',
+      'own-work.judged',
+    ]);
+  });
+
+  it('stops waiting on an earlier calibration’s judgment when a later one asks about the same work, and asks the judge again', async () => {
+    await started('replay_before');
+    await started('replay_after');
+
+    const before = await memory.ownWorkRepository.ofReplays([
+      ReplayId.of('replay_before'),
+    ]);
+    expect(before.map((each) => each.isPending)).toEqual([false, false]);
+    expect(
+      owesOwnWork(
+        await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_after')]),
+      ),
+    ).toBe(true);
+    expect(judgings.stored.size).toBe(2);
+  });
+
+  it('deletes a deleted replay’s judgments, so a verdict that comes back later settles none', async () => {
+    await started('replay_live');
+
+    await judging.replayDeleted(ReplayId.of('replay_live'));
+    await judging.judged(RunId.of('original_1'), VERDICT);
+
+    expect(memory.ownWork.size).toBe(0);
+    expect(memory.ownWorkEvents).toEqual([]);
+  });
+});

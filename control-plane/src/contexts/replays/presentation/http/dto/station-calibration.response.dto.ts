@@ -16,6 +16,10 @@ import {
   type CalibrationSide,
   type ClaimMiss,
 } from '@replays/domain/services/replay-calibration';
+import {
+  SENT_BACK_MEASURES,
+  type SentBackMeasure,
+} from '@replays/domain/value-objects/sent-back-measure';
 
 export class CalibrationClaimMissResponseDto {
   @ApiProperty({ description: 'A claim of the judge, as worded' })
@@ -160,12 +164,20 @@ export class CalibrationReadingResponseDto {
 
   @ApiProperty({
     description:
-      'Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed',
+      'Runs scored on the sent-back side, tasks whose first run at the station people sent back or corrected: these should not succeed. See sentBackMeasure for what was scored',
   })
   readonly sentBackRuns: number;
 
   @ApiProperty({ description: 'Of those, the ones that succeeded' })
   readonly sentBackSucceeded: number;
+
+  @ApiProperty({
+    enum: SENT_BACK_MEASURES,
+    enumName: 'SentBackMeasure',
+    description:
+      'What the sent-back side scored. own-work: the judge’s verdict on the work people sent back, as they received it. replays: replays of those first runs, on readings kept before Spotlight judged the work itself; a replay starts from the run’s base and cannot meet a conflict the base made later',
+  })
+  readonly sentBackMeasure: SentBackMeasure;
 
   @ApiProperty({
     nullable: true,
@@ -247,6 +259,7 @@ export class CalibrationReadingResponseDto {
     this.sentBackSucceeded = reading.sentBackSucceeded;
     this.sentBackSuccess = reading.sentBackSuccess;
     this.sentBackTasks = reading.sentBackTasks;
+    this.sentBackMeasure = reading.sentBackMeasure;
     this.missedClaims = reading.missedClaims.map(
       (each) => new CalibrationClaimMissResponseDto(each),
     );

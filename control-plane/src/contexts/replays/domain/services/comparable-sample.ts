@@ -2,7 +2,7 @@ import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import {
-  CALIBRATION_JUDGINGS,
+  calibrationJudgingsOf,
   judgingCost,
   judgingPartOf,
   judgingShareOf,
@@ -306,7 +306,10 @@ export const calibrationJudging = (
   minTasks: number,
 ): Money | null =>
   perSession &&
-  judgingCost(perSession, PAIRED_REPEATS * minTasks * CALIBRATION_JUDGINGS);
+  judgingCost(
+    perSession,
+    calibrationJudgingsOf(PAIRED_REPEATS * minTasks, minTasks),
+  );
 
 // What a calibration a person starts needs of its ceiling: its runs at the p90 price, and judging them (R10-21).
 export const calibrationStartNeed = (
@@ -339,11 +342,16 @@ export const replayJudgingPart = (
       )
     : Money.none(ceiling.currency);
 
-// The part of a calibration's ceiling kept for judging its runs, each twice.
+// The part of a calibration's ceiling kept for judging its runs, each twice, and the work of each original people sent back once.
 export const calibrationJudgingPart = (
   ceiling: Money,
   price: ConfigPrice | null,
-): Money => replayJudgingPart(ceiling, price, CALIBRATION_JUDGINGS);
+): Money =>
+  replayJudgingPart(
+    ceiling,
+    price,
+    calibrationJudgingsOf(PAIRED_REPEATS, 1) / PAIRED_REPEATS,
+  );
 
 // The runs a search plans: the seed's, every candidate's on the searched tasks, and holding out the candidates of one iteration.
 export const plannedSearchRuns = (
@@ -379,7 +387,10 @@ export const judgedSearchBudget = (
   const seedRuns = split.runs * budget.seedRepeats;
   const sessionsPerRun =
     runs > 0
-      ? 1 + (calibrates ? (seedRuns * (CALIBRATION_JUDGINGS - 1)) / runs : 0)
+      ? 1 +
+        (calibrates
+          ? (calibrationJudgingsOf(seedRuns, split.runs) - seedRuns) / runs
+          : 0)
       : 1;
 
   return budget.keepingForJudging(
@@ -482,14 +493,18 @@ const PATTERN_PAIR = 2;
 export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
   tasks * Math.min(PATTERN_PAIR, seedRepeats);
 
-// Judging the pattern's pairs, once each, and once more when the seed calibrates the station; the search ceiling pays for it beside the seed's share (R10-21).
+// Judging the pattern's pairs, once each, and as a calibration judges them when the seed calibrates the station; the search ceiling pays for it beside the seed's share (R10-21).
 export const patternSeedJudging = (
   perSession: Money | null,
   runs: number,
   calibrates: boolean,
+  tasks: number,
 ): Money | null =>
   perSession &&
-  judgingCost(perSession, runs * (calibrates ? CALIBRATION_JUDGINGS : 1));
+  judgingCost(
+    perSession,
+    calibrates ? calibrationJudgingsOf(runs, tasks) : runs,
+  );
 
 const RAISES = 5;
 

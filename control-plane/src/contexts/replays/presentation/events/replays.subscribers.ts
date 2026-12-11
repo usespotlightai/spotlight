@@ -12,6 +12,7 @@ import type { DispatchSearchIteration } from '@replays/application/services/disp
 import type { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import type { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import type { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
+import type { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import type { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
@@ -52,6 +53,7 @@ import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
+import type { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import type { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import type { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
@@ -67,6 +69,7 @@ import type { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-
 import type { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
 import type { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
 import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
+import type { ReplayStarted } from '@replays/domain/events/replay-started.event';
 import type { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchDeleted } from '@replays/domain/events/search-deleted.event';
@@ -82,6 +85,7 @@ import type { SideBySideJudgingFailed } from '@replays/domain/events/side-by-sid
 import type { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import {
   isProposalAttempt,
+  OWN_WORK_ATTEMPT,
   proposalMarkOf,
 } from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
@@ -211,6 +215,7 @@ export interface ReplaysReactions {
   readonly judgeSpend: RecordJudgeSpend;
   readonly judgedCeilings: JudgedCeilings;
   readonly proposingJudgeClaims: JudgeProposals;
+  readonly judgingOwnWork: JudgeOwnWork;
 }
 
 const requestedAReplay = (event: {
@@ -347,6 +352,43 @@ export const replaysSubscribers = (
             proposalMarkOf(event.attempt),
           )
         : Promise.resolve(),
+  ),
+  subscribing<ReplayStarted>(
+    'replays.judge-own-work-of-sent-back-runs',
+    ['replay.started'],
+    (event) => reactions.judgingOwnWork.replayStarted(event.replayId),
+  ),
+  subscribing<ChangeJudged>(
+    'replays.record-own-work-judged',
+    ['change-judging.judged'],
+    (event) =>
+      event.attempt === OWN_WORK_ATTEMPT
+        ? reactions.judgingOwnWork.judged(event.runId, event.verdict)
+        : Promise.resolve(),
+  ),
+  subscribing<ChangeJudgingFailed>(
+    'replays.record-own-work-unjudged',
+    ['change-judging.failed'],
+    (event) =>
+      event.attempt === OWN_WORK_ATTEMPT
+        ? reactions.judgingOwnWork.failed(event.runId, event.failure.code)
+        : Promise.resolve(),
+  ),
+  subscribing<ReplayDeleted>(
+    'replays.delete-own-work-judgments',
+    ['replay.deleted'],
+    (event) => reactions.judgingOwnWork.replayDeleted(event.replayId),
+  ),
+  subscribing<OwnWorkJudged>(
+    'replays.record-calibration-after-own-work-judged',
+    ['own-work.judged'],
+    (event) => reactions.calibrating.ownWorkJudged(event.replayId),
+  ),
+  subscribing<OwnWorkJudged>(
+    'replays.propose-judge-claims-after-own-work-judged',
+    ['own-work.judged'],
+    (event) => reactions.proposingJudgeClaims.ownWorkJudged(event.replayId),
+    { callsOut: true },
   ),
   subscribing<ChangeJudgingFailed>(
     'replays.record-replay-run-unjudged',

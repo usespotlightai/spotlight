@@ -4,10 +4,16 @@ import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
+import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
+import { StationCalibrationVersionConflictError } from '@replays/domain/exceptions/station-calibration-version-conflict.error';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { DrizzleOwnWorkJudgmentRepository } from '@replays/infrastructure/persistence/drizzle/repositories/own-work-judgment.repository';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
@@ -214,6 +220,41 @@ const correctedBy = async (
 
 // Every replay of a corrected task fails, as the judge compares it with the corrected change.
 const endReplay = async (replayId: string, failing: ReadonlySet<string>) => {
+  // The judge's verdict on the work each first run people sent back handed over, while the replay runs: it fails what
+  // failing names (R11-P3-18).
+  const judgingOwnWork = app.get(JudgeOwnWork);
+
+  // The replay's start asked for it in the background too: one of the two asks finds the other's judgments.
+  await judgingOwnWork
+    .replayStarted(ReplayId.of(replayId))
+    .catch(async (error: unknown) => {
+      if (
+        !(error instanceof OwnWorkJudgmentVersionConflictError) &&
+        !(error instanceof ChangeJudgingVersionConflictError)
+      ) {
+        throw error;
+      }
+      await judgingOwnWork.replayStarted(ReplayId.of(replayId));
+    });
+  for (const judgment of await app
+    .get(DrizzleOwnWorkJudgmentRepository)
+    .ofReplays([ReplayId.of(replayId)])) {
+    if (judgment.isPending) {
+      await judgingOwnWork.judged(
+        judgment.original,
+        JudgeVerdict.of({
+          reference: !failing.has(judgment.original.value),
+          claimResults: [],
+          claims: [],
+          passThreshold: 1,
+          model: 'stub/judge',
+          reasons: [],
+          guidance: null,
+        }),
+      );
+    }
+  }
+
   await db.transaction(async (tx) => {
     await tx
       .select({ id: schema.replay.id })
@@ -290,17 +331,26 @@ const endReplay = async (replayId: string, failing: ReadonlySet<string>) => {
       .where(eq(schema.replay.id, replayId));
   });
 
-  await present(
-    app.get(EventSubscribers).named('replays.record-replay-calibration'),
-  ).handle(
-    new ReplayEnded(
-      ReplayId.of(replayId),
-      WorkspaceId.of(team.workspaceId.value),
-      null,
-      'finished',
-    ),
-    anOutboxRecord(),
-  );
+  const recording = () =>
+    present(
+      app.get(EventSubscribers).named('replays.record-replay-calibration'),
+    ).handle(
+      new ReplayEnded(
+        ReplayId.of(replayId),
+        WorkspaceId.of(team.workspaceId.value),
+        null,
+        'finished',
+      ),
+      anOutboxRecord(),
+    );
+
+  // A verdict delivered in the background may record the reading at the same moment; delivery tries again, as here.
+  await recording().catch(async (error: unknown) => {
+    if (!(error instanceof StationCalibrationVersionConflictError)) {
+      throw error;
+    }
+    await recording();
+  });
 };
 
 beforeAll(async () => {
@@ -469,7 +519,7 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
     });
   }, 180_000);
 
-  it('reads newly corrected tasks on the sent-back side once a calibration measures again (DOP-61)', async () => {
+  it('takes newly corrected tasks off the accepted side once a calibration measures again, and judges on the sent-back side only work with another accepted change to compare with (DOP-61, R11-P3-18)', async () => {
     await correctedBy(present(uncorrected[0]), 'review-comment');
     await correctedBy(present(uncorrected[1]), 'message', 'pattern');
 
@@ -490,13 +540,16 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
 
     expect(read).toMatchObject({
       status: 'tracks-live',
-      sidesRead: ['accepted', 'sent-back'],
-      // Both calibrations are read together (DOP-77): the first one's replays of the newly corrected tasks passed.
+      sidesRead: ['accepted'],
+      // Both calibrations are read together (DOP-77). Each judged the work of the 3 tasks people accepted a later run of, read once each on its newest verdict;
+      // a task people corrected but accepted as its run left it has no other change to judge its work against, and the
+      // first calibration's replays of the newly corrected tasks passed, but a replay never reads that side (R11-P3-18).
       reading: {
         uncorrectedTasks: 9,
-        sentBackTasks: 7,
-        sentBackRuns: 28,
-        sentBackSucceeded: 4,
+        sentBackTasks: 3,
+        sentBackRuns: 3,
+        sentBackSucceeded: 0,
+        sentBackMeasure: 'own-work',
         pairedTasks: 32,
       },
     });
@@ -891,7 +944,7 @@ describe('a calibration both ways: replays should pass what people accepted and 
   const minutesAgo = (minutes: number) =>
     new Date(Date.now() - minutes * 60_000);
 
-  it('calibrates a station whose first runs people mostly send back, once replays of those fail', async () => {
+  it('calibrates a station whose first runs people mostly send back, once the judge fails the work they sent back', async () => {
     const accepted: string[] = [];
     const sentBack: string[] = [];
 
@@ -939,10 +992,11 @@ describe('a calibration both ways: replays should pass what people accepted and 
         runs: 6,
         succeeded: 6,
         uncorrectedTasks: 3,
-        sentBackRuns: 18,
+        sentBackRuns: 9,
         sentBackSucceeded: 0,
         sentBackSuccess: 0,
         sentBackTasks: 9,
+        sentBackMeasure: 'own-work',
         pairedTasks: 12,
         discordantTasks: 0,
       },

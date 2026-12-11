@@ -720,6 +720,38 @@ describe('recording what a person writes on a task as a correction', () => {
     ]);
   });
 
+  it.each([
+    ['message', 'Try again.'],
+    ['message', 'Limit’s back, continue.'],
+    ['answered', 'Ok, re-run it please'],
+  ])(
+    'keeps a %s that only asks the run to try again out of what corrects the station, whatever stopped it (R11-P3-18)',
+    async (kind, text) => {
+      const { service, added } = recording({
+        note: { ...NOTE, text },
+        stopAnswered: kind === 'answered' ? 'work' : null,
+      });
+
+      await service.noted(TASK, 3, kind);
+
+      expect(
+        added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
+      ).toEqual([['retry', false, true]]);
+    },
+  );
+
+  it('still records a retry that says what to change, for the classifier (R11-P3-18)', async () => {
+    const { service, added } = recording({
+      note: { ...NOTE, text: 'Try again, and add a CHANGELOG line.' },
+    });
+
+    await service.noted(TASK, 3, 'message');
+
+    expect(added.map((each) => [each.outside, each.classified])).toEqual([
+      [null, false],
+    ]);
+  });
+
   it('leaves out a note of any other kind', async () => {
     const { service, added } = recording({ note: NOTE });
 

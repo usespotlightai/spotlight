@@ -1,3 +1,4 @@
+import type { ScoredRun } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import {
   type PassRule,
   passRuleOf,
@@ -17,6 +18,7 @@ import type {
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
+import type { SentBackMeasure } from '@replays/domain/value-objects/sent-back-measure';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -41,11 +43,13 @@ export interface CalibrationFigures {
   readonly distinctPairedTasks: number;
   // Tasks, judged at least once, whose replayed run people accepted as it left the work: success is read on these alone.
   readonly uncorrectedTasks: number;
-  // Replays of first runs people sent back or corrected: these should not succeed.
+  // First runs people sent back or corrected, judged as the sideMeasure says: the judge should not pass them.
   readonly sentBackRuns: number;
   readonly sentBackSucceeded: number;
   readonly sentBackSuccess: number | null;
   readonly sentBackTasks: number;
+  // What the sent-back side read: the work people sent back as they received it, or, on readings from before R11-P3-18, replays of it.
+  readonly sentBackMeasure: SentBackMeasure;
   // The claims failed replays of accepted work missed most, most first: the must-hold ones, then the others.
   readonly missedClaims: readonly ClaimMiss[];
   // Failed replays of accepted work that missed the judge's reference question, the comparison with the accepted run.
@@ -79,6 +83,7 @@ type SentBackCounts = Pick<
   | 'sentBackTasks'
   | 'referenceMisses'
   | 'unreachedRuns'
+  | 'sentBackMeasure'
 > & {
   // Misses read before claims could be must-hold have no flag.
   readonly missedClaims: readonly (Omit<ClaimMiss, 'mustHold'> & {
@@ -94,6 +99,8 @@ const NONE_SENT_BACK: SentBackCounts = {
   // Readings kept before Spotlight counted them have none.
   referenceMisses: 0,
   unreachedRuns: 0,
+  // Readings kept before R11-P3-18 read replays.
+  sentBackMeasure: 'replays',
 };
 
 export const figuresOf = (
@@ -123,6 +130,7 @@ export const figuresOf = (
     sentBackSucceeded: counts.sentBackSucceeded,
     sentBackSuccess: shareOf(counts.sentBackSucceeded, counts.sentBackRuns),
     sentBackTasks: counts.sentBackTasks,
+    sentBackMeasure: counts.sentBackMeasure,
     missedClaims: counts.missedClaims.map((each) => ({
       claim: each.claim,
       failed: each.failed,
@@ -139,7 +147,7 @@ const MEASURED_STATES: readonly ReplayState[] = [
   'stopped',
 ];
 
-const scored = (entry: EntryOutcome): boolean =>
+const scored = (entry: ScoredRun): boolean =>
   entry.hasEnded && entry.concluded && entry.succeeded !== null;
 
 // A replay of the whole set by the live config, every run at least twice: its
@@ -150,6 +158,14 @@ export const measuresCalibration = (
   candidate: Pick<ScoredCandidate, 'isLive'>,
 ): boolean =>
   candidate.isLive && replay.runSubset === null && replay.repeats >= 2;
+
+// A replay that measures a reading, or grows one, by the live config: it reads the own work of the first runs people sent back among its originals too.
+export const readsCalibration = (
+  replay: { outcome(): ReplayOutcome; readonly grows: unknown },
+  candidate: Pick<ScoredCandidate, 'isLive'>,
+): boolean =>
+  candidate.isLive &&
+  (measuresCalibration(replay.outcome(), candidate) || replay.grows !== null);
 
 // A replay its search's end cut short reads nothing, so it never stands as a reading (R11-F18).
 export const standsAsReading = (replay: EndedReplay): boolean =>
@@ -331,23 +347,22 @@ export const calibrationOutcomesOf = (
   ]);
 
 // A replay cannot see a correction, so it should succeed on an `uncorrected`
-// original and fail on a `sentBack` one. Discordance counts every first run.
-const scoredAmong = (
-  replay: Pick<ReplayOutcome, 'entries'>,
+// original. A `sentBack` one is read on its own work, which the judge should
+// fail. Discordance counts every first run's replays.
+const scoredAmong = <Run extends ScoredRun>(
+  runs: readonly Run[],
   originals: ReadonlySet<string>,
-): readonly EntryOutcome[] =>
-  replay.entries.filter(
-    (each) => scored(each) && originals.has(each.original.value),
-  );
+): readonly Run[] =>
+  runs.filter((each) => scored(each) && originals.has(each.original.value));
 
-const tasksOf = (entries: readonly EntryOutcome[]): number =>
+const tasksOf = (entries: readonly ScoredRun[]): number =>
   new Set(entries.map((each) => each.taskId.value)).size;
 
-const succeededOf = (entries: readonly EntryOutcome[]): number =>
+const succeededOf = (entries: readonly ScoredRun[]): number =>
   entries.filter((each) => each.succeeded === true).length;
 
 const missedClaimsOf = (
-  judged: readonly EntryOutcome[],
+  judged: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null,
 ): readonly ClaimMiss[] => {
   const failed = new Map<string, { failed: number; mustHold: boolean }>();
@@ -383,7 +398,7 @@ const missedClaimsOf = (
 };
 
 const referenceMissesOf = (
-  judged: readonly EntryOutcome[],
+  judged: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null,
 ): number =>
   judged.filter(
@@ -420,13 +435,15 @@ export const replayPairsOf = (
 const tasksPairedOf = (pairs: readonly ReplayPair[]): number =>
   new Set(pairs.map((each) => each.taskId)).size;
 
+// Success on replays of accepted first runs, the judge's verdict on the own work of those people sent back, and A/A discordance on replays of either.
 export const calibrationFiguresOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
   { firstRuns, uncorrected, sentBack }: CalibrationOriginals,
+  ownWork: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null = () => null,
 ): CalibrationFigures => {
-  const judged = scoredAmong(replay, uncorrected);
-  const sentBackJudged = scoredAmong(replay, sentBack);
+  const judged = scoredAmong(replay.entries, uncorrected);
+  const sentBackJudged = scoredAmong(ownWork, sentBack);
   const pairs = replayPairsOf(
     replay.entries.filter((each) => firstRuns.has(each.original.value)),
   );
@@ -441,6 +458,7 @@ export const calibrationFiguresOf = (
     sentBackRuns: sentBackJudged.length,
     sentBackSucceeded: succeededOf(sentBackJudged),
     sentBackTasks: tasksOf(sentBackJudged),
+    sentBackMeasure: 'own-work',
     missedClaims: missedClaimsOf(judged, verdictAt),
     referenceMisses: referenceMissesOf(judged, verdictAt),
     unreachedRuns: replay.entries.filter(
@@ -462,12 +480,18 @@ type ReadingReplays = Parameters<typeof grownEntriesOf>[0];
 export const pooledReadingOf = (
   readings: readonly ReadingReplays[],
   originals: CalibrationOriginals,
+  ownWork: readonly ScoredRun[],
 ): {
   readonly figures: CalibrationFigures;
   readonly passRule: PassRule | null;
 } => {
   const { entries, verdictAt } = grownEntriesOf(readings.flat());
-  const figures = calibrationFiguresOf({ entries }, originals, verdictAt);
+  const figures = calibrationFiguresOf(
+    { entries },
+    originals,
+    ownWork,
+    verdictAt,
+  );
   const pairs = readings.flatMap((reading) =>
     replayPairsOf(
       grownEntriesOf(reading).entries.filter((each) =>
@@ -493,7 +517,8 @@ const calibrationPassRuleOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
   { uncorrected }: CalibrationOriginals,
   verdictAt: (position: number) => JudgeVerdict | null,
-): PassRule | null => passRuleOf(scoredAmong(replay, uncorrected), verdictAt);
+): PassRule | null =>
+  passRuleOf(scoredAmong(replay.entries, uncorrected), verdictAt);
 
 export const isEnoughToCalibrate = (
   figures: CalibrationFigures,

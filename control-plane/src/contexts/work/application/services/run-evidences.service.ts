@@ -206,6 +206,7 @@ export class RunEvidences implements RunEvidencePort {
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
       hunks: this.readings.hunksIn(attempts, run.checkouts),
+      trial: dispatch.subject.kind === 'trial',
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
           ? RunOrdersMapper.blockedToolsOf(dispatch.order)

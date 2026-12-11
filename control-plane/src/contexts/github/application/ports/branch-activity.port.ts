@@ -3,7 +3,8 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface ComparedCommitsDto {
-  readonly headHoldsBase: boolean;
+  // The commit the head and the base last shared: what the head was built on.
+  readonly mergeBase: string | null;
   // Old and new paths; none when GitHub cut the list short.
   readonly changed: readonly string[];
 }

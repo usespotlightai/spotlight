@@ -5,10 +5,14 @@ import type {
   JudgeProposalRepository,
   JudgeProposalSpendRepository,
 } from '@replays/domain/repositories/judge-proposal.repository';
+import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
-import { isProposalAttempt } from '@replays/domain/value-objects/judging-attempt';
+import {
+  isProposalAttempt,
+  OWN_WORK_ATTEMPT,
+} from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -19,7 +23,7 @@ export interface JudgeSessionSpent extends SettledSession {
   readonly currency: string;
 }
 
-// Counts what judging a search's replay runs cost against the search, what marking a judge proposal's claims cost against the proposal, and what judging a replay outside a search, a calibration or a check's, cost against that replay, so that its ceiling and its line's month see each once.
+// Counts what judging a search's replay runs, or the own work of first runs people sent back that its calibration read, cost against the search, what marking a judge proposal's claims cost against the proposal, and what judging a replay outside a search, a calibration or a check's, cost against that replay, so that its ceiling and its line's month see each once.
 export class RecordJudgeSpend {
   constructor(
     private readonly changeJudge: ChangeJudgePort,
@@ -30,6 +34,7 @@ export class RecordJudgeSpend {
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
     private readonly replaySpends: ReplayJudgeSpendRepository,
+    private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'newestOf'>,
   ) {}
 
   async spent(session: JudgeSessionSpent): Promise<void> {
@@ -41,7 +46,10 @@ export class RecordJudgeSpend {
     }
 
     const run = round?.runId ?? this.pairJudge.roundOf(session)?.runId;
-    const replay = run && (await this.replays.ranAs(run));
+    const replay =
+      round?.judging === OWN_WORK_ATTEMPT
+        ? await this.replayJudgingOwnWork(round.runId)
+        : run && (await this.replays.ranAs(run));
 
     if (!replay) {
       return;
@@ -65,6 +73,13 @@ export class RecordJudgeSpend {
         stationId: replay.station.stationId,
       });
     }
+  }
+
+  // Judging the work a first run people sent back submitted counts against the calibration that asked for it.
+  private async replayJudgingOwnWork(run: RunId) {
+    const judgment = await this.ownWork.newestOf(run);
+
+    return judgment ? this.replays.find(judgment.replayId) : null;
   }
 
   private async proposalSpent(

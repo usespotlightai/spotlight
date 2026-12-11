@@ -13,6 +13,7 @@ const OFF_LIVE = {
   pairedTasks: 10,
   sentBackRuns: 10,
   sentBackSucceeded: 2,
+  sentBackMeasure: 'replays',
   uncorrectedTasks: 10,
   sentBackTasks: 5,
   sidesRead: ['accepted', 'sent-back'],
@@ -376,7 +377,23 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         sidesRead: ['sent-back'],
       }).todo,
     ).toBe(
-      'The judge passes work people sent back (30 of 54 replays of first runs they sent back or corrected succeeded; Spotlight allows at most 30%). The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too. Then start a calibration again.',
+      'The judge passes work people sent back (it passed 30 of 54 replays of first runs people sent back; Spotlight allows at most 30%). The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too. Then start a calibration again.',
+    );
+  });
+
+  it('says the sent-back side read the work people sent back as they received it, once the judge judges that work (R11-P3-18)', () => {
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        shortfalls: ['sent-back'],
+        sentBackRuns: 9,
+        sentBackSucceeded: 6,
+        sentBackTasks: 9,
+        sentBackMeasure: 'own-work',
+        sidesRead: ['sent-back'],
+      }).todo,
+    ).toContain(
+      'The judge passes work people sent back (it passed 6 of 9 runs people sent back, as they received them; Spotlight allows at most 30%).',
     );
   });
 

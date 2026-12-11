@@ -85,6 +85,8 @@ const reading = (
       uncorrected: new Set([...all].filter((each) => !sent.has(each))),
       sentBack: sent,
     },
+    // The harness reads the sent-back runs as their own work, judged and marked as the others are.
+    entries.filter((each) => sent.has(each.original.value)),
     (position) =>
       verdictOf(runs[position]?.results ?? [], passThreshold, claims),
     change,

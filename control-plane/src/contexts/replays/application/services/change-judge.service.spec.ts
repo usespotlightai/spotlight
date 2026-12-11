@@ -65,6 +65,7 @@ const runOf = (line: string, hunks = true): JudgedRun => ({
   taskBranch: 'spotlight/feat-drain-the-queue',
   baseBranch: 'main',
   blockedTools: ['pull-request'],
+  replayed: true,
   handover: null,
   stationRound: null,
 });

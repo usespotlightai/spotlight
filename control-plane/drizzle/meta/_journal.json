@@ -1093,6 +1093,13 @@
       "when": 1797022714105,
       "tag": "20261211205834_r11_planned_rate_mispriced",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797027349832,
+      "tag": "20261211221549_calibrate_on_own_work",
+      "breakpoints": true
     }
   ]
 }

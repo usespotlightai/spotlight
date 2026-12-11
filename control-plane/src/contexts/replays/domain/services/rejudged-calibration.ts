@@ -1,3 +1,4 @@
+import type { ScoredRun } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import {
   type CalibrationFigures,
   type CalibrationOriginals,
@@ -10,10 +11,7 @@ import {
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { EntryReasonCode } from '@replays/domain/value-objects/entry-reason';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import type {
-  EntryOutcome,
-  ReplayOutcome,
-} from '@replays/domain/value-objects/replay-outcome.vo';
+import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import {
   claimsHold,
@@ -90,13 +88,13 @@ export const passesWith = (
 };
 
 // The outcome of a run judged with the claims: a run that failed apart from the judge stays failed, and one whose added claims could not be marked tells nothing on either reading.
-const rejudgedEntry = (
-  entry: EntryOutcome,
+const rejudgedEntry = <Run extends ScoredRun>(
+  entry: Run,
   verdict: JudgeVerdict | null,
   change: ClaimSetChange,
   marks: AddedMarks | null | undefined,
   apply: boolean,
-): EntryOutcome => {
+): Run => {
   if (entry.succeeded === null || !verdict) {
     return entry;
   }
@@ -123,27 +121,33 @@ export interface RejudgedReading {
 }
 
 // The calibration a replay reads with the station's claims and with the candidate claims, on the same first runs.
+// The own work of first runs people sent back is read at positions of its own, after the replay's entries, and marked there too.
 export const rejudgedReadingOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
   originals: CalibrationOriginals,
+  ownWork: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null,
   change: ClaimSetChange,
   marksAt: (position: number) => AddedMarks | null | undefined,
 ): RejudgedReading => {
+  const rejudged = <Run extends ScoredRun>(
+    runs: readonly Run[],
+    apply: boolean,
+  ): Run[] =>
+    runs.map((each) =>
+      rejudgedEntry(
+        each,
+        verdictAt(each.position),
+        change,
+        marksAt(each.position),
+        apply,
+      ),
+    );
   const figures = (apply: boolean): CalibrationFigures =>
     calibrationFiguresOf(
-      {
-        entries: replay.entries.map((each) =>
-          rejudgedEntry(
-            each,
-            verdictAt(each.position),
-            change,
-            marksAt(each.position),
-            apply,
-          ),
-        ),
-      },
+      { entries: rejudged(replay.entries, apply) },
       originals,
+      rejudged(ownWork, apply),
       apply ? () => null : verdictAt,
     );
 

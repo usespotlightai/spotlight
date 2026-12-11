@@ -74,6 +74,7 @@ import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
+import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import {
   ReplayRunDecision,
@@ -88,6 +89,7 @@ import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-plan
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { LineSearchBudgetVersionConflictError } from '@replays/domain/exceptions/line-search-budget-version-conflict.error';
+import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
 import { ReplayRunDecisionVersionConflictError } from '@replays/domain/exceptions/replay-run-decision-version-conflict.error';
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
@@ -111,6 +113,7 @@ import type {
   JudgeProposalSpendRepository,
 } from '@replays/domain/repositories/judge-proposal.repository';
 import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
+import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type {
   ReplayJudgeSpend,
@@ -540,6 +543,65 @@ export class InMemoryReplays {
   private calibrationKey(calibration: StationCalibration): string {
     return `${calibration.station.stationId.value}|${calibration.fingerprint.value}|${calibration.rubricVersion}`;
   }
+
+  readonly ownWork = new Map<string, OwnWorkJudgment>();
+
+  readonly ownWorkRepository: OwnWorkJudgmentRepository = {
+    ofReplays: async (replayIds) =>
+      [...this.ownWork.values()].filter((each) =>
+        replayIds.some((id) => id.equals(each.replayId)),
+      ),
+    pendingOf: async (original) =>
+      [...this.ownWork.values()]
+        .filter((each) => each.isPending && each.original.equals(original))
+        .sort(
+          (one, other) =>
+            other.requestedAt.getTime() - one.requestedAt.getTime(),
+        ),
+    newestOf: async (original) =>
+      [...this.ownWork.values()]
+        .filter((each) => each.original.equals(original))
+        .sort(
+          (one, other) =>
+            other.requestedAt.getTime() - one.requestedAt.getTime(),
+        )[0] ?? null,
+    add: async (judgment) => {
+      const key = `${judgment.replayId.value}|${judgment.original.value}`;
+
+      if (this.ownWork.has(key)) {
+        throw new OwnWorkJudgmentVersionConflictError(judgment.original);
+      }
+      this.ownWork.set(key, judgment);
+      this.ownWorkEvents.push(...judgment.pullEvents());
+    },
+    save: async (judgment) => {
+      const key = `${judgment.replayId.value}|${judgment.original.value}`;
+
+      if (this.ownWork.get(key)?.version !== judgment.version) {
+        throw new OwnWorkJudgmentVersionConflictError(judgment.original);
+      }
+      this.ownWorkEvents.push(...judgment.pullEvents());
+      if (judgment.isDeleted) {
+        this.ownWork.delete(key);
+        return;
+      }
+      this.ownWork.set(
+        key,
+        OwnWorkJudgment.rehydrate({
+          replayId: judgment.replayId,
+          workspaceId: judgment.workspaceId,
+          original: judgment.original,
+          taskId: judgment.taskId,
+          reference: judgment.reference,
+          judging: judgment.judging,
+          requestedAt: judgment.requestedAt,
+          version: judgment.version + 1,
+        }),
+      );
+    },
+  };
+
+  readonly ownWorkEvents: DomainEvent[] = [];
 
   readonly calibrationRepository: StationCalibrationRepository = {
     forConfig: async (stationId, fingerprint, rubricVersion) =>
@@ -1366,6 +1428,7 @@ export class FakeJudgedRuns implements JudgedRunsPort {
       taskBranch: null,
       baseBranch: null,
       blockedTools: [],
+      replayed: true,
       handover: this.handovers.get(run.value) ?? null,
       stationRound: null,
     };
@@ -1447,6 +1510,7 @@ export const calibrationsFor = (
     IDS,
     CLOCK,
     TRANSACTION,
+    memory.ownWorkRepository,
   );
 
 // Reads a judging session keyed `change-judging:<run>:…`, as the change judge publishes them, back to its run.

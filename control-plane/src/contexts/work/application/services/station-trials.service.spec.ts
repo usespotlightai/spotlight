@@ -385,6 +385,7 @@ const trialsOf = () =>
         base: null,
         steps: [],
         blockedTools: [],
+        trial: true,
         handover: null,
         stationRound: null,
         hunks: [

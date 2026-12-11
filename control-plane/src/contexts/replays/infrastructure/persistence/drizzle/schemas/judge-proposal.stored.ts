@@ -1,3 +1,4 @@
+import type { SentBackMeasure } from '@replays/domain/value-objects/sent-back-measure';
 export interface StoredThemeRef {
   readonly key: string;
   readonly summary: string;
@@ -68,6 +69,8 @@ export interface StoredCalibrationFigures {
   readonly sentBackRuns: number;
   readonly sentBackSucceeded: number;
   readonly sentBackTasks: number;
+  // Absent on figures stored before R11-P3-18, which read the sent-back side on replays.
+  readonly sentBackMeasure?: SentBackMeasure;
   readonly missedClaims: readonly {
     readonly claim: string;
     readonly failed: number;

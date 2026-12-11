@@ -91,12 +91,14 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     );
   });
 
-  it('judges a calibrating seed’s runs twice', () => {
+  it('judges a calibrating seed’s runs twice, and each original’s own work once (R11-P3-18)', () => {
     const once = need(priced(0.1, 0.05));
     const twice = need(priced(0.1, 0.05), true);
 
     expect(twice?.amount).toBeCloseTo(
-      (once?.amount ?? 0) + 0.05 * SPLIT.runs * ASKED.seedRepeats,
+      (once?.amount ?? 0) +
+        0.05 * SPLIT.runs * ASKED.seedRepeats +
+        0.05 * SPLIT.runs,
       2,
     );
   });

@@ -4,7 +4,10 @@ import type {
   PushOnBaseDto,
 } from '@github/application/ports/branch-pushes.port';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import { headsAgainstBase } from '@github/domain/services/pushes-on-base';
+import {
+  baseTipAt,
+  headsAgainstBase,
+} from '@github/domain/services/pushes-on-base';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -20,6 +23,7 @@ export class BranchPushes implements BranchPushesPort {
     pullRequest: PullRequestUrl,
     heads: readonly string[],
     until: Date,
+    startedAt: Date | null,
   ): Promise<readonly PushOnBaseDto[] | null> {
     const repository = pullRequest.repository;
     const number = pullRequest.number;
@@ -65,6 +69,7 @@ export class BranchPushes implements BranchPushesPort {
     }
 
     const against = headsAgainstBase(heads, pushed, onBase, until);
+    const started = baseTipAt(onBase, startedAt);
 
     return Promise.all(
       against.map(async (each) => {
@@ -74,23 +79,28 @@ export class BranchPushes implements BranchPushesPort {
           each.baseTip,
           each.head,
         );
-        const since =
-          each.baseThen === each.baseTip
+        const changedAfter = async (from: string) =>
+          from === each.baseThen
             ? []
             : (
                 await this.activity.compared(
                   workspaceId,
                   repository,
-                  each.baseTip,
+                  from,
                   each.baseThen,
                 )
               ).changed;
+        // The base the head was built on, which a run that started before the base's tip moved holds instead of the tip (R11-P3-18).
+        const builtOn = head.mergeBase ?? each.baseTip;
 
         return {
           head: each.head,
-          heldBase: head.headHoldsBase,
           changed: head.changed,
-          baseChangedSince: since,
+          baseChangedSince: await changedAfter(builtOn),
+          baseChangedSinceStart:
+            started === null || started === builtOn
+              ? null
+              : await changedAfter(started),
         };
       }),
     );

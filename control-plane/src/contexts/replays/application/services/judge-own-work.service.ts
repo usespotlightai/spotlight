@@ -1,0 +1,135 @@
+import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
+import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
+import {
+  OwnWorkJudgment,
+  ownWorkToAsk,
+} from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
+import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
+import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import { readsCalibration } from '@replays/domain/services/replay-calibration';
+import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
+import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+
+/**
+ * A calibration asks its judge about the work each first run people sent back submitted, as they received it, while its
+ * replays run: whether the judge fails what was sent back is read on that work, not on a replay that cannot meet a
+ * conflict the base made later or repeats an omission only by chance (R11-P3-18).
+ */
+export class JudgeOwnWork {
+  constructor(
+    private readonly replays: ReplayRepository,
+    private readonly candidates: CandidateRepository,
+    private readonly sets: ReplaySetRepository,
+    private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
+    private readonly judgments: OwnWorkJudgmentRepository,
+    private readonly changeJudgings: ChangeJudgingRepository,
+    private readonly transaction: TransactionPort,
+    private readonly clock: ClockPort,
+  ) {}
+
+  async replayStarted(replayId: ReplayId): Promise<void> {
+    const replay = await this.replays.find(replayId);
+    const candidate =
+      replay && (await this.candidates.find(replay.candidateId));
+    const set = replay && (await this.sets.find(replay.setId));
+
+    if (!replay || !candidate || !set || !readsCalibration(replay, candidate)) {
+      return;
+    }
+
+    const { sentBack } = await this.uncorrected.among(replay.originals);
+    const toAsk = ownWorkToAsk(
+      replay.originals,
+      replay.outcome().entries,
+      sentBack,
+      await this.judgments.ofReplays([replay.id]),
+    );
+    const now = this.clock.now();
+
+    await this.transaction.inTransaction(async () => {
+      for (const { original, taskId } of toAsk) {
+        for (const earlier of await this.judgments.pendingOf(original)) {
+          await this.judgments.save(earlier.superseded());
+        }
+
+        const judgment = OwnWorkJudgment.requested({
+          replayId: replay.id,
+          workspaceId: replay.workspaceId,
+          original,
+          taskId,
+          reference: set.referenceOf(original) ?? null,
+          at: now,
+        });
+
+        await this.judgments.add(judgment);
+
+        const { reference } = judgment;
+
+        if (!reference) {
+          continue;
+        }
+
+        const earlier = await this.changeJudgings.of(
+          original,
+          OWN_WORK_ATTEMPT,
+        );
+
+        if (earlier) {
+          await this.changeJudgings.save(earlier.delete());
+        }
+        await this.changeJudgings.add(
+          ChangeJudging.ownWork({
+            runId: original,
+            workspaceId: replay.workspaceId,
+            teamId: candidate.teamId,
+            criteria: candidate.judge,
+            reference: reference.run,
+            referenceStacks: reference.stacks,
+            now,
+          }),
+        );
+      }
+    });
+  }
+
+  judged(run: RunId, verdict: JudgeVerdict): Promise<void> {
+    return this.settling(run, (judgment) => judgment.judged(verdict));
+  }
+
+  failed(run: RunId, why: Unjudged): Promise<void> {
+    return this.settling(run, (judgment) => judgment.failed(why));
+  }
+
+  // The judging answers the newest judgment asked of the work; an older one was superseded when it was asked.
+  private async settling(
+    run: RunId,
+    settle: (judgment: OwnWorkJudgment) => OwnWorkJudgment,
+  ): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const judgment = firstOf(await this.judgments.pendingOf(run));
+      const settled = judgment && settle(judgment);
+
+      if (judgment && settled && settled !== judgment) {
+        await this.judgments.save(settled);
+      }
+    });
+  }
+
+  // A deleted replay's judgments go with it; a verdict that comes back later finds none to settle.
+  async replayDeleted(replayId: ReplayId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      for (const judgment of await this.judgments.ofReplays([replayId])) {
+        await this.judgments.save(judgment.delete());
+      }
+    });
+  }
+}

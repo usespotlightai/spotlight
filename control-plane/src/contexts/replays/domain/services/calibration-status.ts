@@ -312,6 +312,7 @@ const warningOf = (
       pairedTasks: figures.pairedTasks,
       sentBackRuns: figures.sentBackRuns,
       sentBackSucceeded: figures.sentBackSucceeded,
+      sentBackMeasure: figures.sentBackMeasure,
       uncorrectedTasks: figures.uncorrectedTasks,
       sentBackTasks: figures.sentBackTasks,
       sidesRead: sidesReadOf(figures, standard),

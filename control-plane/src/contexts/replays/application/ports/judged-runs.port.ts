@@ -16,6 +16,8 @@ export interface JudgedRun {
   readonly steps: readonly JudgedStep[];
   readonly hunks: readonly JudgedHunk[];
   readonly blockedTools: readonly string[];
+  /** A replay's run, in a sandbox; false for the work a station did on the task itself. */
+  readonly replayed: boolean;
   /** The note the run handed its task over with, where it handed one over itself; never for a replay. */
   readonly handover: JudgedHandover | null;
   /** Round 2 and on of the task at the station; null for its first. */

@@ -22,6 +22,10 @@ import {
   type ThemeRef,
   type TightenedClaim,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import {
+  owesOwnWork,
+  ownWorkReadOf,
+} from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -30,6 +34,7 @@ import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-r
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { JudgeProposalRepository } from '@replays/domain/repositories/judge-proposal.repository';
+import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -139,6 +144,7 @@ export class JudgeProposals implements PendingJobsPort {
     private readonly logger: LoggerPort,
     private readonly healths: Pick<SetHealths, 'judgeOf'>,
     private readonly enabled: boolean,
+    private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
   ) {}
 
   // Hourly, so a pattern that surfaced or a pull request that closed is seen.
@@ -164,12 +170,48 @@ export class JudgeProposals implements PendingJobsPort {
       return;
     }
 
+    // A replay whose verdicts on own work are still owed is looked at once they are in.
+    if (await this.owesOwnWork(event.replayId)) {
+      return;
+    }
+
     const replay = await this.replays.find(event.replayId);
     const set = replay && (await this.sets.find(replay.setId));
 
     if (set) {
       await this.considered(set);
     }
+  }
+
+  // The last verdict on own work an ended replay asked for looks at its station's judge, as its end would have.
+  async ownWorkJudged(replayId: ReplayId): Promise<void> {
+    if (!this.enabled) {
+      return;
+    }
+
+    const replay = await this.replays.find(replayId);
+    const set =
+      replay?.endedAt && !(await this.owesOwnWork(replayId))
+        ? await this.sets.find(replay.setId)
+        : null;
+
+    if (set) {
+      await this.considered(set);
+    }
+  }
+
+  private async owesOwnWork(replayId: ReplayId): Promise<boolean> {
+    return owesOwnWork(await this.ownWork.ofReplays([replayId]));
+  }
+
+  // The own work a reading's replay judged, each at a position after the replay's entries.
+  private async ownWorkOf(replay: Replay) {
+    const judgments = await this.ownWork.ofReplays([replay.id]);
+
+    return {
+      judgments,
+      ...ownWorkReadOf(judgments, replay.entries),
+    };
   }
 
   async ofTeamDeleted(teamId: TeamId): Promise<void> {
@@ -259,8 +301,11 @@ export class JudgeProposals implements PendingJobsPort {
         : calibration.replayId,
     );
 
-    // A reading judged on the question the set's replays were asked before waits for one on the question asked now.
-    if (!replay?.answered(set.referenceQuestion)) {
+    // A reading judged on the question the set's replays were asked before waits for one on the question asked now, and one owed verdicts on own work waits for them.
+    if (
+      !replay?.answered(set.referenceQuestion) ||
+      (await this.owesOwnWork(replay.id))
+    ) {
       return null;
     }
 
@@ -613,7 +658,7 @@ export class JudgeProposals implements PendingJobsPort {
       .map((each) => each.endedAt);
   }
 
-  // The judged replays of first runs on either side, and with rewrites those judged twice, each to be marked against the reference its verdict had, else the set's.
+  // The judged replays of accepted first runs, the judged own work of those people sent back, and with rewrites the replays judged twice, each to be marked against the reference its verdict had, else the set's.
   private async markedRunsOf(
     replay: Replay,
     set: ReplaySet,
@@ -630,8 +675,7 @@ export class JudgeProposals implements PendingJobsPort {
     for (const each of replay.entries) {
       const read =
         twice.has(each.position) ||
-        originals.uncorrected.has(each.original.value) ||
-        originals.sentBack.has(each.original.value);
+        originals.uncorrected.has(each.original.value);
 
       if (!read || !each.run || !each.verdict) {
         continue;
@@ -647,6 +691,24 @@ export class JudgeProposals implements PendingJobsPort {
           run: each.run,
           position: each.position,
           judgedTwice: twice.has(each.position),
+          reference: reference.run,
+          referenceStacks: reference.stacks,
+        });
+      }
+    }
+
+    const own = await this.ownWorkOf(replay);
+
+    for (const each of own.runs) {
+      const reference = own.judgments.find((judgment) =>
+        judgment.original.equals(each.original),
+      )?.reference;
+
+      if (reference && originals.sentBack.has(each.original.value)) {
+        marked.push({
+          run: each.original,
+          position: each.position,
+          judgedTwice: false,
           reference: reference.run,
           referenceStacks: reference.stacks,
         });
@@ -689,6 +751,9 @@ export class JudgeProposals implements PendingJobsPort {
     const verdicts = new Map(
       replay.entries.map((each) => [each.position, each.verdict]),
     );
+    const own = await this.ownWorkOf(replay);
+    const verdictAt = (position: number) =>
+      verdicts.get(position) ?? own.verdictAt(position);
     const originals = await this.uncorrected.among(outcome.originals);
     const twice = judgedTwiceOf(replay.entries);
     // Each change is read alone, and only those that help without making a side worse are proposed.
@@ -701,7 +766,8 @@ export class JudgeProposals implements PendingJobsPort {
           ...rejudgedReadingOf(
             outcome,
             originals,
-            (position) => verdicts.get(position) ?? null,
+            own.runs,
+            verdictAt,
             change,
             (position) => proposal.marksWith(changes, position),
           ),

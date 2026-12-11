@@ -71,7 +71,7 @@ For each correction, decide whether it corrects a mistake the agent is likely to
 - Give "type": "codebase" when a change in the repository could prevent it (a lint rule, a test, a type, a helper); "station" when the agent's instructions or setup cause it; "process" when it is about how the team works, not code.
 - Give "concerns": "pull-request" when the mistake is in the pull request's own text, its title, description or labels, and "change" when it is in the files or commits. A known pattern keeps the "concerns" it has.
 - If it only asks for something new, answers a question, or is specific to this task, give no patterns.
-- One with "outside": "base-moved" was sent back after the base branch gained work the agent's push could not have held. A conflict with that work is not the agent's mistake: name patterns only for its other findings.
+- One with "outside": "base-moved" was sent back after the base branch gained work once the agent's run had started. A conflict with that work is not the agent's mistake: name patterns only for its other findings.
 
 Then compare the known patterns with each other. When two of them name the same mistake, list them under "same_mistakes": "key" is the one to fold, "into" the one to keep, and "why" says in at most ten words what makes them the same mistake. Only list two that a single fix would prevent both of; leave out two that are merely related.
 

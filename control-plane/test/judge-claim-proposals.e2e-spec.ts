@@ -9,14 +9,19 @@ import {
   type StationTheme,
   type StationThemesPort,
 } from '@replays/application/ports/station-themes.port';
+import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import { SearchMonths } from '@replays/application/services/search-months.service';
 import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
+import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
+import { StationCalibrationVersionConflictError } from '@replays/domain/exceptions/station-calibration-version-conflict.error';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
+import { DrizzleOwnWorkJudgmentRepository } from '@replays/infrastructure/persistence/drizzle/repositories/own-work-judgment.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -247,6 +252,41 @@ const judgedReplay = async (
   secondMarksOf?: (position: number) => readonly boolean[],
   proposes = true,
 ): Promise<void> => {
+  // The judge's verdict on the work each first run people sent back handed over, while the replay runs, marked as its
+  // replays are (R11-P3-18). The replay's start asked for it in the background too: one ask finds the other's judgments.
+  const judgingOwnWork = app.get(JudgeOwnWork);
+
+  await judgingOwnWork
+    .replayStarted(ReplayId.of(replayId))
+    .catch(async (error: unknown) => {
+      if (
+        !(error instanceof OwnWorkJudgmentVersionConflictError) &&
+        !(error instanceof ChangeJudgingVersionConflictError)
+      ) {
+        throw error;
+      }
+      await judgingOwnWork.replayStarted(ReplayId.of(replayId));
+    });
+  for (const judgment of await app
+    .get(DrizzleOwnWorkJudgmentRepository)
+    .ofReplays([ReplayId.of(replayId)])) {
+    if (judgment.isPending) {
+      await judgingOwnWork.judged(
+        judgment.original,
+        JudgeVerdict.of({
+          reference: true,
+          claimResults: marksOf(judgment.original.value),
+          claims: judge.claims,
+          passThreshold: judge.passThreshold,
+          mustHold: judge.mustHold,
+          model: 'stub/judge',
+          reasons: [],
+          guidance: null,
+        }),
+      );
+    }
+  }
+
   await db.transaction(async (tx) => {
     await tx
       .select({ id: schema.replay.id })
@@ -330,10 +370,19 @@ const judgedReplay = async (
       ),
     );
 
-  await subscriber('replays.record-replay-calibration').handle(
-    replayEnded(replayId),
-    anOutboxRecord(),
-  );
+  const recording = () =>
+    subscriber('replays.record-replay-calibration').handle(
+      replayEnded(replayId),
+      anOutboxRecord(),
+    );
+
+  // A verdict on own work delivered in the background may record the reading at the same moment; delivery tries again, as here.
+  await recording().catch(async (error: unknown) => {
+    if (!(error instanceof StationCalibrationVersionConflictError)) {
+      throw error;
+    }
+    await recording();
+  });
   if (proposes) {
     await subscriber('replays.propose-judge-claims').handle(
       replayEnded(replayId),
@@ -592,7 +641,7 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       removed: [],
       hardened: [],
       mustHold: [],
-      before: { sentBackRuns: 12, sentBackSucceeded: 12 },
+      before: { sentBackRuns: 6, sentBackSucceeded: 6 },
     });
 
     const marks = await db
@@ -605,24 +654,33 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         ),
       );
 
-    expect(marks).toHaveLength(24);
+    // The replays of accepted work, and the work people sent back itself: never a replay of that work (R11-P3-18).
+    expect(marks).toHaveLength(18);
+    expect(marks.filter((each) => sentBack.includes(each.runId))).toHaveLength(
+      6,
+    );
     expect(marks.every((each) => each.claims[0] === CHANGELOG_CLAIM)).toBe(
       true,
     );
 
     for (const { run, original } of await replayedRuns(replayId)) {
-      await judgeMarked(present(run), !sentBack.includes(original));
+      if (!sentBack.includes(original)) {
+        await judgeMarked(present(run), true);
+      }
+    }
+    for (const original of sentBack) {
+      await judgeMarked(original, false);
     }
 
     const [proposed] = await proposalsAt(SENT_BACK);
 
     expect(proposed).toMatchObject({
       stage: 'proposed',
-      before: { runs: 12, succeeded: 12, sentBackSucceeded: 12 },
+      before: { runs: 12, succeeded: 12, sentBackSucceeded: 6 },
       after: {
         runs: 12,
         succeeded: 12,
-        sentBackRuns: 12,
+        sentBackRuns: 6,
         sentBackSucceeded: 0,
         discordantTasks: 0,
       },
@@ -801,10 +859,15 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
   }, 180_000);
 
   it('declines a claim whose marks move the reading away from live, and opens nothing', async () => {
-    const { replayId } = await sentBackForChangelog(NO_BETTER);
+    const { replayId, sentBack } = await sentBackForChangelog(NO_BETTER);
 
-    for (const { run } of await replayedRuns(replayId)) {
-      await judgeMarked(present(run), false);
+    for (const { run, original } of await replayedRuns(replayId)) {
+      if (!sentBack.includes(original)) {
+        await judgeMarked(present(run), false);
+      }
+    }
+    for (const original of sentBack) {
+      await judgeMarked(original, false);
     }
 
     const [declined] = await proposalsAt(NO_BETTER);
@@ -838,10 +901,22 @@ describe('must-hold claims (DOP-66)', () => {
       passThreshold: 0.8,
       mustHold: [],
     };
-    const { sentBack } = await sentBackForChangelog(
+    const { replayId, sentBack } = await sentBackForChangelog(
       HOLD,
       sentBackWithoutChangelog(ordinary),
     );
+
+    // The last verdict on own work looks at the judge in the background too; the one that finds a change open at the
+    // station first concludes on a later look, as the hourly sweep gives it.
+    await expect
+      .poll(async () => {
+        await subscriber('replays.propose-judge-claims').handle(
+          replayEnded(replayId),
+          anOutboxRecord(),
+        );
+        return (await proposalsAt(HOLD))[0]?.stage;
+      })
+      .toBe('proposed');
 
     const [proposed] = await proposalsAt(HOLD);
 
@@ -857,7 +932,7 @@ describe('must-hold claims (DOP-66)', () => {
         },
       ],
       marks: [],
-      before: { runs: 12, succeeded: 12, sentBackSucceeded: 12 },
+      before: { runs: 12, succeeded: 12, sentBackSucceeded: 6 },
       after: { runs: 12, succeeded: 12, sentBackSucceeded: 0 },
     });
     expect(
@@ -915,8 +990,9 @@ describe('must-hold claims (DOP-66)', () => {
       reading: {
         runs: 12,
         succeeded: 12,
-        sentBackRuns: 12,
+        sentBackRuns: 6,
         sentBackSucceeded: 0,
+        sentBackMeasure: 'own-work',
       },
     });
 
@@ -959,11 +1035,12 @@ describe('proposing only the claims that help (DOP-67)', () => {
 
     // The CHANGELOG claim fails only sent-back work; the other fails every run.
     for (const { run, original } of await replayedRuns(replayId)) {
-      await judgeMarked(
-        present(run),
-        [!sentBack.includes(original), false],
-        added,
-      );
+      if (!sentBack.includes(original)) {
+        await judgeMarked(present(run), [true, false], added);
+      }
+    }
+    for (const original of sentBack) {
+      await judgeMarked(original, [false, false], added);
     }
 
     const [proposed] = await proposalsAt(MIXED);
