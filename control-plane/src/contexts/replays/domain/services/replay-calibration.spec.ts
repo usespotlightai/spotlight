@@ -143,7 +143,7 @@ describe('calibrationFiguresOf', () => {
             .recordVerdict(run, REFERENCE_MET, later(62_000));
     }, reserved);
     const outcome = ended.outcome();
-    const figures = calibrationFiguresOf(outcome, allOf(outcome));
+    const figures = calibrationFiguresOf(outcome, allOf(outcome), []);
 
     expect(figures.unreachedRuns).toBe(1);
     expect(figures.runs).toBe(3);
