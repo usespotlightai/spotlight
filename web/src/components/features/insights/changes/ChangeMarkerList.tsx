@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import { ChangeMarkerRow } from '@/components/features/insights/changes/ChangeMarkerRow';
+import { JudgeChangeRow } from '@/components/features/insights/changes/JudgeChangeRow';
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { useBeforeAfterShown } from '@/lib/before-after-panel';
@@ -8,45 +9,57 @@ import type { StationNames } from '@/lib/insights';
 import {
   CHANGE_HEADINGS,
   CHANGES_NOTE,
-  type ChangeMarker,
   changeKey,
+  changeRowsOf,
+  type InsightsChanges,
+  judgeChangeKey,
 } from '@/lib/insights-changes';
 
 type ChangeMarkerListProps = {
   slug: string;
   teamId: string;
-  markers: readonly ChangeMarker[];
+  changes: InsightsChanges;
   names: StationNames;
 };
 
 export function ChangeMarkerList({
   slug,
   teamId,
-  markers,
+  changes,
   names,
 }: ChangeMarkerListProps) {
   const shown = useBeforeAfterShown();
   const shownKey = shown && changeKey(shown);
-  const latestFirst = useMemo(() => [...markers].reverse(), [markers]);
+  const latestFirst = useMemo(() => changeRowsOf(changes), [changes]);
 
   return (
     <InsightsCard flat title="Changes this period" description={CHANGES_NOTE}>
-      {markers.length === 0 ? (
+      {latestFirst.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           No station changed its config in this period.
         </p>
       ) : (
         <NestedTable label="Config changes" headings={CHANGE_HEADINGS} compact>
-          {latestFirst.map((marker) => (
-            <ChangeMarkerRow
-              key={changeKey(marker)}
-              slug={slug}
-              teamId={teamId}
-              marker={marker}
-              names={names}
-              shown={changeKey(marker) === shownKey}
-            />
-          ))}
+          {latestFirst.map((row) =>
+            row.kind === 'agent' ? (
+              <ChangeMarkerRow
+                key={changeKey(row.marker)}
+                slug={slug}
+                teamId={teamId}
+                marker={row.marker}
+                names={names}
+                shown={changeKey(row.marker) === shownKey}
+              />
+            ) : (
+              <JudgeChangeRow
+                key={judgeChangeKey(row.change)}
+                slug={slug}
+                teamId={teamId}
+                change={row.change}
+                names={names}
+              />
+            ),
+          )}
         </NestedTable>
       )}
     </InsightsCard>

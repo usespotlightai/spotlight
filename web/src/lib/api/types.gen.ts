@@ -8337,12 +8337,57 @@ export type ChangeMarkerResponseDto = {
   changes: Array<InsightsConfigChangeResponseDto>;
 };
 
+export type JudgeReadingResponseDto = {
+  /**
+   * Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance
+   */
+  side: 'accepted' | 'sent-back' | 'discordance';
+  /**
+   * The share with the station’s claims; none where nothing was read
+   */
+  before: number | null;
+  /**
+   * The share with the proposed claims; none where nothing was read
+   */
+  after: number | null;
+  /**
+   * The bar the share is held to
+   */
+  bar: number;
+  /**
+   * Whether the bar is a most rather than a least
+   */
+  atMost: boolean;
+  /**
+   * Whether the share with the proposed claims meets the bar; none where nothing was read
+   */
+  meets: boolean | null;
+};
+
+export type JudgeChangeResponseDto = {
+  lineId: string;
+  stationId: string;
+  /**
+   * When the merged change was applied to the line
+   */
+  appliedAt: string;
+  pullRequest: string | null;
+  /**
+   * The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result
+   */
+  readings: Array<JudgeReadingResponseDto>;
+};
+
 export type InsightsChangesResponseDto = {
   period: InsightsPeriodResponseDto;
   /**
    * Every station config change in the period, the oldest first, with the station’s tally before and after it
    */
   markers: Array<ChangeMarkerResponseDto>;
+  /**
+   * Every change to a station’s judge alone applied in the period, the oldest first, with its re-judging as its result
+   */
+  judgeChanges: Array<JudgeChangeResponseDto>;
 };
 
 export type SizeBoundResponseDto = {

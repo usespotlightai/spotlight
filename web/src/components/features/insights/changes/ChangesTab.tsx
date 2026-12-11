@@ -48,6 +48,7 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
 
   if (
     changes.data.markers.length === 0 &&
+    changes.data.judgeChanges.length === 0 &&
     agentConfigs.data.agentConfigs.length === 0 &&
     !narrowing
   ) {
@@ -64,7 +65,7 @@ export function ChangesTab({ slug, teamId, period, names }: ChangesTabProps) {
       <ChangeMarkerList
         slug={slug}
         teamId={teamId}
-        markers={changes.data.markers}
+        changes={changes.data}
         names={names}
       />
 
