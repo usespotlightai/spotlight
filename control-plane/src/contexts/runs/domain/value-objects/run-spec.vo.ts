@@ -13,11 +13,13 @@ import type { JsonObject } from '@shared-kernel/domain/json-value';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
 import { isEnvironmentVariableName } from '@shared-kernel/domain/value-objects/environment-variable-name';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 
 export interface RunCheckout {
   readonly remote: string;
+  readonly repository?: string;
   readonly path?: string;
   readonly branch?: string;
   readonly base?: string;
@@ -178,6 +180,14 @@ const outside = (path: string): boolean =>
 
 const blank = (text: string): boolean => text.trim().length === 0;
 
+const isRepository = (raw: string): boolean => {
+  try {
+    return Repository.of(raw).value === raw;
+  } catch {
+    return false;
+  }
+};
+
 const isSecretName = (name: string): boolean => {
   try {
     return SecretName.of(name).value === name;
@@ -220,6 +230,9 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
     ? {
         checkouts: parts.checkouts.map((each) => ({
           remote: each.remote,
+          ...(each.repository !== undefined
+            ? { repository: each.repository }
+            : {}),
           ...(each.path !== undefined ? { path: each.path } : {}),
           ...(each.branch !== undefined ? { branch: each.branch } : {}),
           ...(each.base !== undefined ? { base: each.base } : {}),
@@ -435,6 +448,14 @@ export class RunSpec {
     for (const checkout of parts.checkouts ?? []) {
       if (blank(checkout.remote)) {
         throw new InvalidRunSpecError('must say where a checkout comes from');
+      }
+      if (
+        checkout.repository !== undefined &&
+        !isRepository(checkout.repository)
+      ) {
+        throw new InvalidRunSpecError(
+          'must name the repository of a checkout as owner/name',
+        );
       }
       if (checkout.path !== undefined && outside(checkout.path)) {
         throw new InvalidRunSpecError(
@@ -772,8 +793,16 @@ export class RunSpec {
 
   get warmCheckouts(): readonly WarmCheckout[] | null {
     const checkouts = this.parts.checkouts ?? [];
-    const placed = checkouts.flatMap(({ path, setup }) =>
-      path === undefined ? [] : [{ path, setup: setup ?? null }],
+    const placed = checkouts.flatMap(({ path, setup, repository }) =>
+      path === undefined || repository === undefined
+        ? []
+        : [
+            {
+              path,
+              setup: setup ?? null,
+              repository: Repository.of(repository),
+            },
+          ],
     );
 
     return placed.length === checkouts.length ? placed : null;

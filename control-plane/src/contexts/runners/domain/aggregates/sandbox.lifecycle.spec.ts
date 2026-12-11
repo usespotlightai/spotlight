@@ -470,6 +470,7 @@ const storable = (sandbox: Sandbox): boolean => {
       leases: sandbox.leases,
       idleSince: sandbox.idleSince,
       startedAt: sandbox.startedAt,
+      base: sandbox.base,
       version: sandbox.version,
     });
 

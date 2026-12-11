@@ -37,6 +37,8 @@ func Main(args []string, version string) int {
 			err = configure(version, rest)
 		case "status":
 			err = status(version, rest)
+		case "base":
+			err = buildBase(version, rest)
 		case "start":
 			err = noArgs(rest, startHelp, func() error { return install.Start(os.Stdout) })
 		case "stop":

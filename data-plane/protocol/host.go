@@ -1,5 +1,7 @@
 package protocol
 
+import "time"
+
 const TrustHeader = "Spotlight-Trust"
 
 const RunTimeoutVar = "SPOTLIGHT_RUN_TIMEOUT"
@@ -81,4 +83,46 @@ type HeartbeatResponse struct {
 
 type RunImage struct {
 	Image string `json:"image"`
+}
+
+// The control plane fails a base build that no host claims within BaseClaimWindow, or that its host does not report
+// within BaseBuildWindow of the claim.
+const (
+	BaseClaimWindow = 15 * time.Minute
+	BaseBuildWindow = 2 * time.Hour
+)
+
+const (
+	BaseBuilding = "building"
+	BaseBuilt    = "built"
+	BaseFailed   = "failed"
+)
+
+type BaseBuildRequest struct {
+	Line string `json:"line"`
+	Name string `json:"name"`
+	From string `json:"from,omitempty"`
+}
+
+type BaseBuild struct {
+	ID      string       `json:"id"`
+	Name    string       `json:"name"`
+	From    string       `json:"from"`
+	State   string       `json:"state"`
+	Error   string       `json:"error"`
+	Timings *BaseTimings `json:"timings"`
+}
+
+type BaseTimings struct {
+	OpenMs     int64 `json:"openMs,omitempty"`
+	WarmMs     int64 `json:"warmMs,omitempty"`
+	SnapshotMs int64 `json:"snapshotMs,omitempty"`
+	CloseMs    int64 `json:"closeMs,omitempty"`
+}
+
+type BaseBuildReport struct {
+	Host    string      `json:"host"`
+	Outcome string      `json:"outcome"`
+	Error   string      `json:"error,omitempty"`
+	Timings BaseTimings `json:"timings"`
 }

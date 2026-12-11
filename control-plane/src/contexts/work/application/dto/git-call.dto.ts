@@ -15,3 +15,8 @@ export interface GitAnswerDto {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: AsyncIterable<Uint8Array> | null;
 }
+
+export type BaseGitAnswerDto =
+  | { readonly outcome: 'unauthorized' }
+  | { readonly outcome: 'unknown' }
+  | { readonly outcome: 'answered'; readonly answer: GitAnswerDto };

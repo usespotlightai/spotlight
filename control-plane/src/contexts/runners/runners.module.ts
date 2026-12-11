@@ -1,5 +1,6 @@
 import { IdentityModule } from '@identity/identity.module';
 import { Module } from '@nestjs/common';
+import { BASE_BUILDS } from '@runners/application/ports/base-builds.port';
 import { EDITOR_LEASES } from '@runners/application/ports/editor-leases.port';
 import { HOST_OUTAGES } from '@runners/application/ports/host-outages.port';
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
@@ -45,6 +46,7 @@ import { SecretsModule } from '@secrets/secrets.module';
     SANDBOXES,
     SANDBOX_RETIREMENT,
     WARM_SANDBOXES,
+    BASE_BUILDS,
     WARM_SLOTS,
     EDITOR_LEASES,
     SANDBOX_SERVERS,

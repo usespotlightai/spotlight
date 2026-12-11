@@ -46,6 +46,7 @@ type WorkingCopy interface {
 	// Sockets is the directory the host serves the sandbox's host socket in.
 	Sockets() string
 	Snapshot(ctx context.Context, name string) error
+	SnapshotBase(ctx context.Context, name string) error
 	Close(ctx context.Context) error
 }
 
@@ -401,9 +402,13 @@ func (c *sandboxCopy) close(ctx context.Context, log *slog.Logger) {
 	if c == nil {
 		return
 	}
+	c.closeWithin(ctx, workingCopyWait, log)
+}
+
+func (c *sandboxCopy) closeWithin(ctx context.Context, wait time.Duration, log *slog.Logger) {
 	c.stop()
 
-	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), workingCopyWait)
+	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), wait)
 	defer cancel()
 	if err := c.copy.Close(closing); err != nil {
 		log.Warn("could not release the working copy; the next host start releases it", "workingCopy", c.name, "error", err)

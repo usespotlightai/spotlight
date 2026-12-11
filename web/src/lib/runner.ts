@@ -311,7 +311,12 @@ const warmRows = (warm: readonly IdleSandbox[]): SandboxRow[] => {
   const groups = new Map<string, [IdleSandbox, ...IdleSandbox[]]>();
 
   for (const sandbox of warm) {
-    const key = [sandbox.warmLineId, sandbox.status, sandbox.image].join('\n');
+    const key = [
+      sandbox.warmLineId,
+      sandbox.baseName,
+      sandbox.status,
+      sandbox.image,
+    ].join('\n');
     const group = groups.get(key);
 
     if (group) {
@@ -365,6 +370,14 @@ export const warmSandboxLabel = (
   return nonEmpty(lineName) ? `${what} for ${lineName}` : what;
 };
 
+export const baseBuildLabel = (
+  baseName: string,
+  lineName: string | undefined,
+): string =>
+  nonEmpty(lineName)
+    ? `Builds ${baseName} of ${lineName}`
+    : `Builds ${baseName}`;
+
 export const idleSandboxLabel = (sandbox: IdleSandbox): string =>
   sandbox.lastRun ? formatRun(sandbox.lastRun) : 'Idle sandbox';
 
@@ -377,8 +390,13 @@ const SANDBOX_STATUSES: Record<
   draining: { warm: 'Stopping', task: 'Stopping' },
 };
 
-export const sandboxStatus = (sandbox: IdleSandbox): string =>
-  SANDBOX_STATUSES[sandbox.status][isWarm(sandbox) ? 'warm' : 'task'];
+export const sandboxStatus = (sandbox: IdleSandbox): string => {
+  if (sandbox.baseName !== null && sandbox.status !== 'draining') {
+    return 'Building';
+  }
+
+  return SANDBOX_STATUSES[sandbox.status][isWarm(sandbox) ? 'warm' : 'task'];
+};
 
 export const sandboxStatusTip = (
   sandbox: IdleSandbox,
@@ -386,6 +404,10 @@ export const sandboxStatusTip = (
 ): string | null => {
   if (sandbox.status === 'draining') {
     return 'Spotlight stops this sandbox. Its slot is free when it stops.';
+  }
+
+  if (sandbox.baseName !== null) {
+    return `Sandbox builds base ${sandbox.baseName}. It takes no runs and stops when the base is made.`;
   }
 
   if (sandbox.status !== 'ready') {

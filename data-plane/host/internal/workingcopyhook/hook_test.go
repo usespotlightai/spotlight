@@ -290,10 +290,47 @@ func TestAsksTheHookOnlyForSnapshotsSpotlightGrants(t *testing.T) {
 		}
 	}
 	if _, _, err := f.hook.Open(context.Background(), store, "runner_2", "../base"); err == nil {
-		t.Error("opened a working copy from a snapshot Spotlight does not grant")
+		t.Error("opened a working copy from what is no snapshot name")
 	}
 	if events := f.events(t); len(events) != 1 {
 		t.Errorf("the hook got %d events, want only the first open", len(events))
+	}
+}
+
+func TestOpensFromABaseAndFreezesTheWorkingCopyAsAnotherBase(t *testing.T) {
+	f := setUp(t, standIn)
+	opened, _, err := f.hook.Open(context.Background(), protocol.WorkingCopyStore{Store: "s3://team-a"}, "sandbox-sandbox_1", "base-v0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := opened.SnapshotBase(context.Background(), "base-v1"); err != nil {
+		t.Fatalf("snapshot the base: %v", err)
+	}
+
+	events := f.events(t)
+	if events[0]["event"] != "open" || events[0]["from"] != "base-v0" || events[0]["base"] != nil {
+		t.Errorf("the hook got %v", events[0])
+	}
+	if events[1]["event"] != "snapshot" || events[1]["snapshot"] != "base-v1" || events[1]["name"] != "sandbox-sandbox_1" {
+		t.Errorf("then the hook got %v", events[1])
+	}
+}
+
+func TestMakesNoBaseUnderANameSpotlightGrantsAnArchive(t *testing.T) {
+	f := setUp(t, standIn)
+	opened, _, err := f.hook.Open(context.Background(), store, "sandbox-sandbox_1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"spotlight-archive_1", "../base", ""} {
+		if err := opened.SnapshotBase(context.Background(), name); err == nil {
+			t.Errorf("made base %q", name)
+		}
+	}
+	if events := f.events(t); len(events) != 1 {
+		t.Errorf("the hook got %d events, want only the open", len(events))
 	}
 }
 

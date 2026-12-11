@@ -5,8 +5,12 @@ export class SandboxId {
 
   private constructor(readonly value: string) {}
 
+  static isWellFormed(value: string): boolean {
+    return value.trim().length > 0;
+  }
+
   static of(value: string): SandboxId {
-    if (value.trim().length === 0) {
+    if (!SandboxId.isWellFormed(value)) {
       throw new InvalidIdentifierError('sandbox');
     }
 

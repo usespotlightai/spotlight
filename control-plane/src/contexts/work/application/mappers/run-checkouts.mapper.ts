@@ -9,6 +9,7 @@ export const RunCheckoutsMapper = {
   toRun(checkouts: readonly TaskCheckout[]): RunCheckoutShape[] {
     return checkouts.map((checkout) =>
       RunSpecPartsMapper.proxiedCheckout({
+        repository: checkout.repository,
         path: checkoutPathOf(checkout.repository),
         branch: checkout.branch?.value ?? null,
         base: checkout.base?.value ?? null,

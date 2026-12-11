@@ -22,3 +22,16 @@ func TestKnowsTheSnapshotsSpotlightGrants(t *testing.T) {
 		}
 	}
 }
+
+func TestKnowsTheNamesABaseCanHave(t *testing.T) {
+	for _, name := range []string{"base-v1", "base.2026-12-09", "B_1", strings.Repeat("a", 128)} {
+		if !protocol.IsBaseName(name) {
+			t.Errorf("%q can name a base", name)
+		}
+	}
+	for _, name := range []string{"", "-base", ".base", "base/v1", "base v1", "spotlight-archive_1", strings.Repeat("a", 129)} {
+		if protocol.IsBaseName(name) {
+			t.Errorf("%q cannot name a base", name)
+		}
+	}
+}
