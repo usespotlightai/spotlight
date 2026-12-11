@@ -59,7 +59,7 @@ const REQUEST: ChangeJudgeRequest = {
   },
   guidanceRequested: false,
   blockedTools: [],
-  live: false,
+  replayed: true,
 };
 
 const REASONS = [{ text: 'It retries in the request.', steps: [7], hunks: [] }];
@@ -128,13 +128,13 @@ describe('judging a replay’s change in an assist session', () => {
 
   it('briefs the judge on a replay’s sandbox, and never on it when judging the work a station handed over on the task itself (R11-P3-18)', async () => {
     const replayed = new FakeAssistSessions(submitted(VERDICT));
-    const live = new FakeAssistSessions(submitted(VERDICT));
+    const onTask = new FakeAssistSessions(submitted(VERDICT));
 
     await judging(replayed);
-    await judging(live, { ...REQUEST, live: true });
+    await judging(onTask, { ...REQUEST, replayed: false });
 
     const sandboxed = firstOf(replayed.orders)?.briefing ?? '';
-    const handed = firstOf(live.orders)?.briefing ?? '';
+    const handed = firstOf(onTask.orders)?.briefing ?? '';
     expect(sandboxed).toContain('You judge one replay of a coding agent');
     expect(sandboxed).toContain('blocked every effect outside it');
     expect(handed).toContain('You judge one run of a coding agent');

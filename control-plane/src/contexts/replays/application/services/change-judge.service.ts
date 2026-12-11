@@ -97,7 +97,7 @@ export class ChangeJudge implements ChangeJudgePort {
       reference,
       guidanceRequested: order.guidanceRequested,
       blockedTools: run.blockedTools,
-      live: !run.replayed,
+      replayed: run.replayed,
     });
 
     if (answer.status === 'waiting') {

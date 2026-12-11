@@ -523,7 +523,7 @@ export class ReplayCalibrations {
       ),
       ownWorkReadOf(
         await this.ownWork.ofReplays(pooled.map((each) => each.id)),
-        0,
+        [],
       ).runs,
     );
 

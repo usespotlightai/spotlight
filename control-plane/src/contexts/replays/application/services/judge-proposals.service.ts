@@ -22,7 +22,10 @@ import {
   type ThemeRef,
   type TightenedClaim,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
-import { ownWorkReadOf } from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import {
+  owesOwnWork,
+  ownWorkReadOf,
+} from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -198,9 +201,7 @@ export class JudgeProposals implements PendingJobsPort {
   }
 
   private async owesOwnWork(replayId: ReplayId): Promise<boolean> {
-    return (await this.ownWork.ofReplays([replayId])).some(
-      (each) => each.isPending,
-    );
+    return owesOwnWork(await this.ownWork.ofReplays([replayId]));
   }
 
   // The own work a reading's replay judged, each at a position after the replay's entries.
@@ -209,10 +210,7 @@ export class JudgeProposals implements PendingJobsPort {
 
     return {
       judgments,
-      ...ownWorkReadOf(
-        judgments,
-        Math.max(-1, ...replay.entries.map((each) => each.position)) + 1,
-      ),
+      ...ownWorkReadOf(judgments, replay.entries),
     };
   }
 

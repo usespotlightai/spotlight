@@ -152,16 +152,16 @@ const replaySettingOf = (
 Judge an answer that depends only on a blocked effect on the attempt, not on the outcome: where the steps show that the agent made the call with what was needed, such as a pull request with its title and body, count the call as made. Never count the refusal, the failure or the missing outcome of a blocked call against the replay.`;
 
 // The work a station did on the task itself, as people received it: what a calibration asks of work they sent back (R11-P3-18).
-const LIVE_SETTING = `The run worked on the task itself, not in a sandbox: its pushes, pull request and note reached the team, who received the work as the steps and hunks show it. Judge that work as it was handed over. Work the base branch took after the run started is not the run's.`;
+const TASK_SETTING = `The run worked on the task itself, not in a sandbox: its pushes, pull request and note reached the team, who received the work as the steps and hunks show it. Judge that work as it was handed over. Work the base branch took after the run started is not the run's.`;
 
 const judgedOf = (request: ChangeJudgeRequest): string =>
-  request.live ? 'run' : 'replay';
+  request.replayed ? 'replay' : 'run';
 
 const briefingOf = (
   request: ChangeJudgeRequest,
-): string => `You judge one ${judgedOf(request)} of a coding agent: ${request.live ? 'the agent did a task' : 'the agent did a task again'}, and ${comparingOf(request)}. Your verdict scores the ${judgedOf(request)} for the team, never a decision: nothing is approved, moved or blocked by it.
+): string => `You judge one ${judgedOf(request)} of a coding agent: ${request.replayed ? 'the agent did a task again' : 'the agent did a task'}, and ${comparingOf(request)}. Your verdict scores the ${judgedOf(request)} for the team, never a decision: nothing is approved, moved or blocked by it.
 
-${request.live ? LIVE_SETTING : replaySettingOf(request)}
+${request.replayed ? replaySettingOf(request) : TASK_SETTING}
 
 ${criteriaOf(request)}
 ${answerOf(request)}
@@ -180,7 +180,7 @@ ${WORKING_COPY}
 
 Rules:
 
-1. Judge what the steps and hunks show. An answer they do not show to be true is false${request.live ? '' : ', unless it depends only on a blocked effect that the steps show the agent attempted'}.
+1. Judge what the steps and hunks show. An answer they do not show to be true is false${request.replayed ? ', unless it depends only on a blocked effect that the steps show the agent attempted' : ''}.
 2. Write one to ${MAX_REASONS_PER_CRITERION} reasons for the reference answer${hasClaims(request) ? ' and for each claim' : ''}. Each reason is one or two plain sentences and cites the steps it rests on in "steps", by their "index", and the candidate's hunks in "hunks", by their "id", each as an empty list when it cites none. Cite at least one step or hunk in every reason, nothing that is not in the evidence, and never a hunk of the reference.
 3. Say what you saw, not what a good engineer would have done.
 4. What you find in the repository or its tests may tell you whether a hunk does what it claims, but every reason still cites the steps and hunks it rests on.${moreRulesOf(request)}

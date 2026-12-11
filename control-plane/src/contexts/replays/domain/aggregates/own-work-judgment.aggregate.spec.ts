@@ -1,6 +1,8 @@
 import {
   OwnWorkJudgment,
+  owesOwnWork,
   ownWorkReadOf,
+  ownWorkToAsk,
 } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
@@ -102,7 +104,7 @@ describe('OwnWorkJudgment (R11-P3-18)', () => {
     ).toThrow(InconsistentStateError);
   });
 
-  it('reads the judged work at positions from the one given, in the order it was asked, leaving out what the judge did not answer', () => {
+  it('reads the judged work at positions after the replay’s entries, in the order it was asked, leaving out what the judge did not answer', () => {
     const later = new Date(NOW.getTime() + 1000);
     const { runs, verdictAt } = ownWorkReadOf(
       [
@@ -111,7 +113,7 @@ describe('OwnWorkJudgment (R11-P3-18)', () => {
         requested('a').judged(verdictOf(false)),
         requested('d', null),
       ],
-      10,
+      [{ position: 9 }, { position: 4 }],
     );
 
     expect(runs.map((each) => [each.position, each.original.value])).toEqual([
@@ -120,5 +122,34 @@ describe('OwnWorkJudgment (R11-P3-18)', () => {
     ]);
     expect(verdictAt(11)?.passes).toBe(true);
     expect(verdictAt(12)).toBeNull();
+  });
+
+  it('owes verdicts while the judge has not answered every work asked about', () => {
+    expect(
+      owesOwnWork([requested('a').judged(verdictOf(true)), requested('b')]),
+    ).toBe(true);
+    expect(
+      owesOwnWork([
+        requested('a').judged(verdictOf(true)),
+        requested('b', null),
+      ]),
+    ).toBe(false);
+    expect(owesOwnWork([])).toBe(false);
+  });
+
+  it('asks about each first run people sent back that the replay runs, once, with its task', () => {
+    const entry = (original: string) => ({
+      original: RunId.of(original),
+      taskId: TaskId.of(`task_${original}`),
+    });
+
+    expect(
+      ownWorkToAsk(
+        ['a', 'b', 'c', 'd'].map((each) => RunId.of(each)),
+        [entry('a'), entry('a'), entry('b'), entry('d')],
+        new Set(['a', 'b', 'c']),
+        [requested('b')],
+      ).map((each) => [each.original.value, each.taskId.value]),
+    ).toEqual([['a', 'task_a']]);
   });
 });

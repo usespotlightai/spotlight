@@ -1,6 +1,9 @@
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
-import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import {
+  OwnWorkJudgment,
+  ownWorkToAsk,
+} from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
@@ -44,26 +47,16 @@ export class JudgeOwnWork {
     }
 
     const { sentBack } = await this.uncorrected.among(replay.originals);
-    const asked = new Set(
-      (await this.judgments.ofReplays([replay.id])).map(
-        (each) => each.original.value,
-      ),
+    const toAsk = ownWorkToAsk(
+      replay.originals,
+      replay.outcome().entries,
+      sentBack,
+      await this.judgments.ofReplays([replay.id]),
     );
-    const entries = replay.outcome().entries;
     const now = this.clock.now();
 
     await this.transaction.inTransaction(async () => {
-      for (const original of replay.originals) {
-        const entry = entries.find((each) => each.original.equals(original));
-
-        if (
-          !entry ||
-          !sentBack.has(original.value) ||
-          asked.has(original.value)
-        ) {
-          continue;
-        }
-
+      for (const { original, taskId } of toAsk) {
         for (const earlier of await this.judgments.pendingOf(original)) {
           await this.judgments.save(earlier.superseded());
         }
@@ -72,7 +65,7 @@ export class JudgeOwnWork {
           replayId: replay.id,
           workspaceId: replay.workspaceId,
           original,
-          taskId: entry.taskId,
+          taskId,
           reference: set.referenceOf(original) ?? null,
           at: now,
         });
@@ -138,12 +131,5 @@ export class JudgeOwnWork {
         await this.judgments.save(judgment.delete());
       }
     });
-  }
-
-  // Whether the judge still owes a verdict on work a replay asked about.
-  async owedFor(replayId: ReplayId): Promise<boolean> {
-    return (await this.judgments.ofReplays([replayId])).some(
-      (each) => each.isPending,
-    );
   }
 }

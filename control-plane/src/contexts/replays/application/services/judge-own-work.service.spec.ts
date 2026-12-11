@@ -5,6 +5,7 @@ import {
   InMemoryReplays,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
+import { owesOwnWork } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import {
   aSet,
   candidateOf,
@@ -86,7 +87,11 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
     const asked = await judgings.of(RunId.of('original_1'), OWN_WORK_ATTEMPT);
     expect(asked?.reference.value).toBe('accepted_original_1');
     expect(asked?.criteria).toEqual(LIVE.judge);
-    expect(await judging.owedFor(ReplayId.of('replay_live'))).toBe(true);
+    expect(
+      owesOwnWork(
+        await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_live')]),
+      ),
+    ).toBe(true);
   });
 
   it('asks nothing of a replay that reads no calibration', async () => {
@@ -105,7 +110,11 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
     const [first, second] = [...memory.ownWork.values()];
     expect(first.verdict?.passes).toBe(false);
     expect(second).toMatchObject({ isPending: false, verdict: null });
-    expect(await judging.owedFor(ReplayId.of('replay_live'))).toBe(false);
+    expect(
+      owesOwnWork(
+        await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_live')]),
+      ),
+    ).toBe(false);
     expect(memory.ownWorkEvents.map((each) => each.kind)).toEqual([
       'own-work.judged',
       'own-work.judged',
@@ -120,7 +129,11 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
       ReplayId.of('replay_before'),
     ]);
     expect(before.map((each) => each.isPending)).toEqual([false, false]);
-    expect(await judging.owedFor(ReplayId.of('replay_after'))).toBe(true);
+    expect(
+      owesOwnWork(
+        await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_after')]),
+      ),
+    ).toBe(true);
     expect(judgings.stored.size).toBe(2);
   });
 

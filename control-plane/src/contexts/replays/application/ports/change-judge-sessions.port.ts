@@ -29,8 +29,8 @@ export interface ChangeJudgeRequest {
   readonly reference: JudgedReference;
   readonly guidanceRequested: boolean;
   readonly blockedTools: readonly string[];
-  /** The run worked live, on the task itself: the work people received, not a replay of it in a sandbox. */
-  readonly live: boolean;
+  /** A replay's run, in a sandbox; false for the work a station did on the task itself, as people received it. */
+  readonly replayed: boolean;
 }
 
 export interface ChangeJudgeAnswer {

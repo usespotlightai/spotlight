@@ -191,14 +191,36 @@ export class OwnWorkJudgment extends EventRecorder {
   }
 }
 
-// The judged work of first runs a calibration read, each at a position after its replays' entries, and the verdict at each: what a judge proposal marks again.
+// Whether the judge still owes a verdict on work a calibration asked about.
+export const owesOwnWork = (judgments: readonly OwnWorkJudgment[]): boolean =>
+  judgments.some((each) => each.isPending);
+
+// The first runs people sent back, among those a calibration replays, whose work it has not asked the judge about yet, each with its task.
+export const ownWorkToAsk = (
+  originals: readonly RunId[],
+  entries: readonly Pick<EntryOutcome, 'original' | 'taskId'>[],
+  sentBack: ReadonlySet<string>,
+  asked: readonly OwnWorkJudgment[],
+): readonly { readonly original: RunId; readonly taskId: TaskId }[] =>
+  originals.flatMap((original) => {
+    const entry = entries.find((each) => each.original.equals(original));
+
+    return entry &&
+      sentBack.has(original.value) &&
+      !asked.some((each) => each.original.equals(original))
+      ? [{ original, taskId: entry.taskId }]
+      : [];
+  });
+
+// The judged work of first runs a calibration read, each at a position after the entries of its replays, and the verdict at each: what a judge proposal marks again.
 export const ownWorkReadOf = (
   judgments: readonly OwnWorkJudgment[],
-  from: number,
+  after: readonly Pick<EntryOutcome, 'position'>[],
 ): {
   readonly runs: readonly ScoredRun[];
   readonly verdictAt: (position: number) => JudgeVerdict | null;
 } => {
+  const from = Math.max(-1, ...after.map((each) => each.position)) + 1;
   const judged = judgments
     .filter((each) => each.verdict !== null)
     .sort(
