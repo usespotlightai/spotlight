@@ -354,6 +354,7 @@ describe('calibrationOriginalsOf', () => {
         new Set(['first', 'sent_back', 'commented']),
         new Set(['sent_back', 'commented']),
         new Set(runs.map((each) => each.value)),
+        new Set(),
       ),
     ).toMatchObject({
       uncorrected: new Set(['first']),
@@ -370,10 +371,29 @@ describe('calibrationOriginalsOf', () => {
         new Set(['first']),
         new Set(),
         new Set(['first']),
+        new Set(),
       ),
     ).toMatchObject({
       uncorrected: new Set(['first']),
       sentBack: new Set(),
+    });
+  });
+
+  it('leaves a first run on neither side while a reply to it waits to be classified, and sends it back once one faults it (R11-P3-13)', () => {
+    const run = (id: string) => RunId.of(id);
+    const runs = [run('replied'), run('faulted_too'), run('plain')];
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        new Set(['replied', 'faulted_too', 'plain']),
+        new Set(['faulted_too']),
+        new Set(['replied', 'faulted_too', 'plain']),
+        new Set(['replied', 'faulted_too']),
+      ),
+    ).toMatchObject({
+      uncorrected: new Set(['plain']),
+      sentBack: new Set(['faulted_too']),
     });
   });
 
@@ -386,6 +406,7 @@ describe('calibrationOriginalsOf', () => {
         new Set(['first', 'rebased']),
         new Set(),
         new Set(['first']),
+        new Set(),
       ),
     ).toEqual({
       firstRuns: new Set(['first']),

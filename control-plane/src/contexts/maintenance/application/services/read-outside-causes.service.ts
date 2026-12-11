@@ -162,7 +162,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
       await this.patterns.ofLineLocked(correction.lineId)
     ).filter((each) => each.has(correction.id));
 
-    if (holding.some((each) => each.keepsMembers)) {
+    if (holding.some((each) => each.holdsFoundCauses)) {
       return true;
     }
 

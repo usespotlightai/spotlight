@@ -2344,6 +2344,11 @@ export class Pattern extends EventRecorder {
     return this.keeping((each) => !each.taskId.equals(taskId));
   }
 
+  // Whether it keeps a correction found caused outside the station until it settles: while it is filed or fixing, its search's open config change and canary included, so letting the correction go never withdraws a pattern with a change on its way.
+  get holdsFoundCauses(): boolean {
+    return this.keepsMembers || this.awaitsConfigChange;
+  }
+
   // One of its corrections turned out to be caused outside the station: it is grouped again with that cause known. A resolved or dismissed pattern keeps it as history.
   without(correctionId: CorrectionId): Pattern {
     return this.state === 'resolved' || this.state === 'dismissed'

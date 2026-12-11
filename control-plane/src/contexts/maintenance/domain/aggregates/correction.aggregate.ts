@@ -288,6 +288,11 @@ export class Correction {
     return verdict !== undefined && verdict !== NOT_A_PATTERN.verdict;
   }
 
+  // Whether it may yet fault its run once classified: a message, or a correction caused outside the station, that grouping has not classified. Until then it says nothing either way of the run's work.
+  get awaitsClassification(): boolean {
+    return this.s.classification === null && !this.faultsItsRun;
+  }
+
   get correctsByReply(): boolean {
     return this.s.source === 'message' && this.faultsItsRun;
   }

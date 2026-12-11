@@ -273,6 +273,22 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(asked.count).toBe(1);
   });
 
+  it('holds it while its pattern’s search has a config change open, so the pattern and its canary are not withdrawn under it', async () => {
+    const searched = patternOf(conflict).filed({ kind: 'search' }, NOW);
+    const { job, unread, saved, savedPatterns } = reading({
+      patterns: [searched],
+    });
+
+    expect(searched.awaitsConfigChange).toBe(true);
+    expect(searched.keepsMembers).toBe(false);
+
+    await job.processDue();
+
+    expect(saved).toEqual([]);
+    expect(savedPatterns).toEqual([]);
+    expect(unread.get(conflict.id.value)).toBe('base-moved');
+  });
+
   it('reads at most a page a pass', async () => {
     const due = Array.from({ length: 25 }, (_, at) =>
       conflictOf(`corr_${String(at).padStart(2, '0')}`),

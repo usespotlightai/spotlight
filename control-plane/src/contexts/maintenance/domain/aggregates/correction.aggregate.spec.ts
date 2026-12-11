@@ -308,6 +308,11 @@ describe('a correction', () => {
         classified: false,
         faultsItsRun: false,
       });
+      expect(classified.awaitsClassification).toBe(false);
+      expect(caused.awaitsClassification).toBe(true);
+      expect(caused.classifiedAs(NOT_A_PATTERN).awaitsClassification).toBe(
+        false,
+      );
       expect(caused.causedOutside('base-moved')).toBe(caused);
       expect(caused.causedOutside('infrastructure-stop')).toBe(caused);
     });

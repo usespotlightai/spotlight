@@ -255,16 +255,22 @@ export interface CalibrationOriginals {
   readonly sentBack: ReadonlySet<string>;
 }
 
-// The first runs of tasks people accepted at the station: sent back when people sent them back or a correction faults their own work, accepted otherwise.
+// The first runs of tasks people accepted at the station: sent back when people sent them back or a correction faults their own work, accepted otherwise. One with a correction grouping has yet to classify is on neither side until it does.
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],
   accepted: ReadonlySet<string>,
   faulted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
+  awaiting: ReadonlySet<string>,
 ): CalibrationOriginals => {
   const known = originals
     .map((each) => each.value)
-    .filter((each) => firstRuns.has(each) && accepted.has(each));
+    .filter(
+      (each) =>
+        firstRuns.has(each) &&
+        accepted.has(each) &&
+        (faulted.has(each) || !awaiting.has(each)),
+    );
 
   return {
     firstRuns,

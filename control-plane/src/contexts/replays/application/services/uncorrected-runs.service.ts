@@ -28,14 +28,14 @@ export class UncorrectedRuns {
       .filter((each) => outcomes.get(each.value) === 'sent-back')
       .map((each) => each.value);
 
+    const { faulted, awaiting } = await this.corrections.correctedAmong(runs);
+
     return calibrationOriginalsOf(
       runs,
       new Set((await this.insights.acceptedChangesOf(runs)).keys()),
-      new Set([
-        ...sentBackByPeople,
-        ...(await this.corrections.correctedAmong(runs)),
-      ]),
+      new Set([...sentBackByPeople, ...faulted]),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
+      awaiting,
     );
   }
 }
