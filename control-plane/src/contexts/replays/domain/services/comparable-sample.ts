@@ -61,11 +61,22 @@ export const runPricesOf = (
     : null;
 };
 
-// Older replays may predate a price change, and one cut short may have run only its cheap runs.
+// The priced runs that price a replay as surely as one that finished, and that a calibration reads its plan's price against before it stops for it.
+const TRUSTED_PRICED_RUNS = 10;
+
+// How far a calibration's runs may cost above the price its plan showed before it stops (R11-P3-16).
+const MISPRICED_RATIO = 1.5;
+
+// What a replay's runs cost, and when it started.
+export interface ReplayedRunPrices extends RunPrices {
+  readonly at: Date;
+}
+
+// The newest replay that finished or priced enough runs prices the config: one cut short early may have run only its cheap runs, and an older one ran before what the runner does changed (R11-P3-16).
 const observedRunPrices = (
   liveReplays: readonly Replay[],
   currency: string,
-): RunPrices | null => {
+): ReplayedRunPrices | null => {
   const pricedIn = (replay: Replay): Money[] =>
     replay.entries.flatMap((each) =>
       each.totalCost?.currency === currency ? [each.totalCost] : [],
@@ -74,9 +85,14 @@ const observedRunPrices = (
     .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
     .filter((each) => pricedIn(each).length > 0);
   const newest =
-    priced.find((each) => each.current === 'finished') ?? firstOf(priced);
+    priced.find(
+      (each) =>
+        each.current === 'finished' ||
+        pricedIn(each).length >= TRUSTED_PRICED_RUNS,
+    ) ?? firstOf(priced);
+  const prices = newest && runPricesOf(pricedIn(newest), currency);
 
-  return newest === undefined ? null : runPricesOf(pricedIn(newest), currency);
+  return newest && prices ? { ...prices, at: newest.startedAt } : null;
 };
 
 export const observedCostPerRun = (
@@ -102,7 +118,7 @@ export const liveRunPricesOf = (
   candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
   live: StationFingerprint,
   currency: string,
-): RunPrices | null =>
+): ReplayedRunPrices | null =>
   observedRunPrices(replaysOfConfig(replays, candidates, live), currency);
 
 // The live runs of its own a config needs before it is priced, when the station ran another config before it.
@@ -115,6 +131,8 @@ export interface LiveRunsOfConfig {
   readonly onConfig: number;
   readonly onOtherConfigs: number;
   readonly latestCosts: readonly Money[];
+  // When the newest of those ended; null without any.
+  readonly newestAt: Date | null;
 }
 
 export type ConfigPrice =
@@ -134,15 +152,29 @@ export type ConfigPrice =
       readonly needed: number;
     };
 
-// What a run of the live config costs, only from runs of that config: its newest priced replay, else its own live runs.
+// What a run of the live config costs, only from runs of that config: its newest priced replay, or its own live runs where they ended since that replay started (R11-P3-16).
 export const configPriceOf = (
-  replayed: RunPrices | null,
+  replayed: ReplayedRunPrices | null,
   live: LiveRunsOfConfig,
   currency: string,
   judging: Money | null = null,
 ): ConfigPrice => {
-  if (replayed) {
-    return { kind: 'priced', ...replayed, from: 'replay', judging };
+  const lived =
+    live.onConfig >= MIN_LIVE_RUNS_OF_CONFIG || live.onOtherConfigs === 0
+      ? runPricesOf(live.latestCosts, currency)
+      : null;
+  const liveIsNewer =
+    lived !== null &&
+    live.newestAt !== null &&
+    (replayed === null || live.newestAt > replayed.at);
+
+  if (replayed && !liveIsNewer) {
+    const { perRun, p90 } = replayed;
+
+    return { kind: 'priced', perRun, p90, from: 'replay', judging };
+  }
+  if (lived) {
+    return { kind: 'priced', ...lived, from: 'live-runs', judging };
   }
   if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
     return {
@@ -152,11 +184,7 @@ export const configPriceOf = (
     };
   }
 
-  const prices = runPricesOf(live.latestCosts, currency);
-
-  return prices
-    ? { kind: 'priced', ...prices, from: 'live-runs', judging }
-    : { kind: 'unpriced' };
+  return { kind: 'unpriced' };
 };
 
 // A seed that calibrates the station prices that calibration first, a canary-aimed one too (R10-33), unless the standard only warns.
@@ -203,7 +231,6 @@ export const comparableShortfall = (
   );
   const fixedCost = budget
     .comparisonCost(perRun, tasks)
-    // The held-out check replays every held-out task, so it can finish.
     .plus(budget.comparisonCost(perRun, split.heldOut.length));
   const seedSpendCost = seedFullCost.isWithin(shares.seedReplay)
     ? seedFullCost
@@ -397,7 +424,7 @@ export const calibrationShortfall = (
   };
 };
 
-// The tasks a calibrating seed replays, in its order, until it reached the calibration's fewest tasks of first runs people decided; all of them when it never does.
+// The tasks a calibrating seed replays, in its order, until it reached the calibration's fewest tasks of first runs people decided; null when it never does.
 export const seedCalibrationTasks = (
   order: readonly TaskId[],
   entries: readonly Pick<ReplaySetEntry, 'runId' | 'taskId'>[],
@@ -406,7 +433,7 @@ export const seedCalibrationTasks = (
     sentBack,
   }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
   minTasks: number,
-): number => {
+): number | null => {
   const decided = new Set(
     entries
       .filter(
@@ -425,7 +452,7 @@ export const seedCalibrationTasks = (
     }
   }
 
-  return order.length;
+  return null;
 };
 
 // What the runs a replay priced so far cost, as a calibration sizes by, and how many it priced.
@@ -443,6 +470,30 @@ export const replayRunPricesOf = (
   const prices = runPricesOf(costs, currency);
 
   return prices && { ...prices, runs: costs.length };
+};
+
+// What a calibration a person started measured its runs at, once enough of them cost well above the price its plan showed and the rest would not fit what its runs may spend; null while not (R11-P3-16).
+export const outpricedPlanOf = (replay: {
+  readonly calibration: boolean;
+  readonly searchId: unknown;
+  readonly plannedRate: Money | null;
+  readonly runsPart: Money;
+  readonly entries: readonly { readonly totalCost: Money | null }[];
+}): PricedRuns | null => {
+  const planned = replay.plannedRate;
+
+  if (!replay.calibration || replay.searchId !== null || !planned) {
+    return null;
+  }
+
+  const prices = replayRunPricesOf(replay, planned.currency);
+
+  return prices &&
+    prices.runs >= TRUSTED_PRICED_RUNS &&
+    prices.perRun.amount > MISPRICED_RATIO * planned.amount &&
+    !prices.perRun.scaled(replay.entries.length, 1).isWithin(replay.runsPart)
+    ? prices
+    : null;
 };
 
 // The seed replays a pattern's tasks in pairs first, to tell whether the live config shows it.
@@ -564,13 +615,8 @@ export const searchShortfall = (input: {
       comparableShortfall(at, split, calibrates, price)?.needed ?? null,
       calibrationTasks === null
         ? null
-        : (calibrationShortfall(
-            at,
-            split,
-            price,
-            // The seed replays the pattern's tasks before the calibration's.
-            calibrationTasks + input.patternTasks,
-          )?.needed ?? null),
+        : (calibrationShortfall(at, split, price, calibrationTasks)?.needed ??
+          null),
       pattern,
     ].filter((each): each is Money => each !== null);
   };

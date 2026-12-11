@@ -10,6 +10,7 @@ import type {
   RunningSearchPlanDto,
   StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
+import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
 import type { PatternReproduction } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
@@ -322,6 +323,19 @@ export class RunningCalibrationResponseDto {
   }
 }
 
+export class CalibrationRatesResponseDto {
+  @ApiProperty({ type: MoneyResponseDto })
+  readonly measured: MoneyResponseDto;
+
+  @ApiProperty({ type: MoneyResponseDto })
+  readonly planned: MoneyResponseDto;
+
+  constructor(rates: NonNullable<EndedCalibrationDto['rates']>) {
+    this.measured = new MoneyResponseDto(rates.measured);
+    this.planned = new MoneyResponseDto(rates.planned);
+  }
+}
+
 export class EndedCalibrationResponseDto {
   @ApiProperty()
   readonly replayId: string;
@@ -341,11 +355,29 @@ export class EndedCalibrationResponseDto {
   })
   readonly ceiling: MoneyResponseDto;
 
+  @ApiProperty({
+    enum: ['read', 'ceiling', 'mispriced', 'unread'],
+    description:
+      'How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading',
+  })
+  readonly outcome: CalibrationOutcome;
+
+  @ApiProperty({
+    type: CalibrationRatesResponseDto,
+    nullable: true,
+    description:
+      'What its runs cost against the price its plan showed, when it stopped for that',
+  })
+  readonly rates: CalibrationRatesResponseDto | null;
+
   constructor(calibration: EndedCalibrationDto) {
     this.replayId = calibration.replayId;
     this.endedAt = calibration.endedAt;
     this.spent = new MoneyResponseDto(calibration.spent);
     this.ceiling = new MoneyResponseDto(calibration.ceiling);
+    this.outcome = calibration.outcome;
+    this.rates =
+      calibration.rates && new CalibrationRatesResponseDto(calibration.rates);
   }
 }
 

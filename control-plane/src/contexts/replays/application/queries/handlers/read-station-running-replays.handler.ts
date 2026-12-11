@@ -19,6 +19,10 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import {
+  calibrationOutcomeOf,
+  calibrationStopOf,
+} from '@replays/domain/services/calibration-stop';
 import { perRunOf } from '@replays/domain/services/comparable-sample';
 import { calibratesStationNow } from '@replays/domain/services/kept-calibration';
 import { replayCheckPlanOf } from '@replays/domain/services/replay-check-plan';
@@ -58,7 +62,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly searches: SearchRepository,
     private readonly checks: ReplayCheckRepository,
     private readonly sets: ReplaySetRepository,
-    private readonly prices: Pick<ReplayCalibrations, 'priceOf'>,
+    private readonly prices: Pick<ReplayCalibrations, 'priceOf' | 'statusOf'>,
     private readonly replays: ReplayRepository,
     private readonly searchJudging: SearchJudgeSpendRepository,
     private readonly replayJudging: ReplayJudgeSpendRepository,
@@ -187,7 +191,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     };
   }
 
-  // What the station's last calibration outside a search cost once it ended, while none runs.
+  // What the station's last calibration outside a search cost once it ended, and whether it read the station, while none runs.
   private async endedAt(
     stationId: StationId,
   ): Promise<EndedCalibrationDto | null> {
@@ -201,6 +205,9 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     }
 
     const judged = await this.replayJudging.ofReplays([replay.id]);
+    const set = await this.sets.find(replay.setId);
+    const status = set && (await this.prices.statusOf(set));
+    const stop = calibrationStopOf(replay);
 
     return {
       replayId: replay.id.value,
@@ -212,6 +219,20 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
         ),
       ),
       ceiling: moneyView(replay.ceiling),
+      outcome: calibrationOutcomeOf(
+        stop,
+        replay.endedAt,
+        status && status.kind !== 'missing'
+          ? status.calibration.measuredAt
+          : null,
+      ),
+      rates:
+        stop?.kind === 'mispriced'
+          ? {
+              measured: moneyView(stop.measured),
+              planned: moneyView(stop.planned),
+            }
+          : null,
     };
   }
 }

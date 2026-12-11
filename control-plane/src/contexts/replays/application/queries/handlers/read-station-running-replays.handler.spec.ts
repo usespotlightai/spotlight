@@ -9,6 +9,7 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import {
   aBudget,
   aCheck,
@@ -27,6 +28,7 @@ import {
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -37,6 +39,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -48,6 +51,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   let checks: InMemoryChecks;
   let handler: ReadStationRunningReplaysHandler;
   let price: ConfigPrice | null;
+  let status: CalibrationStatus | null;
   let now: Date;
 
   const read = (stationId = STATION.stationId.value) =>
@@ -62,6 +66,7 @@ describe('ReadStationRunningReplaysHandler', () => {
 
   beforeEach(() => {
     price = null;
+    status = null;
     now = NOW;
     memory = new InMemoryReplays();
     checks = new InMemoryChecks([], memory.replays);
@@ -70,7 +75,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       memory.searchRepository,
       checks,
       memory.setRepository,
-      { priceOf: async () => price },
+      { priceOf: async () => price, statusOf: async () => status },
       memory.replayRepository,
       memory.judgeSpendRepository,
       memory.replaySpendRepository,
@@ -397,6 +402,36 @@ describe('ReadStationRunningReplaysHandler', () => {
     now = new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1_000);
 
     expect((await read()).lastCalibration).toBeNull();
+  });
+
+  // r11-a Code Review (R11-P3-16): 01f62479 stopped at its ceiling with no reading, yet read "Calibrated the station".
+  it('says a calibration stopped at its ceiling short of a reading, and one whose runs read the station since it ended (R11-P3-16)', async () => {
+    const atCeiling = reserved(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        repeats: 2,
+        calibration: true,
+        ceiling: 0.3,
+      }),
+      1,
+    ).measure(RunId.of('replay_run_0'), measuresOf(0.4), NOW);
+    await memory.replayRepository.add(atCeiling);
+
+    expect(atCeiling.current).toBe('ceiling-reached');
+    expect((await read()).lastCalibration).toMatchObject({
+      outcome: 'ceiling',
+      rates: null,
+    });
+
+    await memory.setRepository.add(aSet(10));
+    status = partial<CalibrationStatus>({
+      kind: 'too-few',
+      measuring: null,
+      calibration: partial<StationCalibration>({ measuredAt: NOW }),
+    });
+
+    expect((await read()).lastCalibration?.outcome).toBe('read');
   });
 
   it('keeps no cost for a replay of the live config that calibrates nothing (F10)', async () => {

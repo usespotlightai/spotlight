@@ -107,7 +107,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const lack = set ? await this.calibrations.sentBackLackOf(set) : null;
       const retry =
         set && reasons.some((each) => each.kind === 'replay-uncalibrated')
-          ? await this.calibrations.retryOf(set)
+          ? await this.calibrations.retryOf(set, status)
           : null;
       const raise = live.search?.enabled
         ? ((

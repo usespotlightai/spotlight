@@ -1,13 +1,18 @@
-import { TRANSACTION } from '@replays/application/services/replays.fake-spec';
+import {
+  CLOCK,
+  TRANSACTION,
+} from '@replays/application/services/replays.fake-spec';
 import { SizeSeedCalibrations } from '@replays/application/services/size-seed-calibrations.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
+import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
 import { aSearch, aSet } from '@replays/domain/replays.fake-spec';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { calibrationCost } from '@replays/domain/services/comparable-sample';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -35,26 +40,33 @@ const searchOf = (calibrates = true): Search =>
 
 const seedOf = (costs: readonly number[], dispatching = true) => {
   const raised: Money[] = [];
-  const replay = partial<Replay>({
+  const replay: Replay = partial<Replay>({
     id: SEED,
     searchId: searchOf().id,
     calibration: true,
     isDispatching: dispatching,
+    taskOrder: SET.entries.map((each) => each.taskId),
     entries: costs.map((amount) =>
       partial<Replay['entries'][number]>({ totalCost: usd(amount) }),
     ),
     raisedTo: (ceiling: Money): Replay => {
+      if (!dispatching) {
+        return replay;
+      }
+
       raised.push(ceiling);
 
-      return replay;
+      return partial<Replay>({ ...replay, id: SEED });
     },
   });
 
   return { replay, raised };
 };
 
-const sizing = (search: Search, replay: Replay) => {
+const sizing = (search: Search, replay: Replay, conflicts = 0) => {
   const saved: Search[] = [];
+  const replaysSaved: Replay[] = [];
+  let left = conflicts;
   const service = new SizeSeedCalibrations(
     partial<SearchRepository>({
       locked: async () => search,
@@ -64,7 +76,14 @@ const sizing = (search: Search, replay: Replay) => {
     }),
     partial<ReplayRepository>({
       find: async () => replay,
-      save: async () => {},
+      save: async (each: Replay) => {
+        if (left > 0) {
+          left -= 1;
+          throw new ReplayVersionConflictError(SEED.value);
+        }
+
+        replaysSaved.push(each);
+      },
     }),
     partial<ReplaySetRepository>({ find: async () => SET }),
     partial<UncorrectedRuns>({
@@ -76,9 +95,10 @@ const sizing = (search: Search, replay: Replay) => {
     }),
     { minTasks: 10 },
     TRANSACTION,
+    CLOCK,
   );
 
-  return { service, saved };
+  return { service, saved, replaysSaved };
 };
 
 const concluded = new ReplayEntryConcluded(
@@ -89,31 +109,56 @@ const concluded = new ReplayEntryConcluded(
 );
 
 describe('sizing a calibrating seed to its calibration (R11-P3-15)', () => {
-  it('raises the seed past its share once its own runs price the calibration above it', async () => {
+  it('raises the seed past its share to its calibration, its tasks up to the tenth decided one, once its own runs price it above that', async () => {
     const search = searchOf();
-    const { replay, raised } = seedOf([0.45, 0.52, 0.53, 0.58, 0.47, 0.5]);
-    const { service, saved } = sizing(search, replay);
+    const costs = [0.45, 0.52, 0.53, 0.58, 0.47, 0.5];
+    const { replay, raised } = seedOf(costs);
+    const { service, saved, replaysSaved } = sizing(search, replay);
 
     await service.entryConcluded(concluded);
 
-    expect(raised).toHaveLength(1);
-    expect(raised[0]?.amount).toBeGreaterThan(
+    const p90 = usd(0.58);
+    const expected = calibrationCost({ p90 }, 10, search.budget.concurrency);
+    const share = search.ceilingSplit.seedCalibration;
+    const ceiling = expected.isWithin(share) ? expected : share;
+
+    expect(raised).toEqual([ceiling]);
+    expect(ceiling.amount).toBeGreaterThan(
       search.ceilingSplit.seedReplay.amount,
     );
-    expect(saved[0]?.plannedReplay(SEED, null)?.ceiling).toEqual(raised[0]);
+    expect(saved.map((each) => each.seedCeiling)).toEqual([ceiling]);
+    expect(replaysSaved).toHaveLength(1);
   });
 
-  it('leaves a seed whose share pays for its calibration, one that stopped, and the seed of a search that does not calibrate', async () => {
+  it('tries again when another writer saved the seed first', async () => {
+    const { replay, raised } = seedOf([0.45, 0.52, 0.53, 0.58, 0.47, 0.5]);
+    const { service, replaysSaved } = sizing(searchOf(), replay, 1);
+
+    await service.entryConcluded(concluded);
+
+    expect(raised).toHaveLength(2);
+    expect(replaysSaved).toHaveLength(1);
+  });
+
+  it('saves nothing for a seed whose share pays for its calibration, one that stopped, or the seed of a search that does not calibrate', async () => {
     const cheap = seedOf([0.1, 0.1, 0.1, 0.1]);
     const stopped = seedOf([0.5, 0.5, 0.5, 0.5], false);
     const plain = seedOf([0.5, 0.5, 0.5, 0.5]);
+    const runs = [
+      sizing(searchOf(), cheap.replay),
+      sizing(searchOf(), stopped.replay),
+      sizing(searchOf(false), plain.replay),
+    ];
 
-    await sizing(searchOf(), cheap.replay).service.entryConcluded(concluded);
-    await sizing(searchOf(), stopped.replay).service.entryConcluded(concluded);
-    await sizing(searchOf(false), plain.replay).service.entryConcluded(
-      concluded,
-    );
+    await runs[0]?.service.entryConcluded(concluded);
+    await runs[1]?.service.entryConcluded(concluded);
+    await runs[2]?.service.entryConcluded(concluded);
 
     expect([cheap.raised, stopped.raised, plain.raised]).toEqual([[], [], []]);
+    expect(runs.map((each) => [each.saved, each.replaysSaved])).toEqual([
+      [[], []],
+      [[], []],
+      [[], []],
+    ]);
   });
 });

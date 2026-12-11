@@ -9968,7 +9968,7 @@ export type ReplayCheckSideResponseDto = {
   /**
    * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)
    */
-  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | null;
+  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | 'mispriced' | null;
   usage: RunUsageResponseDto | null;
   /**
    * How far this side’s own replay got; null when it has none of its own
@@ -11382,6 +11382,14 @@ export type CalibrationPlanResponseDto = {
    */
   expected: MoneyResponseDto | null;
   /**
+   * A run of the live config as it was priced; none until it is
+   */
+  perRun: MoneyResponseDto | null;
+  /**
+   * The runs the ceiling pays for at that price beside judging them, when fewer than it plans; none otherwise
+   */
+  paidRuns: number | null;
+  /**
    * Judging those runs twice with the station’s judge, within the ceiling with the runs; none until the judge is priced
    */
   judging: MoneyResponseDto | null;
@@ -11550,6 +11558,11 @@ export type RunningCalibrationResponseDto = {
   ceiling: MoneyResponseDto;
 };
 
+export type CalibrationRatesResponseDto = {
+  measured: MoneyResponseDto;
+  planned: MoneyResponseDto;
+};
+
 export type EndedCalibrationResponseDto = {
   replayId: string;
   endedAt: string;
@@ -11561,6 +11574,14 @@ export type EndedCalibrationResponseDto = {
    * The most it could spend: the line’s replay_check ceiling
    */
   ceiling: MoneyResponseDto;
+  /**
+   * How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading
+   */
+  outcome: 'read' | 'ceiling' | 'mispriced' | 'unread';
+  /**
+   * What its runs cost against the price its plan showed, when it stopped for that
+   */
+  rates: CalibrationRatesResponseDto | null;
 };
 
 export type RunningReplayCheckPlanResponseDto = {

@@ -40,6 +40,10 @@ import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import { routedPickOf } from '@replays/domain/services/search-picks';
 import { rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
+import {
+  calibratingSeedOrderOf,
+  replayOrderOf,
+} from '@replays/domain/services/seed-order';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
@@ -637,62 +641,21 @@ export class Search extends EventRecorder {
 
   // What a cut seed must still pair, first to last (R10-37).
   get replayOrder(): readonly TaskId[] {
-    const { pattern, needed, surplus } = this.orderTiers;
-
-    return [...pattern, ...needed, ...surplus];
+    return replayOrderOf(this.state.split, this.state.aim);
   }
 
-  private get orderTiers(): {
-    readonly pattern: readonly TaskId[];
-    readonly needed: readonly TaskId[];
-    readonly surplus: readonly TaskId[];
-  } {
-    const { aim, split } = this.state;
-    const isPattern = (task: TaskId): boolean =>
-      aim?.isPatternTask(task) ?? false;
-    const searched = split.searched.map((each) => each.taskId);
-    const heldOut = split.heldOut.map((each) => each.taskId);
-    const patternSearched = searched.filter(isPattern);
-    const others = searched.filter((each) => !isPattern(each));
-    const compared = Math.max(0, MIN_PAIRED_TASKS - patternSearched.length);
-
-    return {
-      pattern: [...patternSearched, ...heldOut.filter(isPattern)],
-      needed: [
-        ...others.slice(0, compared),
-        ...heldOut.filter((each) => !isPattern(each)),
-      ],
-      surplus: others.slice(compared),
-    };
-  }
-
-  // A calibrating seed replays its calibration's scarcer side right after the pattern's tasks, so its ceiling cuts the side its reading has more of (R10-22); the rest keep the replay order.
+  // The order its seed replays in, its calibration's scarcer side first when it calibrates.
   firstTasksOf(
     replayId: ReplayId,
     calibrationOrder: readonly TaskId[],
   ): readonly TaskId[] {
-    const order = this.replayOrder;
+    const { split, aim, seed, calibrates } = this.state;
 
-    if (
-      !this.state.seed.replay.is(replayId) ||
-      !this.state.calibrates ||
+    return !seed.replay.is(replayId) ||
+      !calibrates ||
       calibrationOrder.length === 0
-    ) {
-      return order;
-    }
-
-    const early = new Set(calibrationOrder.map((each) => each.value));
-    const { pattern } = this.orderTiers;
-    const rest = order.slice(pattern.length);
-    const splitTasks = new Set(order.map((each) => each.value));
-
-    return [
-      ...pattern,
-      ...rest.filter((each) => early.has(each.value)),
-      // Proposing for a canary, the pattern's tasks are outside the split: they read on the calibration's side too, after the split's scarcer side. Any other split covers the whole set, so this adds none.
-      ...calibrationOrder.filter((each) => !splitTasks.has(each.value)),
-      ...rest.filter((each) => !early.has(each.value)),
-    ];
+      ? this.replayOrder
+      : calibratingSeedOrderOf(split, aim, calibrationOrder);
   }
 
   get visibleOriginals(): readonly RunId[] {
@@ -1111,36 +1074,41 @@ export class Search extends EventRecorder {
     );
   }
 
-  // The seed's share of the ceiling, or what its calibration was sized to.
-  private get seedCeiling(): Money {
-    return this.state.seed.replay.ceiling ?? this.ceilingSplit.seedReplay;
-  }
-
-  // The ceiling the seed's calibration needs at the price of the seed's own runs, for its tasks up to the calibration's, within what the seed may take for it; null while its ceiling pays for that, or it priced fewer runs than go out at once.
-  seedCalibrationCeiling(
+  // Its seed sized to the calibration it replays at its own runs' price, within its share and the answer's; itself while that ceiling pays for it.
+  seedSizedFor(
     prices: Pick<PricedRuns, 'p90' | 'runs'>,
     tasks: number,
-  ): Money | null {
-    const { budget } = this.state;
+  ): Search {
+    const { budget, seed } = this.state;
 
-    if (!this.isCalibrating || prices.runs < budget.concurrency) {
-      return null;
+    if (
+      !this.isCalibrating ||
+      prices.runs < budget.concurrency ||
+      !prices.p90.sameCurrencyAs(budget.ceiling)
+    ) {
+      return this;
     }
 
     const need = calibrationCost(prices, tasks, budget.concurrency);
     const room = this.ceilingSplit.seedCalibration;
     const sized = need.isWithin(room) ? need : room;
 
-    return sized.isWithin(this.seedCeiling) ? null : sized;
+    return sized.isWithin(this.seedCeiling)
+      ? this
+      : this.with({ seed: { ...seed, replay: seed.replay.sizedTo(sized) } });
   }
 
-  // The seed replays under this ceiling from now on.
-  seedSizedTo(ceiling: Money): Search {
-    const { seed } = this.state;
+  // What its seed may spend.
+  get seedCeiling(): Money {
+    return this.state.seed.replay.ceiling ?? this.ceilingSplit.seedReplay;
+  }
 
-    return this.with({
-      seed: { ...seed, replay: seed.replay.sizedTo(ceiling) },
-    });
+  // The answer replay's share, less what a seed sized to its calibration took of it.
+  get oracleShare(): Money {
+    const { seedReplay, oracle } = this.ceilingSplit;
+    const taken = seedReplay.leftUnder(this.seedCeiling);
+
+    return taken.leftUnder(oracle);
   }
 
   // A run of the live config as the seed measured it, or the planned share of one until it has.
@@ -1166,7 +1134,7 @@ export class Search extends EventRecorder {
     const { end } = this.state.seed.replay;
 
     return end === null || end === 'finished'
-      ? this.ceilingSplit.oracle
+      ? this.oracleShare
       : Money.none(this.state.budget.ceiling.currency);
   }
 
@@ -1337,7 +1305,6 @@ export class Search extends EventRecorder {
         ? Math.floor(left.amount / each.amount + 1e-9)
         : this.state.budget.perIteration;
 
-    // None runs a held-out check it cannot finish.
     return Math.min(this.state.budget.perIteration, funded);
   }
 

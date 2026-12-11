@@ -93,6 +93,8 @@ export const calibrationPlanOf = (
   repeats: 2,
   runs: 48,
   expected: { amount: 13.44, currency: 'USD' },
+  perRun: null,
+  paidRuns: null,
   judging: { amount: 14.4, currency: 'USD' },
   ceiling: { amount: 16, currency: 'USD' },
   needed: null,

@@ -19,6 +19,10 @@ export const calibrationPlanText = (
     return `Plan: ${runs}, about ${moneyOf(plan.needed)} with judging, over the ${ceiling} ceiling.`;
   }
 
+  if (plan.perRun !== null && plan.paidRuns !== null) {
+    return `Plan: ${runs} at about ${moneyOf(plan.perRun)} each; the ${ceiling} ceiling pays for ${plan.paidRuns} of them and judging.`;
+  }
+
   if (plan.expected === null) {
     return `Plan: ${runs}, up to the ${ceiling} ceiling.`;
   }

@@ -51,6 +51,8 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
       endedAt: hoursAgo(26),
       spent: { amount: 9.16, currency: 'USD' },
       ceiling: { amount: 21, currency: 'USD' },
+      outcome: 'read',
+      rates: null,
     },
     checks: [
       {

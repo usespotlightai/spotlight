@@ -302,6 +302,7 @@ import { StationChangeTests } from '@replays/application/services/station-change
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { StationSearchRequests } from '@replays/application/services/station-search-requests.service';
 import { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
+import { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
@@ -1063,6 +1064,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       UncorrectedRuns,
       ReplayCalibrations,
       TRANSACTION,
+      CLOCK,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1071,6 +1073,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       uncorrected: UncorrectedRuns,
       calibrations: ReplayCalibrations,
       transaction: TransactionPort,
+      clock: ClockPort,
     ) =>
       new SizeSeedCalibrations(
         searches,
@@ -1079,6 +1082,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         uncorrected,
         calibrations.standard,
         transaction,
+        clock,
       ),
   },
   {
@@ -1163,6 +1167,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
     ) => new StopFailedChecks(checks, replays, evaluations, clock, transaction),
+  },
+  {
+    provide: StopMispricedCalibrations,
+    inject: [DrizzleReplayRepository, TRANSACTION, CLOCK],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => new StopMispricedCalibrations(replays, transaction, clock),
   },
   {
     provide: StopSupersededChecks,
@@ -2849,6 +2862,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StartCheckReplays,
       StopSupersededChecks,
       StopFailedChecks,
+      StopMispricedCalibrations,
       NoticeSearchResults,
       PickSearchCandidates,
       SearchSchedules,
@@ -2899,6 +2913,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       startingCheckReplays: StartCheckReplays,
       stoppingSupersededChecks: StopSupersededChecks,
       stoppingFailedChecks: StopFailedChecks,
+      stoppingMispriced: StopMispricedCalibrations,
       noticingResults: NoticeSearchResults,
       picking: PickSearchCandidates,
       schedules: SearchSchedules,
@@ -2949,6 +2964,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           startingCheckReplays,
           stoppingSupersededChecks,
           stoppingFailedChecks,
+          stoppingMispriced,
           noticingResults,
           picking,
           schedules,

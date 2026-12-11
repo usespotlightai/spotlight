@@ -129,6 +129,52 @@ describe('observedCostPerRun', () => {
       )?.amount,
     ).toBeCloseTo(0.2);
   });
+
+  // r11-a Code Review (R11-P3-16): 01f62479 ran 20 runs at $0.22 and stopped at its ceiling; an older replay finished cheaper.
+  it('reads the newest replay that priced enough runs, though it stopped before it finished', () => {
+    const finished = replayedAs(
+      Replay.start({
+        id: ReplayId.of('replay_finished'),
+        set: SET.snapshot,
+        candidate: candidateOf('live', 'candidate_live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(100, 'USD'),
+        at: NOW,
+        by: BY,
+      }),
+      () => 'completed',
+      0.08,
+    );
+    const pricedUnfinished = (runs: number) => {
+      const reserved = Replay.start({
+        id: ReplayId.of(`replay_cut_${runs}`),
+        set: SET.snapshot,
+        candidate: candidateOf('live', 'candidate_live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(100, 'USD'),
+        at: later(120_000),
+        by: BY,
+      }).reserving(slots(runs), runIds(), new Date());
+
+      return reserved.entries.reduce((built, entry) => {
+        const run = entry.run;
+
+        return run
+          ? built
+              .confirm(run, FINGERPRINT, NOW)
+              .recordRunEnd(run, endOf('completed'))
+              .measure(run, measuresOf(0.22, 60_000, 10), later(121_000))
+          : built;
+      }, reserved);
+    };
+
+    expect(
+      observedCostPerRun([pricedUnfinished(10), finished], 'USD')?.amount,
+    ).toBeCloseTo(0.22);
+    expect(
+      observedCostPerRun([pricedUnfinished(9), finished], 'USD')?.amount,
+    ).toBeCloseTo(0.08);
+  });
 });
 
 describe('comparableShortfall', () => {
@@ -354,16 +400,36 @@ describe('configPriceOf (DOP-43)', () => {
     onConfig,
     onOtherConfigs,
     latestCosts: costs.map(usd),
+    newestAt: null,
   });
 
   it('prices the config from its newest replay before its live runs', () => {
     expect(
       configPriceOf(
-        { perRun: usd(2.08), p90: usd(2.08) },
+        { perRun: usd(2.08), p90: usd(2.08), at: NOW },
         runs(0, 30, []),
         'USD',
       ),
     ).toEqual(replayed(2.08));
+  });
+
+  it('prices the config from its own live runs when they ended after its newest replay started, and from the replay when it is newer (R11-P3-16)', () => {
+    const replay = { perRun: usd(0.08), p90: usd(0.1), at: NOW };
+    const liveAt = (at: Date) => ({
+      ...runs(20, 30, [0.2, 0.22, 0.24]),
+      newestAt: at,
+    });
+
+    expect(configPriceOf(replay, liveAt(later(60_000)), 'USD')).toMatchObject({
+      kind: 'priced',
+      from: 'live-runs',
+    });
+    expect(
+      perRunOf(configPriceOf(replay, liveAt(later(60_000)), 'USD'))?.amount,
+    ).toBeCloseTo(0.22);
+    expect(
+      configPriceOf(replay, liveAt(new Date(NOW.getTime() - 60_000)), 'USD'),
+    ).toEqual({ ...replayed(0.08), p90: usd(0.1) });
   });
 
   // tp-d Implementation: 30 live runs at about $0.14 on the config before effort max, none on it.
@@ -401,7 +467,7 @@ describe('configPriceOf (DOP-43)', () => {
   it('carries the price of a session of the station’s judge with the run’s (R10-13)', () => {
     expect(
       configPriceOf(
-        { perRun: usd(0.32), p90: usd(0.32) },
+        { perRun: usd(0.32), p90: usd(0.32), at: NOW },
         runs(0, 0, []),
         'USD',
         usd(0.23),
@@ -618,8 +684,8 @@ describe('the seed’s calibration (R11-P3-15)', () => {
     expect(seedCalibrationTasks(order.slice(2), entries, originals, 4)).toBe(4);
   });
 
-  it('counts every task when the set has fewer decided ones than the calibration needs', () => {
-    expect(seedCalibrationTasks(order, entries, originals, 11)).toBe(20);
+  it('counts none when the set has fewer decided ones than the calibration needs, as no calibration could read it', () => {
+    expect(seedCalibrationTasks(order, entries, originals, 11)).toBeNull();
   });
 
   it('prices the runs a replay priced so far, in the search’s currency', () => {
@@ -639,21 +705,5 @@ describe('the seed’s calibration (R11-P3-15)', () => {
         'USD',
       ),
     ).toBeNull();
-  });
-
-  it('asks a calibrating search to pay for the pattern’s tasks it replays before the calibration’s', () => {
-    const shortOf = (patternTasks: number) =>
-      searchShortfall({
-        budget: aBudget({ ceiling: 10, iterations: 3, perIteration: 2 }),
-        split: SPLIT,
-        calibrates: true,
-        price: replayed(0.5),
-        calibrationTasks: 10,
-        patternTasks,
-      });
-
-    expect(present(shortOf(3)).needed.amount).toBeGreaterThan(
-      present(shortOf(0)).needed.amount,
-    );
   });
 });

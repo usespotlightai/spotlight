@@ -345,20 +345,32 @@ describe('Search', () => {
         const search = calibrating();
         const share = search.ceilingSplit.seedReplay;
         const perRun = (share.amount + 1) / runsFor(10);
+        const sized = search.seedSizedFor(pricedAt(perRun), 10);
 
-        expect(search.seedCalibrationCeiling(pricedAt(perRun), 10)).toEqual(
+        expect(sized.seedCeiling).toEqual(
           usd(perRun).scaledUp(runsFor(10), 1).roundedUpToCent(),
+        );
+        expect(sized.plannedReplay(SEED, null)?.ceiling).toEqual(
+          sized.seedCeiling,
         );
       });
 
-      it('takes no more than its share and the answer’s, which a seed stopped at its ceiling never replays', () => {
+      it('takes no more than its share and the answer’s, and leaves the answer only what it did not take', () => {
         const search = calibrating();
         const { seedReplay, oracle, seedCalibration } = search.ceilingSplit;
+        const whole = search.seedSizedFor(pricedAt(5), 16);
+        const part = search.seedSizedFor(
+          pricedAt((seedReplay.amount + oracle.amount / 2) / runsFor(10)),
+          10,
+        );
 
         expect(seedCalibration).toEqual(seedReplay.plus(oracle));
-        expect(search.seedCalibrationCeiling(pricedAt(5), 16)).toEqual(
-          seedCalibration,
-        );
+        expect(search.oracleShare).toEqual(oracle);
+        expect(whole.seedCeiling).toEqual(seedCalibration);
+        expect(whole.oracleShare.amount).toBe(0);
+        expect(
+          part.seedCeiling.plus(part.oracleShare).equals(seedCalibration),
+        ).toBe(true);
       });
 
       it('counts the tasks it replays before the calibration’s', () => {
@@ -366,40 +378,34 @@ describe('Search', () => {
         const share = search.ceilingSplit.seedReplay;
         const perRun = (share.amount - 0.5) / runsFor(10);
 
-        expect(search.seedCalibrationCeiling(pricedAt(perRun), 10)).toBeNull();
+        expect(search.seedSizedFor(pricedAt(perRun), 10)).toBe(search);
         expect(
-          search.seedCalibrationCeiling(pricedAt(perRun), 13)?.amount,
+          search.seedSizedFor(pricedAt(perRun), 13).seedCeiling.amount,
         ).toBeGreaterThan(share.amount);
       });
 
-      it('keeps its share until it priced as many runs as go out at once', () => {
+      it('keeps its share until it priced as many runs as go out at once, or priced them in another currency', () => {
         const search = calibrating();
 
+        expect(search.seedSizedFor({ p90: usd(5), runs: 3 }, 10)).toBe(search);
         expect(
-          search.seedCalibrationCeiling({ p90: usd(5), runs: 3 }, 10),
-        ).toBeNull();
+          search.seedSizedFor({ p90: Money.of(5, 'EUR'), runs: 6 }, 10),
+        ).toBe(search);
       });
 
-      it('replays under the sized ceiling once sized, and sizes it only up', () => {
-        const search = calibrating();
-        const sized = search.seedCalibrationCeiling(pricedAt(0.6), 13);
+      it('sizes it only up', () => {
+        const raised = calibrating().seedSizedFor(pricedAt(0.6), 13);
 
-        expect(sized).not.toBeNull();
-
-        const raised = search.seedSizedTo(sized ?? usd(0));
-
-        expect(raised.plannedReplay(SEED, null)?.ceiling).toEqual(sized);
-        expect(raised.seedCalibrationCeiling(pricedAt(0.6), 13)).toBeNull();
-        expect(raised.seedCalibrationCeiling(pricedAt(0.5), 13)).toBeNull();
+        expect(raised.seedSizedFor(pricedAt(0.6), 13)).toBe(raised);
+        expect(raised.seedSizedFor(pricedAt(0.5), 13)).toBe(raised);
       });
 
       it('leaves the seed of a search that does not calibrate, and one that ended, as they are', () => {
-        expect(
-          aSearch({ count: 28 }).seedCalibrationCeiling(pricedAt(5), 10),
-        ).toBeNull();
-        expect(
-          searching(calibrating()).seedCalibrationCeiling(pricedAt(5), 10),
-        ).toBeNull();
+        const plain = aSearch({ count: 28 });
+        const ended = searching(calibrating());
+
+        expect(plain.seedSizedFor(pricedAt(5), 10)).toBe(plain);
+        expect(ended.seedSizedFor(pricedAt(5), 10)).toBe(ended);
       });
     });
 

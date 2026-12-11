@@ -16,6 +16,7 @@ import {
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
+import type { CalibrationRetry } from '@replays/domain/services/calibration-stop';
 import {
   type CalibrationShortfall,
   sentBackLackOf,
@@ -39,14 +40,10 @@ export interface NotSearchableText {
   readonly retryCeiling: Money | null;
 }
 
-// A reading that stopped at its ceiling, and the ceiling a calibration started now replays under.
-export interface UncalibratedRetry {
-  readonly stoppedAt: Money;
-  readonly ceiling: Money;
-}
-
 const money = (amount: Money): string =>
-  `${amount.amount.toFixed(2)} ${amount.currency}`;
+  amount.currency === 'USD'
+    ? `$${amount.amount.toFixed(2)}`
+    : `${amount.amount.toFixed(2)} ${amount.currency}`;
 
 interface Words {
   readonly reason: string;
@@ -98,9 +95,28 @@ type Uncalibrated = Extract<
   { readonly kind: 'replay-uncalibrated' }
 >;
 
+// A calibration that stopped short, retried under a ceiling that pays for it, or under a raised one (R11-P3-15, R11-P3-16).
+const retryWords = ({ stop, needed, ceiling }: CalibrationRetry): Words => {
+  const need = needed ?? ceiling;
+  const pays =
+    need.isWithin(ceiling) &&
+    (stop.kind === 'mispriced' || !ceiling.isWithin(stop.ceiling));
+
+  return {
+    reason:
+      stop.kind === 'mispriced'
+        ? `Runs cost ${money(stop.measured)}, not ${money(stop.planned)}; calibrating needs ${money(need)}.`
+        : `The calibration stopped at its ${money(stop.ceiling)} limit before it read enough tasks.`,
+    todo: pays
+      ? `Please calibrate again for about ${money(ceiling)}.`
+      : `Please raise the replay_check ceiling to about ${money(need)}.`,
+    ...(pays ? { retryCeiling: ceiling } : {}),
+  };
+};
+
 const uncalibratedWords = (
   reason: Uncalibrated,
-  retry: UncalibratedRetry | null,
+  retry: CalibrationRetry | null,
 ): Words => {
   const {
     tasks,
@@ -160,12 +176,8 @@ const uncalibratedWords = (
       }`,
     };
   }
-  if (retry && measured && pairedTasks < minTasks) {
-    return {
-      reason: `The calibration stopped at its ${money(retry.stoppedAt)} ceiling.`,
-      todo: `Tasks replayed twice: ${pairedTasks} of ${minTasks} needed. Please calibrate again for about ${money(retry.ceiling)}.`,
-      retryCeiling: retry.ceiling,
-    };
+  if (retry && (!measured || pairedTasks < minTasks)) {
+    return retryWords(retry);
   }
   if (measured && pairedTasks >= minTasks) {
     return {
@@ -255,7 +267,7 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
 
 const wordsOf = (
   reason: NotSearchable,
-  retry: UncalibratedRetry | null,
+  retry: CalibrationRetry | null,
 ): Words => {
   switch (reason.kind) {
     case 'searches-off':
@@ -298,7 +310,7 @@ const wordsOf = (
 // retry: set when the station's last calibration stopped at its ceiling.
 export const notSearchableText = (
   reason: NotSearchable,
-  retry: UncalibratedRetry | null = null,
+  retry: CalibrationRetry | null = null,
 ): NotSearchableText => {
   const { retryCeiling, ...words } = wordsOf(reason, retry);
 

@@ -6,11 +6,11 @@ import {
 } from '@/components/features/stations/activity/AttentionRow';
 import {
   endedCalibrationDetailOf,
-  LAST_CALIBRATION_TITLE,
+  endedCalibrationTitleOf,
   type StationRunningReplays,
 } from '@/lib/station-open-work';
 
-// What the station's last calibration cost once it ended, which its running row showed only while it ran.
+// How the station's last calibration ended and what it cost, which its running row showed only while it ran.
 export function LastCalibration({
   running,
 }: {
@@ -22,8 +22,10 @@ export function LastCalibration({
     return null;
   }
 
+  const title = endedCalibrationTitleOf(ended);
+
   return (
-    <ul aria-label={LAST_CALIBRATION_TITLE} className="text-sm">
+    <ul aria-label={title} className="text-sm">
       <AttentionRow
         icon={
           <FlaskConical
@@ -31,7 +33,7 @@ export function LastCalibration({
             className={`${ATTENTION_ICON} text-muted-foreground`}
           />
         }
-        title={LAST_CALIBRATION_TITLE}
+        title={title}
         detail={endedCalibrationDetailOf(ended)}
       />
     </ul>

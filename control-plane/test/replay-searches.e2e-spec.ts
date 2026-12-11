@@ -338,9 +338,10 @@ describe('DrizzleSearchRepository', () => {
       calibrates: true,
       budget: aBudget({ ceiling: 29, iterations: 1 }),
     });
-    const sized = present(
-      search.seedCalibrationCeiling({ p90: usd(0.6), runs: 6 }, 13),
-    );
+    const sized = search.seedSizedFor(
+      { p90: usd(0.6), runs: 6 },
+      13,
+    ).seedCeiling;
     const seed = Replay.start({
       id: SEED,
       set: aSet(28).snapshot,
@@ -357,7 +358,10 @@ describe('DrizzleSearchRepository', () => {
     await searches.add(search);
     await replays.add(seed);
     await searches.save(
-      present(await searches.find(SEARCH_ID)).seedSizedTo(sized),
+      present(await searches.find(SEARCH_ID)).seedSizedFor(
+        { p90: usd(0.6), runs: 6 },
+        13,
+      ),
     );
     await replays.save(present(await replays.find(SEED)).raisedTo(sized));
 
@@ -365,6 +369,31 @@ describe('DrizzleSearchRepository', () => {
       (await searches.find(SEARCH_ID))?.plannedReplay(SEED, null)?.ceiling,
     ).toEqual(sized);
     expect((await replays.find(SEED))?.ceiling).toEqual(sized);
+  });
+
+  it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {
+    const calibration = Replay.start({
+      id: SEED,
+      set: aSet(28).snapshot,
+      candidate: candidateOf('live').asReplayed,
+      baseline: false,
+      ceiling: Money.ceiling(11, 'USD'),
+      plannedRate: usd(0.076),
+      at: NOW,
+      by: BY,
+      calibration: true,
+      repeats: 2,
+    });
+
+    await replays.add(calibration);
+
+    expect((await replays.find(SEED))?.plannedRate).toEqual(usd(0.076));
+
+    await replays.save(
+      present(await replays.find(SEED)).stop(NOW, BY, 'mispriced'),
+    );
+
+    expect((await replays.find(SEED))?.stoppedBecause).toBe('mispriced');
   });
 
   it('allows one active search per station, and another once the first ended', async () => {

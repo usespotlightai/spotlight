@@ -39,6 +39,7 @@ import type { StartOracleReplay } from '@replays/application/services/start-orac
 import type { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import type { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import type { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
+import type { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
 import type { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import type { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import type { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -199,6 +200,7 @@ export interface ReplaysReactions {
   readonly startingCheckReplays: StartCheckReplays;
   readonly stoppingSupersededChecks: StopSupersededChecks;
   readonly stoppingFailedChecks: StopFailedChecks;
+  readonly stoppingMispriced: StopMispricedCalibrations;
   readonly noticingResults: NoticeSearchResults;
   readonly picking: PickSearchCandidates;
   readonly schedules: SearchSchedules;
@@ -365,6 +367,11 @@ export const replaysSubscribers = (
     'replays.size-seed-calibration',
     ['replay.entry-concluded'],
     (event) => reactions.sizingSeeds.entryConcluded(event),
+  ),
+  subscribing<ReplayEntryConcluded>(
+    'replays.stop-mispriced-calibration',
+    ['replay.entry-concluded'],
+    (event) => reactions.stoppingMispriced.entryConcluded(event),
   ),
   subscribing<ReplayEntryConcluded>(
     'replays.reproduce-pattern-from-seed-entries',

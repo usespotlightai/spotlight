@@ -27,6 +27,21 @@ export class CalibrationPlanResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     nullable: true,
+    description: 'A run of the live config as it was priced; none until it is',
+  })
+  readonly perRun: MoneyResponseDto | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The runs the ceiling pays for at that price beside judging them, when fewer than it plans; none otherwise',
+  })
+  readonly paidRuns: number | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
     description:
       'Judging those runs twice with the station’s judge, within the ceiling with the runs; none until the judge is priced',
   })
@@ -69,6 +84,8 @@ export class CalibrationPlanResponseDto {
     this.repeats = plan.repeats;
     this.runs = plan.runs;
     this.expected = plan.expected && new MoneyResponseDto(plan.expected);
+    this.perRun = plan.perRun && new MoneyResponseDto(plan.perRun);
+    this.paidRuns = plan.paidRuns;
     this.judging = plan.judging && new MoneyResponseDto(plan.judging);
     this.ceiling = new MoneyResponseDto(plan.ceiling);
     this.needed = plan.needed && new MoneyResponseDto(plan.needed);

@@ -92,6 +92,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   scoringHash: replay.scoringHash,
   ceiling: replay.ceiling,
   unpricedRate: replay.unpricedRate,
+  plannedRate: replay.plannedRate,
   runSubset: replay.runSubset,
   answers: replay.answers,
   repeats: replay.repeats,
