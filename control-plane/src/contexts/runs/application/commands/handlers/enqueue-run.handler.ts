@@ -31,6 +31,7 @@ const SPEC_POLICY: RunPolicyContract = {
   asks: 'requester',
   listed: true,
   exclusive: false,
+  waitsOutUsageLimits: false,
 };
 
 const workingCopyOf = (requested: string): RunWorkingCopyContract => ({

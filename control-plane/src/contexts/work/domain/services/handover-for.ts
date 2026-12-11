@@ -170,6 +170,15 @@ export const HandoverFor = {
       );
     }
 
+    if (outcome.failure?.code === 'usage-limited') {
+      return ResolvedHandover.failed(
+        TaskNoteBody.of(
+          'The usage limit kept stopping the run; answer the task to try again.',
+        ),
+        TaskFailure.fromRun(outcome.failure.code),
+      );
+    }
+
     if (outcome.failure) {
       return ResolvedHandover.failed(
         TaskNoteBody.of(

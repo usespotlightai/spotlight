@@ -13,6 +13,7 @@ import type { HeldHarnessKeys } from '@runs/application/services/held-harness-ke
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import { Runs } from '@runs/application/services/runs.service';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
@@ -160,6 +161,10 @@ const runsAt = (at: number) => {
       partial<RunFileSources>({}),
       partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
       partial<PrepareFailuresPort>({ showsAPassingFetchFailure: () => false }),
+      partial<UsageLimitHolds>({
+        limited: async () => {},
+        ranPast: async () => {},
+      }),
     ),
   };
 };

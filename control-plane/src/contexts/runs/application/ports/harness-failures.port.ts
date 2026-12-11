@@ -4,4 +4,7 @@ export const HARNESS_FAILURES = Symbol('HARNESS_FAILURES');
 export interface HarnessFailuresPort {
   // Whether its model provider turned the runner's account away at a usage limit: the account's state, not the run's work (R10-36).
   showsAUsageLimit(message: string): boolean;
+
+  // When the provider says that usage limit resets, if it says, as the first such time after now (R11-P3-4).
+  usageLimitResetIn(message: string, now: Date): Date | null;
 }

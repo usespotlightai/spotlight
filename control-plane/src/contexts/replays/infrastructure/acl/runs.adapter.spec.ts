@@ -86,6 +86,7 @@ describe('Runs (Replays ACL)', () => {
       asks: 'recorded',
       listed: false,
       exclusive: false,
+      waitsOutUsageLimits: false,
     });
     expect(order.workingCopy?.key).toBe(`replays/replay-${RUN.value}`);
     expect(order.extensions.replay).toEqual({

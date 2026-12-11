@@ -4,8 +4,6 @@ import type { RepositorySettingsPort } from '@github/application/ports/repositor
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { RunsPort } from '@runs/application/ports/runs.port';
-import { RunReadModel } from '@runs/application/services/run-read-model.service';
-import { DrizzleRunFactsReader } from '@runs/infrastructure/persistence/drizzle/readers/run-facts.reader';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -19,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import { insertRuns } from './support/ended-runs';
+import { runReadModelIn } from './support/run-facts';
 import { aDispatch } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
@@ -34,7 +33,7 @@ beforeAll(async () => {
   db = database.db;
   const context = new DrizzleContext(db);
   works = new RunWorks(
-    new RunReadModel(new DrizzleRunFactsReader(context)),
+    runReadModelIn(context),
     partial<RunsPort>({}),
     new DrizzleTaskRepository(context, NO_EVENTS),
     new DrizzleChatRepository(context, NO_EVENTS),

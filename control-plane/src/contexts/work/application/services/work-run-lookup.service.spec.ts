@@ -76,6 +76,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
       asks: 'requester',
       listed: true,
       exclusive: true,
+      waitsOutUsageLimits: false,
     },
     team: TEAM,
     checkouts: ['api', 'web'],

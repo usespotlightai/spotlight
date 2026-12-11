@@ -22,3 +22,43 @@ describe('HarnessFailures', () => {
     ).toBe(false);
   });
 });
+
+describe('HarnessFailures.usageLimitResetIn (R11-P3-4)', () => {
+  const failures = new HarnessFailures();
+  const NOW = new Date('2026-12-10T11:46:00.000Z');
+  const resetOf = (message: string, now = NOW) =>
+    failures.usageLimitResetIn(message, now)?.toISOString() ?? null;
+
+  it('reads the reset Claude Code names, as the next such time', () => {
+    expect(
+      resetOf(
+        "Internal error: You've hit your 5-hour limit · resets 2:20pm (UTC)",
+      ),
+    ).toBe('2026-12-10T14:20:00.000Z');
+    expect(resetOf("You've hit your 5-hour limit · resets 2am (UTC)")).toBe(
+      '2026-12-11T02:00:00.000Z',
+    );
+    expect(
+      resetOf("You've hit your 5-hour limit · resets 3pm (Europe/Berlin)"),
+    ).toBe('2026-12-10T14:00:00.000Z');
+    expect(
+      resetOf("You've hit your weekly limit · resets Dec 12, 9am (UTC)"),
+    ).toBe('2026-12-12T09:00:00.000Z');
+    expect(
+      resetOf("You've hit your weekly limit · resets Jan 2, 9am (UTC)"),
+    ).toBe('2027-01-02T09:00:00.000Z');
+  });
+
+  it('reads the epoch an older harness appends', () => {
+    expect(resetOf('Claude AI usage limit reached|1796814000')).toBe(
+      '2026-12-09T11:00:00.000Z',
+    );
+  });
+
+  it('reads no reset from a message that names none, or a zone it does not know', () => {
+    expect(resetOf('Error: 429 {"type":"rate_limit_error"}')).toBeNull();
+    expect(resetOf("You've hit your limit · resets 2pm (Mars/Olympus)")).toBe(
+      null,
+    );
+  });
+});

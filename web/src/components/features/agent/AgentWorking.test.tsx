@@ -225,6 +225,7 @@ describe('AgentWorking', () => {
       reason: 'hosts-offline',
       since: OFFLINE_SINCE,
       quiet: { hosts, since: OFFLINE_SINCE },
+      until: null,
     });
 
     const queued = (waiting: RunWaiting | null) =>
@@ -278,7 +279,12 @@ describe('AgentWorking', () => {
     });
 
     it('waits for a free runner while its hosts are only busy', () => {
-      queued({ reason: 'hosts-pull', since: OFFLINE_SINCE, quiet: null });
+      queued({
+        reason: 'hosts-pull',
+        since: OFFLINE_SINCE,
+        quiet: null,
+        until: null,
+      });
 
       expect(
         screen.getByText('Queued. The agent starts when a runner is free.'),

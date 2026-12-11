@@ -107,6 +107,7 @@ const ORDERED: OrderedRun = {
       asks: 'requester',
       listed: true,
       exclusive: true,
+      waitsOutUsageLimits: false,
     },
     workingCopy: {
       key: 'work/task-task_1',

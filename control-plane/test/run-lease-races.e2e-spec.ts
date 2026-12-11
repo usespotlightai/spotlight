@@ -19,6 +19,7 @@ import type { QueuedRunStores } from '@runs/application/services/queued-run-stor
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import { RunLeases } from '@runs/application/services/run-leases.service';
 import { Runs } from '@runs/application/services/runs.service';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
@@ -164,6 +165,10 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     partial<RunFileSources>({}),
     partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
     partial<PrepareFailuresPort>({ showsAPassingFetchFailure: () => false }),
+    partial<UsageLimitHolds>({
+      limited: async () => {},
+      ranPast: async () => {},
+    }),
   );
 
   switch (each.kind) {

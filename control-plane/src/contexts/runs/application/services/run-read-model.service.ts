@@ -19,9 +19,12 @@ import type {
   TurnsCursor,
 } from '@runs/application/ports/run-turns.port';
 import type { TeamRunsPort } from '@runs/application/ports/team-runs.port';
+import type { UsageLimitsPort } from '@runs/application/ports/usage-limits.port';
 import { runOutcomeText } from '@runs/application/rendering/run-outcome.text';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
+import type { UsageLimitHold } from '@runs/domain/aggregates/usage-limit-hold.aggregate';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
+import type { UsageLimitHoldRepository } from '@runs/domain/repositories/usage-limit-hold.repository';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RequesterOwner } from '@runs/domain/value-objects/run-requester.vo';
 import {
@@ -31,9 +34,10 @@ import {
 } from '@runs/domain/value-objects/run-state';
 import {
   currentWait,
-  type QueuedRunWait,
+  type RunWait,
 } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -45,7 +49,7 @@ const factsOf = (
   restoredFrom: (
     archive: WorkingCopyArchiveId,
   ) => WorkingCopyRequirement | null,
-  wait: QueuedRunWait | null,
+  wait: RunWait | null,
 ): RunFactsDto => {
   const startedFrom = run.startedFrom;
 
@@ -82,7 +86,7 @@ const factsOf = (
     exitCode: run.outcome?.exitCode.value ?? null,
     image: run.ranIn?.value ?? null,
     ranOn: run.ranOn?.parts ?? null,
-    waiting: waitOf(run, wait),
+    waiting: wait,
     startedFrom: startedFrom && {
       archiveId: startedFrom.archive?.value ?? null,
       archiveRestoredFrom: startedFrom.archive
@@ -101,20 +105,7 @@ const progressFactsOf = (run: Run) => ({
   working: isWorking(run.stage),
 });
 
-const waitOf = (run: Run, wait: QueuedRunWait | null) =>
-  currentWait(
-    {
-      state: run.state,
-      queuedAt: run.queuedAt,
-      reserved: run.reservation !== null,
-    },
-    wait,
-  );
-
-const progressOf = (
-  run: Run,
-  wait: QueuedRunWait | null,
-): RunProgressFacts => ({
+const progressOf = (run: Run, wait: RunWait | null): RunProgressFacts => ({
   runId: run.id,
   state: run.state,
   stopRequested: run.stopRequested,
@@ -122,7 +113,7 @@ const progressOf = (
   ...progressFactsOf(run),
   suspendedAt: run.turn?.suspendedAt ?? null,
   queuedAt: run.queuedAt,
-  waiting: waitOf(run, wait),
+  waiting: wait,
 });
 
 const leasedOf = (
@@ -181,9 +172,14 @@ export class RunReadModel
     RunTurnsPort,
     RunProgressPort,
     RunArchivesPort,
-    TeamRunsPort
+    TeamRunsPort,
+    UsageLimitsPort
 {
-  constructor(private readonly reader: RunFactsReaderPort) {}
+  constructor(
+    private readonly reader: RunFactsReaderPort,
+    private readonly holds: UsageLimitHoldRepository,
+    private readonly clock: ClockPort,
+  ) {}
 
   async of(runIds: readonly RunId[]): Promise<readonly RunFactsDto[]> {
     const found = await this.found(runIds);
@@ -199,21 +195,75 @@ export class RunReadModel
     );
   }
 
+  async heldUntil(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, Date>> {
+    const found = await this.found(runIds);
+    const holding = await this.holdingFor(found);
+
+    return new Map(
+      found.flatMap((run) => {
+        const hold = holding(run);
+
+        return hold ? [[run.id.value, hold.opensAt] as const] : [];
+      }),
+    );
+  }
+
+  // The usage-limit hold that holds the harness of a run now, if one does.
+  private async holdingFor(
+    runs: readonly Run[],
+  ): Promise<(run: Run) => UsageLimitHold | undefined> {
+    if (runs.length === 0) {
+      return () => undefined;
+    }
+
+    const now = this.clock.now();
+    const holding = (
+      await this.holds.in(runs.map((run) => run.workspaceId))
+    ).filter((hold) => hold.holdsAt(now));
+
+    return (run) =>
+      holding.find(
+        (each) =>
+          each.workspaceId.equals(run.workspaceId) &&
+          each.harness.equals(run.harness),
+      );
+  }
+
   // Only a queued run waits, so the others need no read.
   private async waitsOf(
     runs: readonly Run[],
-  ): Promise<ReadonlyMap<string, QueuedRunWait>> {
+  ): Promise<ReadonlyMap<string, RunWait>> {
     const queued = runs.filter((run) => run.state === 'queued');
 
     if (queued.length === 0) {
       return new Map();
     }
 
-    return new Map(
+    const noted = new Map(
       (await this.reader.waits(queued.map((run) => run.id))).map((each) => [
         each.runId.value,
         each,
       ]),
+    );
+    const holding = await this.holdingFor(queued);
+
+    return new Map(
+      queued.flatMap((run) => {
+        const hold = holding(run);
+        const wait = currentWait(
+          {
+            state: run.state,
+            queuedAt: run.queuedAt,
+            reserved: run.reservation !== null,
+          },
+          noted.get(run.id.value) ?? null,
+          hold ? { since: hold.since, until: hold.opensAt } : null,
+        );
+
+        return wait ? [[run.id.value, wait] as const] : [];
+      }),
     );
   }
 

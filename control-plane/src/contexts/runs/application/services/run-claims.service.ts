@@ -1,6 +1,7 @@
 import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-claim-locks.port';
 import type { RunTraceLinksPort } from '@runs/application/ports/run-trace-links.port';
 import type { RunWaitsPort } from '@runs/application/ports/run-waits.port';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -24,6 +25,7 @@ export class RunClaims {
     private readonly locks: ExclusiveClaimLocksPort,
     private readonly archives: WorkingCopyArchiveRepository,
     private readonly waits: RunWaitsPort,
+    private readonly holds: UsageLimitHolds,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -89,19 +91,26 @@ export class RunClaims {
     now: Date,
   ): Promise<Run | null> {
     for (const run of await this.inOrder(page, by, now)) {
+      if (!(await this.holds.letsThrough(run, now))) {
+        continue;
+      }
+
       const claimed = run.claim(by, now);
 
-      if (await this.saved(claimed)) {
-        await this.forgetWait(claimed);
-        await this.traces.linkActiveSpanTo(claimed.id);
-        this.telemetry.measure(
-          'spotlight.runs.claim_wait_seconds',
-          Math.max(0, (now.getTime() - run.queuedAt.getTime()) / 1000),
-          { 'spotlight.run.kind': claimed.requester.kind },
-        );
-
-        return claimed;
+      if (!(await this.saved(claimed))) {
+        await this.unprobed(run);
+        continue;
       }
+
+      await this.forgetWait(claimed);
+      await this.traces.linkActiveSpanTo(claimed.id);
+      this.telemetry.measure(
+        'spotlight.runs.claim_wait_seconds',
+        Math.max(0, (now.getTime() - run.queuedAt.getTime()) / 1000),
+        { 'spotlight.run.kind': claimed.requester.kind },
+      );
+
+      return claimed;
     }
 
     return null;
@@ -115,6 +124,18 @@ export class RunClaims {
       this.logger.warn(
         { err: error, runId: claimed.id.value },
         'Could not forget why a claimed run waited',
+      );
+    }
+  }
+
+  // A run let through a usage-limit hold that another claim took first frees the hold for the next; should this fail, the hold opens after its probe timeout.
+  private async unprobed(run: Run): Promise<void> {
+    try {
+      await this.holds.unprobedBy(run);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, runId: run.id.value },
+        'Could not free the usage-limit hold a lost claim was let through',
       );
     }
   }
