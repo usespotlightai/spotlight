@@ -541,13 +541,13 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
     expect(read).toMatchObject({
       status: 'tracks-live',
       sidesRead: ['accepted'],
-      // Both calibrations are read together (DOP-77). Each judged the work of the 3 tasks people accepted a later run of;
+      // Both calibrations are read together (DOP-77). Each judged the work of the 3 tasks people accepted a later run of, read once each on its newest verdict;
       // a task people corrected but accepted as its run left it has no other change to judge its work against, and the
       // first calibration's replays of the newly corrected tasks passed, but a replay never reads that side (R11-P3-18).
       reading: {
         uncorrectedTasks: 9,
         sentBackTasks: 3,
-        sentBackRuns: 6,
+        sentBackRuns: 3,
         sentBackSucceeded: 0,
         sentBackMeasure: 'own-work',
         pairedTasks: 32,
