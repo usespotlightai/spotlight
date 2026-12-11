@@ -505,6 +505,25 @@ describe('misstatedPullRequests (R11-P3-9)', () => {
       expect(misstatedPullRequests(note, open)).toEqual([]);
     }
   });
+
+  it('reads no claim in code, a quotation, a time or a case, or of another repository’s or another pull request', () => {
+    const open = [pullRequest(699, 'open')];
+
+    for (const note of [
+      'Added a `merged` flag to the PR model.',
+      'The bot posts "PR merged" twice.',
+      'Rebased after the dependency PR merged.',
+      'Handled the case where the PR is merged or closed.',
+      'Bumped to acme/lib#699, which is merged.',
+      'Upstream https://github.com/acme/lib/pull/699 merged.',
+      'This PR (#699) builds on #650, which was merged.',
+    ]) {
+      expect(misstatedPullRequests(note, open)).toEqual([]);
+    }
+    expect(
+      misstatedPullRequests('usespotlightai/qa-tidepool#699 merged.', open),
+    ).toHaveLength(1);
+  });
 });
 
 describe('unbackedNotice for a pull request’s state (R11-P3-9)', () => {

@@ -1,6 +1,7 @@
 import { cut } from '@shared-kernel/domain/cut';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
+import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 import {
   type ShellStatement,
   shellStatementsOf,
@@ -652,19 +653,40 @@ const PULL_REQUEST_WORD = /\b(?:pr|pull request)s?\b|#\d+|\/pull\/\d+/;
 const STATE_DOUBTED =
   /n't\b|\b(?:not|never|yet|once|until|when|if|unless|ready|awaiting|waiting|pending|should|will|could|would|to be|issues?)\b/;
 
-const NAMED_NUMBERS = /(?:#|\/pull\/)(\d+)\b/g;
+// "Rebased after the dependency PR merged" or "the case where the PR is closed" names a merge as a time or a case.
+const SUBORDINATE =
+  /\b(?:after|before|since|where|whether)\b.*\b(?:merged|closed)\b/;
+
+// Code and quotations are words the note shows, not what it says happened: "added a `merged` flag".
+const QUOTED = /`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g;
+
+// `#699`, `acme/widgets#699`, or a link's `acme/widgets/pull/699`, with the repository where the note names it.
+const NAMED_PULL_REQUESTS =
+  /(?:\b([\w.-]+\/[\w.-]+)\/pull\/|(?:\b([\w.-]+\/[\w.-]+))?#)(\d+)\b/g;
+
+/** A pull request a note names: its number, and its repository where the note gives one. */
+interface NamedPullRequest {
+  readonly repository: string | null;
+  readonly number: number;
+}
+
+const isNamed = (known: KnownPullRequest, named: NamedPullRequest): boolean =>
+  known.url.number === named.number &&
+  (named.repository === null ||
+    sameRepositoryName(known.url.repository?.value ?? null, named.repository));
 
 const labelOf = (url: PullRequestUrl): string =>
   url.number === null ? url.value : `#${url.number}`;
 
 const stateClaimsIn = (
   note: string,
-): readonly { claim: ClaimedState; numbers: readonly number[] }[] =>
+): readonly { claim: ClaimedState; named: readonly NamedPullRequest[] }[] =>
   note
     .toLowerCase()
+    .replace(QUOTED, ' ')
     .split(CLAUSES)
     .flatMap((clause) => {
-      if (STATE_DOUBTED.test(clause)) {
+      if (STATE_DOUBTED.test(clause) || SUBORDINATE.test(clause)) {
         return [];
       }
 
@@ -675,16 +697,19 @@ const stateClaimsIn = (
           : CLOSED.test(clause) && PULL_REQUEST_WORD.test(clause)
             ? 'closed'
             : null;
-      const numbers = [...clause.matchAll(NAMED_NUMBERS)].map((each) =>
-        Number(each[1]),
+      const named = [...clause.matchAll(NAMED_PULL_REQUESTS)].map(
+        (each): NamedPullRequest => ({
+          repository: itemAt(each, 1) ?? itemAt(each, 2) ?? null,
+          number: Number(itemAt(each, 3)),
+        }),
       );
 
-      return claim === null ? [] : [{ claim, numbers }];
+      return claim === null ? [] : [{ claim, named }];
     });
 
 /**
  * The states a note claims the task's pull requests are in that Spotlight saw otherwise: merged while open or closed
- * unmerged, or closed while open. A claim naming no pull request is of all the task's; one naming only others is of
+ * unmerged, or closed while open. A claim naming no pull request is of all the task's; one naming any other is of
  * none of them.
  */
 export const misstatedPullRequests = (
@@ -693,20 +718,22 @@ export const misstatedPullRequests = (
 ): readonly UnbackedClaim[] => {
   const gaps = new Map<string, UnbackedClaim>();
 
-  for (const { claim, numbers } of stateClaimsIn(note)) {
+  for (const { claim, named } of stateClaimsIn(note)) {
+    // A clause that also names a pull request not the task's may say the state of that one: "builds on #650, merged".
+    if (named.some((each) => !known.some((pr) => isNamed(pr, each)))) {
+      continue;
+    }
+
     const meant =
-      numbers.length === 0
+      named.length === 0
         ? known
-        : known.filter(
-            (each) =>
-              each.url.number !== null && numbers.includes(each.url.number),
-          );
+        : known.filter((each) => named.some((one) => isNamed(each, one)));
     const holds =
       claim === 'merged'
         ? meant.some((each) => each.merged)
         : meant.some((each) => !each.open);
 
-    if (holds && numbers.length === 0) {
+    if (holds && named.length === 0) {
       continue;
     }
 
