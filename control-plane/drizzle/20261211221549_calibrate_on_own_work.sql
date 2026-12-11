@@ -17,4 +17,5 @@ CREATE TABLE "own_work_judgment" (
 --> statement-breakpoint
 ALTER TABLE "station_calibration" ADD COLUMN "sent_back_measure" "sent_back_measure" DEFAULT 'replays' NOT NULL;--> statement-breakpoint
 CREATE INDEX "own_work_judgment_original_idx" ON "own_work_judgment" USING btree ("original_run_id");--> statement-breakpoint
-INSERT INTO "cause_unread_correction" ("correction_id") SELECT "id" FROM "correction" WHERE "source" IN ('agent-review', 'message') AND "outside_cause" IS NULL ON CONFLICT DO NOTHING;
+-- Due a while after the deploy, so the code still running until it ends cannot read them by its older rules first and take them off the queue.
+INSERT INTO "cause_unread_correction" ("correction_id", "due_at") SELECT "id", now() + interval '30 minutes' FROM "correction" WHERE "source" IN ('agent-review', 'message') AND "outside_cause" IS NULL ON CONFLICT DO NOTHING;
