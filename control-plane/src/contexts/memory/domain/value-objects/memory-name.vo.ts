@@ -10,7 +10,7 @@ export class MemoryName {
   static of(raw: string): MemoryName {
     if (!NAME.test(raw)) {
       throw new InvalidMemoryFileError(
-        null,
+        'name',
         'is named by up to 100 lowercase letters, digits, dashes and underscores, starting with a letter or digit, without .md',
       );
     }

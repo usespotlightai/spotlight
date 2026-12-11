@@ -1,7 +1,6 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { MemoryDraftDto } from '@memory/application/dto/memory-review.dto';
 import type { LinesPort, TeamLine } from '@memory/application/ports/lines.port';
-import { memoryFileText } from '@memory/application/rendering/memory-file-text';
 import {
   type HclPlace,
   memoryHcl,
@@ -17,6 +16,7 @@ import {
   holderOf,
   type MemoryPlacement,
 } from '@memory/domain/services/memory-drafting';
+import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
 import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import type { PlaceKeys } from '@memory/domain/value-objects/memory-set-place.vo';
@@ -112,7 +112,7 @@ export class MemoryDrafts {
   ): MemoryDraftDto {
     const text = proposal.forgets
       ? ''
-      : memoryFileText(proposal.body.value, proposal.scope);
+      : MemoryFile.render({ body: proposal.body, scope: proposal.scope });
 
     if (placement?.kind === 'writable') {
       return draftIn(placement.set, placement.name, text, team.key);

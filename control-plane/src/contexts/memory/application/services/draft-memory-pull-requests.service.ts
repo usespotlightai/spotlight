@@ -4,7 +4,6 @@ import type {
 } from '@memory/application/ports/memory-pull-requests.port';
 import type { RunLinksPort } from '@memory/application/ports/run-links.port';
 import { memoryProposalsMark } from '@memory/application/rendering/memory-commit-marks';
-import { memoryFileText } from '@memory/application/rendering/memory-file-text';
 import {
   memoryPullRequestBody,
   memoryPullRequestTitle,
@@ -22,6 +21,7 @@ import {
   draftsOf,
   type RepositoryDraft,
 } from '@memory/domain/services/memory-drafting';
+import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -344,7 +344,7 @@ export class DraftMemoryPullRequests implements PendingJobsPort {
         path: each.path,
         content: each.deletes
           ? null
-          : memoryFileText(each.proposal.body.value, each.proposal.scope),
+          : MemoryFile.render({ body: each.proposal.body, scope: each.proposal.scope }),
       })),
       expected: set.pullRequests.in(draft.repository)?.number ?? null,
       mark: memoryProposalsMark(set.id),
