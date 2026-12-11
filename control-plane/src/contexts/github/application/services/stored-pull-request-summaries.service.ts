@@ -63,6 +63,9 @@ export class StoredPullRequestSummaries implements PullRequestSummariesPort {
               changedFiles: summary.changedFiles,
               updatedAt: summary.updatedAt,
               checks: checksOf(summary),
+              mergeable: summary.mergeable,
+              cleanHead: summary.cleanHead,
+              head: summary.headChecks?.head ?? null,
             },
           ]
         : [];

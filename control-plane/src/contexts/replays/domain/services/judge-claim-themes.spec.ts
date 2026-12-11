@@ -66,7 +66,7 @@ describe('a claim from what people keep correcting', () => {
         'The hand-off note claims checks pass when the run output shows they fail.',
       ),
     ).toBe(
-      "The run avoids what people sent this station's work back for: The hand-off note claims checks pass when the run output shows they fail.",
+      "The run avoids what this station's work was sent back for: The hand-off note claims checks pass when the run output shows they fail.",
     );
   });
 

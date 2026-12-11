@@ -205,13 +205,13 @@ const sentenceOf = (text: string): string => {
 
 const namedMistakeOf = (summary: string): string =>
   sentenceOf(
-    `The run avoids what people sent this station's work back for: ${summary.slice(0, CUT)}`,
+    `The run avoids what this station's work was sent back for: ${summary.slice(0, CUT)}`,
   );
 
 const HANDS_OFF = /\bhand(ed|s)?[- ]?(off|over)\b/i;
 
 /**
- * A claim in the style of the station's own, from what people kept correcting:
+ * A claim in the style of the station's own, from what kept being corrected:
  * "The change was made without adding a CHANGELOG entry" becomes "The change
  * adds a CHANGELOG entry.", and "The branch was handed off without rebasing on
  * the latest main" becomes "The branch is rebased on the latest main before

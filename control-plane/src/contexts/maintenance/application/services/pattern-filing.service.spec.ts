@@ -751,6 +751,7 @@ const watchedCorrections = (): Pattern =>
       taskId: TaskId.of('task_a'),
       stationId: BUILD.id,
       at: NOW,
+      by: 'person' as const,
     },
     surfaces: true,
   });
@@ -844,6 +845,7 @@ describe('filing a pattern of corrections that is still watched', () => {
           taskId: TaskId.of('task_a'),
           stationId: BUILD.id,
           at: NOW,
+          by: 'person' as const,
         },
         surfaces: true,
       }).linkedTo(pattern, 'The same null check', NOW),

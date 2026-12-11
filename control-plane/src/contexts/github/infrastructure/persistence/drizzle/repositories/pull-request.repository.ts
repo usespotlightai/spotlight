@@ -80,6 +80,7 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
       : null,
     revertedBecause: row.revertedBecause,
     mergeable: row.mergeable,
+    cleanHead: row.cleanHead,
     headChecks: headChecksOf(row.headChecks),
     version: row.version,
   });
@@ -133,6 +134,7 @@ const columnsOf = (pullRequest: PullRequest) => ({
   revertedBy: pullRequest.revertedBy?.value ?? null,
   revertedBecause: pullRequest.revertedBecause,
   mergeable: pullRequest.mergeable,
+  cleanHead: pullRequest.cleanHead,
   headChecks: storedHeadChecksOf(pullRequest.headChecks),
 });
 

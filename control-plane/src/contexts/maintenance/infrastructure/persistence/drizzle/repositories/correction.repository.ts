@@ -113,6 +113,7 @@ const toCorrection = (row: Row): Correction =>
     author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
     at: row.at,
     classification: classificationOf(row),
+    outside: row.outsideCause,
     version: row.version,
   });
 
@@ -140,6 +141,7 @@ const columnsOf = (each: Correction) => {
     notePosition: each.notePosition,
     authorId: each.author?.value ?? null,
     at: each.at,
+    outsideCause: each.outside,
     verdict: classification?.verdict ?? null,
     patterns:
       classification?.verdict === 'pattern'
@@ -153,8 +155,11 @@ const faultingAtStation = (stationId: string, from: Date, to: Date) =>
     eq(correction.stationId, stationId),
     gte(correction.at, from),
     lt(correction.at, to),
-    // As Correction.faultsItsRun: a message counts once it names a pattern.
-    or(ne(correction.source, 'message'), eq(correction.verdict, 'pattern')),
+    // As Correction.faultsItsRun: a message, or one caused outside the station, once it names a pattern.
+    or(
+      and(ne(correction.source, 'message'), isNull(correction.outsideCause)),
+      eq(correction.verdict, 'pattern'),
+    ),
   );
 
 @Injectable()
@@ -278,9 +283,11 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
             runIds.map((each) => each.value),
           ),
           or(
-            ne(correction.source, 'message'),
-            isNull(correction.verdict),
             eq(correction.verdict, 'pattern'),
+            and(
+              isNull(correction.outsideCause),
+              or(ne(correction.source, 'message'), isNull(correction.verdict)),
+            ),
           ),
         ),
       );

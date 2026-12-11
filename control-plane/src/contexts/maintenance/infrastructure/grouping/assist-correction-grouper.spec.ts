@@ -78,6 +78,7 @@ describe('grouping corrections in an assist session', () => {
         text: 'Say "error: incident 999 not found" and use one usage line',
         place: 'acme/cli/src/show.ts:12-14',
         commits: null,
+        outside: null,
       },
       {
         id: 'corr_2',
@@ -85,6 +86,7 @@ describe('grouping corrections in an assist session', () => {
         text: 'The branch does not merge into its base',
         place: null,
         commits: null,
+        outside: null,
       },
     ],
     patterns: [

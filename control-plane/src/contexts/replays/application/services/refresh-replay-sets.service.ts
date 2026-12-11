@@ -70,9 +70,7 @@ export class RefreshReplaySets implements PendingJobsPort {
   private async dueSets(cutoff: RefreshCutoff): Promise<readonly ReplaySet[]> {
     const due: ReplaySet[] = [];
 
-    for (const set of await this.sets.atLiveStationsRefreshedBefore(
-      cutoff.unfilledBefore,
-    )) {
+    for (const set of await this.sets.dueForRefresh(cutoff)) {
       if (due.length === DUE_PER_TICK) {
         break;
       }

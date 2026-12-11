@@ -72,6 +72,7 @@ const memberOf = (row: MemberRow): PatternMember => ({
   taskId: TaskId.of(row.taskId),
   stationId: StationId.of(row.stationId),
   at: row.at,
+  by: row.byAgent ? 'agent' : 'person',
 });
 
 const historyCheckOf = (row: Row): HistoryCheck | null =>

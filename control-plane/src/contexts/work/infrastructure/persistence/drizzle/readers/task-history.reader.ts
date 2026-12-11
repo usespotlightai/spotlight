@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import {
+  type RunEndingCauseContract,
+  runEndingCauseOf,
+} from '@runs/application/contracts/run-failure.contract';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -169,6 +173,31 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
 
     return row ? noteOf(row) : null;
+  }
+
+  async stopAnswered(
+    taskId: TaskId,
+    position: number,
+  ): Promise<RunEndingCauseContract | null> {
+    const asked = firstOf(
+      await this.context.db
+        .select({ failure: taskNote.failure })
+        .from(taskNote)
+        .where(
+          and(
+            eq(taskNote.taskId, taskId.value),
+            eq(taskNote.kind, 'asked'),
+            lt(taskNote.position, position),
+          ),
+        )
+        .orderBy(desc(taskNote.position))
+        .limit(1),
+    );
+    const failure = asked?.failure;
+
+    return failure?.source === 'run'
+      ? runEndingCauseOf({ cancelled: false, failure: failure.code })
+      : null;
   }
 
   async personNoteAt(

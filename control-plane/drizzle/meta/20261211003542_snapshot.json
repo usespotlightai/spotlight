@@ -1,6 +1,6 @@
 {
-  "id": "6af14519-778b-4015-9632-3024f54db2d8",
-  "prevId": "c4ef9426-a8bb-461d-8105-4520127b15aa",
+  "id": "9f794f09-683c-4318-baa1-b1cb0db1431c",
+  "prevId": "3a5944d5-47db-4b2f-827c-eab1371ae0cc",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3340,6 +3340,12 @@
         "mergeable": {
           "name": "mergeable",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "clean_head": {
+          "name": "clean_head",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -10832,6 +10838,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "outside_cause": {
+          "name": "outside_cause",
+          "type": "outside_cause",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "verdict": {
           "name": "verdict",
           "type": "correction_verdict",
@@ -11985,6 +11998,13 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "by_agent": {
+          "name": "by_agent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -25881,6 +25901,14 @@
         "helped",
         "no-effect",
         "hurt"
+      ]
+    },
+    "public.outside_cause": {
+      "name": "outside_cause",
+      "schema": "public",
+      "values": [
+        "base-moved",
+        "infrastructure-stop"
       ]
     },
     "public.pattern_concern": {

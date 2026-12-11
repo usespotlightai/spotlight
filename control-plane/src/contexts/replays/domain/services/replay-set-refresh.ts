@@ -18,11 +18,13 @@ import type { UnreplayableReason } from '@replays/domain/value-objects/unreplaya
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
-const DAY_MS = 24 * 60 * 60 * 1_000;
+const MINUTE_MS = 60 * 1_000;
+
+const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export const REPLAY_SET_REFRESH_EVERY_MS = 7 * DAY_MS;
 
-export const UNFILLED_SET_REFRESH_EVERY_MS = DAY_MS;
+export const UNFILLED_SET_REFRESH_EVERY_MS = 15 * MINUTE_MS;
 
 // Later rounds of a task take room among recent runs, but only its first run can be picked.
 export const REPLAY_SET_PICKED_FROM = 200;

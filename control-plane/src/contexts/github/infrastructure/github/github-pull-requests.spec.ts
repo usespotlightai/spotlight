@@ -106,7 +106,7 @@ const repository = (over: { open?: boolean; taken?: boolean } = {}) =>
         state: 'open',
         merged: false,
         mergeable: false,
-        head: { ref: 'spotlight/task_8' },
+        head: { ref: 'spotlight/task_8', sha: 'def5678' },
         base: { ref: 'main' },
       });
     }
@@ -465,12 +465,14 @@ describe('GitHubPullRequests', () => {
         mergeable: false,
         branch: 'spotlight/task_8',
         base: 'main',
+        head: 'def5678',
       });
       expect(await pullRequests.mergeabilityOf(at(6))).toEqual({
         state: 'open',
         mergeable: null,
         branch: null,
         base: null,
+        head: 'abc1234',
       });
     });
   });
