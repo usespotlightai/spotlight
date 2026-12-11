@@ -8,7 +8,6 @@ import type {
   PersonNote,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
-import type { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -142,7 +141,6 @@ export class RecordCorrections {
     private readonly corrections: CorrectionRepository,
     private readonly withoutRun: CorrectionsWithoutRunPort,
     private readonly groupings: TaskGroupingRepository,
-    private readonly causes: BaseMovedCauses,
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -390,35 +388,33 @@ export class RecordCorrections {
       return;
     }
 
-    const outside = await this.causes
-      .of(task, reviewed.runId, note.at)
-      .catch((error: unknown) => {
-        this.logger.warn(
-          { err: error, taskId: task.id.value },
-          'Could not read whether a send-back came of its base moving; reading it later',
-        );
-        return 'unread' as const;
-      });
-    const added = await this.recordedOn(
-      task,
-      { runId: reviewed.runId, lineId: line.id, stationId: reviewed.stationId },
-      {
-        outside: outside === 'unread' ? null : outside,
-        source: 'agent-review',
-        key: `agent-review:${pass.runId.value}`,
-        text: note.text,
-        place: null,
-        pair: null,
-        reviewedHead: null,
-        notePosition: note.position,
-        author: null,
-        at: note.at,
-      },
-    );
+    // Whether the base moved under it is read by commit order on GitHub afterwards, so recording never waits on GitHub.
+    await this.transaction.inTransaction(async () => {
+      const added = await this.recordedOn(
+        task,
+        {
+          runId: reviewed.runId,
+          lineId: line.id,
+          stationId: reviewed.stationId,
+        },
+        {
+          outside: null,
+          source: 'agent-review',
+          key: `agent-review:${pass.runId.value}`,
+          text: note.text,
+          place: null,
+          pair: null,
+          reviewedHead: null,
+          notePosition: note.position,
+          author: null,
+          at: note.at,
+        },
+      );
 
-    if (added && outside === 'unread') {
-      await this.corrections.readCauseLater(added.id);
-    }
+      if (added) {
+        await this.corrections.readCauseLater(added.id);
+      }
+    });
   }
 
   // A person's words that the station passed on back up the line correct the work of the station it passed them to, as a send-back does.

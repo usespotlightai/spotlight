@@ -13,7 +13,6 @@ import type {
   ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
-import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import {
   AGENT_PUSH_KEPT_WITHIN_MS,
   type AgentPush,
@@ -24,13 +23,9 @@ import {
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import type {
-  AnsweredStop,
-  PushOnBase,
-} from '@maintenance/domain/services/outside-cause';
+import type { AnsweredStop } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionWithoutRun } from '@maintenance/domain/value-objects/correction-without-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
-import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -139,7 +134,6 @@ const recording = (
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
-    pushes?: readonly PushOnBase[] | Error;
     stopAnswered?: AnsweredStop | null;
   } = {},
 ) => {
@@ -261,17 +255,6 @@ const recording = (
       },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
-    new BaseMovedCauses(
-      { producingRuns: async () => [...(over.runs ?? [])] },
-      {
-        of: async () => {
-          if (over.pushes instanceof Error) {
-            throw over.pushes;
-          }
-          return over.pushes ?? [];
-        },
-      },
-    ),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info, warn }),
@@ -613,58 +596,15 @@ describe('recording what a reviewing agent sent back as a correction', () => {
       ended: 'abc1234',
     });
 
-    it('is caused outside the station when the pushed head held its base and the base took work after, and is still grouped for its other findings', async () => {
-      const { service, added } = recording({
-        runs: [BUILT],
-        pushes: [
-          {
-            head: 'abc1234',
-            heldBase: true,
-            changed: ['CHANGELOG.md'],
-            baseChangedSince: ['CHANGELOG.md'],
-          },
-        ],
-      });
-
-      await service.passed(SENT_BACK);
-
-      expect(
-        added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
-      ).toEqual([['base-moved', false, false]]);
-    });
-
-    it('is recorded as the station’s and read again later when GitHub does not answer', async () => {
-      const { service, added, readLater } = recording({
-        runs: [BUILT],
-        pushes: new UpstreamError('GitHub', 'busy', 502, true),
-      });
-
-      await service.passed(SENT_BACK);
-
-      expect(added.map((each) => [each.outside, each.faultsItsRun])).toEqual([
-        [null, true],
-      ]);
-      expect(readLater).toEqual(added.map((each) => each.id.value));
-    });
-
-    it('is the station’s when the run pushed its head already behind its base', async () => {
-      const { service, added } = recording({
-        runs: [BUILT],
-        pushes: [
-          {
-            head: 'abc1234',
-            heldBase: false,
-            changed: ['CHANGELOG.md'],
-            baseChangedSince: ['CHANGELOG.md'],
-          },
-        ],
-      });
+    it('is recorded without asking GitHub, as the station’s until commit order is read, and queued to be read (R11-P3-13)', async () => {
+      const { service, added, readLater } = recording({ runs: [BUILT] });
 
       await service.passed(SENT_BACK);
 
       expect(
         added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
       ).toEqual([[null, true, false]]);
+      expect(readLater).toEqual(added.map((each) => each.id.value));
     });
   });
 

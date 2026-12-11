@@ -1,5 +1,7 @@
+import { NoGitHubInstallationError } from '@github/application/errors/no-github-installation.error';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { GitHubBranchActivity } from '@github/infrastructure/github/github-branch-activity';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -33,6 +35,20 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     asked.push(url);
 
+    if (url.includes('refs%2Fheads%2Fbusy')) {
+      return json(
+        [
+          {
+            id: 900 - asked.length,
+            after: 'b1',
+            timestamp: '2026-12-10T10:06:00Z',
+          },
+        ],
+        {
+          link: '<https://api.github.com/repos/acme/api/activity?ref=refs%2Fheads%2Fbusy&page=next>; rel="next"',
+        },
+      );
+    }
     if (url.includes('refs%2Fheads%2Felsewhere')) {
       return json(
         [{ id: 60, after: 'e1', timestamp: '2026-12-10T10:06:00Z' }],
@@ -102,10 +118,49 @@ describe('GitHubBranchActivity', () => {
     );
   });
 
-  it('refuses to say when GitHub’s activity does not reach back to the push asked about', async () => {
+  it('says it does not know when GitHub’s activity does not reach back to the push asked about', async () => {
+    expect(
+      await activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 1),
+    ).toBeNull();
+  });
+
+  it('says it does not know, rather than return part of the pushes, once it stops paging (R11-P3-13)', async () => {
+    expect(
+      await activity.pushesTo(WORKSPACE, REPOSITORY, 'busy', 1),
+    ).toBeNull();
+    expect(
+      await activity.pushesTo(WORKSPACE, REPOSITORY, 'busy', null),
+    ).toBeNull();
+    expect(asked).toHaveLength(60);
+  });
+
+  it('stops asking when GitHub will not give the workspace a token, and says so as no failure to retry (R11-P3-13)', async () => {
+    const refused = new GitHubBranchActivity(
+      partial<RepositoryAccessPort>({
+        credential: async () => {
+          throw new UpstreamError(
+            'GitHub would not mint an installation token',
+            '403',
+            403,
+          );
+        },
+      }),
+    );
+    const unconnected = new GitHubBranchActivity(
+      partial<RepositoryAccessPort>({
+        credential: async () => {
+          throw new NoGitHubInstallationError();
+        },
+      }),
+    );
+
     await expect(
-      activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 1),
-    ).rejects.toMatchObject({ retryable: false });
+      refused.pushesTo(WORKSPACE, REPOSITORY, 'main', null),
+    ).rejects.toMatchObject({ status: 401, retryable: false });
+    await expect(
+      unconnected.compared(WORKSPACE, REPOSITORY, 'm1', 'h1'),
+    ).rejects.toMatchObject({ status: 401, retryable: false });
+    expect(asked).toEqual([]);
   });
 
   it('follows no next page on another host', async () => {

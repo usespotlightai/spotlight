@@ -13,12 +13,12 @@ export interface PushOnBaseDto {
 
 export const BRANCH_PUSHES = Symbol('BRANCH_PUSHES');
 
-// What the order GitHub took a pull request's pushes and its base's in says of heads pushed to its branch. A head GitHub no longer lists is left out.
+// What the order GitHub took a pull request's pushes and its base's in says of heads pushed to its branch. A head GitHub no longer lists is left out. Null when GitHub's activity does not reach back to the pushes, so the order is unknown.
 export interface BranchPushesPort {
   onBase(
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
     heads: readonly string[],
     until: Date,
-  ): Promise<readonly PushOnBaseDto[]>;
+  ): Promise<readonly PushOnBaseDto[] | null>;
 }

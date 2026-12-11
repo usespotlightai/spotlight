@@ -1,5 +1,5 @@
 {
-  "id": "ffff86e8-ff98-42fc-9e79-a0726cd7e50b",
+  "id": "8d96b97d-1575-439a-a8a5-81a3c761c438",
   "prevId": "080856fa-e3e8-45ea-b845-fd9ff126dfdd",
   "version": "7",
   "dialect": "postgresql",
@@ -10715,6 +10715,12 @@
           "name": "found",
           "type": "outside_cause",
           "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         }

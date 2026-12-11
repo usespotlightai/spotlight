@@ -44,6 +44,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
 } from 'drizzle-orm';
@@ -406,6 +407,7 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
   async causeUnread(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
+    now: Date,
   ): Promise<UnreadCause[]> {
     const rows = await this.context.db
       .select()
@@ -415,15 +417,21 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
         eq(causeUnreadCorrection.correctionId, correction.id),
       )
       .where(
-        after
-          ? or(
-              gt(correction.at, after.at),
-              and(
-                eq(correction.at, after.at),
-                gt(correction.id, after.id.value),
-              ),
-            )
-          : undefined,
+        and(
+          or(
+            isNull(causeUnreadCorrection.dueAt),
+            lte(causeUnreadCorrection.dueAt, now),
+          ),
+          after
+            ? or(
+                gt(correction.at, after.at),
+                and(
+                  eq(correction.at, after.at),
+                  gt(correction.id, after.id.value),
+                ),
+              )
+            : undefined,
+        ),
       )
       .orderBy(asc(correction.at), asc(correction.id))
       .limit(limit);
@@ -438,6 +446,36 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     await this.context.db
       .update(causeUnreadCorrection)
       .set({ found: cause })
+      .where(eq(causeUnreadCorrection.correctionId, id.value));
+  }
+
+  async causeBeingRead(
+    ids: readonly CorrectionId[],
+  ): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+
+    const rows = await this.context.db
+      .select({ id: causeUnreadCorrection.correctionId })
+      .from(causeUnreadCorrection)
+      .where(
+        and(
+          inArray(
+            causeUnreadCorrection.correctionId,
+            ids.map((each) => each.value),
+          ),
+          isNull(causeUnreadCorrection.dueAt),
+        ),
+      );
+
+    return new Set(rows.map((row) => row.id));
+  }
+
+  async causeUnreadUntil(id: CorrectionId, at: Date): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({ dueAt: at })
       .where(eq(causeUnreadCorrection.correctionId, id.value));
   }
 

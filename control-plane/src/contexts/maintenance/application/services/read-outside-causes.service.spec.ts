@@ -134,7 +134,7 @@ const surfacedWith = (correction: Correction) =>
 
 const reading = (
   over: {
-    pushes?: () => Promise<readonly PushOnBase[]>;
+    pushes?: () => Promise<readonly PushOnBase[] | null>;
     patterns?: readonly Pattern[];
     due?: readonly Correction[];
   } = {},
@@ -147,6 +147,8 @@ const reading = (
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
   const asked = { count: 0 };
+  const putOff = new Map<string, Date>();
+  const notices: string[] = [];
   let now = NOW;
   const grouping = TaskGrouping.decided({
     taskId: TASK,
@@ -158,9 +160,13 @@ const reading = (
 
   const job = new ReadOutsideCauses(
     partial<CorrectionRepository>({
-      causeUnread: async (limit, after) =>
+      causeUnread: async (limit, after, at) =>
         due
           .filter((each) => unread.has(each.id.value))
+          .filter(
+            (each) =>
+              (putOff.get(each.id.value)?.getTime() ?? 0) <= at.getTime(),
+          )
           .filter((each) => !after || each.id.value > after.id.value)
           .slice(0, limit)
           .map((correction) => ({
@@ -169,6 +175,9 @@ const reading = (
           })),
       causeFound: async (id, cause) => {
         unread.set(id.value, cause);
+      },
+      causeUnreadUntil: async (id, at) => {
+        putOff.set(id.value, at);
       },
       causeRead: async (ids) => {
         ids.forEach((each) => unread.delete(each.value));
@@ -199,6 +208,14 @@ const reading = (
         },
       },
     ),
+    {
+      causesUnreadable: async ({ teamId }) => {
+        notices.push(`unreadable:${teamId.value}`);
+      },
+      causesReadable: async (teamId) => {
+        notices.push(`readable:${teamId.value}`);
+      },
+    },
     { now: () => now, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -207,7 +224,17 @@ const reading = (
     now = new Date(now.getTime() + ms);
   };
 
-  return { job, unread, saved, savedPatterns, groupings, asked, later };
+  return {
+    job,
+    unread,
+    saved,
+    savedPatterns,
+    groupings,
+    asked,
+    later,
+    putOff,
+    notices,
+  };
 };
 
 describe('reading the outside cause of review feedback recorded earlier (R11-P3-13)', () => {
@@ -340,5 +367,56 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unanswered.unread.size).toBe(1);
     expect(refused.unread.size).toBe(0);
     expect(refused.saved).toEqual([]);
+  });
+
+  it('leaves it unread and reads it a day later when GitHub’s activity does not reach the run’s pushes, never guessing it the run’s', async () => {
+    const { job, unread, saved, asked, later } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => null,
+    });
+
+    await job.processDue();
+
+    expect(asked.count).toBe(2);
+    expect(unread.size).toBe(2);
+    expect(saved).toEqual([]);
+
+    later(60 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(2);
+
+    later(24 * 60 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(4);
+  });
+
+  it('stops asking when GitHub refuses Spotlight the repository, tells the team once, and resolves that once GitHub answers', async () => {
+    let refusing = true;
+    const { job, unread, asked, later, notices } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => {
+        if (refusing) {
+          throw new UpstreamError('GitHub', 'Bad credentials', 401, false);
+        }
+        return [{ ...MOVED[0], heldBase: false }];
+      },
+    });
+
+    await job.processDue();
+    later(11 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(2);
+    expect(unread.size).toBe(2);
+    expect(notices).toEqual(['unreadable:team_1']);
+
+    refusing = false;
+    later(60 * 60_000);
+    await job.processDue();
+
+    expect(unread.size).toBe(0);
+    expect(notices).toEqual(['unreadable:team_1', 'readable:team_1']);
   });
 });

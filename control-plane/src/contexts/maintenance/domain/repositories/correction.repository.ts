@@ -44,12 +44,17 @@ export interface CorrectionRepository {
   attributed(ids: readonly CorrectionId[]): Promise<void>;
   // Queues corrections that went to another run, so their patterns follow them.
   attributeAgain(ids: readonly CorrectionId[]): Promise<void>;
-  // Corrections recorded before Spotlight read their outside cause by commit order, the oldest first, from after the given one.
+  // Corrections whose outside cause is unread by commit order and due by `now`, the oldest first, from after the given one.
   causeUnread(
     limit: number,
     after: Pick<Correction, 'at' | 'id'> | null,
+    now: Date,
   ): Promise<UnreadCause[]>;
+  // Of these corrections, those whose cause is being read, not put off until GitHub can say.
+  causeBeingRead(ids: readonly CorrectionId[]): Promise<ReadonlySet<string>>;
   causeFound(id: CorrectionId, cause: OutsideCause): Promise<void>;
+  // GitHub could not say: the cause stays unread, and is read again at `at`.
+  causeUnreadUntil(id: CorrectionId, at: Date): Promise<void>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;
   readCauseLater(id: CorrectionId): Promise<void>;
 }

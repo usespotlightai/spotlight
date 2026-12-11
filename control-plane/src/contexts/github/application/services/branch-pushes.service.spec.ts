@@ -66,6 +66,22 @@ describe('BranchPushes', () => {
     expect(asked).toEqual(['m1...h1', 'm1...m2']);
   });
 
+  it('says it does not know when GitHub’s activity of the base does not reach the branch’s pushes (R11-P3-13)', async () => {
+    const asked: string[] = [];
+    const known = activity(asked);
+
+    expect(
+      await new BranchPushes(mergeability, {
+        ...known,
+        pushesTo: async (workspace, repository, branch, before) =>
+          branch === 'main'
+            ? null
+            : known.pushesTo(workspace, repository, branch, before),
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], at(5)),
+    ).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
   it('compares nothing more when the base took nothing before the send-back', async () => {
     const asked: string[] = [];
 

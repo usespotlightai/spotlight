@@ -20,7 +20,7 @@ export class BranchPushes implements BranchPushesPort {
     pullRequest: PullRequestUrl,
     heads: readonly string[],
     until: Date,
-  ): Promise<readonly PushOnBaseDto[]> {
+  ): Promise<readonly PushOnBaseDto[] | null> {
     const repository = pullRequest.repository;
     const number = pullRequest.number;
 
@@ -45,21 +45,26 @@ export class BranchPushes implements BranchPushesPort {
       null,
     );
 
+    if (pushed === null) {
+      return null;
+    }
+
     if (pushed.length === 0) {
       return [];
     }
 
-    const against = headsAgainstBase(
-      heads,
-      pushed,
-      await this.activity.pushesTo(
-        workspaceId,
-        repository,
-        base,
-        Math.min(...pushed.map((each) => each.id)),
-      ),
-      until,
+    const onBase = await this.activity.pushesTo(
+      workspaceId,
+      repository,
+      base,
+      Math.min(...pushed.map((each) => each.id)),
     );
+
+    if (onBase === null) {
+      return null;
+    }
+
+    const against = headsAgainstBase(heads, pushed, onBase, until);
 
     return Promise.all(
       against.map(async (each) => {

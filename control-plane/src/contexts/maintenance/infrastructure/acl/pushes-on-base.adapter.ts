@@ -12,7 +12,7 @@ export class PushesOnBase implements PushesOnBasePort {
     pullRequests: readonly string[],
     heads: readonly string[],
     until: Date,
-  ): Promise<readonly PushOnBase[]> {
+  ): Promise<readonly PushOnBase[] | null> {
     if (heads.length === 0) {
       return [];
     }
@@ -23,6 +23,8 @@ export class PushesOnBase implements PushesOnBasePort {
       ),
     );
 
-    return found.flat();
+    const known = found.filter((each) => each !== null);
+
+    return known.length === found.length ? known.flat() : null;
   }
 }

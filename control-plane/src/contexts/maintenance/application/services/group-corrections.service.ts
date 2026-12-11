@@ -54,6 +54,11 @@ const MAX_EXAMPLES = 3;
 
 const MAX_EXAMPLE_TEXT = 600;
 
+// A correction recorded within the day waits this long while Spotlight reads on GitHub whether the base moved under it, so it is grouped once with its cause known. An older one is grouped as it is.
+const CAUSE_READ_WAIT_MS = 60_000;
+
+const CAUSE_READ_FOR_MS = 24 * 60 * 60_000;
+
 const placeOf = (correction: Correction): string | null => {
   const place = correction.place;
 
@@ -273,6 +278,16 @@ export class GroupCorrections implements PendingJobsPort {
 
     if (open.length === 0) {
       return grouping.grouped();
+    }
+
+    const reading = await this.corrections.causeBeingRead(
+      open
+        .filter((each) => now.getTime() - each.at.getTime() < CAUSE_READ_FOR_MS)
+        .map((each) => each.id),
+    );
+
+    if (reading.size > 0) {
+      return grouping.heldUntil(new Date(now.getTime() + CAUSE_READ_WAIT_MS));
     }
 
     const task = await this.work.task(grouping.taskId);

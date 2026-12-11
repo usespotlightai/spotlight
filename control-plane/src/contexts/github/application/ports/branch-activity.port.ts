@@ -11,13 +11,13 @@ export interface ComparedCommitsDto {
 export const BRANCH_ACTIVITY = Symbol('BRANCH_ACTIVITY');
 
 export interface BranchActivityPort {
-  // The pushes GitHub took on the branch, back to the first one before `before` when given.
+  // The pushes GitHub took on the branch, back to the first one before `before` when given. Null when GitHub's activity does not reach that far, or Spotlight stopped paging before it did.
   pushesTo(
     workspaceId: WorkspaceId,
     repository: Repository,
     branch: string,
     before: number | null,
-  ): Promise<readonly BranchPush[]>;
+  ): Promise<readonly BranchPush[] | null>;
   compared(
     workspaceId: WorkspaceId,
     repository: Repository,

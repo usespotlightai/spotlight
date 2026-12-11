@@ -1,3 +1,4 @@
+import { NoGitHubInstallationError } from '@github/application/errors/no-github-installation.error';
 import type {
   BranchActivityPort,
   ComparedCommitsDto,
@@ -24,6 +25,10 @@ const NO_COMMIT = /^0+$/;
 const HOLDS_BASE: ReadonlySet<string> = new Set(['ahead', 'identical']);
 
 const MOST_FILES = 300;
+
+const UNAUTHORIZED = 401;
+
+const REFUSED_TOKEN: ReadonlySet<number> = new Set([401, 403, 404]);
 
 interface Activity {
   readonly id?: number;
@@ -71,7 +76,7 @@ export class GitHubBranchActivity implements BranchActivityPort {
     repository: Repository,
     branch: string,
     before: number | null,
-  ): Promise<readonly BranchPush[]> {
+  ): Promise<readonly BranchPush[] | null> {
     const token = await this.tokenFor(workspaceId);
     const found: BranchPush[] = [];
     let path: string | null =
@@ -89,22 +94,14 @@ export class GitHubBranchActivity implements BranchActivityPort {
       found.push(...pushes);
 
       if (before !== null && pushes.some((each) => each.id < before)) {
-        break;
+        return found;
       }
 
       path = nextOf(response);
     }
 
-    if (before !== null && !found.some((each) => each.id < before)) {
-      throw new UpstreamError(
-        `GitHub's activity of ${branch} in ${repository.value}`,
-        'it does not reach back to the push asked about',
-        null,
-        false,
-      );
-    }
-
-    return found;
+    // Activity that ends before the push asked about, or pages left unread, says nothing of what came before.
+    return before === null && path === null ? found : null;
   }
 
   async compared(
@@ -134,7 +131,25 @@ export class GitHubBranchActivity implements BranchActivityPort {
     };
   }
 
+  // A workspace GitHub will not give a token for cannot be read until a person reconnects it: that is no failure to retry.
   private async tokenFor(workspaceId: WorkspaceId): Promise<string> {
-    return (await this.access.credential(workspaceId)).password;
+    try {
+      return (await this.access.credential(workspaceId)).password;
+    } catch (error) {
+      if (
+        error instanceof NoGitHubInstallationError ||
+        (error instanceof UpstreamError &&
+          error.status !== null &&
+          REFUSED_TOKEN.has(error.status))
+      ) {
+        throw new UpstreamError(
+          'GitHub would not give Spotlight a token for the workspace',
+          error.message,
+          UNAUTHORIZED,
+          false,
+        );
+      }
+      throw error;
+    }
   }
 }

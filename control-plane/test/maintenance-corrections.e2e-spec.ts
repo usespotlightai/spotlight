@@ -294,7 +294,15 @@ let classifiedAs = 'missing-null-check';
 
 let pushes: readonly PushOnBase[] = [];
 
-const pushesOnBase: PushesOnBasePort = { of: async () => pushes };
+// While set, a read of commit order waits for it, as one GitHub has not answered yet.
+let pushesAnswered: Promise<void> | null = null;
+
+const pushesOnBase: PushesOnBasePort = {
+  of: async () => {
+    await pushesAnswered;
+    return pushes;
+  },
+};
 
 let classifiedType: 'codebase' | 'station' = 'codebase';
 
@@ -414,7 +422,13 @@ const said = async (
   await recording.noted(taskId, position, 'message');
 };
 
+// Reads first whether the base moved under agent-review feedback just recorded, which its grouping waits for.
+let readsCausesFirst = true;
+
 const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
+  if (readsCausesFirst) {
+    await app.get(ReadOutsideCauses).processDue();
+  }
   for (const each of tasks) {
     await recording.decided(each);
   }
@@ -1797,6 +1811,53 @@ describe('maintenance from corrections', () => {
           .from(schema.causeUnreadCorrection)
           .where(eq(schema.causeUnreadCorrection.correctionId, kept.id.value)),
       ).toEqual([]);
+    });
+
+    it('groups agent-review feedback only once it read on GitHub whether the base moved under it (R11-P3-13)', async () => {
+      const taskId = withPullRequest();
+      const moved = [
+        {
+          head: 'abc1234',
+          heldBase: true,
+          changed: ['CHANGELOG.md'],
+          baseChangedSince: ['CHANGELOG.md'],
+        },
+      ];
+      let answer = (): void => {};
+      pushesAnswered = new Promise((resolve) => {
+        answer = resolve;
+      });
+      readsCausesFirst = false;
+
+      try {
+        await reviewOf(taskId);
+
+        const [waiting] = await corrections.ofTask(taskId);
+        expect(waiting).toMatchObject({ outside: null, classified: false });
+        // Its grouping waits a minute for the read: let that minute pass.
+        await db
+          .update(schema.taskGrouping)
+          .set({ jobDueAt: null })
+          .where(eq(schema.taskGrouping.taskId, taskId.value));
+      } finally {
+        readsCausesFirst = true;
+        pushes = moved;
+        pushesAnswered = null;
+        answer();
+      }
+
+      try {
+        await grouped(taskId);
+      } finally {
+        pushes = [];
+      }
+
+      const [kept] = await corrections.ofTask(taskId);
+      expect(kept).toMatchObject({
+        outside: 'base-moved',
+        faultsItsRun: false,
+      });
+      expect(kept.classification).toEqual({ verdict: 'none' });
     });
 
     it('marks the pattern member it joins as an agent’s', async () => {
