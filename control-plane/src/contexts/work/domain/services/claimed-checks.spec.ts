@@ -1,6 +1,7 @@
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import {
   claimedChecksIn,
+  type KnownPullRequest,
   misstatedPullRequests,
   unopenedClaim,
   type RanStep,
@@ -555,6 +556,7 @@ describe('unopenedClaim (R11-P3-9)', () => {
     expect(
       unopenedClaim({
         suggestsClosing: true,
+        lastWords: null,
         opensPullRequests: true,
         known: [],
       }),
@@ -570,6 +572,7 @@ describe('unopenedClaim (R11-P3-9)', () => {
     expect(
       unopenedClaim({
         suggestsClosing: true,
+        lastWords: null,
         opensPullRequests: true,
         known: [pullRequest(711, 'open')],
       }),
@@ -577,6 +580,7 @@ describe('unopenedClaim (R11-P3-9)', () => {
     expect(
       unopenedClaim({
         suggestsClosing: true,
+        lastWords: null,
         opensPullRequests: false,
         known: [],
       }),
@@ -584,9 +588,53 @@ describe('unopenedClaim (R11-P3-9)', () => {
     expect(
       unopenedClaim({
         suggestsClosing: false,
+        lastWords: null,
         opensPullRequests: true,
         known: [],
       }),
     ).toEqual([]);
+  });
+
+  describe('a run that ends without a hand-over (R11-P3-19)', () => {
+    const ended = (
+      lastWords: string,
+      known: readonly KnownPullRequest[] = [],
+    ) =>
+      unopenedClaim({
+        suggestsClosing: false,
+        lastWords,
+        opensPullRequests: true,
+        known,
+      });
+
+    it('flags last words that say the work is complete while the task has no pull request', () => {
+      expect(
+        ended(
+          'Handover complete. All changes are sound and ready.\n\n```\nspotlight handover --next done\n```',
+        ),
+      ).toEqual([{ claim: 'complete', why: 'no-pull-request' }]);
+      expect(ended('Done: the fix is in.')).toEqual([
+        { claim: 'complete', why: 'no-pull-request' },
+      ]);
+    });
+
+    it('takes last words that claim nothing, or doubt it, or a task with a pull request', () => {
+      expect(ended('I looked at the diff and found two issues.')).toEqual([]);
+      expect(ended("It isn't done yet: the tests still fail.")).toEqual([]);
+      expect(ended('Should I mark it complete?')).toEqual([]);
+      expect(ended('Done.', [pullRequest(721, 'open')])).toEqual([]);
+    });
+
+    it('takes no claim from code, quotations or a closing question (R11-P3-19)', () => {
+      expect(ended('```\nspotlight handover --next done\n```')).toEqual([]);
+      expect(ended('> Task complete.\n\nThat note is wrong.')).toEqual([]);
+      expect(ended('The issue says "the work is complete".')).toEqual([]);
+      expect(ended('Once this is done, open the pull request.')).toEqual([]);
+      expect(
+        ended(
+          'The implementation is complete. Want me to open a pull request?',
+        ),
+      ).toEqual([]);
+    });
   });
 });

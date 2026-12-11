@@ -60,7 +60,7 @@ export const HandoverFor = {
     line: LineMap | null;
     currentStation: StationId;
     lastWords?: string | null;
-    /** What the run's note claims passes that its own commands do not show passing. */
+    /** What the run's note or last words claim that its own commands or the task's pull requests do not back. */
     unbacked?: readonly UnbackedClaim[];
   }): ResolvedHandover {
     if (input.outcome.stopped) {
@@ -74,11 +74,18 @@ export const HandoverFor = {
       );
     }
 
-    return HandoverFor.outcome(
+    const ended = HandoverFor.outcome(
       input.outcome,
       input.lastWords ?? null,
       input.line?.stationAt(input.currentStation)?.name ?? null,
     );
+
+    return input.outcome.failed
+      ? ended
+      : ResolvedHandover.withNotice(
+          ended,
+          unbackedNotice(input.unbacked ?? []),
+        );
   },
 
   resolve(
