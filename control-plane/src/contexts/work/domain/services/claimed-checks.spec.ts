@@ -624,5 +624,17 @@ describe('unopenedClaim (R11-P3-9)', () => {
       expect(ended('Should I mark it complete?')).toEqual([]);
       expect(ended('Done.', [pullRequest(721, 'open')])).toEqual([]);
     });
+
+    it('takes no claim from code, quotations or a closing question (R11-P3-19)', () => {
+      expect(ended('```\nspotlight handover --next done\n```')).toEqual([]);
+      expect(ended('> Task complete.\n\nThat note is wrong.')).toEqual([]);
+      expect(ended('The issue says "the work is complete".')).toEqual([]);
+      expect(ended('Once this is done, open the pull request.')).toEqual([]);
+      expect(
+        ended(
+          'The implementation is complete. Want me to open a pull request?',
+        ),
+      ).toEqual([]);
+    });
   });
 });
