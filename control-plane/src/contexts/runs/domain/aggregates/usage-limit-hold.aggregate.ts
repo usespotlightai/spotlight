@@ -158,6 +158,17 @@ export class UsageLimitHold {
       : null;
   }
 
+  /** A claim of this run: the hold with the run let through as its probe, this hold when it no longer holds, or null while it keeps the run waiting. */
+  admit(runId: RunId, now: Date): UsageLimitHold | null {
+    const probing = this.letThrough(runId, now);
+
+    if (probing) {
+      return probing;
+    }
+
+    return this.holdsAt(now) ? null : this;
+  }
+
   /** The run let through ended without meeting the limit: the others may start. */
   passedBy(runId: RunId, now: Date): UsageLimitHold {
     return this.probe && this.probedBy(runId) && this.probe.passedAt === null

@@ -817,6 +817,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL,
       RUN_STREAM,
       QueuedRunStores,
+      UsageLimitHolds,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -834,6 +835,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       journal: RunJournalPort,
       stream: RunStreamPort,
       queuedRunStores: QueuedRunStores,
+      usageLimitHolds: UsageLimitHolds,
     ) => {
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
@@ -850,6 +852,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
           provisionFailures: new ProvisionFailureMarks(journal, stream),
           usages,
           queuedRunStores,
+          usageLimitHolds,
         }),
       );
       return true;

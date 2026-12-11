@@ -41,25 +41,39 @@ export class UsageLimitHolds {
   /** Whether a hold on its harness lets this run be claimed now. The first claim once the hold expired takes the one run it lets through; a claim that loses that race is turned away. */
   async letsThrough(run: HarnessedRun, now: Date): Promise<boolean> {
     const found = await this.holds.find(run.workspaceId, run.harness);
+    const admitted = found ? found.admit(run.id, now) : null;
 
-    if (!found) {
+    if (!found || admitted === found) {
       return true;
     }
 
-    const probing = found.letThrough(run.id, now);
-
-    if (!probing) {
-      return !found.holdsAt(now);
+    if (!admitted) {
+      return false;
     }
 
     try {
-      await this.holds.save(probing);
+      await this.holds.save(admitted);
       return true;
     } catch (error) {
       if (error instanceof UsageLimitHoldVersionConflictError) {
         return false;
       }
       throw error;
+    }
+  }
+
+  /** The run let through left its attempt without ending it, so it never showed whether the limit reset: the next claim is let through instead. */
+  async probeLeft(workspaceId: WorkspaceId, runId: RunId): Promise<void> {
+    const probed = (await this.holds.in([workspaceId])).find((each) =>
+      each.probedBy(runId),
+    );
+
+    if (probed) {
+      await this.unprobedBy({
+        id: runId,
+        workspaceId,
+        harness: probed.harness,
+      });
     }
   }
 

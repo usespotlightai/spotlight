@@ -7,6 +7,7 @@ import {
   RUN_FACTS,
   type RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import { RunLeases } from '@runs/application/services/run-leases.service';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq, ne } from 'drizzle-orm';
@@ -378,6 +379,31 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
       .expect(204);
 
     expect((await eventually(claim)).work.run.id).not.toBe(probe.work.run.id);
+  });
+
+  it('lets the next claim through when the run let through lost its lease before it showed anything', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(60 * 60_000));
+    await resetCame();
+
+    const probe = await eventually(claim);
+
+    expect(await claim()).toBeNull();
+
+    await db
+      .update(schema.run)
+      .set({ leaseExpiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(schema.run.id, probe.work.run.id));
+    await app.get(RunLeases, { strict: false }).expireLeases(new Date());
+
+    await eventually(async () =>
+      (await holdOf())?.probeRunId === null ? true : null,
+    );
+
+    const next = await eventually(claim);
+
+    expect(await holdOf()).toMatchObject({ probeRunId: next.work.run.id });
   });
 
   it('lets only one of the claims racing for a hold that just expired through', async () => {

@@ -130,6 +130,21 @@ describe('UsageLimitHold (R11-P3-4)', () => {
     expect(probing.unprobedBy(PROBE).letThrough(OTHER, RESET)).not.toBeNull();
   });
 
+  it('admits a claim as the probe once the hold expired, keeps the others waiting, and admits all once the probe passed', () => {
+    const hold = placed();
+
+    expect(hold.admit(PROBE, later(-MINUTE, RESET))).toBeNull();
+
+    const probing = hold.admit(PROBE, RESET);
+
+    expect(probing?.probedBy(PROBE)).toBe(true);
+    expect(probing?.admit(OTHER, RESET)).toBeNull();
+
+    const lifted = probing?.passedBy(PROBE, later(MINUTE, RESET));
+
+    expect(lifted?.admit(OTHER, later(2 * MINUTE, RESET))).toBe(lifted);
+  });
+
   it('reads back only a hold that met the limit and ends after it began', () => {
     const stored = {
       workspaceId: WorkspaceId.of('ws_1'),

@@ -6,6 +6,7 @@ import type { QueuedRunStores } from '@runs/application/services/queued-run-stor
 import type { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
+import type { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
@@ -15,6 +16,7 @@ import type { RunPaused } from '@runs/domain/events/run-paused.event';
 import type { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
+import type { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import type { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
 import type { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
 import {
@@ -45,6 +47,20 @@ type Ended = RunEnded | RunExhausted | RunCancelled;
 
 type Left = RunLeaseExpired | RunSuspended | RunUnfetched | RunUsageLimited;
 
+// An attempt that left its runner, or was never taken, without meeting the usage limit; one that met it changes the hold as it completes.
+const LEFT_SHORT_OF_THE_LIMIT = [
+  'run.lease-expired',
+  'run.suspended',
+  'run.unfetched',
+  'run.unclaimed',
+];
+
+type LeftShortOfTheLimit =
+  | RunLeaseExpired
+  | RunSuspended
+  | RunUnfetched
+  | RunUnclaimed;
+
 export const runsSubscribers = (reactions: {
   credentials: RunCredentials;
   runners: RunnerLeases;
@@ -54,6 +70,7 @@ export const runsSubscribers = (reactions: {
   provisionFailures: ProvisionFailureMarks;
   usages: RecordRunUsage;
   queuedRunStores: QueuedRunStores;
+  usageLimitHolds: UsageLimitHolds;
 }): readonly DomainEventSubscriber[] => [
   subscribing<Ended>('runs.end-secret-grants-of-ended-run', ENDED, (event) =>
     reactions.credentials.endGrantsOf(event),
@@ -72,6 +89,12 @@ export const runsSubscribers = (reactions: {
   ),
   subscribing<Left>('runs.release-runner-that-left-its-run', LEFT, (event) =>
     reactions.runners.runLeft(event.runner, event.at),
+  ),
+  subscribing<LeftShortOfTheLimit>(
+    'runs.free-usage-limit-probe-of-left-run',
+    LEFT_SHORT_OF_THE_LIMIT,
+    (event) =>
+      reactions.usageLimitHolds.probeLeft(event.workspaceId, event.runId),
   ),
   subscribing<RunPaused>(
     'runs.journal-when-a-run-paused',
