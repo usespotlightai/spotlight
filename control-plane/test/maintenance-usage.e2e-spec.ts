@@ -310,7 +310,7 @@ describe('maintenance from usage', () => {
       ).find(Boolean),
     );
     expect(notice.headline).toBe(
-      'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+      'Implementation runs cost 2.6 times their baseline',
     );
 
     const version = await versionOf(surfaced.id);

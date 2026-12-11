@@ -22,6 +22,7 @@ import {
   DIGEST_PART_SHAPES,
   DIGEST_SHAPE,
 } from '@maintenance/domain/value-objects/digest-shape';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import {
   comebackMeasureOf,
   USAGE_DETECTOR_RULES,
@@ -132,7 +133,29 @@ const findingsOf = (
 const showing = (share: number, of = WASTED_ORDER_WINDOW_RUNS) =>
   runs(of, (index) => (index < share ? [SEARCHED] : []));
 
+const proseText = (paragraph: ProseParagraph | null | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the wasted order detector', () => {
+  it('reads as the station looking up what a later call gives, with the share and the limit', () => {
+    const [finding] = findingsOf(showing(18));
+
+    expect(finding.prose?.headline).toBe(
+      'Implementation runs look up what a later call gives them',
+    );
+    expect(proseText(finding.prose?.paragraphs[0])).toBe(
+      '18 of the last 30 runs at Implementation search for UserService with Grep first. A later call to Read repo/AGENTS.md gives the same thing. That is 60% of the runs, on 4 tasks. The limit is 50% of the runs.',
+    );
+    expect(proseText(finding.prose?.paragraphs[1])).toBe(
+      'The median run makes 14 calls between the lookup and the later call. These calls cost $0.12 in the median run.',
+    );
+    expect(proseText(finding.prose?.proposal)).toBe(
+      'Change the station prompt so that the agents call Read repo/AGENTS.md first, before they search for UserService with Grep.',
+    );
+  });
+
   it('names its numbers as constants, and routes the pattern to a station config search', () => {
     expect(WASTED_ORDER_WINDOW_RUNS).toBe(30);
     expect(WASTED_ORDER_SHARE_PERCENT).toBe(50);

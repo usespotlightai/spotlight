@@ -18,6 +18,7 @@ import type {
   FailedToolCall,
   ToolCallsRead,
 } from '@maintenance/domain/value-objects/failed-tool-call';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
@@ -177,7 +178,36 @@ const afterFix = (
 const factOf = (finding: UsageFinding, label: string): string | undefined =>
   finding.shownFacts.find((each) => each.label === label)?.value;
 
+const shownOf = (paragraph: ProseParagraph | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the failing tool call detector', () => {
+  it('reads as the call that fails on too many tasks, with the error and what came after', () => {
+    const { prose } = foundOn([
+      ...onTasks(['task_a', 'task_b']),
+      failed('task_c', 1, { calls: 1 }),
+    ]);
+
+    expect(prose?.headline).toBe(
+      'Implementation runs fail npm test on 3 tasks',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'Runs at Implementation call npm test and it fails 5 times in 3 runs on 3 tasks in 14 days. The limit is 3 tasks.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'The last error is Error: Cannot find module "vitest". After the first failure, the median run takes 10 more steps. These steps cost $0.30 in 3 runs.',
+    );
+    expect(shownOf(prose?.proposal ?? undefined)).toBe(
+      'Fix what makes npm test fail in the runs. Look at the tool config, a setup step, or how the repository says to use it.',
+    );
+    expect([prose?.share, prose?.examplesLead]).toEqual([
+      null,
+      'Runs that failed',
+    ]);
+  });
+
   it('measures nothing when more than a quarter of the run attempts of its 14 days could not be read, and says how many', () => {
     const failures = onTasks(['task_a', 'task_b', 'task_c']);
     const detectedWith = (others: readonly ReadRun[]) =>

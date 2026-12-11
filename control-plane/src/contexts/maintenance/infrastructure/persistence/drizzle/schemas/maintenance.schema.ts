@@ -157,6 +157,27 @@ export interface UsageFindingColumn {
   readonly configCause?:
     | { readonly kind: 'prompt'; readonly quote: string }
     | { readonly kind: 'hand-back'; readonly note: string };
+  readonly prose?: ProseColumn;
+}
+
+type ProsePartColumn =
+  | { readonly kind: 'text' | 'value'; readonly text: string }
+  | {
+      readonly kind: 'station';
+      readonly stationId: string;
+      readonly name: string;
+    };
+
+export interface ProseColumn {
+  readonly headline: string;
+  readonly paragraphs: readonly (readonly ProsePartColumn[])[];
+  readonly share: {
+    readonly part: string;
+    readonly rest: string;
+    readonly percent: number;
+  } | null;
+  readonly proposal: readonly ProsePartColumn[] | null;
+  readonly examplesLead: string | null;
 }
 
 export const outsideCause = pgEnum('outside_cause', OUTSIDE_CAUSES);

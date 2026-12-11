@@ -1,5 +1,8 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  counted,
+  plural,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
 import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
 import {
   agentConfigOf,
@@ -10,6 +13,14 @@ import {
   tasksOf,
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import {
+  type FindingProse,
+  listedParts,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import {
   MAX_FINDING_EXAMPLES,
@@ -128,8 +139,8 @@ const medianOf = (runs: readonly MeasuredRun[]): number => {
 const byUse = (a: MeasuredRun, b: MeasuredRun): number =>
   useOf(b) - useOf(a) || a.runId.value.localeCompare(b.runId.value);
 
-const windowsOf = (runs: readonly MeasuredRun[]): string => {
-  const windows = [
+const windowSizesOf = (runs: readonly MeasuredRun[]): number[] =>
+  [
     ...new Set(
       runs.flatMap((each) => {
         const read = readOf(each.context);
@@ -139,19 +150,151 @@ const windowsOf = (runs: readonly MeasuredRun[]): string => {
     ),
   ].sort((a, b) => a - b);
 
+const modelNamesOf = (runs: readonly MeasuredRun[]): string[] =>
+  [
+    ...new Set(
+      runs.flatMap((each) => (each.model === null ? [] : [each.model])),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
+const windowsOf = (runs: readonly MeasuredRun[]): string => {
+  const windows = windowSizesOf(runs);
+
   return windows.length === 0
     ? 'Not reported'
     : windows.map((each) => `${tokensOf(each)} tokens`).join(', ');
 };
 
 const modelsOf = (runs: readonly MeasuredRun[]): string => {
-  const models = [
-    ...new Set(
-      runs.flatMap((each) => (each.model === null ? [] : [each.model])),
-    ),
-  ].sort((a, b) => a.localeCompare(b));
+  const models = modelNamesOf(runs);
 
   return models.length === 0 ? 'Not reported' : models.join(', ');
+};
+
+const highestProseOf = (run: MeasuredRun): ProsePart[] => {
+  const read = readOf(run.context);
+
+  if (!read) {
+    return [text('The fullest run overflowed its window before any reading.')];
+  }
+
+  return run.context.overflowed
+    ? [
+        text('The fullest run overflowed its window. Its last reading was '),
+        value(tokensOf(read.tokens)),
+        text(' of '),
+        value(tokensOf(read.window)),
+        text(' tokens.'),
+      ]
+    : [
+        text('The fullest run used '),
+        value(`${percentOf(useOf(run))}%`),
+        text(' of its window, '),
+        value(tokensOf(read.tokens)),
+        text(' of '),
+        value(tokensOf(read.window)),
+        text(' tokens.'),
+      ];
+};
+
+const SHOWN_SETUP = 3;
+
+const setupListOf = <T>(
+  items: readonly T[],
+  partOf: (item: T) => ProsePart,
+  lead: { one: string; many: string; capped: (count: number) => string },
+  after: string,
+): ProsePart[] => {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const shown = items.slice(0, SHOWN_SETUP).map((each) => [partOf(each)]);
+
+  if (items.length > SHOWN_SETUP) {
+    return [
+      text(lead.capped(items.length)),
+      ...listedParts(shown),
+      text(after),
+    ];
+  }
+
+  return [
+    text(plural(items.length, lead.one, lead.many)),
+    ...listedParts(shown),
+    text(after),
+  ];
+};
+
+const setupProseOf = (runs: readonly MeasuredRun[]): ProsePart[] => [
+  ...setupListOf(
+    windowSizesOf(runs),
+    (each) => value(tokensOf(each)),
+    {
+      one: ' The context window is ',
+      many: ' The context windows are ',
+      capped: (count) =>
+        ` The runs use ${count} context window sizes, for example `,
+    },
+    ' tokens.',
+  ),
+  ...setupListOf(
+    modelNamesOf(runs),
+    (each) => value(each),
+    {
+      one: ' The runs use ',
+      many: ' The runs use ',
+      capped: (count) => ` The runs use ${count} models, for example `,
+    },
+    '.',
+  ),
+];
+
+const proseOf = (input: {
+  station: UsageStation;
+  runs: readonly MeasuredRun[];
+  threshold: number;
+  over: number;
+  overflowed: number;
+  median: number;
+  highest: MeasuredRun;
+  which: string;
+}): FindingProse => {
+  const { station, runs, over, overflowed } = input;
+  const use = `${CONTEXT_PRESSURE_USE * 100}%`;
+
+  return {
+    headline: `${station.name} runs often use ${use} or more of the context window`,
+    paragraphs: [
+      [
+        text('At '),
+        stationPart(station),
+        text(', '),
+        value(over),
+        text(` of ${input.which} used ${use} or more of the context window.`),
+        ...(overflowed > 0
+          ? [
+              text(' '),
+              value(overflowed),
+              text(' of them overflowed the window.'),
+            ]
+          : []),
+        text(' The median use is '),
+        value(`${input.median}%`),
+        text('. The limit is '),
+        value(`${input.threshold}%`),
+        text(' of the runs.'),
+      ],
+      [...highestProseOf(input.highest), ...setupProseOf(runs)],
+    ],
+    share: {
+      part: 'Context used',
+      rest: 'Free',
+      percent: Math.min(input.median, 100),
+    },
+    proposal: [text(`${PROPOSAL}.`)],
+    examplesLead: 'Fullest runs',
+  };
 };
 
 interface Measured {
@@ -205,6 +348,16 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
       { label: 'Context window', value: windowsOf(runs) },
       { label: 'Model', value: modelsOf(runs) },
     ],
+    prose: proseOf({
+      station,
+      runs,
+      threshold: measure.threshold,
+      over,
+      overflowed,
+      median: percentOf(medianOf(runs)),
+      highest,
+      which,
+    }),
     examples: [...runs]
       .sort(byUse)
       .slice(0, MAX_FINDING_EXAMPLES)

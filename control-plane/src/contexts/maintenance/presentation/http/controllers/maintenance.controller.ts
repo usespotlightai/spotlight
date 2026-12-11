@@ -283,9 +283,9 @@ export class MaintenanceController {
   @ApiOperation({
     operationId: 'filePattern',
     summary:
-      'Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory',
+      'File a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, and a process pattern from corrections a proposed memory',
     description:
-      'For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.',
+      'For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused. A pattern about how the team works is never filed. It goes to the team when it surfaces, and this request is refused for it.',
   })
   @ApiParam({ name: 'patternId', type: String })
   @ApiBody({ type: FilePatternRequestDto, required: false })
@@ -299,7 +299,7 @@ export class MaintenanceController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'The pattern does not wait for the team, or the title or description is not valid for a task',
+      'The pattern does not wait for the team, the pattern is about how the team works, or the title or description is not valid for a task',
   })
   async file(
     @Param('teamId') teamId: string,
@@ -321,7 +321,7 @@ export class MaintenanceController {
     summary:
       'Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold',
     description:
-      'A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.',
+      'A pattern filed to a maintenance task can be dismissed too. Its slot frees and the task gets a note about it. After that, what happens to the task no longer moves the pattern. The task itself stays where it is for the person to move or delete. A pattern about how the team works can be dismissed while it settles too. Its inbox notice then resolves.',
   })
   @ApiParam({ name: 'patternId', type: String })
   @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
@@ -329,7 +329,7 @@ export class MaintenanceController {
   @ApiBadRequestResponse({ description: 'The reason is not text' })
   @ApiUnprocessableEntityResponse({
     description:
-      'The pattern neither waits for the team nor for its maintenance task, or the reason is too long',
+      'The pattern cannot be dismissed in its state, or the reason is too long. A pattern is dismissed while it waits for the team or for its maintenance task. A pattern about how the team works is also dismissed while it settles',
   })
   async dismiss(
     @Param('teamId') teamId: string,

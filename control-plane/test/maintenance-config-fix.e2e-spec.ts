@@ -125,6 +125,7 @@ const changed = new Map<string, readonly ChangedFile[]>();
 const noted: { taskId: string; text: string }[] = [];
 
 const work = partial<WorkPort>({
+  taskNames: async () => new Map(),
   note: async (taskId, text) => {
     noted.push({ taskId: taskId.value, text });
   },

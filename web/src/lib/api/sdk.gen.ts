@@ -2160,9 +2160,9 @@ export const readPattern = <ThrowOnError extends boolean = false>(options: Optio
 export const readPatternTaskDraft = <ThrowOnError extends boolean = false>(options: Options<ReadPatternTaskDraftData, ThrowOnError>): RequestResult<ReadPatternTaskDraftResponses, ReadPatternTaskDraftErrors, ThrowOnError> => (options.client ?? client).get<ReadPatternTaskDraftResponses, ReadPatternTaskDraftErrors, ThrowOnError>({ url: '/teams/{teamId}/maintenance/patterns/{patternId}/task-draft', ...options });
 
 /**
- * Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory
+ * File a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, and a process pattern from corrections a proposed memory
  *
- * For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.
+ * For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused. A pattern about how the team works is never filed. It goes to the team when it surfaces, and this request is refused for it.
  */
 export const filePattern = <ThrowOnError extends boolean = false>(options: Options<FilePatternData, ThrowOnError>): RequestResult<FilePatternResponses, FilePatternErrors, ThrowOnError> => (options.client ?? client).post<FilePatternResponses, FilePatternErrors, ThrowOnError>({
   url: '/teams/{teamId}/maintenance/patterns/{patternId}/file',
@@ -2176,7 +2176,7 @@ export const filePattern = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold
  *
- * A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.
+ * A pattern filed to a maintenance task can be dismissed too. Its slot frees and the task gets a note about it. After that, what happens to the task no longer moves the pattern. The task itself stays where it is for the person to move or delete. A pattern about how the team works can be dismissed while it settles too. Its inbox notice then resolves.
  */
 export const dismissPattern = <ThrowOnError extends boolean = false>(options: Options<DismissPatternData, ThrowOnError>): RequestResult<DismissPatternResponses, DismissPatternErrors, ThrowOnError> => (options.client ?? client).post<DismissPatternResponses, DismissPatternErrors, ThrowOnError>({
   url: '/teams/{teamId}/maintenance/patterns/{patternId}/dismiss',

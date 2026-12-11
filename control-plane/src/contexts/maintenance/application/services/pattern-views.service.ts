@@ -9,6 +9,8 @@ import type {
   PatternFromUsageDto,
   PatternRouteDto,
   RateChangeDto,
+  FindingProseDto,
+  ProsePartDto,
   UsageFindingDto,
   PatternVerdictWaitDto,
   UsageSettlingDto,
@@ -16,6 +18,10 @@ import type {
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type {
+  StationIcon,
+  StationIconsPort,
+} from '@maintenance/application/ports/station-icons.port';
 import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import {
@@ -56,6 +62,10 @@ import {
   linkRouteOf,
 } from '@maintenance/domain/services/pattern-links';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
+import type {
+  FindingProse,
+  ProsePart,
+} from '@maintenance/domain/value-objects/finding-prose';
 import {
   DAY_MS,
   everyRunCountsAt,
@@ -88,11 +98,44 @@ const revertLinkOf = (
   return { pullRequest: link.value, number: link.number };
 };
 
-const findingOf = (finding: UsageFinding): UsageFindingDto => ({
+interface ProseLookup {
+  readonly icons: ReadonlyMap<string, StationIcon>;
+  readonly titles: ReadonlyMap<string, string>;
+}
+
+const prosePartOf = (part: ProsePart, lookup: ProseLookup): ProsePartDto =>
+  part.kind === 'station'
+    ? {
+        kind: 'station',
+        text: part.name,
+        icon: lookup.icons.get(part.stationId.value) ?? null,
+      }
+    : { kind: part.kind, text: part.text };
+
+const proseOf = (
+  prose: FindingProse,
+  lookup: ProseLookup,
+): FindingProseDto => ({
+  headline: prose.headline,
+  paragraphs: prose.paragraphs.map((each) =>
+    each.map((part) => prosePartOf(part, lookup)),
+  ),
+  share: prose.share && { ...prose.share },
+  proposal:
+    prose.proposal && prose.proposal.map((part) => prosePartOf(part, lookup)),
+  examplesLead: prose.examplesLead,
+});
+
+const findingOf = (
+  finding: UsageFinding,
+  lookup: ProseLookup,
+): UsageFindingDto => ({
   proposal: finding.proposal,
+  prose: finding.prose && proseOf(finding.prose, lookup),
   facts: finding.shownFacts.map((each) => ({ ...each })),
   examples: finding.examples.map((each) => ({
     runId: each.runId.value,
+    taskTitle: lookup.titles.get(each.taskId.value) ?? null,
     beganAt: each.beganAt.toISOString(),
     note: each.note,
     output: each.output,
@@ -275,6 +318,7 @@ export class PatternViews {
     private readonly runs: RunCountsPort,
     private readonly work: WorkPort,
     private readonly memories: UsageMemoriesPort,
+    private readonly icons: StationIconsPort,
     private readonly clock: ClockPort,
   ) {}
 
@@ -282,6 +326,7 @@ export class PatternViews {
     const now = this.clock.now();
     const addressed = await addressedOfEach(this.work, patterns);
     const onLines = await this.onLinesOf(patterns);
+    const lookup = await this.lookupOf(patterns);
     const viewed = await Promise.all(
       patterns.map((each) =>
         this.summaryOf(
@@ -289,6 +334,7 @@ export class PatternViews {
           now,
           addressed.get(each.id.value) ?? null,
           onLines.get(each.lineId.value) ?? patterns,
+          lookup,
         ),
       ),
     );
@@ -308,7 +354,14 @@ export class PatternViews {
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
-        pattern: this.fromUsageOf(pattern, evidence, now, onLine, route),
+        pattern: this.fromUsageOf(
+          pattern,
+          evidence,
+          now,
+          onLine,
+          route,
+          await this.lookupOf([pattern]),
+        ),
         filingBlock,
       };
     }
@@ -416,6 +469,42 @@ export class PatternViews {
     );
   }
 
+  private async lookupOf(patterns: readonly Pattern[]): Promise<ProseLookup> {
+    const findings = patterns.flatMap((each) =>
+      each.evidence.source === 'usage' ? [each] : [],
+    );
+
+    if (findings.length === 0) {
+      return { icons: new Map(), titles: new Map() };
+    }
+
+    const lineIds = [
+      ...new Map(
+        findings.map((each) => [each.lineId.value, each.lineId]),
+      ).values(),
+    ];
+    const taskIds = [
+      ...new Map(
+        findings.flatMap((each) =>
+          each.evidence.source === 'usage'
+            ? each.evidence.finding.examples.map(
+                (example) => [example.taskId.value, example.taskId] as const,
+              )
+            : [],
+        ),
+      ).values(),
+    ];
+
+    const [icons, titles] = await Promise.all([
+      this.icons.ofLines(lineIds),
+      taskIds.length === 0
+        ? new Map<string, string>()
+        : this.work.taskNames(taskIds),
+    ]);
+
+    return { icons, titles };
+  }
+
   private async filingBlockOf(
     pattern: Pattern,
     now: Date,
@@ -478,12 +567,13 @@ export class PatternViews {
     now: Date,
     addressed: AddressedCorrections | null,
     onLine: readonly Pattern[],
+    lookup: ProseLookup,
   ): Promise<PatternDto> {
     const { evidence } = pattern;
     const route = await this.routeOf(pattern);
 
     return evidence.source === 'usage'
-      ? this.fromUsageOf(pattern, evidence, now, onLine, route)
+      ? this.fromUsageOf(pattern, evidence, now, onLine, route, lookup)
       : this.fromCorrectionsOf(
           pattern,
           evidence,
@@ -637,13 +727,14 @@ export class PatternViews {
     now: Date,
     onLine: readonly Pattern[],
     route: PatternRouteDto | null,
+    lookup: ProseLookup,
   ): PatternFromUsageDto {
     return {
       ...this.baseOf(pattern, now, onLine, route),
       source: 'usage',
       detector: evidence.detector,
       stationId: evidence.stationId.value,
-      finding: findingOf(evidence.finding),
+      finding: findingOf(evidence.finding, lookup),
       settling: settlingOf(pattern, evidence),
     };
   }

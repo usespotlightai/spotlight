@@ -207,6 +207,7 @@ stateDiagram-v2
   watching --> surfaced: surface
   surfaced --> watching: hold
   surfaced --> dismissed: dismiss
+  fixing --> dismissed: dismissSettling
   watching --> dismissed: keep
   surfaced --> dismissed: keep
   fixing --> dismissed: keep

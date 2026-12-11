@@ -180,7 +180,7 @@ describe('LinePatterns', () => {
           stationId: 'station_build',
           filesTo: 'search',
           settling: null,
-          finding: { proposal: null, facts: [], examples: [] },
+          finding: { proposal: null, prose: null, facts: [], examples: [] },
         },
       ],
     });

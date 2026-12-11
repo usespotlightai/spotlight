@@ -19,6 +19,7 @@ import {
   DIGEST_PART_SHAPES,
   DIGEST_SHAPE,
 } from '@maintenance/domain/value-objects/digest-shape';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import type {
   LoopedToolCall,
   ToolLoopsRead,
@@ -163,7 +164,41 @@ const settled = (input: {
     now: input.now,
   });
 
+const shownOf = (paragraph: ProseParagraph | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the retry loop detector', () => {
+  it('reads as the call the runs repeat on too many tasks, with the input, the calls and the cost', () => {
+    const { prose } = foundOn([
+      ...onTasks(['task_a', 'task_b']),
+      looped('task_c', 1, {
+        occurrences: 2,
+        longest: 7,
+        calls: 10,
+        cost: { amount: 0.42, currency: 'USD' },
+      }),
+    ]);
+
+    expect(prose?.headline).toBe(
+      'Implementation runs repeat npm test up to 7 times in a row',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'Runs at Implementation repeat npm test on 3 tasks in 14 days. They do it in 4 loops over 3 runs, and the longest loop has 7 calls in a row. The limit is 3 calls in a row on 3 tasks.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      `The repeated input is ${INPUT}. The loops make 18 calls, and the median run makes 4. They cost $0.62 in 3 runs.`,
+    );
+    expect(shownOf(prose?.proposal ?? undefined)).toBe(
+      'Make npm test say what to change when it does not give the agents what they need. Or add a guard that stops the repeat.',
+    );
+    expect([prose?.share, prose?.examplesLead]).toEqual([
+      null,
+      'Runs that looped',
+    ]);
+  });
+
   it('finds one tool call repeated 3 or more times in a row on 3 tasks within 14 days, with the input, the loop lengths, calls and cost', () => {
     const finding = foundOn([
       ...onTasks(['task_a', 'task_b']),

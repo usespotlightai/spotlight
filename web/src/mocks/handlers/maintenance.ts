@@ -50,8 +50,7 @@ const filed = (pattern: Pattern): Pattern => {
     settling:
       pattern.filesTo === 'memory-change'
         ? null
-        : pattern.filesTo === 'team' ||
-            pattern.detector === 'checks-after-hand-over' ||
+        : pattern.detector === 'checks-after-hand-over' ||
             pattern.detector === 'failing-tool-call' ||
             pattern.detector === 'retry-loop'
           ? { window: 'time', runs: 0, tasks: 0, settlesAt: daysAgo(-14) }
@@ -149,12 +148,27 @@ export const maintenanceHandlers: RequestHandler[] = [
         if (!found) {
           return notFound();
         }
+        if (verb === 'file' && found.pattern.filesTo === 'team') {
+          return problem(
+            422,
+            'A pattern is about how the team works, so it settles from when it surfaces and is never filed.',
+          );
+        }
+
         const filesNow =
           verb === 'file' &&
           found.pattern.state === 'watching' &&
           found.pattern.source === 'corrections';
+        const dismissesSettling =
+          verb === 'dismiss' &&
+          found.pattern.state === 'fixing' &&
+          found.pattern.route?.kind === 'team';
 
-        if (found.pattern.state !== 'surfaced' && !filesNow) {
+        if (
+          found.pattern.state !== 'surfaced' &&
+          !filesNow &&
+          !dismissesSettling
+        ) {
           return problem(
             409,
             'Sorry, someone has already decided this pattern.',

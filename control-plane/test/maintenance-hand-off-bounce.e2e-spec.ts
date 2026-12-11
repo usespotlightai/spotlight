@@ -55,10 +55,6 @@ interface LineBody {
   readonly patterns: readonly PatternBody[];
 }
 
-interface DetailBody {
-  readonly pattern: PatternBody;
-}
-
 class ShiftedClock implements ClockPort {
   readonly #system = new SystemClock();
   #shiftMs = 0;
@@ -282,7 +278,7 @@ afterAll(async () => {
 });
 
 describe('maintenance from hand-off bounces', () => {
-  it('surfaces a pair of stations that bounces work on 3 tasks, the team takes it, and it settles 14 days later', async () => {
+  it('surfaces a pair of stations that bounces work on 3 tasks to the team, and it settles 14 days later', async () => {
     const now = clock.now().getTime();
     await bounced(
       'task_a',
@@ -299,18 +295,24 @@ describe('maintenance from hand-off bounces', () => {
     await detection.sweep();
 
     const surfaced = await handOffPattern();
+    const fixedAt = Date.parse(surfaced.fixingSince ?? '');
     expect(surfaced).toMatchObject({
       source: 'usage',
       detector: 'hand-off-bounce',
       stationId: line.buildId,
       type: 'process',
-      state: 'surfaced',
+      state: 'fixing',
+      route: { kind: 'team' },
       summary:
         'Review sent work from Implementation back on 3 tasks in the last 14 days',
       seen: 3,
       tasks: 3,
       filesTo: 'team',
-      settling: null,
+      settling: {
+        window: 'time',
+        runs: 0,
+        settlesAt: new Date(fixedAt + 14 * DAY_MS).toISOString(),
+      },
     });
     expect(surfaced.finding?.proposal).toBe(
       'Agree on what work from Implementation must have before Review takes it',
@@ -324,9 +326,7 @@ describe('maintenance from hand-off bounces', () => {
     const notice = await eventually(async () =>
       (await openNotices()).find((each) => each.subject.endsWith(surfaced.id)),
     );
-    expect(notice.headline).toBe(
-      'The runs show a usage pattern: Review sent work from Implementation back on 3 tasks in the last 14 days',
-    );
+    expect(notice.headline).toBe('Review sends work from Implementation back');
     expect(notice.points).toEqual([
       'Hand-off bounce',
       '3 runs',
@@ -350,37 +350,13 @@ describe('maintenance from hand-off bounces', () => {
       )[0]?.version,
     ).toBe(version);
 
-    const filed = bodyOf<DetailBody>(
-      await served(app)
-        .post(
-          `/api/teams/${line.team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
-        )
-        .set(TEST_USER_HEADER, line.team.owner.value)
-        .expect(200),
-    );
-    const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
-    expect(filed.pattern).toMatchObject({
-      state: 'fixing',
-      route: { kind: 'team' },
-      settling: {
-        window: 'time',
-        runs: 0,
-        settlesAt: new Date(fixedAt + 14 * DAY_MS).toISOString(),
-      },
-    });
-    await eventually(async () =>
-      (
-        await db
-          .select()
-          .from(schema.notice)
-          .where(
-            and(
-              eq(schema.notice.id, notice.id),
-              isNotNull(schema.notice.resolvedAt),
-            ),
-          )
-      ).find(Boolean),
-    );
+    await served(app)
+      .post(
+        `/api/teams/${line.team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+      )
+      .set(TEST_USER_HEADER, line.team.owner.value)
+      .expect(422);
+    expect((await openNotices()).map((each) => each.id)).toContain(notice.id);
 
     await bounced('task_d', new Date(fixedAt + HOUR_MS), 'Still no migration.');
     clock.shifted(DAY_MS);
@@ -396,6 +372,85 @@ describe('maintenance from hand-off bounces', () => {
       state: 'resolved',
       settling: null,
     });
+    await eventually(async () =>
+      (
+        await db
+          .select()
+          .from(schema.notice)
+          .where(
+            and(
+              eq(schema.notice.id, notice.id),
+              isNotNull(schema.notice.resolvedAt),
+            ),
+          )
+      ).find(Boolean),
+    );
+  }, 120_000);
+
+  it('shows the team its notice again, open, when the bounces come back after it resolved, and again after a dismissal runs out', async () => {
+    const pattern = await handOffPattern();
+    expect(pattern.state).toBe('resolved');
+    const noticeOf = async () =>
+      (await openNotices()).find((each) => each.subject.endsWith(pattern.id));
+    expect(await noticeOf()).toBeUndefined();
+
+    const bouncedAgain = async (prefix: string) => {
+      const now = clock.now().getTime();
+
+      for (const days of [3, 2, 1]) {
+        await bounced(
+          `${prefix}_${days}`,
+          new Date(now - days * DAY_MS),
+          'The migration is missing again.',
+        );
+      }
+    };
+
+    await bouncedAgain('task_back');
+    await detection.sweep();
+
+    expect(await handOffPattern()).toMatchObject({
+      state: 'fixing',
+      route: { kind: 'team' },
+    });
+    const reopened = await eventually(noticeOf);
+    expect(reopened.resolvedAt).toBeNull();
+    expect(reopened).toMatchObject({
+      headline: 'Review sends work from Implementation back',
+      link: `insights?tab=patterns&pattern=${pattern.id}`,
+      linkLabel: 'Open the pattern',
+    });
+    expect(reopened.points).toContain('Hand-off bounce');
+
+    await served(app)
+      .post(
+        `/api/teams/${line.team.teamId.value}/maintenance/patterns/${pattern.id}/dismiss`,
+      )
+      .set(TEST_USER_HEADER, line.team.owner.value)
+      .expect(200);
+    expect((await handOffPattern()).state).toBe('dismissed');
+    await eventually(async () =>
+      (await noticeOf()) === undefined ? true : undefined,
+    );
+
+    clock.shifted(91 * DAY_MS);
+    await bouncedAgain('task_return');
+    await detection.sweep();
+
+    expect(await handOffPattern()).toMatchObject({
+      state: 'fixing',
+      route: { kind: 'team' },
+    });
+    const returned = await eventually(noticeOf);
+    expect(returned.id).toBe(reopened.id);
+    expect(returned.resolvedAt).toBeNull();
+    expect(returned).toMatchObject({
+      headline: 'Review sends work from Implementation back',
+      link: `insights?tab=patterns&pattern=${pattern.id}`,
+    });
+    expect(returned.createdAt.getTime()).toBeGreaterThan(
+      reopened.createdAt.getTime(),
+    );
   }, 120_000);
 
   it('surfaces a pair whose next station passes work back itself on 3 tasks, quoting its hand-over notes', async () => {
@@ -444,7 +499,7 @@ describe('maintenance from hand-off bounces', () => {
     expect(surfaced).toMatchObject({
       detector: 'hand-off-bounce',
       stationId: agents.buildId,
-      state: 'surfaced',
+      state: 'fixing',
       summary:
         'Review sent work from Implementation back on 3 tasks in the last 14 days',
       seen: 3,

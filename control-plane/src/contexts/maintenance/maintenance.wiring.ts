@@ -136,6 +136,10 @@ import {
   type SearchOutcomesPort as MaintenanceSearchOutcomesPort,
 } from '@maintenance/application/ports/search-outcomes.port';
 import {
+  STATION_ICONS,
+  type StationIconsPort,
+} from '@maintenance/application/ports/station-icons.port';
+import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
@@ -245,6 +249,7 @@ import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { SearchAskTitles } from '@maintenance/infrastructure/acl/search-ask-titles.adapter';
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
+import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
@@ -395,6 +400,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: LINES,
     inject: [LINES_VIEW],
     useFactory: (lines: LinesViewPort) => new Lines(lines),
+  },
+  {
+    provide: STATION_ICONS,
+    inject: [LINES_VIEW],
+    useFactory: (lines: LinesViewPort) => new StationIcons(lines),
   },
   {
     provide: PATTERN_NOTICES,
@@ -679,6 +689,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       RUN_COUNTS,
       WORK,
       USAGE_MEMORIES,
+      STATION_ICONS,
       CLOCK,
     ],
     useFactory: (
@@ -689,6 +700,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       runs: RunCountsPort,
       work: WorkPort,
       memories: UsageMemoriesPort,
+      icons: StationIconsPort,
       clock: ClockPort,
     ) =>
       new PatternViews(
@@ -699,6 +711,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         runs,
         work,
         memories,
+        icons,
         clock,
       ),
   },

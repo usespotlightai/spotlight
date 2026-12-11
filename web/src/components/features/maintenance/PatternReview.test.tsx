@@ -183,6 +183,7 @@ const usage = (
   merges: [],
   settling: null,
   finding: {
+    prose: null,
     proposal: null,
     facts: [
       {
@@ -194,6 +195,7 @@ const usage = (
     examples: [
       {
         runId: 'run_costly',
+        taskTitle: null,
         beganAt: '2026-11-27T09:00:00.000Z',
         note: '$3.10, accepted',
         output: null,
@@ -399,6 +401,159 @@ describe('PatternReview', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('reads a usage finding as text, with the change it proposes last', () => {
+    showing(
+      usage({
+        detector: 'slow-setup',
+        finding: {
+          proposal: 'Make setup faster',
+          prose: {
+            headline:
+              'Implementation runs spend more than 50% of their time in setup',
+            paragraphs: [
+              [
+                { kind: 'text', text: 'Setup takes ', icon: null },
+                { kind: 'value', text: '2m 41s', icon: null },
+                { kind: 'text', text: ' of a run at ', icon: null },
+                {
+                  kind: 'station',
+                  text: 'Implementation',
+                  icon: { position: 3, count: 5, color: '#edc12b' },
+                },
+                { kind: 'text', text: '.', icon: null },
+              ],
+            ],
+            share: { part: 'Setup', rest: 'Rest of the run', percent: 64 },
+            proposal: [
+              { kind: 'text', text: 'Make the ', icon: null },
+              { kind: 'value', text: 'install', icon: null },
+              { kind: 'text', text: ' step faster.', icon: null },
+            ],
+            examplesLead: 'Slowest runs',
+          },
+          facts: [{ label: 'Setup time', value: '2m 41s per run, median' }],
+          examples: [
+            {
+              runId: 'run_webhooks',
+              taskTitle: 'Sign webhook payloads',
+              beganAt: '2026-11-27T09:00:00.000Z',
+              note: 'Setup took 4m 2s of 5m 10s, 78%',
+              output: null,
+              failedTests: [],
+            },
+            {
+              runId: 'run_billing',
+              taskTitle: null,
+              beganAt: '2026-11-27T10:00:00.000Z',
+              note: 'Setup took 3m 48s of 6m 1s, 63%',
+              output: null,
+              failedTests: [],
+            },
+          ],
+        },
+      }),
+    );
+
+    const finding = screen.getByText(/^Setup takes/);
+
+    expect(finding).toHaveTextContent(
+      'Setup takes 2m 41s of a run at Implementation.',
+    );
+    expect(screen.getByText('2m 41s')).toHaveClass('text-foreground');
+    expect(
+      screen.getByRole('img', { name: 'Setup 64%, Rest of the run 36%' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Slowest runs:/)).toHaveTextContent(
+      /^Slowest runs: Sign webhook payloads and Run on .+\.$/,
+    );
+    expect(
+      screen.getByRole('link', { name: 'Sign webhook payloads' }),
+    ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_webhooks');
+    expect(screen.getByText(/^Make the/)).toHaveTextContent(
+      'Make the install step faster.',
+    );
+    expect(screen.queryByText('Setup time')).not.toBeInTheDocument();
+  });
+
+  it('tells apart two example runs on the one task by when they ran', () => {
+    const example = (runId: string, beganAt: string) => ({
+      runId,
+      taskTitle: 'Billing export',
+      beganAt,
+      note: '$1.10, accepted',
+      output: null,
+      failedTests: [],
+    });
+
+    showing(
+      usage({
+        finding: {
+          proposal: null,
+          prose: {
+            headline: 'Implementation runs cost 2.6 times their baseline',
+            paragraphs: [
+              [{ kind: 'text', text: 'Runs cost more.', icon: null }],
+            ],
+            share: null,
+            proposal: null,
+            examplesLead: 'Most expensive runs',
+          },
+          facts: [],
+          examples: [
+            example('run_first', '2026-11-27T09:00:00.000Z'),
+            example('run_second', '2026-11-28T09:00:00.000Z'),
+          ],
+        },
+      }),
+    );
+
+    const names = screen
+      .getAllByRole('link', { name: /^Billing export, Run on / })
+      .map((each) => each.textContent);
+
+    expect(names).toHaveLength(2);
+    expect(new Set(names).size).toBe(2);
+  });
+
+  it('lists the example runs of a finding read as text when they quote what a run printed', () => {
+    showing(
+      usage({
+        detector: 'failing-tool-call',
+        finding: {
+          proposal: null,
+          prose: {
+            headline: 'Implementation runs fail bash on 6 tasks',
+            paragraphs: [[{ kind: 'text', text: 'Runs fail.', icon: null }]],
+            share: null,
+            proposal: null,
+            examplesLead: 'Runs that failed',
+          },
+          facts: [],
+          examples: [
+            {
+              runId: 'run_bash',
+              taskTitle: 'Billing export',
+              beganAt: '2026-11-27T09:00:00.000Z',
+              note: 'Failed, then 3 more steps',
+              output: 'No such tool available: bash',
+              failedTests: [],
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Runs that failed' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Billing export' }),
+    ).toHaveAttribute('href', '/w/acme/team/team_1/runs/run_bash');
+    expect(
+      screen.getByText('No such tool available: bash'),
+    ).toBeInTheDocument();
+  });
+
   it('shows the failed tests of a check that fails after hand-over, and why they failed', () => {
     showing(
       usage({
@@ -406,11 +561,13 @@ describe('PatternReview', () => {
         type: 'codebase',
         filesTo: 'task',
         finding: {
+          prose: null,
           proposal: 'Find out why the same tests fail on different tasks',
           facts: [{ label: 'Check', value: 'npm test' }],
           examples: [
             {
               runId: 'run_check',
+              taskTitle: null,
               beganAt: '2026-11-27T09:00:00.000Z',
               note: 'Failed after hand-over',
               output:
@@ -577,7 +734,44 @@ describe('PatternReview', () => {
     says(0, 'time', 'Fixed, counting runs from Dec 12');
   });
 
-  it('shows a hand-off bounce with the change it proposes, and lets the team take it', async () => {
+  it('says a slow setup shown to the team counts the runs since then, not since a fix', () => {
+    const shown = (runs: number, waitingFor: UsageWaitingFor) =>
+      showing(
+        usage({
+          type: 'process',
+          detector: 'slow-setup',
+          filesTo: 'team',
+          state: 'fixing',
+          fixingSince: '2026-11-28T10:00:00.000Z',
+          route: {
+            kind: 'team',
+            taskId: null,
+            memoryId: null,
+            revisionId: null,
+            retirementId: null,
+            pullRequest: null,
+          },
+          settling: {
+            window: 'runs',
+            runs,
+            needs: 10,
+            waitingFor,
+            everyRunCountsAt: '2026-12-12T10:00:00.000Z',
+          },
+        }),
+      );
+    const says = (runs: number, waitingFor: UsageWaitingFor, text: string) => {
+      const view = shown(runs, waitingFor);
+      expect(screen.getByText(text)).toBeInTheDocument();
+      view.unmount();
+    };
+
+    says(0, 'runs', 'Shown to the team, waiting for runs');
+    says(3, 'runs', 'Shown to the team, 3 of 10 runs since then');
+    says(0, 'runs-on-new-config', 'Shown to the team, waiting for runs');
+  });
+
+  it('shows a hand-off bounce with the change it proposes, settling from when it surfaced, and lets the team dismiss it', async () => {
     showing(
       usage({
         key: 'usage:hand-off-bounce:station_build:station_review',
@@ -586,15 +780,33 @@ describe('PatternReview', () => {
         type: 'process',
         detector: 'hand-off-bounce',
         filesTo: 'team',
+        state: 'fixing',
+        fixingSince: '2026-11-28T10:00:00.000Z',
+        route: {
+          kind: 'team',
+          taskId: null,
+          memoryId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
+        },
+        settling: {
+          window: 'time',
+          runs: 0,
+          tasks: 0,
+          settlesAt: '2026-12-12T10:00:00.000Z',
+        },
         seen: 4,
         tasks: 3,
         finding: {
+          prose: null,
           proposal:
             'Agree on what work from Implementation must have before Review takes it',
           facts: [{ label: 'Sent back by', value: 'Review' }],
           examples: [
             {
               runId: 'run_review',
+              taskTitle: null,
               beganAt: '2026-11-27T10:00:00.000Z',
               note: '“## Review: **The migration is missing.** Add `0042_retry.sql`…”',
               output: null,
@@ -620,16 +832,14 @@ describe('PatternReview', () => {
       ),
     ).toBeInTheDocument();
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Take it as a team' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 
     expect(decide.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ decision: 'file' }),
+      expect.objectContaining({ decision: 'dismiss' }),
     );
   });
 
-  it('says the team took a hand-off bounce and when it settles', () => {
+  it('says a hand-off bounce was shown to the team and when it settles', () => {
     const taken = (runs: number, tasks: number) =>
       showing(
         usage({
@@ -657,15 +867,17 @@ describe('PatternReview', () => {
 
     const view = taken(0, 0);
     expect(
-      screen.getByText('The team took it, settles on Dec 12'),
+      screen.getByText('Shown to the team, settles on Dec 12'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /team took it/ })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Shown to the team/ }),
+    ).toBeNull();
     view.unmount();
 
     taken(1, 1);
     expect(
       screen.getByText(
-        'The team took it, settles on Dec 12, seen again in 1 run on 1 task since',
+        'Shown to the team, settles on Dec 12, seen again in 1 run on 1 task since',
       ),
     ).toBeInTheDocument();
   });

@@ -44,6 +44,7 @@ import {
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import {
+  fileableKindOf,
   filingKindOf,
   filingLeadOf,
   followersFiledWith,
@@ -157,7 +158,7 @@ export class PatternFiling {
 
         pattern.ensureFileable(now);
 
-        const filesTo = filingKindOf(pattern, onLine);
+        const filesTo = fileableKindOf(pattern, onLine);
 
         ensureTaskChangeFits(filesTo, edits(edit));
         ensureTaskTextGiven(edit);
@@ -192,11 +193,6 @@ export class PatternFiling {
                   ? await this.rememberedFromRuns(pattern)
                   : await this.remembered(pattern),
               ),
-            };
-          case 'team':
-            return {
-              kind: 'filed',
-              pattern: await this.filedTo(pattern, { kind: 'team' }),
             };
           case 'memory-change':
             return {

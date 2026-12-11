@@ -7,12 +7,15 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const PATTERN_NOTICES = Symbol('PATTERN_NOTICES');
 
+// ToTeam: the pattern goes to the team when it surfaces, at `at`. Its notice is shown again each time it surfaces.
 export interface PatternNotice {
   readonly patternId: PatternId;
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly summary: string;
   readonly evidence: SurfacedEvidence;
+  readonly toTeam: boolean;
+  readonly at: Date;
 }
 
 // The station search of a pattern ended without a config change: why, and when.
@@ -67,5 +70,6 @@ export interface PatternNoticesPort {
   searchedAgain(notice: SearchedAgainNotice): Promise<void>;
   fixReverted(notice: FixRevertNotice): Promise<void>;
   revertSuggested(notice: RevertSuggestion): Promise<void>;
-  settled(patternId: PatternId, teamId: TeamId): Promise<void>;
+  // At: when the pattern settled, so that a settling from before it surfaced again leaves its notice open.
+  settled(patternId: PatternId, teamId: TeamId, at: Date): Promise<void>;
 }

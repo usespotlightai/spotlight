@@ -41,6 +41,7 @@ export class WorkConfigChangeNotices implements ConfigChangeNoticesPort {
       teamId: outcome.teamId,
       form: 'advice',
       subject: subjectOf(outcome),
+      endedAt: null,
     });
   }
 }

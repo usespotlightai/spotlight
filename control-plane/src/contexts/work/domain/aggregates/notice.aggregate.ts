@@ -29,10 +29,16 @@ interface NoticeState {
   readonly wording: NoticeWording;
   // True when Spotlight resolves the notice once its cause ends, such as a host outage. Then no person resolves or reopens it.
   readonly autoResolve: boolean;
+  // The cause's own times, for a notice shown again each time its cause comes back: when it last came back, and when it last ended. Spotlight orders the notice's comebacks and resolves by these, never by when it handled them.
+  readonly causeSince: Date | null;
+  readonly causeEndedAt: Date | null;
   readonly createdAt: Date;
   readonly resolvedAt: Date | null;
   readonly version: number;
 }
+
+const latestOf = (a: Date | null, b: Date): Date =>
+  a !== null && a.getTime() >= b.getTime() ? a : b;
 
 export interface NoticeAudience {
   readonly addressee: UserId;
@@ -78,12 +84,14 @@ export class Notice extends EventRecorder {
     externalLink: NoticeExternalLink | null;
     wording: NoticeWording;
     autoResolve: boolean;
+    causeSince: Date | null;
     at: Date;
   }): Notice {
     checkedAudience(input.teamId, input.addressee);
 
     const created = new Notice({
       ...input,
+      causeEndedAt: null,
       createdAt: input.at,
       resolvedAt: null,
       version: 0,
@@ -238,6 +246,14 @@ export class Notice extends EventRecorder {
     return this.state.autoResolve;
   }
 
+  get causeSince(): Date | null {
+    return this.state.causeSince;
+  }
+
+  get causeEndedAt(): Date | null {
+    return this.state.causeEndedAt;
+  }
+
   get createdAt(): Date {
     return this.state.createdAt;
   }
@@ -278,16 +294,39 @@ export class Notice extends EventRecorder {
   resolveByPerson(at: Date): Notice {
     this.assertChangedByPerson();
 
-    return this.resolve(at);
+    return this.resolve(at, null);
   }
 
-  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends.
-  resolve(at: Date): Notice {
-    if (this.state.resolvedAt) {
+  // Spotlight resolves the notice, for example when the cause of a notice that resolves itself ends. EndedAt: when the cause ended, when known. An end from before its cause last came back leaves it open.
+  resolve(at: Date, endedAt: Date | null): Notice {
+    const { causeSince, causeEndedAt, createdAt, resolvedAt } = this.state;
+    const endsLater =
+      endedAt !== null &&
+      (causeEndedAt === null || endedAt.getTime() > causeEndedAt.getTime());
+
+    if (resolvedAt !== null) {
+      if (!endsLater) {
+        return this;
+      }
+
+      const ended = new Notice({ ...this.state, causeEndedAt: endedAt });
+      ended.inheritEvents(this);
+      return ended;
+    }
+
+    if (
+      endedAt !== null &&
+      causeSince !== null &&
+      endedAt.getTime() < causeSince.getTime()
+    ) {
       return this;
     }
 
-    const resolved = new Notice({ ...this.state, resolvedAt: at });
+    const resolved = new Notice({
+      ...this.state,
+      resolvedAt: latestOf(createdAt, at),
+      causeEndedAt: endsLater ? endedAt : causeEndedAt,
+    });
     resolved.inheritEvents(this);
     resolved.record(
       new NoticeResolved(
@@ -299,6 +338,62 @@ export class Notice extends EventRecorder {
     );
 
     return resolved;
+  }
+
+  // The cause of a notice that resolves itself came back at cameBackAt. A resolved notice whose cause ended before then is raised again: open, unread, with the wording and links of now. An open notice only keeps when its cause came back. A return no later than the cause last ended or came back, such as a late or repeated one, changes nothing.
+  cameBack(as: {
+    readonly link: NoticeLink;
+    readonly externalLink: NoticeExternalLink | null;
+    readonly wording: NoticeWording;
+    readonly cameBackAt: Date;
+    readonly at: Date;
+  }): Notice {
+    const { causeSince, causeEndedAt, resolvedAt } = this.state;
+
+    if (!this.state.autoResolve) {
+      return this;
+    }
+
+    if (resolvedAt === null) {
+      if (
+        causeSince !== null &&
+        as.cameBackAt.getTime() <= causeSince.getTime()
+      ) {
+        return this;
+      }
+
+      const kept = new Notice({ ...this.state, causeSince: as.cameBackAt });
+      kept.inheritEvents(this);
+      return kept;
+    }
+
+    const last = causeEndedAt ?? causeSince;
+
+    if (last !== null && as.cameBackAt.getTime() <= last.getTime()) {
+      return this;
+    }
+
+    const raised = new Notice({
+      ...this.state,
+      link: as.link,
+      externalLink: as.externalLink,
+      wording: as.wording,
+      causeSince: as.cameBackAt,
+      createdAt: as.at,
+      resolvedAt: null,
+    });
+    raised.inheritEvents(this);
+    raised.record(
+      new NoticeRaised(
+        raised.state.id,
+        raised.state.workspaceId,
+        raised.state.teamId,
+        raised.state.addressee,
+        as.at,
+      ),
+    );
+
+    return raised;
   }
 
   // Only a person reopens a notice, so a notice that resolves itself refuses this.

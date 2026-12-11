@@ -45,6 +45,8 @@ const toNotice = (row: Row): Notice =>
         : null,
     wording: NoticeWording.of({ headline: row.headline, points: row.points }),
     autoResolve: row.autoResolve,
+    causeSince: row.causeSince,
+    causeEndedAt: row.causeEndedAt,
     createdAt: row.createdAt,
     resolvedAt: row.resolvedAt,
     version: row.version,
@@ -92,6 +94,8 @@ export class DrizzleNoticeRepository implements NoticeRepository {
       headline: added.wording.headline,
       points: [...added.wording.points],
       autoResolve: added.autoResolve,
+      causeSince: added.causeSince,
+      causeEndedAt: added.causeEndedAt,
       createdAt: added.createdAt,
       resolvedAt: added.resolvedAt,
       version: added.version,
@@ -103,6 +107,15 @@ export class DrizzleNoticeRepository implements NoticeRepository {
       const written = await this.context.db
         .update(notice)
         .set({
+          link: saved.link.path,
+          linkLabel: saved.link.label,
+          externalUrl: saved.externalLink?.url ?? null,
+          externalLabel: saved.externalLink?.label ?? null,
+          headline: saved.wording.headline,
+          points: [...saved.wording.points],
+          causeSince: saved.causeSince,
+          causeEndedAt: saved.causeEndedAt,
+          createdAt: saved.createdAt,
           resolvedAt: saved.resolvedAt,
           version: saved.version + 1,
         })

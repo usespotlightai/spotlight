@@ -21,6 +21,7 @@ import {
   patternClassification,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
   MemoryReview,
@@ -161,6 +162,11 @@ const ineffective = (): UsageFinding => {
   return finding;
 };
 
+const shownOf = (paragraph: ProseParagraph | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the accepted share interval', () => {
   it('gives the Wilson score interval of one share', () => {
     const interval = wilsonInterval({ accepted: 81, runs: 263 });
@@ -215,6 +221,32 @@ describe('the ineffective memory detector', () => {
       tasks: 4,
       agentFingerprint: null,
     });
+  });
+
+  it('reads as the accepted share with and without the memory, against the effect it must have to help', () => {
+    const { prose } = ineffective();
+
+    expect(prose?.headline).toBe(
+      'Implementation runs do worse with the memory delivery/implementation/pnpm-in-web',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'The memory delivery/implementation/pnpm-in-web says “Use pnpm, not npm, in the web folder.” It briefed 20 of the last 60 runs at Implementation. 4 of these runs were accepted with no correction. That is 20%. Without the memory, 30 of 40 runs were accepted with no correction. That is 75%. To help, a memory must raise the accepted share by 10 points or more.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'With 95% confidence, the memory lowers the accepted share by 28.5 points or more. The agents read the memory during 0 of the last 60 runs.',
+    );
+    expect(prose?.proposal).toBeNull();
+  });
+
+  it('leaves the quote out when the first line of the memory is only harness markup', () => {
+    const prose = found(
+      window({ withIt: 20, acceptedWith: 4, without: 40, acceptedWithout: 30 }),
+      { ...MEMORY, body: '<tool_use_error></tool_use_error>\nUse pnpm.' },
+    )?.prose;
+
+    expect(shownOf(prose?.paragraphs[0])).toMatch(
+      /^The memory delivery\/implementation\/pnpm-in-web briefed 20 of the last 60 runs at Implementation\./u,
+    );
   });
 
   it('quotes the memory, both accepted shares, the difference, its best case, and how it reached the runs', () => {

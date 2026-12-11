@@ -6,7 +6,12 @@ import type {
   PatternFromCorrectionsResponseDto,
   PatternFromUsageResponseDto,
 } from '@/lib/api';
-import type { Pattern, PatternDetail } from '@/lib/maintenance';
+import type {
+  FindingPart,
+  FindingProse,
+  Pattern,
+  PatternDetail,
+} from '@/lib/maintenance';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
 import {
   DELIVERY_ID,
@@ -43,7 +48,7 @@ export const REDISCOVERY_PATTERN_ID = 'pattern_build_rediscovery';
 export const WASTED_ORDER_PATTERN_ID = 'pattern_build_wasted_order';
 
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
-const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
+export const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
 
 const BUILD_STATION_ID = 'station_implementation';
 
@@ -68,6 +73,48 @@ const FILES_TO = {
   process: 'memory',
   memory: 'memory-change',
 } as const;
+
+const STATION_ICONS: Readonly<Record<string, FindingPart['icon']>> = {
+  Spec: { position: 2, count: 5, color: '#5c66d9' },
+  Implementation: { position: 3, count: 5, color: '#edc12b' },
+  'Code Review': { position: 4, count: 5, color: '#56b98d' },
+};
+
+const paragraph = (source: string): FindingPart[] =>
+  source
+    .split(/(\[[^\]]+\]|@\{[^}]+\})/)
+    .filter((each) => each !== '')
+    .map((each): FindingPart => {
+      if (each.startsWith('[')) {
+        return { kind: 'value', text: each.slice(1, -1), icon: null };
+      }
+
+      if (each.startsWith('@{')) {
+        const name = each.slice(2, -1);
+
+        return {
+          kind: 'station',
+          text: name,
+          icon: STATION_ICONS[name] ?? null,
+        };
+      }
+
+      return { kind: 'text', text: each, icon: null };
+    });
+
+const prose = (parts: {
+  headline: string;
+  paragraphs: readonly string[];
+  share?: FindingProse['share'];
+  proposal?: string;
+  examplesLead: string | null;
+}): FindingProse => ({
+  headline: parts.headline,
+  paragraphs: parts.paragraphs.map(paragraph),
+  share: parts.share ?? null,
+  proposal: parts.proposal === undefined ? null : paragraph(parts.proposal),
+  examplesLead: parts.examplesLead,
+});
 
 export type PatternRecord = {
   pattern: Pattern;
@@ -459,6 +506,14 @@ const seed = (): Record<string, PatternRecord> => ({
       tasks: 4,
       finding: {
         proposal: null,
+        prose: prose({
+          headline: 'Implementation runs cost 2.6 times their baseline',
+          paragraphs: [
+            'An accepted run at @{Implementation} costs [$0.84] over the last 10 runs. The baseline is [$0.32] over the 30 runs before, and the limit is [$0.64], 2 times the baseline. [10] of 10 runs were accepted.',
+            'On average a run uses [412.0k] cache read, [2.0k] cache write, [12.0k] input and [800] output tokens. Most runs use [claude-opus-4-5] at [high] effort.',
+          ],
+          examplesLead: 'Most expensive runs',
+        }),
         facts: [
           {
             label: 'Cost per accepted run',
@@ -476,6 +531,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_costly',
+            taskTitle: 'Rework the search index',
             beganAt: hoursAgo(3),
             note: '$3.10, accepted',
             output: null,
@@ -483,6 +539,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_retry',
+            taskTitle: 'Retry failed webhooks',
             beganAt: hoursAgo(5),
             note: '$1.42, accepted',
             output: null,
@@ -490,6 +547,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_docs',
+            taskTitle: 'Update the API docs',
             beganAt: hoursAgo(9),
             note: '$0.97, accepted',
             output: null,
@@ -513,6 +571,13 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 34,
       tasks: 9,
       finding: {
+        prose: prose({
+          headline: 'Implementation runs do not read the our-migrations skill',
+          paragraphs: [
+            'The last [34] runs at @{Implementation} had the skill [our-migrations], and none of them read it. The limit is 30 runs in a row on 2 tasks.',
+          ],
+          examplesLead: 'Latest runs',
+        }),
         proposal: null,
         facts: [
           { label: 'Skill', value: 'our-migrations' },
@@ -522,6 +587,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_costly',
+            taskTitle: 'Rework the search index',
             beganAt: hoursAgo(3),
             note: 'Accepted, did not read our-migrations',
             output: null,
@@ -529,6 +595,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_retry',
+            taskTitle: 'Retry failed webhooks',
             beganAt: hoursAgo(7),
             note: 'Not accepted, did not read our-migrations',
             output: null,
@@ -552,6 +619,18 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 10,
       tasks: 6,
       finding: {
+        prose: prose({
+          headline:
+            'Implementation runs often use 80% or more of the context window',
+          paragraphs: [
+            'At @{Implementation}, [7] of the last 10 runs used [80%] or more of the context window. The median use is [86%]. The limit is 50% of the runs.',
+            'The fullest run used [97%] of its window, [194k] of [200k] tokens. The context window is [200k] tokens. The runs use [claude-sonnet-4-5].',
+          ],
+          share: { part: 'Context used', rest: 'Free', percent: 86 },
+          proposal:
+            'Split the station, shorten its prompt, or move detail into a skill.',
+          examplesLead: 'Fullest runs',
+        }),
         proposal:
           'Split the station, shorten its prompt, or move detail into a skill',
         facts: [
@@ -564,6 +643,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_costly',
+            taskTitle: 'Rework the search index',
             beganAt: hoursAgo(3),
             note: '97% of a 200k token context window, accepted',
             output: null,
@@ -571,6 +651,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_retry',
+            taskTitle: 'Retry failed webhooks',
             beganAt: hoursAgo(7),
             note: '91% of a 200k token context window, not accepted',
             output: null,
@@ -591,11 +672,36 @@ const seed = (): Record<string, PatternRecord> => ({
       detector: 'hand-off-bounce',
       filesTo: 'team',
       stationId: BUILD_STATION_ID,
-      state: 'surfaced',
+      state: 'fixing',
+      fixingSince: hoursAgo(1),
+      route: {
+        kind: 'team',
+        taskId: null,
+        memoryId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
+      settling: {
+        window: 'time',
+        runs: 0,
+        tasks: 0,
+        settlesAt: daysAgo(-14),
+      },
       rank: 4 / 3,
       seen: 5,
       tasks: 4,
       finding: {
+        prose: prose({
+          headline: 'Code Review sends work from Implementation back',
+          paragraphs: [
+            '@{Code Review} sent work from @{Implementation} back on [4] tasks in the last 14 days. It sent back [5] runs in all. The limit is 3 tasks.',
+            '[2] of 5 runs give a reason. The latest reason is “[The new route has no tests]”.',
+          ],
+          proposal:
+            'Agree on what work from [Implementation] must have before [Code Review] takes it.',
+          examplesLead: 'Runs sent back',
+        }),
         proposal:
           'Agree on what work from Implementation must have before Review takes it',
         facts: [
@@ -608,6 +714,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_review_migration',
+            taskTitle: 'Migrate user settings',
             beganAt: hoursAgo(11),
             note: '“The migration is missing, so the new column never ships.”',
             output: null,
@@ -615,6 +722,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_review_tests',
+            taskTitle: 'Fix flaky login tests',
             beganAt: hoursAgo(15),
             note: '“## Review: send back **No tests for the new endpoint.** Add one for `POST /retries`…”',
             output: null,
@@ -622,6 +730,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_review_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(19),
             note: 'Sent back with no reason given',
             output: null,
@@ -647,6 +756,16 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 5,
       tasks: 4,
       finding: {
+        prose: prose({
+          headline: 'Implementation hands over work that fails npm test',
+          paragraphs: [
+            'Work that @{Implementation} hands over fails [npm test] in [acme/api]. The check failed after hand-over in [5] runs on [4] tasks in 14 days. The limit is 3 tasks.',
+            'The failed tests are [test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent] on [3] tasks.',
+          ],
+          proposal:
+            'Find out why the same tests fail on different tasks, and fix the tests or the code they test. The tests are [test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent]. Tests that fail on work that does not touch them often depend on time, order or machine load.',
+          examplesLead: 'Runs that failed the check',
+        }),
         proposal:
           'Find out why the same tests fail on different tasks, and fix the tests or the code they test: test/db-owner.test.ts > incident owner columns > migrates an old-schema db, and is idempotent. Tests that fail on work that does not touch them often depend on time, order or machine load',
         facts: [
@@ -670,6 +789,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_webhooks',
+            taskTitle: 'Sign webhook payloads',
             beganAt: hoursAgo(23),
             note: 'Failed after hand-over',
             output: [
@@ -684,6 +804,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(27),
             note: 'Failed after hand-over. The output Spotlight keeps does not show the failure: it keeps only the end of the output',
             output: [
@@ -713,6 +834,16 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 4,
       tasks: 3,
       finding: {
+        prose: prose({
+          headline: 'Implementation runs fail npm run db:migrate on 3 tasks',
+          paragraphs: [
+            'Runs at @{Implementation} call [npm run db:migrate] and it fails [9] times in [4] runs on [3] tasks in 14 days. The limit is 3 tasks. [1] of 5 run attempts could not be read. Spotlight counts them as not failing.',
+            'The last error is [Error: connect ECONNREFUSED 127.0.0.1:5432]. After the first failure, the median run takes [14] more steps. These steps cost [$1.86] in 4 runs.',
+          ],
+          proposal:
+            'Fix what makes [npm run db:migrate] fail in the runs. Look at the tool config, a setup step, or how the repository says to use it.',
+          examplesLead: 'Runs that failed',
+        }),
         proposal:
           'Fix what makes npm run db:migrate fail in the runs: the tool config, a setup step, or how the repository says to use it',
         facts: [
@@ -744,6 +875,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_webhooks',
+            taskTitle: 'Sign webhook payloads',
             beganAt: hoursAgo(31),
             note: 'Failed, then 17 more steps and $0.62',
             output: null,
@@ -751,6 +883,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(80),
             note: 'Failed, then 11 more steps and $0.41',
             output: null,
@@ -783,6 +916,16 @@ const seed = (): Record<string, PatternRecord> => ({
         unappliedParts: [{ kind: 'skill', key: 'tidepool-conventions' }],
       },
       finding: {
+        prose: prose({
+          headline: 'Implementation runs fail bash on 6 tasks',
+          paragraphs: [
+            'Runs at @{Implementation} call [bash] and it fails [8] times in [6] runs on [6] tasks in 14 days. The limit is 3 tasks.',
+            'The last error is [No such tool available: bash. Tool names are case-sensitive].',
+          ],
+          proposal:
+            'Fix what makes [bash] fail in the runs. Look at the tool config, a setup step, or how the repository says to use it.',
+          examplesLead: 'Runs that failed',
+        }),
         proposal:
           'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
         facts: [
@@ -817,6 +960,17 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 4,
       tasks: 3,
       finding: {
+        prose: prose({
+          headline:
+            'Implementation runs repeat gh run view up to 7 times in a row',
+          paragraphs: [
+            'Runs at @{Implementation} repeat [gh run view] on [3] tasks in 14 days. They do it in [5] loops over [4] runs, and the longest loop has [7] calls in a row. The limit is 3 calls in a row on 3 tasks.',
+            'The repeated input is [{"command":"gh run view 19283746501 --log-failed"}]. The loops make [25] calls, and the median run makes [6]. They cost [$0.94] in 4 runs.',
+          ],
+          proposal:
+            'Make [gh run view] say what to change when it does not give the agents what they need. Or add a guard that stops the repeat.',
+          examplesLead: 'Runs that looped',
+        }),
         proposal:
           'Make gh run view say what to change when it does not give the agents what they need, or add a guard that stops the repeat',
         facts: [
@@ -848,6 +1002,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_webhooks',
+            taskTitle: 'Sign webhook payloads',
             beganAt: hoursAgo(31),
             note: 'Called gh run view 7 times in a row, 10 calls in 2 loops and $0.37',
             output: null,
@@ -855,6 +1010,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(80),
             note: 'Called gh run view 4 times in a row, 4 calls in 1 loop and $0.18',
             output: null,
@@ -880,6 +1036,17 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 30,
       tasks: 9,
       finding: {
+        prose: prose({
+          headline:
+            'Implementation runs read the same things before they change anything',
+          paragraphs: [
+            'Runs at @{Implementation} read [src/billing/invoices.ts], [Grep "chargeCustomer"] and [docs/billing.md] before their first change. The most repeated read is in [77%] of the last 30 runs, and [25] of 30 runs make one or more of these reads. The limit is 60% of the runs on 3 tasks.',
+            'Before their first change, these runs make [14] calls, median. That costs [$0.21] per run, median.',
+          ],
+          proposal:
+            'Add what these reads find to the team memory, so that the runs know where to start. Check the draft before you approve it.',
+          examplesLead: 'Runs that read them first',
+        }),
         proposal:
           'Remember where the runs start, and add what these files hold to the memory before you approve it',
         facts: [
@@ -905,6 +1072,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(20),
             note: 'Read src/billing/invoices.ts, Grep "chargeCustomer" and docs/billing.md in 16 calls and $0.24 before its first change',
             output: null,
@@ -912,6 +1080,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_webhooks',
+            taskTitle: 'Sign webhook payloads',
             beganAt: hoursAgo(52),
             note: 'Read src/billing/invoices.ts and docs/billing.md in 11 calls and $0.17 before its first change',
             output: null,
@@ -937,6 +1106,16 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 30,
       tasks: 8,
       finding: {
+        prose: prose({
+          headline: 'Implementation runs look up what a later call gives them',
+          paragraphs: [
+            '[19] of the last 30 runs at @{Implementation} search for [chargeCustomer] with [Grep] first. A later call to [Read docs/billing.md] gives the same thing. That is [63%] of the runs, on [7] tasks. The limit is 50% of the runs.',
+            'The median run makes [9] calls between the lookup and the later call. These calls cost [$0.11] in the median run.',
+          ],
+          proposal:
+            'Change the station prompt so that the agents call [Read docs/billing.md] first, before they search for [chargeCustomer] with [Grep].',
+          examplesLead: 'Runs that looked up first',
+        }),
         proposal:
           'Change the station prompt so that the agents call Read docs/billing.md first, before they search Grep "chargeCustomer"',
         facts: [
@@ -958,6 +1137,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(20),
             note: 'Searched Grep "chargeCustomer" at step 6, then Read docs/billing.md named it at step 17, after 11 calls and $0.13',
             output: null,
@@ -965,6 +1145,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_webhooks',
+            taskTitle: 'Sign webhook payloads',
             beganAt: hoursAgo(52),
             note: 'Searched Grep "chargeCustomer" at step 3, then Read docs/billing.md named it at step 10, after 7 calls and $0.08',
             output: null,
@@ -989,6 +1170,14 @@ const seed = (): Record<string, PatternRecord> => ({
       seen: 20,
       tasks: 5,
       finding: {
+        prose: prose({
+          headline: 'Implementation runs do worse with the memory M-41',
+          paragraphs: [
+            'The memory [M-41] says “[Leave billing-retries alone while billing is being…]” It briefed [20] of the last 60 runs at @{Implementation}. [4] of these runs were accepted with no correction. That is [20%]. Without the memory, [28] of [37] runs were accepted with no correction. That is [76%]. To help, a memory must raise the accepted share by [10 points] or more.',
+            'With 95% confidence, the memory lowers the accepted share by [28.9] points or more. The agents read the memory during [3] of the last 60 runs.',
+          ],
+          examplesLead: 'Runs briefed with it',
+        }),
         proposal: null,
         facts: [
           {
@@ -1011,6 +1200,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_retries_2',
+            taskTitle: 'Retry failed jobs',
             beganAt: hoursAgo(2),
             note: 'Not accepted, briefed with it',
             output: null,
@@ -1018,6 +1208,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_retry',
+            taskTitle: 'Retry failed webhooks',
             beganAt: hoursAgo(5),
             note: 'Not accepted, briefed with it',
             output: null,
@@ -1025,6 +1216,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_docs',
+            taskTitle: 'Update the API docs',
             beganAt: hoursAgo(9),
             note: 'Not accepted, briefed with it',
             output: null,
@@ -1045,13 +1237,41 @@ const seed = (): Record<string, PatternRecord> => ({
       detector: 'slow-setup',
       filesTo: 'team',
       stationId: BUILD_STATION_ID,
-      state: 'surfaced',
+      state: 'fixing',
+      fixingSince: hoursAgo(1),
+      route: {
+        kind: 'team',
+        taskId: null,
+        memoryId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
+      settling: {
+        window: 'runs',
+        runs: 0,
+        needs: 10,
+        waitingFor: 'runs',
+        everyRunCountsAt: daysAgo(-14),
+      },
       rank: 64 / 50,
       seen: 20,
       tasks: 7,
       finding: {
         proposal:
           'Make setup faster with a warm image, a cached install or a smaller checkout',
+        prose: prose({
+          headline:
+            'Implementation runs spend more than 50% of their time in setup',
+          paragraphs: [
+            'Setup takes [2m 41s] of a [4m 12s] run at @{Implementation}, median over the last 20 runs. The limit is [50%] of the run, and [16] of 20 runs reach it. [2] more runs never reached the agent or could not be read, so the median leaves them out.',
+            'The slowest setup step is [setup] at [2m 5s], then [restore] at [22s] and [prepare] at [17s].',
+          ],
+          share: { part: 'Setup', rest: 'Rest of the run', percent: 64 },
+          proposal:
+            'Make the [setup] step faster with a warm image, a cached install or a smaller checkout.',
+          examplesLead: 'Slowest runs',
+        }),
         facts: [
           { label: 'Setup time', value: '2m 41s per run, median' },
           {
@@ -1076,6 +1296,7 @@ const seed = (): Record<string, PatternRecord> => ({
         examples: [
           {
             runId: 'run_build_webhooks',
+            taskTitle: 'Sign webhook payloads',
             beganAt: hoursAgo(31),
             note: 'Setup took 4m 2s of 5m 10s, 78%',
             output: null,
@@ -1083,6 +1304,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_billing',
+            taskTitle: 'Billing export',
             beganAt: hoursAgo(80),
             note: 'Setup took 3m 48s of 6m 1s, 63%',
             output: null,
@@ -1090,6 +1312,7 @@ const seed = (): Record<string, PatternRecord> => ({
           },
           {
             runId: 'run_build_settings',
+            taskTitle: 'Settings page',
             beganAt: hoursAgo(102),
             note: 'Setup took 3m 30s of 5m 2s, 70%',
             output: null,

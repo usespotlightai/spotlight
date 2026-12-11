@@ -4,9 +4,13 @@ export { cut } from '@shared-kernel/domain/cut';
 export const sentence = (text: string): string =>
   /[.!?…]$/u.test(text) ? text : `${text}.`;
 
+/** The word that agrees with a count, as in "1 run was" or "3 runs were". */
+export const plural = (count: number, one: string, many: string): string =>
+  count === 1 ? one : many;
+
 /** A count with its noun in the singular or the plural, as in "1 task" or "3 tasks". */
 export const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
+  `${count} ${plural(count, one, many)}`;
 
 export const listed = (items: readonly string[]): string =>
   items.length <= 1

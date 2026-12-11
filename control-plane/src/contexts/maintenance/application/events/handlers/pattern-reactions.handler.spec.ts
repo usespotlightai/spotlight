@@ -8,10 +8,12 @@ import type {
 } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
+import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type {
   FixProof,
@@ -255,5 +257,88 @@ describe('leaving a station search', () => {
         patternIds: [left.id],
       },
     ]);
+  });
+});
+
+describe('the notice of a surfaced pattern', () => {
+  const SURFACED_AT = new Date('2026-12-01T09:00:00.000Z');
+  const DISMISSED_AT = new Date('2026-12-01T09:05:00.000Z');
+  const surfaced = new PatternSurfaced(
+    PatternId.of('pattern_1'),
+    WorkspaceId.of('ws_1'),
+    TeamId.of('team_1'),
+    LineId.of('line_1'),
+    'Review sent work from Implementation back on 3 tasks',
+    'process',
+    {
+      source: 'usage',
+      detector: 'hand-off-bounce',
+      runs: 4,
+      tasks: 3,
+      proposal: null,
+      headline: null,
+    },
+    true,
+    SURFACED_AT,
+  );
+  const reactedWith = async (now: Pattern | null) => {
+    const calls: string[] = [];
+    const settled = vi.fn(async () => {
+      calls.push('settled');
+    });
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({
+        surfaced: async () => {
+          calls.push('surfaced');
+        },
+        settled,
+      }),
+      partial<PatternFiling>({}),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({ find: async () => now }),
+      partial<RoutesPort>({}),
+      partial<LoggerPort>({}),
+    );
+
+    await reactions.onSurfaced(surfaced);
+
+    return { calls, settled };
+  };
+
+  it('stays open while the pattern waits for the team or settles by how the team works', async () => {
+    expect(
+      (await reactedWith(partial<Pattern>({ keepsNoticeOpen: true }))).calls,
+    ).toEqual(['surfaced']);
+  });
+
+  it('resolves once made when the pattern settled before it, its settling having found no notice', async () => {
+    const dismissed = await reactedWith(
+      partial<Pattern>({
+        keepsNoticeOpen: false,
+        dismissal: {
+          by: null,
+          at: DISMISSED_AT,
+          until: DISMISSED_AT,
+          reason: null,
+        },
+      }),
+    );
+
+    expect(dismissed.calls).toEqual(['surfaced', 'settled']);
+    expect(dismissed.settled).toHaveBeenCalledWith(
+      PatternId.of('pattern_1'),
+      TeamId.of('team_1'),
+      DISMISSED_AT,
+    );
+
+    const gone = await reactedWith(null);
+
+    expect(gone.settled).toHaveBeenCalledWith(
+      PatternId.of('pattern_1'),
+      TeamId.of('team_1'),
+      SURFACED_AT,
+    );
   });
 });

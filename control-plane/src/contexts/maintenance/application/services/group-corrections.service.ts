@@ -454,7 +454,7 @@ export class GroupCorrections implements PendingJobsPort {
           each.why ?? null,
         ),
       );
-      await this.patterns.save(absorption.absorbed.withdrawn());
+      await this.patterns.save(absorption.absorbed.withdrawn(now));
       absorbedInto.set(absorption.absorbed.key, absorption.kept.key);
       this.logger.info(
         {
