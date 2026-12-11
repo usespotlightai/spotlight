@@ -33,6 +33,14 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     asked.push(url);
 
+    if (url.includes('refs%2Fheads%2Felsewhere')) {
+      return json(
+        [{ id: 60, after: 'e1', timestamp: '2026-12-10T10:06:00Z' }],
+        {
+          link: '<https://api.github.com.example.net/repos/acme/api/activity?page=2>; rel="next"',
+        },
+      );
+    }
     if (url.includes('/activity') && url.includes('page=2')) {
       return json([
         { id: 10, after: 'm1', timestamp: '2026-12-10T10:01:00Z' },
@@ -98,6 +106,12 @@ describe('GitHubBranchActivity', () => {
     await expect(
       activity.pushesTo(WORKSPACE, REPOSITORY, 'main', 1),
     ).rejects.toMatchObject({ retryable: false });
+  });
+
+  it('follows no next page on another host', async () => {
+    await activity.pushesTo(WORKSPACE, REPOSITORY, 'elsewhere', null);
+
+    expect(asked).toHaveLength(1);
   });
 
   it('stops at the first page that reaches before the given push', async () => {

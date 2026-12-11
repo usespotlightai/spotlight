@@ -54,7 +54,13 @@ const nextOf = (response: Response): string | null => {
     response.headers.get('link') ?? '',
   )?.[1];
 
-  return next?.startsWith(API) === true ? next.slice(API.length) : null;
+  if (next === undefined || !URL.canParse(next)) {
+    return null;
+  }
+
+  const url = new URL(next);
+
+  return url.origin === API ? `${url.pathname}${url.search}` : null;
 };
 
 export class GitHubBranchActivity implements BranchActivityPort {
