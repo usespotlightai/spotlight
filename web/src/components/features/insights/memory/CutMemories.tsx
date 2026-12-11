@@ -1,11 +1,8 @@
 import { InsightsCard } from '@/components/features/insights/InsightsCard';
-import {
-  EDGE_INDENT,
-  ROW_DIVIDER,
-} from '@/components/shared/nested-table/nested-rows';
+import { MemoryLead } from '@/components/features/insights/memory/MemoryLead';
+import { ROW_DIVIDER } from '@/components/shared/nested-table/nested-rows';
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
-import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { formatCount } from '@/lib/insights';
 import {
   CUT_HEADINGS,
@@ -43,24 +40,15 @@ export function CutMemories({ slug, teamId, memory }: CutMemoriesProps) {
               key={each.revisionId}
               data-slot="cut-memory"
               className={cn(
-                'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2 pr-2 @4xl:grid-cols-subgrid',
+                'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2.5 pr-2 @4xl:grid-cols-subgrid',
                 ROW_DIVIDER,
               )}
             >
-              <p
-                className={cn(
-                  'col-span-full flex min-w-0 items-baseline gap-2 @4xl:col-span-1',
-                  EDGE_INDENT,
-                )}
-              >
-                <TrailLink
-                  to={memoryPath(slug, teamId, each.key)}
-                  className="shrink-0 text-muted-foreground hover:underline"
-                >
-                  {each.key}
-                </TrailLink>
-                <span className="min-w-0 text-foreground">{each.body}</span>
-              </p>
+              <MemoryLead
+                memoryKey={each.key}
+                body={each.body}
+                to={memoryPath(slug, teamId, each.key)}
+              />
               <NestedCell heading="Runs">{formatCount(each.runs)}</NestedCell>
             </li>
           ))}
