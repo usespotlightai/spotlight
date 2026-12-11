@@ -54,6 +54,7 @@ export class GroupingNotices implements GroupingNoticesPort {
         'Check that the Spotlight GitHub App is installed with access to the team’s repositories.',
       ],
       autoResolve: true,
+      cameBackAt: null,
     });
   }
 
@@ -62,6 +63,7 @@ export class GroupingNotices implements GroupingNoticesPort {
       teamId,
       form: 'advice',
       subject: CAUSES_UNREADABLE,
+      endedAt: null,
     });
   }
 }

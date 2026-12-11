@@ -1,3 +1,4 @@
+import type { StationIcon } from '@maintenance/application/ports/station-icons.port';
 import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type {
   ChangeOutcome,
@@ -50,11 +51,33 @@ export interface HistoryCheckDto {
   readonly notCheckable: number;
 }
 
+export type ProsePartDto =
+  | { readonly kind: 'text' | 'value'; readonly text: string }
+  | {
+      readonly kind: 'station';
+      readonly text: string;
+      readonly icon: StationIcon | null;
+    };
+
+export interface FindingProseDto {
+  readonly headline: string;
+  readonly paragraphs: readonly (readonly ProsePartDto[])[];
+  readonly share: {
+    readonly part: string;
+    readonly rest: string;
+    readonly percent: number;
+  } | null;
+  readonly proposal: readonly ProsePartDto[] | null;
+  readonly examplesLead: string | null;
+}
+
 export interface UsageFindingDto {
   readonly proposal: string | null;
+  readonly prose: FindingProseDto | null;
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   readonly examples: readonly {
     readonly runId: string;
+    readonly taskTitle: string | null;
     readonly beganAt: string;
     readonly note: string;
     readonly output: string | null;

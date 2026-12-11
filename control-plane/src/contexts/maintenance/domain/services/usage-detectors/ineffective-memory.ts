@@ -3,10 +3,22 @@ import type {
   UsageSettling,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
+  counted as countedOf,
+  plural,
+} from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
   inStartOrder,
   tasksOf,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import type { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
+import {
+  type FindingProse,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
+import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
 import {
   DAY_MS,
   USAGE_DETECTOR_RULES,
@@ -21,6 +33,7 @@ import type {
   UsageRun,
   UsageStation,
 } from '@maintenance/domain/value-objects/usage-run';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const EVIDENCE = USAGE_DETECTOR_RULES['ineffective-memory'].evidence;
 
@@ -329,9 +342,6 @@ const percentOf = (share: Share): number =>
 const acceptedOf = (share: Share, since: string): string =>
   `${share.accepted} of ${share.runs} runs${since} (${percentOf(share)}%)`;
 
-const runsOf = (count: number): string =>
-  `${count} ${count === 1 ? 'run' : 'runs'}`;
-
 const acceptedWithoutOf = (comparison: Comparison): string => {
   const { since, before, corrected } = comparison;
   const share = shareOf([...before, ...since], corrected);
@@ -348,7 +358,7 @@ const pointsOf = (points: number): string => {
 
   const size = Math.abs(points);
 
-  return `${size} ${size === 1 ? 'point' : 'points'} ${points > 0 ? 'higher' : 'lower'}`;
+  return `${countedOf(size, 'point', 'points')} ${points > 0 ? 'higher' : 'lower'}`;
 };
 
 export const bestCaseOf = (upper: number): string => {
@@ -359,6 +369,105 @@ export const bestCaseOf = (upper: number): string => {
   }
 
   return `${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? 'higher' : 'lower'}`;
+};
+
+const boundProseOf = (upper: number): ProsePart[] => {
+  const tenths = upper > 0 ? Math.ceil(upper * 1000) : Math.trunc(upper * 1000);
+  const points = `${(Math.abs(tenths) / 10).toFixed(1)} points`;
+
+  if (tenths === 0) {
+    return [
+      text(
+        'With 95% confidence, the memory does not raise the accepted share.',
+      ),
+    ];
+  }
+
+  return tenths > 0
+    ? [
+        text('With 95% confidence, the memory raises the accepted share by '),
+        value(points),
+        text(' at most.'),
+      ]
+    : [
+        text('With 95% confidence, the memory lowers the accepted share by '),
+        value(points),
+        text(' or more.'),
+      ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  memory: UsageMemory;
+  comparison: Comparison;
+}): FindingProse => {
+  const { station, memory, comparison } = input;
+  const { window, withIt, since, before, corrected, interval } = comparison;
+  const withShare = shareOf(withIt, corrected);
+  const withoutShare = shareOf([...before, ...since], corrected);
+  const worse = makesWorse(withShare, withoutShare, interval);
+  const firstLine = firstLineOf(memory.body);
+  const readDuring = window.filter((each) =>
+    readDuringRun(each, memory.id),
+  ).length;
+
+  return {
+    headline: worse
+      ? `${station.name} runs do worse with the memory ${memory.handle}`
+      : `${station.name} runs do no better with the memory ${memory.handle}`,
+    paragraphs: [
+      [
+        text('The memory '),
+        value(memory.handle),
+        ...(nonEmpty(withoutHarnessTags(firstLine).trim())
+          ? [
+              text(' says “'),
+              value(firstLine),
+              text(/[.!?…]$/u.test(firstLine) ? '” It' : '”. It'),
+            ]
+          : []),
+        text(' briefed '),
+        value(withIt.length),
+        text(` of the last ${window.length} runs at `),
+        stationPart(station),
+        text('. '),
+        value(withShare.accepted),
+        text(
+          ` of these runs ${plural(withShare.accepted, 'was', 'were')} accepted with no correction. That is `,
+        ),
+        value(`${percentOf(withShare)}%`),
+        text('. Without the memory, '),
+        value(withoutShare.accepted),
+        text(' of '),
+        value(withoutShare.runs),
+        text(
+          ` ${plural(withoutShare.runs, 'run', 'runs')} ${plural(withoutShare.accepted, 'was', 'were')} accepted with no correction. That is `,
+        ),
+        value(`${percentOf(withoutShare)}%`),
+        text('. To help, a memory must raise the accepted share by '),
+        value(`${Math.round(MIN_EFFECT * 100)} points`),
+        text(' or more.'),
+      ],
+      [
+        ...boundProseOf(interval.upper),
+        ...(before.length === 0
+          ? []
+          : [
+              text(' '),
+              value(before.length),
+              text(
+                ' of the runs without it began before the memory was approved. Other changes since then can cause part of the difference.',
+              ),
+            ]),
+        text(' The agents read the memory during '),
+        value(readDuring),
+        text(` of the last ${window.length} runs.`),
+      ],
+    ],
+    share: null,
+    proposal: null,
+    examplesLead: 'Runs briefed with it',
+  };
 };
 
 const exampleNoteOf = (run: UsageRun, corrected: CorrectedRuns): string => {
@@ -436,7 +545,7 @@ const findingOf = (input: {
         : [
             {
               label: 'Compared over time',
-              value: `${runsOf(before.length)} without it began before it was approved, so other changes since then may account for part of the difference`,
+              value: `${countedOf(before.length, 'run', 'runs')} without it began before it was approved, so other changes since then may account for part of the difference`,
             },
           ]),
       {
@@ -452,6 +561,7 @@ const findingOf = (input: {
         ),
       },
     ],
+    prose: proseOf(input),
     examples: examples.map((each) => ({
       runId: each.runId,
       taskId: each.taskId,

@@ -9,10 +9,18 @@ import {
   counted,
   cut,
   medianOf,
+  plural,
 } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import { agentConfigOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import type { RecordedRunsRead } from '@maintenance/domain/value-objects/digest-read';
+import {
+  type FindingProse,
+  type ProsePart,
+  station as stationPart,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import {
   addedCosts,
   type SpentCost,
@@ -239,6 +247,93 @@ const exampleNoteOf = (pair: WastedLookup): string => {
   return `${did} ${lookupOf(pair)} at step ${pair.lookupStep}, then ${laterOf(pair)} named it at step ${pair.laterStep}, after ${counted(pair.calls, 'call', 'calls')}${cost}`;
 };
 
+const lookupProseOf = (pair: WastedLookup, runs: 'one' | 'many'): ProsePart[] =>
+  pair.lookupKind === 'read'
+    ? [text(runs === 'one' ? 'reads ' : 'read '), value(pair.lookupTarget)]
+    : [
+        text(runs === 'one' ? 'searches for ' : 'search for '),
+        value(pair.lookupTarget),
+        text(' with '),
+        value(pair.lookupTool),
+      ];
+
+const spentProseOf = (pairs: readonly WastedLookup[]): ProsePart[] => {
+  const known = knownCostsOf(pairs);
+  const calls = medianOf(pairs.map((each) => each.calls));
+
+  return [
+    text('The median run makes '),
+    value(calls),
+    text(
+      ` ${plural(calls, 'call', 'calls')} between the lookup and the later call.`,
+    ),
+    ...(known === null
+      ? []
+      : [
+          text(plural(calls, ' This call costs ', ' These calls cost ')),
+          value(moneyOf(medianAmountOf(known.costs), known.currency)),
+          text(' in the median run.'),
+        ]),
+  ];
+};
+
+const proseOf = (input: {
+  station: UsageStation;
+  runs: readonly MeasuredRun[];
+  shown: ShownPair;
+  pair: WastedLookup;
+  pairs: readonly WastedLookup[];
+  read: number;
+  threshold: number;
+  share: number;
+  which: string;
+}): FindingProse => {
+  const { pair, shown, threshold } = input;
+  const left = input.read - input.runs.length;
+  const tasks = tasksOf(shown.runs);
+
+  return {
+    headline: `${input.station.name} runs look up what a later call gives them`,
+    paragraphs: [
+      [
+        value(shown.runs.length),
+        text(` of ${input.which} at `),
+        stationPart(input.station),
+        text(' '),
+        ...lookupProseOf(pair, shown.runs.length === 1 ? 'one' : 'many'),
+        text(' first. A later call to '),
+        value(laterOf(pair)),
+        text(' gives the same thing. That is '),
+        value(`${input.share}%`),
+        text(' of the runs, on '),
+        value(tasks),
+        text(` ${plural(tasks, 'task', 'tasks')}. The limit is `),
+        value(`${threshold}%`),
+        text(' of the runs.'),
+        ...(left > 0
+          ? [
+              text(' '),
+              value(left),
+              text(
+                ` more ${plural(left, 'run', 'runs')} could not be read, so the share leaves ${plural(left, 'it', 'them')} out.`,
+              ),
+            ]
+          : []),
+      ],
+      spentProseOf(input.pairs),
+    ],
+    share: null,
+    proposal: [
+      text('Change the station prompt so that the agents call '),
+      value(laterOf(pair)),
+      text(' first, before they '),
+      ...lookupProseOf(pair, 'many'),
+      text('.'),
+    ],
+    examplesLead: 'Runs that looked up first',
+  };
+};
+
 const findingOf = (input: {
   station: UsageStation;
   runs: readonly MeasuredRun[];
@@ -302,6 +397,17 @@ const findingOf = (input: {
       ...costFactOf(pairs),
       ...unmeasuredFactOf({ measured: runs.length, read: input.read }),
     ],
+    prose: proseOf({
+      station,
+      runs,
+      shown,
+      pair,
+      pairs,
+      read: input.read,
+      threshold,
+      share,
+      which,
+    }),
     examples: latest.slice(0, MAX_FINDING_EXAMPLES).flatMap((each) => {
       const own = pairIn(each, shown.key);
 

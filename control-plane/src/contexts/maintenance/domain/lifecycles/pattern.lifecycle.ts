@@ -21,6 +21,7 @@ export const PATTERN_LIFECYCLE = lifecycle(
       surface: { from: ['watching'], to: 'surfaced' },
       hold: { from: ['surfaced'], to: 'watching' },
       dismiss: { from: ['surfaced'], to: 'dismissed' },
+      dismissSettling: { from: ['fixing'], to: 'dismissed' },
       keep: { from: ['watching', 'surfaced', 'fixing'], to: 'dismissed' },
       comeBack: { from: ['dismissed'], to: 'surfaced' },
       fileToTask: { from: ['surfaced'], to: 'filed' },
@@ -48,4 +49,8 @@ export type PatternSurfacing =
   | 'revert'
   | 'handBack';
 
-export type PatternDismissing = 'dismiss' | 'keep' | 'abandon';
+export type PatternDismissing =
+  | 'dismiss'
+  | 'dismissSettling'
+  | 'keep'
+  | 'abandon';

@@ -5,6 +5,7 @@ import {
   unusedSkillSettling,
 } from '@maintenance/domain/services/usage-detectors/unused-skill';
 import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
@@ -65,7 +66,27 @@ const unused = (count = 34): UsageFinding => {
   return finding;
 };
 
+const shownOf = (paragraph: ProseParagraph | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the unused skill detector', () => {
+  it('reads as the runs that had the skill and did not read it, against the limit', () => {
+    const { prose } = unused();
+
+    expect(prose?.headline).toBe(
+      'Implementation runs do not read the our-migrations skill',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'The last 34 runs at Implementation had the skill our-migrations, and none of them read it. The limit is 30 runs in a row on 2 tasks.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      '34 of these 34 runs were accepted without it.',
+    );
+    expect(prose?.proposal).toBeNull();
+  });
+
   it('finds a skill that 30 or more runs in a row up to the newest had and none of them read', () => {
     const finding = unused();
 

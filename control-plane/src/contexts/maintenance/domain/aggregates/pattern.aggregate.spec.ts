@@ -16,6 +16,11 @@ import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.f
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import {
+  type FindingProse,
+  text,
+  value,
+} from '@maintenance/domain/value-objects/finding-prose';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
@@ -473,7 +478,7 @@ describe('a pattern from corrections', () => {
       surfaces: true,
     })
       .joined(member('task_2'), true)
-      .forgot(TaskId.of('task_1'));
+      .forgot(TaskId.of('task_1'), NOW);
 
     expect(started().concerns).toBe('change');
     expect(titles.concerns).toBe('pull-request');
@@ -873,7 +878,7 @@ describe('a pattern from corrections', () => {
       ...new Set(pattern.members.map((each) => each.taskId.value)),
     ]
       .map(TaskId.of)
-      .reduce((left, taskId) => left.forgot(taskId), pattern);
+      .reduce((left, taskId) => left.forgot(taskId, NOW), pattern);
 
     expect(forgot.isWithdrawn).toBe(true);
     expect(forgot.pullEvents()).toMatchObject([
@@ -888,11 +893,15 @@ describe('a pattern from corrections', () => {
 
     expect(
       pattern
-        .without(only.correctionId)
+        .without(only.correctionId, NOW)
         .members.map((each) => each.correctionId),
     ).toEqual([kept.correctionId]);
-    expect(started(only).without(only.correctionId).isWithdrawn).toBe(true);
-    expect(pattern.without(CorrectionId.of('corr_elsewhere'))).toBe(pattern);
+    expect(started(only).without(only.correctionId, NOW).isWithdrawn).toBe(
+      true,
+    );
+    expect(pattern.without(CorrectionId.of('corr_elsewhere'), NOW)).toBe(
+      pattern,
+    );
   });
 
   it('keeps a correction caused outside the station as history once dismissed or resolved (R11-P3-13)', () => {
@@ -909,8 +918,8 @@ describe('a pattern from corrections', () => {
       .quiet(at(RESOLVED_AFTER_MS / DAY_MS));
 
     expect(resolved.state).toBe('resolved');
-    expect(dismissed.without(only.correctionId)).toBe(dismissed);
-    expect(resolved.without(only.correctionId)).toBe(resolved);
+    expect(dismissed.without(only.correctionId, NOW)).toBe(dismissed);
+    expect(resolved.without(only.correctionId, NOW)).toBe(resolved);
   });
 
   it('forgets a deleted task and keeps its tallies and rank true to what remains', () => {
@@ -932,7 +941,7 @@ describe('a pattern from corrections', () => {
             started(first),
           );
           pattern.pullEvents();
-          const forgot = pattern.forgot(TaskId.of(deleted));
+          const forgot = pattern.forgot(TaskId.of(deleted), NOW);
           const kept = members.filter((each) => each.task !== deleted);
           fc.pre(kept.length > 0);
 
@@ -958,9 +967,9 @@ describe('a pattern from corrections', () => {
   });
 
   it('changes no more once withdrawn', () => {
-    const withdrawn = surfaced().withdrawn();
+    const withdrawn = surfaced().withdrawn(NOW);
 
-    expect(withdrawn.withdrawn()).toBe(withdrawn);
+    expect(withdrawn.withdrawn(NOW)).toBe(withdrawn);
     expect(() => withdrawn.filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
   });
 
@@ -988,7 +997,9 @@ describe('a pattern from corrections', () => {
       }),
     );
 
-    expect(checked.forgot(TaskId.of('task_1')).historyCheck?.results).toEqual([
+    expect(
+      checked.forgot(TaskId.of('task_1'), NOW).historyCheck?.results,
+    ).toEqual([
       {
         correctionId: ofTask2.correctionId,
         outcome: 'missed',
@@ -1261,6 +1272,32 @@ describe('a pattern from usage', () => {
       },
     ]);
     expect(found(findingOf(), false).state).toBe('watching');
+  });
+
+  it('surfaces with the headline of its prose, and with none when it has no prose', () => {
+    const prose: FindingProse = {
+      headline: 'Implementation costs 2.6× its baseline',
+      paragraphs: [[text('Each accepted run costs '), value('$0.84')]],
+      share: null,
+      proposal: null,
+      examplesLead: null,
+    };
+
+    expect(found(findingOf({ prose })).pullEvents()).toMatchObject([
+      {
+        kind: 'pattern.surfaced',
+        evidence: {
+          source: 'usage',
+          headline: 'Implementation costs 2.6× its baseline',
+        },
+      },
+    ]);
+    expect(found().pullEvents()).toMatchObject([
+      {
+        kind: 'pattern.surfaced',
+        evidence: { source: 'usage', headline: null },
+      },
+    ]);
   });
 
   it('is found only past its threshold and its evidence minimum', () => {
@@ -1744,14 +1781,14 @@ describe('a pattern from usage', () => {
   });
 
   it('forgets the example runs of a deleted task and keeps its counts', () => {
-    const forgot = found().forgot(TaskId.of('task_1'));
+    const forgot = found().forgot(TaskId.of('task_1'), NOW);
 
     expect(forgot.isWithdrawn).toBe(false);
     expect(
       findingIn(forgot)?.examples.map((each) => each.taskId.value),
     ).toEqual(['task_2']);
     expect(forgot.tally).toEqual({ seen: 10, tasks: 4 });
-    expect(forgot.forgot(TaskId.of('task_9'))).toBe(forgot);
+    expect(forgot.forgot(TaskId.of('task_9'), NOW)).toBe(forgot);
   });
 
   it('is never checked against a corrected history', () => {
@@ -1879,7 +1916,7 @@ const bounceOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
     ...change,
   });
 
-const takenByTeam = () => found(bounceOf()).filed({ kind: 'team' }, NOW);
+const teamPattern = () => found(bounceOf());
 
 describe('a hand-off bounce pattern', () => {
   it('is about how the team works, keyed by the two stations, and goes to the team', () => {
@@ -1899,6 +1936,8 @@ describe('a hand-off bounce pattern', () => {
       {
         kind: 'pattern.surfaced',
         type: 'process',
+        toTeam: true,
+        at: NOW,
         evidence: {
           source: 'usage',
           detector: 'hand-off-bounce',
@@ -1938,26 +1977,86 @@ describe('a hand-off bounce pattern', () => {
     ).toThrow(InvalidPatternError);
   });
 
-  it('goes to fixing at once when the team takes it, and holds no slot', () => {
-    const taken = takenByTeam();
+  it('goes to fixing by the team as soon as it surfaces, files nothing and holds no slot', () => {
+    const pattern = teamPattern();
 
-    expect(taken.state).toBe('fixing');
-    expect(taken.route).toEqual({ kind: 'team' });
-    expect(taken.fixingSince).toEqual(NOW);
-    expect(taken.holdsSlot).toBe(false);
-    expect(taken.fixedIn).toBeNull();
-    expect(settlingIn(taken)).toEqual({
+    expect(pattern.state).toBe('fixing');
+    expect(pattern.route).toEqual({ kind: 'team' });
+    expect(pattern.fixingSince).toEqual(NOW);
+    expect(pattern.holdsSlot).toBe(false);
+    expect(pattern.fixedIn).toBeNull();
+    expect(pattern.history).toMatchObject({ filed: 0 });
+    expect(settlingIn(pattern)).toEqual({
       runs: 0,
       tasks: 0,
       waitingFor: 'window-end',
     });
-    expect(kinds(taken)).toContain('pattern.settled');
+    expect(kinds(teamPattern())).toEqual(['pattern.surfaced']);
+  });
+
+  it('is never filed, to the team or anywhere else', () => {
+    const pattern = teamPattern();
+
+    expect(() => pattern.filed({ kind: 'team' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => pattern.filed({ kind: 'memory', memoryId: 'm' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => pattern.ensureFileable(NOW)).toThrow(InvalidPatternError);
+    expect(() => found(bounceOf(), false).filed({ kind: 'team' }, NOW)).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('can be dismissed while the team works on it, and settles as dismissed', () => {
+    const pattern = teamPattern();
+    pattern.pullEvents();
+    const dismissed = pattern.dismissed(UserId.of('user_1'), at(1));
+
+    expect(dismissed.state).toBe('dismissed');
+    expect(dismissed.route).toBeNull();
+    expect(dismissed.pullEvents()).toMatchObject([
+      { kind: 'pattern.settled', state: 'dismissed' },
+    ]);
+  });
+
+  it('is not dismissed while a task fixes it', () => {
+    const fixing = found().filed(TASK_ROUTE, NOW).merged(NOW);
+
+    expect(fixing.state).toBe('fixing');
+    expect(() => fixing.dismissed(UserId.of('user_1'), at(1))).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('is fixing again when it comes back after a dismissal', () => {
+    const dismissed = teamPattern().dismissed(UserId.of('user_1'), NOW);
+    dismissed.pullEvents();
+    const back = dismissed.measured(
+      bounceOf({ from: at(1), to: at(DISMISSED_FOR_MS / DAY_MS) }),
+      at(DISMISSED_FOR_MS / DAY_MS),
+      true,
+    );
+
+    expect(back.state).toBe('fixing');
+    expect(back.route).toEqual({ kind: 'team' });
+    expect(back.fixingSince).toEqual(at(DISMISSED_FOR_MS / DAY_MS));
+    expect(kinds(back)).toEqual(['pattern.surfaced']);
+  });
+
+  it('settles as resolved when its bounces stop, so its notice closes', () => {
+    const pattern = teamPattern();
+    pattern.pullEvents();
+    const resolved = pattern.settledBy({ kind: 'under' }, at(14));
+
+    expect(resolved.state).toBe('resolved');
+    expect(resolved.pullEvents()).toMatchObject([
+      { kind: 'pattern.settled', state: 'resolved', at: at(14) },
+    ]);
   });
 
   it('goes to the team only as a usage pattern about how the team works', () => {
-    expect(() =>
-      found(bounceOf()).filed({ kind: 'memory', memoryId: 'm' }, NOW),
-    ).toThrow(InvalidPatternError);
     expect(() => found().filed({ kind: 'team' }, NOW)).toThrow(
       InvalidPatternError,
     );
@@ -1977,7 +2076,7 @@ describe('a hand-off bounce pattern', () => {
         },
       }),
     ).toThrow(InconsistentStateError);
-    expect(Pattern.rehydrate(fieldsOf(takenByTeam())).route).toEqual({
+    expect(Pattern.rehydrate(fieldsOf(teamPattern())).route).toEqual({
       kind: 'team',
     });
     const usageIn = (pattern: Pattern) => {
@@ -1988,9 +2087,9 @@ describe('a hand-off bounce pattern', () => {
     };
     expect(() =>
       Pattern.rehydrate({
-        ...fieldsOf(takenByTeam()),
+        ...fieldsOf(teamPattern()),
         evidence: {
-          ...usageIn(takenByTeam()),
+          ...usageIn(teamPattern()),
           settling: { runs: 0, tasks: null, waitingFor: 'runs' },
         },
       }),
@@ -2006,9 +2105,8 @@ describe('a hand-off bounce pattern', () => {
     ).toThrow(InconsistentStateError);
   });
 
-  it('settles by the bounces after the team took it', () => {
-    const taken = takenByTeam();
-    const waiting = taken.settledBy(
+  it('settles by the bounces after it surfaced', () => {
+    const waiting = teamPattern().settledBy(
       {
         kind: 'waiting',
         progress: { runs: 1, tasks: 1, waitingFor: 'window-end' },
@@ -2037,12 +2135,134 @@ describe('a hand-off bounce pattern', () => {
       at(5),
     );
 
-    expect(reopened.state).toBe('surfaced');
-    expect(reopened.route).toBeNull();
+    expect(reopened.state).toBe('fixing');
+    expect(reopened.route).toEqual({ kind: 'team' });
+    expect(reopened.fixingSince).toEqual(at(5));
     expect(kinds(reopened)).toContain('pattern.reopened');
     expect(() =>
       waiting.settledBy({ kind: 'over', finding: bounceOf() }, at(5)),
     ).toThrow(InvalidPatternError);
+  });
+
+  it('surfaces again and settles afresh, without settling first, when it opens again while it settles', () => {
+    const pattern = teamPattern();
+    pattern.pullEvents();
+
+    const reopened = pattern.settledBy(
+      { kind: 'over', finding: bounceOf({ from: at(1), to: at(5) }) },
+      at(5),
+    );
+
+    expect(reopened.state).toBe('fixing');
+    expect(reopened.fixingSince).toEqual(at(5));
+    expect(reopened.surfacedAt).toEqual(at(5));
+    expect(kinds(reopened)).toEqual(['pattern.surfaced', 'pattern.reopened']);
+  });
+
+  it('surfaces again and settles afresh when the bounces come back after it resolved', () => {
+    const resolved = teamPattern().settledBy({ kind: 'under' }, at(14));
+    resolved.pullEvents();
+
+    const reopened = resolved.measured(
+      bounceOf({ from: at(15), to: at(18) }),
+      at(18),
+      true,
+    );
+
+    expect(reopened.state).toBe('fixing');
+    expect(reopened.route).toEqual({ kind: 'team' });
+    expect(reopened.fixingSince).toEqual(at(18));
+    expect(kinds(reopened)).toEqual(['pattern.surfaced', 'pattern.reopened']);
+  });
+
+  it('comes back once its dismissal runs out, though the bounces began before it', () => {
+    const dismissed = teamPattern().dismissed(UserId.of('user_1'), at(1));
+    dismissed.pullEvents();
+    const until = at(1 + DISMISSED_FOR_MS / DAY_MS);
+
+    expect(
+      dismissed.measured(bounceOf({ from: at(-5), to: at(80) }), at(80), true)
+        .state,
+    ).toBe('dismissed');
+
+    const back = dismissed.measured(
+      bounceOf({ from: at(-5), to: until }),
+      until,
+      true,
+    );
+
+    expect(back.state).toBe('fixing');
+    expect(back.fixingSince).toEqual(until);
+    expect(kinds(back)).toEqual(['pattern.surfaced']);
+  });
+
+  const storedSurfaced = () => {
+    const fields = fieldsOf(teamPattern());
+
+    if (fields.evidence.source !== 'usage') {
+      throw new Error('not a usage pattern');
+    }
+
+    return Pattern.rehydrate({
+      ...fields,
+      evidence: { ...fields.evidence, settling: null },
+      stage: {
+        kind: 'surfaced',
+        surfacedAt: at(-2),
+        searchClaimedAt: null,
+        searchEnd: null,
+        searchRefusal: null,
+        configFix: null,
+        fixRevert: null,
+        handBack: null,
+      },
+    });
+  };
+
+  it('moves on to settle from when it surfaced, with no new notice, when a sweep finds it still waiting for the team', () => {
+    for (const swept of [
+      storedSurfaced().measured(null, NOW, true),
+      storedSurfaced().measured(bounceOf(), NOW, true),
+    ]) {
+      expect(swept.state).toBe('fixing');
+      expect(swept.route).toEqual({ kind: 'team' });
+      expect(swept.fixingSince).toEqual(at(-2));
+      expect(swept.surfacedAt).toEqual(at(-2));
+      expect(settlingIn(swept)).toEqual({
+        runs: 0,
+        tasks: 0,
+        waitingFor: 'window-end',
+      });
+      expect(kinds(swept)).toEqual([]);
+    }
+  });
+
+  it('surfaces a reverted task fix as one that does not go to the team, so its notice is not shown again', () => {
+    const reverted = found()
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .fixReverted(
+        {
+          by: PullRequestUrl.of('https://github.com/acme/api/pull/162'),
+          reason: null,
+        },
+        at(1),
+      );
+
+    expect(
+      reverted.pullEvents().filter((each) => each.kind === 'pattern.surfaced'),
+    ).toMatchObject([
+      { toTeam: false, at: NOW },
+      { toTeam: false, at: at(1) },
+    ]);
+  });
+
+  it('is never offered for filing, even while it still waits for the team', () => {
+    expect(storedSurfaced().filingBlock(NOW)).toBe('not-waiting');
+    expect(teamPattern().filingBlock(NOW)).toBe('not-waiting');
+    expect(() => storedSurfaced().ensureFileable(NOW)).toThrow(
+      InvalidPatternError,
+    );
   });
 });
 
@@ -2224,7 +2444,7 @@ describe('a pattern from checks that fail after hand-over', () => {
   });
 
   it('forgets the name and examples of a deleted task', () => {
-    const forgot = checksFound().forgot(TaskId.of('task_3'));
+    const forgot = checksFound().forgot(TaskId.of('task_3'), NOW);
 
     expect(
       findingIn(forgot)?.examples.map((each) => each.taskId.value),
@@ -2824,7 +3044,7 @@ describe('the maintenance slot of a pattern', () => {
   it('frees once its task is dismissed, completes, or every correction is forgotten', () => {
     const forgot = ['task_1', 'task_2']
       .map(TaskId.of)
-      .reduce((left, taskId) => left.forgot(taskId), filed());
+      .reduce((left, taskId) => left.forgot(taskId, NOW), filed());
 
     for (const freed of [
       filed().abandoned(NOW),

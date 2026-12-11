@@ -5527,7 +5527,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/file": {
       "post": {
-        "description": "For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused.",
+        "description": "For a pattern that goes to a task, the body can change the title and description of the task, and the work station it goes to. A body that changes them for a pattern that goes elsewhere is refused. A pattern about how the team works is never filed. It goes to the team when it surfaces, and this request is refused for it.",
         "operationId": "filePattern",
         "parameters": [
           {
@@ -5595,10 +5595,10 @@
             "description": "The line has its most open maintenance tasks, the pattern cannot be routed, or the station is not a work station of the line"
           },
           "422": {
-            "description": "The pattern does not wait for the team, or the title or description is not valid for a task"
+            "description": "The pattern does not wait for the team, the pattern is about how the team works, or the title or description is not valid for a task"
           }
         },
-        "summary": "Act on a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, a process pattern a proposed memory",
+        "summary": "File a pattern: a codebase pattern becomes a maintenance task, a station pattern a station search, and a process pattern from corrections a proposed memory",
         "tags": [
           "maintenance"
         ]
@@ -5606,7 +5606,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/dismiss": {
       "post": {
-        "description": "A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.",
+        "description": "A pattern filed to a maintenance task can be dismissed too. Its slot frees and the task gets a note about it. After that, what happens to the task no longer moves the pattern. The task itself stays where it is for the person to move or delete. A pattern about how the team works can be dismissed while it settles too. Its inbox notice then resolves.",
         "operationId": "dismissPattern",
         "parameters": [
           {
@@ -5671,7 +5671,7 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "422": {
-            "description": "The pattern neither waits for the team nor for its maintenance task, or the reason is too long"
+            "description": "The pattern cannot be dismissed in its state, or the reason is too long. A pattern is dismissed while it waits for the team or for its maintenance task. A pattern about how the team works is also dismissed while it settles"
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
@@ -16468,7 +16468,7 @@
           },
           "route": {
             "nullable": true,
-            "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
+            "description": "Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then",
             "type": "object",
             "allOf": [
               {
@@ -16477,7 +16477,7 @@
             ]
           },
           "filesTo": {
-            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config",
+            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternFilingKind"
@@ -16731,7 +16731,7 @@
             ],
             "nullable": true,
             "example": "slots-full",
-            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
           "corrections": {
             "type": "array",
@@ -16848,6 +16848,145 @@
           "wasted-order"
         ]
       },
+      "ProsePartKind": {
+        "type": "string",
+        "enum": [
+          "text",
+          "value",
+          "station"
+        ],
+        "description": "What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station"
+      },
+      "ProseStationIconResponseDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number",
+            "example": 2,
+            "description": "Where the station sits on its line"
+          },
+          "count": {
+            "type": "number",
+            "example": 4,
+            "description": "How many stations the line has"
+          },
+          "color": {
+            "type": "string",
+            "example": "blue"
+          }
+        },
+        "required": [
+          "position",
+          "count",
+          "color"
+        ]
+      },
+      "ProsePartResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProsePartKind"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "example": "41s",
+            "description": "The text to show, or the name of the station"
+          },
+          "icon": {
+            "nullable": true,
+            "description": "The icon of the station. None for text and values, and when the station is gone",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProseStationIconResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "icon"
+        ]
+      },
+      "ProseShareResponseDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "Setup"
+          },
+          "rest": {
+            "type": "string",
+            "example": "Rest of the run"
+          },
+          "percent": {
+            "type": "number",
+            "example": 53,
+            "description": "The whole percent of a run the part takes"
+          }
+        },
+        "required": [
+          "part",
+          "rest",
+          "percent"
+        ]
+      },
+      "FindingProseResponseDto": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "example": "Review runs spend more than 50% of their time in setup"
+          },
+          "paragraphs": {
+            "type": "array",
+            "description": "What the runs show, as paragraphs of parts",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProsePartResponseDto"
+              }
+            }
+          },
+          "share": {
+            "nullable": true,
+            "description": "The share of a run the finding is about, when it is about one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProseShareResponseDto"
+              }
+            ]
+          },
+          "proposal": {
+            "nullable": true,
+            "description": "The change the finding proposes, or none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProsePartResponseDto"
+            }
+          },
+          "examplesLead": {
+            "type": "string",
+            "nullable": true,
+            "example": "Slowest runs",
+            "description": "The label before the example runs, or none when it shows none"
+          }
+        },
+        "required": [
+          "headline",
+          "paragraphs",
+          "share",
+          "proposal",
+          "examplesLead"
+        ]
+      },
       "UsageFactResponseDto": {
         "type": "object",
         "properties": {
@@ -16871,6 +17010,12 @@
           "runId": {
             "type": "string",
             "example": "run_1"
+          },
+          "taskTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Fix login redirect",
+            "description": "The title of the task the run worked on, or none when the task is gone"
           },
           "beganAt": {
             "type": "string",
@@ -16899,6 +17044,7 @@
         },
         "required": [
           "runId",
+          "taskTitle",
           "beganAt",
           "note",
           "output",
@@ -16913,6 +17059,16 @@
             "nullable": true,
             "example": "Agree on what work from Implementation must have before Review takes it",
             "description": "The change it proposes to the team, when it goes to the team"
+          },
+          "prose": {
+            "nullable": true,
+            "description": "How the finding reads to a person, as text from its detector",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FindingProseResponseDto"
+              }
+            ]
           },
           "facts": {
             "description": "What the runs show: the measure against its baseline, the token split, model and effort",
@@ -16931,6 +17087,7 @@
         },
         "required": [
           "proposal",
+          "prose",
           "facts",
           "examples"
         ]
@@ -17114,7 +17271,7 @@
           },
           "route": {
             "nullable": true,
-            "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
+            "description": "Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then",
             "type": "object",
             "allOf": [
               {
@@ -17123,7 +17280,7 @@
             ]
           },
           "filesTo": {
-            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config",
+            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternFilingKind"
@@ -17266,7 +17423,7 @@
             ],
             "nullable": true,
             "example": "slots-full",
-            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+            "description": "What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           }
         },
         "required": [

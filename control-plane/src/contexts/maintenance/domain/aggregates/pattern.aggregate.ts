@@ -94,6 +94,11 @@ export const READY_AT = {
 
 export type PatternFilingBlock = 'not-waiting' | 'search-asked';
 
+export const teamPatternUnfiled = (): InvalidPatternError =>
+  new InvalidPatternError(
+    'is about how the team works, so it settles from when it surfaces and is never filed',
+  );
+
 export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
@@ -452,6 +457,8 @@ const SETTLED_BY_REVIEW: Readonly<
 
 const settlesByReview = (detector: UsageDetector): boolean =>
   USAGE_DETECTOR_RULES[detector].settle.kind === 'review';
+
+const TEAM_ROUTE: Extract<PatternRoute, { kind: 'team' }> = { kind: 'team' };
 
 const ROUTES_OF_ONE_TYPE = [
   'team',
@@ -1049,6 +1056,14 @@ export class Pattern extends EventRecorder {
     return this.waitingForTheTeam?.searchRefusal ?? null;
   }
 
+  // Its inbox notice stays open while it waits for the team, or while it settles by how the team works.
+  get keepsNoticeOpen(): boolean {
+    return (
+      this.state === 'surfaced' ||
+      (this.state === 'fixing' && this.route?.kind === 'team')
+    );
+  }
+
   get dismissal(): PatternDismissal | null {
     return this.s.stage.kind === 'dismissed' ? this.s.stage.dismissal : null;
   }
@@ -1351,8 +1366,8 @@ export class Pattern extends EventRecorder {
     if (!finding) {
       return this.state === 'watching' &&
         now.getTime() - evidence.finding.to.getTime() >= WITHDRAWN_UNSEEN_MS
-        ? this.withdrawn()
-        : this;
+        ? this.withdrawn(now)
+        : this.settlingWhenTheTeamWorks();
     }
 
     if (finding.key !== this.s.key) {
@@ -1369,6 +1384,7 @@ export class Pattern extends EventRecorder {
           ? this.foundAgain(finding).surfaced('surface', now)
           : this.foundAgain(finding);
       case 'surfaced':
+        return this.foundAgain(finding).settlingWhenTheTeamWorks();
       case 'filed':
         return this.foundAgain(finding);
       case 'fixing':
@@ -1406,7 +1422,7 @@ export class Pattern extends EventRecorder {
         const held = this.with({
           stage: { kind: PATTERN_LIFECYCLE.next('hold', stage.kind) },
         });
-        held.record(new PatternSettled(this.s.id, this.s.teamId, 'held'));
+        held.record(new PatternSettled(this.s.id, this.s.teamId, 'held', now));
         return held;
       }
       case 'kept':
@@ -1436,7 +1452,7 @@ export class Pattern extends EventRecorder {
 
     return this.state === 'watching' ||
       (this.state === 'surfaced' && this.waitingBlock(now) !== 'search-asked')
-      ? this.withdrawn()
+      ? this.withdrawn(now)
       : this;
   }
 
@@ -1474,9 +1490,9 @@ export class Pattern extends EventRecorder {
         return this.with({ evidence: settled });
       }
       case 'under':
-        return this.resolved(stage);
+        return this.resolved(stage, now);
       case 'incomparable':
-        return this.withdrawn();
+        return this.withdrawn(now);
       case 'kept':
         return this.dismissedAt('keep', settling.by, now, settling.until);
       case 'over':
@@ -1495,6 +1511,10 @@ export class Pattern extends EventRecorder {
   }
 
   filingBlock(now: Date): PatternFilingBlock | null {
+    if (this.filesTo === 'team') {
+      return 'not-waiting';
+    }
+
     return this.bringsForward ? null : this.waitingBlock(now);
   }
 
@@ -1523,6 +1543,10 @@ export class Pattern extends EventRecorder {
 
   private fileable(now: Date): SurfacedStage {
     const { stage } = this.s;
+
+    if (this.filesTo === 'team') {
+      throw teamPatternUnfiled();
+    }
 
     if (this.bringsForward) {
       return {
@@ -1740,7 +1764,7 @@ export class Pattern extends EventRecorder {
       canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
       searchedWith,
     });
-    filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
+    filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed', now));
     return filed;
   }
 
@@ -1841,7 +1865,7 @@ export class Pattern extends EventRecorder {
       searchFix: null,
       canaryVerdict: null,
     });
-    resumed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
+    resumed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed', now));
     return resumed;
   }
 
@@ -2262,14 +2286,16 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  withdrawn(): Pattern {
+  withdrawn(now: Date): Pattern {
     if (this.isWithdrawn) {
       return this;
     }
 
     const withdrawn = new Pattern(this.s, true);
     withdrawn.inheritEvents(this);
-    withdrawn.record(new PatternSettled(this.s.id, this.s.teamId, 'withdrawn'));
+    withdrawn.record(
+      new PatternSettled(this.s.id, this.s.teamId, 'withdrawn', now),
+    );
     if (this.holdsSlot) {
       withdrawn.record(new PatternSlotFreed(this.s.id, this.s.lineId));
     }
@@ -2330,7 +2356,7 @@ export class Pattern extends EventRecorder {
       : this.with(moved);
   }
 
-  forgot(taskId: TaskId): Pattern {
+  forgot(taskId: TaskId, now: Date): Pattern {
     const { evidence } = this.s;
 
     if (evidence.source === 'usage') {
@@ -2341,7 +2367,7 @@ export class Pattern extends EventRecorder {
         : this.with({ evidence: { ...evidence, finding } });
     }
 
-    return this.keeping((each) => !each.taskId.equals(taskId));
+    return this.keeping((each) => !each.taskId.equals(taskId), now);
   }
 
   // Whether it keeps a correction found caused outside the station until it settles: while it is filed or fixing, its search's open config change and canary included, so letting the correction go never withdraws a pattern with a change on its way.
@@ -2350,13 +2376,16 @@ export class Pattern extends EventRecorder {
   }
 
   // One of its corrections turned out to be caused outside the station: it is grouped again with that cause known. A resolved or dismissed pattern keeps it as history.
-  without(correctionId: CorrectionId): Pattern {
+  without(correctionId: CorrectionId, now: Date): Pattern {
     return this.state === 'resolved' || this.state === 'dismissed'
       ? this
-      : this.keeping((each) => !each.correctionId.equals(correctionId));
+      : this.keeping((each) => !each.correctionId.equals(correctionId), now);
   }
 
-  private keeping(kept: (member: PatternMember) => boolean): Pattern {
+  private keeping(
+    kept: (member: PatternMember) => boolean,
+    now: Date,
+  ): Pattern {
     const { evidence } = this.s;
 
     if (evidence.source !== 'corrections') {
@@ -2370,7 +2399,7 @@ export class Pattern extends EventRecorder {
     }
 
     if (members.length === 0) {
-      return this.withdrawn();
+      return this.withdrawn(now);
     }
 
     const check = evidence.historyCheck;
@@ -2404,6 +2433,16 @@ export class Pattern extends EventRecorder {
       return this.dismissedAt('abandon', by, now, undefined, said);
     }
 
+    if (this.state === 'fixing') {
+      if (this.route?.kind !== 'team') {
+        throw new InvalidPatternError(
+          'is dismissed while fixing only when it settles from when it surfaced',
+        );
+      }
+
+      return this.dismissedAt('dismissSettling', by, now, undefined, said);
+    }
+
     PATTERN_LIFECYCLE.next(
       'dismiss',
       this.state,
@@ -2430,17 +2469,20 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    return this.resolved(stage);
+    return this.resolved(stage, now);
   }
 
-  private resolved(fixing: Extract<PatternStage, { kind: 'fixing' }>): Pattern {
+  private resolved(
+    fixing: Extract<PatternStage, { kind: 'fixing' }>,
+    now: Date,
+  ): Pattern {
     if (fixing.fixingSince === null) {
       throw new InvalidPatternError(
         'resolves only once something fixed it, and the config change of its search has not merged',
       );
     }
 
-    return this.with({
+    const resolved = this.with({
       stage: {
         kind: PATTERN_LIFECYCLE.next('resolve', fixing.kind),
         surfacedAt: fixing.surfacedAt,
@@ -2448,6 +2490,12 @@ export class Pattern extends EventRecorder {
         fixingSince: fixing.fixingSince,
       },
     });
+    if (fixing.route.kind === 'team') {
+      resolved.record(
+        new PatternSettled(this.s.id, this.s.teamId, 'resolved', now),
+      );
+    }
+    return resolved;
   }
 
   checked(check: HistoryCheck): Pattern {
@@ -2637,7 +2685,9 @@ export class Pattern extends EventRecorder {
         dismissal: { by, at: now, until, reason },
       },
     });
-    dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));
+    dismissed.record(
+      new PatternSettled(this.s.id, this.s.teamId, 'dismissed', now),
+    );
     return dismissed;
   }
 
@@ -2692,6 +2742,7 @@ export class Pattern extends EventRecorder {
           runs: tally.seen,
           tasks: tally.tasks,
           proposal: evidence.finding.proposal,
+          headline: evidence.finding.prose?.headline ?? null,
         };
   }
 
@@ -2722,9 +2773,28 @@ export class Pattern extends EventRecorder {
         surfaced.summary,
         this.s.type,
         surfaced.surfacedEvidence(),
+        surfaced.filesTo === 'team',
+        now,
       ),
     );
-    return surfaced;
+    return surfaced.settlingWhenTheTeamWorks();
+  }
+
+  // A pattern about how the team works settles from when it surfaced: its notice is the change.
+  private settlingWhenTheTeamWorks(): Pattern {
+    const { stage } = this.s;
+
+    return stage.kind !== 'surfaced' || this.filesTo !== 'team'
+      ? this
+      : this.with({
+          stage: {
+            kind: PATTERN_LIFECYCLE.next('fileToFix', stage.kind),
+            surfacedAt: stage.surfacedAt,
+            route: TEAM_ROUTE,
+            fixingSince: stage.surfacedAt,
+            configFix: null,
+          },
+        });
   }
 
   private with(change: Partial<PatternFields>): Pattern {

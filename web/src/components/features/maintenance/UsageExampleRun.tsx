@@ -29,7 +29,7 @@ export function UsageExampleRun({
           to={runPath(slug, teamId, example.runId)}
           className="text-foreground underline-offset-2 hover:underline"
         >
-          {`Run on ${exampleRunAt(example.beganAt)}`}
+          {example.taskTitle ?? `Run on ${exampleRunAt(example.beganAt)}`}
         </Link>
         <span className="text-muted-foreground">
           {plainPreview(example.note)}

@@ -37,6 +37,7 @@ const raised = (
       points: ['Held-out gain: +39 points'],
     }),
     autoResolve: false,
+    causeSince: null,
     at: NOW,
   });
 
@@ -93,7 +94,7 @@ describe('NotifyOutsideToolsOfNotices', () => {
 
   it('keeps quiet about a notice resolved before the tools heard of it', async () => {
     const { handler, notify } = notifying(
-      raised(null).resolve(new Date('2026-10-01T09:05:00.000Z')),
+      raised(null).resolve(new Date('2026-10-01T09:05:00.000Z'), null),
     );
 
     await handler.on(event);

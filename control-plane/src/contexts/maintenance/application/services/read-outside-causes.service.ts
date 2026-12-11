@@ -162,7 +162,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
     try {
       const held = await this.transaction.inTransaction(() =>
-        this.recorded(correction, cause),
+        this.recorded(correction, cause, now),
       );
 
       if (held && unread.found === null) {
@@ -218,6 +218,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
   private async recorded(
     correction: Correction,
     cause: OutsideCause,
+    now: Date,
   ): Promise<boolean> {
     const holding = (
       await this.patterns.ofLineLocked(correction.lineId)
@@ -228,7 +229,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     for (const pattern of holding) {
-      const without = pattern.without(correction.id);
+      const without = pattern.without(correction.id, now);
 
       if (without !== pattern) {
         await this.patterns.save(without);

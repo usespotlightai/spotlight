@@ -18,7 +18,13 @@ const PLACE = {
   teamId: TeamId.of('team_1'),
 };
 
-const noticed = async (notice: PatternNotice): Promise<NoticeOf[]> => {
+const SURFACED_AT = new Date('2026-12-01T09:00:00.000Z');
+
+const noticed = async (
+  surfaced: Omit<PatternNotice, 'toTeam' | 'at'>,
+  toTeam = false,
+): Promise<NoticeOf[]> => {
+  const notice: PatternNotice = { ...surfaced, toTeam, at: SURFACED_AT };
   const created: NoticeOf[] = [];
 
   await new PatternNotices(
@@ -54,6 +60,47 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
+  it('is shown again each time a pattern about how the team works surfaces, and only then', async () => {
+    const bounce = {
+      ...PLACE,
+      summary: 'Review sent work from Implementation back on 3 tasks',
+      evidence: {
+        source: 'usage' as const,
+        detector: 'hand-off-bounce' as const,
+        proposal: null,
+        headline: null,
+        runs: 4,
+        tasks: 3,
+      },
+    };
+
+    expect(await noticed(bounce, true)).toEqual([
+      expect.objectContaining({ cameBackAt: SURFACED_AT }),
+    ]);
+    expect(await noticed(bounce)).toEqual([
+      expect.objectContaining({ cameBackAt: null }),
+    ]);
+  });
+
+  it('resolves the notice of a settled pattern with when it settled, so that an earlier settling cannot close a pattern that came back', async () => {
+    const resolved: Parameters<NoticesPort['resolve']>[0][] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        resolve: async (each) => {
+          resolved.push(each);
+        },
+      }),
+    ).settled(PLACE.patternId, PLACE.teamId, SURFACED_AT);
+
+    expect(resolved).toEqual([
+      expect.objectContaining({
+        subject: 'pattern pattern_1',
+        endedAt: SURFACED_AT,
+      }),
+    ]);
+  });
+
   it('says what a usage pattern found, not that people corrected anything', async () => {
     expect(
       await noticed({
@@ -64,6 +111,7 @@ describe('the notice of a surfaced pattern', () => {
           source: 'usage',
           detector: 'cost-outlier',
           proposal: null,
+          headline: null,
           runs: 10,
           tasks: 4,
         },
@@ -73,6 +121,28 @@ describe('the notice of a surfaced pattern', () => {
         headline:
           'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
         points: ['Cost outlier', '10 runs', '4 tasks'],
+      }),
+    ]);
+  });
+
+  it('heads a usage pattern with the headline its finding writes', async () => {
+    expect(
+      await noticed({
+        ...PLACE,
+        summary:
+          'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+        evidence: {
+          source: 'usage',
+          detector: 'cost-outlier',
+          proposal: null,
+          headline: 'Implementation runs cost 2.6 times their baseline',
+          runs: 10,
+          tasks: 4,
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        headline: 'Implementation runs cost 2.6 times their baseline',
       }),
     ]);
   });
@@ -87,6 +157,7 @@ describe('the notice of a surfaced pattern', () => {
           source: 'usage',
           detector: 'unused-skill',
           proposal: null,
+          headline: null,
           runs: 60,
           tasks: 59,
         },
@@ -109,6 +180,7 @@ describe('the notice of a surfaced pattern', () => {
           detector: 'hand-off-bounce',
           proposal:
             'Agree on what work from Implementation must have before Review takes it',
+          headline: null,
           runs: 4,
           tasks: 3,
         },

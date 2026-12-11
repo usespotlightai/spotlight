@@ -51,14 +51,33 @@ export class PatternReactions {
     private readonly logger: LoggerPort,
   ) {}
 
-  onSurfaced(event: PatternSurfaced): Promise<void> {
-    return this.notices.surfaced({
+  // The pattern may have settled before its notice was made, its settling then finding no notice: the pattern is read again, as it is now.
+  async onSurfaced(event: PatternSurfaced): Promise<void> {
+    await this.notices.surfaced({
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
       summary: event.summary,
       evidence: event.evidence,
+      toTeam: event.toTeam,
+      at: event.at,
     });
+
+    const pattern = await this.patterns.find(event.patternId);
+
+    if (pattern?.keepsNoticeOpen) {
+      return;
+    }
+
+    const dismissedAt = pattern?.dismissal?.at ?? null;
+
+    await this.notices.settled(
+      event.patternId,
+      event.teamId,
+      dismissedAt !== null && dismissedAt.getTime() > event.at.getTime()
+        ? dismissedAt
+        : event.at,
+    );
   }
 
   // A pattern that surfaced may go into a free slot, and a freed slot may take a waiting pattern.
@@ -145,7 +164,7 @@ export class PatternReactions {
   }
 
   onSettled(event: PatternSettled): Promise<void> {
-    return this.notices.settled(event.patternId, event.teamId);
+    return this.notices.settled(event.patternId, event.teamId, event.at);
   }
 
   async onReopened(event: PatternReopened): Promise<void> {

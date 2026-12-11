@@ -437,7 +437,7 @@ afterAll(async () => {
 });
 
 describe('maintenance from runs that spend most of their time in setup', () => {
-  it('digests the setup time of each run, surfaces the station, tells the team on File and settles on the next 10 runs', async () => {
+  it('digests the setup time of each run, surfaces the station to the team and settles on the next 10 runs', async () => {
     const start = new Date(clock.now().getTime() - 3 * DAY_MS);
     const slowRuns = await ranMany({
       count: 12,
@@ -475,12 +475,13 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     expect(surfaced).toMatchObject({
       source: 'usage',
       type: 'process',
-      state: 'surfaced',
+      state: 'fixing',
+      route: { kind: 'team' },
       summary:
         'Implementation runs spend 75% of their time in setup, 2m 30s per run over the last 12 runs',
       seen: 12,
       tasks: 3,
-      settling: null,
+      settling: { window: 'runs', runs: 0, needs: 10 },
     });
     expect(surfaced.finding?.facts).toEqual(
       expect.arrayContaining([
@@ -496,20 +497,13 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     );
     expect(surfaced.finding?.examples).toHaveLength(3);
 
-    const filed = bodyOf<{ pattern: PatternBody }>(
-      await served(app)
-        .post(
-          `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
-        )
-        .set(TEST_USER_HEADER, team.owner.value)
-        .expect(200),
-    );
-    expect(filed.pattern).toMatchObject({
-      state: 'fixing',
-      route: { kind: 'team' },
-      settling: { window: 'runs', runs: 0, needs: 10 },
-    });
-    const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(422);
+    const fixedAt = Date.parse(surfaced.fixingSince ?? '');
 
     await ranMany({
       count: 4,

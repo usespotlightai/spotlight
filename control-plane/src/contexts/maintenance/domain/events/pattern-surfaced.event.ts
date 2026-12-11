@@ -18,6 +18,7 @@ export type SurfacedEvidence =
       readonly runs: number;
       readonly tasks: number;
       readonly proposal: string | null;
+      readonly headline: string | null;
     };
 
 export class PatternSurfaced implements DomainEvent {
@@ -31,5 +32,7 @@ export class PatternSurfaced implements DomainEvent {
     readonly summary: string,
     readonly type: PatternType,
     readonly evidence: SurfacedEvidence,
+    readonly toTeam: boolean,
+    readonly at: Date,
   ) {}
 }

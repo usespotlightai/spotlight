@@ -33,10 +33,13 @@ import type {
   PatternSearchPullRequestDto,
   PatternTaskDraftDto,
   RateChangeDto,
+  FindingProseDto,
+  ProsePartDto,
   UsageFindingDto,
   UsageSettlingByRunsDto,
   UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
+import type { StationIcon } from '@maintenance/application/ports/station-icons.port';
 import {
   ESTIMATED_SESSION_USD,
   GROUPING_CAP_PER_LINE_USD,
@@ -539,6 +542,15 @@ export class UsageExampleResponseDto {
   @ApiProperty({ example: 'run_1' })
   readonly runId: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Fix login redirect',
+    description:
+      'The title of the task the run worked on, or none when the task is gone',
+  })
+  readonly taskTitle: string | null;
+
   @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
   readonly beganAt: string;
 
@@ -566,6 +578,7 @@ export class UsageExampleResponseDto {
 
   constructor(example: UsageFindingDto['examples'][number]) {
     this.runId = example.runId;
+    this.taskTitle = example.taskTitle;
     this.beganAt = example.beganAt;
     this.note = example.note;
     this.output = example.output;
@@ -573,6 +586,136 @@ export class UsageExampleResponseDto {
   }
 }
 
+const PROSE_PART_KINDS = ['text', 'value', 'station'] as const;
+
+export class ProseStationIconResponseDto {
+  @ApiProperty({
+    example: 2,
+    description: 'Where the station sits on its line',
+  })
+  readonly position: number;
+
+  @ApiProperty({ example: 4, description: 'How many stations the line has' })
+  readonly count: number;
+
+  @ApiProperty({ example: 'blue' })
+  readonly color: string;
+
+  constructor(icon: StationIcon) {
+    this.position = icon.position;
+    this.count = icon.count;
+    this.color = icon.color;
+  }
+}
+
+export class ProsePartResponseDto {
+  @ApiProperty({
+    enum: PROSE_PART_KINDS,
+    enumName: 'ProsePartKind',
+    description:
+      'What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station',
+  })
+  readonly kind: (typeof PROSE_PART_KINDS)[number];
+
+  @ApiProperty({
+    example: '41s',
+    description: 'The text to show, or the name of the station',
+  })
+  readonly text: string;
+
+  @ApiProperty({
+    type: ProseStationIconResponseDto,
+    nullable: true,
+    description:
+      'The icon of the station. None for text and values, and when the station is gone',
+  })
+  readonly icon: ProseStationIconResponseDto | null;
+
+  constructor(part: ProsePartDto) {
+    this.kind = part.kind;
+    this.text = part.text;
+    this.icon =
+      part.kind === 'station' && part.icon
+        ? new ProseStationIconResponseDto(part.icon)
+        : null;
+  }
+}
+
+export class ProseShareResponseDto {
+  @ApiProperty({ example: 'Setup' })
+  readonly part: string;
+
+  @ApiProperty({ example: 'Rest of the run' })
+  readonly rest: string;
+
+  @ApiProperty({
+    example: 53,
+    description: 'The whole percent of a run the part takes',
+  })
+  readonly percent: number;
+
+  constructor(share: NonNullable<FindingProseDto['share']>) {
+    this.part = share.part;
+    this.rest = share.rest;
+    this.percent = share.percent;
+  }
+}
+
+export class FindingProseResponseDto {
+  @ApiProperty({
+    example: 'Review runs spend more than 50% of their time in setup',
+  })
+  readonly headline: string;
+
+  @ApiProperty({
+    type: 'array',
+    description: 'What the runs show, as paragraphs of parts',
+    items: {
+      type: 'array',
+      items: { $ref: getSchemaPath(ProsePartResponseDto) },
+    },
+  })
+  readonly paragraphs: ProsePartResponseDto[][];
+
+  @ApiProperty({
+    type: ProseShareResponseDto,
+    nullable: true,
+    description:
+      'The share of a run the finding is about, when it is about one',
+  })
+  readonly share: ProseShareResponseDto | null;
+
+  @ApiProperty({
+    type: ProsePartResponseDto,
+    isArray: true,
+    nullable: true,
+    description: 'The change the finding proposes, or none',
+  })
+  readonly proposal: ProsePartResponseDto[] | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Slowest runs',
+    description:
+      'The label before the example runs, or none when it shows none',
+  })
+  readonly examplesLead: string | null;
+
+  constructor(prose: FindingProseDto) {
+    this.headline = prose.headline;
+    this.paragraphs = prose.paragraphs.map((each) =>
+      each.map((part) => new ProsePartResponseDto(part)),
+    );
+    this.share = prose.share && new ProseShareResponseDto(prose.share);
+    this.proposal =
+      prose.proposal &&
+      prose.proposal.map((part) => new ProsePartResponseDto(part));
+    this.examplesLead = prose.examplesLead;
+  }
+}
+
+@ApiExtraModels(ProsePartResponseDto)
 export class UsageFindingResponseDto {
   @ApiProperty({
     type: String,
@@ -582,6 +725,13 @@ export class UsageFindingResponseDto {
     description: 'The change it proposes to the team, when it goes to the team',
   })
   readonly proposal: string | null;
+
+  @ApiProperty({
+    type: FindingProseResponseDto,
+    nullable: true,
+    description: 'How the finding reads to a person, as text from its detector',
+  })
+  readonly prose: FindingProseResponseDto | null;
 
   @ApiProperty({
     type: UsageFactResponseDto,
@@ -600,6 +750,7 @@ export class UsageFindingResponseDto {
 
   constructor(finding: UsageFindingDto) {
     this.proposal = finding.proposal;
+    this.prose = finding.prose && new FindingProseResponseDto(finding.prose);
     this.facts = finding.facts.map((each) => new UsageFactResponseDto(each));
     this.examples = finding.examples.map(
       (each) => new UsageExampleResponseDto(each),
@@ -855,7 +1006,7 @@ class PatternBaseResponseDto {
     type: PatternRouteResponseDto,
     nullable: true,
     description:
-      'Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox',
+      'Where the fix went: a maintenance task, a station search, a memory or a memory change. A pattern about how the team works goes to the team when it surfaces. Its inbox notice is the change, and it settles from then',
   })
   readonly route: PatternRouteResponseDto | null;
 
@@ -863,7 +1014,7 @@ class PatternBaseResponseDto {
     enum: PATTERN_FILING_KINDS,
     enumName: 'PatternFilingKind',
     description:
-      'Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config',
+      'Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config. Team means a pattern about how the team works. Nobody files it. It goes to the team when it surfaces',
   })
   readonly filesTo: PatternDto['filesTo'];
 
@@ -1299,7 +1450,7 @@ const FILING_BLOCK = {
   type: String,
   example: 'slots-full',
   description:
-    'What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
+    'What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
 };
 
 export class PatternFromCorrectionsDetailResponseDto {

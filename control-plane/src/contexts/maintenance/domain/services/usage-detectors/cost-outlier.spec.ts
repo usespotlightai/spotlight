@@ -4,6 +4,7 @@ import {
   costOutlierSettling,
 } from '@maintenance/domain/services/usage-detectors/cost-outlier';
 import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { UsageRun } from '@maintenance/domain/value-objects/usage-run';
@@ -71,7 +72,57 @@ const outlier = (): UsageFinding => {
   return finding;
 };
 
+const shownOf = (paragraph: ProseParagraph | null | undefined): string =>
+  (paragraph ?? [])
+    .map((each) => (each.kind === 'station' ? each.name : each.text))
+    .join('');
+
 describe('the cost outlier detector', () => {
+  it('reads as the cost per accepted run against its baseline and the limit, with the usage behind it', () => {
+    const { prose } = outlier();
+
+    expect(prose?.headline).toBe(
+      'Implementation runs cost 2.6 times their baseline',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'An accepted run at Implementation costs $0.84 over the last 10 runs. The baseline is $0.32 over the 30 runs before, and the limit is $0.64, 2 times the baseline. 10 of 10 runs were accepted.',
+    );
+    expect(shownOf(prose?.paragraphs[1])).toBe(
+      'On average a run uses 40k cache read, 2k cache write, 12k input and 800 output tokens. Most runs use claude-sonnet-4-5 at medium effort.',
+    );
+    expect([prose?.share, prose?.proposal, prose?.examplesLead]).toEqual([
+      null,
+      null,
+      'Most expensive runs',
+    ]);
+  });
+
+  it('says one accepted run was accepted', () => {
+    const runs = recent(10, 0.1).map((each, index) => ({
+      ...each,
+      accepted: index === 0,
+    }));
+
+    expect(
+      shownOf(found([...baseline(), ...runs])?.prose?.paragraphs[0]),
+    ).toMatch(/ 1 of 10 runs was accepted\.$/u);
+  });
+
+  it('reads as the whole cost when no run was accepted', () => {
+    const refused = recent(10, 0.1).map((each) => ({
+      ...each,
+      accepted: false,
+    }));
+    const prose = found([...baseline(), ...refused])?.prose;
+
+    expect(prose?.headline).toBe(
+      'Implementation runs cost 2 times their baseline or more and none were accepted',
+    );
+    expect(shownOf(prose?.paragraphs[0])).toBe(
+      'Runs at Implementation cost $1.00 in all over the last 10 runs, and none of them were accepted. The baseline is $0.32 over the 30 runs before, and the limit is $0.64, 2 times the baseline.',
+    );
+  });
+
   it('finds a station whose cost per accepted run is twice its own baseline', () => {
     const finding = outlier();
 

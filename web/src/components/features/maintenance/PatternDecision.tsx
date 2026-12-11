@@ -12,6 +12,7 @@ import {
   filesTask,
   type PatternDecision as Decision,
   searchRouteOf,
+  settlesByItself,
   type PatternTaskEdit,
   waitsForTeam,
 } from '@/lib/maintenance';
@@ -35,8 +36,10 @@ export function PatternDecision({
 }: PatternDecisionProps) {
   const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
+  const dismissable = waits || settlesByItself(pattern);
+  const fileLabel = waits || filesNow(pattern) ? fileLabelOf(pattern) : null;
 
-  if (!waits && !filesNow(pattern)) {
+  if (!dismissable && fileLabel === null) {
     return null;
   }
 
@@ -48,7 +51,7 @@ export function PatternDecision({
     setPreviewing(false);
   };
 
-  const file = (
+  const file = fileLabel !== null && (
     <DisabledReasonTooltip reason={blocked}>
       {(describedBy) => (
         <Button
@@ -59,12 +62,12 @@ export function PatternDecision({
             filesTask(pattern) ? setPreviewing(true) : onDecide('file')
           }
         >
-          {fileLabelOf(pattern)}
+          {fileLabel}
         </Button>
       )}
     </DisabledReasonTooltip>
   );
-  const dismiss = waits && (
+  const dismiss = dismissable && (
     <Button
       variant="outline"
       disabled={pending}

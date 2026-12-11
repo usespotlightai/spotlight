@@ -72,7 +72,9 @@ export function PatternReview({
     <div data-slot="pattern" className="flex flex-col gap-6">
       {titled && (
         <h3 className="font-medium text-base text-foreground">
-          {pattern.summary}
+          {detail.source === 'usage'
+            ? (detail.pattern.finding.prose?.headline ?? pattern.summary)
+            : pattern.summary}
         </h3>
       )}
 
