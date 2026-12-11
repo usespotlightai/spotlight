@@ -23,7 +23,7 @@ const RETRY_MS = 10 * 60_000;
 
 type Read = OutsideCause | null | 'unanswered';
 
-type Outcome = 'own' | 'moved' | 'held' | 'unread';
+type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'unanswered';
 
 // Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and groups one that did again with the cause known.
 export class ReadOutsideCauses implements PendingJobsPort {
@@ -57,7 +57,18 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const outcomes: Outcome[] = [];
 
     for (const each of due) {
-      outcomes.push(await this.outcomeOf(each));
+      const outcome = await this.outcomeOf(each);
+
+      if (outcome === 'unanswered') {
+        this.#restsUntil = new Date(now.getTime() + RETRY_MS);
+        this.logger.info(
+          { read: outcomes.length },
+          'GitHub did not say whether agent-review feedback came of its base moving; reading again later',
+        );
+        return;
+      }
+
+      outcomes.push(outcome);
     }
 
     const left = outcomes.filter(
@@ -92,7 +103,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     const read = unread.found ?? (await this.read(correction));
 
     if (read === 'unanswered') {
-      return 'unread';
+      return 'unanswered';
     }
 
     if (read === null) {
@@ -115,6 +126,9 @@ export class ReadOutsideCauses implements PendingJobsPort {
         error instanceof PatternVersionConflictError ||
         error instanceof TaskGroupingVersionConflictError
       ) {
+        if (unread.found === null) {
+          await this.corrections.causeFound(correction.id, read);
+        }
         return 'unread';
       }
       throw error;

@@ -22,6 +22,8 @@ const NO_COMMIT = /^0+$/;
 
 const HOLDS_BASE: ReadonlySet<string> = new Set(['ahead', 'identical']);
 
+const MOST_FILES = 300;
+
 interface Activity {
   readonly id?: number;
   readonly after?: string;
@@ -30,7 +32,10 @@ interface Activity {
 
 interface Comparison {
   readonly status?: string;
-  readonly files?: readonly { readonly filename?: string }[];
+  readonly files?: readonly {
+    readonly filename?: string;
+    readonly previous_filename?: string;
+  }[];
 }
 
 const pushesOf = (activities: readonly Activity[]): BranchPush[] =>
@@ -100,11 +105,16 @@ export class GitHubBranchActivity implements BranchActivityPort {
       `GitHub would not compare ${head} with ${base} in ${repository.value}`,
     );
 
+    const files = comparison.files ?? [];
+
     return {
       headHoldsBase: HOLDS_BASE.has(comparison.status ?? ''),
-      changed: (comparison.files ?? []).flatMap((each) =>
-        nonEmpty(each.filename) ? [each.filename] : [],
-      ),
+      changed:
+        files.length >= MOST_FILES
+          ? []
+          : files.flatMap((each) =>
+              [each.filename, each.previous_filename].filter(nonEmpty),
+            ),
     };
   }
 

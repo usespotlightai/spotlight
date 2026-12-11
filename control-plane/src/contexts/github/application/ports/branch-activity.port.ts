@@ -4,6 +4,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export interface ComparedCommitsDto {
   readonly headHoldsBase: boolean;
+  // Old and new paths; none when GitHub cut the list short.
   readonly changed: readonly string[];
 }
 

@@ -291,6 +291,21 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unread.size).toBe(0);
   });
 
+  it('rests the pass at the first correction GitHub does not answer for', async () => {
+    const { job, unread, asked } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => {
+        throw new UpstreamError('GitHub', 'rate limited', 403, true);
+      },
+    });
+
+    await job.processDue();
+    await job.processDue();
+
+    expect(asked.count).toBe(1);
+    expect(unread.size).toBe(2);
+  });
+
   it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub refuses', async () => {
     const unanswered = reading({
       pushes: async () => {

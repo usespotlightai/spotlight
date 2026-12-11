@@ -52,6 +52,20 @@ beforeEach(() => {
         { link: NEXT },
       );
     }
+    if (url.includes('/compare/m1...renamed')) {
+      return json({
+        status: 'ahead',
+        files: [
+          { filename: 'api/src/b.ts', previous_filename: 'api/src/a.ts' },
+        ],
+      });
+    }
+    if (url.includes('/compare/m1...huge')) {
+      return json({
+        status: 'ahead',
+        files: Array.from({ length: 300 }, (_, at) => ({ filename: `f${at}` })),
+      });
+    }
     if (url.includes('/compare/m1...h1')) {
       return json({
         status: 'ahead',
@@ -95,5 +109,14 @@ describe('GitHubBranchActivity', () => {
       headHoldsBase: false,
       changed: [],
     });
+  });
+
+  it('reads a renamed file under both its paths, and no files from a list GitHub cut short', async () => {
+    expect(
+      (await activity.compared(WORKSPACE, REPOSITORY, 'm1', 'renamed')).changed,
+    ).toEqual(['api/src/b.ts', 'api/src/a.ts']);
+    expect(
+      (await activity.compared(WORKSPACE, REPOSITORY, 'm1', 'huge')).changed,
+    ).toEqual([]);
   });
 });
