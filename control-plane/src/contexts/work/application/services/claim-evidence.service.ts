@@ -1,14 +1,17 @@
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type { Task } from '@work/domain/aggregates/task.aggregate';
 import {
   claimedChecksIn,
   type KnownPullRequest,
   misstatedPullRequests,
+  unopenedClaim,
   type UnbackedClaim,
   unbackedClaims,
 } from '@work/domain/services/claimed-checks';
 import type { Handover } from '@work/domain/value-objects/handover.vo';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 /** Holds what a hand-over note claims against the commands its run journalled and the task's pull requests. */
 export class ClaimEvidence {
@@ -20,14 +23,23 @@ export class ClaimEvidence {
   async unbackedIn(
     runId: RunId,
     handover: Handover | null,
-    pullRequests: readonly KnownPullRequest[],
+    task: Task,
+    line: LineMap | null,
   ): Promise<readonly UnbackedClaim[]> {
     if (!handover) {
       return [];
     }
 
+    const known: readonly KnownPullRequest[] = task.ownedPullRequests;
+
     return [
-      ...misstatedPullRequests(handover.note, pullRequests),
+      ...unopenedClaim({
+        suggestsClosing: handover.suggestsClosing(),
+        opensPullRequests:
+          line?.stationAt(task.stationId)?.opensPullRequests ?? false,
+        known,
+      }),
+      ...misstatedPullRequests(handover.note, known),
       ...(await this.checksIn(runId, handover)),
     ];
   }

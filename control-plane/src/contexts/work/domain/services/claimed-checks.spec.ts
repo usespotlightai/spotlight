@@ -2,6 +2,7 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import {
   claimedChecksIn,
   misstatedPullRequests,
+  unopenedClaim,
   type RanStep,
   unbackedClaims,
   unbackedNotice,
@@ -506,5 +507,46 @@ describe('unbackedNotice for a pull request’s state (R11-P3-9)', () => {
         'Run them again before relying on the note.',
       ].join('\n'),
     );
+  });
+});
+
+describe('unopenedClaim (R11-P3-9)', () => {
+  it('flags closing as complete at a station that opens pull requests, with none', () => {
+    expect(
+      unopenedClaim({
+        suggestsClosing: true,
+        opensPullRequests: true,
+        known: [],
+      }),
+    ).toEqual([{ claim: 'complete', why: 'no-pull-request' }]);
+    expect(
+      unbackedNotice([{ claim: 'complete', why: 'no-pull-request' }]),
+    ).toBe(
+      '**This note says the work is complete, but the task has no pull request.**',
+    );
+  });
+
+  it('takes it where a pull request exists, the station opens none, or the run closes nothing', () => {
+    expect(
+      unopenedClaim({
+        suggestsClosing: true,
+        opensPullRequests: true,
+        known: [pullRequest(711, 'open')],
+      }),
+    ).toEqual([]);
+    expect(
+      unopenedClaim({
+        suggestsClosing: true,
+        opensPullRequests: false,
+        known: [],
+      }),
+    ).toEqual([]);
+    expect(
+      unopenedClaim({
+        suggestsClosing: false,
+        opensPullRequests: true,
+        known: [],
+      }),
+    ).toEqual([]);
   });
 });

@@ -51,6 +51,7 @@ import type { DispatchRepository } from '@work/domain/repositories/dispatch.repo
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
+import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { runOrderOf } from '@work/domain/value-objects/dispatch-order.fake-spec';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
@@ -58,6 +59,7 @@ import {
   routesOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
@@ -221,6 +223,7 @@ interface Turning {
   readonly lastWords?: string;
   readonly files?: FilesLoader;
   readonly attempts?: RunJournal[];
+  readonly line?: () => LineMap;
 }
 
 const turning = (over: Turning = {}) => {
@@ -258,7 +261,9 @@ const turning = (over: Turning = {}) => {
     held.runs,
     dispatches,
     taskStore,
-    partial<LineMapsPort>({ findByStation: async () => line() }),
+    partial<LineMapsPort>({
+      findByStation: async () => (over.line ?? line)(),
+    }),
     journals,
     partial<TaskViewsPort>({ of: async () => TASK_VIEW }),
     {
@@ -597,6 +602,67 @@ describe('TakeTurn', () => {
           '',
           '**This note says #699 is merged, but Spotlight sees it open.**',
         ].join('\n'),
+      );
+    });
+  });
+
+  describe('a run that suggests closing a task that has no pull request (R11-P3-9)', () => {
+    const opening = () => {
+      const plain = line();
+
+      return lineMapOf({
+        id: plain.id,
+        workspaceId: plain.workspaceId,
+        teamId: plain.teamId,
+        key: plain.key,
+        name: plain.name,
+        stations: plain.stations.map((each) =>
+          each.id.equals(StationId.of('station_1'))
+            ? stationOf({
+                id: each.id,
+                key: each.key,
+                name: each.name,
+                position: each.position,
+                color: '#a3a8b0',
+                harness: HarnessId.of('dev'),
+                routes: routesOf({ stations: [StationId.of('station_2')] }),
+                tools: [PULL_REQUEST],
+              })
+            : each,
+        ),
+      });
+    };
+    const closing = turnFacts({
+      handover: {
+        next: 'review',
+        note: 'Task complete. Ready to close.',
+        suggest: 'done',
+        files: [],
+      },
+      session: 'session_1',
+    });
+
+    it('says so at a station that opens pull requests', async () => {
+      const turn = turning({ task: claimedByTheRun(), line: opening });
+
+      await turn.take(closing);
+
+      expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
+        [
+          'Task complete. Ready to close.',
+          '',
+          '**This note says the work is complete, but the task has no pull request.**',
+        ].join('\n'),
+      );
+    });
+
+    it('says nothing at a station that opens none', async () => {
+      const turn = turning({ task: claimedByTheRun() });
+
+      await turn.take(closing);
+
+      expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
+        'Task complete. Ready to close.',
       );
     });
   });

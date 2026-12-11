@@ -33,6 +33,7 @@ export interface KnownPullRequest {
 }
 
 export type UnbackedClaim =
+  | { readonly claim: 'complete'; readonly why: 'no-pull-request' }
   | {
       readonly claim: ClaimedState;
       readonly why: 'pull-request-state';
@@ -721,6 +722,19 @@ export const misstatedPullRequests = (
   return [...gaps.values()];
 };
 
+/**
+ * A run that suggests closing its task as complete at a station that opens pull requests, while the task has none:
+ * the work never reached a pull request, whatever the note says.
+ */
+export const unopenedClaim = (at: {
+  readonly suggestsClosing: boolean;
+  readonly opensPullRequests: boolean;
+  readonly known: readonly KnownPullRequest[];
+}): readonly UnbackedClaim[] =>
+  at.suggestsClosing && at.opensPullRequests && at.known.length === 0
+    ? [{ claim: 'complete', why: 'no-pull-request' }]
+    : [];
+
 const unbackedOf = (
   claim: ClaimedCheck,
   steps: readonly RanStep[],
@@ -774,12 +788,15 @@ const NAMED: Readonly<Record<ClaimedCheck, string>> = {
   typecheck: 'typecheck command',
 };
 
-type CheckGap = Exclude<UnbackedClaim, { why: 'pull-request-state' }>;
+type StateGap = Extract<
+  UnbackedClaim,
+  { why: 'pull-request-state' | 'no-pull-request' }
+>;
 
-type StateGap = Extract<UnbackedClaim, { why: 'pull-request-state' }>;
+type CheckGap = Exclude<UnbackedClaim, StateGap>;
 
 const isStateGap = (gap: UnbackedClaim): gap is StateGap =>
-  gap.why === 'pull-request-state';
+  gap.why === 'pull-request-state' || gap.why === 'no-pull-request';
 
 const reasonOf = (gap: CheckGap): string => {
   const named = NAMED[gap.claim];
@@ -814,7 +831,9 @@ const checksNotice = (gaps: readonly CheckGap[]): readonly string[] =>
       ];
 
 const stateNotice = (gap: StateGap): string =>
-  `**This note says ${gap.pullRequest} is ${gap.claim}, but Spotlight sees it ${gap.seen === 'open' ? 'open' : 'closed unmerged'}.**`;
+  gap.why === 'no-pull-request'
+    ? '**This note says the work is complete, but the task has no pull request.**'
+    : `**This note says ${gap.pullRequest} is ${gap.claim}, but Spotlight sees it ${gap.seen === 'open' ? 'open' : 'closed unmerged'}.**`;
 
 /** What the next station and people read under a hand-over note whose claims the run's commands or its pull requests do not back. */
 export const unbackedNotice = (gaps: readonly UnbackedClaim[]): string | null =>
