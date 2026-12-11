@@ -8,6 +8,11 @@ import {
   type AppHookDeliveriesPort,
 } from '@github/application/ports/app-hook-deliveries.port';
 import {
+  BRANCH_ACTIVITY,
+  type BranchActivityPort,
+} from '@github/application/ports/branch-activity.port';
+import { BRANCH_PUSHES } from '@github/application/ports/branch-pushes.port';
+import {
   CHECK_RUNS,
   type CheckRunsPort,
 } from '@github/application/ports/check-runs.port';
@@ -69,6 +74,7 @@ import { ListGitHubInstallationsQuery } from '@github/application/queries/list-g
 import { ListRepositoriesQuery } from '@github/application/queries/list-repositories.query';
 import { ReadGitHubQuery } from '@github/application/queries/read-github.query';
 import { ReadSpotlightStarQuery } from '@github/application/queries/read-spotlight-star.query';
+import { BranchPushes } from '@github/application/services/branch-pushes.service';
 import { GitHubWebhooks } from '@github/application/services/github-webhooks.service';
 import { HookRedeliveries } from '@github/application/services/hook-redeliveries.service';
 import { InfrastructureReruns } from '@github/application/services/infrastructure-reruns.service';
@@ -83,6 +89,7 @@ import { GITHUB_PAYLOAD_TYPES } from '@github/infrastructure/events/github-paylo
 import { GitHubAppHookDeliveries } from '@github/infrastructure/github/github-app-hook-deliveries';
 import { GitHubAppAccess } from '@github/infrastructure/github/github-app.access';
 import { GitHubAppIdentity } from '@github/infrastructure/github/github-app.identity';
+import { GitHubBranchActivity } from '@github/infrastructure/github/github-branch-activity';
 import { GitHubCheckRuns } from '@github/infrastructure/github/github-check-runs';
 import { GitHubGitTransport } from '@github/infrastructure/github/github-git.transport';
 import { GitHubInstallationRepositories } from '@github/infrastructure/github/github-installation-repositories';
@@ -486,6 +493,20 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [REPOSITORY_ACCESS],
     useFactory: (access: RepositoryAccessPort) =>
       new GitHubPullRequests(access),
+  },
+
+  {
+    provide: BRANCH_ACTIVITY,
+    inject: [REPOSITORY_ACCESS],
+    useFactory: (access: RepositoryAccessPort) =>
+      new GitHubBranchActivity(access),
+  },
+
+  {
+    provide: BRANCH_PUSHES,
+    inject: [PULL_REQUESTS, BRANCH_ACTIVITY],
+    useFactory: (pullRequests: PullRequestPort, activity: BranchActivityPort) =>
+      new BranchPushes(pullRequests, activity),
   },
 
   {

@@ -881,6 +881,38 @@ describe('a pattern from corrections', () => {
     ]);
   });
 
+  it('lets go of a correction found caused outside the station, and withdraws once none remains (R11-P3-13)', () => {
+    const only = member('task_1');
+    const kept = member('task_2');
+    const pattern = started(only).joined(kept, true);
+
+    expect(
+      pattern
+        .without(only.correctionId)
+        .members.map((each) => each.correctionId),
+    ).toEqual([kept.correctionId]);
+    expect(started(only).without(only.correctionId).isWithdrawn).toBe(true);
+    expect(pattern.without(CorrectionId.of('corr_elsewhere'))).toBe(pattern);
+  });
+
+  it('keeps a correction caused outside the station as history once dismissed or resolved (R11-P3-13)', () => {
+    const only = member('task_1');
+    const dismissed = started(only)
+      .joined(member('task_1'), true)
+      .joined(member('task_2'), true)
+      .dismissed(UserId.of('user_1'), NOW);
+    const resolved = started(only)
+      .joined(member('task_1'), true)
+      .joined(member('task_2'), true)
+      .filed(TASK_ROUTE, NOW)
+      .merged(NOW)
+      .quiet(at(RESOLVED_AFTER_MS / DAY_MS));
+
+    expect(resolved.state).toBe('resolved');
+    expect(dismissed.without(only.correctionId)).toBe(dismissed);
+    expect(resolved.without(only.correctionId)).toBe(resolved);
+  });
+
   it('forgets a deleted task and keeps its tallies and rank true to what remains', () => {
     const memberOf = fc.record({
       task: fc.constantFrom('task_a', 'task_b', 'task_c'),

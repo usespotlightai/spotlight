@@ -5,53 +5,38 @@ import {
 } from '@maintenance/domain/services/outside-cause';
 import { describe, expect, it } from 'vitest';
 
-describe('a correction caused outside the station (R11-P3-6)', () => {
-  it('is a conflict on a head that merged cleanly when pushed, so the base moved since', () => {
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ conflicts: true, head: 'abc1234', cleanHead: 'abc1234' }],
-      ),
-    ).toBe('base-moved');
+describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => {
+  const held = {
+    head: 'abc1234',
+    heldBase: true,
+    changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
+    baseChangedSince: ['CHANGELOG.md', 'api/src/routes/oncall.ts'],
+  };
+
+  it('is a send-back of a head the run pushed while it held its base, once the base’s later work touched a file it changed', () => {
+    expect(outsideCauseOf(['abc1234'], [held])).toBe('base-moved');
   });
 
-  it('is the run’s own when its head never merged cleanly, so it pushed onto a base it already conflicted with', () => {
+  it('is the run’s own when its head was pushed already behind its base', () => {
     expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ conflicts: true, head: 'abc1234', cleanHead: null }],
-      ),
-    ).toBeNull();
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ conflicts: true, head: 'abc1234', cleanHead: 'fff0000' }],
-      ),
+      outsideCauseOf(['abc1234'], [{ ...held, heldBase: false }]),
     ).toBeNull();
   });
 
-  it('is the run’s own when it is not the head the pull request sits at, as when the run pushed again after the clean one (review thread)', () => {
+  it('is the run’s own when the base’s later work touched none of its files, or there was none by the send-back', () => {
     expect(
       outsideCauseOf(
         ['abc1234'],
-        [{ conflicts: true, head: 'bcd2345', cleanHead: 'abc1234' }],
+        [{ ...held, baseChangedSince: ['docs/a.md'] }],
       ),
     ).toBeNull();
     expect(
-      outsideCauseOf(
-        ['bcd2345'],
-        [{ conflicts: true, head: 'bcd2345', cleanHead: 'abc1234' }],
-      ),
+      outsideCauseOf(['abc1234'], [{ ...held, baseChangedSince: [] }]),
     ).toBeNull();
   });
 
-  it('is the run’s own when the pull request merges cleanly now', () => {
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ conflicts: false, head: 'abc1234', cleanHead: 'abc1234' }],
-      ),
-    ).toBeNull();
+  it('is the run’s own when the head that held its base is another run’s', () => {
+    expect(outsideCauseOf(['bcd2345'], [held])).toBeNull();
   });
 });
 

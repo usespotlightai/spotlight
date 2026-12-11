@@ -18,8 +18,6 @@ export interface StoredPullRequestSummary extends NumberedPullRequest {
   readonly changedFiles: number | null;
   readonly updatedAt: Date;
   readonly headChecks: HeadCheckSuites | null;
-  readonly mergeable: boolean | null;
-  readonly cleanHead: string | null;
 }
 
 export interface PullRequestSummaryReaderPort {

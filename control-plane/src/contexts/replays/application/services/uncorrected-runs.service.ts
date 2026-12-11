@@ -13,7 +13,7 @@ export class UncorrectedRuns {
     private readonly corrections: CorrectedRunsPort,
   ) {}
 
-  // Of these replayed runs, the station's first runs, those people accepted as they left the work, and those they sent back or corrected.
+  // Of these replayed runs, the station's first runs of tasks people accepted, on the side their own work earned.
   async among(runs: readonly RunId[]): Promise<CalibrationOriginals> {
     if (runs.length === 0) {
       return {
@@ -23,11 +23,19 @@ export class UncorrectedRuns {
       };
     }
 
+    const outcomes = await this.insights.originalOutcomes(runs);
+    const sentBackByPeople = runs
+      .filter((each) => outcomes.get(each.value) === 'sent-back')
+      .map((each) => each.value);
+
+    const { faulted, awaiting } = await this.corrections.correctedAmong(runs);
+
     return calibrationOriginalsOf(
       runs,
-      await this.insights.acceptedChangesOf(runs),
-      await this.corrections.correctedAmong(runs),
+      new Set((await this.insights.acceptedChangesOf(runs)).keys()),
+      new Set([...sentBackByPeople, ...faulted]),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
+      awaiting,
     );
   }
 }

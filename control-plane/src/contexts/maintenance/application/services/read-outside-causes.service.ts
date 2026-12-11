@@ -1,0 +1,254 @@
+import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type {
+  BaseMovedCauses,
+  CauseRead,
+} from '@maintenance/application/services/base-moved-causes.service';
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
+import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
+import type {
+  CorrectionRepository,
+  UnreadCause,
+} from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
+
+const AT_ONCE = 20;
+
+const RETRY_MS = 10 * 60_000;
+
+// GitHub's activity that does not reach a run's pushes may yet be read another day; access a person restores, within the hour.
+const UNKNOWN_AGAIN_MS = 24 * 60 * 60_000;
+
+const UNPERMITTED_AGAIN_MS = 60 * 60_000;
+
+type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'unanswered' | 'put-off';
+
+// Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and groups one that did again with the cause known.
+export class ReadOutsideCauses implements PendingJobsPort {
+  readonly name = 'Outside cause reading';
+
+  constructor(
+    private readonly corrections: CorrectionRepository,
+    private readonly patterns: PatternRepository,
+    private readonly groupings: TaskGroupingRepository,
+    private readonly work: Pick<WorkPort, 'task'>,
+    private readonly causes: BaseMovedCauses,
+    private readonly notices: Pick<
+      GroupingNoticesPort,
+      'causesUnreadable' | 'causesReadable'
+    >,
+    private readonly clock: ClockPort,
+    private readonly transaction: TransactionPort,
+    private readonly logger: LoggerPort,
+  ) {}
+
+  #after: Correction | null = null;
+
+  #leftThisPass = 0;
+
+  #restsUntil: Date | null = null;
+
+  async processDue(): Promise<void> {
+    const now = this.clock.now();
+
+    if (this.#restsUntil && now.getTime() < this.#restsUntil.getTime()) {
+      return;
+    }
+
+    const due = await this.corrections.causeUnread(AT_ONCE, this.#after, now);
+    const outcomes: Outcome[] = [];
+    const told = new Set<string>();
+
+    for (const each of due) {
+      const outcome = await this.outcomeOf(each, now, told);
+
+      if (outcome === 'unanswered') {
+        this.#restsUntil = new Date(now.getTime() + RETRY_MS);
+        this.logger.info(
+          { read: outcomes.length },
+          'GitHub did not say whether agent-review feedback came of its base moving; reading again later',
+        );
+        return;
+      }
+
+      outcomes.push(outcome);
+    }
+
+    const left = outcomes.filter(
+      (each) => each === 'held' || each === 'unread',
+    ).length;
+
+    this.#leftThisPass += left;
+
+    if (due.length < AT_ONCE) {
+      this.#restsUntil =
+        this.#leftThisPass > 0 ? new Date(now.getTime() + RETRY_MS) : null;
+      this.#after = null;
+      this.#leftThisPass = 0;
+    } else {
+      this.#after = itemAt(due, due.length - 1)?.correction ?? null;
+    }
+
+    if (due.length > 0) {
+      this.logger.info(
+        {
+          read: due.length,
+          moved: outcomes.filter((each) => each === 'moved').length,
+          left,
+        },
+        'Read whether agent-review feedback recorded earlier came of its base moving',
+      );
+    }
+  }
+
+  private async outcomeOf(
+    unread: UnreadCause,
+    now: Date,
+    told: Set<string>,
+  ): Promise<Outcome> {
+    const { correction } = unread;
+    const read: CauseRead | 'unanswered' =
+      unread.found === null
+        ? await this.read(correction)
+        : { kind: 'read', cause: unread.found };
+
+    if (read === 'unanswered') {
+      return 'unanswered';
+    }
+
+    const team = correction.teamId.value;
+
+    if (read.kind !== 'read') {
+      const unpermitted = read.kind === 'unpermitted';
+
+      if (unpermitted && !told.has(team)) {
+        told.add(team);
+        await this.notices.causesUnreadable({
+          workspaceId: correction.workspaceId,
+          teamId: correction.teamId,
+        });
+      }
+      await this.corrections.causeUnreadUntil(
+        correction.id,
+        new Date(
+          now.getTime() +
+            (unpermitted ? UNPERMITTED_AGAIN_MS : UNKNOWN_AGAIN_MS),
+        ),
+      );
+      return 'put-off';
+    }
+
+    if (unread.found === null && !told.has(team)) {
+      told.add(team);
+      await this.notices.causesReadable(correction.teamId);
+    }
+
+    const { cause } = read;
+
+    if (cause === null) {
+      await this.corrections.causeRead([correction.id]);
+      return 'own';
+    }
+
+    try {
+      const held = await this.transaction.inTransaction(() =>
+        this.recorded(correction, cause),
+      );
+
+      if (held && unread.found === null) {
+        await this.corrections.causeFound(correction.id, cause);
+      }
+      return held ? 'held' : 'moved';
+    } catch (error) {
+      if (
+        error instanceof CorrectionVersionConflictError ||
+        error instanceof PatternVersionConflictError ||
+        error instanceof TaskGroupingVersionConflictError
+      ) {
+        if (unread.found === null) {
+          await this.corrections.causeFound(correction.id, cause);
+        }
+        return 'unread';
+      }
+      throw error;
+    }
+  }
+
+  private async read(
+    correction: Correction,
+  ): Promise<CauseRead | 'unanswered'> {
+    const task = await this.work.task(correction.taskId);
+
+    if (!task) {
+      return { kind: 'read', cause: null };
+    }
+
+    try {
+      return await this.causes.of(task, correction.runId, correction.at);
+    } catch (error) {
+      const about = { err: error, correctionId: correction.id.value };
+
+      // GitHub failing to answer is expected now and then; anything else is a fault to look into, read again after the same rest.
+      if (error instanceof UpstreamError) {
+        this.logger.warn(
+          about,
+          'Could not read whether agent-review feedback came of its base moving',
+        );
+      } else {
+        this.logger.error(
+          about,
+          'Reading whether agent-review feedback came of its base moving failed',
+        );
+      }
+      return 'unanswered';
+    }
+  }
+
+  // Whether a pattern being filed or fixed holds the correction, so it is tried again later.
+  private async recorded(
+    correction: Correction,
+    cause: OutsideCause,
+  ): Promise<boolean> {
+    const holding = (
+      await this.patterns.ofLineLocked(correction.lineId)
+    ).filter((each) => each.has(correction.id));
+
+    if (holding.some((each) => each.holdsFoundCauses)) {
+      return true;
+    }
+
+    for (const pattern of holding) {
+      const without = pattern.without(correction.id);
+
+      if (without !== pattern) {
+        await this.patterns.save(without);
+      }
+    }
+
+    const caused = correction.causedOutside(cause);
+
+    if (caused !== correction) {
+      await this.corrections.save(caused);
+    }
+    await this.corrections.causeRead([correction.id]);
+
+    const grouping = await this.groupings.ofTask(correction.taskId);
+    const again = grouping?.decidedAgain();
+
+    if (grouping && again && again !== grouping) {
+      await this.groupings.save(again);
+    }
+
+    return false;
+  }
+}

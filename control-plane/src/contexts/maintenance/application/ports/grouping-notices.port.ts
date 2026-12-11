@@ -14,6 +14,15 @@ export interface GroupingHeldNotice {
   readonly until: Date;
 }
 
+// GitHub refuses Spotlight the team's repositories, so it cannot read whether a send-back came of the base moving.
+export interface CausesUnreadableNotice {
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+}
+
 export interface GroupingNoticesPort {
   held(notice: GroupingHeldNotice): Promise<void>;
+  // One notice a team, resolved once GitHub answers again.
+  causesUnreadable(notice: CausesUnreadableNotice): Promise<void>;
+  causesReadable(teamId: TeamId): Promise<void>;
 }

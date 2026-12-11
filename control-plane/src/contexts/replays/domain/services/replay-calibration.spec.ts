@@ -339,7 +339,7 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
 });
 
 describe('calibrationOriginalsOf', () => {
-  it('keeps a run only when its own change is the one people accepted and nobody corrected it (DOP-56)', () => {
+  it('sends back a run people sent back or a correction faults, and keeps one of a task people accepted otherwise (DOP-56)', () => {
     const run = (id: string) => RunId.of(id);
     const runs = [
       run('first'),
@@ -351,17 +351,49 @@ describe('calibrationOriginalsOf', () => {
     expect(
       calibrationOriginalsOf(
         runs,
-        new Map([
-          ['first', run('first')],
-          ['sent_back', run('second_round')],
-          ['commented', run('commented')],
-        ]),
-        new Set(['commented']),
+        new Set(['first', 'sent_back', 'commented']),
+        new Set(['sent_back', 'commented']),
         new Set(runs.map((each) => each.value)),
+        new Set(),
       ),
     ).toMatchObject({
       uncorrected: new Set(['first']),
       sentBack: new Set(['sent_back', 'commented']),
+    });
+  });
+
+  it('keeps a first run on the accepted side when its task only came round again to rebase onto a moved base (R11-P3-13)', () => {
+    const run = (id: string) => RunId.of(id);
+
+    expect(
+      calibrationOriginalsOf(
+        [run('first')],
+        new Set(['first']),
+        new Set(),
+        new Set(['first']),
+        new Set(),
+      ),
+    ).toMatchObject({
+      uncorrected: new Set(['first']),
+      sentBack: new Set(),
+    });
+  });
+
+  it('leaves a first run on neither side while a reply to it waits to be classified, and sends it back once one faults it (R11-P3-13)', () => {
+    const run = (id: string) => RunId.of(id);
+    const runs = [run('replied'), run('faulted_too'), run('plain')];
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        new Set(['replied', 'faulted_too', 'plain']),
+        new Set(['faulted_too']),
+        new Set(['replied', 'faulted_too', 'plain']),
+        new Set(['replied', 'faulted_too']),
+      ),
+    ).toMatchObject({
+      uncorrected: new Set(['plain']),
+      sentBack: new Set(['faulted_too']),
     });
   });
 
@@ -371,12 +403,10 @@ describe('calibrationOriginalsOf', () => {
     expect(
       calibrationOriginalsOf(
         [run('first'), run('rebased')],
-        new Map([
-          ['first', run('first')],
-          ['rebased', run('rebased')],
-        ]),
+        new Set(['first', 'rebased']),
         new Set(),
         new Set(['first']),
+        new Set(),
       ),
     ).toEqual({
       firstRuns: new Set(['first']),

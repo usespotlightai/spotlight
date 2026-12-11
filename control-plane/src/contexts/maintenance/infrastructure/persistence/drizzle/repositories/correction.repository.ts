@@ -1,6 +1,10 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
-import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type {
+  CorrectionRepository,
+  UnreadCause,
+} from '@maintenance/domain/repositories/correction.repository';
+import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
   NOT_A_PATTERN,
@@ -12,6 +16,7 @@ import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-conc
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import {
   correction,
+  causeUnreadCorrection,
   unattributedCorrection,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Injectable } from '@nestjs/common';
@@ -39,6 +44,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
 } from 'drizzle-orm';
@@ -268,33 +274,6 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     return firstOf(rows)?.runs ?? 0;
   }
 
-  async runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]> {
-    if (runIds.length === 0) {
-      return [];
-    }
-
-    const rows = await this.context.db
-      .selectDistinct({ runId: correction.runId })
-      .from(correction)
-      .where(
-        and(
-          inArray(
-            correction.runId,
-            runIds.map((each) => each.value),
-          ),
-          or(
-            eq(correction.verdict, 'pattern'),
-            and(
-              isNull(correction.outsideCause),
-              or(ne(correction.source, 'message'), isNull(correction.verdict)),
-            ),
-          ),
-        ),
-      );
-
-    return rows.map((row) => RunId.of(row.runId));
-  }
-
   async ofRuns(runIds: readonly RunId[]): Promise<Correction[]> {
     if (runIds.length === 0) {
       return [];
@@ -423,6 +402,101 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .insert(unattributedCorrection)
       .values(ids.map((each) => ({ correctionId: each.value })))
       .onConflictDoNothing();
+  }
+
+  async causeUnread(
+    limit: number,
+    after: Pick<Correction, 'at' | 'id'> | null,
+    now: Date,
+  ): Promise<UnreadCause[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .innerJoin(
+        causeUnreadCorrection,
+        eq(causeUnreadCorrection.correctionId, correction.id),
+      )
+      .where(
+        and(
+          or(
+            isNull(causeUnreadCorrection.dueAt),
+            lte(causeUnreadCorrection.dueAt, now),
+          ),
+          after
+            ? or(
+                gt(correction.at, after.at),
+                and(
+                  eq(correction.at, after.at),
+                  gt(correction.id, after.id.value),
+                ),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(asc(correction.at), asc(correction.id))
+      .limit(limit);
+
+    return rows.map((row) => ({
+      correction: toCorrection(row.correction),
+      found: row.cause_unread_correction.found,
+    }));
+  }
+
+  async causeFound(id: CorrectionId, cause: OutsideCause): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({ found: cause })
+      .where(eq(causeUnreadCorrection.correctionId, id.value));
+  }
+
+  async causeBeingRead(
+    ids: readonly CorrectionId[],
+  ): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+
+    const rows = await this.context.db
+      .select({ id: causeUnreadCorrection.correctionId })
+      .from(causeUnreadCorrection)
+      .where(
+        and(
+          inArray(
+            causeUnreadCorrection.correctionId,
+            ids.map((each) => each.value),
+          ),
+          isNull(causeUnreadCorrection.dueAt),
+        ),
+      );
+
+    return new Set(rows.map((row) => row.id));
+  }
+
+  async causeUnreadUntil(id: CorrectionId, at: Date): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({ dueAt: at })
+      .where(eq(causeUnreadCorrection.correctionId, id.value));
+  }
+
+  async readCauseLater(id: CorrectionId): Promise<void> {
+    await this.context.db
+      .insert(causeUnreadCorrection)
+      .values({ correctionId: id.value })
+      .onConflictDoNothing();
+  }
+
+  async causeRead(ids: readonly CorrectionId[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    await this.context.db.delete(causeUnreadCorrection).where(
+      inArray(
+        causeUnreadCorrection.correctionId,
+        ids.map((each) => each.value),
+      ),
+    );
   }
 
   async remove(removed: Correction): Promise<void> {

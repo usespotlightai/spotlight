@@ -293,6 +293,30 @@ describe('a correction', () => {
       expect(sentBack.classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(false);
     });
 
+    it('is classified again once commit order finds its base moved after it was classified (R11-P3-13)', () => {
+      const classified = noted({
+        source: 'agent-review',
+        key: 'agent-review:run_9',
+        text: 'The branch conflicts with main again. Rebase it.',
+        author: null,
+      }).classifiedAs(pattern);
+      const caused = classified.causedOutside('base-moved');
+
+      expect(classified.faultsItsRun).toBe(true);
+      expect(caused).toMatchObject({
+        outside: 'base-moved',
+        classified: false,
+        faultsItsRun: false,
+      });
+      expect(classified.awaitsClassification).toBe(false);
+      expect(caused.awaitsClassification).toBe(true);
+      expect(caused.classifiedAs(NOT_A_PATTERN).awaitsClassification).toBe(
+        false,
+      );
+      expect(caused.causedOutside('base-moved')).toBe(caused);
+      expect(caused.causedOutside('infrastructure-stop')).toBe(caused);
+    });
+
     it('is never grouped as an answer to a stop outside the run’s work', () => {
       const answer = noted({
         text: 'The limit has reset; try again.',

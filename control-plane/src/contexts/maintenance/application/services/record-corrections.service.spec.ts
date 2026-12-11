@@ -23,10 +23,7 @@ import {
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import type {
-  AnsweredStop,
-  PullRequestMerging,
-} from '@maintenance/domain/services/outside-cause';
+import type { AnsweredStop } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionWithoutRun } from '@maintenance/domain/value-objects/correction-without-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -137,7 +134,6 @@ const recording = (
     runs?: readonly ProducingRun[];
     runBefore?: StationId;
     noRunBefore?: boolean;
-    merging?: readonly PullRequestMerging[];
     stopAnswered?: AnsweredStop | null;
   } = {},
 ) => {
@@ -147,6 +143,7 @@ const recording = (
   const info = vi.fn();
   const warn = vi.fn();
   const withoutRun: CorrectionWithoutRun[] = [];
+  const readLater: string[] = [];
   const service = new RecordCorrections(
     partial<WorkPort>({
       taskWithPullRequest: async () => (over.task === false ? null : TASK),
@@ -243,6 +240,9 @@ const recording = (
       attributeAgain: async (ids) => {
         queued.push(...ids.map((each) => each.value));
       },
+      readCauseLater: async (id) => {
+        readLater.push(id.value);
+      },
     }),
     partial<CorrectionsWithoutRunPort>({
       add: async (said) => {
@@ -255,14 +255,13 @@ const recording = (
       },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
-    { of: async () => over.merging ?? [] },
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info, warn }),
     { now: () => over.now ?? AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, queued, info, warn, withoutRun };
+  return { service, added, saved, queued, readLater, info, warn, withoutRun };
 };
 
 describe('recording review feedback as corrections', () => {
@@ -597,30 +596,15 @@ describe('recording what a reviewing agent sent back as a correction', () => {
       ended: 'abc1234',
     });
 
-    it('is caused outside the station when the pushed head merged cleanly before the base moved, and is still grouped for its other findings', async () => {
-      const { service, added } = recording({
-        runs: [BUILT],
-        merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'abc1234' }],
-      });
-
-      await service.passed(SENT_BACK);
-
-      expect(
-        added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
-      ).toEqual([['base-moved', false, false]]);
-    });
-
-    it('is the station’s when the pushed head never merged cleanly', async () => {
-      const { service, added } = recording({
-        runs: [BUILT],
-        merging: [{ conflicts: true, head: 'abc1234', cleanHead: 'aaa1111' }],
-      });
+    it('is recorded without asking GitHub, as the station’s until commit order is read, and queued to be read (R11-P3-13)', async () => {
+      const { service, added, readLater } = recording({ runs: [BUILT] });
 
       await service.passed(SENT_BACK);
 
       expect(
         added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
       ).toEqual([[null, true, false]]);
+      expect(readLater).toEqual(added.map((each) => each.id.value));
     });
   });
 
