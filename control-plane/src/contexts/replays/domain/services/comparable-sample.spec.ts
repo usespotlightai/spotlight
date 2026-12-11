@@ -432,6 +432,20 @@ describe('configPriceOf (DOP-43)', () => {
     ).toEqual({ ...replayed(0.08), p90: usd(0.1) });
   });
 
+  // r11-a Implementation: 95eace65 replayed at $0.48 a run while live runs cost about $0.16.
+  it('keeps a newer replay price over newer live runs that cost less, so a retry is not planned short again (R11-P3-16)', () => {
+    const replay = { perRun: usd(0.48), p90: usd(0.6), at: NOW };
+    const live = {
+      ...runs(20, 30, [0.15, 0.16, 0.17]),
+      newestAt: later(60_000),
+    };
+
+    expect(configPriceOf(replay, live, 'USD')).toEqual({
+      ...replayed(0.48),
+      p90: usd(0.6),
+    });
+  });
+
   // tp-d Implementation: 30 live runs at about $0.14 on the config before effort max, none on it.
   it('waits for live runs of a config that replaced another, never pricing it from the other’s', () => {
     expect(configPriceOf(null, runs(2, 30, [2.1, 1.9]), 'USD')).toEqual({

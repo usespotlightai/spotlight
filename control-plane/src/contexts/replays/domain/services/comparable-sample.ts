@@ -149,7 +149,7 @@ export type ConfigPrice =
       readonly needed: number;
     };
 
-// What a run of the live config costs, only from runs of that config: its newest priced replay, or its own live runs where they ended since that replay started (R11-P3-16).
+// What a run of the live config costs, only from runs of that config: its newest priced replay, or its own live runs where they ended since that replay started and cost more (R11-P3-16).
 export const configPriceOf = (
   replayed: ReplayedRunPrices | null,
   live: LiveRunsOfConfig,
@@ -165,7 +165,14 @@ export const configPriceOf = (
     live.newestAt !== null &&
     (replayed === null || live.newestAt > replayed.at);
 
-  if (replayed && !liveIsNewer) {
+  // Newer live runs replace an older replay's price only where they cost more: replays now cost more than the live runs they replay, so a cheaper live price would plan the next calibration short again.
+  const replayIsDearer =
+    replayed !== null &&
+    (lived === null ||
+      !replayed.p90.sameCurrencyAs(lived.p90) ||
+      !replayed.p90.isWithin(lived.p90));
+
+  if (replayed && (!liveIsNewer || replayIsDearer)) {
     const { perRun, p90 } = replayed;
 
     return { kind: 'priced', perRun, p90, from: 'replay', judging };
