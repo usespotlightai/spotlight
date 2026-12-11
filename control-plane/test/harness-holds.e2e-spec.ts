@@ -11,7 +11,7 @@ import {
 import { RunLeases } from '@runs/application/services/run-leases.service';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -451,6 +451,18 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     ]);
   });
 
+  it('serves the hold to a control plane still on the old table name while a deploy rolls out (R11-P3-14)', async () => {
+    const until = new Date(Date.now() + 60 * 60_000);
+
+    await db.execute(
+      sql`insert into "usage_limit_hold" ("workspace_id", "harness", "since", "until", "strikes", "opens_at", "version") values (${team.workspaceId.value}, 'dev', now(), ${until}, 1, ${until}, 1) on conflict do nothing`,
+    );
+
+    expect(await holdOf()).toMatchObject({ cause: 'usage-limit', strikes: 1 });
+    await aTaskWithQueuedRun();
+    expect(await claim()).toBeNull();
+  });
+
   it('holds replays and searches too: a replay that met the limit stops the calibration queued behind it', async () => {
     const replay = await aReplayRun();
 
@@ -545,6 +557,25 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
     expect((await eventually(claim)).work.run.id).not.toBe(probe.work.run.id);
   });
 
+  it('lets no second run through when a member retries twice before the first reports', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await rejected(runId);
+    await aTaskWithQueuedRun();
+
+    for (const _second of [false, true]) {
+      await http()
+        .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(204);
+    }
+
+    await eventually(claim);
+
+    expect(await claim()).toBeNull();
+    expect(await holdOf()).toMatchObject({ strikes: 1 });
+  });
+
   it('retries nothing for a caller who is no member of the workspace', async () => {
     await http()
       .post(`/api/workspaces/${team.slug}/harnesses/retry`)
@@ -552,45 +583,77 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
       .expect(404);
   });
 
-  it('lets a harness try again when the workspace secret it takes as its key changes', async () => {
+  const heldClaudeCode = async (
+    cause: 'usage-limit' | 'rejected-credential',
+  ) => {
     const until = new Date(Date.now() + 60 * 60_000);
 
     await db.insert(schema.harnessHold).values({
       workspaceId: team.workspaceId.value,
       harness: 'claude-code',
-      cause: 'rejected-credential',
+      cause,
       since: new Date(),
       until,
       strikes: 1,
       opensAt: until,
       version: 1,
     });
+  };
 
+  const secretChanged = async (name: string) => {
+    await db
+      .delete(schema.secret)
+      .where(
+        and(
+          eq(schema.secret.workspaceId, team.workspaceId.value),
+          eq(schema.secret.name, name),
+        ),
+      );
     await http()
       .post(`/api/v1/resources/workspaces/${team.workspaceId.value}/secrets`)
       .set(TEST_USER_HEADER, team.owner.value)
       .set('Idempotency-Key', randomUUID())
-      .send({
-        name: 'CLAUDE_CODE_OAUTH_TOKEN',
-        valueWo: 'sk-ant-oat01-new',
-        valueWoVersion: 1,
-      })
+      .send({ name, valueWo: 'sk-ant-oat01-new', valueWoVersion: 1 })
       .expect(201);
     await app.get(EventDelivery).drain(5_000);
+  };
 
-    await eventually(async () => {
-      const holds = await db
-        .select()
-        .from(schema.harnessHold)
-        .where(
-          and(
-            eq(schema.harnessHold.workspaceId, team.workspaceId.value),
-            eq(schema.harnessHold.harness, 'claude-code'),
-          ),
-        );
+  const claudeCodeOpen = async (): Promise<boolean> => {
+    const holds = await db
+      .select()
+      .from(schema.harnessHold)
+      .where(
+        and(
+          eq(schema.harnessHold.workspaceId, team.workspaceId.value),
+          eq(schema.harnessHold.harness, 'claude-code'),
+        ),
+      );
 
-      return holds.some((hold) => hold.opensAt.getTime() <= Date.now());
-    });
+    return holds.some((hold) => hold.opensAt.getTime() <= Date.now());
+  };
+
+  it('lets a harness try again when the workspace secret it takes as its key changes', async () => {
+    await heldClaudeCode('rejected-credential');
+
+    await secretChanged('CLAUDE_CODE_OAUTH_TOKEN');
+
+    expect(await eventually(claudeCodeOpen)).toBe(true);
+  });
+
+  it('keeps the harness held when a secret it does not take as its key changes', async () => {
+    await heldClaudeCode('rejected-credential');
+
+    await secretChanged('NPM_TOKEN');
+
+    expect(await claudeCodeOpen()).toBe(false);
+  });
+
+  it('keeps a usage limit’s hold when the harness’s key changes', async () => {
+    await heldClaudeCode('usage-limit');
+
+    await secretChanged('CLAUDE_CODE_OAUTH_TOKEN');
+
+    expect(await claudeCodeOpen()).toBe(false);
   });
 
   it('ends a replay as infrastructure, and holds the calibration queued behind it', async () => {

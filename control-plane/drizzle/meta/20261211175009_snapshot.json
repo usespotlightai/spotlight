@@ -20251,8 +20251,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "waits_out_holds": {
-          "name": "waits_out_holds",
+        "waits_out_usage_limits": {
+          "name": "waits_out_usage_limits",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -20471,8 +20471,8 @@
           "notNull": true,
           "default": "'{}'::integer[]"
         },
-        "held_attempts": {
-          "name": "held_attempts",
+        "limited_attempts": {
+          "name": "limited_attempts",
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true,
