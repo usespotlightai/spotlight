@@ -157,6 +157,22 @@ const correctionEvidenceOf = (
   };
 };
 
+// No replay can show it: by its failure mode, or because its failure is one the runner gives only on live runs. Whatever a search found, only a canary proves its fix.
+export const replayCannotShow = (pattern: Pattern): boolean => {
+  const { evidence } = pattern;
+
+  if (evidence.source !== 'usage') {
+    return false;
+  }
+
+  const defined = patternSignalOf(pattern);
+
+  return (
+    FAILURE_MODES[evidence.finding.detector].gate === 'no' ||
+    (defined.observable && failsOnlyLive(defined.signal))
+  );
+};
+
 /**
  * Null when the search compares on station success: a usage pattern whose
  * signal it cannot read. A pattern no replay can show, by its mode or by a
@@ -206,7 +222,7 @@ export const searchEvidenceOf = (
     code: signalCodeOf(defined.signal),
     shows: defined.shows,
     gate: defined.gate,
-    proof: forCanary || failsOnlyLive(defined.signal) ? 'canary' : 'replay',
+    proof: forCanary || replayCannotShow(pattern) ? 'canary' : 'replay',
     unusedSkills: [],
     tasks,
     runs: runsOf(pattern),

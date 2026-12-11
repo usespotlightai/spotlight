@@ -2734,18 +2734,20 @@ describe('a search that aims at a pattern', () => {
       expect(ended.keepsReplay(SEED)).toBe(true);
       expect(ended.replayConcurrency).toBe(calibrating.concurrency);
       expect(ended.held.amount).toBeGreaterThan(0);
-      expect(
-        ended
-          .recordReplayEndState(
-            SEED,
-            'finished',
-            charged(1),
-            later(2),
-            runIds,
-            false,
-          )
-          .keepsReplay(SEED),
-      ).toBe(false);
+
+      const measured = ended.recordReplayEndState(
+        SEED,
+        'finished',
+        charged(1),
+        later(2),
+        runIds,
+        false,
+      );
+
+      expect(measured.keepsReplay(SEED)).toBe(false);
+      // Once it ended, the month counts what it spent instead of its share, never both.
+      expect(measured.held.amount).toBe(0);
+      expect(measured.spent.amount).toBeCloseTo(ended.spent.amount + 1);
     }
 
     const turnedOff = calibrating.turnOff(later(1));

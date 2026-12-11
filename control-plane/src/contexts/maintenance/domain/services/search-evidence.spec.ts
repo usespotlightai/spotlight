@@ -181,6 +181,20 @@ describe('what a station search compares on for a pattern', () => {
     }
   });
 
+  it('knows the runner owes a pull request on live runs only', () => {
+    const session = readFileSync(
+      join(
+        __dirname,
+        '../../../../../../data-plane/runner/internal/session/session.go',
+      ),
+      'utf8',
+    ).replace(/\s+/g, ' ');
+
+    expect(session).toMatch(
+      /if run\.Spec\.Handover\.OwesPullRequest [^{]*!replays\(run\) && !searches\(run\)[^{]*\{ channel\.OwePullRequest\(\) \}/,
+    );
+  });
+
   it('gives none for a pattern found on no named task', () => {
     expect(
       searchEvidenceOf(found({ examples: [], namedTasks: [] })),

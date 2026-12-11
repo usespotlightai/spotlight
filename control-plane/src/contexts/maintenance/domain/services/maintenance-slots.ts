@@ -1,11 +1,7 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
-import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { searchAgainOf } from '@maintenance/domain/services/search-again';
-import {
-  FAILURE_MODES,
-  failsOnlyLive,
-} from '@maintenance/domain/value-objects/failure-mode';
+import { replayCannotShow } from '@maintenance/domain/services/search-evidence';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -52,21 +48,8 @@ export interface AutomaticFiling {
 // A pattern no replay can show only gets a change proposed for a canary, which replays little and ends after one iteration: it takes a slot of its own, so it never keeps a replay search waiting.
 const CANARY_PROPOSALS_OPEN = 1;
 
-// By its failure mode, so that it stays in one pool from asking through holding the slot.
-const proposesForCanary = (pattern: Pattern): boolean => {
-  const { evidence } = pattern;
-
-  if (evidence.source !== 'usage') {
-    return false;
-  }
-
-  const defined = patternSignalOf(pattern);
-
-  return (
-    FAILURE_MODES[evidence.finding.detector].gate === 'no' ||
-    (defined.observable && failsOnlyLive(defined.signal))
-  );
-};
+// By what no replay can show, so that it stays in one pool from asking through holding the slot.
+const proposesForCanary = replayCannotShow;
 
 const holdsSearchSlot = (
   pattern: Pattern,

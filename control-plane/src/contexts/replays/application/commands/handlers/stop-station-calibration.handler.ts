@@ -8,6 +8,7 @@ import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-ve
 import { UnknownReplayError } from '@replays/domain/exceptions/unknown-replay.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { keptBySearch } from '@replays/domain/services/kept-calibration';
 import {
   forbiddenTo,
   type ResourceUpdated,
@@ -68,7 +69,7 @@ export class StopStationCalibrationHandler implements CommandHandlerPort<
               fresh.stopCalibration(
                 this.clock.now(),
                 by,
-                search?.keepsReplay(fresh.id) === true,
+                keptBySearch(fresh, search),
               ),
             );
           });
