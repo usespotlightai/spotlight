@@ -124,6 +124,22 @@ describe('OwnWorkJudgment (R11-P3-18)', () => {
     expect(verdictAt(12)).toBeNull();
   });
 
+  it('reads a work the pooled readings each asked about once, on its newest verdict (DDD audit)', () => {
+    const later = new Date(NOW.getTime() + 1000);
+    const { runs } = ownWorkReadOf(
+      [
+        requested('a', 'accepted', later).judged(verdictOf(false)),
+        requested('a').judged(verdictOf(true)),
+        requested('a', 'accepted', new Date(NOW.getTime() + 2000)),
+      ],
+      [],
+    );
+
+    expect(runs.map((each) => [each.original.value, each.succeeded])).toEqual([
+      ['a', false],
+    ]);
+  });
+
   it('owes verdicts while the judge has not answered every work asked about', () => {
     expect(
       owesOwnWork([requested('a').judged(verdictOf(true)), requested('b')]),

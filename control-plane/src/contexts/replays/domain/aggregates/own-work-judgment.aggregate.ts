@@ -213,6 +213,7 @@ export const ownWorkToAsk = (
   });
 
 // The judged work of first runs a calibration read, each at a position after the entries of its replays, and the verdict at each: what a judge proposal marks again.
+// A work is read once, on its newest verdict: the readings a calibration pools may each have asked about the same work, which is one run people sent back, not one per reading.
 export const ownWorkReadOf = (
   judgments: readonly OwnWorkJudgment[],
   after: readonly Pick<EntryOutcome, 'position'>[],
@@ -221,13 +222,24 @@ export const ownWorkReadOf = (
   readonly verdictAt: (position: number) => JudgeVerdict | null;
 } => {
   const from = Math.max(-1, ...after.map((each) => each.position)) + 1;
-  const judged = judgments
-    .filter((each) => each.verdict !== null)
-    .sort(
-      (one, other) =>
-        one.requestedAt.getTime() - other.requestedAt.getTime() ||
-        one.original.value.localeCompare(other.original.value),
-    );
+  const newest = new Map<string, OwnWorkJudgment>();
+
+  for (const each of judgments) {
+    const known = newest.get(each.original.value);
+
+    if (
+      each.verdict !== null &&
+      (!known || known.requestedAt.getTime() < each.requestedAt.getTime())
+    ) {
+      newest.set(each.original.value, each);
+    }
+  }
+
+  const judged = [...newest.values()].sort(
+    (one, other) =>
+      one.requestedAt.getTime() - other.requestedAt.getTime() ||
+      one.original.value.localeCompare(other.original.value),
+  );
   const verdicts = new Map(
     judged.map((each, at) => [from + at, each.verdict] as const),
   );
