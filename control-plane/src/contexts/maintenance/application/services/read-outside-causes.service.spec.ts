@@ -120,6 +120,7 @@ const MOVED: readonly PushOnBase[] = [
     head: 'abc1234',
     changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
     baseChangedSince: ['CHANGELOG.md'],
+    baseChangedSinceStart: null,
   },
 ];
 
@@ -146,7 +147,7 @@ const reading = (
   const saved: Correction[] = [];
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
-  const asked = { count: 0 };
+  const asked = { count: 0, startedAt: [] as (Date | null)[] };
   const putOff = new Map<string, Date>();
   const notices: string[] = [];
   let now = NOW;
@@ -205,8 +206,9 @@ const reading = (
     new BaseMovedCauses(
       { producingRuns: async () => [REVIEWED] },
       {
-        of: async () => {
+        of: async (_workspace, _pullRequests, _heads, _until, startedAt) => {
           asked.count += 1;
+          asked.startedAt.push(startedAt);
           return (over.pushes ?? (async () => MOVED))();
         },
       },
@@ -243,11 +245,14 @@ const reading = (
 describe('reading the outside cause of review feedback recorded earlier (R11-P3-13)', () => {
   it('takes a conflict the base’s later work caused out of its pattern, and groups its task again with the cause known', async () => {
     const other = conflictOf('corr_2');
-    const { job, unread, saved, savedPatterns, groupings } = reading({
+    const { job, unread, saved, savedPatterns, groupings, asked } = reading({
       patterns: [patternOf(conflict, other)],
     });
 
     await job.processDue();
+
+    // The base's work before the reviewed run started was there for it to take.
+    expect(asked.startedAt).toEqual([REVIEWED.orderedAt]);
 
     expect(saved).toMatchObject([
       { outside: 'base-moved', classified: false, faultsItsRun: false },

@@ -48,3 +48,13 @@ export const headsAgainstBase = (
 
     return [{ head, baseTip: tip.after, baseThen: then?.after ?? tip.after }];
   });
+
+// The base's tip when a run started, by the pushes GitHub listed: null when they do not reach back that far, or the run's start is unknown.
+export const baseTipAt = (
+  base: readonly BranchPush[],
+  at: Date | null,
+): string | null =>
+  at === null
+    ? null
+    : (latest(base.filter((each) => each.at.getTime() <= at.getTime()))
+        ?.after ?? null);

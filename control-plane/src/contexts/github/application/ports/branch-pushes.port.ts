@@ -7,6 +7,8 @@ export interface PushOnBaseDto {
   readonly changed: readonly string[];
   // The files the base changed after that commit, by the branch's next push or `until`: while the run went on, and after it pushed.
   readonly baseChangedSince: readonly string[];
+  // The files the base changed after the run started, by the same push; null when its start is unknown or it started on the commit the head was built on.
+  readonly baseChangedSinceStart: readonly string[] | null;
 }
 
 export const BRANCH_PUSHES = Symbol('BRANCH_PUSHES');
@@ -18,5 +20,7 @@ export interface BranchPushesPort {
     pullRequest: PullRequestUrl,
     heads: readonly string[],
     until: Date,
+    // When the run that pushed the heads started.
+    startedAt: Date | null,
   ): Promise<readonly PushOnBaseDto[] | null>;
 }

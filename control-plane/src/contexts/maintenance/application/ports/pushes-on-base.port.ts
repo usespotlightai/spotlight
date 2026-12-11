@@ -10,5 +10,7 @@ export interface PushesOnBasePort {
     pullRequests: readonly string[],
     heads: readonly string[],
     until: Date,
+    // When the run that pushed the heads started.
+    startedAt: Date | null,
   ): Promise<readonly PushOnBase[] | null>;
 }
