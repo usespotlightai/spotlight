@@ -3,7 +3,11 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { isAdmin } from '@/lib/role';
-import { quietHostsOf, type RunWaiting } from '@/lib/run-waiting';
+import {
+  pausedWordsOf,
+  quietHostsOf,
+  type RunWaiting,
+} from '@/lib/run-waiting';
 import { addHostPath } from '@/lib/runner';
 
 type AgentQueuedProps = {
@@ -15,6 +19,11 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
   const { data: fleet } = useRunners(slug);
   const { data: workspace } = useWorkspace(slug);
   const quiet = quietHostsOf(waiting);
+  const paused = pausedWordsOf(waiting);
+
+  if (paused !== null) {
+    return <span className="text-muted-foreground">{paused}</span>;
+  }
 
   if (quiet) {
     return <QueuedForOfflineHosts slug={slug} quiet={quiet} what="chat" />;

@@ -3268,9 +3268,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), or its model account is held at a usage limit (usage-limit)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches';
+  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches' | 'usage-limit';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -3279,6 +3279,10 @@ export type RunWaitingResponseDto = {
    * The offline hosts it waits for; set for hosts-offline
    */
   quiet: QuietHostsResponseDto | null;
+  /**
+   * When the usage limit resets and the run may start; set for usage-limit
+   */
+  until: string | null;
 };
 
 export type InboxChatResponseDto = {
@@ -11770,6 +11774,10 @@ export type ChangeStackResponseDto = {
    * The push to the pull request that the stack shows, or null for a run
    */
   push: PushOriginResponseDto | null;
+  /**
+   * What the stack still drafting waits for, in one sentence, or null
+   */
+  waiting: string | null;
 };
 
 export type ChangeStacksResponseDto = {

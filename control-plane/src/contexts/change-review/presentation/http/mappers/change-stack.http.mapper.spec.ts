@@ -83,6 +83,7 @@ describe('ChangeStackHttpMapper', () => {
           check: null,
           runId: 'run-1',
           push: null,
+          waiting: null,
         },
       ],
     });
@@ -147,6 +148,7 @@ describe('ChangeStackHttpMapper', () => {
           },
           runId: null,
           push: { head: 'b'.repeat(40), pushedBy: 'octocat' },
+          waiting: null,
         },
       ],
     });
@@ -177,11 +179,12 @@ describe('ChangeStackHttpMapper', () => {
 
     const response = ChangeStackHttpMapper.toResponse({
       stacks: [
-        { ...stack, runId: 'run-1', push: null },
+        { ...stack, runId: 'run-1', push: null, waiting: 'usage-limit' },
         {
           ...stack,
           runId: null,
           push: { head: 'b'.repeat(40), pushedBy: null },
+          waiting: null,
         },
       ],
     });
@@ -192,12 +195,21 @@ describe('ChangeStackHttpMapper', () => {
           response.stacks.map((each) => ({
             runId: each.runId,
             push: each.push,
+            waiting: each.waiting,
           })),
         ),
       ),
     ).toEqual([
-      { runId: 'run-1', push: null },
-      { runId: null, push: { head: 'b'.repeat(40), pushedBy: null } },
+      {
+        runId: 'run-1',
+        push: null,
+        waiting: 'Waiting for the usage limit to reset.',
+      },
+      {
+        runId: null,
+        push: { head: 'b'.repeat(40), pushedBy: null },
+        waiting: null,
+      },
     ]);
   });
 });

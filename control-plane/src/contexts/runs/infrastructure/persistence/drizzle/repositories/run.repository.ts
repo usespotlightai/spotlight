@@ -39,6 +39,7 @@ import {
   claimedAfter,
   keyOf,
   leasedRequestersAmong,
+  unheldAt,
   withLeasedRequesters,
 } from '@runs/infrastructure/persistence/drizzle/run-queue.sql';
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
@@ -187,6 +188,7 @@ export class DrizzleRunRepository implements RunRepository {
                 lte(run.reservedUntil, now),
               ),
           or(isNull(run.claimableFrom), lte(run.claimableFrom, now)),
+          unheldAt(now),
           placementMatches(
             {
               labelGroups: run.placement,
@@ -337,6 +339,7 @@ export class DrizzleRunRepository implements RunRepository {
         lineFingerprint: saved.lineFingerprint?.value ?? null,
         suspendedAttempts: saved.suspendedAttempts.map((each) => each.number),
         unfetchedAttempts: saved.unfetchedAttempts.map((each) => each.number),
+        limitedAttempts: saved.limitedAttempts.map((each) => each.number),
         askedAPerson: saved.askedAPerson,
         queuedAt: saved.queuedAt,
         ...startOf(saved),
@@ -520,6 +523,7 @@ export const toRun = ({ run: row }: Selected): Run =>
       asks: row.asks,
       listed: row.listed,
       exclusive: row.exclusive,
+      waitsOutUsageLimits: row.waitsOutUsageLimits,
     }),
     workingCopy: workingCopyFrom(row),
     restore: nonEmpty(row.restoreArchiveId)
@@ -544,6 +548,7 @@ export const toRun = ({ run: row }: Selected): Run =>
     requeueCount: RequeueCount.rehydrate(row.requeueCount, row.claimableFrom),
     suspendedAttempts: row.suspendedAttempts,
     unfetchedAttempts: row.unfetchedAttempts,
+    limitedAttempts: row.limitedAttempts,
     startedFrom: startFrom(row),
     askedAPerson: row.askedAPerson,
     version: row.version,

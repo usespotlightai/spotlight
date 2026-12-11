@@ -33,6 +33,7 @@ import { RUNS } from '@runs/application/ports/runs.port';
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
+import { USAGE_LIMITS } from '@runs/application/ports/usage-limits.port';
 import { RUNS_CONTROLLERS, RUNS_PROVIDERS } from '@runs/runs.wiring';
 import { SecretsModule } from '@secrets/secrets.module';
 
@@ -72,6 +73,7 @@ const BINDINGS = contextBindings([
     NETWORK_CALLS,
     STARTING_POINT_HOLDS,
     TEAM_RUNS,
+    USAGE_LIMITS,
     ...BINDINGS.exposedTokens,
   ],
 })

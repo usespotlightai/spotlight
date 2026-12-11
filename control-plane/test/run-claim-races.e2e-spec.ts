@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunClaims } from '@runs/application/services/run-claims.service';
+import { UsageLimitHolds } from '@runs/application/services/usage-limit-holds.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { DrizzleExclusiveClaimLocks } from '@runs/infrastructure/persistence/drizzle/exclusive-claim-locks';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
 import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
+import { DrizzleUsageLimitHoldRepository } from '@runs/infrastructure/persistence/drizzle/repositories/usage-limit-hold.repository';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -44,6 +46,7 @@ beforeAll(async () => {
     new DrizzleExclusiveClaimLocks(context),
     new DrizzleWorkingCopyArchiveRepository(context, events),
     new DrizzleRunWaits(context),
+    new UsageLimitHolds(new DrizzleUsageLimitHoldRepository(context)),
     {
       info: () => {},
       warn: () => {},

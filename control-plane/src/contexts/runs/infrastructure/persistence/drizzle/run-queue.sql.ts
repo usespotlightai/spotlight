@@ -7,6 +7,7 @@ import { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import { LEASED_RUN_STATES } from '@runs/domain/value-objects/run-state';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
+import { usageLimitHold } from '@runs/infrastructure/persistence/drizzle/schemas/usage-limit-hold.schema';
 import { and, eq, gt, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
@@ -89,3 +90,7 @@ export const withLeasedRequesters = async <Waiting>(
     }),
   ),
 });
+
+// A run waits while its workspace's model account for its harness is held at a usage limit (R11-P3-4).
+export const unheldAt = (now: Date): SQL =>
+  sql`not exists (select 1 from ${usageLimitHold} where ${usageLimitHold.workspaceId} = ${run.workspaceId} and ${usageLimitHold.harness} = ${run.harness} and ${usageLimitHold.opensAt} > ${now})`;

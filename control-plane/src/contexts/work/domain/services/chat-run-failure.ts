@@ -18,6 +18,12 @@ export const ChatRunFailure = {
       return null;
     }
 
+    if (result.failure.code === 'usage-limited') {
+      return ChatMessageBody.of(
+        'The usage limit kept stopping the run; send it again later.',
+      );
+    }
+
     return ChatMessageBody.cut(
       nonEmpty(result.message?.trim())
         ? result.message

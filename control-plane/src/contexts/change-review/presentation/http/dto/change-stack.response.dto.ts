@@ -482,6 +482,15 @@ export class ChangeStackResponseDto {
   })
   readonly push: PushOriginResponseDto | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'Waiting for the usage limit to reset.',
+    description:
+      'What the stack still drafting waits for, in one sentence, or null',
+  })
+  readonly waiting: string | null;
+
   constructor(
     id: string,
     repository: string | null,
@@ -493,6 +502,7 @@ export class ChangeStackResponseDto {
     check: StackCheckResponseDto | null,
     runId: string | null,
     push: PushOriginResponseDto | null,
+    waiting: string | null,
   ) {
     this.id = id;
     this.repository = repository;
@@ -504,6 +514,7 @@ export class ChangeStackResponseDto {
     this.check = check;
     this.runId = runId;
     this.push = push;
+    this.waiting = waiting;
   }
 }
 

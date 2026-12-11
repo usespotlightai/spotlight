@@ -12,7 +12,11 @@ import { QueuedForOfflineHosts } from '@/components/features/runners/QueuedForOf
 import { ARRIVING, type RunJournal, workingWordsOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import type { ShownProgress } from '@/lib/run';
-import { quietHostsOf, type RunWaiting } from '@/lib/run-waiting';
+import {
+  pausedWordsOf,
+  quietHostsOf,
+  type RunWaiting,
+} from '@/lib/run-waiting';
 import { stationShare } from '@/lib/station';
 import { cn } from '@/lib/utils';
 
@@ -47,6 +51,7 @@ export function InboxWorking({
 }: InboxWorkingProps) {
   const { slug } = useParams();
   const quiet = progress === 'queued' ? quietHostsOf(waiting) : null;
+  const paused = progress === 'queued' ? pausedWordsOf(waiting) : null;
   const background =
     progress === 'in-progress' ? (session?.background ?? []) : [];
 
@@ -66,7 +71,7 @@ export function InboxWorking({
               progress !== 'queued' && 'animate-pulse',
             )}
           >
-            {workingWordsOf(progress, station, session)}
+            {paused ?? workingWordsOf(progress, station, session)}
           </span>
         )}
       </div>

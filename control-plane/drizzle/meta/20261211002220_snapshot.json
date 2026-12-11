@@ -1,5 +1,5 @@
 {
-  "id": "9f794f09-683c-4318-baa1-b1cb0db1431c",
+  "id": "32e32686-0976-44f4-bd2b-064b551cf47a",
   "prevId": "3a5944d5-47db-4b2f-827c-eab1371ae0cc",
   "version": "7",
   "dialect": "postgresql",
@@ -20170,6 +20170,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "waits_out_usage_limits": {
+          "name": "waits_out_usage_limits",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "injects_secrets": {
           "name": "injects_secrets",
           "type": "boolean",
@@ -20378,6 +20385,13 @@
         },
         "unfetched_attempts": {
           "name": "unfetched_attempts",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::integer[]"
+        },
+        "limited_attempts": {
+          "name": "limited_attempts",
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true,
@@ -21488,6 +21502,101 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.usage_limit_hold": {
+      "name": "usage_limit_hold",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "harness": {
+          "name": "harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "since": {
+          "name": "since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "until": {
+          "name": "until",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "strikes": {
+          "name": "strikes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "probe_run_id": {
+          "name": "probe_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "probed_at": {
+          "name": "probed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "probe_passed_at": {
+          "name": "probe_passed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opens_at": {
+          "name": "opens_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "usage_limit_hold_workspace_id_harness_pk": {
+          "name": "usage_limit_hold_workspace_id_harness_pk",
+          "columns": [
+            "workspace_id",
+            "harness"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "usage_limit_hold_strikes_positive": {
+          "name": "usage_limit_hold_strikes_positive",
+          "value": "\"usage_limit_hold\".\"strikes\" >= 1"
+        },
+        "usage_limit_hold_passed_probe": {
+          "name": "usage_limit_hold_passed_probe",
+          "value": "\"usage_limit_hold\".\"probe_passed_at\" is null or \"usage_limit_hold\".\"probe_run_id\" is not null"
+        },
+        "usage_limit_hold_probe_whole": {
+          "name": "usage_limit_hold_probe_whole",
+          "value": "(\"usage_limit_hold\".\"probe_run_id\" is null) = (\"usage_limit_hold\".\"probed_at\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.working_copy_archive": {
@@ -23238,18 +23347,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "cause_since": {
-          "name": "cause_since",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cause_ended_at": {
-          "name": "cause_ended_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

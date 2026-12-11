@@ -39,6 +39,7 @@ export const stackOfPublic = (
   check: null,
   runId: null,
   push: null,
+  waiting: null,
   cohorts: stack.cohorts.map((cohort) => ({
     ...cohort,
     layers: cohort.layers.map((layer) => ({
