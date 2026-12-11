@@ -135,7 +135,7 @@ describe('judgingPriceOf (R10-13)', () => {
       );
 
       expect(price).toEqual(usd(0.23));
-      expect(calibrationJudging(price, 10)).toEqual(usd(9.2));
+      expect(calibrationJudging(price, 10)).toEqual(usd(11.5));
     });
 
     it('tries the live config’s replays first', () => {

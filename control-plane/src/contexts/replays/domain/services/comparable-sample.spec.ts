@@ -519,15 +519,16 @@ describe('liveRunsAwaitedOf (R10-34)', () => {
 });
 
 describe('judging on top of the ceiling (R10-13)', () => {
-  it('judges every run of a calibration twice', () => {
-    expect(calibrationJudging(usd(0.23), 10)).toEqual(usd(9.2));
+  it('judges every run of a calibration twice, and each original’s own work once (R11-P3-18)', () => {
+    expect(calibrationJudging(usd(0.23), 10)).toEqual(usd(11.5));
     expect(calibrationJudging(null, 10)).toBeNull();
   });
 
   it('judges the pattern’s pairs once each, and twice when the seed calibrates the station', () => {
-    expect(patternSeedJudging(usd(0.25), 6, false)).toEqual(usd(1.5));
-    expect(patternSeedJudging(usd(0.25), 6, true)).toEqual(usd(3));
-    expect(patternSeedJudging(null, 6, true)).toBeNull();
+    expect(patternSeedJudging(usd(0.25), 6, false, 3)).toEqual(usd(1.5));
+    // Calibrating, it also judges the work of each of the 3 originals once (R11-P3-18).
+    expect(patternSeedJudging(usd(0.25), 6, true, 3)).toEqual(usd(3.75));
+    expect(patternSeedJudging(null, 6, true, 3)).toBeNull();
   });
 });
 
@@ -605,12 +606,12 @@ describe('judging inside the ceiling (R10-21)', () => {
     );
   });
 
-  it('needs a calibration’s runs and judging them, each twice, within the replay_check ceiling', () => {
-    // Pricey: 22 runs at 0.376 USD and 40 judgings at 0.23 USD.
-    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.28 + 9.2));
+  it('needs a calibration’s runs and judging them, each twice, and each original’s own work once, within the replay_check ceiling', () => {
+    // Pricey: 22 runs at 0.376 USD and 50 judgings at 0.23 USD, 10 of them of the originals’ own work (R11-P3-18).
+    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.28 + 11.5));
     expect(calibrationStartNeed(pricey(null), 10)).toEqual(usd(8.28));
-    // Each run judged twice: 0.46 / 0.28 against 1 + that.
-    expect(calibrationJudgingPart(usd(20), pricey(0.23))).toEqual(usd(12.43));
+    // Each run judged twice and every other one's original once: 0.575 / 0.28 against 1 + that.
+    expect(calibrationJudgingPart(usd(20), pricey(0.23))).toEqual(usd(13.45));
     expect(calibrationJudgingPart(usd(20), null)).toEqual(usd(0));
   });
 });

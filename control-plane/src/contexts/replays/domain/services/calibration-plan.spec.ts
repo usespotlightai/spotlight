@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const usd = (amount: number): Money => Money.of(amount, 'USD');
 
 describe('calibrationPlanOf', () => {
-  it('prices every task twice by a run of the live config, and judges each run twice within the ceiling', () => {
+  it('prices every task twice by a run of the live config, and judges each run twice and each original’s own work once within the ceiling', () => {
     const plan = calibrationPlanOf({
       tasks: 30,
       repeats: 2,
@@ -17,7 +17,8 @@ describe('calibrationPlanOf', () => {
 
     expect(plan).toMatchObject({ tasks: 30, repeats: 2, runs: 60 });
     expect(plan.expected?.amount).toBeCloseTo(16.8);
-    expect(plan.judging?.amount).toBeCloseTo(18);
+    // 120 judgings of runs and 30 of the originals’ own work (R11-P3-18).
+    expect(plan.judging?.amount).toBeCloseTo(22.5);
   });
 
   it('expects at most what the ceiling leaves runs, and with judging never says more than the ceiling (R10-21)', () => {

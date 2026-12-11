@@ -136,12 +136,15 @@ describe('searchPlanOf judging (R10-13)', () => {
       }),
     });
 
-  it('judges every planned run once and the calibrating seed’s runs twice', () => {
+  it('judges every planned run once, the calibrating seed’s runs twice, and each original’s own work once (R11-P3-18)', () => {
     const search = calibrating(1000);
     const plan = searchPlanOf(search, Money.of(0.25, 'USD'));
     const seedRuns = 10 * 3;
 
-    expect(plan.judging?.amount).toBeCloseTo(0.25 * (plan.runs + seedRuns), 6);
+    expect(plan.judging?.amount).toBeCloseTo(
+      0.25 * (plan.runs + seedRuns + 10),
+      6,
+    );
   });
 
   it('prices no judging until the station’s judge is priced', () => {

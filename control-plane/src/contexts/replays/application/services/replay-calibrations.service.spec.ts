@@ -1352,9 +1352,9 @@ describe('ReplayCalibrations', () => {
       ).toMatchObject({
         outcome: 'ceiling-too-low',
         // 7.04 USD of runs and their judging, which the ceiling pays for too (R10-21).
-        needed: Money.of(17.04, 'USD'),
-        // 10 tasks twice, each run judged twice, at 0.25 USD a session.
-        judging: Money.of(10, 'USD'),
+        needed: Money.of(19.54, 'USD'),
+        // 10 tasks twice, each run judged twice, and each original's own work once (R11-P3-18), at 0.25 USD a session.
+        judging: Money.of(12.5, 'USD'),
       });
     });
 
@@ -1389,9 +1389,9 @@ describe('ReplayCalibrations', () => {
       const expected = present(plan?.expected ?? null).amount;
       const judging = present(plan?.judging ?? null).amount;
 
-      // 24 runs at 0.32 USD and 12 USD judging them twice would pass 15 USD: judging a run keeps 9.14 USD, runs get the 5.86 USD left.
-      expect(expected).toBeCloseTo(5.86);
-      expect(judging).toBeCloseTo(9.14);
+      // 24 runs at 0.32 USD and 15 USD judging them twice and each original's own work once would pass 15 USD: judging keeps 9.92 USD, runs get the 5.08 USD left.
+      expect(expected).toBeCloseTo(5.08);
+      expect(judging).toBeCloseTo(9.92);
       expect(expected + judging).toBeLessThanOrEqual(15 + 1e-9);
     });
 
