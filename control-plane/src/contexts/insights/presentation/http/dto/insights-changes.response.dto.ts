@@ -3,8 +3,13 @@ import type {
   ChangeMarkerDto,
   InsightsAgentConfigsDto,
   InsightsChangesDto,
+  JudgeChangeDto,
 } from '@insights/application/dto/insights-changes.dto';
 import type { SizeBoundDto } from '@insights/application/dto/read-model.dto';
+import {
+  JUDGE_READING_SIDES,
+  type JudgeReading,
+} from '@insights/application/ports/judge-changes.port';
 import { OUTCOME_MEASURES } from '@insights/domain/services/agent-config-comparison';
 import { RUN_SIZES } from '@insights/domain/services/run-size';
 import { InsightsPeriodResponseDto } from '@insights/presentation/http/dto/insights-common.response.dto';
@@ -86,6 +91,95 @@ export class ChangeMarkerResponseDto {
   }
 }
 
+export class JudgeReadingResponseDto {
+  @ApiProperty({
+    enum: JUDGE_READING_SIDES,
+    description:
+      'Replays of first runs people accepted that succeed, of those they sent back that succeed, or A/A discordance',
+  })
+  readonly side: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.79,
+    description:
+      'The share with the station’s claims; none where nothing was read',
+  })
+  readonly before: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.32,
+    description:
+      'The share with the proposed claims; none where nothing was read',
+  })
+  readonly after: number | null;
+
+  @ApiProperty({ example: 0.3, description: 'The bar the share is held to' })
+  readonly bar: number;
+
+  @ApiProperty({ description: 'Whether the bar is a most rather than a least' })
+  readonly atMost: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    type: Boolean,
+    description:
+      'Whether the share with the proposed claims meets the bar; none where nothing was read',
+  })
+  readonly meets: boolean | null;
+
+  constructor(reading: JudgeReading) {
+    this.side = reading.side;
+    this.before = reading.before;
+    this.after = reading.after;
+    this.bar = reading.bar;
+    this.atMost = reading.atMost;
+    this.meets = reading.meets;
+  }
+}
+
+export class JudgeChangeResponseDto {
+  @ApiProperty({ example: 'b0c7e1f4-1a2b-4c3d-9e8f-7a6b5c4d3e2f' })
+  readonly lineId: string;
+
+  @ApiProperty({ example: 'd41f0a2c-8b7e-4f19-9d3a-6c5e2b1a4f80' })
+  readonly stationId: string;
+
+  @ApiProperty({
+    example: '2026-12-11T10:30:47.000Z',
+    description: 'When the merged change was applied to the line',
+  })
+  readonly appliedAt: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'https://github.com/acme/infra/pull/705',
+  })
+  readonly pullRequest: string | null;
+
+  @ApiProperty({
+    type: JudgeReadingResponseDto,
+    isArray: true,
+    description:
+      'The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result',
+  })
+  readonly readings: readonly JudgeReadingResponseDto[];
+
+  constructor(change: JudgeChangeDto) {
+    this.lineId = change.lineId;
+    this.stationId = change.stationId;
+    this.appliedAt = change.appliedAt;
+    this.pullRequest = change.pullRequest;
+    this.readings = change.readings.map(
+      (each) => new JudgeReadingResponseDto(each),
+    );
+  }
+}
+
 export class InsightsChangesResponseDto {
   @ApiProperty({ type: InsightsPeriodResponseDto })
   readonly period: InsightsPeriodResponseDto;
@@ -98,10 +192,21 @@ export class InsightsChangesResponseDto {
   })
   readonly markers: readonly ChangeMarkerResponseDto[];
 
+  @ApiProperty({
+    type: JudgeChangeResponseDto,
+    isArray: true,
+    description:
+      'Every change to a station’s judge alone applied in the period, the oldest first, with its re-judging as its result',
+  })
+  readonly judgeChanges: readonly JudgeChangeResponseDto[];
+
   constructor(changes: InsightsChangesDto) {
     this.period = new InsightsPeriodResponseDto(changes.period);
     this.markers = changes.markers.map(
       (each) => new ChangeMarkerResponseDto(each),
+    );
+    this.judgeChanges = changes.judgeChanges.map(
+      (each) => new JudgeChangeResponseDto(each),
     );
   }
 }

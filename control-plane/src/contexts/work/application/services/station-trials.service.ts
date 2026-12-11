@@ -72,6 +72,7 @@ const untrialable = (
 interface StartedCheckout {
   readonly path: string;
   readonly commit: string;
+  readonly base?: string;
 }
 
 interface Original {
@@ -339,6 +340,7 @@ export class StationTrials implements StationTrialsPort {
         path: checkoutPathOf(each.repository),
         repository: each.repository.value,
         commit: each.commit,
+        ...(each.base === undefined ? {} : { base: each.base }),
       })),
       movesOnAfter: plan.movesOnAfter,
       blockedTools: toolsBlockedInATrial(declared).map(

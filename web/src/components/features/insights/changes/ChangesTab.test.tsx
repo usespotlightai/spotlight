@@ -148,6 +148,7 @@ const tally = (over: Partial<RunTallyResponseDto> = {}): RunTallyResponseDto =>
 
 const CHANGES = partial<InsightsChanges>({
   period: partial<InsightsPeriodResponseDto>({ name: '30d' }),
+  judgeChanges: [],
   markers: [
     partial<ChangeMarkerResponseDto>({
       lineId: 'line_1',
@@ -326,6 +327,67 @@ describe('the Changes tab', () => {
     showing();
 
     expect(screen.getByText('No runs in this period')).toBeInTheDocument();
+  });
+
+  it('lists a judge-only change with its re-judging as its result (R11-P3-10)', () => {
+    answer.changes = queried({
+      ...CHANGES,
+      judgeChanges: [
+        {
+          lineId: 'line_1',
+          stationId: 'station_impl',
+          appliedAt: '2026-09-25T10:30:47.000Z',
+          pullRequest: 'https://github.com/acme/infra/pull/705',
+          readings: [
+            {
+              side: 'accepted',
+              before: null,
+              after: null,
+              bar: 0.7,
+              atMost: false,
+              meets: null,
+            },
+            {
+              side: 'sent-back',
+              before: 22 / 28,
+              after: 9 / 28,
+              bar: 0.3,
+              atMost: true,
+              meets: false,
+            },
+            {
+              side: 'discordance',
+              before: 3 / 7,
+              after: 1 / 7,
+              bar: 0.2,
+              atMost: true,
+              meets: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    showing();
+
+    const changes = screen.getByRole('list', { name: 'Config changes' });
+    const rows = htmlElement(changes).querySelectorAll(
+      '[data-slot="judge-change"], [data-slot="change-marker"]',
+    );
+    const judge = htmlElement(rows[0]);
+
+    expect(judge).toHaveAttribute('data-slot', 'judge-change');
+    expect(judge).toHaveTextContent('Sep 25');
+    expect(judge).toHaveTextContent('Judge claims, re-judged before merge');
+    expect(
+      within(judge)
+        .getAllByRole('listitem')
+        .map((each) => each.textContent),
+    ).toEqual([
+      'Accepted succeed not read',
+      'Sent back succeed 79% → 32% (at most 30%)',
+      'A/A discordance 43% → 14% (at most 20%)',
+    ]);
   });
 
   it('lists each config change with what changed, and opens its impact', async () => {

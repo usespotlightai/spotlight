@@ -73,7 +73,7 @@ export class HandOver implements RunEndingReactions {
             )
           : null,
       unbacked: outcome.handsOver
-        ? await this.claims.unbackedIn(runId, handed)
+        ? await this.claims.unbackedIn(runId, handed, task, line)
         : [],
     });
 

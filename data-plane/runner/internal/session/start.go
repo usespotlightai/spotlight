@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 
 	"usespotlight.ai/data-plane/protocol"
@@ -19,7 +20,7 @@ func (a *archiver) started(ctx context.Context) {
 		return
 	}
 
-	if err := recordStart(ctx, a.control, a.run, a.space.Dir, a.restoredFrom); err != nil {
+	if err := recordStart(ctx, a.control, a.run, a.space.Dir, a.restoredFrom, a.log); err != nil {
 		a.noted(startStep, true, "Where the run started was not recorded: %v", err)
 	}
 }
@@ -38,10 +39,18 @@ func (a *archiver) heads(ctx context.Context) []protocol.CheckoutHead {
 	return ended
 }
 
-func recordStart(ctx context.Context, to startingPoints, run protocol.Run, dir, restoredFrom string) error {
+func recordStart(ctx context.Context, to startingPoints, run protocol.Run, dir, restoredFrom string, log *slog.Logger) error {
 	checkouts, err := heads(ctx, dir, run.Spec.Checkouts)
 	if err != nil {
 		return err
+	}
+	for at, checkout := range run.Spec.Checkouts {
+		base, err := gitIn(ctx, filepath.Join(dir, checkout.Path))("rev-parse", "--verify", "--quiet", baseBranchOf(checkout)+"^{commit}")
+		if err != nil {
+			log.Warn("the commit the base branch was at was not read, so a replay rewinds by time", "checkout", checkout.Path, "base", baseBranchOf(checkout), "err", err)
+			continue
+		}
+		checkouts[at].Base = base
 	}
 
 	point := protocol.StartingPoint{Attempt: run.Attempt, Checkouts: checkouts}

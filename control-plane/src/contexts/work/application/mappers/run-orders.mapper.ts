@@ -552,6 +552,7 @@ const checkoutJson = (checkout: TrialCheckout): JsonObject => ({
   path: checkout.path,
   repository: checkout.repository,
   commit: checkout.commit,
+  ...(checkout.base === undefined ? {} : { base: checkout.base }),
 });
 
 const checkoutOf = (value: JsonValue): TrialCheckout => {
@@ -561,6 +562,9 @@ const checkoutOf = (value: JsonValue): TrialCheckout => {
     path: textAt(checkout.path, 'checkout path'),
     repository: textAt(checkout.repository, 'checkout repository'),
     commit: textAt(checkout.commit, 'checkout commit'),
+    ...('base' in checkout
+      ? { base: textAt(checkout.base, 'checkout base') }
+      : {}),
   };
 };
 

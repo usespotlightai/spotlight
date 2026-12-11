@@ -1,3 +1,4 @@
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HANDOVER_TO_FINISH } from '@shared-kernel/domain/value-objects/handover-word';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -26,6 +27,8 @@ interface StartedCheckoutFact {
   readonly checkedOutAt: string;
   readonly repository: Repository | null;
   readonly commit: string;
+  /** The commit its base branch was at when the original started, where the runner recorded it. */
+  readonly base?: string | null;
 }
 
 export interface TrialOriginal {
@@ -45,6 +48,8 @@ export interface TrialTaskBranch {
 interface TrialCheckoutPlan {
   readonly repository: Repository;
   readonly commit: string;
+  /** Where the original saw its base branch, where the runner recorded it. */
+  readonly base?: string;
 }
 
 export interface TrialPlan {
@@ -146,10 +151,18 @@ export const trialPlanFor = ({
       resume: Resume.of({}),
       checkouts,
     },
-    checkouts: checkouts.map((each, at) => ({
-      repository: each.repository,
-      commit: original.checkouts[at]?.commit ?? '',
-    })),
+    checkouts: checkouts.map((each) => {
+      const started = original.checkouts.find(
+        (checkout) => checkout.repository?.equals(each.repository) ?? false,
+      );
+      const base = started?.base;
+
+      return {
+        repository: each.repository,
+        commit: started?.commit ?? '',
+        ...(nonEmpty(base) ? { base } : {}),
+      };
+    }),
     movesOnAfter: movesOnAfter(candidate, original.stationId),
   };
 };
