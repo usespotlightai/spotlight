@@ -27,7 +27,7 @@ const LIMITED_WAIT_MS = 60_000;
 const requestOf = (path: string, init: RequestInit): string =>
   `${init.method ?? 'GET'} ${path}`;
 
-/** Background work calls GitHub only while the installation's allowance keeps enough for live work; it waits for the reset otherwise. */
+/** Background work calls GitHub only while the installation's allowance keeps enough for live work, and live work only while some is left; each waits for the reset otherwise. */
 export const call = async (
   path: string,
   token: string,
@@ -35,7 +35,7 @@ export const call = async (
 ): Promise<Response> => {
   const kept = BackgroundWork.running
     ? githubQuotas.keepingBackground(token, new Date())
-    : null;
+    : githubQuotas.keepingLive(token, new Date());
 
   if (kept) {
     throw new UpstreamLimitError(requestOf(path, init), kept.resetsAt);
