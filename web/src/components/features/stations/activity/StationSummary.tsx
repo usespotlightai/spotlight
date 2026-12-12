@@ -14,6 +14,8 @@ import {
   type InsightsPeriod,
   outcomeChangesOf,
   stationReportOf,
+  SUCCESS_LABEL,
+  successTile,
   tallyTiles,
   trendOf,
 } from '@/lib/insights';
@@ -27,11 +29,12 @@ import {
   PREVIOUS_CONFIG,
   SUMMARY_COLUMNS,
   SUMMARY_TITLE,
+  type StationTally,
   type SummaryColumn,
   summaryTitleOf,
 } from '@/lib/station-insights';
 
-const PERIOD_TILES = new Set(['runs', 'cost', 'median']);
+const PERIOD_TILES = new Set(['runs', 'success', 'cost', 'median']);
 
 const RUNS_TILE = '[&>dd]:flex-none @4xl/pane:[&>dd]:flex-1';
 
@@ -125,12 +128,26 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
                     tally={tally}
                     ends={ends}
                   />,
+                  <SuccessTile key={SUCCESS_LABEL} tally={tally} />,
                 ]
               : []),
           ])}
         </InsightsTiles>
       </div>
     </TabSection>
+  );
+}
+
+function SuccessTile({ tally }: { tally: StationTally }) {
+  const tile = successTile(tally);
+
+  return (
+    <InsightsTile
+      label={tile.label}
+      value={tile.value}
+      detail={tile.detail}
+      tooltip={tile.tooltip}
+    />
   );
 }
 

@@ -1,5 +1,5 @@
 {
-  "id": "189e695b-5c0c-42ed-b9d8-e4beb05666cb",
+  "id": "88af332c-593c-41d7-abb2-8e56ad2a1be5",
   "prevId": "6742e911-95f4-4245-9afa-1f87134095bc",
   "version": "7",
   "dialect": "postgresql",
@@ -6798,6 +6798,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "send_back_cause": {
+          "name": "send_back_cause",
+          "type": "run_send_back_cause",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "station_outcome": {
+          "name": "station_outcome",
+          "type": "run_station_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ran": {
           "name": "ran",
           "type": "boolean",
@@ -7091,6 +7105,22 @@
         }
       },
       "indexes": {
+        "run_fact_station_outcome_unset_idx": {
+          "name": "run_fact_station_outcome_unset_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"run_fact\".\"station_outcome\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "run_fact_team_ended_idx": {
           "name": "run_fact_team_ended_idx",
           "columns": [
@@ -26476,6 +26506,15 @@
         "other"
       ]
     },
+    "public.run_send_back_cause": {
+      "name": "run_send_back_cause",
+      "schema": "public",
+      "values": [
+        "base-moved",
+        "retracted",
+        "infrastructure-stop"
+      ]
+    },
     "public.run_size": {
       "name": "run_size",
       "schema": "public",
@@ -26483,6 +26522,15 @@
         "small",
         "medium",
         "large"
+      ]
+    },
+    "public.run_station_outcome": {
+      "name": "run_station_outcome",
+      "schema": "public",
+      "values": [
+        "succeeded",
+        "came-back",
+        "no-verdict"
       ]
     },
     "public.delivery_state": {
@@ -26835,9 +26883,7 @@
       "values": [
         "proving",
         "proposed",
-        "declined",
-        "held",
-        "released"
+        "declined"
       ]
     },
     "public.pair_order": {

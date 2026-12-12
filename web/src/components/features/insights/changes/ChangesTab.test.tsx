@@ -603,7 +603,9 @@ describe('the Changes tab', () => {
     await narrowingTo('Implementation');
     await filter('Measure');
     await userEvent.click(
-      await screen.findByRole('menuitemradio', { name: 'Sent back' }),
+      await screen.findByRole('menuitemradio', {
+        name: 'Sent back by a person',
+      }),
     );
 
     expect(
@@ -612,7 +614,7 @@ describe('the Changes tab', () => {
     expect(
       document.querySelector('[data-slot="replayed-note"]'),
     ).toHaveTextContent(
-      'Replayed points show success only. They’re hidden while the chart shows Sent back.',
+      'Replayed points show success only. They’re hidden while the chart shows Sent back by a person.',
     );
   });
 

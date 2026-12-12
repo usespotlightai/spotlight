@@ -54,7 +54,7 @@ export const OUTCOME_MEASURES: readonly {
   readonly lowerIsBetter: boolean;
 }[] = [
   { id: 'accepted', label: 'Accepted', lowerIsBetter: false },
-  { id: 'sent_back', label: 'Sent back', lowerIsBetter: true },
+  { id: 'sent_back', label: 'Sent back by a person', lowerIsBetter: true },
   { id: 'passed', label: 'Passed on', lowerIsBetter: false },
   { id: 'checks_passed', label: 'Checks passed', lowerIsBetter: false },
   { id: 'merged', label: 'Merged', lowerIsBetter: false },

@@ -1,3 +1,4 @@
+import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
@@ -32,6 +33,7 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternSettled,
   CorrectionRetracted,
   CorrectionRestored,
+  CorrectionCausedOutside,
   PatternSlotFreed,
   PatternSurfaced,
   CorrectedRuns,

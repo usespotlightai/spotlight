@@ -3,11 +3,18 @@ import type {
   RunDisposition,
 } from '@insights/application/ports/run-acceptance.port';
 import type { StationFactsPort } from '@insights/application/ports/station-facts.port';
+import type { RunFactsMaintenance } from '@insights/application/services/project-run-facts.service';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class RunAcceptance implements RunAcceptancePort {
-  constructor(private readonly facts: StationFactsPort) {}
+  constructor(
+    private readonly facts: StationFactsPort,
+    private readonly projection: Pick<
+      RunFactsMaintenance,
+      'projectUnsettledAmong'
+    >,
+  ) {}
 
   async acceptedRuns(
     runIds: readonly string[],
@@ -53,6 +60,24 @@ export class RunAcceptance implements RunAcceptancePort {
 
     return new Map(
       facts.map((fact) => [fact.runId.value, fact.disposition] as const),
+    );
+  }
+
+  async cameBack(runIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (runIds.length === 0) {
+      return new Set();
+    }
+
+    const runs = [...new Set(runIds)].map((each) => RunId.of(each));
+
+    // A fact stored before it kept the send-back's cause, or before that cause last changed, is projected first.
+    await this.projection.projectUnsettledAmong(runs);
+    const facts = await this.facts.ofRuns(runs);
+
+    return new Set(
+      facts
+        .filter((fact) => fact.stationOutcome === 'came-back')
+        .map((fact) => fact.runId.value),
     );
   }
 

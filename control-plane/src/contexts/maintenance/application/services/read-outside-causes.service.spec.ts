@@ -285,6 +285,11 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
     await job.processDue();
 
+    // Its event has Insights and the station's calibrations read the send-back again (R11-P3-34).
+    expect(
+      saved.flatMap((each) => each.pullEvents()).map((each) => each.kind),
+    ).toContain('correction.caused-outside');
+
     // Read as a length of time after the reviewed run started, so Spotlight's clock need not agree with GitHub's.
     expect(asked.at).toEqual([
       { afterRunStartMs: conflict.at.getTime() - REVIEWED.orderedAt.getTime() },

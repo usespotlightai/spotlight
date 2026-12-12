@@ -3,6 +3,7 @@ import type {
   RunFactOwner,
   RunFactsPort,
 } from '@insights/application/ports/run-facts.port';
+import type { SendBackCausesPort } from '@insights/application/ports/send-back-causes.port';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import type { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import type { PullRequestRecordRepository } from '@insights/domain/repositories/pull-request-record.repository';
@@ -25,6 +26,10 @@ export interface RunFactsDrift {
 
 export interface RunFactsMaintenance {
   repairEndedSince(since: Date): Promise<RunFactsDrift>;
+
+  projectWithoutStationOutcome(): Promise<number>;
+
+  projectUnsettledAmong(runIds: readonly RunId[]): Promise<void>;
 
   rebuild(owner: RunFactOwner): Promise<number>;
 
@@ -69,6 +74,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     private readonly pullRequests: PullRequestRecordRepository,
     private readonly facts: RunFactsPort,
     private readonly endings: RunEndingsPort,
+    private readonly sendBacks: SendBackCausesPort,
     private readonly transaction: TransactionPort,
   ) {}
 
@@ -149,6 +155,40 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     }
 
     return rebuilt;
+  }
+
+  // Projects again, a batch at a time, the facts stored before they kept their station outcome.
+  async projectWithoutStationOutcome(): Promise<number> {
+    const runIds = await this.facts.withoutStationOutcome(AT_ONCE);
+
+    if (runIds.length > 0) {
+      await this.ofRuns(runIds);
+    }
+
+    return runIds.length;
+  }
+
+  // Projects again those of the runs whose fact has no station outcome yet, or was judged on a send-back cause maintenance no longer reads, so a reader never takes a stale fact for a success or a failure, whether or not maintenance's ask to judge the run again came first.
+  async projectUnsettledAmong(runIds: readonly RunId[]): Promise<void> {
+    const stored = await this.facts.storedCausesAmong(runIds);
+
+    if (stored.size === 0) {
+      return;
+    }
+
+    const causes = await this.sendBacks.outsideAmong(
+      [...stored.keys()].map((each) => RunId.of(each)),
+    );
+
+    await this.ofRuns(
+      [...stored]
+        .filter(
+          ([runId, each]) =>
+            !each.outcomeStored ||
+            each.sendBackCause !== (causes.get(runId) ?? null),
+        )
+        .map(([runId]) => RunId.of(runId)),
+    );
   }
 
   async repairEndedSince(since: Date): Promise<RunFactsDrift> {
@@ -255,6 +295,10 @@ export class ProjectRunFacts implements RunFactsMaintenance {
       }
     }
 
+    const outside = await this.sendBacks.outsideAmong(
+      ended.map((each) => each.runId),
+    );
+
     for (const each of await this.pullRequests.ownedBy(tasks)) {
       if (each.owner) {
         const key = placeKey(each.workspaceId.value, each.owner.taskId.value);
@@ -276,6 +320,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
           PullRequestRecord.baseMovedConflictsOf(owned.get(key) ?? []),
         ),
         record.end ? this.endings.outsideCauseOf(record.end) : null,
+        outside.get(record.runId.value) ?? null,
       );
 
       return fact ? [fact] : [];

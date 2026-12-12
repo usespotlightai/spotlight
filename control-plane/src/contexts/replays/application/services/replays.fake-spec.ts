@@ -1206,8 +1206,6 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
 
   readonly awaiting = new Set<string>();
 
-  readonly retracted = new Set<string>();
-
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
     const values = runs.map((each) => each.value);
 
@@ -1218,7 +1216,6 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
         ),
       ),
       awaiting: new Set(values.filter((each) => this.awaiting.has(each))),
-      retracted: new Set(values.filter((each) => this.retracted.has(each))),
     };
   }
 
@@ -1241,6 +1238,7 @@ const acceptedAsReplayed = (
   acceptedChangesOf: async (runs) =>
     new Map(runs.map((each) => [each.value, each] as const)),
   originalOutcomes: async () => new Map(),
+  cameBackOf: async () => new Set(),
   runNumbersOf: async (runs) =>
     new Map(
       runs.map((each) => [each.value, laterRuns.get(each.value) ?? 1] as const),
@@ -1303,6 +1301,8 @@ export class FakeChangeReview implements ChangeReviewPort {
 export class FakeInsights implements InsightsPort {
   readonly accepted = new Set<string>();
   readonly sentBack = new Set<string>();
+  // Runs whose send-back had a cause outside the run, as the team's retraction.
+  readonly excused = new Set<string>();
   readonly acceptedLater = new Map<string, string>();
   // Runs that came after an earlier run of their task at the station; all others are first runs.
   readonly laterRuns = new Map<string, number>();
@@ -1326,6 +1326,15 @@ export class FakeInsights implements InsightsPort {
       ...[...this.accepted].map((run) => [run, 'accepted'] as const),
       ...[...this.sentBack].map((run) => [run, 'sent-back'] as const),
     ]);
+  }
+
+  // Insights' station-success rule: a person's send-back brings the work back unless it had an outside cause.
+  async cameBackOf(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    return new Set(
+      runs
+        .map((run) => run.value)
+        .filter((run) => this.sentBack.has(run) && !this.excused.has(run)),
+    );
   }
 
   async runNumbersOf(

@@ -185,6 +185,9 @@ export const tallyColumns = sql`
   ${counted(withResolution('moved-on'))} as moved_on,
   ${counted(withResolution('failed'))} as failed_resolution,
   ${counted(withResolution('other'))} as other_resolution,
+  ${counted(sql`${ran} and ${runFact.stationOutcome} = 'succeeded'`)} as succeeded,
+  ${counted(sql`${ran} and ${runFact.stationOutcome} = 'came-back'`)} as came_back,
+  ${counted(sql`${ran} and ${runFact.stationOutcome} = 'no-verdict'`)} as no_verdict,
   ${counted(sql`${ran} and ${runFact.passedTo} is not null`)} as passed,
   count(distinct ${runFact.taskId}) filter (where ${ran} and ${runFact.pullRequestState} = 'merged')::int as merged,
   ${spendColumns},
@@ -204,6 +207,9 @@ export interface TallyColumns extends SpendRow {
   readonly moved_on: number;
   readonly failed_resolution: number;
   readonly other_resolution: number;
+  readonly succeeded: number;
+  readonly came_back: number;
+  readonly no_verdict: number;
   readonly passed: number;
   readonly merged: number;
   readonly median_ms: number | null;
@@ -224,6 +230,11 @@ export const tallyCountsOf = (row: TallyColumns): TallyCounts => ({
     movedOn: row.moved_on,
     failed: row.failed_resolution,
     other: row.other_resolution,
+  },
+  stationOutcomes: {
+    succeeded: row.succeeded,
+    cameBack: row.came_back,
+    noVerdict: row.no_verdict,
   },
   passed: row.passed,
   merged: row.merged,

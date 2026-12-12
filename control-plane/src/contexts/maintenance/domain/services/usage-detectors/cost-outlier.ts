@@ -336,8 +336,25 @@ const costProseOf = (input: {
     ],
     share: null,
     proposal: null,
-    examplesLead: 'Most expensive runs',
+    examplesLead: 'Most expensive runs, one a task',
   };
+};
+
+const costliestPerTaskOf = (runs: readonly PricedRun[]): PricedRun[] => {
+  const seen = new Set<string>();
+
+  return [...runs]
+    .sort(
+      (a, b) =>
+        b.cost.amount - a.cost.amount ||
+        a.runId.value.localeCompare(b.runId.value),
+    )
+    .filter((each) => {
+      const first = !seen.has(each.taskId.value);
+
+      seen.add(each.taskId.value);
+      return first;
+    });
 };
 
 const findingOf = (input: {
@@ -349,13 +366,7 @@ const findingOf = (input: {
   const recent = measured.runs;
   const money = (amount: number) => moneyOf(amount, baseline.currency);
   const ratio = timesOf(measured.value / baseline.amount);
-  const costliest = [...recent]
-    .sort(
-      (a, b) =>
-        b.cost.amount - a.cost.amount ||
-        a.runId.value.localeCompare(b.runId.value),
-    )
-    .slice(0, MAX_FINDING_EXAMPLES);
+  const costliest = costliestPerTaskOf(recent).slice(0, MAX_FINDING_EXAMPLES);
   const succeeded = succeededOf(recent);
   const last = recent[recent.length - 1];
   const which = measured.afterFix
