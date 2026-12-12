@@ -16,7 +16,6 @@ import type { ReplayThreshold } from '@replays/domain/value-objects/replay-thres
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 type Priced = Extract<ConfigPrice, { readonly kind: 'priced' }>;
 
@@ -99,45 +98,73 @@ export const canaryMonthCeilingOf = (
   searchMonth: Money,
 ): Money => (month.kind === 'written' ? month.ceiling : searchMonth);
 
-// What one search may take of the month it draws from, before the line's live spend sizes a left-out search month.
-const monthFor = (
-  policy: Pick<SearchPolicy, 'monthlyCeiling' | 'canaryMonth' | 'currency'>,
-  provesOnCanary: boolean,
-): Money => {
-  const searchMonth =
-    policy.monthlyCeiling ??
-    Money.of(SIZED_SEARCH_MONTH.least, policy.currency);
+// The most of its month one search's sized ceiling plans by default, so a month always holds a second search.
+export const SEARCH_SHARE_OF_MONTH = 0.5;
 
-  return provesOnCanary
-    ? canaryMonthCeilingOf(policy.canaryMonth, searchMonth)
-    : searchMonth;
-};
+// The month a search draws from: its ceiling, and what is left of it.
+export interface SearchMonthLeft {
+  readonly ceiling: Money;
+  readonly left: Money;
+}
+
+export type SizedSearch =
+  | { readonly kind: 'fits'; readonly budget: SearchBudget }
+  // Even its smallest meaningful plan, this budget, needs more than the month has left.
+  | {
+      readonly kind: 'over-month';
+      readonly budget: SearchBudget;
+      readonly least: Money;
+    };
+
+const fittingIn = (budget: SearchBudget, month: SearchMonthLeft): SizedSearch =>
+  budget.ceiling.isWithin(month.left)
+    ? { kind: 'fits', budget }
+    : { kind: 'over-month', budget, least: budget.ceiling };
 
 /**
  * The budget a search starts with: the ceiling the line or station writes, or,
- * left out, the ceiling its plan needs within what one search may take of
- * the month it draws from. Unpriced, a left-out ceiling stays the one it was
- * asked with.
+ * left out, what its plan needs, with fewer candidates down to one iteration
+ * to stay within half the month and what is left of it. Each smaller plan still
+ * pays for all it needs before it can pick. Unpriced, a left-out ceiling stays
+ * the one it was asked with.
  */
 export const searchBudgetOf = (
-  policy: Pick<
-    SearchPolicy,
-    'ceilingSized' | 'monthlyCeiling' | 'canaryMonth' | 'currency'
-  >,
-  input: SearchNeedInput & { readonly provesOnCanary: boolean },
-): SearchBudget => {
-  const need = policy.ceilingSized ? searchNeedOf(input) : null;
+  policy: Pick<SearchPolicy, 'ceilingSized'>,
+  input: SearchNeedInput & { readonly month: SearchMonthLeft },
+): SizedSearch => {
+  const { month } = input;
+  const needOf = (iterations: number): SearchBudget | null => {
+    const budget = input.budget.withIterations(iterations);
+    const need = searchNeedOf({ ...input, budget });
 
-  if (!need) {
-    return input.budget;
+    return need && budget.withCeiling(wholeCeilingOf(need));
+  };
+  const largest = policy.ceilingSized ? needOf(input.budget.iterations) : null;
+
+  if (!largest) {
+    return fittingIn(input.budget, month);
   }
 
-  const sized = wholeCeilingOf(need);
-  const month = monthFor(policy, input.provesOnCanary);
-
-  return input.budget.withCeiling(
-    sized.sameCurrencyAs(month) && !sized.isWithin(month) ? month : sized,
+  const share = Money.of(
+    month.ceiling.amount * SEARCH_SHARE_OF_MONTH,
+    month.ceiling.currency,
   );
+  const cap = share.isWithin(month.left) ? share : month.left;
+
+  for (
+    let iterations = input.budget.iterations;
+    iterations >= 1;
+    iterations--
+  ) {
+    const sized =
+      iterations === input.budget.iterations ? largest : needOf(iterations);
+
+    if (sized?.ceiling.isWithin(cap)) {
+      return { kind: 'fits', budget: sized };
+    }
+  }
+
+  return fittingIn(needOf(1) ?? largest, month);
 };
 
 /**

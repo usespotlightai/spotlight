@@ -57,7 +57,7 @@ import {
 } from '@replays/domain/services/comparable-sample';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import {
-  fitsMonth,
+  roomForSearch,
   poolOf,
   type SpendPool,
 } from '@replays/domain/services/search-month';
@@ -481,6 +481,7 @@ export class StationChangeTests {
           ...month,
           committed: error.committed,
           ceiling: error.ceiling,
+          planned: error.planned,
         },
       });
     }
@@ -831,7 +832,7 @@ export class StationChangeTests {
     });
   }
 
-  // Whether a search at the policy's ceiling fits what is left of the pool it spends from this month.
+  // Whether the pool it spends from has room this month for a search at the ceiling the line writes, or, sized, for any.
   private async roomOf(
     lineId: LineId,
     policy: SearchPolicy,
@@ -844,7 +845,7 @@ export class StationChangeTests {
     );
 
     return {
-      fits: fitsMonth(ceilings, tally, pool, policy.ceiling),
+      fits: roomForSearch(ceilings, tally, pool, policy),
       month: {
         pool,
         committed: tally[pool],
@@ -931,7 +932,10 @@ export class StationChangeTests {
 
     if (ready.kind === 'skip') {
       return {
-        outcome: this.refused(ready.reason, { ...ready, month: input.month }),
+        outcome: this.refused(ready.reason, {
+          ...ready,
+          month: ready.month ?? input.month,
+        }),
       };
     }
 

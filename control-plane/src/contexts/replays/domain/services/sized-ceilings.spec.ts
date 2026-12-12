@@ -12,7 +12,6 @@ import {
   searchBudgetOf,
   searchNeedOf,
 } from '@replays/domain/services/sized-ceilings';
-import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
@@ -38,16 +37,7 @@ const priced = (perRun: number, judging: number | null): ConfigPrice => ({
 
 const ASKED = aBudget({ ceiling: 10 });
 
-const policyOf = (
-  ceilingSized: boolean,
-  month = usd(150),
-  canaryMonth: CanaryMonth = { kind: 'written', ceiling: month },
-) => ({
-  ceilingSized,
-  monthlyCeiling: month,
-  canaryMonth,
-  currency: 'USD',
-});
+const policyOf = (ceilingSized: boolean) => ({ ceilingSized });
 
 const thresholdOf = (ceilingSized: boolean) =>
   ReplayThreshold.of({
@@ -117,86 +107,109 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
       price,
       calibrationTasks: 10,
       patternTasks: 0,
-      provesOnCanary: false,
+      month: { ceiling: usd(1_000), left: usd(1_000) },
     });
 
+    expect(sized.kind).toBe('fits');
     expect(
-      searchShortfall({
-        budget: sized,
-        split: SPLIT,
-        calibrates: true,
-        price,
-        calibrationTasks: 10,
-        patternTasks: 0,
-      }),
+      sized.kind === 'fits' &&
+        searchShortfall({
+          budget: sized.budget,
+          split: SPLIT,
+          calibrates: true,
+          price,
+          calibrationTasks: 10,
+          patternTasks: 0,
+        }),
     ).toBeNull();
   });
 });
 
-describe('the budget of a search whose line leaves its ceiling out (R11 F1)', () => {
-  const sized = (
-    price: ConfigPrice | null,
-    month = usd(150),
+describe('the budget of a search, against what its month has left (R11-P3-28)', () => {
+  const PRICE = priced(0.5, 0.2);
+  const sizing = (
+    month: { ceiling: number; left: number },
     ceilingSized = true,
+    price: ConfigPrice | null = PRICE,
   ) =>
-    searchBudgetOf(policyOf(ceilingSized, month), {
+    searchBudgetOf(policyOf(ceilingSized), {
       budget: ASKED,
       split: SPLIT,
       calibrates: false,
       price,
       calibrationTasks: null,
       patternTasks: 0,
-      provesOnCanary: false,
-    }).ceiling;
-
-  it('keeps a ceiling the line writes', () => {
-    expect(sized(priced(2, 0.5), usd(150), false)).toEqual(usd(10));
-  });
-
-  it('takes its plan’s need, rounded up to a whole amount', () => {
-    const planned = need(priced(0.1, 0.05));
-
-    expect(sized(priced(0.1, 0.05))).toEqual(wholeCeilingOf(planned ?? usd(0)));
-  });
-
-  it('takes no more than one search may take of the month', () => {
-    expect(sized(priced(2, 0.5), usd(40))).toEqual(usd(40));
-  });
-
-  it('keeps the ceiling it was asked with until a run is priced', () => {
-    expect(sized(null)).toEqual(usd(10));
-  });
-
-  const aimedAtCanary = (canaryMonth: CanaryMonth) =>
-    searchBudgetOf(policyOf(true, usd(150), canaryMonth), {
-      budget: ASKED,
-      split: SPLIT,
-      calibrates: false,
-      price: priced(2, 0.5),
-      calibrationTasks: null,
-      patternTasks: 0,
-      provesOnCanary: true,
-    }).ceiling;
-
-  it('sizes a canary-aimed search within a left-out canary month up to the search month, and a written one exactly (R11 F19)', () => {
-    const need = wholeCeilingOf(
+      month: { ceiling: usd(month.ceiling), left: usd(month.left) },
+    });
+  const needAt = (iterations: number) =>
+    wholeCeilingOf(
       searchNeedOf({
-        budget: ASKED,
+        budget: ASKED.withIterations(iterations),
         split: SPLIT,
         calibrates: false,
-        price: priced(2, 0.5),
+        price: PRICE,
         calibrationTasks: null,
         patternTasks: 0,
       }) ?? usd(0),
     );
+  const full = needAt(3);
+  const least = needAt(1);
 
-    expect(need.amount).toBeGreaterThan(40);
-    expect(aimedAtCanary({ kind: 'sized' })).toEqual(
-      need.isWithin(usd(150)) ? need : usd(150),
+  it('takes its whole plan’s need when that is within half the month and what is left', () => {
+    expect(sizing({ ceiling: full.amount * 2, left: full.amount * 2 })).toEqual(
+      { kind: 'fits', budget: ASKED.withCeiling(full) },
     );
-    expect(aimedAtCanary({ kind: 'written', ceiling: usd(40) })).toEqual(
-      usd(40),
-    );
+  });
+
+  it('plans fewer candidates rather than more than half its month (#1354)', () => {
+    const month = needAt(2).amount * 2;
+
+    expect(full.amount).toBeGreaterThan(month / 2);
+    expect(sizing({ ceiling: month, left: month })).toEqual({
+      kind: 'fits',
+      budget: ASKED.withIterations(2).withCeiling(needAt(2)),
+    });
+  });
+
+  it('sizes down to what is left of the month, to one iteration at the least', () => {
+    expect(sizing({ ceiling: 1_000, left: least.amount })).toEqual({
+      kind: 'fits',
+      budget: ASKED.withIterations(1).withCeiling(least),
+    });
+  });
+
+  it('starts its smallest plan above half the month while the month has room for it', () => {
+    expect(sizing({ ceiling: least.amount, left: least.amount })).toEqual({
+      kind: 'fits',
+      budget: ASKED.withIterations(1).withCeiling(least),
+    });
+  });
+
+  it('refuses, naming its smallest plan, only when even that does not fit what is left', () => {
+    expect(sizing({ ceiling: 1_000, left: least.amount - 1 })).toEqual({
+      kind: 'over-month',
+      budget: ASKED.withIterations(1).withCeiling(least),
+      least,
+    });
+  });
+
+  it('keeps a ceiling the line writes, and refuses it when the month has less left', () => {
+    expect(sizing({ ceiling: 150, left: 10 }, false)).toEqual({
+      kind: 'fits',
+      budget: ASKED,
+    });
+    expect(sizing({ ceiling: 150, left: 9 }, false)).toEqual({
+      kind: 'over-month',
+      budget: ASKED,
+      least: usd(10),
+    });
+  });
+
+  it('keeps the ceiling it was asked with until a run is priced', () => {
+    expect(sizing({ ceiling: 150, left: 150 }, true, null)).toEqual({
+      kind: 'fits',
+      budget: ASKED,
+    });
   });
 });
 

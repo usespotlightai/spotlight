@@ -82,6 +82,29 @@ describe('LineSearchBudget', () => {
     ).toThrow(MonthlyCeilingReachedError);
   });
 
+  it('refuses with the search’s own ceiling, not the line’s search setting (R11-P3-28)', () => {
+    let refused: unknown = null;
+
+    try {
+      opened().admit(
+        admission('search_a', NOW, 'search', 9.5),
+        STATION.stationId,
+        monthCeilingsOf(
+          SearchPolicy.of({ ...POLICY_INPUT, monthlyCeiling: 9 }),
+          Money.none('USD'),
+        ),
+        NOTHING_SPENT,
+      );
+    } catch (error) {
+      refused = error;
+    }
+
+    expect(refused).toBeInstanceOf(MonthlyCeilingReachedError);
+    expect(
+      refused instanceof MonthlyCeilingReachedError && refused.planned,
+    ).toEqual(Money.of(9.5, 'USD'));
+  });
+
   it('drops an admission whose search never started once its lease ends', () => {
     const admitted = opened()
       .admit(

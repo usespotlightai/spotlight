@@ -15,7 +15,7 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
-import { fitsMonth } from '@replays/domain/services/search-month';
+import { roomForSearch } from '@replays/domain/services/search-month';
 import {
   BUSY_RECHECK_MS,
   dueVerdict,
@@ -286,7 +286,7 @@ export class AutoSearches implements PendingJobsPort {
   ): Promise<boolean> {
     const { ceilings, tally } = await this.months.of(lineId, policy, now);
 
-    return fitsMonth(ceilings, tally, 'search', policy.ceiling);
+    return roomForSearch(ceilings, tally, 'search', policy);
   }
 
   private skipped(

@@ -200,6 +200,7 @@ const readiness = () =>
     ),
     suppliers.dispatch,
     calibrationsFor(memory, suppliers, standard),
+    memory.months(),
     { sha256 },
     IDS,
     clock,
@@ -680,6 +681,52 @@ describe('AutoSearches', () => {
       expect(search.calibrates).toBe(true);
       expect(Number.isInteger(ceiling)).toBe(true);
       expect(ceiling).toBeGreaterThan(45.76);
+    });
+
+    it('sizes a search to fewer candidates within half its month, and skips until next month only when its smallest does not fit (R11-P3-28)', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          Replay.start({
+            id: ReplayId.of('replay_priced'),
+            set: aSet(10).snapshot,
+            candidate: live.asReplayed,
+            baseline: true,
+            ceiling: Money.ceiling(100, 'USD'),
+            at: NOW,
+            by: BY,
+          }),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      // Its plan needs 188 USD with both iterations, and 139 USD with one.
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 100 });
+      await auto().processDue();
+
+      expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+      expect(schedule().checkAfter).toEqual(
+        new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1)),
+      );
+      expect(searches()).toEqual([]);
+
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 300 });
+      now = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1));
+      await auto().processDue();
+
+      const [search] = searches();
+
+      expect(search.budget.iterations).toBe(1);
+      expect(search.budget.ceiling).toEqual(Money.of(139, 'USD'));
     });
 
     it('waits an hour, without seeding, while a live config that replaced another has too few live runs of its own to price its calibration (DOP-43)', async () => {

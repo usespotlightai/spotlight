@@ -161,6 +161,7 @@ export class LineSearchBudget extends EventRecorder {
         admission.pool,
         before[admission.pool],
         ceilings[admission.pool],
+        admission.ceiling,
       );
     }
 
