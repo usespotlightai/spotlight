@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 
 import type { RebuiltRunFacts } from '@insights/application/services/rebuild-run-facts.service';
 import { openRunFactsRebuild } from '@insights/insights.run-facts-rebuild';
+import { RunEndings } from '@maintenance/infrastructure/acl/run-endings.adapter';
 import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
@@ -42,6 +43,7 @@ async function rebuild(): Promise<void> {
   }
 
   const { facts, close } = openRunFactsRebuild(
+    new RunEndings(),
     (context) =>
       new SendBackCauses(new DrizzleCorrectionRepository(context, READS_ONLY)),
   );

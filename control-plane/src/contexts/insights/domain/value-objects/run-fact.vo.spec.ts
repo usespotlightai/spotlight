@@ -73,6 +73,33 @@ describe('RunFact', () => {
     );
   });
 
+  it('has no station verdict when it stopped outside its station, whatever a person did', () => {
+    const accepted = endedRecord('run_1', {}).recordAction(
+      PersonAction.of('accepted', AT, ACTOR),
+    );
+
+    expect(accepted.factWith(null, null, null, null)?.stationVerdict).toBe(
+      true,
+    );
+    expect(
+      accepted.factWith(null, null, null, 'cancelled')?.stationVerdict,
+    ).toBeNull();
+  });
+
+  it('counts a run cancelled while it waited to retry its own time-out as a timed-out run of its station', () => {
+    const timedOut = factOf(
+      endedRecord('run_1', {
+        ending: 'cancelled',
+        failure: 'timed-out',
+      }),
+    );
+
+    expect(timedOut.leftOut).toBeNull();
+    expect(timedOut.ran).toBe(true);
+    expect(timedOut.timedOut).toBe(true);
+    expect(timedOut.failed).toBe(true);
+  });
+
   it('turned out as its run did', () => {
     const accepted = endedRecord('run_1', { ending: 'failed' }).recordAction(
       PersonAction.of('accepted', AT, ACTOR),

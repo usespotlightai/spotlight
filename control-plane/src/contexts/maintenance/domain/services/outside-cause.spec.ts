@@ -4,6 +4,8 @@ import {
   outsideCauseOf,
   outsideCauseOfAnswer,
   outsideCauseOfMessage,
+  STOPS_OUTSIDE,
+  stopOutsideOf,
 } from '@maintenance/domain/services/outside-cause';
 import { describe, expect, it } from 'vitest';
 
@@ -26,19 +28,38 @@ describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => 
 });
 
 describe('an answer to a run that stopped outside its station (R11-P3-7)', () => {
-  it.each(['infrastructure', 'setup'] as const)(
+  it.each(['infrastructure', 'setup', 'refused', 'cancelled'] as const)(
     'is caused outside the station after a stop in its %s',
     (stop) => {
       expect(outsideCauseOfAnswer(stop)).toBe('infrastructure-stop');
     },
   );
 
-  it.each(['work', 'refused', 'cancelled', null] as const)(
+  it.each(['work', null] as const)(
     'is the station’s after a stop in its %s',
     (stop) => {
       expect(outsideCauseOfAnswer(stop)).toBeNull();
     },
   );
+});
+
+describe('a stop outside the station', () => {
+  it('is a refused start, a failed setup, an infrastructure stop or a cancellation', () => {
+    expect(STOPS_OUTSIDE).toEqual([
+      'refused',
+      'setup',
+      'infrastructure',
+      'cancelled',
+    ]);
+    for (const stop of STOPS_OUTSIDE) {
+      expect(stopOutsideOf(stop)).toBe(stop);
+    }
+  });
+
+  it('is never a stop in the run’s own work, such as one its agent ended or abandoned', () => {
+    expect(stopOutsideOf('work')).toBeNull();
+    expect(stopOutsideOf(null)).toBeNull();
+  });
 });
 
 describe('a message that only asks the run to try again (R11-P3-18)', () => {

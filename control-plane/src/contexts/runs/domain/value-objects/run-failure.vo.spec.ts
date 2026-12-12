@@ -91,6 +91,18 @@ describe('RunFailure', () => {
     ).toBe('infrastructure');
   });
 
+  it('says a cancelled run that names a failure in its own work stopped in that work, not by a cancellation', () => {
+    expect(
+      RunFailure.causeOfEnding({ cancelled: true, failure: 'timed-out' }),
+    ).toBe('work');
+    expect(
+      RunFailure.causeOfEnding({ cancelled: true, failure: 'cancelled' }),
+    ).toBe('cancelled');
+    expect(
+      RunFailure.causeOfEnding({ cancelled: true, failure: 'runner-lost' }),
+    ).toBe('cancelled');
+  });
+
   it('knows no cause for a run that did not fail, or that its task superseded', () => {
     expect(
       RunFailure.causeOfEnding({ cancelled: false, failure: null }),

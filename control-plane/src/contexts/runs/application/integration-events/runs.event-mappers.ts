@@ -174,7 +174,8 @@ export const RUNS_EVENT_MAPPERS = [
       ...NOT_REPORTED,
       endedBy: 'cancellation',
       outcome: 'cancelled',
-      failure: null,
+      // A run cancelled while it waited to try again after its own time-out still names that failure, so no one reads it as an outside stop.
+      failure: event.endedInItsWork ?? null,
     }),
   ),
   mapping<RunSuspended>(

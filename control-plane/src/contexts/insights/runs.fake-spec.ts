@@ -1,9 +1,11 @@
 import type { PeoplePort } from '@insights/application/ports/people.port';
+import type { RunEndingsPort } from '@insights/application/ports/run-endings.port';
 import type {
   FiredAlert,
   StationFactsPort,
   StationRuns,
 } from '@insights/application/ports/station-facts.port';
+import { runStopOf } from '@insights/application/services/run-stop';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import type { StationAlertState } from '@insights/domain/aggregates/station-alert-state.aggregate';
@@ -38,7 +40,6 @@ import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
 import { RunLocation } from '@insights/domain/value-objects/run-location.vo';
 import { RunTools } from '@insights/domain/value-objects/run-tools.vo';
 import { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
-import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
 import { inScope, removeVersioned } from '@insights/scoped.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -48,8 +49,10 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const ENDINGS = new RunEndings();
-
+// Stands in for maintenance's rule (outside-cause), which maintenance's run-endings adapter spec pins: every stop outside the run's own work.
+const ENDINGS: RunEndingsPort = {
+  outsideCauseOf: (stop) => (stop === null || stop === 'work' ? null : stop),
+};
 export const WORKSPACE = WorkspaceId.of('ws_1');
 export const TEAM = TeamId.of('team_1');
 export const FIRST_CONFIG = ConfigFingerprint.of('a'.repeat(64));
@@ -177,7 +180,7 @@ export const factOf = (record: RunRecord): RunFact => {
     null,
     null,
     null,
-    record.end ? ENDINGS.outsideCauseOf(record.end) : null,
+    record.end ? ENDINGS.outsideCauseOf(runStopOf(record.end)) : null,
   );
 
   if (!fact) {
@@ -202,7 +205,7 @@ export const factsWith = (
         ),
       ),
       followedAtOf(record, records),
-      record.end ? ENDINGS.outsideCauseOf(record.end) : null,
+      record.end ? ENDINGS.outsideCauseOf(runStopOf(record.end)) : null,
     );
 
     return fact ? [fact] : [];
@@ -405,7 +408,7 @@ export class StationFactsInMemory implements StationFactsPort {
           ),
         ),
         followedAtOf(record, ended),
-        record.end ? ENDINGS.outsideCauseOf(record.end) : null,
+        record.end ? ENDINGS.outsideCauseOf(runStopOf(record.end)) : null,
       );
 
       return fact ? [fact] : [];

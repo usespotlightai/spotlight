@@ -35,6 +35,10 @@ import {
   type PeoplePort,
 } from '@insights/application/ports/people.port';
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
+import {
+  RUN_ENDING_CAUSES,
+  type RunEndingsPort,
+} from '@insights/application/ports/run-endings.port';
 import { RUN_FACTS_REFRESH } from '@insights/application/ports/run-facts-refresh.port';
 import {
   SEND_BACK_CAUSES,
@@ -119,7 +123,6 @@ import { Lines } from '@insights/infrastructure/acl/lines.adapter';
 import { WorkLiveConfigs } from '@insights/infrastructure/acl/live-configs.adapter';
 import { MemoryUse } from '@insights/infrastructure/acl/memory-use.adapter';
 import { People } from '@insights/infrastructure/acl/people.adapter';
-import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
 import { SpendSources } from '@insights/infrastructure/acl/spend-sources.adapter';
 import { WorkRunOutcomes } from '@insights/infrastructure/acl/work-run-outcomes.adapter';
 import { Work } from '@insights/infrastructure/acl/work.adapter';
@@ -446,6 +449,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       DrizzleTaskActionsRepository,
       DrizzlePullRequestRecordRepository,
       DrizzleRunFacts,
+      RUN_ENDING_CAUSES,
       SEND_BACK_CAUSES,
       TRANSACTION,
     ],
@@ -454,6 +458,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       taskActions: DrizzleTaskActionsRepository,
       pullRequests: DrizzlePullRequestRecordRepository,
       facts: DrizzleRunFacts,
+      endings: RunEndingsPort,
       sendBacks: SendBackCausesPort,
       transaction: TransactionPort,
     ) =>
@@ -462,7 +467,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
         taskActions,
         pullRequests,
         facts,
-        new RunEndings(),
+        endings,
         sendBacks,
         transaction,
       ),

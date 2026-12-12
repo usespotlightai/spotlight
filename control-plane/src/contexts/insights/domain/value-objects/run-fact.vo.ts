@@ -175,7 +175,9 @@ export class RunFact implements RunFactParts {
 
   get timedOut(): boolean {
     return (
-      (this.ending === 'failed' || this.ending === 'exhausted') &&
+      (this.ending === 'failed' ||
+        this.ending === 'exhausted' ||
+        this.ending === 'cancelled') &&
       this.end.failure === TIMED_OUT
     );
   }
@@ -219,8 +221,9 @@ export class RunFact implements RunFactParts {
     return HumanLabel.of(this.classified);
   }
 
+  // A run that stopped outside its station, by maintenance's rule, has no verdict: it never counts against the station, in its counts, calibration or a canary.
   get stationVerdict(): boolean | null {
-    return stationVerdictOf(this.classified);
+    return this.countsForItsStation ? stationVerdictOf(this.classified) : null;
   }
 
   get stationOutcome(): StationOutcome {

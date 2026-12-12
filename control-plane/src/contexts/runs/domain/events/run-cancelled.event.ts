@@ -15,5 +15,7 @@ export class RunCancelled implements DomainEvent {
     readonly asked: boolean,
     readonly started: boolean,
     readonly endedAt: Date,
+    // The failure in its own work its last attempt ended with, when it waited on the queue to try again: never an outside stop.
+    readonly endedInItsWork: 'timed-out' | null = null,
   ) {}
 }

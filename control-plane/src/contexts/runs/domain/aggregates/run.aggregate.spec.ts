@@ -6,6 +6,7 @@ import {
   orderedFor,
 } from '@runs/domain/aggregates/run.fake-spec';
 import { RunBriefed } from '@runs/domain/events/run-briefed.event';
+import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import { RunClaimed } from '@runs/domain/events/run-claimed.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
@@ -1281,6 +1282,48 @@ describe('Run', () => {
       expect(cancelled.pullEvents().map((each) => each.kind)).toEqual([
         'run.cancelled',
       ]);
+    });
+
+    const cancelledOf = (run: Run): RunCancelled | undefined =>
+      run
+        .cancel('The task moved on.', noon)
+        .run.pullEvents()
+        .find((each): each is RunCancelled => each instanceof RunCancelled);
+
+    it('names no failure of its own when its agent never ended in its work', () => {
+      expect(cancelledOf(quiet(queued()))?.endedInItsWork).toBeNull();
+    });
+
+    it('names the time-out its agent ran into when it waited to try again, so the cancellation hides no stop of its own', () => {
+      const timedOut = quiet(
+        queued().claim(claimer(runner()), noon).timedOut(runner(), noon),
+      );
+
+      expect(timedOut.state).toBe('queued');
+      expect(timedOut.timedOutAttempts.map((each) => each.number)).toEqual([1]);
+      expect(cancelledOf(timedOut)?.endedInItsWork).toBe('timed-out');
+    });
+
+    it('names no failure of its own when the runner it ran on was lost', () => {
+      const lost = quiet(
+        lostAndRequeued(queued().claim(claimer(runner()), noon)),
+      );
+
+      expect(lost.state).toBe('queued');
+      expect(cancelledOf(lost)?.endedInItsWork).toBeNull();
+    });
+
+    it('names no failure of its own when a later attempt was lost after a time-out', () => {
+      const lostLater = quiet(
+        lostAndRequeued(
+          queued()
+            .claim(claimer(runner()), noon)
+            .timedOut(runner(), noon)
+            .claim(claimer(runner()), noon),
+        ),
+      );
+
+      expect(cancelledOf(lostLater)?.endedInItsWork).toBeNull();
     });
 
     it('only requests a stop of a run that is already being worked', () => {

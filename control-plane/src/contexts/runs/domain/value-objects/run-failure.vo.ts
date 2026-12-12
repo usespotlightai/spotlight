@@ -88,18 +88,22 @@ export class RunFailure {
     return RUN_FAILURES[this.code];
   }
 
-  /** Why a run that ended so failed; none for a run that did not fail, or failed in a way only its requester knows, such as a superseded task run. */
+  /** Why a run that ended so failed; none for a run that did not fail, or failed in a way only its requester knows, such as a superseded task run. Cancelled means a person or Spotlight cancelled it on the queue, before its agent ran again; refused means Spotlight refused to start it. */
   static causeOfEnding(ending: {
     readonly cancelled: boolean;
     readonly failure: string | null;
   }): RunFailureCause | null {
+    const failure =
+      ending.failure !== null && isRunEndFailureCode(ending.failure)
+        ? RunFailure.of(ending.failure)
+        : null;
+
+    // A cancelled run that names a failure in its own work, such as a time-out it waited to retry, stopped in that work first.
     if (ending.cancelled) {
-      return 'cancelled';
+      return failure?.cause === 'work' ? 'work' : 'cancelled';
     }
 
-    return ending.failure !== null && isRunEndFailureCode(ending.failure)
-      ? RunFailure.of(ending.failure).cause
-      : null;
+    return failure?.cause ?? null;
   }
 
   get cause(): RunFailureCause {

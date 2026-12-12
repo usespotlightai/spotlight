@@ -7,6 +7,8 @@ import type { RunLocation } from '@insights/domain/value-objects/run-location.vo
 const before = (earlier: Date | null, later: Date | null): boolean =>
   earlier === null || later === null || earlier.getTime() <= later.getTime();
 
+const TIMED_OUT = 'timed-out';
+
 const isDuration = (ms: number): boolean => Number.isInteger(ms) && ms >= 0;
 
 export class RunEnd {
@@ -80,8 +82,9 @@ export class RunEnd {
     );
   }
 
+  // A cancelled run ran only when Runs names the time-out it waited to retry: its agent ran out its time first.
   get ran(): boolean {
-    return this.ending !== 'cancelled';
+    return this.ending !== 'cancelled' || this.failure === TIMED_OUT;
   }
 
   get ranItsConfig(): boolean {

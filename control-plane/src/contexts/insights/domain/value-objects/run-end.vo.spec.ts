@@ -78,4 +78,14 @@ describe('RunEnd', () => {
       endOf({ startedAt: started, ending: 'cancelled' }).ranItsConfig,
     ).toBe(false);
   });
+
+  it('ran when it was cancelled while it waited to retry its own time-out', () => {
+    const started = new Date('2026-09-30T09:02:00.000Z');
+
+    expect(
+      endOf({ startedAt: started, ending: 'cancelled', failure: 'timed-out' })
+        .ranItsConfig,
+    ).toBe(true);
+    expect(endOf({ ending: 'cancelled', failure: null }).ran).toBe(false);
+  });
 });

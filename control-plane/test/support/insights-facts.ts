@@ -1,6 +1,5 @@
 import { ProjectPullRequestFacts } from '@insights/application/services/project-pull-request-facts.service';
 import { ProjectRunFacts } from '@insights/application/services/project-run-facts.service';
-import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
 import { DrizzlePullRequestFacts } from '@insights/infrastructure/persistence/drizzle/projections/pull-request-facts.projection';
 import { DrizzleRunFacts } from '@insights/infrastructure/persistence/drizzle/projections/run-facts.projection';
 import { DrizzlePullRequestRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/pull-request-record.repository';
@@ -8,6 +7,7 @@ import { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence
 import { DrizzleTaskActionsRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-actions.repository';
 import { DrizzleTaskChangeShapeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-change-shape.repository';
 import { insightsProjections } from '@insights/presentation/events/insights.projections';
+import { RunEndings } from '@maintenance/infrastructure/acl/run-endings.adapter';
 import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';

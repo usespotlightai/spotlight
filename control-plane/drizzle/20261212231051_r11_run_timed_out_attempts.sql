@@ -1,0 +1,1 @@
+ALTER TABLE "run" ADD COLUMN "timed_out_attempts" integer[] DEFAULT '{}'::integer[] NOT NULL;

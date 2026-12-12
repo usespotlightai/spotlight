@@ -1,7 +1,7 @@
+import type { RunEndingsPort } from '@insights/application/ports/run-endings.port';
 import type { SendBackCausesPort } from '@insights/application/ports/send-back-causes.port';
 import { ProjectRunFacts } from '@insights/application/services/project-run-facts.service';
 import { RebuildRunFacts } from '@insights/application/services/rebuild-run-facts.service';
-import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
 import { DrizzleRunFacts } from '@insights/infrastructure/persistence/drizzle/projections/run-facts.projection';
 import { DrizzlePullRequestRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/pull-request-record.repository';
 import { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/run-record.repository';
@@ -26,8 +26,9 @@ const READ_ONLY: DomainEventDispatcher = {
   },
 };
 
-// Maintenance owns why a send-back was no failure of its run, so the caller hands that in.
+// Maintenance owns why a send-back or a stop was no failure of its run, so the caller hands both in.
 export const openRunFactsRebuild = (
+  endings: RunEndingsPort,
   sendBacksIn: (context: DrizzleContext) => SendBackCausesPort,
 ): RunFactsRebuild => {
   const env = parseDatabaseEnv();
@@ -41,7 +42,7 @@ export const openRunFactsRebuild = (
         new DrizzleTaskActionsRepository(context, READ_ONLY),
         new DrizzlePullRequestRecordRepository(context, READ_ONLY),
         new DrizzleRunFacts(context),
-        new RunEndings(),
+        endings,
         sendBacksIn(context),
         context,
       ),

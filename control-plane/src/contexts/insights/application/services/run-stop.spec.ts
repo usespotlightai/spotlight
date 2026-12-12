@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { runStopOf } from '@insights/application/services/run-stop';
 import {
   RUN_ENDINGS,
   type RunEnding,
 } from '@insights/domain/value-objects/run-ending';
-import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
 import { RUN_FAILURE_CODES } from '@shared-kernel/domain/value-objects/run-failure-code';
 import { describe, expect, it } from 'vitest';
 
@@ -34,9 +34,7 @@ const backfilled = (ending: RunEnding, failure: string | null): string | null =>
     ([, column, value]) => (column === 'ended_as' ? ending : failure) === value,
   )?.[3] ?? null;
 
-describe('RunEndings', () => {
-  const endings = new RunEndings();
-
+describe('runStopOf', () => {
   it.each<[RunEnding, string | null, string]>([
     ['failed', 'refused', 'refused'],
     ['failed', 'unprepared', 'setup'],
@@ -47,35 +45,46 @@ describe('RunEndings', () => {
     ['failed', 'credential-rejected', 'infrastructure'],
     ['cancelled', 'cancelled', 'cancelled'],
     ['cancelled', null, 'cancelled'],
+    ['failed', 'exited', 'work'],
+    ['exhausted', 'timed-out', 'work'],
+    ['cancelled', 'timed-out', 'work'],
   ])(
-    'leaves a run that ended %s (%s) out of its station’s signals, as %s',
-    (ending, failure, cause) => {
-      expect(endings.outsideCauseOf({ ending, failure })).toBe(cause);
+    'says a run that ended %s (%s) stopped for %s, as Runs says',
+    (ending, failure, stop) => {
+      expect(runStopOf({ ending, failure })).toBe(stop);
     },
   );
 
   it.each<[RunEnding, string | null]>([
-    ['failed', 'exited'],
-    ['exhausted', 'timed-out'],
     ['superseded', 'superseded'],
     ['stopped', null],
     ['completed', null],
-  ])(
-    'keeps a run that ended %s (%s) in its station’s signals',
-    (ending, failure) => {
-      expect(endings.outsideCauseOf({ ending, failure })).toBeNull();
-    },
-  );
+  ])('says a run that ended %s (%s) did not stop', (ending, failure) => {
+    expect(runStopOf({ ending, failure })).toBeNull();
+  });
 });
 
 describe('the backfill of run facts stored before Runs classified their endings', () => {
+  // Maintenance's rule leaves out every stop outside the run's own work (outside-cause).
+  const leftOut = (
+    ending: RunEnding,
+    failure: string | null,
+  ): string | null => {
+    const stop = runStopOf({ ending, failure });
+
+    return stop === 'work' ? null : stop;
+  };
+
   it('leaves out exactly the runs Runs would leave out', () => {
     for (const ending of RUN_ENDINGS) {
-      for (const failure of [null, ...KNOWN_AT_BACKFILL]) {
+      // Runs named no failure on a cancelled run then: it names one only for a run whose agent timed out first.
+      for (const failure of ending === 'cancelled'
+        ? [null]
+        : [null, ...KNOWN_AT_BACKFILL]) {
         expect(
           backfilled(ending, failure),
           `${ending} ${failure ?? 'no failure'}`,
-        ).toBe(new RunEndings().outsideCauseOf({ ending, failure }));
+        ).toBe(leftOut(ending, failure));
       }
     }
   });
