@@ -50,7 +50,7 @@ export const summaryOf = (report: SemiLiveReport): string =>
     `semi-live: $${report.spentUsd.toFixed(2)} of $${report.capUsd.toFixed(2)}${report.aborted === null ? '' : ` (aborted: ${report.aborted})`}`,
     ...report.judge.agreement.map(
       (each) =>
-        `judge, ${each.side}: ${each.passing} of ${each.judged} passing (${percent(each.rate)}), bar ${each.side === 'accepted' ? '≥' : '≤'} ${percent(each.bar)}: ${each.meetsBar === null ? 'not read' : each.meetsBar ? 'meets it' : 'MISSES it'}${each.unjudged > 0 ? `, ${each.unjudged} unjudged` : ''}${each.selfReferenced > 0 ? `, ${each.selfReferenced} judged against their own change` : ''}`,
+        `judge, ${each.side}: ${each.passing} of ${each.judged} passing (${percent(each.rate)}), bar ${each.side === 'accepted' ? '≥' : '≤'} ${percent(each.bar)}: ${each.meetsBar === null ? 'not read' : each.meetsBar ? 'meets it' : 'MISSES it'}${each.enough ? '' : ', TOO FEW judged'}${each.unjudged > 0 ? `, ${each.unjudged} unjudged` : ''}${each.selfReferenced > 0 ? `, ${each.selfReferenced} judged against their own change` : ''}`,
     ),
     ...report.proposals.map(
       (each) =>

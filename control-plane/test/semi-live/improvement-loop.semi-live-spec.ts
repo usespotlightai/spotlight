@@ -18,7 +18,8 @@
  * run as headless Claude Code sessions on this machine with the product's own briefings, files and result checks.
  *
  * - SPOTLIGHT_SEMI_LIVE_CAP_USD: the hard cost cap, $5 by default. Each session's budget leaves a margin for the overrun
- *   past its own budget a session may make; the run can pass the cap by at most one overrun larger than any before it.
+ *   past its own budget a session may make; each part (judge 60 %, proposals 40 % when both run) can pass its share by
+ *   at most one overrun larger than any before it.
  * - SPOTLIGHT_SEMI_LIVE_SCRATCH: where the working copies and the JSON report go (a temporary folder by default).
  * - SPOTLIGHT_SEMI_LIVE_REPOSITORY: a local clone of the team's repository, checked out as each session's working copy.
  * - SPOTLIGHT_SEMI_LIVE_PARTS: `judge`, `proposals` or both (the default), comma-separated.
@@ -82,11 +83,25 @@ const PROPOSAL_SESSION_USD = { most: 1.25, least: 0.4 };
 
 const RUNS_PER_SIDE = 20;
 
+// Each part spends from its own share of the cap, so that neither starves the other; one part alone has the whole cap.
+const PROPOSALS_SHARE = 0.4;
+
+const sharesOf = (
+  cap: number,
+  parts: ReadonlySet<string>,
+): { readonly judge: number; readonly proposals: number } =>
+  parts.has('judge') && parts.has('proposals')
+    ? { judge: cap * (1 - PROPOSALS_SHARE), proposals: cap * PROPOSALS_SHARE }
+    : { judge: cap, proposals: cap };
+
 interface Run {
   readonly stack: DevStack;
   readonly scratch: Scratch;
   readonly api: LocalAgentApi;
-  readonly ledger: CostLedger;
+  readonly ledgers: {
+    readonly judge: CostLedger;
+    readonly proposals: CostLedger;
+  };
   readonly leases: SemiLiveLeases;
   readonly sessions: ClaudeCodeAssistSessions;
   readonly app: SemiLiveApp;
@@ -125,10 +140,13 @@ const openRun = async (): Promise<Run> => {
   const stack = devStackOf(SETTINGS);
   const scratch = scratchOf(
     SETTINGS.scratch ?? mkdtempSync(`${tmpdir()}/spotlight-semi-live-`),
-    SETTINGS.home,
   );
   const api = await LocalAgentApi.open();
-  const ledger = new CostLedger(SETTINGS.capUsd);
+  const shares = sharesOf(SETTINGS.capUsd, SETTINGS.parts);
+  const ledgers = {
+    judge: new CostLedger(shares.judge),
+    proposals: new CostLedger(shares.proposals),
+  };
   const leases = new SemiLiveLeases();
   const pool = new Pool({ connectionString: stack.databaseUrl, max: 2 });
   const opened: { app: SemiLiveApp | null } = { app: null };
@@ -136,7 +154,7 @@ const openRun = async (): Promise<Run> => {
     scratch,
     stack,
     api,
-    ledger,
+    ledger: ledgers.judge,
     claude: SETTINGS.claude,
     repository: SETTINGS.repository,
     agentOf: agentOf(pool),
@@ -158,7 +176,7 @@ const openRun = async (): Promise<Run> => {
     stack,
     scratch,
     api,
-    ledger,
+    ledgers,
     leases,
     sessions,
     app: opened.app,
@@ -202,8 +220,8 @@ describe.skipIf(!SETTINGS.on || SETTINGS.envFile === null)(
           {
             startedAt: startedAt.toISOString(),
             endedAt: new Date().toISOString(),
-            capUsd: run.ledger.cap,
-            spentUsd: run.ledger.spent,
+            capUsd: SETTINGS.capUsd,
+            spentUsd: run.ledgers.judge.spent + run.ledgers.proposals.spent,
             aborted: state.aborted,
             judge: {
               agreement: [
@@ -214,7 +232,7 @@ describe.skipIf(!SETTINGS.on || SETTINGS.envFile === null)(
               sessions: run.sessions.records,
             },
             proposals: proposed,
-            charges: run.ledger.all,
+            charges: [...run.ledgers.judge.all, ...run.ledgers.proposals.all],
           },
           [
             run.stack.oauthToken,
@@ -293,7 +311,7 @@ describe.skipIf(!SETTINGS.on || SETTINGS.envFile === null)(
                   scratch: run.scratch,
                   stack: run.stack,
                   api: run.api,
-                  ledger: run.ledger,
+                  ledger: run.ledgers.proposals,
                   claude: SETTINGS.claude,
                   repository: SETTINGS.repository,
                   perSessionUsd: PROPOSAL_SESSION_USD.most,
@@ -334,7 +352,11 @@ describe.skipIf(!SETTINGS.on || SETTINGS.envFile === null)(
         expect(
           (['accepted', 'sent-back'] as const)
             .filter((side) => SETTINGS.sides.has(side))
-            .map((side) => agreementOf(side, judged).meetsBar),
+            .flatMap((side) => {
+              const agreement = agreementOf(side, judged);
+
+              return [agreement.meetsBar, agreement.enough];
+            }),
         ).not.toContain(false);
       },
     );

@@ -21,6 +21,7 @@ const report: SemiLiveReport = {
         meetsBar: true,
         unjudged: 0,
         selfReferenced: 2,
+        enough: true,
       },
     ],
     runs: [],

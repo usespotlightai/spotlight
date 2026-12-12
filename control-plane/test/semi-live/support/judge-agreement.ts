@@ -54,6 +54,8 @@ export interface SideAgreement {
   readonly bar: number;
   readonly meetsBar: boolean | null;
   readonly unjudged: number;
+  // At least half the side's runs it read were judged: a rate on fewer says little, however it reads.
+  readonly enough: boolean;
   // Judged runs whose reference is their own change; see JudgedRunResult.selfReference.
   readonly selfReferenced: number;
 }
@@ -224,5 +226,8 @@ export const agreementOf = (
     unjudged: results.filter((each) => each.side === side && !each.judged)
       .length,
     selfReferenced: judged.filter((each) => each.selfReference === true).length,
+    enough:
+      judged.length > 0 &&
+      judged.length * 2 >= results.filter((each) => each.side === side).length,
   };
 };

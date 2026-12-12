@@ -75,7 +75,15 @@ const readsLegacyHandles = (): void => {
   const keyed = (memory: NamedMemory): NamedMemory => {
     const stored: Partial<NamedMemory> & { readonly handle?: string } = memory;
 
-    return { id: memory.id, key: stored.key ?? stored.handle ?? '' };
+    const key = stored.key ?? stored.handle;
+
+    if (key === undefined) {
+      throw new Error(
+        `briefed memory ${memory.id} has neither a key nor a handle`,
+      );
+    }
+
+    return { id: memory.id, key };
   };
 
   BriefedMemories.of = (parts: BriefedMemoriesParts): BriefedMemories =>

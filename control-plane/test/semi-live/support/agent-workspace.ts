@@ -16,14 +16,18 @@ export interface Scratch {
   readonly claudeConfig: string;
 }
 
-export const scratchOf = (root: string, home: string | null): Scratch => {
+// A session's home is an empty folder of the run's own: the stored runs it reads are untrusted, and this machine's home
+// holds keys and the dev stack's .env.
+export const scratchOf = (root: string): Scratch => {
   const bin = join(root, 'bin');
+  const home = join(root, 'home');
   const claudeConfig = join(root, 'claude-config');
 
   mkdirSync(bin, { recursive: true });
+  mkdirSync(home, { recursive: true });
   mkdirSync(claudeConfig, { recursive: true });
 
-  return { root, home: home ?? root, bin, claudeConfig };
+  return { root, home, bin, claudeConfig };
 };
 
 /** The `spotlight` CLI a runner puts in its sandbox, built from this checkout's data plane. */

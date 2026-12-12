@@ -14,7 +14,6 @@ export interface SemiLiveSettings {
   readonly runsPerSide: number | null;
   readonly envFile: string | null;
   readonly databaseUrl: string | null;
-  readonly home: string | null;
 }
 
 const text = (name: string): string | null => {
@@ -47,7 +46,6 @@ export const semiLiveSettings = (): SemiLiveSettings => ({
       : Number(text('SPOTLIGHT_SEMI_LIVE_RUNS_PER_SIDE')),
   envFile: text('SPOTLIGHT_SEMI_LIVE_ENV_FILE'),
   databaseUrl: text('SPOTLIGHT_SEMI_LIVE_DATABASE_URL'),
-  home: text('HOME'),
 });
 
 /** The app's own configuration reads its database from the environment; the suite points it at the dev stack. */
