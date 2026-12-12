@@ -172,7 +172,9 @@ export class RunFact implements RunFactParts {
 
   get timedOut(): boolean {
     return (
-      (this.ending === 'failed' || this.ending === 'exhausted') &&
+      (this.ending === 'failed' ||
+        this.ending === 'exhausted' ||
+        this.ending === 'cancelled') &&
       this.end.failure === TIMED_OUT
     );
   }

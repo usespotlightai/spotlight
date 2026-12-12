@@ -23,7 +23,7 @@ export const outsideCauseOf = (
     ? 'base-moved'
     : null;
 
-// Why the run a person answered stopped, as Runs says: in its own work, or for a reason outside it.
+// Why a run stopped, as Runs says: in its own work, or for a reason outside it.
 export type AnsweredStop =
   | 'work'
   | 'refused'
@@ -31,17 +31,33 @@ export type AnsweredStop =
   | 'infrastructure'
   | 'cancelled';
 
-// The stops no change to the station's config prevents, such as a usage limit, a fetch that failed, or a lost runner.
-const STOPS_OUTSIDE: ReadonlySet<AnsweredStop> = new Set([
+// The stops no change to the station's config prevents, so they never count against the station:
+// - refused: Spotlight refused to start the run, such as for a line with no repository, so its agent never ran;
+// - setup: the run's working copy could not be prepared;
+// - infrastructure: a usage limit, a rejected credential, a fetch that failed, or a lost runner;
+// - cancelled: a person, or Spotlight, cancelled the run while it waited on the queue, before its agent ran again.
+// A run its own agent ended, such as one that exited, timed out or was stopped while it ran, stopped in its work.
+export const STOPS_OUTSIDE = [
+  'refused',
   'setup',
   'infrastructure',
-]);
+  'cancelled',
+] as const satisfies readonly AnsweredStop[];
+
+export type StopOutside = (typeof STOPS_OUTSIDE)[number];
+
+const isOutside = (stop: AnsweredStop): stop is StopOutside =>
+  (STOPS_OUTSIDE as readonly AnsweredStop[]).includes(stop);
+
+// Why a run stopped outside its station, or null when it stopped in its own work or did not stop.
+export const stopOutsideOf = (stop: AnsweredStop | null): StopOutside | null =>
+  stop !== null && isOutside(stop) ? stop : null;
 
 // A person's answer to such a stop says nothing about the station's work, as "The limit has reset; try again." does not.
 export const outsideCauseOfAnswer = (
   stop: AnsweredStop | null,
 ): OutsideCause | null =>
-  stop !== null && STOPS_OUTSIDE.has(stop) ? 'infrastructure-stop' : null;
+  stopOutsideOf(stop) === null ? null : 'infrastructure-stop';
 
 // The parts of a message that only asks a run to go again: "The limit has reset; try again."
 const LEAD = String.raw`(?:(?:ok|okay|now|so|please|go ahead and|you can)\s+)*`;

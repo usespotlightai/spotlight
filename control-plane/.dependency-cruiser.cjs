@@ -901,6 +901,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-outside-cause-2",
+      "comment": "Was a send-back or stop not the agent's fault? is maintenance's to answer; contexts/insights/application/ports/run-endings.port.ts is for maintenance, replays, insights. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(maintenance|replays|insights)/"
+      },
+      "to": {
+        "path": "^src/contexts/insights/application/ports/run-endings\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-conflict-only-send-back-1",
       "comment": "Was a run faulted only because its branch conflicts with its base, which no replay meets? is maintenance's to answer; contexts/replays/application/ports/corrected-runs.port.ts is for maintenance, replays. Add a consumer to src/context-map.ts first.",
       "severity": "error",

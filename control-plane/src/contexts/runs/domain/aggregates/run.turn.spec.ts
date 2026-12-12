@@ -79,6 +79,7 @@ const stored = (run: Run) => ({
   suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
   unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
   heldAttempts: run.heldAttempts.map((each) => each.number),
+  timedOutAttempts: run.timedOutAttempts.map((each) => each.number),
 });
 
 describe('the turn of a run that holds it', () => {

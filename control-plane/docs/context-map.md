@@ -33,7 +33,7 @@ Each concept has one owner. Others consume its published answer and never re-der
 | Concept | Question | Owner | Rule | Published as | Consumers |
 |---|---|---|---|---|---|
 | station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
-| outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays, insights |
+| outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |
 | conflict-only-send-back | Was a run faulted only because its branch conflicts with its base, which no replay meets? | maintenance | `maintenance/domain/services/conflict-only.ts` conflictOnlyRunsOf | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays |
 | base-moved | Did the base branch take work under the run's pushed head? | github | `github/domain/services/pushes-on-base.ts` baseMovedUnder | port `github/application/ports/branch-pushes.port.ts` | maintenance |
 | correction | Did a person's or agent's correction fault a run's own work? | maintenance | `maintenance/domain/aggregates/correction.aggregate.ts` Correction | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays, insights |
@@ -97,13 +97,13 @@ end
 5-->G
 5-->I
 6-->7
+8-->G
 8-->I
 8-->5
 8-->6
 8-->A
 8-->C
 8-->7
-8-->G
 9-->I
 9-->7
 9-->H

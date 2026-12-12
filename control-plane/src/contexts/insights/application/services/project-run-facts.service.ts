@@ -4,6 +4,7 @@ import type {
   RunFactsPort,
 } from '@insights/application/ports/run-facts.port';
 import type { SendBackCausesPort } from '@insights/application/ports/send-back-causes.port';
+import { runStopOf } from '@insights/application/services/run-stop';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import type { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import type { PullRequestRecordRepository } from '@insights/domain/repositories/pull-request-record.repository';
@@ -319,7 +320,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
           taskRecords.get(key) ?? [],
           PullRequestRecord.baseMovedConflictsOf(owned.get(key) ?? []),
         ),
-        record.end ? this.endings.outsideCauseOf(record.end) : null,
+        record.end ? this.endings.outsideCauseOf(runStopOf(record.end)) : null,
         outside.get(record.runId.value) ?? null,
       );
 

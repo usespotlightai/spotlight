@@ -451,11 +451,31 @@ describe('RUNS_EVENT_MAPPERS', () => {
       expect.objectContaining({
         endedBy: 'cancellation',
         outcome: 'cancelled',
+        failure: null,
         started: true,
         requester: expect.objectContaining({
           kind: 'search',
           id: 'search_1',
         }) as unknown,
+      }),
+    ]);
+    expect(
+      published(
+        new RunCancelled(
+          RUN,
+          WORKSPACE,
+          orderedFor.spec().requester,
+          RunAttempt.of(RUN, 2),
+          false,
+          true,
+          ENDED_AT,
+          'timed-out',
+        ),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        outcome: 'cancelled',
+        failure: 'timed-out',
       }),
     ]);
     expect(

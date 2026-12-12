@@ -126,6 +126,7 @@ describe('a run that meets its model account’s usage limit (R11-P3-4)', () => 
       suspendedAttempts: run.suspendedAttempts.map((each) => each.number),
       unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
       heldAttempts: run.heldAttempts.map((each) => each.number),
+      timedOutAttempts: run.timedOutAttempts.map((each) => each.number),
     });
 
     expect(stored.heldAttempts.map((each) => each.number)).toEqual([1]);

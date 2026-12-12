@@ -30,6 +30,7 @@ import {
   LINE_HAND_OFFS,
   type LineHandOffsPort,
 } from '@insights/application/ports/line-hand-offs.port';
+import { RUN_ENDING_CAUSES } from '@insights/application/ports/run-endings.port';
 import {
   RUN_FACTS_REFRESH,
   type RunFactsRefreshPort,
@@ -272,6 +273,7 @@ import { ReviewDismissals } from '@maintenance/infrastructure/acl/review-dismiss
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { RunEndings } from '@maintenance/infrastructure/acl/run-endings.adapter';
 import { RunMeasures } from '@maintenance/infrastructure/acl/run-measures.adapter';
 import { RunSuccess } from '@maintenance/infrastructure/acl/run-success.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
@@ -553,6 +555,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [RUN_FACTS_REFRESH],
     useFactory: (facts: RunFactsRefreshPort) => new RunSuccess(facts),
   },
+  { provide: RUN_ENDING_CAUSES, useFactory: () => new RunEndings() },
   {
     provide: SEND_BACK_CAUSES,
     inject: [CORRECTIONS],

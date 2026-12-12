@@ -202,17 +202,12 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     },
     publishedAs: [
       { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
+      // Which run endings never count against their station: refused, setup, infrastructure and cancelled stops.
+      { kind: 'inverted-port', at: `${INSIGHTS_PORTS}/run-endings.port.ts` },
     ],
     consumers: ['replays', 'insights'],
-    names: ['outsideCauseOf', 'STOPS_OUTSIDE'],
-    rederivedIn: [
-      {
-        at: 'contexts/insights/infrastructure/acl/run-endings.adapter.ts',
-        name: 'outsideCauseOf',
-        how: "Which stops are outside: insights leaves out refused and cancelled stops too; maintenance's STOPS_OUTSIDE has only setup and infrastructure.",
-        tracked: 'fix queue',
-      },
-    ],
+    names: ['outsideCauseOf', 'STOPS_OUTSIDE', 'stopOutsideOf'],
+    rederivedIn: [],
   },
   'conflict-only-send-back': {
     question:

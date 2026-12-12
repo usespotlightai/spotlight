@@ -216,6 +216,8 @@ export class Run extends EventRecorder {
     readonly unfetchedAttempts: readonly RunAttempt[],
     // Attempts that met the model account's usage limit or whose credential the provider rejected, each run again once its harness's hold lifted (R11-P3-4, R11-P3-14).
     readonly heldAttempts: readonly RunAttempt[],
+    // Attempts whose agent ran past its time limit, each run again after (R11 outside-cause).
+    readonly timedOutAttempts: readonly RunAttempt[],
     readonly startedFrom: StartingPoint | null,
     readonly askedAPerson: boolean,
     readonly version: number,
@@ -276,6 +278,7 @@ export class Run extends EventRecorder {
       RunAttempt.first(input.id),
       Provisioning.none(),
       RequeueCount.none(),
+      [],
       [],
       [],
       [],
@@ -409,6 +412,7 @@ export class Run extends EventRecorder {
     suspendedAttempts?: readonly number[];
     unfetchedAttempts?: readonly number[];
     heldAttempts?: readonly number[];
+    timedOutAttempts?: readonly number[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     version: number;
@@ -443,6 +447,9 @@ export class Run extends EventRecorder {
         RunAttempt.of(input.id, each),
       ),
       (input.heldAttempts ?? []).map((each) => RunAttempt.of(input.id, each)),
+      (input.timedOutAttempts ?? []).map((each) =>
+        RunAttempt.of(input.id, each),
+      ),
       input.startedFrom ?? null,
       input.askedAPerson ?? false,
       input.version,
@@ -937,15 +944,22 @@ export class Run extends EventRecorder {
   timedOut(by: RunnerId, now: Date): Run {
     this.leasedTo(by, 'time out');
 
-    return this.lostTo(now, RunOutcome.timedOut);
+    return this.lostTo(now, RunOutcome.timedOut, [
+      ...this.timedOutAttempts,
+      this.attempt,
+    ]);
   }
 
-  private lostTo(now: Date, outcome: (attempts: number) => RunOutcome): Run {
+  private lostTo(
+    now: Date,
+    outcome: (attempts: number) => RunOutcome,
+    timedOutAttempts: readonly RunAttempt[] = this.timedOutAttempts,
+  ): Run {
     const next = this.stopRequested
       ? this.endedAsStopped(null, now)
       : LOST.exhaustedAfter(this.expiredLeases) || this.askedAPerson
         ? this.exhaust(outcome(this.expiredLeases), now)
-        : this.backOnTheQueue('requeue', now);
+        : this.backOnTheQueue('requeue', now).with({ timedOutAttempts });
 
     if (this.claimedBy) {
       next.record(
@@ -1732,6 +1746,15 @@ export class Run extends EventRecorder {
     return ended;
   }
 
+  // How its last attempt ended in the agent's own work, for a run that waits on the queue to try again: it timed out. A cancellation then hides no stop of its own.
+  get endedInItsWork(): 'timed-out' | null {
+    const last = this.attempt.number - 1;
+
+    return this.timedOutAttempts.some((each) => each.number === last)
+      ? 'timed-out'
+      : null;
+  }
+
   private cancelQueued(reason: string, now: Date): Run {
     const outcome = RunOutcome.cancelled(reason);
     const cancelled = this.endedQueued(outcome, now);
@@ -1745,6 +1768,7 @@ export class Run extends EventRecorder {
         this.askedAPerson,
         this.hasStarted,
         now,
+        this.endedInItsWork,
       ),
     );
 
@@ -1930,6 +1954,7 @@ export class Run extends EventRecorder {
     suspendedAttempts?: readonly RunAttempt[];
     unfetchedAttempts?: readonly RunAttempt[];
     heldAttempts?: readonly RunAttempt[];
+    timedOutAttempts?: readonly RunAttempt[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     queuedAt?: Date;
@@ -1952,6 +1977,7 @@ export class Run extends EventRecorder {
       part.suspendedAttempts ?? this.suspendedAttempts,
       part.unfetchedAttempts ?? this.unfetchedAttempts,
       part.heldAttempts ?? this.heldAttempts,
+      part.timedOutAttempts ?? this.timedOutAttempts,
       part.startedFrom !== undefined ? part.startedFrom : this.startedFrom,
       part.askedAPerson ?? this.askedAPerson,
       this.version,
