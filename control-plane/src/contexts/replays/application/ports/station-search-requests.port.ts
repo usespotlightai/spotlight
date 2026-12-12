@@ -35,9 +35,14 @@ export interface SearchedPattern {
   readonly claim?: string | null;
 }
 
+// A refusal says when the station may take the request again by itself; maintenance asks again then, or sooner once the refusal is lifted.
 export type StationSearchRequestOutcome =
   | { readonly outcome: 'started' | 'joined' }
-  | { readonly outcome: 'refused'; readonly reason: string };
+  | {
+      readonly outcome: 'refused';
+      readonly reason: string;
+      readonly retryAt: Date;
+    };
 
 // A candidate asked for by name at a station, as in a station search request.
 export interface StationSearchAsk {

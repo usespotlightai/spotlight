@@ -1,0 +1,5 @@
+ALTER TABLE "pattern" DROP CONSTRAINT "pattern_search_refusal_while_surfaced";--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "search_refusal_retry_at" timestamp (3) with time zone;--> statement-breakpoint
+-- A refusal kept before the station named when it may take the search again asks again an hour after it, as the timer it replaces did.
+UPDATE "pattern" SET "search_refusal_retry_at" = "search_refused_at" + interval '1 hour' WHERE "search_refused_at" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_search_refusal_while_surfaced" CHECK (("pattern"."search_refused_at" is null) = ("pattern"."search_refusal_reason" is null) and ("pattern"."search_refused_at" is null) = ("pattern"."search_refusal_retry_at" is null) and ("pattern"."search_refused_at" is null or "pattern"."state" = 'surfaced'));

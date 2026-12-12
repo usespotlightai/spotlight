@@ -41194,9 +41194,10 @@
             "type": "string",
             "enum": [
               "pattern",
-              "station-corrections"
+              "station-corrections",
+              "station-outcome"
             ],
-            "description": "What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch"
+            "description": "What the verdict reads: the pattern’s recurrences, Insights’ outcome of the change at the station for a harm watch, or the station’s corrected runs for an older harm watch"
           },
           "before": {
             "nullable": true,
@@ -41457,16 +41458,6 @@
           "notCheckable"
         ]
       },
-      "CorrectionRateVerdict": {
-        "type": "string",
-        "enum": [
-          "better",
-          "worse",
-          "unchanged",
-          "insufficient"
-        ],
-        "description": "insufficient while either side has fewer than 5 runs"
-      },
       "CorrectionRateChangeResponseDto": {
         "type": "object",
         "properties": {
@@ -41481,20 +41472,11 @@
             "nullable": true,
             "example": 0.1,
             "description": "Corrections per run after"
-          },
-          "verdict": {
-            "description": "insufficient while either side has fewer than 5 runs",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CorrectionRateVerdict"
-              }
-            ]
           }
         },
         "required": [
           "before",
-          "after",
-          "verdict"
+          "after"
         ]
       },
       "CorrectionThresholdResponseDto": {

@@ -309,9 +309,9 @@ export const beforeAfterEvidence = (
   pullRequest: string,
   verdict: ChangeVerdict,
 ): LessonEvidence | null => {
-  // The station's corrections only watch for harm: more may come from any other change there, and no more is no evidence the change helped.
+  // A harm watch on the station: worse may come from any other change there, and no harm is no evidence the change helped.
   const finding =
-    verdict.counts === 'station-corrections'
+    verdict.counts !== undefined
       ? verdict.kind === 'worse'
         ? 'confounded'
         : undefined
@@ -325,11 +325,13 @@ export const beforeAfterEvidence = (
         at: verdict.at,
         proposerVisible: true,
         finding,
-        note: !(verdict.before && verdict.after)
-          ? `Before and after the merge: ${verdict.kind}.`
-          : verdict.counts === 'station-corrections'
-            ? `Corrected runs at the station: ${verdict.before.count} in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`
-            : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`,
+        note: verdict.measured
+          ? `Insights measured the station's runs before and after the merge: worse on ${verdict.measured.worseOn.join(', ')}.`
+          : !(verdict.before && verdict.after)
+            ? `Before and after the merge: ${verdict.kind}.`
+            : verdict.counts === 'station-corrections'
+              ? `Corrected runs at the station: ${verdict.before.count} in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`
+              : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`,
       };
 };
 

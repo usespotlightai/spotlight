@@ -34,6 +34,7 @@ import {
   CONFIG_CHANGE_RUNS,
   type ConfigChangeRunsPort,
 } from '@insights/application/ports/config-change-runs.port';
+import { CONFIG_CHANGE_VERDICTS } from '@insights/application/ports/config-change-verdicts.port';
 import {
   FOLLOW_UPS,
   type FollowUpsPort,
@@ -55,6 +56,7 @@ import { ReadConfigChangeOutcomesQuery } from '@insights/application/queries/rea
 import { AdviseWorseConfigChanges } from '@insights/application/services/advise-worse-config-changes.service';
 import { CommentConfigChangeOutcomes } from '@insights/application/services/comment-config-change-outcomes.service';
 import { ConfigChangeOutcomes } from '@insights/application/services/config-change-outcomes.service';
+import { ConfigChangeVerdicts } from '@insights/application/services/config-change-verdicts.service';
 import { FactRecorder } from '@insights/application/services/fact-recorder.service';
 import { LinkConfigChangePullRequests } from '@insights/application/services/link-config-change-pull-requests.service';
 import { RemeasureConfigChangeOutcomes } from '@insights/application/services/remeasure-config-change-outcomes.service';
@@ -124,6 +126,12 @@ export const CONFIG_CHANGE_OUTCOME_CONTROLLERS: readonly Type[] = [
 
 export const CONFIG_CHANGE_OUTCOME_PROVIDERS: readonly Provider[] = [
   DrizzleConfigChangeOutcomeRepository,
+  {
+    provide: CONFIG_CHANGE_VERDICTS,
+    inject: [DrizzleConfigChangeOutcomeRepository],
+    useFactory: (outcomes: DrizzleConfigChangeOutcomeRepository) =>
+      new ConfigChangeVerdicts(outcomes),
+  },
   { provide: CONFIG_CHANGE_RUNS, useClass: DrizzleConfigChangeRuns },
   {
     provide: CONFIG_CHANGE_OUTCOME_LOCKS,

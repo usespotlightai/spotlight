@@ -26,6 +26,7 @@ import {
   searchAskProgressOf,
   waitsForOf,
 } from '@replays/domain/services/search-ask-progress';
+import { requestRetryAt } from '@replays/domain/services/search-schedule';
 import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -234,16 +235,23 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       pattern: request.pattern ? patternAimOf(request.pattern) : null,
     });
 
+    const now = this.clock.now();
+
     switch (outcome.outcome) {
       case 'started':
       case 'joined':
         return { outcome: outcome.outcome };
       case 'refused':
-        return { outcome: 'refused', reason: outcome.reason };
+        return {
+          outcome: 'refused',
+          reason: outcome.reason,
+          retryAt: requestRetryAt(outcome.code === 'request-limit', now),
+        };
       case 'invalid':
         return {
           outcome: 'refused',
           reason: outcome.problems.map((problem) => problem.reason).join('; '),
+          retryAt: requestRetryAt(false, now),
         };
     }
   }

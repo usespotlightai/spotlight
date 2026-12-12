@@ -84,6 +84,17 @@ export const monthRecheckAfter = (
     ? refusedRecheckAfter(now, policy.periodMilliseconds)
     : nextMonthStartOf(now);
 
+/** When a station counts its search requests afresh after `at`: the start of the next UTC day. */
+export const requestsResetAfter = (at: Date): Date =>
+  new Date(
+    Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1),
+  );
+
+// When a station that refused a search request may take it again by itself: one at its request limit once its count resets, any other once a busy station is looked at again.
+// A change to what the refusal was decided on (a search settled, a calibration, the line) lifts it sooner.
+export const requestRetryAt = (atRequestLimit: boolean, now: Date): Date =>
+  atRequestLimit ? requestsResetAfter(now) : after(now, BUSY_RECHECK_MS);
+
 // A month without room for the search's smallest plan refuses it when readiness sizes it (searchBudgetOf), or when the line's budget admits it.
 export type RequestRefusal =
   | 'result-pending'

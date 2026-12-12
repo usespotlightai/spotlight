@@ -48,7 +48,7 @@ import {
   changeOutcomeOf,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
-import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
+import { correctionRatesOf } from '@maintenance/domain/services/correction-rate';
 import { filingBlockOf } from '@maintenance/domain/services/filing-block';
 import { takesMaintenanceTasks } from '@maintenance/domain/services/filing-station';
 import {
@@ -225,7 +225,7 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
     mergedAt: due.fix.mergedAt.toISOString(),
     verdictBy: due.by.toISOString(),
     says: pattern.watchesStationHarm
-      ? `Spotlight cannot count this pattern on each run, so it watches how often the station's runs are corrected after the change, for up to ${CHANGE_VERDICT_DAYS} days, to catch harm${vouched}.`
+      ? `Spotlight cannot count this pattern on each run, so it waits up to ${CHANGE_VERDICT_DAYS} days for Insights to measure the station's runs after the change, to catch harm${vouched}.`
       : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
   };
 };
@@ -258,22 +258,32 @@ const changeVerdictViewOf = (
       ? `${after.count} of ${counted(after.runs, 'run', 'runs')} corrected ${afterWindow}, against ${before.count} of ${counted(before.runs, 'run', 'runs')} ${beforeWindow}`
       : '';
 
+  const { measured } = verdict;
+  const measuredRuns = measured
+    ? `Insights measured the station's ${counted(measured.runsAfter, 'run', 'runs')} after the change against ${counted(measured.runsBefore, 'run', 'runs')} before`
+    : '';
+  const station = verdict.counts === 'station-outcome';
   const says: Record<typeof outcome, string> = {
     helped: `Helped: ${compared}.`,
     worse: `Worse: ${compared}. Spotlight suggested reverting it.`,
     'no-effect': `No effect: ${compared}.`,
-    inconclusive:
-      before?.runs === 0
+    inconclusive: station
+      ? 'Inconclusive: Insights could not compare the station’s runs before and after the change, so the harm watch ended without a verdict.'
+      : before?.runs === 0
         ? `Inconclusive: no run at the station ${beforeWindow} the change to compare with.`
         : `Inconclusive: too few recurrences to tell; ${compared}.`,
     'not-exercised':
-      verdict.counts === 'station-corrections'
+      verdict.counts !== undefined
         ? `Not exercised: no run at the station ${afterWindow}, so the harm watch checked nothing.`
         : `Not exercised: no run at the station ${afterWindow}, so Spotlight could not tell whether it helped.`,
     unmeasured:
       'Unmeasured: Spotlight cannot count this pattern on each run, so it could not compare before and after the change.',
-    harm: `Harm found: ${corrected}. Spotlight suggested reverting it.`,
-    'no-harm': `No harm found: ${corrected}.`,
+    harm: measured
+      ? `Harm found: ${measuredRuns}, worse on ${measured.worseOn.join(', ')}. Spotlight suggested reverting it.`
+      : `Harm found: ${corrected}. Spotlight suggested reverting it.`,
+    'no-harm': measured
+      ? `No harm found: ${measuredRuns}, and none was worse.`
+      : `No harm found: ${corrected}.`,
   };
 
   return {
@@ -473,7 +483,7 @@ export class PatternViews {
       })),
     );
 
-    return correctionRateChange(
+    return correctionRatesOf(
       {
         corrections: sum(counted.map((each) => each.corrections[0])),
         runs: sum(counted.map((each) => each.runs[0])),
@@ -586,7 +596,7 @@ export class PatternViews {
           each.at.getTime() < to.getTime(),
       ).length;
 
-    return correctionRateChange(
+    return correctionRatesOf(
       {
         corrections: inWindow(windows[0].from, windows[0].to),
         runs: sum(runs.map((each) => each[0])),

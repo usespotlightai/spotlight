@@ -201,8 +201,14 @@ const stageOf = (row: Row): PatternStage => {
         }
       : null;
   const searchRefusal =
-    row.searchRefusedAt !== null && nonEmpty(row.searchRefusalReason)
-      ? { at: row.searchRefusedAt, reason: row.searchRefusalReason }
+    row.searchRefusedAt !== null &&
+    row.searchRefusalRetryAt !== null &&
+    nonEmpty(row.searchRefusalReason)
+      ? {
+          at: row.searchRefusedAt,
+          reason: row.searchRefusalReason,
+          retryAt: row.searchRefusalRetryAt,
+        }
       : null;
   const fixRevert =
     row.fixRevertedAt !== null

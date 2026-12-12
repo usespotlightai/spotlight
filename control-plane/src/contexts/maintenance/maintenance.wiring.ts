@@ -27,6 +27,10 @@ import {
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
 import {
+  CONFIG_CHANGE_VERDICTS,
+  type ConfigChangeVerdictsPort,
+} from '@insights/application/ports/config-change-verdicts.port';
+import {
   LINE_HAND_OFFS,
   type LineHandOffsPort,
 } from '@insights/application/ports/line-hand-offs.port';
@@ -70,6 +74,10 @@ import { RetractCorrectionCommand } from '@maintenance/application/commands/retr
 import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
 import { UnlinkPatternCommand } from '@maintenance/application/commands/unlink-pattern.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import {
+  CHANGE_OUTCOMES,
+  type ChangeOutcomesPort,
+} from '@maintenance/application/ports/change-outcomes.port';
 import {
   CONFIG_APPLIES,
   type ConfigAppliesPort,
@@ -254,6 +262,7 @@ import {
 } from '@maintenance/domain/repositories/usage-detection-schedule.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { MaintenanceCanaryPatterns } from '@maintenance/infrastructure/acl/canary-patterns.adapter';
+import { ChangeOutcomes } from '@maintenance/infrastructure/acl/change-outcomes.adapter';
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { CorrectedRuns } from '@maintenance/infrastructure/acl/corrected-runs.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
@@ -474,6 +483,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: RUN_COUNTS,
     inject: [STATION_RUN_COUNTS],
     useFactory: (counts: StationRunCountsPort) => new RunCounts(counts),
+  },
+  {
+    provide: CHANGE_OUTCOMES,
+    inject: [CONFIG_CHANGE_VERDICTS],
+    useFactory: (verdicts: ConfigChangeVerdictsPort) =>
+      new ChangeOutcomes(verdicts),
   },
   {
     provide: USAGE_RUNS,
@@ -1059,6 +1074,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       LINES,
       PatternFiling,
       RUN_COUNTS,
+      CHANGE_OUTCOMES,
       PatternSignals,
       CLOCK,
       TRANSACTION,
@@ -1074,6 +1090,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       lines: LinesPort,
       filing: PatternFiling,
       runCounts: RunCountsPort,
+      outcomes: ChangeOutcomesPort,
       signals: PatternSignals,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1089,6 +1106,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         lines,
         filing,
         runCounts,
+        outcomes,
         signals,
         clock,
         transaction,

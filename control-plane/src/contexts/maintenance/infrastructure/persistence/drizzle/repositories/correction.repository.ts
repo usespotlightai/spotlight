@@ -41,7 +41,6 @@ import {
   and,
   asc,
   count,
-  countDistinct,
   eq,
   gt,
   gte,
@@ -304,19 +303,6 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .where(faultingAtStation(stationId, from, to));
 
     return firstOf(rows)?.corrections ?? 0;
-  }
-
-  async correctedRunsAtStation(
-    stationId: string,
-    from: Date,
-    to: Date,
-  ): Promise<number> {
-    const rows = await this.context.db
-      .select({ runs: countDistinct(correction.runId) })
-      .from(correction)
-      .where(faultingAtStation(stationId, from, to));
-
-    return firstOf(rows)?.runs ?? 0;
   }
 
   async ofRuns(runIds: readonly RunId[]): Promise<Correction[]> {

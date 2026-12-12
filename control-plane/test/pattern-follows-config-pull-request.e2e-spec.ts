@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
+import { ConfigChangeOutcome } from '@insights/domain/aggregates/config-change-outcome.aggregate';
+import {
+  type MeasuredRun,
+  OUTCOME_WINDOW_RUNS,
+} from '@insights/domain/services/change-outcome-verdicts';
+import { ConfigChangeOutcomeId } from '@insights/domain/value-objects/config-change-outcome-id.vo';
+import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
+import { DrizzleConfigChangeOutcomeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/config-change-outcome.repository';
 import {
   LINE_RESOURCES,
   type LineResourcesPort,
@@ -57,8 +65,10 @@ import {
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
@@ -703,9 +713,12 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
     });
   }, 300_000);
 
-  it('watches a person-merged removal of an unused skill for harm on the station’s corrected runs, and suggests a revert once they clearly rose (DOP-44)', async () => {
+  it('watches a person-merged removal of an unused skill for harm on Insights’ outcome of the change, and suggests a revert once Insights measured the station worse (DOP-44, R11-P3-35)', async () => {
     const mergedAt = new Date(Date.now() + 300 * DAY_MS);
     const now = new Date();
+    const pullRequest = PullRequestUrl.of(
+      `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_254}`,
+    );
     const surfaced = Pattern.ofFinding({
       id: PatternId.of(randomUUID()),
       workspaceId: team.workspaceId,
@@ -733,68 +746,14 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
     const merged = surfaced
       .claimedForSearch(now)
       .filedToSearch(now, new Date(now.getTime() + 1))
-      .configChangeMerged({
-        pullRequest: PullRequestUrl.of(
-          `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_254}`,
-        ),
-        files: null,
-        mergedAt,
-      });
+      .configChangeMerged({ pullRequest, files: null, mergedAt });
 
     await patterns().add(merged);
-
-    // Stored as is: these runs have facts but no run records, so judging them again would drop their facts.
-    const correctedAt = async (runId: string, at: Date) => {
-      await db.insert(schema.correction).values({
-        id: randomUUID(),
-        workspaceId: team.workspaceId.value,
-        teamId: team.teamId.value,
-        lineId: DELIVERY,
-        stationId: BUILD,
-        taskId: `task_${randomUUID()}`,
-        runId,
-        source: 'review-comment',
-        key: `review:${randomUUID()}`,
-        text: 'The deploy steps are missing',
-        notePosition: null,
-        authorId: null,
-        at,
-        // A review's words count against its run once grouping names the mistake.
-        verdict: 'pattern',
-        patterns: [
-          {
-            key: 'missing-deploy-steps',
-            summary: 'Leaves out the deploy steps.',
-            type: 'station',
-          },
-        ],
-      });
-    };
-
-    // One of 40 runs before the merge was corrected; 25 of the 30 after it were.
-    for (let each = 0; each < 40; each += 1) {
-      const runId = `run_${randomUUID()}`;
-      const at = new Date(mergedAt.getTime() - 10 * DAY_MS - each * 60_000);
-
-      await ranAt(BUILD, at, runId);
-      if (each === 0) {
-        await correctedAt(runId, new Date(at.getTime() + 60_000));
-      }
-    }
-    for (let each = 0; each < 30; each += 1) {
-      const runId = `run_${randomUUID()}`;
-      const at = new Date(mergedAt.getTime() + (each + 1) * 3_600_000);
-
-      await ranAt(BUILD, at, runId);
-      if (each < 25) {
-        await correctedAt(runId, new Date(at.getTime() + 60_000));
-      }
-    }
 
     expect(
       firstOf(await app.get(PatternViews).summaries([merged]))?.verdictWait
         ?.says,
-    ).toContain('watches how often the station');
+    ).toContain('for Insights to measure the station');
 
     const clock = app.get<{ now: () => Date }>(CLOCK);
     const real = clock.now.bind(clock);
@@ -807,9 +766,68 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       }
     };
 
+    // Insights has no outcome of the change yet, so the watch says nothing.
     await sweptAt(new Date(mergedAt.getTime() + 5.5 * 3_600_000));
 
     expect((await patternOf(merged)).searchFix?.verdict).toBeNull();
+
+    // Insights closes the change's outcome: every run after it was sent back, none before it.
+    const measuredAt = (index: number, sentBack: boolean): MeasuredRun => ({
+      runId: RunId.of(
+        `run_${sentBack ? 'after' : 'before'}_${index}_${randomUUID()}`,
+      ),
+      beganAt: new Date(
+        mergedAt.getTime() + (sentBack ? index + 1 : -(index + 1)) * 3_600_000,
+      ),
+      size: 'small',
+      followUps: 0,
+      sentBackOrHeld: sentBack,
+      succeeded: !sentBack,
+      cost: { amount: 1, currency: 'USD' },
+      asked: false,
+      runTimeMs: 20_000,
+    });
+    const after = Array.from({ length: OUTCOME_WINDOW_RUNS }, (_, index) =>
+      measuredAt(index, true),
+    );
+    const first = present(firstOf(after));
+    const outcome = ConfigChangeOutcome.opened({
+      id: ConfigChangeOutcomeId.of(randomUUID()),
+      station: {
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: LineId.of(DELIVERY),
+        stationId: StationId.of(BUILD),
+      },
+      change: {
+        before: ConfigFingerprint.of('a'.repeat(64)),
+        after: ConfigFingerprint.of('b'.repeat(64)),
+        firstRunId: first.runId,
+        tookEffectAt: first.beganAt,
+      },
+      pullRequest,
+      commit: null,
+    }).measured(
+      {
+        before: Array.from({ length: OUTCOME_WINDOW_RUNS }, (_, index) =>
+          measuredAt(index, false),
+        ),
+        restored: [],
+        after: after.map((each) => ({
+          runId: each.runId,
+          beganAt: each.beganAt,
+          measured: each,
+          waitsUntil: null,
+        })),
+        superseded: false,
+      },
+      new Date(mergedAt.getTime() + DAY_MS),
+    );
+
+    expect(outcome.worse).toBe(true);
+    // Only the stored outcome matters here, not Insights' own notices of it.
+    outcome.pullEvents();
+    await app.get(DrizzleConfigChangeOutcomeRepository).add(outcome);
 
     await sweptAt(new Date(mergedAt.getTime() + 2 * DAY_MS));
 
@@ -817,19 +835,22 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
 
     expect(judged.searchFix?.verdict).toMatchObject({
       kind: 'worse',
-      counts: 'station-corrections',
-      before: { count: 1, runs: 40 },
-      after: { count: 25, runs: 30 },
-      afterDays: 2,
+      counts: 'station-outcome',
+      before: null,
+      after: null,
+      measured: {
+        worseOn: ['sent-back-or-held-rate'],
+        runsBefore: OUTCOME_WINDOW_RUNS,
+        runsAfter: OUTCOME_WINDOW_RUNS,
+      },
     });
     expect(judged.state).toBe(merged.state);
     expect(
       firstOf(await app.get(PatternViews).summaries([judged]))?.changeVerdict,
     ).toMatchObject({
       outcome: 'harm',
-      counts: 'station-corrections',
-      afterDays: 2,
-      says: 'Harm found: 25 of 30 runs corrected in the 2 days after the change, against 1 of 40 runs in the 28 days before. Spotlight suggested reverting it.',
+      counts: 'station-outcome',
+      says: `Harm found: Insights measured the station's ${OUTCOME_WINDOW_RUNS} runs after the change against ${OUTCOME_WINDOW_RUNS} runs before, worse on sent-back-or-held-rate. Spotlight suggested reverting it.`,
     });
   }, 300_000);
 
@@ -896,9 +917,9 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
 
     expect(judged.searchFix?.verdict).toMatchObject({
       kind: 'not-exercised',
-      counts: 'station-corrections',
-      before: { count: 0, runs: 5 },
-      after: { count: 0, runs: 0 },
+      counts: 'station-outcome',
+      before: null,
+      after: null,
     });
 
     const view = firstOf(await app.get(PatternViews).summaries([judged]));
@@ -910,9 +931,9 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       endedAt: endedAt.toISOString(),
       outcome: 'not-exercised',
       confidence: 'low',
-      counts: 'station-corrections',
-      before: { count: 0, runs: 5 },
-      after: { count: 0, runs: 0 },
+      counts: 'station-outcome',
+      before: null,
+      after: null,
       afterDays: 28,
       says: 'Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing.',
     });

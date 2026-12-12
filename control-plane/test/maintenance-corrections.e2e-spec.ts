@@ -2263,36 +2263,5 @@ describe('maintenance from corrections', () => {
         new Date(at.getTime() + 1),
       ),
     ).toBe(2);
-
-    // A run corrected twice is one corrected run (DOP-44).
-    const again = Correction.noted({
-      id: CorrectionId.of(randomUUID()),
-      workspaceId: team.workspaceId,
-      teamId: team.teamId,
-      lineId: work.lineId,
-      stationId,
-      taskId: review.taskId,
-      runId: review.runId,
-      source: 'review-comment',
-      key: 'review:2',
-      text: 'Decisions: keep 365 days',
-      place: null,
-      pair: null,
-      reviewedHead: null,
-      notePosition: null,
-      author: null,
-      at,
-    });
-
-    await corrections.add(again);
-    await corrections.save(again.classifiedAs(nullCheck));
-
-    expect(
-      await corrections.correctedRunsAtStation(
-        stationId.value,
-        at,
-        new Date(at.getTime() + 1),
-      ),
-    ).toBe(2);
   });
 });

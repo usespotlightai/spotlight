@@ -156,7 +156,7 @@ const filing = (pattern: Pattern) => {
   const routes = partial<RoutesPort>({
     search: async () => {
       asked.push('search');
-      return { outcome: 'refused', reason: 'not asked' };
+      return { outcome: 'refused', reason: 'not asked', retryAt: NOW };
     },
     remember: async () => {
       asked.push('memory');
@@ -1062,7 +1062,11 @@ const searchFiling = (input: {
       }
       return input.refusal === undefined
         ? { outcome: 'requested' }
-        : { outcome: 'refused', reason: input.refusal };
+        : {
+            outcome: 'refused',
+            reason: input.refusal,
+            retryAt: new Date(NOW.getTime() + 60 * 60_000),
+          };
     },
     progress: async (): Promise<SearchProgress> => {
       switch (input.progress) {
@@ -1182,7 +1186,7 @@ describe('filing station patterns to searches by itself', () => {
     });
   });
 
-  it('leaves a pattern the station refused waiting with why, and asks again only an hour later', async () => {
+  it('leaves a pattern the station refused waiting with why, and asks again only when the station said it may take it (R11-P3-27)', async () => {
     const pattern = missingBash();
     const { service, asked, stored, clock } = searchFiling({
       patterns: [pattern],
@@ -1197,6 +1201,7 @@ describe('filing station patterns to searches by itself', () => {
       searchRefusal: {
         at: NOW,
         reason: 'Search is off for the station in the Terraform of the line.',
+        retryAt: new Date(NOW.getTime() + 60 * 60_000),
       },
     });
 
@@ -1551,7 +1556,7 @@ describe('filing station patterns to searches by itself', () => {
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
-  it('keeps a refusal that still holds, with the station’s fresh reason and time, when it is asked again after a search settles', async () => {
+  it('keeps a refusal that still holds, with the station’s fresh reason, time and retry, when it is asked again after a search settles', async () => {
     const pattern = missingBash();
     const refusing = searchFiling({
       patterns: [pattern],
@@ -1571,6 +1576,7 @@ describe('filing station patterns to searches by itself', () => {
     expect(stored.get(pattern.id.value)?.searchRefusal).toEqual({
       at: clock.at,
       reason: 'The station took the most requested tests for today.',
+      retryAt: new Date(NOW.getTime() + 60 * 60_000),
     });
   });
 
