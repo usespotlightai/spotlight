@@ -1,0 +1,1 @@
+ALTER TYPE "public"."outside_cause" ADD VALUE 'retracted';
