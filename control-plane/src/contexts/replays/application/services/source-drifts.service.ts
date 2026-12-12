@@ -101,10 +101,11 @@ export class SourceDrifts implements StationSourceDrifts {
           }
         : { kind: 'matches' };
     } catch (error) {
+      // Not checked is not the same as matching: it is said as plainly as a source that could not be read, and the config pull request checks again.
       if (error instanceof ConfigFolderTooLargeError) {
-        this.logger.info(
+        this.logger.warn(
           { stationId: stationId.value, reason: error.message },
-          'Spotlight does not check the declared source of the station, as its folder holds more than config',
+          'Spotlight did not check the declared source of the station for drift, as its folder holds too many files to read, so it searches without checking it',
         );
         return UNKNOWN;
       }

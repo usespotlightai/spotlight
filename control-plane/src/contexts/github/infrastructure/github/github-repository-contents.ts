@@ -108,8 +108,19 @@ const shaOf = (answer: Sha, operation: string): string => {
 const pathIn = (path: string): string =>
   path.split('/').map(encodeURIComponent).join('/');
 
+// An entry costs its path and hash, plus what a JavaScript object of four fields costs beside them.
+const ENTRY_COST = 160;
+
 const sizeOfTree = (tree: readonly TreeEntry[]): number =>
-  tree.reduce((size, each) => size + (each.path?.length ?? 0) + 64, 0);
+  tree.reduce((size, each) => size + (each.path?.length ?? 0) + ENTRY_COST, 0);
+
+// Only the fields a listing uses are kept: GitHub's answer also names each entry's size and API URL.
+const keptOf = ({ path, mode, type, sha }: TreeEntry): TreeEntry => ({
+  path,
+  mode,
+  type,
+  sha,
+});
 
 export class GitHubRepositoryContents implements RepositoryContentsPort {
   // Keyed by workspace as well, so a read one installation could make never answers another.
@@ -147,14 +158,13 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     );
     const key = `${workspaceId.value}:${repository.value}@${commit}:${path}`;
 
-    if (!this.#files.has(key)) {
-      this.#files.set(
-        key,
-        await this.readFile(workspaceId, repository, path, commit, token),
-      );
-    }
+    // Read once into a local: a file too large to keep is not kept, and must not read as missing.
+    let file = this.#files.get(key);
 
-    const file = this.#files.get(key);
+    if (file === undefined) {
+      file = await this.readFile(workspaceId, repository, path, commit, token);
+      this.#files.set(key, file);
+    }
 
     return file ? { ...file, commit, defaultBranch } : null;
   }
@@ -319,7 +329,7 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       ).tree ?? [];
 
     if (FIXED.test(ref)) {
-      this.#trees.set(key, tree);
+      this.#trees.set(key, tree.map(keptOf));
     }
 
     return tree;

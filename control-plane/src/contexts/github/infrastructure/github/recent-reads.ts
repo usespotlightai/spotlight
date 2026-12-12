@@ -1,3 +1,6 @@
+// What keeping one answer costs beside its value: its key, and the map's entry for it.
+const ENTRY_COST = 64;
+
 /** Answers GitHub gave for things that never change once written (a blob, or a tree or file at a commit), kept in memory up to a total size; the least recently used go first. */
 export class RecentReads<T> {
   readonly #kept = new Map<
@@ -11,10 +14,6 @@ export class RecentReads<T> {
     private readonly capacity: number,
     private readonly sizeOf: (value: T) => number,
   ) {}
-
-  has(key: string): boolean {
-    return this.#kept.has(key);
-  }
 
   get(key: string): T | undefined {
     const found = this.#kept.get(key);
@@ -30,7 +29,8 @@ export class RecentReads<T> {
   }
 
   set(key: string, value: T): void {
-    const size = this.sizeOf(value);
+    // An answer that holds nothing, such as a file that is not there, still costs its key: without it, such answers would pile up unbounded.
+    const size = this.sizeOf(value) + key.length + ENTRY_COST;
 
     if (size > this.capacity) {
       return;

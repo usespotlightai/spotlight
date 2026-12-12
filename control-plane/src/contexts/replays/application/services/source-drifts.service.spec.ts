@@ -111,12 +111,14 @@ describe('SourceDrifts', () => {
     expect(folderLimits).toEqual([200]);
   });
 
-  it('leaves the source unchecked, reading none of it, when its folder holds more than config', async () => {
+  it('leaves the source unchecked, reading none of it, and warns that it did not check, when its folder holds more than config', async () => {
     folderTooLarge = true;
 
     expect(await drifts()).toEqual({ kind: 'unknown' });
     expect(edits).toEqual([]);
-    expect(warned).toEqual([]);
+    expect(warned).toEqual([
+      'Spotlight did not check the declared source of the station for drift, as its folder holds too many files to read, so it searches without checking it',
+    ]);
   });
 
   it('names the fields the file says otherwise than the live config', async () => {
