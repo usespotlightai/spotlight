@@ -140,7 +140,7 @@ const migrated = async (): Promise<void> => {
 };
 
 describe('memory-change routes stored before #1344 (e2e)', () => {
-  it('skips one that does not load from a load of the line, and names it in a warning, while a load of it alone still fails', async () => {
+  it('skips one that does not load from a load of the line that asks to, and names it in a warning, while a load that does not ask, or of it alone, still fails', async () => {
     const lineId = LineId.of(`line_${randomUUID()}`);
     const broken = found(lineId, 'ineffective-memory', randomUUID());
     const healthy = found(lineId, 'hand-off-bounce', `station_${randomUUID()}`);
@@ -148,7 +148,7 @@ describe('memory-change routes stored before #1344 (e2e)', () => {
     await patterns.add(healthy);
     await routedBeforeRevisions(broken, 'resolved');
 
-    const onLine = await patterns.ofLine(lineId);
+    const onLine = await patterns.ofLine(lineId, 'skip');
 
     expect(onLine.map((each) => each.id.value)).toEqual([healthy.id.value]);
     expect(warnings.map((each) => each.message)).toEqual([
@@ -158,10 +158,39 @@ describe('memory-change routes stored before #1344 (e2e)', () => {
     expect(warnings[0]?.fields.lineId).toBe(lineId.value);
     expect(String(warnings[0]?.fields.reason)).toContain('memory retirement');
     expect(
-      (await patterns.ofLineLocked(lineId)).map((each) => each.id.value),
+      (await patterns.ofLineLocked(lineId, 'skip')).map(
+        (each) => each.id.value,
+      ),
     ).toEqual([healthy.id.value]);
+    expect(await patterns.ofWorkspace(broken.workspaceId, 'skip')).toEqual([]);
+    await expect(patterns.ofLine(lineId)).rejects.toBeInstanceOf(
+      InconsistentStateError,
+    );
+    await expect(patterns.ofLineLocked(lineId)).rejects.toBeInstanceOf(
+      InconsistentStateError,
+    );
+    await expect(
+      patterns.ofWorkspace(broken.workspaceId),
+    ).rejects.toBeInstanceOf(InconsistentStateError);
+    await expect(patterns.ofTeam(broken.teamId)).rejects.toBeInstanceOf(
+      InconsistentStateError,
+    );
     await expect(patterns.find(broken.id)).rejects.toBeInstanceOf(
       InconsistentStateError,
+    );
+  });
+
+  it('skips one that does not load from a sweep of fixing patterns', async () => {
+    const lineId = LineId.of(`line_${randomUUID()}`);
+    const broken = found(lineId, 'ineffective-memory', randomUUID());
+    await patterns.add(broken);
+    await routedBeforeRevisions(broken, 'fixing');
+
+    expect(
+      (await patterns.fixing()).some((each) => each.id.equals(broken.id)),
+    ).toBe(false);
+    expect(warnings.map((each) => each.fields.patternId)).toContain(
+      broken.id.value,
     );
   });
 
