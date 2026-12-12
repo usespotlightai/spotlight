@@ -72,11 +72,65 @@ const locationOf = (req: IncomingMessage) => {
   };
 };
 
-// An Error's message and stack are not its own enumerable fields, so a line would show one under `error` as `{}`.
-const serializers = {
-  err: pino.stdSerializers.err,
-  error: pino.stdSerializers.err,
+const FAILED_QUERY = 'Failed query: ';
+
+const MAX_CAUSE_DEPTH = 5;
+
+// How a failed query spells its parameters in its message, for it and each error that caused it: they can hold secrets and personal data, so a line never shows them (as Sentry does not).
+const spelledParamsOf = (error: Error): string[] => {
+  const spelled: string[] = [];
+
+  for (
+    let each: unknown = error, depth = 0;
+    each instanceof Error && depth < MAX_CAUSE_DEPTH;
+    depth += 1
+  ) {
+    const params: unknown = Reflect.get(each, 'params');
+
+    if (Array.isArray(params) && each.message.includes(FAILED_QUERY)) {
+      spelled.push(`\nparams: ${String(params)}`);
+    }
+
+    each = Reflect.get(each, 'cause');
+  }
+
+  return spelled;
 };
+
+// An Error's message and stack are not its own enumerable fields, so a line would show one under `error` as `{}`.
+// pino-http hands its error serializer one already serialized, with the Error as `raw`.
+const errorSerializer = (value: unknown): unknown => {
+  const raw: unknown =
+    typeof value === 'object' && value !== null && !(value instanceof Error)
+      ? Reflect.get(value, 'raw')
+      : value;
+
+  if (!(raw instanceof Error)) {
+    return value;
+  }
+
+  const serialized = pino.stdSerializers.err(raw);
+  const spelled = spelledParamsOf(raw);
+
+  if (spelled.length === 0) {
+    return serialized;
+  }
+
+  const unspelled = (text: string): string =>
+    spelled.reduce(
+      (scrubbed, each) => scrubbed.split(each).join('\nparams: [redacted]'),
+      text,
+    );
+
+  return {
+    ...serialized,
+    message: unspelled(serialized.message),
+    stack: unspelled(serialized.stack),
+    ...('params' in serialized ? { params: '[redacted]' } : {}),
+  };
+};
+
+const serializers = { err: errorSerializer, error: errorSerializer };
 
 type LoggerEnv = Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
 
@@ -99,6 +153,7 @@ function buildOptions(env: LoggerEnv): Options {
 
     redact: { paths: REDACT_PATHS, censor: '[redacted]' },
     serializers: {
+      err: errorSerializer,
       req: (req: Record<string, unknown>) => ({
         ...req,
         url: undefined,

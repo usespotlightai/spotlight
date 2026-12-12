@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { noteRefusal, type Refusal } from '@platform/http/refusal';
 import { buildLogging } from '@platform/logging/logger.config';
 import { portOf } from '@platform/testing/port-of.fake-spec';
+import { DrizzleQueryError } from 'drizzle-orm';
 import pinoHttp from 'pino-http';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -216,5 +217,48 @@ describe('logger config', () => {
     });
     expect(JSON.stringify(byError)).toContain('at ');
     expect(byErr).toMatchObject({ err: { message: 'boom' } });
+  });
+
+  it('never writes the parameters of a failed query, whose values can be secrets', () => {
+    const chunks: string[] = [];
+    const { httpLogger } = buildLogging(
+      { NODE_ENV: 'test', LOG_LEVEL: 'info' },
+      {
+        write: (chunk: string) => {
+          chunks.push(chunk);
+        },
+      },
+    );
+    const failed = new DrizzleQueryError(
+      'insert into "secret" values ($1, $2)',
+      ['secret_1', SESSION_TOKEN],
+      new Error('duplicate key value violates unique constraint'),
+    );
+
+    httpLogger.logger.warn({ error: failed }, 'failed');
+    httpLogger.logger.warn(
+      { err: Object.assign(new Error('could not save'), { cause: failed }) },
+      'failed',
+    );
+
+    const logged = z.object({
+      type: z.string(),
+      message: z.string(),
+      params: z.unknown().optional(),
+    });
+    const byError = z
+      .object({ error: logged })
+      .parse(JSON.parse(chunks[0] ?? '{}')).error;
+    const byErr = z
+      .object({ err: logged })
+      .parse(JSON.parse(chunks[1] ?? '{}')).err;
+
+    expect(chunks.join('')).not.toContain(SESSION_TOKEN);
+    expect(byError.type).toBe('DrizzleQueryError');
+    expect(byError.message).toBe(
+      'Failed query: insert into "secret" values ($1, $2)\nparams: [redacted]: duplicate key value violates unique constraint',
+    );
+    expect(byError.params).toBe('[redacted]');
+    expect(byErr.message).toContain('params: [redacted]');
   });
 });
