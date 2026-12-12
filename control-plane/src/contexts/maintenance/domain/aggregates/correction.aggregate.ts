@@ -370,7 +370,12 @@ export class Correction {
     return this.s.outside === 'retracted';
   }
 
-  // The team undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is.
+  // Whether its outside cause is read by commit order once recorded: an agent review's, since the base may have moved under the run it reviewed.
+  get causeReadAfterRecording(): boolean {
+    return this.s.source === 'agent-review';
+  }
+
+  // The team undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is. A cause found before the retraction is read again, as when it was recorded.
   restored(): Correction {
     return this.retracted
       ? new Correction({ ...this.s, outside: null, classification: null })

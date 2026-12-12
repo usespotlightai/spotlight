@@ -40,6 +40,10 @@ export class CorrectionRetractions {
       await this.corrections.save(restored);
       await this.corrections.causeRead([restored.id]);
 
+      if (restored.causeReadAfterRecording) {
+        await this.corrections.readCauseLater(restored.id);
+      }
+
       const grouping = await this.groupings.ofTask(restored.taskId);
       const again = grouping?.decidedAgain();
 

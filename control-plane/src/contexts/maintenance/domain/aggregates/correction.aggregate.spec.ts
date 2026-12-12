@@ -380,6 +380,14 @@ describe('a correction', () => {
       expect(counted.restored()).toBe(counted);
     });
 
+    it('has its outside cause read again once undone only when it is an agent review’s', () => {
+      expect(
+        noted({ source: 'agent-review', key: 'agent-review:run_1' })
+          .causeReadAfterRecording,
+      ).toBe(true);
+      expect(sentBack().causeReadAfterRecording).toBe(false);
+    });
+
     it('is not shown to the team when it never counted, as a thanks', () => {
       const thanks = noted({ text: 'Thanks!' }).classifiedAs(NOT_A_PATTERN);
 

@@ -16,29 +16,34 @@ import { describe, expect, it } from 'vitest';
 const WORKSPACE = WorkspaceId.of('ws_1');
 const TASK = TaskId.of('task_1');
 
+const reviewedInput = (
+  id: string,
+  key: string,
+): Parameters<typeof Correction.noted>[0] => ({
+  id: CorrectionId.of(id),
+  workspaceId: WORKSPACE,
+  teamId: TeamId.of('team_1'),
+  lineId: LineId.of('line_1'),
+  stationId: StationId.of('station_build'),
+  taskId: TASK,
+  runId: RunId.of('run_1'),
+  source: 'review-comment',
+  key,
+  text: 'Add a test that fails without this change.',
+  place: null,
+  pair: null,
+  reviewedHead: null,
+  notePosition: null,
+  author: null,
+  at: new Date('2026-12-11T20:46:44.000Z'),
+});
+
 const reviewed = (id: string, key: string) =>
-  Correction.noted({
-    id: CorrectionId.of(id),
-    workspaceId: WORKSPACE,
-    teamId: TeamId.of('team_1'),
-    lineId: LineId.of('line_1'),
-    stationId: StationId.of('station_build'),
-    taskId: TASK,
-    runId: RunId.of('run_1'),
-    source: 'review-comment',
-    key,
-    text: 'Add a test that fails without this change.',
-    place: null,
-    pair: null,
-    reviewedHead: null,
-    notePosition: null,
-    author: null,
-    at: new Date('2026-12-11T20:46:44.000Z'),
-  });
+  Correction.noted(reviewedInput(id, key));
 
 const retracting = (stored: readonly Correction[]) => {
   const saved: Correction[] = [];
-  const queued = new Map<string, OutsideCause>();
+  const queued = new Map<string, OutsideCause | null>();
   const groupings: TaskGrouping[] = [];
   const grouping = TaskGrouping.decided({
     taskId: TASK,
@@ -61,6 +66,9 @@ const retracting = (stored: readonly Correction[]) => {
       },
       causeRead: async (ids) => {
         ids.forEach((each) => queued.delete(each.value));
+      },
+      readCauseLater: async (id) => {
+        queued.set(id.value, queued.get(id.value) ?? null);
       },
     }),
     {
@@ -118,5 +126,17 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     expect(saved.map((each) => each.retracted)).toEqual([true, false]);
     expect(queued.size).toBe(0);
     expect(groupings).toHaveLength(1);
+  });
+
+  it('reads an agent review’s outside cause again once undone, as when it was recorded', async () => {
+    const review = Correction.noted({
+      ...reviewedInput('corr_9', 'agent-review:run_1'),
+      source: 'agent-review',
+    });
+    const { retractions, queued } = retracting([review]);
+
+    await retractions.restore(await retractions.retract(review));
+
+    expect([...queued]).toEqual([['corr_9', null]]);
   });
 });

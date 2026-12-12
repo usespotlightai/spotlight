@@ -416,7 +416,7 @@ export class RecordCorrections {
         },
       );
 
-      if (added) {
+      if (added?.causeReadAfterRecording) {
         await this.corrections.readCauseLater(added.id);
       }
     });
