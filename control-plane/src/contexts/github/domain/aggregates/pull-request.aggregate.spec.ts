@@ -1354,6 +1354,30 @@ describe('PullRequest', () => {
       ).toBe('feat/a');
     });
 
+    it('asks a cause only of a read that would raise a conflict, and waits for push activity a few reads, then settles', () => {
+      const conflicting = stored(opened().readMergeability(CONFLICTS, LATER));
+
+      expect(opened().raisesConflict(CONFLICTS)).toBe(true);
+      expect(opened().raisesConflict(MERGES)).toBe(false);
+      expect(opened().raisesConflict(UNKNOWN)).toBe(false);
+      expect(conflicting.raisesConflict(CONFLICTS)).toBe(false);
+      expect(
+        opened().raisesConflict(
+          MergeabilityRead.of({ ...CONFLICTS, state: 'closed' }),
+        ),
+      ).toBe(false);
+
+      let due = opened().mergeabilityDue;
+      const waits: boolean[] = [];
+
+      while (due !== null && waits.length < 5) {
+        waits.push(due.waitsForActivity());
+        due = due.unknownAt(LATER);
+      }
+
+      expect(waits).toEqual([true, true, true, false, false]);
+    });
+
     it('says it conflicts when it starts to conflict', () => {
       expect(
         kinds(

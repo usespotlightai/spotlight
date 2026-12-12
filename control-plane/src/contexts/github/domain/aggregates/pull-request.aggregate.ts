@@ -741,6 +741,16 @@ export class PullRequest extends EventRecorder {
       : this;
   }
 
+  // Whether the read would raise a conflict: only then is its cause asked of commit order.
+  raisesConflict(read: MergeabilityRead): boolean {
+    return (
+      this.state === 'open' &&
+      read.state === 'open' &&
+      read.mergeable === false &&
+      this.props.mergeable !== false
+    );
+  }
+
   // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict. An answer to an earlier ask is stale once a push, base move or reopening asked anew, so it changes nothing: the new ask is read.
   // It came of the base moving when commit order says the base took work under the head after its push (#1366): the read carries that answer. An unknown cause is the run's.
   readMergeability(

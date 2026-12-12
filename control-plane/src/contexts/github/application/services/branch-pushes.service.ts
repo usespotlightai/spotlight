@@ -65,7 +65,10 @@ export class BranchPushes implements BranchPushesPort {
   async movedUnder(on: BranchOnBase, head: string): Promise<boolean | null> {
     const found = await this.against(on, [head], UNTIL_NOW);
 
-    return found === null ? null : found.some((each) => each.baseMoved);
+    // Activity that does not hold the head's push yet lags it: it says nothing of the base's work since.
+    return found === null || found.length === 0
+      ? null
+      : found.some((each) => each.baseMoved);
   }
 
   private async against(

@@ -5,6 +5,9 @@ const LONGEST_WAIT_MS = 30 * 60_000;
 // GitHub computes mergeability lazily: a pull request it still answers null for is asked again after a wait that doubles, and left once these reads all came back null.
 const MOST_READS = 8;
 
+// GitHub's push activity can lag a fresh push: a conflict waits this many unknown reads for it (about 3.5 minutes), then its cause counts as the head's own. Fewer than MOST_READS, so the wait always ends in an answer.
+const ACTIVITY_WAITS = 3;
+
 // When Spotlight next asks GitHub whether an open pull request merges into its base, and how many reads came back unknown so far.
 export class MergeabilityDue {
   private constructor(
@@ -47,9 +50,9 @@ export class MergeabilityDue {
     );
   }
 
-  // Whether this ask already came back unknown that many times.
-  unknownSoFar(reads: number): boolean {
-    return this.unknownReads >= reads;
+  // Whether a conflict read at this ask still waits for GitHub's push activity to say what caused it.
+  waitsForActivity(): boolean {
+    return this.unknownReads < ACTIVITY_WAITS;
   }
 
   isDueBy(now: Date): boolean {

@@ -25,9 +25,6 @@ const ATTEMPTS = 3;
 
 const BATCH = 20;
 
-// GitHub's push activity can lag a fresh push: a conflict waits this many unknown reads for it, then counts as the head's own.
-const ACTIVITY_WAITS = 3;
-
 // A pass reads at most this many batches, so pull requests a busy base marked due are read within a few passes, and one pass never runs on while more come due.
 const MOST_BATCHES = 5;
 
@@ -154,19 +151,17 @@ export class PullRequestMergeability {
       number: due.number,
     });
 
-    const moved =
-      answered.mergeable === false && due.mergeable !== false
-        ? await this.movedUnderHead(due, answered)
-        : false;
-    const waiting =
-      moved === null && asked?.unknownSoFar(ACTIVITY_WAITS) === false;
-    const read = MergeabilityRead.of({
+    const said = {
       state: answered.state,
       mergeable: answered.mergeable,
       branch: answered.branch,
       base: answered.base,
-      baseMoved: moved === true,
-    });
+    };
+    const moved = due.raisesConflict(MergeabilityRead.of(said))
+      ? await this.movedUnderHead(due, answered)
+      : false;
+    const waiting = moved === null && asked?.waitsForActivity() === true;
+    const read = MergeabilityRead.of({ ...said, baseMoved: moved === true });
 
     await this.changing(due.workspaceId, due.url, (known) =>
       read.pending || waiting

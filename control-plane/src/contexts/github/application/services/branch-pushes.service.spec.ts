@@ -177,5 +177,11 @@ describe('BranchPushes', () => {
         }).movedUnder(on, 'h1'),
       ).toBeNull();
     });
+
+    it('is null, not false, while GitHub’s activity lags the head’s push', async () => {
+      expect(
+        await new BranchPushes(mergeability, activity([])).movedUnder(on, 'h2'),
+      ).toBeNull();
+    });
   });
 });
