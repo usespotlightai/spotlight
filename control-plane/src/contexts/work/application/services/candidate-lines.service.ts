@@ -3,6 +3,7 @@ import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import type { PlannedMemorySet } from '@work/application/ports/station-memories.port';
 import type { StationOrdering } from '@work/application/services/station-ordering';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { Resume } from '@work/domain/value-objects/resume.vo';
@@ -70,11 +71,13 @@ export class CandidateLines {
   async configOf(
     line: LineMap,
     station: Station,
+    plannedMemories: readonly PlannedMemorySet[] = [],
   ): Promise<StationConfig | null> {
     const ordered = await this.ordering.ordered(
       line,
       { stationId: station.id, resume: Resume.of({}), checkouts: [] },
       [],
+      plannedMemories,
     );
     return ordered ? this.ordering.configuredAs(ordered, line) : null;
   }

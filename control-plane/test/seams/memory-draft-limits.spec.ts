@@ -14,6 +14,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import { ProposedMemories } from '@memory/application/services/proposed-memories.service';
 import type { MemoryProposalSet } from '@memory/domain/aggregates/memory-proposal-set.aggregate';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
@@ -83,11 +84,12 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
     let id = 0;
     const memories = new ProposedMemories(
       partial<MemoryProposalSetRepository>({
-        forTask: async () => null,
+        forTaskLocked: async () => null,
         add: async (set) => {
           added.push(set);
         },
       }),
+      partial<StandingMemoriesPort>({}),
       { inTransaction: (work) => work() },
       {
         generate: () => {
@@ -165,6 +167,8 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
       MEMORY_DRAFT_LIMIT - 100,
     );
     expect(proposals[0]?.body.value).toMatch(/ and \d+ more\. Start there\.$/);
-    expect(proposals).toMatchObject([{ kind: 'environment', source: 'run' }]);
+    expect(proposals).toMatchObject([
+      { forgets: null, stage: { kind: 'proposed' } },
+    ]);
   });
 });

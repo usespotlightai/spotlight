@@ -96,6 +96,24 @@ describe('MemoryScope', () => {
     expect(specificity).toEqual([4, 3, 2, 1, 0]);
   });
 
+  it('stands at a station for the team, its line and the station itself, not another line or station', () => {
+    const line = LineId.of('line_1');
+    const station = StationId.of('station_1');
+    const at = (scope: { lineId?: LineId; stationId?: StationId }) =>
+      MemoryScope.of({ teamId: TEAM, ...scope }).appliesAtStation(
+        line,
+        station,
+      );
+
+    expect(at({})).toBe(true);
+    expect(at({ lineId: line })).toBe(true);
+    expect(at({ lineId: line, stationId: station })).toBe(true);
+    expect(at({ lineId: LineId.of('line_2') })).toBe(false);
+    expect(at({ lineId: line, stationId: StationId.of('station_2') })).toBe(
+      false,
+    );
+  });
+
   it('overlaps a scope it shares a place with, not another line or team', () => {
     const line = MemoryScope.of({ teamId: TEAM, lineId: LineId.of('line_1') });
 

@@ -7,7 +7,7 @@ import {
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { memoryReviewKeys } from '@/hooks/api/useMemoryReview';
 import { rejectMemory, type MemoryReviewResponseDto } from '@/lib/api';
-import { decidedMemories, type ProposedMemory } from '@/lib/memory';
+import { type ProposedMemory, rejectedMemory } from '@/lib/memory';
 
 type RejectMemoryInput = {
   slug: string;
@@ -44,8 +44,7 @@ export function useRejectMemory(): UseMutationResult<
       await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData<{ memories: ProposedMemory[] }>(
         key,
-        (review) =>
-          review && decidedMemories(review, [{ id: memoryId }], 'rejected'),
+        (review) => review && rejectedMemory(review, memoryId),
       );
     },
 

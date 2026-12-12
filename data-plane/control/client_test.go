@@ -801,7 +801,7 @@ func TestRecordCallResponseTellsACallAlreadyAnswered(t *testing.T) {
 	}
 }
 
-func TestRecallsByWordsAndByHandle(t *testing.T) {
+func TestRecallsByWordsAndReadsByKey(t *testing.T) {
 	var received []string
 	client := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -812,13 +812,13 @@ func TestRecallsByWordsAndByHandle(t *testing.T) {
 	if _, err := client.RecallMemories(context.Background(), "run_1", "upload retries"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.RecallMemory(context.Background(), "run_1", "M-12"); err != nil {
+	if _, err := client.RecallMemory(context.Background(), "run_1", "delivery/upload-retries"); err != nil {
 		t.Fatal(err)
 	}
 
 	want := []string{
 		`POST /api/runs/run_1/memories/recall {"words":"upload retries"}`,
-		"POST /api/runs/run_1/memories/M-12/recall",
+		`POST /api/runs/run_1/memories/read {"key":"delivery/upload-retries"}`,
 	}
 	if strings.Join(received, "\n") != strings.Join(want, "\n") {
 		t.Errorf("received %v", received)
@@ -829,16 +829,16 @@ func TestARejectedMemorySaysWhySpotlightRejectedIt(t *testing.T) {
 	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnprocessableEntity)
-		_, _ = w.Write([]byte(`{"message":"A memory is one of rationale, not gossip","error":"Unprocessable Entity","statusCode":422}`))
+		_, _ = w.Write([]byte(`{"message":"An unknown scope","error":"Unprocessable Entity","statusCode":422}`))
 	})
 
-	_, err := client.Remember(context.Background(), "run_1", protocol.RememberRequest{Kind: "gossip", Body: "x"})
+	_, err := client.Remember(context.Background(), "run_1", protocol.RememberRequest{Body: "x"})
 
 	var rejection *control.ResponseError
 	if !errors.As(err, &rejection) {
 		t.Fatalf("got %v", err)
 	}
-	if message, ok := rejection.ClientErrorMessage(); !ok || message != "A memory is one of rationale, not gossip" {
+	if message, ok := rejection.ClientErrorMessage(); !ok || message != "An unknown scope" {
 		t.Errorf("rejected with %q, %v", message, ok)
 	}
 }
@@ -849,7 +849,7 @@ func TestAnUnreachableSpotlightIsNoClientError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"message":"upstream down"}`))
 	})
 
-	_, err := client.Remember(context.Background(), "run_1", protocol.RememberRequest{Kind: "rationale", Body: "x"})
+	_, err := client.Remember(context.Background(), "run_1", protocol.RememberRequest{Body: "x"})
 
 	var rejection *control.ResponseError
 	if errors.As(err, &rejection) {
@@ -859,11 +859,34 @@ func TestAnUnreachableSpotlightIsNoClientError(t *testing.T) {
 	}
 }
 
+func TestRememberSendsTheBodyScopeAndPaths(t *testing.T) {
+	var received, sent string
+	client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		received = r.Method + " " + r.URL.RequestURI()
+		read, _ := io.ReadAll(r.Body)
+		sent = string(read)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"memory_1"}`))
+	})
+
+	_, err := client.Remember(context.Background(), "run_1", protocol.RememberRequest{
+		Body: "Uploads retry in the request.", Scope: "team", Paths: []string{"api/src/uploads"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `{"body":"Uploads retry in the request.","scope":"team","paths":["api/src/uploads"]}`
+	if received != "POST /api/runs/run_1/memories" || strings.TrimSpace(sent) != want {
+		t.Errorf("received %s with %s", received, sent)
+	}
+}
+
 func TestReadsTheMemoryFilesOfARun(t *testing.T) {
 	var received string
 	client := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		received = r.Method + " " + r.URL.RequestURI()
-		_, _ = w.Write([]byte(`[{"path":".spotlight/memory/team/M-1.md","body":"# M-1"}]`))
+		_, _ = w.Write([]byte(`[{"path":".spotlight/memory/delivery/upload-retries.md","body":"---\nrepository: acme/api\n---\nUploads retry.\n","key":"delivery/upload-retries","repository":{"owner":"acme","name":"api"},"paths":[],"briefed":false,"elsewhere":false}]`))
 	})
 
 	files, err := client.MemoryFiles(context.Background(), "run_1")
@@ -871,25 +894,26 @@ func TestReadsTheMemoryFilesOfARun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if received != "GET /api/runs/run_1/memory-files" || len(files) != 1 || files[0].Body != "# M-1" {
+	if received != "GET /api/runs/run_1/memory-files" || len(files) != 1 || files[0].Key != "delivery/upload-retries" ||
+		files[0].Body != "---\nrepository: acme/api\n---\nUploads retry.\n" {
 		t.Errorf("received %s, got %+v", received, files)
 	}
 }
 
-func TestForgetProposesToRetireAMemory(t *testing.T) {
+func TestForgetProposesToForgetAMemoryByKey(t *testing.T) {
 	var received, sent string
 	client := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		received = r.Method + " " + r.URL.RequestURI()
 		read, _ := io.ReadAll(r.Body)
 		sent = string(read)
-		_, _ = w.Write([]byte(`{"kind":"rationale"}`))
+		_, _ = w.Write([]byte(`{"id":"memory_1"}`))
 	})
 
-	if _, err := client.Forget(context.Background(), "run_1", protocol.ForgetRequest{Handle: "M-12", Because: "Gone."}); err != nil {
+	if _, err := client.Forget(context.Background(), "run_1", protocol.ForgetRequest{Key: "delivery/upload-retries", Because: "Gone."}); err != nil {
 		t.Fatal(err)
 	}
 
-	if received != "POST /api/runs/run_1/memories/M-12/forget" || strings.TrimSpace(sent) != `{"because":"Gone."}` {
+	if received != "POST /api/runs/run_1/memories/forget" || strings.TrimSpace(sent) != `{"key":"delivery/upload-retries","because":"Gone."}` {
 		t.Errorf("received %s with %s", received, sent)
 	}
 }
@@ -903,11 +927,11 @@ func TestRecordsTheMemoriesShownForPathsTheAgentUsed(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := client.DeliveredMemories(context.Background(), "run_1", []string{"M-18"}); err != nil {
+	if err := client.DeliveredMemories(context.Background(), "run_1", []string{"delivery/upload-retries"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if received != "POST /api/runs/run_1/memories/delivered" || strings.TrimSpace(sent) != `{"handles":["M-18"]}` {
+	if received != "POST /api/runs/run_1/memories/delivered" || strings.TrimSpace(sent) != `{"keys":["delivery/upload-retries"]}` {
 		t.Errorf("received %s with %s", received, sent)
 	}
 }
@@ -1162,5 +1186,20 @@ func TestTheSandboxEnvironmentOfARunLeasedElsewhereIsALostLease(t *testing.T) {
 	var rejection *control.ResponseError
 	if !errors.As(err, &rejection) || rejection.Status != http.StatusConflict {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestAReadOfAKeyNoMemoryHasSaysItsStatus(t *testing.T) {
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"No memory delivery/gone stands","statusCode":404}`))
+	})
+
+	_, err := client.RecallMemory(context.Background(), "run_1", "delivery/gone")
+
+	var answered interface{ StatusCode() int }
+	if !errors.As(err, &answered) || answered.StatusCode() != http.StatusNotFound {
+		t.Fatalf("got %v", err)
 	}
 }

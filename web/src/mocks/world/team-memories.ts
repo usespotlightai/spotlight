@@ -1,258 +1,305 @@
-import type { MemoryPersonResponseDto, TeamMemoryResponseDto } from '@/lib/api';
+import type {
+  ForgottenMemoryResponseDto,
+  LineResponseDto,
+  MemoryResponseDto,
+  TeamMemorySetResponseDto,
+} from '@/lib/api';
+import { nonEmpty } from '@/lib/non-empty';
 import { daysAgo, hoursAgo } from '@/mocks/clock';
-import {
-  DELIVERY_ID,
-  EXPERIMENTS_ID,
-  GROWTH_ID,
-  INCIDENTS_ID,
-  PLATFORM_ID,
-  perWorld,
-} from '@/mocks/world';
+import { perWorld } from '@/mocks/world';
+import { GROWTH_ID, GROWTH_LINES } from '@/mocks/world/growth';
 import { minutesAfter, runEnded } from '@/mocks/world/inbox-places';
-import { MAYA, PRIYA, SAM, TOM } from '@/mocks/world/people';
+import { PLATFORM_ID, PLATFORM_LINES } from '@/mocks/world/platform';
 import { PAID_AT_MIGRATION } from '@/mocks/world/work-stories';
 
-const DRAIN_APPROVED = () => minutesAfter(runEnded('run_retries_2'), 20);
+const DRAIN_MERGED = () => minutesAfter(runEnded('run_retries_2'), 20);
 
-const person = ({ id, name, image }: MemoryPersonResponseDto) => ({
-  id,
-  name,
-  image,
-});
+const TEAM_KEYS: Record<string, string> = {
+  [PLATFORM_ID]: 'platform',
+  [GROWTH_ID]: 'growth',
+};
 
-const memory = (
-  over: Partial<TeamMemoryResponseDto> &
-    Pick<
-      TeamMemoryResponseDto,
-      'id' | 'handle' | 'kind' | 'body' | 'approvedAt'
-    >,
-): TeamMemoryResponseDto => {
-  const scope =
-    (over.stationId ?? '') !== ''
-      ? 'station'
-      : (over.lineId ?? '') !== ''
-        ? 'line'
-        : 'team';
+const LINES: Record<string, readonly LineResponseDto[]> = {
+  [PLATFORM_ID]: PLATFORM_LINES,
+  [GROWTH_ID]: GROWTH_LINES,
+};
+
+const scopeOf = (key: string): MemoryResponseDto['scope'] => {
+  const depth = key.split('/').length;
+
+  return depth === 3 ? 'station' : depth === 2 ? 'line' : 'team';
+};
+
+const scopeKeysOf = (
+  key: string,
+): { line: string | null; station: string | null } => {
+  const parts = key.split('/');
 
   return {
-    source: 'person',
-    status: 'active',
-    scope,
-    lineId: null,
-    stationId: null,
-    repository: null,
-    paths: [],
-    approvedBy: person(SAM),
-    supersedes: null,
-    retirement: null,
-    provenance: null,
-    runs: 0,
-    ...over,
+    line: parts.length > 1 ? (parts[0] ?? null) : null,
+    station: parts.length > 2 ? (parts[1] ?? null) : null,
   };
 };
 
-const PLATFORM_MEMORIES: TeamMemoryResponseDto[] = [
-  memory({
-    id: 'memory_billing',
-    handle: 'M-41',
-    kind: 'correction',
+const setIdOf = (teamId: string, key: string): string => {
+  const { line, station } = scopeKeysOf(key);
+
+  return ['set', TEAM_KEYS[teamId] ?? teamId, line, station]
+    .filter(nonEmpty)
+    .join('_');
+};
+
+const frontmatterOf = (repository: string | null, paths: readonly string[]) =>
+  nonEmpty(repository)
+    ? `---\nrepository: ${repository}\n${
+        paths.length > 0
+          ? `paths:\n${paths.map((path) => `  - ${path}`).join('\n')}\n`
+          : ''
+      }---\n`
+    : '';
+
+type SetSource = Pick<TeamMemorySetResponseDto, 'source' | 'writable'>;
+
+const HANDBOOK = 'acme/handbook';
+
+const SOURCES: Record<string, SetSource> = {
+  set_platform: {
+    source: { repository: HANDBOOK, path: 'memory/platform' },
+    writable: true,
+  },
+  set_platform_delivery: {
+    source: { repository: HANDBOOK, path: 'memory/platform/delivery' },
+    writable: true,
+  },
+  set_platform_delivery_implementation: {
+    source: {
+      repository: HANDBOOK,
+      path: 'memory/platform/delivery/implementation',
+    },
+    writable: true,
+  },
+  set_platform_incidents_investigate: { source: null, writable: false },
+  set_growth: {
+    source: { repository: HANDBOOK, path: 'memory/growth' },
+    writable: true,
+  },
+  set_growth_experiments: {
+    source: { repository: HANDBOOK, path: 'memory/growth/experiments' },
+    writable: false,
+  },
+};
+
+const sourceOf = (setId: string): SetSource =>
+  SOURCES[setId] ?? { source: null, writable: false };
+
+const nameOf = (key: string): string => key.split('/').at(-1) ?? key;
+
+const fileOf = (
+  setId: string,
+  key: string,
+): Pick<MemoryResponseDto, 'file' | 'writable'> => {
+  const { source, writable } = sourceOf(setId);
+
+  return source === null
+    ? { file: null, writable: false }
+    : {
+        file: {
+          repository: source.repository,
+          path: `${source.path}/${nameOf(key)}.md`,
+        },
+        writable,
+      };
+};
+
+type Seed = Pick<MemoryResponseDto, 'key' | 'body' | 'stoodFrom'> &
+  Partial<Pick<MemoryResponseDto, 'repository' | 'paths' | 'runs'>>;
+
+const memory =
+  (teamId: string) =>
+  ({ key, body, stoodFrom, repository = null, paths = [], runs = 0 }: Seed) =>
+    ({
+      revisionId: `revision_${key.replaceAll('/', '_')}`,
+      setId: setIdOf(teamId, key),
+      key,
+      body,
+      content: `${frontmatterOf(repository, paths)}${body}\n`,
+      scope: scopeOf(key),
+      repository,
+      paths: [...paths],
+      ...fileOf(setIdOf(teamId, key), key),
+      stoodFrom,
+      stoodUntil: null,
+      runs,
+    }) satisfies MemoryResponseDto;
+
+const platform = memory(PLATFORM_ID);
+const growth = memory(GROWTH_ID);
+
+const PLATFORM_MEMORIES = (): MemoryResponseDto[] => [
+  platform({
+    key: 'drain-webhook-retries-first',
     body: 'Leave billing-retries alone while billing is being reconciled; drain webhook-retries first.',
-    approvedBy: person(MAYA),
-    approvedAt: DRAIN_APPROVED(),
-    provenance: { taskId: 'task_retries', runId: 'run_retries_2' },
+    stoodFrom: DRAIN_MERGED(),
     runs: 2,
   }),
-  memory({
-    id: 'memory_gone',
-    handle: 'M-42',
-    kind: 'rationale',
-    source: 'run',
-    lineId: DELIVERY_ID,
-    stationId: 'station_implementation',
+  platform({
+    key: 'delivery/implementation/gone-is-permanent',
     repository: 'acme/worker',
     paths: ['src/retries/deliver.ts'],
     body: 'A 410 Gone from a webhook endpoint is permanent, so its deliveries are dropped rather than retried.',
-    approvedBy: person(MAYA),
-    approvedAt: DRAIN_APPROVED(),
-    provenance: { taskId: 'task_retries', runId: 'run_retries_2' },
+    stoodFrom: DRAIN_MERGED(),
     runs: 1,
   }),
-  memory({
-    id: 'memory_staging',
-    handle: 'M-43',
-    kind: 'environment',
-    source: 'outside',
-    lineId: DELIVERY_ID,
+  platform({
+    key: 'delivery/restart-staging-worker',
     repository: 'acme/worker',
     body: 'The staging queue worker must be restarted after every deploy, or it keeps the old retry limits.',
-    approvedAt: hoursAgo(5),
-    provenance: { taskId: 'task_retries', runId: 'run_retries_1' },
+    stoodFrom: hoursAgo(5),
     runs: 3,
   }),
-  memory({
-    id: 'memory_precision',
-    handle: 'M-46',
-    kind: 'failure',
-    source: 'run',
-    lineId: DELIVERY_ID,
-    stationId: 'station_implementation',
+  platform({
+    key: 'delivery/implementation/timestamp-precision',
     repository: 'acme/api',
     paths: ['src/db/timestamps.ts', PAID_AT_MIGRATION],
     body: 'pg 8.13 returns timestamptz values with microseconds; tests that compare paid_at as strings fail until the API cuts timestamps to milliseconds.',
-    approvedBy: person(MAYA),
-    approvedAt: hoursAgo(28),
-    provenance: { taskId: 'task_postgres', runId: 'run_postgres_2' },
+    stoodFrom: hoursAgo(28),
     runs: 5,
   }),
-  memory({
-    id: 'memory_small_prs',
-    handle: 'M-47',
-    kind: 'preference',
-    lineId: DELIVERY_ID,
+  platform({
+    key: 'delivery/small-pull-requests',
     body: 'Keep pull requests under 400 changed lines, and put database migrations in a pull request of their own.',
-    approvedBy: person(TOM),
-    approvedAt: daysAgo(9),
+    stoodFrom: daysAgo(9),
     runs: 23,
   }),
-  memory({
-    id: 'memory_crash_dumps',
-    handle: 'M-48',
-    kind: 'environment',
-    source: 'run',
-    lineId: INCIDENTS_ID,
-    stationId: 'station_investigate',
+  platform({
+    key: 'incidents/investigate/clear-crash-dumps',
     repository: 'acme/infra',
     paths: ['terraform/workers/eu-west-1.tf'],
     body: 'Workers in eu-west-1 write core dumps to /var/crash; clear them before resizing a disk, or the resize fills up again within a day.',
-    approvedBy: person(TOM),
-    approvedAt: hoursAgo(77),
-    provenance: { taskId: 'task_disk', runId: 'run_disk_1' },
+    stoodFrom: hoursAgo(77),
     runs: 1,
   }),
-  memory({
-    id: 'memory_search_index',
-    handle: 'M-39',
-    kind: 'rejected-approach',
-    source: 'run',
-    lineId: DELIVERY_ID,
-    stationId: 'station_implementation',
+  platform({
+    key: 'delivery/implementation/search-through-trigram-index',
     repository: 'acme/api',
     paths: ['src/search/workspace-search.ts'],
     body: 'Searching task titles with ILIKE and a leading wildcard scans the whole table, 1.8 seconds on the largest workspace; search them through the trigram index instead.',
-    approvedBy: person(SAM),
-    approvedAt: daysAgo(16),
-    provenance: { taskId: 'task_search', runId: 'run_search_2' },
+    stoodFrom: daysAgo(16),
     runs: 7,
   }),
-  memory({
-    id: 'memory_branches_ticket',
-    handle: 'M-40',
-    kind: 'preference',
+  platform({
+    key: 'branch-names',
     body: 'Name branches after the ticket number, as in spo-142-retry-backoff.',
-    approvedBy: person(MAYA),
-    approvedAt: daysAgo(12),
-    supersedes: 'memory_branches',
+    stoodFrom: daysAgo(12),
     runs: 31,
-  }),
-  memory({
-    id: 'memory_branches',
-    handle: 'M-12',
-    kind: 'preference',
-    status: 'retired',
-    body: 'Name branches after the person who opened the task.',
-    approvedBy: person(MAYA),
-    approvedAt: daysAgo(40),
-    retirement: {
-      at: daysAgo(12),
-      by: null,
-      reason: null,
-      supersededBy: 'memory_branches_ticket',
-    },
-    runs: 54,
-  }),
-  memory({
-    id: 'memory_flaky',
-    handle: 'M-27',
-    kind: 'failure',
-    status: 'retired',
-    lineId: DELIVERY_ID,
-    repository: 'acme/api',
-    body: 'The checkout end-to-end test flakes when the card iframe loads slowly; rerun it once before calling it broken.',
-    approvedBy: person(TOM),
-    approvedAt: daysAgo(30),
-    retirement: {
-      at: daysAgo(6),
-      by: person(MAYA),
-      reason:
-        'The card iframe is mocked in CI now, so a failure there is real.',
-      supersededBy: null,
-    },
-    runs: 18,
   }),
 ];
 
-const GROWTH_MEMORIES: TeamMemoryResponseDto[] = [
-  memory({
-    id: 'memory_copy_voice',
-    handle: 'M-44',
-    kind: 'preference',
+const GROWTH_MEMORIES = (): MemoryResponseDto[] => [
+  growth({
+    key: 'copy-voice',
     body: 'Write product copy in the second person, and keep button labels to two words.',
-    approvedBy: person(PRIYA),
-    approvedAt: daysAgo(5),
+    stoodFrom: daysAgo(5),
     runs: 6,
   }),
-  memory({
-    id: 'memory_pricing_flag',
-    handle: 'M-45',
-    kind: 'rationale',
-    source: 'run',
-    lineId: EXPERIMENTS_ID,
+  growth({
+    key: 'experiments/pricing-annual-flag',
     repository: 'acme/web',
     paths: ['src/pricing/PlansPage.tsx'],
     body: 'The annual toggle stays behind the pricing_annual flag until finance signs off on the discount.',
-    approvedBy: person(PRIYA),
-    approvedAt: hoursAgo(37),
-    provenance: { taskId: 'task_pricing_toggle', runId: 'run_pricing_1' },
+    stoodFrom: hoursAgo(37),
     runs: 1,
   }),
-  memory({
-    id: 'memory_posthog',
-    handle: 'M-49',
-    kind: 'environment',
-    lineId: EXPERIMENTS_ID,
+  growth({
+    key: 'experiments/posthog-key-on-previews',
     repository: 'acme/web',
     body: 'Preview deploys need NEXT_PUBLIC_POSTHOG_KEY set, or every experiment flag reads as off.',
-    approvedBy: person(PRIYA),
-    approvedAt: daysAgo(2),
+    stoodFrom: daysAgo(2),
     runs: 4,
-  }),
-  memory({
-    id: 'memory_referral_copy',
-    handle: 'M-33',
-    kind: 'correction',
-    status: 'retired',
-    lineId: EXPERIMENTS_ID,
-    body: 'Invite emails carry no referral link while the referral programme is paused.',
-    approvedBy: person(PRIYA),
-    approvedAt: daysAgo(20),
-    retirement: {
-      at: daysAgo(12),
-      by: person(PRIYA),
-      reason: 'The referral programme is back on.',
-      supersededBy: null,
-    },
-    runs: 9,
   }),
 ];
 
-export const MEMORY_SEED: Record<string, TeamMemoryResponseDto[]> = {
+export const MEMORY_SEED: Partial<Record<string, () => MemoryResponseDto[]>> = {
   [PLATFORM_ID]: PLATFORM_MEMORIES,
   [GROWTH_ID]: GROWTH_MEMORIES,
 };
 
 export const teamMemories = perWorld(
-  (kind): Record<string, TeamMemoryResponseDto[]> =>
+  (kind): Partial<Record<string, MemoryResponseDto[]>> =>
     kind === 'empty'
       ? { [PLATFORM_ID]: [], [GROWTH_ID]: [] }
-      : structuredClone(MEMORY_SEED),
+      : {
+          [PLATFORM_ID]: PLATFORM_MEMORIES(),
+          [GROWTH_ID]: GROWTH_MEMORIES(),
+        },
+);
+
+export const seededMemory = (
+  teamId: string,
+  key: string,
+): MemoryResponseDto => {
+  const found = MEMORY_SEED[teamId]?.().find((each) => each.key === key);
+
+  if (!found) {
+    throw new Error(`No seeded memory ${key}`);
+  }
+
+  return found;
+};
+
+export const FORGOTTEN_SEED = (): Record<
+  string,
+  ForgottenMemoryResponseDto[]
+> => ({
+  [PLATFORM_ID]: [
+    {
+      revisionId: 'revision_delivery_flaky-checkout-test',
+      key: 'delivery/flaky-checkout-test',
+      body: 'The checkout end-to-end test flakes when the card iframe loads slowly; rerun it once before calling it broken.',
+      reason:
+        'The card iframe is mocked in CI now, so a failure there is real.',
+      at: daysAgo(6),
+    },
+  ],
+  [GROWTH_ID]: [
+    {
+      revisionId: 'revision_experiments_referral-copy',
+      key: 'experiments/referral-copy',
+      body: 'Invite emails carry no referral link while the referral programme is paused.',
+      reason: 'The referral programme is back on.',
+      at: daysAgo(12),
+    },
+  ],
+});
+
+export type MemoryPlace = {
+  readonly lineId: string | null;
+  readonly stationId: string | null;
+};
+
+export const placeOfMemory = (
+  teamId: string,
+  memory: Pick<MemoryResponseDto, 'key'>,
+): MemoryPlace => {
+  const keys = scopeKeysOf(memory.key);
+  const line = LINES[teamId]?.find((each) => each.key === keys.line);
+  const station = line?.stations.find((each) => each.key === keys.station);
+
+  return { lineId: line?.id ?? null, stationId: station?.id ?? null };
+};
+
+export const teamMemorySets = perWorld(
+  (kind) =>
+    (teamId: string): TeamMemorySetResponseDto[] => {
+      const memories = kind === 'empty' ? [] : (MEMORY_SEED[teamId]?.() ?? []);
+
+      return [...new Set(memories.map((each) => each.setId))].map((setId) => ({
+        setId,
+        ...scopeKeysOf(
+          memories.find((each) => each.setId === setId)?.key ?? '',
+        ),
+        ...sourceOf(setId),
+        warnings: [],
+      }));
+    },
 );

@@ -2,8 +2,8 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import { describe, expect, it } from 'vitest';
 
-const M1 = { id: 'memory_1', handle: 'M-1' };
-const M2 = { id: 'memory_2', handle: 'M-2' };
+const M1 = { id: 'memory_1', key: 'memory-1' };
+const M2 = { id: 'memory_2', key: 'memory-2' };
 
 describe('BriefedMemories', () => {
   it('keeps what a run was told apart from what the cap omitted', () => {
@@ -24,7 +24,7 @@ describe('BriefedMemories', () => {
     );
     expect(() =>
       BriefedMemories.of({
-        briefed: [{ id: ' ', handle: 'M-3' }],
+        briefed: [{ id: ' ', key: 'memory-3' }],
         omitted: [],
       }),
     ).toThrow(InconsistentStateError);

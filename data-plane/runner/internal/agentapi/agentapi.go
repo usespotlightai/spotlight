@@ -594,8 +594,12 @@ func (s *Server) recalled(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	if strings.TrimSpace(body.Words) == "" && strings.TrimSpace(body.Handle) == "" {
-		fail(writer, http.StatusUnprocessableEntity, "say what to look for, or which memory, like M-12")
+	if strings.TrimSpace(body.Words) == "" && strings.TrimSpace(body.Key) == "" {
+		fail(writer, http.StatusUnprocessableEntity, "say what to look for, or which memory by its key, like delivery/upload-retries")
+		return
+	}
+	if body.Key != "" && !protocol.IsMemoryKey(body.Key) {
+		fail(writer, http.StatusUnprocessableEntity, fmt.Sprintf("%q is not a key like delivery/upload-retries", body.Key))
 		return
 	}
 
@@ -614,8 +618,8 @@ func (s *Server) remembered(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	if strings.TrimSpace(remembered.Kind) == "" || strings.TrimSpace(remembered.Body) == "" {
-		fail(writer, http.StatusUnprocessableEntity, "say what kind of memory it is, and what to remember")
+	if strings.TrimSpace(remembered.Body) == "" {
+		fail(writer, http.StatusUnprocessableEntity, "say what to remember")
 		return
 	}
 
@@ -695,7 +699,7 @@ func unfitCheck(check protocol.MaintenanceCheck) string {
 
 func (s *Server) forgotten(writer http.ResponseWriter, request *http.Request) {
 	if s.forget == nil {
-		fail(writer, http.StatusNotImplemented, "this run cannot propose to retire a memory")
+		fail(writer, http.StatusNotImplemented, "this run cannot propose to forget a memory")
 		return
 	}
 
@@ -705,8 +709,8 @@ func (s *Server) forgotten(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	if strings.TrimSpace(forgotten.Handle) == "" || strings.TrimSpace(forgotten.Because) == "" {
-		fail(writer, http.StatusUnprocessableEntity, "say which memory, like M-12, and why it no longer applies")
+	if !protocol.IsMemoryKey(forgotten.Key) || strings.TrimSpace(forgotten.Because) == "" {
+		fail(writer, http.StatusUnprocessableEntity, "say which memory by its key, like delivery/upload-retries, and why it is wrong")
 		return
 	}
 

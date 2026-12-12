@@ -1,36 +1,28 @@
 import { useSearchParams } from 'react-router';
 
-import { TeamMemoryList } from '@/components/features/memory/TeamMemoryList';
+import { TeamMemoryResults } from '@/components/features/memory/TeamMemoryResults';
 import { useLines } from '@/hooks/api/useLines';
-import { FOCUS_PARAM, filterOf, WRITE_PARAM } from '@/lib/memory';
+import { useTeamMemories } from '@/hooks/api/useTeamMemories';
+import { FOCUS_PARAM, filterOf } from '@/lib/memory';
 
 type TeamMemoryProps = {
-  slug: string;
   teamId: string;
 };
 
-export function TeamMemory({ slug, teamId }: TeamMemoryProps) {
-  const [params, setParams] = useSearchParams();
+export function TeamMemory({ teamId }: TeamMemoryProps) {
+  const [params] = useSearchParams();
+  const filter = filterOf(params);
+  const memories = useTeamMemories(teamId, filter);
   const lines = useLines(teamId);
 
   return (
-    <TeamMemoryList
-      slug={slug}
-      teamId={teamId}
-      filter={filterOf(params)}
-      opened={params.get(FOCUS_PARAM)}
-      writing={params.has(WRITE_PARAM)}
-      onWritten={() =>
-        setParams(
-          (was) => {
-            const next = new URLSearchParams(was);
-            next.delete(WRITE_PARAM);
-            return next;
-          },
-          { replace: true },
-        )
-      }
-      lines={lines}
-    />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <TeamMemoryResults
+        filter={filter}
+        opened={params.get(FOCUS_PARAM)}
+        lines={lines}
+        memories={memories}
+      />
+    </div>
   );
 }

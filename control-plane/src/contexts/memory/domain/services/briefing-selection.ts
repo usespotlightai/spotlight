@@ -1,7 +1,5 @@
-import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
-import { withoutSuperseded } from '@memory/domain/services/superseded-memories';
-import { isWarning } from '@memory/domain/value-objects/memory-kind';
 import type { TouchedContext } from '@memory/domain/value-objects/run-context';
+import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 
 const MAX_BRIEFED = 8;
 
@@ -13,8 +11,6 @@ const TASK_WEIGHT = 3;
 
 const COVERED_WEIGHT = 2;
 
-const WARNING_WEIGHT = 1;
-
 const RECALLED_WEIGHT = 0.5;
 
 const SPECIFICITY_WEIGHT = 0.25;
@@ -22,14 +18,14 @@ const SPECIFICITY_WEIGHT = 0.25;
 const STRONG_RANK = 0.1;
 
 export interface BriefingCandidate {
-  readonly memory: Memory;
+  readonly memory: StandingMemory;
   readonly rank: number;
   readonly recalled: number;
 }
 
 export interface BriefingChoice {
-  readonly briefed: readonly Memory[];
-  readonly omitted: readonly Memory[];
+  readonly briefed: readonly StandingMemory[];
+  readonly omitted: readonly StandingMemory[];
 }
 
 const REPOSITORY_SPECIFICITY = 1;
@@ -44,18 +40,23 @@ const relevantAt = (
   const { memory, rank } = candidate;
 
   return (
-    memory.appliesAt(runContext, null) &&
+    memory.scope.appliesAt(runContext) &&
     (memory.scope.matches(runContext) || matchOf(rank) > 0)
   );
 };
 
-const specificityAt = (memory: Memory, runContext: TouchedContext): number =>
+const specificityAt = (
+  memory: StandingMemory,
+  runContext: TouchedContext,
+): number =>
   memory.scope.matches(runContext)
     ? memory.scope.specificity
     : REPOSITORY_SPECIFICITY;
 
-const coversTouched = (memory: Memory, runContext: TouchedContext): boolean =>
-  memory.scope.paths.length > 0 && memory.scope.matches(runContext);
+const coversTouched = (
+  memory: StandingMemory,
+  runContext: TouchedContext,
+): boolean => memory.scope.paths.length > 0 && memory.scope.matches(runContext);
 
 const scoreOf = (
   candidate: BriefingCandidate,
@@ -63,7 +64,6 @@ const scoreOf = (
 ): number =>
   TASK_WEIGHT * matchOf(candidate.rank) +
   (coversTouched(candidate.memory, runContext) ? COVERED_WEIGHT : 0) +
-  (isWarning(candidate.memory.kind) ? WARNING_WEIGHT : 0) +
   (candidate.recalled > 0 ? RECALLED_WEIGHT : 0) +
   SPECIFICITY_WEIGHT * specificityAt(candidate.memory, runContext);
 
@@ -73,15 +73,20 @@ const aboutTheTask = (
 ): boolean =>
   matchOf(candidate.rank) > 0 || coversTouched(candidate.memory, runContext);
 
+export interface BriefingTaken {
+  readonly count: number;
+  readonly length: number;
+}
+
+const NOTHING_TAKEN: BriefingTaken = { count: 0, length: 0 };
+
 export const selectForBriefing = (
   candidates: readonly BriefingCandidate[],
   runContext: TouchedContext,
+  taken: BriefingTaken = NOTHING_TAKEN,
 ): BriefingChoice => {
-  const current = new Set(
-    withoutSuperseded(candidates.map((each) => each.memory)),
-  );
   const ranked = candidates
-    .filter((each) => current.has(each.memory) && relevantAt(each, runContext))
+    .filter((each) => relevantAt(each, runContext))
     .map((each) => ({
       memory: each.memory,
       about: aboutTheTask(each, runContext),
@@ -91,14 +96,15 @@ export const selectForBriefing = (
       (one, other) =>
         Number(other.about) - Number(one.about) ||
         other.score - one.score ||
-        other.memory.approval.at.getTime() - one.memory.approval.at.getTime(),
+        other.memory.stoodFrom.getTime() - one.memory.stoodFrom.getTime() ||
+        one.memory.key.value.localeCompare(other.memory.key.value),
     )
     .map((each) => each.memory);
-  const chosen: Memory[] = [];
-  let length = 0;
+  const chosen: StandingMemory[] = [];
+  let length = taken.length;
 
   for (const memory of ranked) {
-    if (chosen.length === MAX_BRIEFED) {
+    if (taken.count + chosen.length >= MAX_BRIEFED) {
       break;
     }
 

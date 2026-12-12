@@ -341,7 +341,7 @@ export class TeamInsightsController {
   @ApiOperation({
     operationId: 'readInsightsMemory',
     summary:
-      'The team’s active memories, how many runs were briefed or read them, which were flagged wrong, and how runs with memories went against runs without',
+      'The team’s standing memories, how many runs were briefed or read them, which the team forgot, and how runs with memories went against runs without',
   })
   @PeriodQuery()
   @ApiOkResponse({ type: InsightsMemoryResponseDto })

@@ -48,8 +48,8 @@ func recalled(request protocol.RecallRequest, from, to time.Time, answer json.Ra
 		End:     strconv.FormatInt(to.UnixNano(), 10),
 	}
 
-	if request.Handle != "" {
-		span.Attributes = append(span.Attributes, spanAttribute{Key: "spotlight.recall.handle", Value: spanValue{StringValue: request.Handle}})
+	if request.Key != "" {
+		span.Attributes = append(span.Attributes, spanAttribute{Key: "spotlight.recall.key", Value: spanValue{StringValue: request.Key}})
 	} else {
 		span.Attributes = append(span.Attributes, spanAttribute{Key: "spotlight.recall.words", Value: spanValue{StringValue: request.Words}})
 	}

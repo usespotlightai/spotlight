@@ -18,6 +18,11 @@ import { skillFilesOf } from '@work/application/mappers/skill-files.mapper';
 import type { BuiltInSkillsPort } from '@work/application/ports/built-in-skills.port';
 import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type { HarnessCataloguePort } from '@work/application/ports/harness-catalogue.port';
+import type {
+  PlannedMemorySet,
+  StationMemoriesPort,
+  StationMemory,
+} from '@work/application/ports/station-memories.port';
 import type { StationProfilesPort } from '@work/application/ports/station-profiles.port';
 import { Attached } from '@work/application/rendering/attached';
 import type { RunCatalog } from '@work/application/services/run-catalog.service';
@@ -47,6 +52,7 @@ export interface Ordered {
   readonly home: SkillsHome;
   readonly folders: readonly ReadySkillFolder[];
   readonly catalogTools: readonly DeclaredTool[];
+  readonly memoryFiles: readonly StationMemory[];
 }
 
 export interface Laid {
@@ -89,22 +95,37 @@ export class StationOrdering {
     private readonly hash: ContentHashPort,
     private readonly bound: BoundSecretsPort,
     private readonly connections: WorkspaceConnectionsPort,
+    private readonly memories: StationMemoriesPort,
   ) {}
 
   ordered(
     line: LineMap,
     at: OrderedAt,
     toolsOnMarks: readonly Tool[],
+    plannedMemories: readonly PlannedMemorySet[] = [],
   ): Promise<Ordered | null> {
-    return this.orderedAs(line, at, RunReadying.asATaskRun, toolsOnMarks);
+    return this.orderedAs(
+      line,
+      at,
+      RunReadying.asATaskRun,
+      toolsOnMarks,
+      plannedMemories,
+    );
   }
 
   orderedForTrial(
     line: LineMap,
     at: OrderedAt,
     toolsOnMarks: readonly Tool[],
+    plannedMemories: readonly PlannedMemorySet[],
   ): Promise<Ordered | null> {
-    return this.orderedAs(line, at, RunReadying.asATrial, toolsOnMarks);
+    return this.orderedAs(
+      line,
+      at,
+      RunReadying.asATrial,
+      toolsOnMarks,
+      plannedMemories,
+    );
   }
 
   private async orderedAs(
@@ -112,12 +133,24 @@ export class StationOrdering {
     at: OrderedAt,
     readying: RunReadying,
     toolsOnMarks: readonly Tool[],
+    plannedMemories: readonly PlannedMemorySet[],
   ): Promise<Ordered | null> {
     const station = line.stationAt(at.stationId) ?? null;
     const teamSkills = station
       ? await this.teamSkills.readyAt(line, station)
       : [];
     const catalog = station ? await this.catalog.enabledAt(station) : null;
+    const memoryFiles = station
+      ? await this.memories.standingAt(
+          {
+            teamId: line.teamId,
+            workspaceId: line.workspaceId,
+            lineId: line.id.value,
+            stationId: station.id.value,
+          },
+          plannedMemories,
+        )
+      : [];
     const ready = [...teamSkills, ...(catalog?.skills ?? [])];
     const profiles = await this.profilesAt(line, station);
     const order = orderAt({
@@ -169,6 +202,7 @@ export class StationOrdering {
         ),
       ],
       catalogTools: catalog?.tools ?? [],
+      memoryFiles,
     };
   }
 
@@ -220,12 +254,13 @@ export class StationOrdering {
   }
 
   configuredAs(
-    { station, order, folders }: Ordered,
+    { station, order, folders, memoryFiles }: Ordered,
     line: LineMap,
   ): StationConfig | null {
     return station
-      ? stationConfigOf({ station, line, order, folders }, (text) =>
-          this.hash.sha256(text),
+      ? stationConfigOf(
+          { station, line, order, folders, memoryFiles },
+          (text) => this.hash.sha256(text),
         )
       : null;
   }

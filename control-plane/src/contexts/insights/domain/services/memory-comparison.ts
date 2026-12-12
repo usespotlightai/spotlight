@@ -11,7 +11,7 @@ export interface UseCount {
 }
 
 interface CutReadCount {
-  readonly memoryId: string;
+  readonly revisionId: string;
   readonly runs: number;
 }
 

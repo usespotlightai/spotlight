@@ -1,4 +1,8 @@
 import type {
+  ExportableMemorySet,
+  ExportableMemorySetsPort,
+} from '@configuration/application/ports/exportable-memory-sets.port';
+import type {
   HarnessProfileRecord,
   HarnessProfileResourcesPort,
 } from '@configuration/application/ports/harness-profile-resources.port';
@@ -218,6 +222,32 @@ const handlers = (over: { permitted?: boolean } = {}) => {
         : [],
     ),
   } satisfies SkillResourcesPort;
+  const memorySetOf = (
+    id: string,
+    line: string | null,
+    station: string | null,
+  ): ExportableMemorySet => ({
+    id,
+    teamId: CORE.id,
+    line,
+    station,
+    source: null,
+    files: { 'uploads-retry': 'Retry uploads once.' },
+  });
+  const memorySets = {
+    withId: vi.fn(async (id: string) =>
+      id === 'memory_set_delivery' ? memorySetOf(id, 'delivery', null) : null,
+    ),
+    ofTeam: vi.fn(async (teamId: TeamId) =>
+      teamId.equals(CORE.id)
+        ? [
+            memorySetOf('memory_set_team', null, null),
+            memorySetOf('memory_set_delivery', 'delivery', null),
+            memorySetOf('memory_set_build', 'delivery', 'build'),
+          ]
+        : [],
+    ),
+  } satisfies ExportableMemorySetsPort;
   const integrations = {
     withId: vi.fn(async (id: string) =>
       id === 'integration_linear'
@@ -342,6 +372,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
     teams,
     lines,
     skills,
+    memorySets,
     integrations,
     hooks,
     profiles,
@@ -366,6 +397,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
       teams,
       lines,
       skills,
+      memorySets,
       integrations,
       hooks,
       profiles,
@@ -409,6 +441,9 @@ describe('WorkspaceConfigurationHandler', () => {
         'team core',
         'line core/delivery',
         'line core/triage',
+        'memory-set core',
+        'memory-set core/delivery',
+        'memory-set core/delivery/build',
         'integration core/linear',
         'integration core/slack',
         'hook core/audit',
@@ -451,6 +486,7 @@ describe('ResourceConfigurationHandler', () => {
     ['workspace', 'ws_1', 'acme'],
     ['team', 'team_ops', 'ops'],
     ['line', 'line_delivery', 'core/delivery'],
+    ['memory-set', 'memory_set_delivery', 'core/delivery'],
     ['integration', 'integration_linear', 'ops/linear'],
     ['hook', 'hook_audit', 'core/audit'],
     ['harness-profile', 'profile_careful', 'core/careful'],

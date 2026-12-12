@@ -29,6 +29,7 @@ import type { DispatchSubject } from '@work/domain/value-objects/dispatch-subjec
 import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import { TaskRevision } from '@work/domain/value-objects/task-revision.vo';
 import { dispatchStageOf } from '@work/infrastructure/persistence/drizzle/mappers/dispatch-stage.mapper';
+import { stationConfigPartsOf } from '@work/infrastructure/persistence/drizzle/mappers/station-config-parts.mapper';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import { and, eq } from 'drizzle-orm';
 
@@ -138,7 +139,7 @@ const configOf = (row: Row): StationConfig | null => {
   }
 
   return StationConfig.rehydrate(
-    required(row.stationConfig, row, 'station config'),
+    stationConfigPartsOf(required(row.stationConfig, row, 'station config')),
     required(row.stationFingerprint, row, 'station fingerprint'),
   );
 };

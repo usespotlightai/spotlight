@@ -18,11 +18,13 @@ export class Lines implements LinesPort {
   async ofTeam(teamId: TeamId): Promise<readonly TeamLine[]> {
     return (await this.lines.ofTeam(teamId)).map((line) => ({
       id: LineId.of(line.id),
+      key: line.key,
       name: line.name,
       stations: line.stations
         .filter((station) => RUNS_AGENTS[station.kind])
         .map((station) => ({
           id: StationId.of(station.id),
+          key: station.key,
           name: station.name,
         })),
       repositories: line.repositories.map((each) =>

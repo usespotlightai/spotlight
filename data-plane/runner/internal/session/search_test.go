@@ -149,7 +149,7 @@ func TestASearchChecksNothingOut(t *testing.T) {
 
 func TestASearchFindsNoneOfTheTeamsMemoryInItsWorkspace(t *testing.T) {
 	root := t.TempDir()
-	stale := filepath.Join(root, ".spotlight/memory/team/M-1.md")
+	stale := filepath.Join(root, ".spotlight/memory/upload-retries.md")
 	if err := os.MkdirAll(filepath.Dir(stale), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestASearchFindsNoneOfTheTeamsMemoryInItsWorkspace(t *testing.T) {
 		searching, func(o *runOptions) {
 			o.root = root
 			o.resume = protocol.Resume{Key: "search_1"}
-			o.memory = []protocol.MemoryFile{{Path: ".spotlight/memory/team/M-2.md", Body: "# M-2 · rationale"}}
+			o.memory = []protocol.MemoryFile{{Path: ".spotlight/memory/delivery/upload-retries.md", Body: "Uploads retry in the request.\n", Key: "delivery/upload-retries"}}
 		})
 
 	if output := agentOutput(t, written); output != "false" {

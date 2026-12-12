@@ -194,7 +194,7 @@ const withoutSince = (
   window.filter(
     (each) =>
       !reached(each, memory.id) &&
-      each.beganAt.getTime() >= memory.activeSince.getTime(),
+      each.beganAt.getTime() >= memory.standingSince.getTime(),
   );
 
 export interface RunsBefore {
@@ -210,7 +210,7 @@ const runsBeforeAt = (
   const withIt = briefedIn(memory, window);
 
   if (
-    !memory.active ||
+    !memory.standing ||
     !judgeable(withIt) ||
     withoutSince(memory, window).length >= EVIDENCE.runs
   ) {
@@ -218,9 +218,9 @@ const runsBeforeAt = (
   }
 
   return {
-    before: memory.activeSince,
+    before: memory.standingSince,
     from: new Date(
-      memory.activeSince.getTime() - INEFFECTIVE_MEMORY_BEFORE_DAYS * DAY_MS,
+      memory.standingSince.getTime() - INEFFECTIVE_MEMORY_BEFORE_DAYS * DAY_MS,
     ),
     setups: [
       ...new Set(withIt.flatMap((each) => each.agentFingerprint ?? [])),
@@ -408,12 +408,12 @@ const proseOf = (input: {
 
   return {
     headline: worse
-      ? `${station.name} runs do worse with the memory ${memory.handle}`
-      : `${station.name} runs do no better with the memory ${memory.handle}`,
+      ? `${station.name} runs do worse with the memory ${memory.key}`
+      : `${station.name} runs do no better with the memory ${memory.key}`,
     paragraphs: [
       [
         text('The memory '),
-        value(memory.handle),
+        value(memory.key),
         ...(nonEmpty(withoutHarnessTags(firstLine).trim())
           ? [
               text(' says “'),
@@ -499,7 +499,7 @@ const findingOf = (input: {
     detector: 'ineffective-memory',
     stationId: station.id,
     subject: memory.id,
-    summary: `${memory.handle} does not help runs at ${station.name}`,
+    summary: `${memory.key} does not help runs at ${station.name}`,
     proposal: null,
     measure: {
       value: withIt.length,
@@ -515,7 +515,7 @@ const findingOf = (input: {
     facts: [
       {
         label: 'Memory',
-        value: `${memory.handle}: ${firstLineOf(memory.body)}`,
+        value: `${memory.key}: ${firstLineOf(memory.body)}`,
       },
       {
         label: 'Succeeded with no correction when briefed with it',
@@ -574,7 +574,7 @@ export const ineffectiveMemoryFinding = (input: {
   before: readonly UsageRun[];
   corrected: CorrectedRuns;
 }): UsageFinding | null => {
-  if (!input.memory.active) {
+  if (!input.memory.standing) {
     return null;
   }
 
@@ -596,14 +596,12 @@ export const memoryHoldOf = (
 ): MemoryHold => {
   switch (review?.state) {
     case 'pending':
-    case 'approved':
       return { kind: 'reviewing' };
     case 'rejected':
       return now.getTime() < review.heldUntil.getTime()
-        ? { kind: 'kept', by: review.decidedBy, until: review.heldUntil }
+        ? { kind: 'kept', until: review.heldUntil }
         : { kind: 'none' };
     case 'applied':
-    case 'lapsed':
     case undefined:
       return { kind: 'none' };
   }
@@ -615,7 +613,7 @@ export const ineffectiveMemorySettling = (input: {
 }): UsageSettling => {
   const { memory, review } = input;
 
-  if (!memory?.active) {
+  if (!memory?.standing) {
     return { kind: 'under' };
   }
 
@@ -625,13 +623,10 @@ export const ineffectiveMemorySettling = (input: {
 
   switch (review.state) {
     case 'pending':
-    case 'approved':
       return { kind: 'reviewing' };
     case 'applied':
       return { kind: 'under' };
     case 'rejected':
-      return { kind: 'kept', by: review.decidedBy, until: review.heldUntil };
-    case 'lapsed':
-      return { kind: 'incomparable' };
+      return { kind: 'kept', until: review.heldUntil };
   }
 };

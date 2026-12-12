@@ -3,6 +3,7 @@ import type {
   ExportableResourceDto,
 } from '@configuration/application/dto/exportable-configuration.dto';
 import { ExportableResourceMapper } from '@configuration/application/mappers/exportable-resource.mapper';
+import type { ExportableMemorySetsPort } from '@configuration/application/ports/exportable-memory-sets.port';
 import type { HarnessProfileResourcesPort } from '@configuration/application/ports/harness-profile-resources.port';
 import type { HookConfigsPort } from '@configuration/application/ports/hook-configs.port';
 import type { IntegrationConfigsPort } from '@configuration/application/ports/integration-configs.port';
@@ -25,6 +26,7 @@ export class ExportableConfigurations {
     private readonly teams: TeamDirectoryPort,
     private readonly lines: LineResourcesPort,
     private readonly skills: SkillResourcesPort,
+    private readonly memorySets: ExportableMemorySetsPort,
     private readonly integrations: IntegrationConfigsPort,
     private readonly hooks: HookConfigsPort,
     private readonly profiles: HarnessProfileResourcesPort,
@@ -76,18 +78,23 @@ export class ExportableConfigurations {
   private async ownedByTeam(
     team: TeamProfile,
   ): Promise<readonly ExportableResourceDto[]> {
-    const [lines, skills, integrations, hooks, profiles] = await Promise.all([
-      this.lines.ofTeam(team.id),
-      this.skills.ofTeam(team.id),
-      this.integrations.ofTeam(team.id),
-      this.hooks.ofTeam(team.id),
-      this.profiles.ofTeam(team.id),
-    ]);
+    const [lines, skills, memorySets, integrations, hooks, profiles] =
+      await Promise.all([
+        this.lines.ofTeam(team.id),
+        this.skills.ofTeam(team.id),
+        this.memorySets.ofTeam(team.id),
+        this.integrations.ofTeam(team.id),
+        this.hooks.ofTeam(team.id),
+        this.profiles.ofTeam(team.id),
+      ]);
 
     return [
       ExportableResourceMapper.team(team),
       ...lines.map((each) => ExportableResourceMapper.line(team.key, each)),
       ...skills.map((each) => ExportableResourceMapper.skill(team.key, each)),
+      ...memorySets.map((each) =>
+        ExportableResourceMapper.memorySet(team.key, each),
+      ),
       ...integrations.map((each) =>
         ExportableResourceMapper.integration(team.key, each),
       ),

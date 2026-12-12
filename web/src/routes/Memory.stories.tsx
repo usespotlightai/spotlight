@@ -1,76 +1,50 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import {
-  FOCUS_PARAM,
-  KIND_LABELS,
-  memoryListPath,
-  WRITE_PARAM,
-} from '@/lib/memory';
+import { FOCUS_PARAM, memoryListPath } from '@/lib/memory';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
 import { MEMORY_SEED } from '@/mocks/world/team-memories';
-import {
-  choice,
-  type PageArgs,
-  pageStory,
-  toggle,
-} from '@/stories/application';
+import { choice, type PageArgs, pageStory } from '@/stories/application';
 
 type MemoryArgs = {
-  readonly status: 'active' | 'retired';
-  readonly kind: string;
+  readonly line: string;
+  readonly search: string;
   readonly opened: string;
-  readonly writing: boolean;
-  readonly editing: boolean;
 };
 
 const meta = {
   title: 'Team/Memory',
   ...pageStory<MemoryArgs>({
-    at: ({ status, kind, opened, writing }) => {
+    at: ({ line, search, opened }) => {
       const path = memoryListPath(SLUG, PLATFORM_ID, {
-        status,
-        kind: kind === 'any' ? null : kind,
-        lineId: null,
-        stationId: null,
+        line: line === 'any' ? null : line,
+        station: null,
         repository: null,
-        path: null,
+        search: search === 'none' ? null : search,
       });
       const query = new URLSearchParams(path.split('?')[1]);
       if (opened !== 'none') query.set(FOCUS_PARAM, opened);
-      if (writing) query.set(WRITE_PARAM, '1');
 
       return `${path.split('?')[0]}?${query}`;
     },
-    args: {
-      status: 'active',
-      kind: 'any',
-      opened: 'none',
-      writing: false,
-      editing: false,
-    },
+    args: { line: 'any', search: 'none', opened: 'none' },
     argTypes: {
-      status: choice('Status', { active: 'Active', retired: 'Retired' }),
-      kind: choice('Kind', { any: 'Every kind', ...KIND_LABELS }),
+      line: choice('Line', {
+        any: 'Every line',
+        delivery: 'Delivery',
+        incidents: 'Incidents',
+      }),
+      search: choice('Words', {
+        none: 'None',
+        retries: 'retries',
+        nothing: 'No match',
+      }),
       opened: choice('Opened memory', {
         none: 'None',
         ...Object.fromEntries(
-          MEMORY_SEED[PLATFORM_ID].map(({ id, handle, body }) => [
-            id,
-            `${handle} ${body.slice(0, 40)}…`,
-          ]),
+          MEMORY_SEED[PLATFORM_ID]?.().map(({ key }) => [key, key]) ?? [],
         ),
       }),
-      writing: toggle('Writing a memory'),
-      editing: toggle('Editing the opened memory'),
     },
-    script: ({ opened, editing }) =>
-      opened !== 'none' && editing
-        ? async (screen, user) => {
-            await user.click(
-              await screen.findByRole('button', { name: 'Edit' }),
-            );
-          }
-        : undefined,
   }),
 } satisfies Meta<PageArgs & MemoryArgs>;
 

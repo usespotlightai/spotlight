@@ -40,6 +40,8 @@ type ResponseError struct {
 
 func (r *ResponseError) Error() string { return r.Err.Error() }
 
+func (r *ResponseError) StatusCode() int { return r.Status }
+
 func (r *ResponseError) IsClientError() bool {
 	switch r.Status {
 	case http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity:
@@ -269,13 +271,16 @@ func (c *Client) RecallMemories(
 }
 
 func (c *Client) RecallMemory(
-	ctx context.Context, runID, handle string,
+	ctx context.Context, runID, key string,
 ) (json.RawMessage, error) {
 	var out json.RawMessage
-	path := fmt.Sprintf("/api/runs/%s/memories/%s/recall", url.PathEscape(runID), url.PathEscape(handle))
+	path := fmt.Sprintf("/api/runs/%s/memories/read", url.PathEscape(runID))
+	body := struct {
+		Key string `json:"key"`
+	}{Key: key}
 
-	if err := c.do(ctx, http.MethodPost, path, nil, &out); err != nil {
-		return nil, fmt.Errorf("recall %s: %w", handle, err)
+	if err := c.do(ctx, http.MethodPost, path, body, &out); err != nil {
+		return nil, fmt.Errorf("recall %s: %w", key, err)
 	}
 
 	return out, nil
@@ -309,19 +314,19 @@ func (c *Client) Forget(
 	ctx context.Context, runID string, forgotten protocol.ForgetRequest,
 ) (json.RawMessage, error) {
 	var out json.RawMessage
-	path := fmt.Sprintf("/api/runs/%s/memories/%s/forget", url.PathEscape(runID), url.PathEscape(forgotten.Handle))
+	path := fmt.Sprintf("/api/runs/%s/memories/forget", url.PathEscape(runID))
 
-	if err := c.do(ctx, http.MethodPost, path, map[string]string{"because": forgotten.Because}, &out); err != nil {
-		return nil, fmt.Errorf("forget %s: %w", forgotten.Handle, err)
+	if err := c.do(ctx, http.MethodPost, path, forgotten, &out); err != nil {
+		return nil, fmt.Errorf("forget %s: %w", forgotten.Key, err)
 	}
 
 	return out, nil
 }
 
-func (c *Client) DeliveredMemories(ctx context.Context, runID string, handles []string) error {
+func (c *Client) DeliveredMemories(ctx context.Context, runID string, keys []string) error {
 	path := fmt.Sprintf("/api/runs/%s/memories/delivered", url.PathEscape(runID))
 
-	if err := c.do(ctx, http.MethodPost, path, protocol.DeliveredMemories{Handles: handles}, nil); err != nil {
+	if err := c.do(ctx, http.MethodPost, path, protocol.DeliveredMemories{Keys: keys}, nil); err != nil {
 		return fmt.Errorf("record the memories shown for paths the agent used: %w", err)
 	}
 

@@ -3,7 +3,7 @@ import { InsightsFailed } from '@/components/features/insights/InsightsFailed';
 import { InsightsTile } from '@/components/features/insights/InsightsTile';
 import { InsightsTiles } from '@/components/features/insights/InsightsTiles';
 import { CutMemories } from '@/components/features/insights/memory/CutMemories';
-import { FlaggedMemories } from '@/components/features/insights/memory/FlaggedMemories';
+import { ForgottenMemories } from '@/components/features/insights/memory/ForgottenMemories';
 import { MemoryComparison } from '@/components/features/insights/memory/MemoryComparison';
 import { MemorySkeleton } from '@/components/features/insights/memory/MemorySkeleton';
 import { NoMemories } from '@/components/features/insights/memory/NoMemories';
@@ -71,7 +71,7 @@ export function MemoryTab({ slug, teamId, period }: MemoryTabProps) {
 
       <CutMemories slug={slug} teamId={teamId} memory={read} />
 
-      <FlaggedMemories slug={slug} teamId={teamId} flagged={read.flagged} />
+      <ForgottenMemories forgotten={read.forgotten} />
     </div>
   );
 }

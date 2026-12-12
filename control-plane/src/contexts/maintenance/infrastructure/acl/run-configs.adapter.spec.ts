@@ -16,6 +16,7 @@ const CONFIG: StationConfigShape = {
   tools: ['linear.comment'],
   decisions: true,
   memories: false,
+  memoryFiles: [],
   judge: { rubricHash: 'rubric_1' },
 };
 

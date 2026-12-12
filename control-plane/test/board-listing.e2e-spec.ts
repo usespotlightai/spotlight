@@ -289,6 +289,7 @@ describe('the configuration a task’s run started on', () => {
         tools: [],
         decisions: false,
         memories: false,
+        memoryFiles: [],
       },
       stationFingerprint: randomUUID(),
       orderedAt: at,

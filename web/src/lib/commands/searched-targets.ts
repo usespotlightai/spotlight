@@ -2,8 +2,8 @@ import { MousePointer2, Play, Repeat, Spool } from 'lucide-react';
 
 import type {
   ChatSummaryResponseDto,
+  MemoryResponseDto,
   PatternMatchResponseDto,
-  TeamMemoryResponseDto,
   TeamRunResponseDto,
 } from '@/lib/api';
 import { chatPath } from '@/lib/chat';
@@ -35,15 +35,15 @@ const firstLineOf = (text: string): string => text.split('\n')[0]?.trim() ?? '';
 export const memoryTargets = (
   slug: string,
   team: Team,
-  memories: readonly Pick<TeamMemoryResponseDto, 'id' | 'body'>[],
+  memories: readonly Pick<MemoryResponseDto, 'key' | 'body'>[],
 ): CommandTarget[] =>
   memories.map((memory) => ({
-    id: `memory:${memory.id}`,
+    id: `memory:${memory.key}`,
     label: firstLineOf(memory.body),
     context: team.name,
-    keywords: [memory.body],
+    keywords: [memory.key, memory.body],
     icon: Spool,
-    to: memoryPath(slug, team.id, memory.id),
+    to: memoryPath(slug, team.id, memory.key),
   }));
 
 export const patternTargets = (

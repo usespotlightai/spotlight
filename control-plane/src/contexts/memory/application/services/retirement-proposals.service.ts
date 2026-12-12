@@ -5,129 +5,157 @@ import type {
   RetirementProposalsPort,
   RetirementReview,
 } from '@memory/application/ports/retirement-proposals.port';
-import { MemoryUpkeep } from '@memory/domain/aggregates/memory-upkeep.aggregate';
-import type {
-  LatestRetirement,
-  MemoryUpkeepRepository,
-} from '@memory/domain/repositories/memory-upkeep.repository';
-import type { MemoryRepository } from '@memory/domain/repositories/memory.repository';
-import { HeldBack } from '@memory/domain/services/held-back';
-import {
-  OUTCOME_FINDING,
-  outcomeRetirementOf,
-  type RetirementRefusal,
-} from '@memory/domain/services/outcome-retirement';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
-import { MemoryUpkeepId } from '@memory/domain/value-objects/memory-upkeep-id.vo';
-import { UpkeepProposalId } from '@memory/domain/value-objects/upkeep-proposal-id.vo';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
+import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
+import { MemoryAlreadyForgottenError } from '@memory/domain/exceptions/memory-already-forgotten.error';
+import { MemoryFolderNotWritableError } from '@memory/domain/exceptions/memory-folder-not-writable.error';
+import { MemoryKeptByTeamError } from '@memory/domain/exceptions/memory-kept-by-team.error';
+import { MemoryRetirementAlreadyWaitingError } from '@memory/domain/exceptions/memory-retirement-already-waiting.error';
+import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
+import type { MemorySetRepository } from '@memory/domain/repositories/memory-set.repository';
+import { MemoryRetirementId } from '@memory/domain/value-objects/memory-retirement-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const REFUSALS: Readonly<Record<RetirementRefusal, string>> = {
-  unknown: 'the memory is no longer one of the team’s memories',
-  retired: 'the memory is already retired',
-  'under-review': 'a change to this memory already waits for the team',
-  dismissed:
-    'the team kept this memory against the same finding in the last 90 days',
+const reviewOf = (retirement: MemoryRetirement): RetirementReview => {
+  const { standing } = retirement;
+
+  switch (standing.kind) {
+    case 'waiting':
+      return {
+        state: 'pending',
+        pullRequest: standing.pullRequest?.value ?? null,
+      };
+    case 'forgotten':
+      return { state: 'applied', pullRequest: standing.pullRequest.value };
+    case 'kept':
+      return {
+        state: 'rejected',
+        pullRequest: standing.pullRequest?.value ?? null,
+        decidedAt: standing.at,
+        heldUntil: standing.heldUntil,
+      };
+  }
 };
 
-const reviewOf = (latest: LatestRetirement): RetirementReview => {
-  if (latest.state !== 'rejected') {
-    return { state: latest.state };
+const refusalOf = (error: unknown): string | null => {
+  if (error instanceof MemoryRetirementAlreadyWaitingError) {
+    return 'a pull request that deletes this memory already waits for the team';
   }
 
-  if (!latest.decision) {
-    throw new InconsistentStateError(
-      'memory upkeep proposal',
-      'is rejected without a decision',
-    );
+  if (error instanceof MemoryAlreadyForgottenError) {
+    return 'the memory is already forgotten';
   }
 
-  return {
-    state: 'rejected',
-    decidedAt: latest.decision.at,
-    decidedBy: latest.decision.by.value,
-    heldUntil: HeldBack.heldUntil(latest.decision.at),
-  };
+  if (error instanceof MemoryFolderNotWritableError) {
+    return 'Spotlight cannot write to the folder the memory set sends, so it cannot open a pull request that deletes it';
+  }
+
+  if (error instanceof MemoryKeptByTeamError) {
+    return `the team kept this memory against the same finding in the last ${error.heldForDays} days`;
+  }
+
+  return null;
 };
 
 export class RetirementProposals implements RetirementProposalsPort {
   constructor(
-    private readonly memories: MemoryRepository,
-    private readonly upkeeps: MemoryUpkeepRepository,
+    private readonly standing: StandingMemoriesPort,
+    private readonly sets: MemorySetRepository,
+    private readonly retirements: MemoryRetirementRepository,
     private readonly transaction: TransactionPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
   ) {}
 
-  propose(retirement: ProposedRetirement): Promise<RetirementProposalOutcome> {
+  async propose(
+    retirement: ProposedRetirement,
+  ): Promise<RetirementProposalOutcome> {
+    try {
+      return await this.proposed(retirement);
+    } catch (error) {
+      const reason = refusalOf(error);
+
+      if (reason !== null) {
+        return { outcome: 'refused', reason };
+      }
+      throw error;
+    }
+  }
+
+  private proposed(
+    retirement: ProposedRetirement,
+  ): Promise<RetirementProposalOutcome> {
     const teamId = TeamId.of(retirement.teamId);
-    const memoryId = MemoryId.of(retirement.memoryId);
+    const revisionId = MemoryRevisionId.of(retirement.revisionId);
 
     return this.transaction.inTransaction(async () => {
       const now = this.clock.now();
-      const memory = firstOf(await this.memories.findAllLocked([memoryId]));
-      const history = await this.upkeeps.historySince(
-        teamId,
-        HeldBack.lookbackFrom(now),
-      );
-      const proposal = outcomeRetirementOf({
-        id: UpkeepProposalId.of(this.ids.generate()),
-        memoryId,
-        memory: memory ?? null,
-        teamId,
-        heldBack: HeldBack.from(history, now),
-        reason: retirement.reason,
-      });
+      const memory = firstOf(await this.standing.withRevisions([revisionId]));
 
-      if (typeof proposal === 'string') {
-        return { outcome: 'refused', reason: REFUSALS[proposal] };
+      if (!memory || !memory.isTeams(teamId) || !memory.standsNow) {
+        return {
+          outcome: 'refused',
+          reason: 'the memory no longer stands in its memory set',
+        };
       }
 
-      const upkeep = MemoryUpkeep.proposed({
-        id: MemoryUpkeepId.of(this.ids.generate()),
-        workspaceId: WorkspaceId.of(retirement.workspaceId),
-        teamId,
-        proposedAt: now,
-        proposal,
+      const latest =
+        firstOf(await this.retirements.latestOf(teamId, [revisionId])) ?? null;
+      const set = await this.sets.withId(memory.setId);
+
+      if (!set) {
+        return {
+          outcome: 'refused',
+          reason: 'the memory no longer stands in its memory set',
+        };
+      }
+
+      const proposed = MemoryRetirement.propose({
+        id: MemoryRetirementId.of(this.ids.generate()),
+        set,
+        revisionId,
+        reason: retirement.reason,
+        at: now,
+        latest,
       });
 
-      await this.upkeeps.add(upkeep);
-      return { outcome: 'proposed', upkeepId: upkeep.id.value };
+      await this.retirements.save(proposed);
+
+      return { outcome: 'proposed', retirementId: proposed.id.value };
     });
   }
 
   async latestReviewsOf(
     teamId: string,
-    memoryIds: readonly string[],
+    revisions: readonly string[],
   ): Promise<ReadonlyMap<string, RetirementReview>> {
-    const latest = await this.upkeeps.latestRetirementsOf(
+    const latest = await this.retirements.latestOf(
       TeamId.of(teamId),
-      memoryIds.map((each) => MemoryId.of(each)),
-      OUTCOME_FINDING,
+      revisions.map((each) => MemoryRevisionId.of(each)),
     );
 
     return new Map(
-      [...latest].map(([memoryId, each]) => [memoryId, reviewOf(each)]),
+      latest.map((each) => [each.revisionId.value, reviewOf(each)]),
     );
   }
 
   async reviewIn(
     memory: OwnedMemory,
-    upkeepId: string,
+    retirementId: string,
   ): Promise<RetirementReview | null> {
-    const found = await this.upkeeps.retirementIn(
-      MemoryUpkeepId.of(upkeepId),
-      TeamId.of(memory.teamId),
-      MemoryId.of(memory.memoryId),
-      OUTCOME_FINDING,
+    const retirement = await this.retirements.withId(
+      MemoryRetirementId.of(retirementId),
     );
 
-    return found && reviewOf(found);
+    return retirement &&
+      retirement.teamId.value === memory.teamId &&
+      retirement.revisionId.value === memory.revisionId
+      ? reviewOf(retirement)
+      : null;
   }
 }

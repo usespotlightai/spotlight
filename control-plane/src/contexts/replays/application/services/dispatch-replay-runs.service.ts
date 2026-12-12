@@ -126,6 +126,7 @@ export class DispatchReplayRuns implements PendingJobsPort {
       stationId: replay.station.stationId,
       block: candidate.block,
       line: candidate.line,
+      memories: candidate.memories,
       answer: replay.answerTo(entry.original),
     });
 

@@ -250,15 +250,14 @@ describe('ChatBriefing', () => {
     const briefing = brief(started(), [
       {
         id: 'memory_1',
-        handle: 'M-3',
-        kind: 'preference',
+        key: 'branch-names',
         body: 'Name branches after the ticket.',
       },
     ]);
 
     expect(briefing).toContain('## What the team has learned');
     expect(briefing).toContain(
-      '- **M-3** · preference: Name branches after the ticket.',
+      '- **branch-names**: Name branches after the ticket.',
     );
   });
 

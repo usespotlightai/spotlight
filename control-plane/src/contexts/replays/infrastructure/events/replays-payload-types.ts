@@ -88,6 +88,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { PlannedChanges } from '@replays/domain/value-objects/planned-changes.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
@@ -234,6 +235,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ReplayCheckStopRequested,
   StationHashes,
   PlannedLine,
+  PlannedMemorySets,
   PlannedChanges,
   ConfigPullRequestId,
   JudgeProposalId,

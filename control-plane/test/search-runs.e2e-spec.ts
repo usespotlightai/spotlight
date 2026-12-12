@@ -27,6 +27,7 @@ import { openApp, served } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
+import { seedMemory } from './support/memories';
 import { deleteRunnersOf } from './support/runners';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -45,7 +46,7 @@ const scopes = new Map<string, TraceScope>();
 let app: INestApplication;
 let db: DrizzleDatabase;
 let team: Awaited<ReturnType<typeof createTeam>>;
-let memoryHandle: number;
+let memoryKey: string;
 
 const http = () => served(app);
 
@@ -325,24 +326,14 @@ beforeAll(async () => {
     },
   ]);
 
-  const stored = firstOf(
-    await db
-      .insert(schema.memory)
-      .values({
-        id: randomUUID(),
-        handle: sql`nextval('memory_handle_seq')`,
-        workspaceId: team.workspaceId.value,
-        kind: 'rationale',
-        body: 'Queues drain oldest first.',
-        teamId: team.teamId.value,
-        paths: [],
-        source: 'person',
-        approvedById: team.owner.value,
-        approvedAt: new Date(),
-      })
-      .returning({ handle: schema.memory.handle }),
-  );
-  memoryHandle = stored?.handle ?? 0;
+  memoryKey = (
+    await seedMemory(db, {
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      name: 'queues-drain-oldest-first',
+      body: 'Queues drain oldest first.',
+    })
+  ).key;
 
   await http()
     .post(`/api/v1/resources/workspaces/${team.workspaceId.value}/runner-pools`)
@@ -438,7 +429,6 @@ describe('a search run claimed by a runner', () => {
       .expect(409);
     await runner(token)
       .post(`/api/runs/${runId}/memories`, {
-        kind: 'rationale',
         body: 'Queues drain newest first.',
       })
       .expect(409);
@@ -446,7 +436,7 @@ describe('a search run claimed by a runner', () => {
       .post(`/api/runs/${runId}/memories/recall`, { words: 'queue' })
       .expect(409);
     await runner(token)
-      .post(`/api/runs/${runId}/memories/M-${memoryHandle}/recall`)
+      .post(`/api/runs/${runId}/memories/read`, { key: memoryKey })
       .expect(409);
     expect(
       (await runner(token).get(`/api/runs/${runId}/memory-files`).expect(200))

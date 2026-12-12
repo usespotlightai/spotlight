@@ -219,6 +219,7 @@ const TRIAL = Dispatch.trialOrdered({
       tools: [],
       decisions: false,
       memories: false,
+      memoryFiles: [],
     },
     'f'.repeat(64),
   ),

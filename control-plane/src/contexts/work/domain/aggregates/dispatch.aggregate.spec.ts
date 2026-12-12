@@ -47,6 +47,7 @@ const CONFIG = StationConfig.rehydrate(
     tools: [],
     decisions: false,
     memories: false,
+    memoryFiles: [],
   },
   'f'.repeat(64),
 );
@@ -72,7 +73,7 @@ const TRIAL: DispatchSubject = {
 };
 
 const MEMORIES = BriefedMemories.of({
-  briefed: [{ id: 'memory_1', handle: 'M-1' }],
+  briefed: [{ id: 'memory_1', key: 'memory-1' }],
   omitted: [],
 });
 

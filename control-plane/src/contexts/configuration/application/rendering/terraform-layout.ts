@@ -2,8 +2,12 @@ import type { ExportableResourceDto } from '@configuration/application/dto/expor
 
 export const TERRAFORM_PROVIDER = 'spotlight';
 
+const TYPE_NAMES: Readonly<Record<string, string>> = {
+  'memory-set': 'memories',
+};
+
 export const terraformTypeOf = (kind: string): string =>
-  `${TERRAFORM_PROVIDER}_${kind.replaceAll('-', '_')}`;
+  `${TERRAFORM_PROVIDER}_${TYPE_NAMES[kind] ?? kind.replaceAll('-', '_')}`;
 
 export const terraformNameOf = (...keys: readonly string[]): string => {
   const joined = keys.join('_');
@@ -48,6 +52,8 @@ export const terraformFileOf = (resource: ExportableResourceDto): string => {
       return `integration-${resource.teamKey}-${resource.integration}.tf`;
     case 'skill':
       return `skills-${resource.teamKey}.tf`;
+    case 'memory-set':
+      return `memories-${resource.teamKey}.tf`;
     case 'hook':
       return `hooks-${resource.teamKey}.tf`;
     case 'harness-profile':

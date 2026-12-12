@@ -105,6 +105,42 @@ export class PlannedHookRequestDto {
   readonly removed?: boolean;
 }
 
+export class PlannedMemorySetRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    example: 'delivery',
+    description:
+      'The key of the line the set applies to; none for the team’s set',
+  })
+  readonly line?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: 'build',
+    description:
+      'The key of the station the set applies to; none for a team or line set',
+  })
+  readonly station?: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    nullable: true,
+    example: { 'upload-retries': 'Uploads retry in the request.\n' },
+    description:
+      'The set’s memory files as the plan would apply them, by name, byte for byte; candidate runs get them in place of the memories that stand at this scope. None when the plan removes the set here',
+  })
+  readonly files!: Record<string, string> | null;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    example: false,
+    description:
+      'Whether the plan leaves this scope with no memory set; candidate runs then get none of its memories',
+  })
+  readonly removed?: boolean;
+}
+
 export class PlannedChangesRequestDto {
   @KEYS('The names of the workspace secrets the plan changes', 'LINEAR_API_KEY')
   readonly secrets?: readonly string[];
@@ -128,6 +164,13 @@ export class PlannedChangesRequestDto {
       'The team’s hooks the plan changes, each with the lines and stations it matches and its definition as planned',
   })
   readonly hooks?: readonly PlannedHookRequestDto[];
+
+  @ApiPropertyOptional({
+    type: [PlannedMemorySetRequestDto],
+    description:
+      'The team’s memory sets the plan changes that apply at the station, each at most once per scope; candidate runs are briefed with them as planned',
+  })
+  readonly memories?: readonly PlannedMemorySetRequestDto[];
 }
 
 export class StartReplayCheckRequestDto {
@@ -165,7 +208,7 @@ export class StartReplayCheckRequestDto {
   @ApiPropertyOptional({
     type: PlannedChangesRequestDto,
     description:
-      'What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned',
+      'What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; memory sets, and run.starting hooks whose steps call only read-only tools, are the exceptions, which candidate runs replay as planned',
   })
   readonly changed?: PlannedChangesRequestDto;
 

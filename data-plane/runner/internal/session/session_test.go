@@ -163,13 +163,13 @@ func (j *journal) SearchView(_ context.Context, _ string) (json.RawMessage, erro
 func (j *journal) RecallMemories(
 	_ context.Context, _ string, words string,
 ) (json.RawMessage, error) {
-	return json.Marshal([]map[string]string{{"handle": "M-1", "body": words}})
+	return json.Marshal([]map[string]string{{"key": "delivery/upload-retries", "body": words}})
 }
 
 func (j *journal) RecallMemory(
-	_ context.Context, _ string, handle string,
+	_ context.Context, _ string, key string,
 ) (json.RawMessage, error) {
-	return json.Marshal(map[string]string{"handle": handle})
+	return json.Marshal(map[string]string{"key": key})
 }
 
 func (j *journal) Remember(
@@ -178,7 +178,7 @@ func (j *journal) Remember(
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.remembered = append(j.remembered, remembered{received: received, journal: slices.Clone(j.events)})
-	return json.Marshal(map[string]string{"kind": received.Kind, "body": received.Body})
+	return json.Marshal(map[string]string{"body": received.Body})
 }
 
 func (j *journal) ProposeCandidate(
@@ -196,13 +196,13 @@ func (j *journal) Forget(
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.forgotten = append(j.forgotten, forgotten)
-	return json.Marshal(map[string]string{"retires": forgotten.Handle})
+	return json.Marshal(map[string]any{"forgets": map[string]string{"key": forgotten.Key, "reason": forgotten.Because}})
 }
 
-func (j *journal) DeliveredMemories(_ context.Context, _ string, handles []string) error {
+func (j *journal) DeliveredMemories(_ context.Context, _ string, keys []string) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.delivered = append(j.delivered, slices.Clone(handles))
+	j.delivered = append(j.delivered, slices.Clone(keys))
 	return nil
 }
 
@@ -995,7 +995,7 @@ func TestTheAgentRemembersThroughItsRunAfterItsStepsAreJournalled(t *testing.T) 
         sessionUpdate: "tool_call", toolCallId: "toolu_remember", title: "spotlight remember" } } });
       execSync(` + "`" +
 		`node -e '
-      const body = JSON.stringify({ kind: "rationale", body: "Retry in the request." });
+      const body = JSON.stringify({ body: "Retry in the request." });
       fetch(process.env.SPOTLIGHT_AGENT_API_URL + "remember", {
         method: "POST",
         headers: { Authorization: "Bearer " + process.env.SPOTLIGHT_AGENT_API_TOKEN },
@@ -1011,7 +1011,7 @@ func TestTheAgentRemembersThroughItsRunAfterItsStepsAreJournalled(t *testing.T) 
 	if len(written.remembered) != 1 {
 		t.Fatalf("remembered %+v", written.remembered)
 	}
-	if got := written.remembered[0].received; got.Kind != "rationale" || got.Body != "Retry in the request." {
+	if got := written.remembered[0].received; got.Body != "Retry in the request." {
 		t.Errorf("remembered %+v", got)
 	}
 	stepped := slices.ContainsFunc(written.remembered[0].journal, func(event protocol.Event) bool {
@@ -1037,6 +1037,29 @@ func TestARecallGoesToSpotlightAndToTheTraceAsASpan(t *testing.T) {
 	spans := written.typed(protocol.EventSpan)
 	if len(spans) != 1 || !strings.Contains(string(spans[0].Data), `"spotlight.recall"`) ||
 		!strings.Contains(string(spans[0].Data), "upload retries") {
+		t.Fatalf("spans %v", spans)
+	}
+}
+
+func TestARecallOfOneWordThatIsAStandingKeyReadsThatMemory(t *testing.T) {
+	recalling := `execSync(` + "`" +
+		`node -e '
+      fetch(process.env.SPOTLIGHT_AGENT_API_URL + "recall", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + process.env.SPOTLIGHT_AGENT_API_TOKEN },
+        body: JSON.stringify({ words: "upload-retries" }),
+      }).then((answer) => process.exit(answer.ok ? 0 : 1));
+    '` + "`" + `); output = "recalled";`
+
+	written := run(t, harness(t, recalling, "end_turn"), func(o *runOptions) {
+		o.memory = []protocol.MemoryFile{
+			{Path: ".spotlight/memory/upload-retries.md", Body: "Uploads retry in the request.\n", Key: "upload-retries"},
+		}
+	})
+
+	spans := written.typed(protocol.EventSpan)
+	if len(spans) != 1 || !strings.Contains(string(spans[0].Data), `"spotlight.recall.key"`) ||
+		!strings.Contains(string(spans[0].Data), `"upload-retries"`) {
 		t.Fatalf("spans %v", spans)
 	}
 }
@@ -1273,7 +1296,7 @@ func TestSkillsAreLaidBeforeTheAgentStarts(t *testing.T) {
 
 func TestTheTeamsMemoryIsLaidOutBeforeTheAgentStarts(t *testing.T) {
 	root := t.TempDir()
-	stale := filepath.Join(root, "task_1", ".spotlight/memory/team/M-1.md")
+	stale := filepath.Join(root, "task_1", ".spotlight/memory/upload-retries.md")
 	if err := os.MkdirAll(filepath.Dir(stale), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -1283,19 +1306,19 @@ func TestTheTeamsMemoryIsLaidOutBeforeTheAgentStarts(t *testing.T) {
 
 	written := run(t, harness(t, `const fs = require("node:fs");
 output = JSON.stringify([
-  fs.readFileSync(".spotlight/memory/repositories/acme/api/src/uploads/M-18.md", "utf8"),
-  fs.existsSync(".spotlight/memory/team/M-1.md"),
+  fs.readFileSync(".spotlight/memory/delivery/implementation/upload-retries.md", "utf8"),
+  fs.existsSync(".spotlight/memory/upload-retries.md"),
   fs.existsSync("elsewhere.md"),
 ]);`, "end_turn"), func(o *runOptions) {
 		o.root = root
 		o.resume = protocol.Resume{Key: "task_1"}
 		o.memory = []protocol.MemoryFile{
-			{Path: ".spotlight/memory/repositories/acme/api/src/uploads/M-18.md", Body: "# M-18 · rationale"},
+			{Path: ".spotlight/memory/delivery/implementation/upload-retries.md", Body: "---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request.\n", Key: "delivery/implementation/upload-retries"},
 			{Path: "elsewhere.md", Body: "not memory"},
 		}
 	})
 
-	if output := agentOutput(t, written); output != `["# M-18 · rationale",false,false]` {
+	if output := agentOutput(t, written); output != `["---\nrepository: acme/api\npaths:\n  - src/uploads\n---\nUploads retry in the request.\n",false,false]` {
 		t.Errorf("the agent found %s", output)
 	}
 }
@@ -1331,13 +1354,13 @@ func TestTheMemoryFolderIsLaidEvenWhereARestoredWorkspaceLeftAFileInItsPlace(t *
 		t.Fatal(err)
 	}
 
-	written := run(t, harness(t, reading(".spotlight/memory/team/M-1.md"), "end_turn"), func(o *runOptions) {
+	written := run(t, harness(t, reading(".spotlight/memory/upload-retries.md"), "end_turn"), func(o *runOptions) {
 		o.root = root
 		o.resume = protocol.Resume{Key: "task_1"}
-		o.memory = []protocol.MemoryFile{{Path: ".spotlight/memory/team/M-1.md", Body: "# M-1"}}
+		o.memory = []protocol.MemoryFile{{Path: ".spotlight/memory/upload-retries.md", Body: "Uploads retry in the request.\n", Key: "upload-retries"}}
 	})
 
-	if output := agentOutput(t, written); output != "# M-1" {
+	if output := agentOutput(t, written); output != "Uploads retry in the request.\n" {
 		t.Errorf("the agent found %q", output)
 	}
 }

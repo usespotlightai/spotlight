@@ -2091,9 +2091,9 @@ describe('a hand-off bounce pattern', () => {
     expect(() => pattern.filed({ kind: 'team' }, NOW)).toThrow(
       InvalidPatternError,
     );
-    expect(() => pattern.filed({ kind: 'memory', memoryId: 'm' }, NOW)).toThrow(
-      InvalidPatternError,
-    );
+    expect(() =>
+      pattern.filed({ kind: 'memory', proposalId: 'm' }, NOW),
+    ).toThrow(InvalidPatternError);
     expect(() => pattern.ensureFileable(NOW)).toThrow(InvalidPatternError);
     expect(() => found(bounceOf(), false).filed({ kind: 'team' }, NOW)).toThrow(
       InvalidPatternError,
@@ -2589,7 +2589,8 @@ const memoryFinding = (change: Partial<UsageFindingParts> = {}) =>
   findingOf({
     detector: 'ineffective-memory',
     subject: MEMORY_ID,
-    summary: 'M-12 does not help runs at Implementation',
+    summary:
+      'delivery/implementation/pnpm-in-web does not help runs at Implementation',
     measure: { value: 14, threshold: 10, unit: 'runs briefed', currency: null },
     runs: 14,
     tasks: 4,
@@ -2627,8 +2628,8 @@ describe('a pattern about a memory', () => {
 
   const CHANGE = {
     kind: 'memory-change',
-    memoryId: MEMORY_ID,
-    upkeepId: 'upkeep_1',
+    revisionId: MEMORY_ID,
+    retirementId: 'retirement_1',
   } as const;
   const PERSON = UserId.of('user_maya');
   const filedNow = () => found(memoryFinding()).filed(CHANGE, NOW);
@@ -2640,12 +2641,12 @@ describe('a pattern about a memory', () => {
       InvalidPatternError,
     );
     expect(() =>
-      pattern.filed({ kind: 'memory', memoryId: MEMORY_ID }, NOW),
+      pattern.filed({ kind: 'memory', proposalId: MEMORY_ID }, NOW),
     ).toThrow(InvalidPatternError);
     expect(() =>
-      pattern.filed({ ...CHANGE, memoryId: 'memory_other' }, NOW),
+      pattern.filed({ ...CHANGE, revisionId: 'memory_other' }, NOW),
     ).toThrow(InvalidPatternError);
-    expect(() => pattern.filed({ ...CHANGE, upkeepId: ' ' }, NOW)).toThrow(
+    expect(() => pattern.filed({ ...CHANGE, retirementId: ' ' }, NOW)).toThrow(
       InvalidPatternError,
     );
     expect(() => pattern.claimedForSearch(NOW)).toThrow(InvalidPatternError);
@@ -2684,23 +2685,20 @@ describe('a pattern about a memory', () => {
       InvalidPatternError,
     );
     expect(() =>
-      costly.settledBy({ kind: 'kept', by: PERSON, until: at(90) }, at(1)),
+      costly.settledBy({ kind: 'kept', until: at(90) }, at(1)),
     ).toThrow(InvalidPatternError);
   });
 
-  it('is dismissed by the person who kept the memory, until the memory review holds it', () => {
+  it('is dismissed by nobody in Spotlight once the team kept the memory, until the memory review holds it', () => {
     const filed = filedNow();
     filed.pullEvents();
-    const kept = filed.settledBy(
-      { kind: 'kept', by: PERSON, until: at(95) },
-      at(5),
-    );
+    const kept = filed.settledBy({ kind: 'kept', until: at(95) }, at(5));
 
     expect(kept).toMatchObject({
       state: 'dismissed',
       route: null,
       fixingSince: null,
-      dismissal: { by: PERSON, at: at(5), until: at(95) },
+      dismissal: { by: null, at: at(5), until: at(95) },
       history: { filed: 1, closed: 0, dismissed: 1 },
     });
     expect(settlingIn(kept)).toBeNull();
@@ -2710,10 +2708,7 @@ describe('a pattern about a memory', () => {
   });
 
   it('comes back only once the memory review stops holding it, however often its memory reaches the runs', () => {
-    const kept = filedNow().settledBy(
-      { kind: 'kept', by: PERSON, until: at(95) },
-      at(5),
-    );
+    const kept = filedNow().settledBy({ kind: 'kept', until: at(95) }, at(5));
     const often = memoryFinding({
       from: at(6),
       to: at(94),
@@ -2790,7 +2785,7 @@ describe('a pattern about a memory', () => {
         ...filed,
         stage: {
           ...fixing,
-          route: { ...CHANGE, memoryId: 'memory_other' },
+          route: { ...CHANGE, revisionId: 'memory_other' },
           configFix: null,
         },
       }),
@@ -2800,7 +2795,7 @@ describe('a pattern about a memory', () => {
         ...filed,
         stage: {
           ...fixing,
-          route: { ...CHANGE, upkeepId: ' ' },
+          route: { ...CHANGE, retirementId: ' ' },
           configFix: null,
         },
       }),
@@ -2828,7 +2823,7 @@ describe('a pattern about a memory', () => {
   });
 
   const HELD_UNTIL = at(90);
-  const KEPT = { kind: 'kept', by: PERSON, until: HELD_UNTIL } as const;
+  const KEPT = { kind: 'kept', until: HELD_UNTIL } as const;
 
   it('goes back to watching while a change of its memory waits for the team, and tells the inbox', () => {
     const shown = found(memoryFinding());
@@ -2861,14 +2856,14 @@ describe('a pattern about a memory', () => {
     ).toBe('surfaced');
   });
 
-  it('is dismissed by the person who kept its memory, until the review holds it, from watching or surfaced', () => {
+  it('is dismissed by nobody in Spotlight once the team kept its memory, until the review holds it, from watching or surfaced', () => {
     for (const pattern of [
       found(memoryFinding()),
       found(memoryFinding(), false),
     ]) {
       expect(pattern.heldBy(KEPT, at(1))).toMatchObject({
         state: 'dismissed',
-        dismissal: { by: PERSON, at: at(1), until: HELD_UNTIL },
+        dismissal: { by: null, at: at(1), until: HELD_UNTIL },
         history: { dismissed: 1, closed: 0 },
       });
     }

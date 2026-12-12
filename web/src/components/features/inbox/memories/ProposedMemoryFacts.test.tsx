@@ -8,19 +8,24 @@ import { scrollViewport, watchResizes } from '@/test/resize';
 
 const MEMORY: ProposedMemory = {
   id: 'memory_1',
-  kind: 'preference',
   body: 'Name branches after the ticket.',
-  source: 'person',
-  state: 'proposed',
+  state: 'accepted',
   scope: 'team',
   repository: null,
   paths: [],
-  supersedes: null,
-  retires: null,
-  editable: true,
-  inactiveMemories: [],
-  similarTo: null,
-  decision: null,
+  forgets: null,
+  draft: {
+    key: 'branch-names',
+    folder: { repository: 'acme/handbook', path: 'memory/core' },
+    file: 'branch-names.md',
+    text: 'Name branches after the ticket.\n',
+    hcl: '',
+    writable: false,
+  },
+  pullRequest: null,
+  acceptedBy: { id: 'user_1', name: 'Ada', image: null },
+  closedBy: null,
+  settledAt: null,
   harness: null,
   steps: [],
   notes: [],
@@ -36,42 +41,36 @@ const RUN = {
 };
 
 describe('ProposedMemoryFacts', () => {
-  it('names the active memory it may repeat, and why', () => {
+  it('names the file to add where Spotlight cannot write it', () => {
     render(
       <MemoryRouter>
         <ProposedMemoryFacts
-          memory={{
-            ...MEMORY,
-            similarTo: {
-              memoryId: 'memory_2',
-              handle: 'M-2',
-              body: 'Name each branch after its ticket.',
-              reason: 'Both name a branch after its ticket.',
-            },
-          }}
+          memory={MEMORY}
+          failure={null}
           run={RUN}
-          editing={false}
-          pending={false}
-          body={MEMORY.body}
           bodyId="memory-body"
-          onBody={() => {}}
         />
       </MemoryRouter>,
     );
 
     expect(
-      screen.getByText(
-        (_, node) =>
-          node?.tagName === 'P' &&
-          node.textContent.startsWith('Similar to M-2:'),
-      ),
+      screen.getByText('acme/handbook/memory/core/branch-names.md'),
     ).toBeVisible();
-    expect(
-      screen.getByText('Name each branch after its ticket.'),
-    ).toBeVisible();
-    expect(
-      screen.getByText('Both name a branch after its ticket.'),
-    ).toBeVisible();
+  });
+
+  it('names no file once Spotlight writes it in a pull request', () => {
+    render(
+      <MemoryRouter>
+        <ProposedMemoryFacts
+          failure={null}
+          memory={{ ...MEMORY, draft: { ...MEMORY.draft, writable: true } }}
+          run={RUN}
+          bodyId="memory-body"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText(/branch-names\.md/)).not.toBeInTheDocument();
   });
 
   it('offers to show the whole memory when it is cut off', () => {
@@ -80,12 +79,9 @@ describe('ProposedMemoryFacts', () => {
       <MemoryRouter>
         <ProposedMemoryFacts
           memory={MEMORY}
+          failure={null}
           run={RUN}
-          editing={false}
-          pending={false}
-          body={MEMORY.body}
           bodyId="memory-body"
-          onBody={() => {}}
         />
       </MemoryRouter>,
     );
@@ -103,6 +99,7 @@ describe('ProposedMemoryFacts', () => {
     render(
       <MemoryRouter>
         <ProposedMemoryFacts
+          failure={null}
           memory={{
             ...MEMORY,
             harness: 'claude-code',
@@ -116,11 +113,7 @@ describe('ProposedMemoryFacts', () => {
             ],
           }}
           run={RUN}
-          editing={false}
-          pending={false}
-          body={MEMORY.body}
           bodyId="memory-body"
-          onBody={() => {}}
         />
       </MemoryRouter>,
     );

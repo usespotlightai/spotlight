@@ -95,6 +95,7 @@ const aTrial = (): Dispatch =>
         tools: [],
         decisions: false,
         memories: false,
+        memoryFiles: [],
       },
       'f'.repeat(64),
     ),

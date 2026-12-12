@@ -800,7 +800,7 @@ describe('TaskBriefing', () => {
   });
 
   describe('what the team has learned', () => {
-    it('lists the memories that the team approved, each by its handle', () => {
+    it('lists the memories that the team approved, each by its key', () => {
       const briefing = brief(
         triage(),
         undefined,
@@ -808,8 +808,7 @@ describe('TaskBriefing', () => {
         [
           {
             id: 'memory_1',
-            handle: 'M-12',
-            kind: 'rejected-approach',
+            key: 'delivery/uploads-queue',
             body: 'Retrying uploads from a queue needs a worker we do not run.',
           },
         ],
@@ -817,7 +816,7 @@ describe('TaskBriefing', () => {
 
       expect(briefing).toContain('## What the team has learned');
       expect(briefing).toContain(
-        '- **M-12** · rejected approach: Retrying uploads from a queue needs a worker we do not run.',
+        '- **delivery/uploads-queue**: Retrying uploads from a queue needs a worker we do not run.',
       );
     });
 
@@ -833,8 +832,7 @@ describe('TaskBriefing', () => {
         [
           {
             id: 'memory_1',
-            handle: 'M-12',
-            kind: 'rationale',
+            key: 'memory-12',
             body: 'Uploads retry in the request.',
           },
         ],
@@ -855,11 +853,16 @@ describe('TaskBriefing', () => {
       );
       expect(briefing).toContain('changing them changes nothing');
       expect(briefing).toContain(
-        '`spotlight remember --kind <kind> --body "…" [--scope <scope>] [--path <path>]`, choosing the widest scope that is still true',
+        '`spotlight remember --body "…" [--scope team|line|station] [--path <path>]`, choosing the widest scope that is still true',
       );
       expect(briefing).toContain(
-        'Where one no longer applies and nothing replaces it, run `spotlight forget <handle> --because "…"`; a person approves it before the team retires it.',
+        'Where one is wrong or no longer applies, run `spotlight forget <key> --because "…"`; a person approves it before the team forgets it.',
       );
+      expect(briefing).toContain(
+        'one file per memory at `.spotlight/memory/<key>.md`',
+      );
+      expect(briefing).not.toContain('--kind');
+      expect(briefing).not.toContain('--supersedes');
       expect(briefing).not.toContain('spotlight recall "');
     });
 

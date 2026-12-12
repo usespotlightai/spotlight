@@ -407,8 +407,10 @@ const seed = (): Record<string, PatternRecord> => ({
       route: {
         kind: 'task',
         taskId: FIX_TASK_ID,
-        memoryId: null,
-        upkeepId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
       },
       historyCheck: {
         command: 'npm run lint',
@@ -456,8 +458,10 @@ const seed = (): Record<string, PatternRecord> => ({
       route: {
         kind: 'task',
         taskId: FILED_FIX_TASK_ID,
-        memoryId: null,
-        upkeepId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
       },
       historyCheck: {
         command: 'npx vitest run test/migrations',
@@ -672,7 +676,14 @@ const seed = (): Record<string, PatternRecord> => ({
       stationId: BUILD_STATION_ID,
       state: 'fixing',
       fixingSince: hoursAgo(1),
-      route: { kind: 'team', taskId: null, memoryId: null, upkeepId: null },
+      route: {
+        kind: 'team',
+        taskId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
       settling: {
         window: 'time',
         runs: 0,

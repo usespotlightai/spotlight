@@ -77,6 +77,7 @@ const PARTS: StationConfigParts = {
   tools: [],
   decisions: false,
   memories: true,
+  memoryFiles: [],
 };
 
 const SPEC = {

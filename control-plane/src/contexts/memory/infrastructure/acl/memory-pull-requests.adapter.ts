@@ -1,0 +1,179 @@
+import { BranchTakenError } from '@github/application/errors/branch-taken.error';
+import type { PullRequestPort } from '@github/application/ports/pull-request.port';
+import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import type {
+  DraftedPullRequest,
+  MemoryPullRequestDraft,
+  MemoryPullRequestState,
+  MemoryPullRequestsPort,
+} from '@memory/application/ports/memory-pull-requests.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export class MemoryPullRequests implements MemoryPullRequestsPort {
+  constructor(
+    private readonly contents: RepositoryContentsPort,
+    private readonly pullRequests: PullRequestPort,
+  ) {}
+
+  async draft(draft: MemoryPullRequestDraft): Promise<DraftedPullRequest> {
+    const { workspaceId, repository, branch, expected } = draft;
+    const newest = await this.pullRequests.newestFromBranch(
+      workspaceId,
+      repository,
+      branch,
+    );
+
+    if (expected !== null && newest?.number !== expected) {
+      throw new InconsistentStateError(
+        'memory pull request',
+        `expected pull request ${expected} from ${branch}, which the code host does not have`,
+      );
+    }
+
+    if (newest && newest.state !== 'open') {
+      return {
+        kind: 'settled',
+        number: newest.number,
+        url: newest.url.value,
+        merged: newest.state === 'merged',
+        carried: await this.carried(draft, newest.number),
+      };
+    }
+
+    const open = newest
+      ? { number: newest.number, url: newest.url.value }
+      : null;
+    const head = await this.contents.headOf(workspaceId, repository);
+
+    try {
+      await this.contents.committed(workspaceId, repository, {
+        branch,
+        base: head.commit,
+        replacing: null,
+        message: draft.title,
+        files: draft.files.flatMap((each) =>
+          each.content === null
+            ? []
+            : [{ path: each.path, content: each.content }],
+        ),
+        deleting: draft.files.flatMap((each) =>
+          each.content === null ? [each.path] : [],
+        ),
+        mark: draft.mark,
+      });
+    } catch (error) {
+      if (error instanceof BranchTakenError) {
+        return { kind: 'held', pullRequest: open };
+      }
+      throw error;
+    }
+
+    if (open && newest) {
+      await this.pullRequests.edit({
+        workspaceId,
+        pullRequest: newest.url,
+        title: draft.title,
+        body: draft.body,
+      });
+
+      return { kind: 'drafted', ...open };
+    }
+
+    const opened = await this.pullRequests.open({
+      workspaceId,
+      repository,
+      branch,
+      base: head.defaultBranch,
+      title: draft.title,
+      body: draft.body,
+    });
+
+    return { kind: 'drafted', number: opened.number, url: opened.url };
+  }
+
+  async heldByAPerson(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+    mark: string,
+  ): Promise<boolean> {
+    return (
+      (await this.contents.headCarries(
+        workspaceId,
+        repository,
+        branch,
+        mark,
+      )) === false
+    );
+  }
+
+  /** The files of the draft the pull request's last commit held as the draft writes them. */
+  private async carried(
+    draft: MemoryPullRequestDraft,
+    number: number,
+  ): Promise<string[]> {
+    const { workspaceId, repository } = draft;
+    const { head } = await this.pullRequests.statusOf({
+      workspaceId,
+      repository,
+      number,
+    });
+
+    if (head === null) {
+      return [];
+    }
+
+    const carried: string[] = [];
+
+    for (const file of draft.files) {
+      const found = await this.contents.fileAt(
+        workspaceId,
+        repository,
+        file.path,
+        head,
+      );
+
+      if ((found?.content ?? null) === file.content) {
+        carried.push(file.path);
+      }
+    }
+
+    return carried;
+  }
+
+  async stateOf(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    number: number,
+  ): Promise<MemoryPullRequestState> {
+    return (
+      await this.pullRequests.statusOf({ workspaceId, repository, number })
+    ).state;
+  }
+
+  async closeOpenFrom(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<void> {
+    const newest = await this.pullRequests.newestFromBranch(
+      workspaceId,
+      repository,
+      branch,
+    );
+
+    if (newest?.state === 'open') {
+      await this.close(workspaceId, repository, newest.number);
+    }
+  }
+
+  close(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    number: number,
+  ): Promise<void> {
+    return this.pullRequests.close({ workspaceId, repository, number });
+  }
+}

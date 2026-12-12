@@ -16,6 +16,7 @@ import {
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { LineRepositories } from '@work/domain/value-objects/line-repositories.vo';
+import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -57,10 +58,53 @@ const station = (
     ...over,
   });
 
-const configured = (at: Station, order: ConfiguredOrder = ORDER) =>
-  stationConfigOf({ station: at, line: LINE, order, folders: [] }, sha256);
+const configured = (
+  at: Station,
+  order: ConfiguredOrder = ORDER,
+  memoryFiles: readonly { key: string; digest: string }[] = [],
+) =>
+  stationConfigOf(
+    { station: at, line: LINE, order, folders: [], memoryFiles },
+    sha256,
+  );
 
 describe('stationConfigOf', () => {
+  it('fingerprints a station where no memory file stands as it was before stations read them', () => {
+    const { parts } = configured(station());
+
+    expect(parts.memoryFiles).toEqual([]);
+    expect(StationConfig.canonical(parts)).not.toContain('memoryFiles');
+    expect(configured(station(), ORDER, []).fingerprint).toBe(
+      configured(station()).fingerprint,
+    );
+  });
+
+  it('names each memory file that stands at the station by its key and digest', () => {
+    const one = configured(station(), ORDER, [
+      { key: 'delivery/uploads-retry', digest: sha256('retry') },
+      { key: 'team-rule', digest: sha256('rule') },
+    ]);
+    const other = configured(station(), ORDER, [
+      { key: 'team-rule', digest: sha256('rule') },
+      { key: 'delivery/uploads-retry', digest: sha256('retry twice') },
+    ]);
+
+    expect(one.parts.memoryFiles).toEqual([
+      { key: 'delivery/uploads-retry', digest: sha256('retry') },
+      { key: 'team-rule', digest: sha256('rule') },
+    ]);
+    expect(other.sameAs(one)).toBe(false);
+    expect(other.changesFrom(one)).toEqual([
+      {
+        part: 'memory',
+        name: 'delivery/uploads-retry',
+        kind: 'changed',
+        was: null,
+        now: null,
+      },
+    ]);
+  });
+
   it('configures the judge by the hash of its claims and pass threshold', () => {
     const judged = station({
       judge: judgeOf({

@@ -1,209 +1,142 @@
-import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
 import {
   MEMORY_PROPOSAL_LIFECYCLE,
   type MemoryProposalState,
 } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
-import { inactiveOf } from '@memory/domain/services/memory-lapse';
-import { MemoryBody } from '@memory/domain/value-objects/memory-body';
-import type { MemoryCitation } from '@memory/domain/value-objects/memory-citation';
-import type { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
-import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
-import type { MemoryKind } from '@memory/domain/value-objects/memory-kind';
-import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
+import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import type { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
+import type { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import type { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
+import type { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
 import type { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
-import type { MemorySource } from '@memory/domain/value-objects/memory-source';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-const KIND_CITED: Readonly<Record<MemoryCitation['from'], MemoryKind>> = {
-  person: 'correction',
-  run: 'environment',
-};
-
-const citedOf = (
-  cites: MemoryCitation,
-): { readonly steps: readonly number[]; readonly notes: readonly number[] } => {
-  switch (cites.from) {
-    case 'person':
-      return { steps: [], notes: cites.notes };
-    case 'run':
-      return { steps: cites.steps, notes: [] };
-    default: {
-      const unknown: never = cites;
-
-      return unknown;
-    }
-  }
-};
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 const MAX_REASON = 500;
 
-const reasonOf = (raw: string): string => {
+export const forgetReasonOf = (raw: string): string => {
   const reason = raw.trim();
 
   if (!reason || reason.length > MAX_REASON) {
     throw new InvalidMemoryError(
-      `says why to retire a memory in at most ${MAX_REASON} characters`,
+      `says why to forget a memory in at most ${MAX_REASON} characters`,
     );
   }
 
   return reason;
 };
 
+/** Where a proposal was written: a file of a memory set, in the pull request of the set's source repository. */
+export interface WrittenMemory {
+  readonly setId: MemorySetId;
+  readonly name: MemoryName;
+  readonly repository: Repository;
+  readonly pullRequest: PullRequestUrl;
+}
+
+/** Who accepted a proposal to be written into a pull request, and when. */
+export interface MemoryAcceptance {
+  readonly by: UserId;
+  readonly at: Date;
+}
+
 export type MemoryProposalStage = StateOf<
   MemoryProposalState,
   {
     proposed: object;
-    approved: { decision: MemoryDecision };
-    rejected: { decision: MemoryDecision };
-    lapsed: { decision: MemoryDecision };
+    accepted: { acceptance: MemoryAcceptance; unwritable: boolean };
+    opened: { written: WrittenMemory; acceptance: MemoryAcceptance };
+    merged: { written: WrittenMemory; at: Date; acceptance: MemoryAcceptance };
+    closed: {
+      written: WrittenMemory | null;
+      at: Date;
+      by: UserId | null;
+      acceptance: MemoryAcceptance | null;
+    };
   }
 >;
 
-export interface Retiring {
-  readonly memory: MemoryId;
+export interface Forgetting {
+  readonly key: MemoryKey;
   readonly reason: string;
 }
 
+/**
+ * What a run asked the team to remember, or to forget. It waits for a person to accept or dismiss it. Once accepted,
+ * it waits to be written into a pull request of the folder its memory set sends, and settles when that pull request
+ * merges or closes. With no folder to write to, it stays accepted for a person to copy into their configuration.
+ */
 export class MemoryProposal {
   private constructor(
-    readonly id: MemoryId,
-    readonly kind: MemoryKind,
+    readonly id: MemoryProposalId,
     readonly body: MemoryBody,
     readonly scope: MemoryScope,
     readonly provenance: MemoryProvenance,
-    readonly source: MemorySource,
-    readonly supersedes: MemoryId | null,
-    readonly retires: Retiring | null,
+    readonly forgets: Forgetting | null,
     readonly recordedAt: Date,
     readonly stage: MemoryProposalStage,
   ) {}
 
-  static of(input: {
-    id: MemoryId;
-    kind: MemoryKind;
+  static remembering(input: {
+    id: MemoryProposalId;
     body: MemoryBody;
     scope: MemoryScope;
     provenance: MemoryProvenance;
-    source: MemorySource;
-    supersedes: MemoryId | null;
     recordedAt: Date;
   }): MemoryProposal {
-    if (input.supersedes?.equals(input.id)) {
-      throw new InvalidMemoryError('cannot supersede itself');
-    }
-
     return new MemoryProposal(
       input.id,
-      input.kind,
       input.body,
       input.scope,
       input.provenance,
-      input.source,
-      input.supersedes,
       null,
       input.recordedAt,
       { kind: 'proposed' },
     );
   }
 
-  static citing(input: {
-    id: MemoryId;
-    body: MemoryBody;
-    scope: MemoryScope;
-    taskId: TaskId;
-    runId: RunId;
-    cites: MemoryCitation;
-    recordedAt: Date;
-  }): MemoryProposal {
-    const { cites } = input;
-
-    return MemoryProposal.of({
-      id: input.id,
-      kind: KIND_CITED[cites.from],
-      body: input.body,
-      scope: input.scope,
-      provenance: MemoryProvenance.of({
-        taskId: input.taskId,
-        runId: input.runId,
-        ...citedOf(cites),
-      }),
-      source: cites.from,
-      supersedes: null,
-      recordedAt: input.recordedAt,
-    });
-  }
-
-  static retiring(input: {
-    id: MemoryId;
-    retired: {
-      readonly id: MemoryId;
-      readonly kind: MemoryKind;
+  static forgetting(input: {
+    id: MemoryProposalId;
+    forgotten: {
+      readonly key: MemoryKey;
       readonly body: MemoryBody;
       readonly scope: MemoryScope;
     };
     reason: string;
     provenance: MemoryProvenance;
-    source: MemorySource;
     recordedAt: Date;
   }): MemoryProposal {
-    if (input.retired.id.equals(input.id)) {
-      throw new InvalidMemoryError('cannot retire itself');
-    }
-
     return new MemoryProposal(
       input.id,
-      input.retired.kind,
-      input.retired.body,
-      input.retired.scope,
+      input.forgotten.body,
+      input.forgotten.scope,
       input.provenance,
-      input.source,
-      null,
-      { memory: input.retired.id, reason: reasonOf(input.reason) },
+      { key: input.forgotten.key, reason: forgetReasonOf(input.reason) },
       input.recordedAt,
       { kind: 'proposed' },
     );
   }
 
   static rehydrate(input: {
-    id: MemoryId;
-    kind: MemoryKind;
+    id: MemoryProposalId;
     body: MemoryBody;
     scope: MemoryScope;
     provenance: MemoryProvenance;
-    source: MemorySource;
-    supersedes: MemoryId | null;
-    retires: Retiring | null;
+    forgets: Forgetting | null;
     recordedAt: Date;
     stage: MemoryProposalStage;
   }): MemoryProposal {
-    if (input.stage.kind === 'lapsed' && !input.retires) {
-      throw new InconsistentStateError(
-        'memory proposal',
-        'lapsed without retiring a memory',
-      );
-    }
-
-    if (input.retires && input.supersedes) {
-      throw new InconsistentStateError(
-        'memory proposal',
-        'both retires a memory and supersedes one',
-      );
-    }
-
     return new MemoryProposal(
       input.id,
-      input.kind,
       input.body,
       input.scope,
       input.provenance,
-      input.source,
-      input.supersedes,
-      input.retires,
+      input.forgets,
       input.recordedAt,
       input.stage,
     );
@@ -213,142 +146,181 @@ export class MemoryProposal {
     return this.stage.kind;
   }
 
-  get decision(): MemoryDecision | null {
-    return this.stage.kind === 'proposed' ? null : this.stage.decision;
+  get written(): WrittenMemory | null {
+    const { stage } = this;
+
+    return stage.kind === 'proposed' || stage.kind === 'accepted'
+      ? null
+      : stage.written;
   }
 
-  get proposed(): boolean {
+  /** Who accepted it to be written, and when; null while proposed, or when closed before it was accepted. */
+  get acceptance(): MemoryAcceptance | null {
+    return this.stage.kind === 'proposed' ? null : this.stage.acceptance;
+  }
+
+  /** Not settled yet: proposed, accepted, or in a pull request still open. */
+  get pending(): boolean {
+    return (
+      this.stage.kind === 'proposed' ||
+      this.stage.kind === 'accepted' ||
+      this.stage.kind === 'opened'
+    );
+  }
+
+  /** Waiting for a person to accept or dismiss it. */
+  get undecided(): boolean {
     return this.stage.kind === 'proposed';
   }
 
-  get editable(): boolean {
-    return this.proposed && !this.retires;
+  /** Accepted, but no memory set of its team takes it: it waits to be copied by hand, or for a writable folder. */
+  get waitsForFolder(): boolean {
+    return this.stage.kind === 'accepted' && this.stage.unwritable;
   }
 
-  inactiveIn(current: readonly Memory[]): readonly string[] {
-    return this.retires
-      ? inactiveOf([this.retires.memory], current, this.scope.teamId)
-      : [];
+  /** Accepted and not written yet, with a memory set to take it as far as the last drafting knew. */
+  get unwritten(): boolean {
+    return this.stage.kind === 'accepted' && !this.stage.unwritable;
   }
 
-  get comparable(): boolean {
-    return this.proposed && !this.retires;
+  /** Accepted, so a drafting writes it into a pull request: not written yet, or in one still open. */
+  get toWrite(): boolean {
+    return this.stage.kind === 'accepted' || this.stage.kind === 'opened';
   }
 
-  get fromOutside(): boolean {
-    return this.source === 'outside';
+  get settledAt(): Date | null {
+    return this.stage.kind === 'merged' || this.stage.kind === 'closed'
+      ? this.stage.at
+      : null;
   }
 
-  proposedIn(runId: RunId): boolean {
-    return this.proposed && this.provenance.runId.equals(runId);
+  undecidedIn(runId: RunId): boolean {
+    return this.undecided && this.provenance.runId.equals(runId);
+  }
+
+  pendingIn(runId: RunId): boolean {
+    return this.pending && this.provenance.runId.equals(runId);
   }
 
   matches(other: MemoryProposal): boolean {
-    if (this.retires || other.retires) {
+    if (this.forgets || other.forgets) {
       return Boolean(
-        this.retires &&
-        other.retires &&
-        this.retires.memory.equals(other.retires.memory),
+        this.forgets &&
+        other.forgets &&
+        this.forgets.key.equals(other.forgets.key),
       );
     }
 
-    return this.kind === other.kind && this.body.equals(other.body);
+    return this.body.equals(other.body);
   }
 
-  approve(decision: MemoryDecision, body?: string): MemoryProposal {
-    if (this.retires && body !== undefined && body !== this.body.value) {
-      throw new InvalidMemoryError(
-        'is approved as it stands when it retires a memory',
-      );
-    }
+  writtenTo(setId: MemorySetId, name: MemoryName): boolean {
+    const { written } = this;
 
-    return this.decided(
-      'approve',
-      decision,
-      body === undefined ? this.body : MemoryBody.of(body),
+    return (
+      written !== null &&
+      written.setId.equals(setId) &&
+      written.name.equals(name)
     );
   }
 
-  reject(decision: MemoryDecision): MemoryProposal {
-    return this.decided('reject', decision, this.body);
+  inPullRequest(url: PullRequestUrl): boolean {
+    return this.written?.pullRequest.equals(url) ?? false;
   }
 
-  lapse(): MemoryProposal {
-    const onlyApprovedRetirementsLapse = (): InconsistentStateError =>
-      new InconsistentStateError(
-        'memory proposal',
-        'lapses only an approved retirement',
-      );
+  /** A person accepts it, so the next drafting writes it into a pull request. */
+  accepted(by: UserId, at: Date): MemoryProposal {
+    return this.moved({
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('accept', this.state, () =>
+        this.alreadyDecided(),
+      ),
+      acceptance: { by, at },
+      unwritable: false,
+    });
+  }
+
+  /** Notes whether the last drafting found no memory set to write this accepted proposal to. */
+  unwritableAs(unwritable: boolean): MemoryProposal {
     const { stage } = this;
 
-    if (stage.kind !== 'approved' || !this.retires) {
-      throw onlyApprovedRetirementsLapse();
+    if (stage.kind !== 'accepted') {
+      throw this.alreadyDecided();
     }
 
-    return new MemoryProposal(
-      this.id,
-      this.kind,
-      this.body,
-      this.scope,
-      this.provenance,
-      this.source,
-      this.supersedes,
-      this.retires,
-      this.recordedAt,
-      {
-        kind: MEMORY_PROPOSAL_LIFECYCLE.next('lapse', stage.kind),
-        decision: stage.decision,
-      },
-    );
+    return stage.unwritable === unwritable
+      ? this
+      : this.moved({ ...stage, unwritable });
   }
 
-  restore(): MemoryProposal {
-    const proposed = MEMORY_PROPOSAL_LIFECYCLE.next(
-      'restore',
-      this.state,
-      () => this.alreadyDecided,
-    );
+  opened(written: WrittenMemory): MemoryProposal {
+    const { stage } = this;
 
-    return new MemoryProposal(
-      this.id,
-      this.kind,
-      this.body,
-      this.scope,
-      this.provenance,
-      this.source,
-      this.supersedes,
-      this.retires,
-      this.recordedAt,
-      { kind: proposed },
-    );
+    if (stage.kind !== 'accepted' && stage.kind !== 'opened') {
+      throw this.alreadyDecided();
+    }
+
+    return this.moved({
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('open', stage.kind),
+      written,
+      acceptance: stage.acceptance,
+    });
   }
 
-  private get alreadyDecided(): MemoryAlreadyDecidedError {
+  /** Takes it back out of the pull request it was written into, to wait, still accepted, to be written again. */
+  withdrawn(): MemoryProposal {
+    const { stage } = this;
+
+    if (stage.kind !== 'opened') {
+      throw this.alreadyDecided();
+    }
+
+    return this.moved({
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('withdraw', stage.kind),
+      acceptance: stage.acceptance,
+      unwritable: false,
+    });
+  }
+
+  merged(at: Date): MemoryProposal {
+    const { stage } = this;
+
+    if (stage.kind !== 'opened') {
+      throw this.alreadyDecided();
+    }
+
+    return this.moved({
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('merge', stage.kind),
+      written: stage.written,
+      at,
+      acceptance: stage.acceptance,
+    });
+  }
+
+  closed(at: Date, by: UserId | null): MemoryProposal {
+    return this.moved({
+      kind: MEMORY_PROPOSAL_LIFECYCLE.next('close', this.state, () =>
+        this.alreadyDecided(),
+      ),
+      written: this.written,
+      at,
+      by,
+      acceptance: this.acceptance,
+    });
+  }
+
+  private alreadyDecided(): MemoryAlreadyDecidedError {
     return new MemoryAlreadyDecidedError(this.id.value, this.state);
   }
 
-  private decided(
-    event: 'approve' | 'reject',
-    decision: MemoryDecision,
-    body: MemoryBody,
-  ): MemoryProposal {
-    const kind = MEMORY_PROPOSAL_LIFECYCLE.next(
-      event,
-      this.state,
-      () => this.alreadyDecided,
-    );
-
+  private moved(stage: MemoryProposalStage): MemoryProposal {
     return new MemoryProposal(
       this.id,
-      this.kind,
-      body,
+      this.body,
       this.scope,
       this.provenance,
-      this.source,
-      this.supersedes,
-      this.retires,
+      this.forgets,
       this.recordedAt,
-      { kind, decision },
+      stage,
     );
   }
 }

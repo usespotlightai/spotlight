@@ -14,7 +14,7 @@ import {
   type RememberedAt,
   Remembering,
 } from '@memory/domain/services/remembering';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -26,7 +26,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export interface ProposingRun {
   readonly remembering: Remembering;
   readonly teamId: TeamId;
-  readonly id: MemoryId;
+  readonly id: MemoryProposalId;
   readonly at: RememberedAt;
   readonly now: Date;
 }
@@ -37,7 +37,7 @@ interface Proposing {
   readonly teamId: TeamId;
   readonly task: RememberedTask;
   readonly at: Omit<RememberedAt, 'cited'>;
-  readonly id: MemoryId;
+  readonly id: MemoryProposalId;
 }
 
 export class RunProposing {
@@ -82,8 +82,8 @@ export class RunProposing {
       runId: run.id,
       teamId: run.teamId,
       task,
-      at: { runContext, steps, fromOutside: task.fromOutside },
-      id: MemoryId.of(this.ids.generate()),
+      at: { runContext, steps },
+      id: MemoryProposalId.of(this.ids.generate()),
     };
     const proposed = await this.proposedOnce(proposing, build).catch(
       (error: unknown) => {
@@ -103,7 +103,7 @@ export class RunProposing {
   private proposedOnce(
     proposing: Proposing,
     build: (run: ProposingRun) => MemoryProposal | Promise<MemoryProposal>,
-  ): Promise<{ id: MemoryId }> {
+  ): Promise<{ id: MemoryProposalId }> {
     const { remembering, runId, task } = proposing;
 
     return this.transaction.inTransaction(async () => {

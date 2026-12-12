@@ -91,7 +91,7 @@ const routes: RoutesPort = {
     return { outcome: 'requested' };
   },
   remember: async () => randomUUID(),
-  retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
+  retire: async () => ({ outcome: 'proposed', retirementId: 'upkeep_1' }),
   progress: async () => progresses.progress(),
   withdraw: async () => undefined,
 };
@@ -125,6 +125,7 @@ const configOf = (tools: readonly string[]) => ({
   tools: [...tools],
   decisions: false,
   memories: false,
+  memoryFiles: [],
 });
 
 const ranAt = async (input: Ran): Promise<void> => {

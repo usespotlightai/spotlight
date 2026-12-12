@@ -2,159 +2,96 @@ import { describe, expect, it } from 'vitest';
 
 import {
   acceptProposal,
-  editMemory,
   listChatJournalRuns,
   listChats,
   listTasks,
   listTeamMemories,
+  listTeamMemorySets,
   readChat,
   readChatJournal,
-  readTeamMemory,
   remember,
-  restoreTeamMemory,
-  retireMemory,
   sendChatMessage,
   startChat,
-  writeMemory,
 } from '@/lib/api';
 import { serveMockApi } from '@/mocks/testing';
-import { DELIVERY_ID, GROWTH_ID, PLATFORM_ID } from '@/mocks/world';
+import { GROWTH_ID, PLATFORM_ID } from '@/mocks/world';
 
 const team = { teamId: PLATFORM_ID };
 
-const memoryIds = async (query: Record<string, string> = {}) => {
+const memoryKeys = async (query: Record<string, string> = {}) => {
   const { data } = await listTeamMemories({
     path: team,
     query,
     throwOnError: true,
   });
-  return data.map((memory) => memory.id);
+  return data.map((memory) => memory.key);
 };
 
 describe('the mock team memories', () => {
   serveMockApi();
 
-  it('lists what each team remembers, active by default', async () => {
+  it('lists what each team remembers, the newest first', async () => {
     const { data: growth } = await listTeamMemories({
       path: { teamId: GROWTH_ID },
       throwOnError: true,
     });
 
-    expect(await memoryIds()).toEqual(
+    expect(growth.map((memory) => memory.key)).toContain('copy-voice');
+    expect((await memoryKeys()).slice(0, 2)).toEqual([
+      'drain-webhook-retries-first',
+      'delivery/implementation/gone-is-permanent',
+    ]);
+  });
+
+  it('narrows the list by line and station keys, repository and words', async () => {
+    expect(await memoryKeys({ line: 'delivery' })).not.toContain(
+      'drain-webhook-retries-first',
+    );
+    expect(
+      await memoryKeys({ line: 'delivery', station: 'implementation' }),
+    ).toContain('delivery/implementation/gone-is-permanent');
+    expect(await memoryKeys({ repository: 'acme/worker' })).toEqual(
       expect.arrayContaining([
-        'memory_billing',
-        'memory_gone',
-        'memory_staging',
+        'delivery/implementation/gone-is-permanent',
+        'delivery/restart-staging-worker',
       ]),
     );
-    expect(await memoryIds()).not.toContain('memory_flaky');
-    expect(growth.length).toBeGreaterThan(0);
-  });
-
-  it('narrows by status, kind, line, station, repository and path', async () => {
-    expect(await memoryIds({ status: 'retired' })).toEqual([
-      'memory_flaky',
-      'memory_branches',
+    expect(
+      (await listTeamMemories({ path: team, throwOnError: true })).data.find(
+        (each) => each.key === 'delivery/implementation/gone-is-permanent',
+      ),
+    ).toMatchObject({
+      file: {
+        repository: 'acme/handbook',
+        path: 'memory/platform/delivery/implementation/gone-is-permanent.md',
+      },
+      writable: true,
+    });
+    expect(await memoryKeys({ search: 'trigram' })).toEqual([
+      'delivery/implementation/search-through-trigram-index',
     ]);
-    expect(await memoryIds({ kind: 'rationale' })).toEqual(['memory_gone']);
-    expect(await memoryIds({ lineId: DELIVERY_ID })).not.toContain(
-      'memory_billing',
-    );
-    expect(await memoryIds({ stationId: 'station_implementation' })).toContain(
-      'memory_gone',
-    );
-    expect(await memoryIds({ repository: 'acme/worker' })).toEqual(
-      expect.arrayContaining(['memory_gone', 'memory_staging']),
-    );
-    expect(await memoryIds({ path: 'src/retries' })).toEqual(['memory_gone']);
   });
 
-  it('opens a memory with where it came from and what replaced it', async () => {
-    const { data: gone } = await readTeamMemory({
-      path: { ...team, memoryId: 'memory_gone' },
-      throwOnError: true,
-    });
-    const { data: branches } = await readTeamMemory({
-      path: { ...team, memoryId: 'memory_branches' },
-      throwOnError: true,
-    });
-
-    expect(gone.provenance).toEqual({
-      taskId: 'task_retries',
-      runId: 'run_retries_2',
-    });
-    expect(branches.successor?.id).toBe('memory_branches_ticket');
-  });
-
-  it('writes, edits and retires memories', async () => {
-    const { data: written } = await writeMemory({
+  it('lists the memory sets of the team, with their source folders', async () => {
+    const { data } = await listTeamMemorySets({
       path: team,
-      body: {
-        kind: 'environment',
-        body: 'Run the worker tests with REDIS_URL pointing at the local container.',
-        lineId: DELIVERY_ID,
-        repository: 'acme/worker',
-      },
-      throwOnError: true,
-    });
-    const { data: edited } = await editMemory({
-      path: { ...team, memoryId: 'memory_gone' },
-      body: {
-        kind: 'rationale',
-        body: 'A 410 Gone is permanent: drop the delivery and tell the endpoint owner.',
-        lineId: DELIVERY_ID,
-        stationId: 'station_implementation',
-        repository: 'acme/worker',
-        paths: ['src/retries/deliver.ts'],
-      },
-      throwOnError: true,
-    });
-    const { data: retired } = await retireMemory({
-      path: { ...team, memoryId: 'memory_staging' },
-      body: { reason: 'The worker now reloads its limits on deploy.' },
       throwOnError: true,
     });
 
-    expect(written.scope).toBe('line');
-    expect(written.source).toBe('person');
-    expect(edited.superseded?.id).toBe('memory_gone');
-    expect(edited.provenance).toEqual({
-      taskId: 'task_retries',
-      runId: 'run_retries_2',
+    expect(
+      data.find((each) => each.setId === 'set_platform_delivery'),
+    ).toMatchObject({
+      line: 'delivery',
+      station: null,
+      source: { repository: 'acme/handbook', path: 'memory/platform/delivery' },
+      writable: true,
     });
-    expect(retired.retirement?.reason).toBe(
-      'The worker now reloads its limits on deploy.',
-    );
-    expect(await memoryIds()).toEqual(
-      expect.arrayContaining([written.id, edited.id]),
-    );
-    expect(await memoryIds({ status: 'retired' })).toEqual(
-      expect.arrayContaining(['memory_gone', 'memory_staging']),
-    );
-  });
-
-  it('restores a memory a person retired', async () => {
-    const { data: retired } = await retireMemory({
-      path: { ...team, memoryId: 'memory_staging' },
-      body: { reason: 'Wrong.' },
-      throwOnError: true,
-    });
-    const { data: restored } = await restoreTeamMemory({
-      path: { ...team, memoryId: 'memory_staging' },
-      throwOnError: true,
-    });
-
-    expect(retired.restorable).toBe(true);
-    expect(restored.status).toBe('active');
-    expect(restored.retirement).toBeNull();
-    expect(restored.restorable).toBe(false);
-    expect(await memoryIds()).toContain('memory_staging');
   });
 
   it('takes a memory an agent requests to remember', async () => {
     const { data } = await remember({
       path: { runId: 'run_retries_3' },
-      body: { kind: 'failure', body: 'The consumer test needs Redis running.' },
+      body: { body: 'The consumer test needs Redis running.' },
       throwOnError: true,
     });
 
@@ -252,13 +189,9 @@ describe('the mock team area in an empty workspace', () => {
     const { response } = await readChat({
       path: { ...team, chatId: 'chat_retries' },
     });
-    const { response: memory } = await readTeamMemory({
-      path: { ...team, memoryId: 'memory_gone' },
-    });
 
     expect(memories).toEqual([]);
     expect(chats).toEqual({ items: [], next: null });
     expect(response?.status).toBe(404);
-    expect(memory?.status).toBe(404);
   });
 });

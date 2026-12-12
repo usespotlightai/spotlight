@@ -24,6 +24,7 @@ const PARTS: StationConfigParts = {
   tools: [],
   decisions: false,
   memories: false,
+  memoryFiles: [],
 };
 
 const configured = (

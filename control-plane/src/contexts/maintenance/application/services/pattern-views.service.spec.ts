@@ -9,6 +9,7 @@ import type {
   StationIcon,
   StationIconsPort,
 } from '@maintenance/application/ports/station-icons.port';
+import type { UsageMemoriesPort } from '@maintenance/application/ports/usage-memories.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -118,6 +119,7 @@ const viewsOf = (
     partial<LinesPort>({ line: async () => line }),
     partial<RunCountsPort>({ atStation: async () => [0, 0] }),
     partial<WorkPort>({ taskNames, mergedPullRequests: async () => [] }),
+    partial<UsageMemoriesPort>({}),
     { ofLines },
     partial<ClockPort>({ now: () => NOW }),
   );

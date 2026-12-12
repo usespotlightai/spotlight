@@ -5,16 +5,51 @@ import type {
   TeamMemoryUse,
   TeamMemoryUsePort,
 } from '@memory/application/ports/team-memory-use.port';
-import { MemoryHandle } from '@memory/domain/value-objects/memory-handle.vo';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
-import { MemoryRetirement } from '@memory/domain/value-objects/memory-retirement.vo';
-import { memory } from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
+import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import {
+  memoryProposal,
+  memoryRetirement,
+  memoryRevision,
+} from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { and, count, desc, eq, gte, inArray, lt } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+} from 'drizzle-orm';
+
+type RevisionRow = Pick<
+  typeof memoryRevision.$inferSelect,
+  'id' | 'lineKey' | 'stationKey' | 'name' | 'body' | 'setId' | 'stoodFrom'
+>;
+
+const keyOf = (row: RevisionRow): string =>
+  MemoryKey.of({
+    line: row.lineKey,
+    station: row.stationKey,
+    name: MemoryName.of(row.name),
+  }).value;
+
+const REVISION = {
+  id: memoryRevision.id,
+  lineKey: memoryRevision.lineKey,
+  stationKey: memoryRevision.stationKey,
+  name: memoryRevision.name,
+  body: memoryRevision.body,
+  setId: memoryRevision.setId,
+  stoodFrom: memoryRevision.stoodFrom,
+  stoodUntil: memoryRevision.stoodUntil,
+};
 
 @Injectable()
 export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
@@ -22,25 +57,25 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
 
   async described(
     workspaceId: string,
-    memories: readonly string[],
+    revisions: readonly string[],
   ): Promise<readonly DescribedMemory[]> {
-    if (memories.length === 0) {
+    if (revisions.length === 0) {
       return [];
     }
 
     const rows = await this.context.db
-      .select({ memoryId: memory.id, handle: memory.handle, body: memory.body })
-      .from(memory)
+      .select(REVISION)
+      .from(memoryRevision)
       .where(
         and(
-          eq(memory.workspaceId, workspaceId),
-          inArray(memory.id, [...memories]),
+          eq(memoryRevision.workspaceId, workspaceId),
+          inArray(memoryRevision.id, [...revisions]),
         ),
       );
 
     return rows.map((row) => ({
-      memoryId: row.memoryId,
-      handle: MemoryHandle.of(row.handle).value,
+      revisionId: row.id,
+      key: keyOf(row),
       body: row.body,
     }));
   }
@@ -48,99 +83,133 @@ export class DrizzleTeamMemoryUse implements TeamMemoryUsePort {
   async standing(
     workspaceId: string,
     teamId: string,
-    memories: readonly string[],
+    revisions: readonly string[],
   ): Promise<readonly TeamMemoryStanding[]> {
-    if (memories.length === 0) {
+    if (revisions.length === 0) {
       return [];
     }
 
     const rows = await this.context.db
-      .select({
-        memoryId: memory.id,
-        handle: memory.handle,
-        body: memory.body,
-        status: memory.status,
-        approvedAt: memory.approvedAt,
-      })
-      .from(memory)
+      .select(REVISION)
+      .from(memoryRevision)
       .where(
         and(
-          eq(memory.workspaceId, workspaceId),
-          eq(memory.teamId, teamId),
-          inArray(memory.id, [...memories]),
+          eq(memoryRevision.workspaceId, workspaceId),
+          eq(memoryRevision.teamId, teamId),
+          inArray(memoryRevision.id, [...revisions]),
         ),
       );
 
     return rows.map((row) => ({
-      memoryId: row.memoryId,
-      handle: MemoryHandle.of(row.handle).value,
+      revisionId: row.id,
+      key: keyOf(row),
       body: row.body,
-      active: row.status === 'active',
-      activeSince: row.approvedAt,
+      standing: row.stoodUntil === null,
+      standingSince: row.stoodFrom,
     }));
   }
 
   async between(window: MemoryUseWindow): Promise<TeamMemoryUse> {
-    const ofTeam = and(
-      eq(memory.workspaceId, window.workspaceId),
-      eq(memory.teamId, window.teamId),
-    );
-    const active = firstOf(
+    const standing = firstOf(
       await this.context.db
         .select({ memories: count() })
-        .from(memory)
-        .where(and(ofTeam, eq(memory.status, 'active'))),
+        .from(memoryRevision)
+        .where(
+          and(
+            eq(memoryRevision.workspaceId, window.workspaceId),
+            eq(memoryRevision.teamId, window.teamId),
+            isNull(memoryRevision.stoodUntil),
+          ),
+        ),
     );
-
     const retired = await this.context.db
       .select({
-        memoryId: memory.id,
-        handle: memory.handle,
-        body: memory.body,
-        reason: memory.retireReason,
-        by: memory.retiredById,
-        at: memory.retiredAt,
-        supersededBy: memory.supersededBy,
+        ...REVISION,
+        reason: memoryRetirement.reason,
+        at: memoryRetirement.settledAt,
       })
-      .from(memory)
+      .from(memoryRetirement)
+      .innerJoin(
+        memoryRevision,
+        eq(memoryRevision.id, memoryRetirement.revisionId),
+      )
       .where(
         and(
-          ofTeam,
-          gte(memory.retiredAt, window.from),
-          lt(memory.retiredAt, window.to),
+          eq(memoryRetirement.workspaceId, window.workspaceId),
+          eq(memoryRetirement.teamId, window.teamId),
+          eq(memoryRetirement.state, 'merged'),
+          gte(memoryRetirement.settledAt, window.from),
+          lt(memoryRetirement.settledAt, window.to),
         ),
-      )
-      .orderBy(desc(memory.retiredAt));
+      );
+    const forgets = await this.context.db
+      .select({
+        setId: memoryProposal.writtenSetId,
+        name: memoryProposal.writtenName,
+        reason: memoryProposal.forgetReason,
+        at: memoryProposal.settledAt,
+      })
+      .from(memoryProposal)
+      .where(
+        and(
+          eq(memoryProposal.teamId, window.teamId),
+          eq(memoryProposal.state, 'merged'),
+          isNotNull(memoryProposal.forgets),
+          gte(memoryProposal.settledAt, window.from),
+          lt(memoryProposal.settledAt, window.to),
+        ),
+      );
+    const forgotten = await Promise.all(
+      forgets.map(async (row) => {
+        const { setId, name, at } = row;
 
-    return {
-      activeCount: active?.memories ?? 0,
-      flagged: retired.flatMap((row) => {
-        if (!row.at) {
+        if (!nonEmpty(setId) || !nonEmpty(name) || !at) {
           return [];
         }
 
-        const retirement = MemoryRetirement.rehydrate({
-          at: row.at,
-          by: nonEmpty(row.by) ? UserId.of(row.by) : null,
-          reason: row.reason,
-          supersededBy: nonEmpty(row.supersededBy)
-            ? MemoryId.of(row.supersededBy)
-            : null,
-        });
+        const revision = firstOf(
+          await this.context.db
+            .select(REVISION)
+            .from(memoryRevision)
+            .where(
+              and(
+                eq(memoryRevision.setId, setId),
+                eq(memoryRevision.name, name),
+                lt(memoryRevision.stoodFrom, at),
+              ),
+            )
+            .orderBy(desc(memoryRevision.stoodFrom))
+            .limit(1),
+        );
 
-        return retirement.flaggedWrong
-          ? [
-              {
-                memoryId: row.memoryId,
-                handle: MemoryHandle.of(row.handle).value,
-                body: row.body,
-                reason: retirement.reason,
-                by: retirement.by?.value ?? null,
-                at: retirement.at,
-              },
-            ]
-          : [];
+        return revision ? [{ revision, reason: row.reason ?? '', at }] : [];
       }),
+    );
+
+    return {
+      standingCount: standing?.memories ?? 0,
+      forgotten: [
+        ...retired.flatMap((row) =>
+          row.at
+            ? [
+                {
+                  revisionId: row.id,
+                  key: keyOf(row),
+                  body: row.body,
+                  reason: row.reason,
+                  at: row.at,
+                },
+              ]
+            : [],
+        ),
+        ...forgotten.flat().map(({ revision, reason, at }) => ({
+          revisionId: revision.id,
+          key: keyOf(revision),
+          body: revision.body,
+          reason,
+          at,
+        })),
+      ].sort((one, other) => other.at.getTime() - one.at.getTime()),
     };
   }
 }

@@ -58,6 +58,11 @@ import {
   type StationDelivers,
 } from '@maintenance/domain/services/filing-station';
 import { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
+import {
+  MEMORY_CHANGE_PULL_REQUEST_STATES,
+  type MemoryChangePullRequest,
+  type MemoryChangePullRequestState,
+} from '@maintenance/domain/services/memory-change-pull-request';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CORRECTION_UNCHECKABLE_REASONS } from '@maintenance/domain/value-objects/correction-uncheckable';
 import {
@@ -535,6 +540,24 @@ class FixProofResponseDto {
   }
 }
 
+class MemoryChangePullRequestResponseDto {
+  @ApiProperty({ example: 'https://github.com/acme/handbook/pull/7' })
+  readonly url: string;
+
+  @ApiProperty({
+    enum: MEMORY_CHANGE_PULL_REQUEST_STATES,
+    enumName: 'MemoryChangePullRequestState',
+    description:
+      'open while the team reviews it, merged once the change applies, closed once the team turns it down',
+  })
+  readonly state: MemoryChangePullRequestState;
+
+  constructor(pullRequest: MemoryChangePullRequest) {
+    this.url = pullRequest.url;
+    this.state = pullRequest.state;
+  }
+}
+
 class PatternRouteResponseDto {
   @ApiProperty({
     enum: PATTERN_FILING_KINDS,
@@ -547,22 +570,48 @@ class PatternRouteResponseDto {
   @ApiProperty({ type: String, nullable: true, example: 'task_1' })
   readonly taskId: string | null;
 
-  @ApiProperty({ type: String, nullable: true, example: 'memory_1' })
-  readonly memoryId: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'proposal_1',
+    description: 'The memory proposal a memory route waits in',
+  })
+  readonly proposalId: string | null;
 
   @ApiProperty({
     type: String,
     nullable: true,
-    example: 'upkeep_1',
-    description: 'The memory review the change waits in',
+    example: 'revision_1',
+    description: 'The revision of the memory file a memory change retires',
   })
-  readonly upkeepId: string | null;
+  readonly revisionId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'retirement_1',
+    description:
+      'The retirement whose pull request deletes the memory file, while the team reviews it',
+  })
+  readonly retirementId: string | null;
+
+  @ApiProperty({
+    type: MemoryChangePullRequestResponseDto,
+    nullable: true,
+    description:
+      'The pull request of a memory change; null before it opens one, and for every other route',
+  })
+  readonly pullRequest: MemoryChangePullRequestResponseDto | null;
 
   constructor(route: PatternRouteDto) {
     this.kind = route.kind;
     this.taskId = route.taskId;
-    this.memoryId = route.memoryId;
-    this.upkeepId = route.upkeepId;
+    this.proposalId = route.proposalId;
+    this.revisionId = route.revisionId;
+    this.retirementId = route.retirementId;
+    this.pullRequest = route.pullRequest
+      ? new MemoryChangePullRequestResponseDto(route.pullRequest)
+      : null;
   }
 }
 

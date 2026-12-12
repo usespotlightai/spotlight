@@ -233,12 +233,12 @@ describe('purposeSlicesFrom', () => {
       purposeSlicesFrom({ amount: 4, currency: 'USD' }, [
         { source: 'assist.replays.change-judge', amount: 1, runs: 2 },
         { source: 'assist.insights.judge', amount: 1, runs: 3 },
-        { source: 'assist.memory.compare-proposals', amount: 1, runs: 1 },
+        { source: 'assist.maintenance.group-corrections', amount: 1, runs: 1 },
         { source: 'deployment.probe', amount: 1, runs: 1 },
       ]),
     ).toEqual([
       { purpose: 'judging', amount: 2, share: 0.5, runs: 5 },
-      { purpose: 'memory', amount: 1, share: 0.25, runs: 1 },
+      { purpose: 'maintenance', amount: 1, share: 0.25, runs: 1 },
       { purpose: 'other', amount: 1, share: 0.25, runs: 1 },
     ]);
   });

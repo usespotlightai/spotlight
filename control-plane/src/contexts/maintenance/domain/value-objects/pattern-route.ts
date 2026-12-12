@@ -14,10 +14,10 @@ export type PatternFilingKind = (typeof PATTERN_FILING_KINDS)[number];
 export type PatternRoute =
   | { readonly kind: 'task'; readonly taskId: TaskId }
   | { readonly kind: 'search' }
-  | { readonly kind: 'memory'; readonly memoryId: string }
+  | { readonly kind: 'memory'; readonly proposalId: string }
   | { readonly kind: 'team' }
   | {
       readonly kind: 'memory-change';
-      readonly memoryId: string;
-      readonly upkeepId: string;
+      readonly revisionId: string;
+      readonly retirementId: string;
     };

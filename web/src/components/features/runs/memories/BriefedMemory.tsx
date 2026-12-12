@@ -1,34 +1,36 @@
-import { RetirementNote } from '@/components/features/memory/RetirementNote';
+import { GitHubFileLink } from '@/components/features/memory/GitHubFileLink';
 import { MemoryCard } from '@/components/features/runs/memories/MemoryCard';
-import { MemoryHandleLink } from '@/components/features/runs/memories/MemoryHandleLink';
-import { KIND_LABELS, type TeamMemory } from '@/lib/memory';
+import { MemoryKeyLink } from '@/components/features/runs/memories/MemoryKeyLink';
+import { type Memory, memoryFileUrl } from '@/lib/memory';
 
 type BriefedMemoryProps = {
   slug: string;
   teamId: string;
-  memory: TeamMemory;
+  memory: Memory;
 };
 
 export function BriefedMemory({ slug, teamId, memory }: BriefedMemoryProps) {
+  const deletion =
+    memory.stoodUntil === null ? memoryFileUrl(memory, 'delete') : null;
+
   return (
     <MemoryCard
       slot="run-briefed-memory"
       body={memory.body}
       about={[
-        KIND_LABELS[memory.kind],
-        <MemoryHandleLink
-          key="handle"
+        <MemoryKeyLink
+          key="key"
           slug={slug}
           teamId={teamId}
-          memoryId={memory.id}
-          handle={memory.handle}
+          memoryKey={memory.key}
         />,
       ]}
-      retirable={
-        memory.status === 'active' ? { teamId, memoryId: memory.id } : null
-      }
-      footer={
-        memory.retirement && <RetirementNote retirement={memory.retirement} />
+      action={
+        deletion !== null && (
+          <GitHubFileLink size="sm" href={deletion}>
+            This was wrong
+          </GitHubFileLink>
+        )
       }
     />
   );
