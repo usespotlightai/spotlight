@@ -38,6 +38,7 @@ import {
   patternNoiseOf,
   replayPairsOf,
   sentBackLackOf,
+  sentBackOf,
   sidesReadOf,
   wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
@@ -1161,5 +1162,17 @@ describe('calibrationOrderOf (R10-22)', () => {
       'task_of_back_2',
     ]);
     expect(tasksOf({ uncorrected: [], sentBack: [] })).toEqual([]);
+  });
+});
+
+describe('sentBackOf (R11-P3-23)', () => {
+  it('puts a run people sent back on the sent-back side unless its team retracted the send-back, and every run a correction faults', () => {
+    expect([
+      ...sentBackOf(
+        ['run_sent', 'run_retracted'],
+        new Set(['run_faulted']),
+        new Set(['run_retracted']),
+      ),
+    ]).toEqual(['run_sent', 'run_faulted']);
   });
 });
