@@ -34,7 +34,7 @@ const REMOVE: ClaimRef = { claim: 'Lists each finding.', change: 'remove' };
 
 const blind = { before: ACCEPTED_ONLY, after: LOOSER };
 
-describe('a judge change that only loosens, read on no work people sent back (R11-P3-20)', () => {
+describe('a judge change that loosens, read on no work people sent back (R11-P3-20)', () => {
   it('is held when it only removes claims and the reading read no sent-back work', () => {
     expect(BlindLooseningHold.holds([REMOVE], blind)).toBe(true);
     expect(
@@ -54,12 +54,30 @@ describe('a judge change that only loosens, read on no work people sent back (R1
     ).toBe(false);
   });
 
-  it('leaves a change that tightens, alone or with a loosening, to open as before', () => {
+  it('holds a change that removes a claim beside one it adds or rewords', () => {
     for (const change of ['add', 'harden', 'tighten'] as const) {
       const tightening: ClaimRef = { claim: 'Adds a test.', change };
 
-      expect(BlindLooseningHold.holds([tightening], blind)).toBe(false);
-      expect(BlindLooseningHold.holds([REMOVE, tightening], blind)).toBe(false);
+      expect(BlindLooseningHold.holds([REMOVE, tightening], blind)).toBe(true);
+    }
+  });
+
+  it('holds a reword that passes more accepted work than before', () => {
+    const REWORD: ClaimRef = { claim: 'Adds a test.', change: 'tighten' };
+
+    expect(BlindLooseningHold.holds([REWORD], blind)).toBe(true);
+  });
+
+  it('leaves a change that only tightens to open as before', () => {
+    for (const change of ['add', 'harden', 'tighten'] as const) {
+      const tightening: ClaimRef = { claim: 'Adds a test.', change };
+
+      expect(
+        BlindLooseningHold.holds([tightening], {
+          before: ACCEPTED_ONLY,
+          after: ACCEPTED_ONLY,
+        }),
+      ).toBe(false);
     }
     expect(BlindLooseningHold.holds([], blind)).toBe(false);
   });

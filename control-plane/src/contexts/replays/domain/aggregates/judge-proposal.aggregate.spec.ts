@@ -67,9 +67,10 @@ const started = (
     rebase?: boolean;
     tightened?: boolean;
   } = {},
+  id = 'proposal_1',
 ) =>
   JudgeProposal.start({
-    id: JudgeProposalId.of('proposal_1'),
+    id: JudgeProposalId.of(id),
     station: {
       workspaceId: WorkspaceId.of('ws_1'),
       teamId: TeamId.of('team_1'),
@@ -438,7 +439,7 @@ describe('a judge proposal that rewords the claims its judge marks differently t
   });
 });
 
-describe('a judge proposal that only loosens the judge, read on no work people sent back (R11-P3-20)', () => {
+describe('a judge proposal that loosens the judge, read on no work people sent back (R11-P3-20)', () => {
   const ACCEPTED_ONLY = figuresOf({
     runs: 40,
     succeeded: 16,
@@ -517,14 +518,37 @@ describe('a judge proposal that only loosens the judge, read on no work people s
     ).toBe('proposed');
   });
 
-  it('is not held when it also adds or rewords a claim', () => {
-    expect(started({ removed: true }).holdsWith(blind, [])).toBe(false);
+  it('is held when it also adds or rewords a claim, as the removal still loosens it', () => {
+    expect(started({ removed: true }).holdsWith(blind, [])).toBe(true);
     expect(
       started({ added: false, removed: true, tightened: true }).holdsWith(
         blind,
         [],
       ),
+    ).toBe(true);
+  });
+
+  it('is not held when it only tightens the judge', () => {
+    expect(
+      started({}).holdsWith(
+        { before: ACCEPTED_ONLY, after: ACCEPTED_ONLY },
+        [],
+      ),
     ).toBe(false);
+  });
+
+  it('is replaced by a newer hold at the station, and only by one', () => {
+    const newer = started({ added: false, removed: true }, 'proposal_2').heldOn(
+      blind,
+      [],
+      STANDARD,
+      AT,
+    );
+
+    expect(held().supersededBy(newer, AT).stage).toBe('released');
+    expect(held().supersededBy(held(), AT).stage).toBe('held');
+    expect(held().supersededBy(removing(), AT).stage).toBe('held');
+    expect(removing().supersededBy(newer, AT).stage).toBe('proving');
   });
 
   it('is released by a later reading, on another replay, that read work people sent back', () => {

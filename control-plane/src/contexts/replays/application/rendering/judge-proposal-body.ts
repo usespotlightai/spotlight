@@ -217,11 +217,11 @@ const SIDE_TASKS = [
   },
 ] as const;
 
-// Where a proposal is held because it only loosens the judge and read no work people sent back (R11-P3-20).
+// Where a proposal is held because it loosens the judge and read no work people sent back (R11-P3-20).
 export const HELD_FOR_SENT_BACK =
   'Held: Spotlight read no work people sent back, so it can’t show the looser judge still fails it.';
 
-// A change that removes claims loosens the judge: without work people sent back, nothing shows it still fails that work (R11-P3-20). Spotlight holds one that only loosens; a person may send it, and a change that also tightens opens.
+// A change that removes claims loosens the judge: without work people sent back, nothing shows it still fails that work (R11-P3-20). Spotlight holds such a change; this says so on one a person sends anyway.
 const unreadSentBackLine = (
   before: CalibrationFigures,
   removed: readonly RemovedClaim[],

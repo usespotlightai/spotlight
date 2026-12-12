@@ -940,6 +940,26 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
 
     const [held] = await proposalsAt(LOOSE);
 
+    // A later calibration that still reads no sent-back work holds the change afresh on it, in place of the earlier hold.
+    await endedReplay(
+      await startedCalibration(LOOSE),
+      new Set(accepted.slice(0, 6)),
+    );
+    await expect
+      .poll(async () =>
+        (await proposalsAt(LOOSE)).map((each) => [each.id, each.stage]),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          [present(held).id, 'released'],
+          [expect.any(String) as unknown, 'held'],
+        ]),
+      );
+    expect(
+      (await proposalsAt(LOOSE)).filter((each) => each.stage === 'held'),
+    ).toHaveLength(1);
+    expect((await heldNoticesAt(LOOSE))[0]?.resolvedAt).toBeNull();
+
     // Work people sent back for not doing the task: the judge fails it on "Does the task.", whatever it says of tests.
     const sentBack: string[] = [];
 
@@ -975,6 +995,10 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
           [expect.any(String) as unknown, 'proposed'],
         ]),
       );
+
+    expect(
+      (await proposalsAt(LOOSE)).filter((each) => each.stage === 'held'),
+    ).toEqual([]);
 
     const proposed = (await proposalsAt(LOOSE)).find(
       (each) => each.stage === 'proposed',

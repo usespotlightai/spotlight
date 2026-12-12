@@ -2920,7 +2920,7 @@ export const stopStationCalibration = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- * Open the config pull request of the judge proposal Spotlight held, as it only loosens the judge and read no work people sent back
+ * Open the config pull request of the judge proposal Spotlight held, as it loosens the judge and read no work people sent back
  *
  * Spotlight releases such a proposal itself once a calibration reads work people sent back; this sends it before then, in the caller’s name.
  */

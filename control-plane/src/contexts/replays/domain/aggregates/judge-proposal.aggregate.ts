@@ -27,7 +27,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
-// held: proved, but it only loosens the judge and read no work people sent back (R11-P3-20); released: a later reading read that side.
+// held: proved, but it loosens the judge and read no work people sent back (R11-P3-20); released: a later reading read that side, or a newer hold at the station replaced it.
 export const JUDGE_PROPOSAL_STAGES = [
   'proving',
   'proposed',
@@ -359,7 +359,7 @@ export class JudgeProposal {
     ) {
       throw new InconsistentStateError(
         HOLDER,
-        'is held only when it only loosens the judge and read no work people sent back',
+        'is held only when it loosens the judge and read no work people sent back',
       );
     }
 
@@ -531,7 +531,7 @@ export class JudgeProposal {
     return this.state.stage === 'held';
   }
 
-  // Spotlight holds, rather than opens, a change that only loosens the judge on a reading of no work people sent back (R11-P3-20).
+  // Spotlight holds, rather than opens, a change that loosens the judge on a reading of no work people sent back (R11-P3-20).
   holdsWith(reading: Reading, effects: readonly ClaimEffect[]): boolean {
     return BlindLooseningHold.holds(
       takenOf({ ...this.state, effects }),
@@ -742,7 +742,7 @@ export class JudgeProposal {
     });
   }
 
-  // Proved, but it only loosens the judge and read no work people sent back: it waits for that side, or for a person.
+  // Proved, but it loosens the judge and read no work people sent back: it waits for that side, or for a person.
   heldOn(
     reading: Reading,
     effects: readonly ClaimEffect[],
@@ -778,6 +778,16 @@ export class JudgeProposal {
     return this.isHeld &&
       !later.replayId.equals(this.state.replayId) &&
       BlindLooseningHold.releasedBy(later.figures)
+      ? this.with({ stage: 'released', concludedAt: at })
+      : this;
+  }
+
+  // A newer hold at the station, read on a newer replay, replaces this one: the station waits on one hold at a time.
+  supersededBy(newer: JudgeProposal, at: Date): JudgeProposal {
+    return this.isHeld &&
+      newer.isHeld &&
+      !newer.id.equals(this.state.id) &&
+      newer.station.stationId.equals(this.state.station.stationId)
       ? this.with({ stage: 'released', concludedAt: at })
       : this;
   }

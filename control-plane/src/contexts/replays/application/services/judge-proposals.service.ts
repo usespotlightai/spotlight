@@ -854,12 +854,16 @@ export class JudgeProposals implements PendingJobsPort {
       return declined;
     }
 
-    // A change that only loosens the judge, read on no work people sent back, waits for that side (R11-P3-20).
+    // A change that loosens the judge, read on no work people sent back, waits for that side (R11-P3-20).
     if (proposal.holdsWith(reading, effects)) {
+      const earlier = await this.proposals.heldAt(proposal.station.stationId);
       const held = await this.saved(
         proposal.heldOn(reading, effects, this.calibrations.standard, now),
       );
 
+      if (earlier) {
+        await this.superseded(earlier, held, now);
+      }
       await this.heldNoticed(held, now);
       return held;
     }
@@ -944,6 +948,26 @@ export class JudgeProposals implements PendingJobsPort {
 
       return proposed;
     });
+  }
+
+  // The newer hold replaces an earlier one, so only one waits at the station; one a person sent meanwhile stays sent.
+  private async superseded(
+    earlier: JudgeProposal,
+    newer: JudgeProposal,
+    now: Date,
+  ): Promise<void> {
+    const superseded = earlier.supersededBy(newer, now);
+
+    if (superseded === earlier) {
+      return;
+    }
+    try {
+      await this.saved(superseded);
+    } catch (error) {
+      if (!(error instanceof JudgeProposalVersionConflictError)) {
+        throw error;
+      }
+    }
   }
 
   private async heldNoticed(held: JudgeProposal, now: Date): Promise<void> {
