@@ -34,7 +34,7 @@ describe('Insights’ outcome of a merged change, as maintenance reads it (R11-P
     ]);
   });
 
-  it('waits on an outcome Insights has not linked or still measures, and reads a superseded one as replaced', async () => {
+  it('waits on an outcome Insights has not linked or still measures, and reads a superseded or uncompared one as ended without a comparison', async () => {
     expect((await outcomeOf({ state: 'unknown' })).outcome).toEqual({
       kind: 'measuring',
     });
@@ -42,7 +42,10 @@ describe('Insights’ outcome of a merged change, as maintenance reads it (R11-P
       kind: 'measuring',
     });
     expect((await outcomeOf({ state: 'superseded' })).outcome).toEqual({
-      kind: 'replaced',
+      kind: 'uncompared',
+    });
+    expect((await outcomeOf({ state: 'uncompared' })).outcome).toEqual({
+      kind: 'uncompared',
     });
   });
 

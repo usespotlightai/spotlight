@@ -179,8 +179,8 @@ describe('the harm watch on a change whose pattern Spotlight cannot count per ru
     });
   });
 
-  it('is inconclusive when another change replaced it', () => {
-    expect(harmVerdictOf({ kind: 'replaced' }, AT, RUNNING)).toMatchObject({
+  it('is inconclusive when Insights compared nothing, as another change replaced it', () => {
+    expect(harmVerdictOf({ kind: 'uncompared' }, AT, RUNNING)).toMatchObject({
       kind: 'inconclusive',
       counts: 'station-outcome',
     });
@@ -214,7 +214,7 @@ describe('what an ended verdict found (DOP-51)', () => {
     expect(changeOutcomeOf(present(measured([])))).toBe('no-harm');
     expect(
       changeOutcomeOf(
-        present(harmVerdictOf({ kind: 'replaced' }, AT, RUNNING)),
+        present(harmVerdictOf({ kind: 'uncompared' }, AT, RUNNING)),
       ),
     ).toBe('inconclusive');
     expect(

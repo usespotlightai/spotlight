@@ -20,11 +20,12 @@ const ASK = {
 const measure = (
   name: ChangeMeasure,
   verdict: MeasureOutcome['verdict'],
+  runsBefore = 30,
 ): MeasureOutcome =>
   partial<MeasureOutcome>({
     measure: name,
     verdict,
-    runsBefore: 30,
+    runsBefore,
     runsAfter: 10,
   });
 
@@ -94,5 +95,43 @@ describe('Insights’ verdict on a merged config pull request at a station (R11-
     expect(
       await closed([measure('follow-ups-per-run', 'better')]),
     ).toMatchObject({ state: 'measured', worseOn: [] });
+  });
+
+  it('counts the runs of the measures it names: the worse ones, else the compared ones', async () => {
+    const closed = (measures: readonly MeasureOutcome[]) =>
+      verdictOf([
+        outcomeAt('station_build', {
+          kind: 'closed',
+          at: AT,
+          baseline: 'previous-config',
+          measures,
+        }),
+      ]);
+
+    expect(
+      await closed([
+        measure('follow-ups-per-run', 'no-clear-difference', 30),
+        measure('cost-per-successful-run', 'worse', 12),
+      ]),
+    ).toMatchObject({ runsBefore: 12, runsAfter: 10 });
+    expect(
+      await closed([
+        measure('follow-ups-per-run', 'no-clear-difference', 30),
+        measure('cost-per-successful-run', null, 0),
+      ]),
+    ).toMatchObject({ worseOn: [], runsBefore: 30 });
+  });
+
+  it('is uncompared when the closed outcome could compare no measure', async () => {
+    expect(
+      await verdictOf([
+        outcomeAt('station_build', {
+          kind: 'closed',
+          at: AT,
+          baseline: 'previous-config',
+          measures: [measure('follow-ups-per-run', null, 0)],
+        }),
+      ]),
+    ).toEqual({ state: 'uncompared' });
   });
 });

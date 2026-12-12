@@ -32,21 +32,22 @@ export class ConfigChangeVerdicts implements ConfigChangeVerdictsPort {
         return { state: 'measuring' };
       case 'superseded':
         return { state: 'superseded' };
-      case 'closed':
+      case 'closed': {
+        const compared = stage.measures.filter((each) => each.verdict !== null);
+        const worse = compared.filter((each) => each.verdict === 'worse');
+        const read = worse.length > 0 ? worse : compared;
+
+        if (read.length === 0) {
+          return { state: 'uncompared' };
+        }
+
         return {
           state: 'measured',
-          worseOn: stage.measures
-            .filter((each) => each.verdict === 'worse')
-            .map((each) => each.measure),
-          runsBefore: Math.max(
-            0,
-            ...stage.measures.map((each) => each.runsBefore),
-          ),
-          runsAfter: Math.max(
-            0,
-            ...stage.measures.map((each) => each.runsAfter),
-          ),
+          worseOn: worse.map((each) => each.measure),
+          runsBefore: Math.min(...read.map((each) => each.runsBefore)),
+          runsAfter: Math.min(...read.map((each) => each.runsAfter)),
         };
+      }
     }
   }
 }

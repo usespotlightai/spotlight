@@ -2230,12 +2230,12 @@ describe('following maintenance through', () => {
           );
         });
 
-        it('is inconclusive when another change replaced it before Insights measured it', async () => {
+        it('is inconclusive when Insights ended its outcome without a comparison', async () => {
           const { service, saved } = following({
             patterns: [unused()],
             progress: merged(),
             now: NOW,
-            outcome: { kind: 'replaced' },
+            outcome: { kind: 'uncompared' },
           });
 
           await service.processDue();

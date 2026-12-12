@@ -268,7 +268,7 @@ const changeVerdictViewOf = (
     worse: `Worse: ${compared}. Spotlight suggested reverting it.`,
     'no-effect': `No effect: ${compared}.`,
     inconclusive: station
-      ? 'Inconclusive: another change replaced it, or Insights did not measure enough runs, before the harm watch ended.'
+      ? 'Inconclusive: Insights could not compare the station’s runs before and after the change, so the harm watch ended without a verdict.'
       : before?.runs === 0
         ? `Inconclusive: no run at the station ${beforeWindow} the change to compare with.`
         : `Inconclusive: too few recurrences to tell; ${compared}.`,

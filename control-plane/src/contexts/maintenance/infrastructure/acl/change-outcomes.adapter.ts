@@ -20,7 +20,8 @@ export class ChangeOutcomes implements ChangeOutcomesPort {
       case 'measuring':
         return { kind: 'measuring' };
       case 'superseded':
-        return { kind: 'replaced' };
+      case 'uncompared':
+        return { kind: 'uncompared' };
       case 'measured':
         return {
           kind: 'measured',

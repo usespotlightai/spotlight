@@ -12,9 +12,10 @@ export interface ConfigChangeVerdictAsk {
 // - unknown: no run took the change yet, or Insights has not linked it to the pull request;
 // - measuring: Insights still collects the runs after it;
 // - superseded: another change replaced it before Insights measured enough runs;
-// - measured: Insights compared the runs; worseOn names each measure that got worse, none when it was no worse.
+// - uncompared: Insights closed it, but could compare no measure;
+// - measured: Insights compared the runs; worseOn names each measure that got worse, none when it was no worse, and the runs are those of the measures it read (the worse ones, else every compared one).
 export type ConfigChangeVerdictDto =
-  | { readonly state: 'unknown' | 'measuring' | 'superseded' }
+  | { readonly state: 'unknown' | 'measuring' | 'superseded' | 'uncompared' }
   | {
       readonly state: 'measured';
       readonly worseOn: readonly ChangeMeasure[];

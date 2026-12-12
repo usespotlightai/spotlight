@@ -351,14 +351,14 @@ export const changeVerdictOf = (
     : verdict('inconclusive', 'low', fewer);
 };
 
-/** Insights' outcome of a merged change at the station (change-outcome): still measuring, replaced before it measured enough runs, or measured. */
+/** Insights' outcome of a merged change at the station (change-outcome): still measuring, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured. */
 export type StationOutcome =
-  | { readonly kind: 'measuring' | 'replaced' }
+  | { readonly kind: 'measuring' | 'uncompared' }
   | ({ readonly kind: 'measured' } & StationMeasured);
 
 /**
  * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched for harm on Insights' outcome of the change at the station.
- * Spotlight judges no harm of its own: worse when Insights measured the station worse on any measure, inconclusive when it measured it no worse (it names what it measured) or the change was replaced.
+ * Spotlight judges no harm of its own: worse when Insights measured the station worse on any measure, inconclusive when it measured it no worse (it names what it measured) or ended without a comparison, as nothing more will come.
  * While Insights still measures, null until the watch ends: then not exercised when no run at the station took the change, else inconclusive.
  * Only worse says something: no harm is no evidence the change helped.
  */
@@ -391,7 +391,7 @@ export const harmVerdictOf = (
         runsAfter,
       });
     }
-    case 'replaced':
+    case 'uncompared':
       return verdict('inconclusive');
     case 'measuring':
       if (!watch.ended) {
