@@ -27,6 +27,10 @@ import { SeedLines } from '@lines/application/events/handlers/seed-lines.handler
 import { linesEventMappers } from '@lines/application/integration-events/lines.event-mappers';
 import { APPLIED_COMMITS } from '@lines/application/ports/applied-commits.port';
 import {
+  CANARY_TERMS,
+  type CanaryTermsPort,
+} from '@lines/application/ports/canary-terms.port';
+import {
   type ContentHashPort,
   LINES_CONTENT_HASH,
 } from '@lines/application/ports/content-hash.port';
@@ -150,7 +154,11 @@ export const LINES_PROVIDERS: readonly Provider[] = [
   { provide: ENABLED_AT_STATIONS, useClass: DrizzleEnabledAtStations },
   { provide: LINE_READER, useClass: DrizzleLineReader },
   { provide: LINE_IMAGES, useClass: DrizzleLineImages },
-  { provide: LINE_COMPILER, useClass: LineCompiler },
+  {
+    provide: LINE_COMPILER,
+    inject: [CANARY_TERMS],
+    useFactory: (terms: CanaryTermsPort) => new LineCompiler(terms),
+  },
   { provide: LINE_RENDERING, useClass: LineDefinitionRendering },
   { provide: LINE_RESOURCES, useClass: DrizzleLineResources },
   { provide: PUBLISHED_LINE_VIEWS, useClass: DrizzlePublishedLineViews },
@@ -230,12 +238,13 @@ export const LINES_PROVIDERS: readonly Provider[] = [
   DrizzleStationVariantRepository,
   {
     provide: STATION_VARIANTS,
-    inject: [DrizzleStationVariantRepository, LINES, CLOCK],
+    inject: [DrizzleStationVariantRepository, LINES, CLOCK, CANARY_TERMS],
     useFactory: (
       variants: DrizzleStationVariantRepository,
       lines: LinesPort,
       clock: ClockPort,
-    ) => new StationVariants(variants, lines, clock),
+      terms: CanaryTermsPort,
+    ) => new StationVariants(variants, lines, clock, terms),
   },
 
   {

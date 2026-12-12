@@ -27,7 +27,7 @@ import type {
 } from '@replays/domain/services/comparable-sample';
 import {
   type CalibrationShortfall,
-  setLackOf,
+  uncalibratedCauseOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
@@ -97,8 +97,6 @@ export interface MonthRoom {
   readonly sizedFrom: Money | null;
   // A canary month Spotlight sizes is capped by the line's search month, so raising or setting monthly_ceiling makes room.
   readonly canaryMonth?: CanaryMonth['kind'];
-  // The search ceiling a search here needs, when the policy's is too low too.
-  readonly needs?: Money | null;
 }
 
 // What replaying a pattern's tasks first, in pairs, would cost the seed, and the search ceiling whose seed share pays for it.
@@ -187,7 +185,7 @@ const replayUncalibrated = (
   }
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
-  const lack = setLackOf(warning.question, warning.tasks, warning, warning);
+  const lack = uncalibratedCauseOf(warning, warning);
 
   if (lack === 'sent-back') {
     return `${NEEDS_SENT_BACK} ${sentBackNeeded(warning.sentBackTasks, warning.minSideTasks)}`;
@@ -200,14 +198,10 @@ const replayUncalibrated = (
 
     return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: ${tooFewSides(sidesOf(warning))}. Please ${MORE_DECIDED}; ${then}.`;
   }
-  if (
-    warning.tasks >= warning.minTasks &&
-    warning.measured &&
-    warning.pairedTasks >= warning.minTasks
-  ) {
+  if (lack === 'reading-sides') {
     return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the last calibration read too few first runs on either side, and the replay set now has ${warning.uncorrectedTasks} people accepted as they were and ${warning.sentBackTasks} they sent back or corrected. Please start a calibration of the station.`;
   }
-  if (warning.tasks >= warning.minTasks) {
+  if (lack === 'paired') {
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
   }
 
@@ -449,14 +443,7 @@ const monthlyCeiling = (
     return `The searches of the line reached their monthly ceiling until ${until}.`;
   }
 
-  const planned =
-    room.needs && !room.needs.isWithin(room.planned)
-      ? room.needs
-      : room.planned;
-  const alsoCeiling =
-    planned === room.planned
-      ? ''
-      : ` and the search ceiling to ${money(planned)}`;
+  const { planned } = room;
   const setting = settingOf(room);
   const spenders =
     room.pool === 'canary'
@@ -467,10 +454,10 @@ const monthlyCeiling = (
 
   // No month's reset helps a search whose smallest plan is more than the whole month (R11-P3-31).
   if (!planned.isWithin(room.ceiling)) {
-    return `No month at ${money(room.ceiling)} ${setting} holds this search's smallest plan of ${money(planned)}; ${verb} ${setting} to at least ${money(planned)}${alsoCeiling}.`;
+    return `No month at ${money(room.ceiling)} ${setting} holds this search's smallest plan of ${money(planned)}; ${verb} ${setting} to at least ${money(planned)}.`;
   }
 
-  return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}${alsoCeiling}.`;
+  return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}.`;
 };
 
 const REASONS: Readonly<

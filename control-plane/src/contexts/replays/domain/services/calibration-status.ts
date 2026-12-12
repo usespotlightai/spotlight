@@ -1,5 +1,6 @@
 import {
   type CalibrationMeasure,
+  type KeptAgainst,
   StationCalibration,
 } from '@replays/domain/aggregates/station-calibration.aggregate';
 import {
@@ -8,9 +9,9 @@ import {
   type CalibrationShortfall,
   type Counted,
   calibrationShortfallsOf,
+  decidesFor,
   isEnoughToCalibrate,
   type PatternNoise,
-  readsSidesFor,
   type SideTasks,
   setLackOf,
   sidesReadOf,
@@ -85,7 +86,7 @@ export const calibrationStatusOf = (input: {
 
   const shortfalls = calibrationShortfallsOf(current.figures, standard);
   const borderlines = borderlinesOf(current.figures, standard);
-  const decides = readsSidesFor(question, current.figures, standard);
+  const decides = decidesFor(question, current.figures, standard);
   // On the handover question the sent-back side is the station's only guard, so missing it is never a caveat.
   const sentBackGuardFails =
     question === 'handover' && shortfalls.includes('sent-back');
@@ -129,8 +130,7 @@ export const seedCalibrates = (
     status &&
     'calibration' in status &&
     decides(status.kind) &&
-    status.calibration.setId.equals(set.id) &&
-    set.changedAt.getTime() <= status.calibration.measuredAt.getTime()
+    status.calibration.readsSetAsItStands(set)
   );
 
 export interface SettledReading {
@@ -443,11 +443,12 @@ export const calibrationFrom = (
   >,
   measures: readonly CalibrationMeasure[],
   standard: CalibrationStandard,
+  set: KeptAgainst,
   kept: StationCalibration | null = null,
 ): StationCalibration | null =>
   measures.reduce<StationCalibration | null>((current, measure) => {
     if (current) {
-      return current.remeasured(measure, standard);
+      return current.remeasured(measure, standard, set);
     }
 
     return StationCalibration.measured({ ...config, ...measure });

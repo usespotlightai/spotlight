@@ -7,6 +7,7 @@ import type {
   CanaryVariantOpened,
 } from '@replays/application/ports/canary-stations.port';
 import type { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
+import { canaryPassOf } from '@replays/domain/value-objects/canary-state';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -27,7 +28,7 @@ export class LinesCanaryStations implements CanaryStationsPort {
           windowMilliseconds: canary.windowMilliseconds,
           margin: canary.margin,
           harmMargin: canary.harmMargin,
-          onPass: canary.onPass,
+          onPass: canaryPassOf(canary.onPass),
         }
       : null;
   }

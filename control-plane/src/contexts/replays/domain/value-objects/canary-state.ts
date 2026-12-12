@@ -31,6 +31,10 @@ export const CANARY_PASSES = ['suggest', 'merge'] as const;
 
 export type CanaryPass = (typeof CANARY_PASSES)[number];
 
+// A pass a line wrote; lines checks it against CANARY_PASSES when the line is applied, so one it no longer takes only suggests.
+export const canaryPassOf = (written: string): CanaryPass =>
+  CANARY_PASSES.find((each) => each === written) ?? 'suggest';
+
 export const CANARY_SHARE_RANGE = { least: 0.2, most: 0.5 } as const;
 
 // What a canary has to show to pass: that the pattern its search was asked for went down on the pattern's own signal, or, without that signal, only that the config is no worse than live.

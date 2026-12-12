@@ -11,7 +11,6 @@ import {
   spendAmountProblem,
 } from '@lines/domain/value-objects/spend-ceiling.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
@@ -293,21 +292,17 @@ const BY_DEFAULT: LineSearchPrimitives = {
   gateWaitDays: 21,
 };
 
-// A written search ceiling must fit in a month of the line: the written monthly ceiling or the least one Spotlight sizes, and a written canary ceiling; a sized one is sized within the month.
+// A written search ceiling must fit in the months the line writes: its monthly_ceiling and its canary_monthly_ceiling.
+// A month Spotlight sizes from live spend is replays' answer, so replays checks a search's ceiling against it when the search is admitted.
 const roomProblem = (
   ceiling: SpendCeiling,
   monthlyCeiling: SpendCeiling | null,
   canaryMonthlyCeiling: SpendCeiling | null,
 ): string | null => {
-  const month =
-    monthlyCeiling ??
-    SpendCeiling.of(SIZED_SEARCH_MONTH.least, ceiling.currency, null);
   const amount = (of: SpendCeiling) => `${of.amount} ${of.currency}`;
 
-  if (ceiling.isAbove(month)) {
-    return monthlyCeiling
-      ? `the monthly_ceiling, ${amount(month)}`
-      : `${amount(month)}, the least monthly_ceiling Spotlight sizes`;
+  if (monthlyCeiling && ceiling.isAbove(monthlyCeiling)) {
+    return `the monthly_ceiling, ${amount(monthlyCeiling)}`;
   }
 
   return canaryMonthlyCeiling && ceiling.isAbove(canaryMonthlyCeiling)

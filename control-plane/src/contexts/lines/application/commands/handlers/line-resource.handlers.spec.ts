@@ -6,6 +6,7 @@ import { CreateLineHandler } from '@lines/application/commands/handlers/create-l
 import { DeleteLineHandler } from '@lines/application/commands/handlers/delete-line.handler';
 import { UpdateLineHandler } from '@lines/application/commands/handlers/update-line.handler';
 import { UpdateLineCommand } from '@lines/application/commands/update-line.command';
+import { canaryTermsFor } from '@lines/application/ports/canary-terms.fake-spec';
 import type { StationDeletionGuardPort } from '@lines/application/ports/station-deletion-guard.port';
 import { ApplyLines } from '@lines/application/services/apply-lines.service';
 import { CatalogDenials } from '@lines/application/services/catalog-denials.service';
@@ -143,7 +144,7 @@ describe('CreateLineHandler', () => {
     const handler = new CreateLineHandler(
       access(over.isAdmin),
       teams,
-      new LineCompiler(),
+      new LineCompiler(canaryTermsFor()),
       partial<ApplyLines>({ create: apply }),
       creates(),
       transaction,
@@ -277,7 +278,7 @@ describe('UpdateLineHandler', () => {
     });
     const handler = new UpdateLineHandler(
       access(over.isAdmin),
-      new LineCompiler(),
+      new LineCompiler(canaryTermsFor()),
       stored,
       partial<ApplyLines>({ reconcile }),
       transaction,

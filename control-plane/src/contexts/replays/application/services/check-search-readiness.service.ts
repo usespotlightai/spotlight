@@ -270,19 +270,22 @@ export class CheckSearchReadiness {
       needsAgent: !input.agentless,
     };
     // A borderline reading grows on more of the set's tasks before a search
-    // relies on it; whatever else holds the search back is said first.
+    // relies on it, and only for a search the month holds; whatever else holds
+    // the search back, the month included, is said first.
     const growing =
       gate?.kind === 'calibrating' &&
       calibration?.kind === 'borderline' &&
       !calibration.measuring;
     const unheld = setVerdict({ ...verdictInput, calibrating: false });
 
-    if (growing && unheld.kind === 'go') {
+    if (growing && !overMonth && unheld.kind === 'go') {
       await this.calibrations.grow(set);
     }
 
     const verdict =
-      growing && unheld.kind === 'skip' ? unheld : setVerdict(verdictInput);
+      growing && (unheld.kind === 'skip' || overMonth)
+        ? unheld
+        : setVerdict(verdictInput);
 
     if (verdict.kind === 'skip') {
       return {

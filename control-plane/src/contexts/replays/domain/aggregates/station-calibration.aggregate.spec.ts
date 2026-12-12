@@ -13,6 +13,13 @@ import { describe, expect, it } from 'vitest';
 
 const STANDARD = CalibrationStandard.of({});
 
+// The set the kept reading read, unchanged since.
+const SET = {
+  id: ReplaySetId.of('set_1'),
+  changedAt: NOW,
+  referenceQuestion: 'change',
+} as const;
+
 const figures = (paired: number, succeeded = paired) =>
   figuresOf({
     runs: paired * 2,
@@ -41,6 +48,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
+      SET,
     );
 
     expect(remeasured.replayId.value).toBe('replay_2');
@@ -57,6 +65,7 @@ describe('StationCalibration', () => {
           at: later(-1),
         },
         STANDARD,
+        SET,
       ),
     ).toBe(calibration);
     expect(
@@ -67,6 +76,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        SET,
       ),
     ).toBe(calibration);
   });
@@ -90,8 +100,58 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        SET,
       ),
     ).toBe(calibration);
+  });
+
+  it('keeps a reading of the sent-back side over a newer one of the accepted side alone on the handover question, as the status decides', () => {
+    const sentBackRead = StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figuresOf({
+        runs: 8,
+        succeeded: 8,
+        pairedTasks: 12,
+        uncorrectedTasks: 4,
+        discordantTasks: 0,
+        sentBackRuns: 16,
+        sentBackSucceeded: 0,
+        sentBackTasks: 8,
+        missedClaims: [],
+      }),
+      at: NOW,
+    });
+    const acceptedOnly = {
+      replayId: ReplayId.of('replay_2'),
+      figures: figures(12),
+      at: later(1),
+    };
+
+    const handover = { ...SET, referenceQuestion: 'handover' } as const;
+
+    expect(sentBackRead.remeasured(acceptedOnly, STANDARD, handover)).toBe(
+      sentBackRead,
+    );
+    expect(
+      sentBackRead.remeasured(acceptedOnly, STANDARD, SET).replayId.value,
+    ).toBe('replay_2');
+    // Once the set's runs changed after it, the kept reading no longer stands for the set, so the newer one replaces it.
+    expect(
+      sentBackRead.remeasured(acceptedOnly, STANDARD, {
+        ...handover,
+        changedAt: later(1),
+      }).replayId.value,
+    ).toBe('replay_2');
+    expect(
+      sentBackRead.remeasured(acceptedOnly, STANDARD, {
+        ...handover,
+        id: ReplaySetId.of('set_2'),
+      }).replayId.value,
+    ).toBe('replay_2');
   });
 
   it('takes what its own replay reads now on the sent-back side, or of the claims it missed (DOP-61)', () => {
@@ -109,6 +169,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
+      SET,
     );
 
     expect(missed).not.toBe(calibration);
@@ -130,6 +191,7 @@ describe('StationCalibration', () => {
           at: later(2),
         },
         STANDARD,
+        SET,
       ),
     ).toThrow('counts more');
   });
@@ -150,6 +212,7 @@ describe('StationCalibration', () => {
           at: later(at),
         },
         STANDARD,
+        SET,
       );
 
     const missed = reread(9, 1);
@@ -174,6 +237,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
+      SET,
     );
 
     expect(
@@ -191,6 +255,7 @@ describe('StationCalibration', () => {
           at: later(2),
         },
         STANDARD,
+        SET,
       ),
     ).toBe(kept);
   });
@@ -222,6 +287,7 @@ describe('StationCalibration', () => {
             at: later(1),
           },
           STANDARD,
+          SET,
         )
         .pullEvents(),
     ).toEqual([]);
@@ -234,6 +300,7 @@ describe('StationCalibration', () => {
             at: later(1),
           },
           STANDARD,
+          SET,
         )
         .pullEvents(),
     ).toEqual([expect.objectContaining(changed)]);
@@ -251,6 +318,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        SET,
       ),
     ).toBe(calibration);
   });
@@ -273,6 +341,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        SET,
       ).passRule,
     ).toEqual(passRule);
   });
