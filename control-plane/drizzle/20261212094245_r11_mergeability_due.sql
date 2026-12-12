@@ -1,0 +1,3 @@
+ALTER TABLE "github_pull_request" ADD COLUMN "mergeability_due_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "github_pull_request" ADD COLUMN "mergeability_unknown_reads" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+CREATE INDEX "github_pull_request_mergeability_due_idx" ON "github_pull_request" USING btree ("mergeability_due_at") WHERE "github_pull_request"."mergeability_due_at" is not null;

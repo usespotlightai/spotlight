@@ -3,7 +3,6 @@ import {
   type PullRequestComment,
   type PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
-import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
 import { PullRequestReviewSubmitted } from '@github/domain/events/pull-request-review-submitted.event';
@@ -118,6 +117,7 @@ const stored = (pullRequest: PullRequest) =>
     revertedBy: pullRequest.revertedBy,
     revertedBecause: pullRequest.revertedBecause,
     mergeable: pullRequest.mergeable,
+    mergeabilityDue: pullRequest.mergeabilityDue,
     headChecks: pullRequest.headChecks,
     version: pullRequest.isStored
       ? pullRequest.version + 1
@@ -1254,28 +1254,29 @@ describe('PullRequest', () => {
       base: 'main',
     });
     const MERGES = MergeabilityRead.of({ ...CONFLICTS, mergeable: true });
+    const UNKNOWN = MergeabilityRead.of({ ...CONFLICTS, mergeable: null });
+    const LATER = new Date(NOW.getTime() + 60_000);
+    const pushing = {
+      repository: Repository.of('acme/api'),
+      head: 'a'.repeat(40),
+      baseTip: 'b'.repeat(40),
+      pushedBy: 'ada',
+      byBot: false,
+      pushedAt: at(3),
+    };
 
-    it('says the base of an open pull request moved, and of no other', () => {
-      expect(opened().baseMoved('main').pullEvents()).toEqual([
-        new PullRequestBaseMoved(
-          WORKSPACE,
-          URL_7,
-          Repository.of('acme/api'),
-          7,
-          'main',
-        ),
-      ]);
-      for (const state of ['merged', 'closed'] as const) {
-        const done = stored(opened({ state, closedAt: MERGED }));
-
-        expect(done.baseMoved('main')).toBe(done);
-      }
+    it('is due to be read as soon as the pull request opens', () => {
+      expect(opened().mergeabilityDue?.isDueBy(NOW)).toBe(true);
+      expect(
+        received({ state: 'merged', closedAt: MERGED }).mergeabilityDue,
+      ).toBeNull();
     });
 
-    it('says it conflicts when it starts to conflict', () => {
-      const conflicting = stored(opened()).readMergeability(CONFLICTS);
+    it('says a pull request born conflicting conflicts', () => {
+      const conflicting = opened().readMergeability(CONFLICTS, LATER);
 
       expect(conflicting.mergeable).toBe(false);
+      expect(conflicting.mergeabilityDue).toBeNull();
       expect(conflicting.pullEvents()).toEqual([
         new PullRequestConflicted(
           WORKSPACE,
@@ -1285,70 +1286,115 @@ describe('PullRequest', () => {
           'main',
         ),
       ]);
+    });
+
+    it('says it conflicts when it starts to conflict', () => {
       expect(
         kinds(
-          stored(stored(opened()).readMergeability(MERGES)).readMergeability(
+          stored(opened().readMergeability(MERGES, LATER)).readMergeability(
             CONFLICTS,
+            LATER,
           ),
         ),
       ).toEqual(['pull-request.conflicted']);
     });
 
-    it('does not say so again while it still conflicts', () => {
-      const conflicting = stored(stored(opened()).readMergeability(CONFLICTS));
+    it('is due again when its base moves, keeping what is known so the same conflict is not said again', () => {
+      const conflicting = stored(opened().readMergeability(CONFLICTS, LATER));
+      const moved = stored(conflicting.baseMoved(LATER));
 
-      expect(conflicting.readMergeability(CONFLICTS)).toBe(conflicting);
+      expect(moved.mergeable).toBe(false);
+      expect(moved.mergeabilityDue?.isDueBy(LATER)).toBe(true);
+      expect(kinds(moved.readMergeability(CONFLICTS, LATER))).toEqual([]);
+      for (const state of ['merged', 'closed'] as const) {
+        const done = stored(opened({ state, closedAt: MERGED }));
+
+        expect(done.baseMoved(LATER)).toBe(done);
+      }
     });
 
-    it('says so again once a push to it made its mergeability unknown', () => {
+    it('is due again after a push to it, and says again that it still conflicts', () => {
       const pushed = stored(
-        stored(stored(opened()).readMergeability(CONFLICTS)).recordPush({
-          repository: Repository.of('acme/api'),
-          head: 'a'.repeat(40),
-          baseTip: 'b'.repeat(40),
-          pushedBy: 'ada',
-          byBot: false,
-          pushedAt: at(3),
-        }),
+        stored(opened().readMergeability(CONFLICTS, LATER)).recordPush(pushing),
       );
 
       expect(pushed.mergeable).toBeNull();
-      expect(kinds(pushed.readMergeability(CONFLICTS))).toEqual([
+      expect(pushed.mergeabilityDue?.at).toEqual(at(3));
+      expect(kinds(pushed.readMergeability(CONFLICTS, LATER))).toEqual([
         'pull-request.conflicted',
       ]);
     });
 
     it('keeps that it merges without saying anything', () => {
-      const merging = stored(opened()).readMergeability(MERGES);
+      const merging = opened().readMergeability(MERGES, LATER);
 
       expect(merging.mergeable).toBe(true);
+      expect(merging.mergeabilityDue).toBeNull();
       expect(kinds(merging)).toEqual([]);
     });
 
-    it('reads nothing into a pull request that is no longer open', () => {
-      const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
+    it('asks again later, each time waiting longer, while GitHub still computes it', () => {
+      const first = stored(opened().readMergeability(UNKNOWN, LATER));
+      const second = stored(first.readMergeability(UNKNOWN, LATER));
 
-      expect(closed.readMergeability(CONFLICTS)).toBe(closed);
+      expect(first.mergeable).toBeNull();
+      expect(first.mergeabilityDue?.unknownReads).toBe(1);
+      expect(first.mergeabilityDue?.isDueBy(LATER)).toBe(false);
+      expect(second.mergeabilityDue?.unknownReads).toBe(2);
+      expect(second.mergeabilityDue?.at.getTime()).toBeGreaterThan(
+        first.mergeabilityDue?.at.getTime() ?? Infinity,
+      );
+      expect(kinds(second)).toEqual([]);
+    });
+
+    it('stops asking once GitHub answered unknown to every read', () => {
+      let unknown = opened();
+
+      for (let read = 0; read < 8; read += 1) {
+        unknown = stored(unknown.readMergeability(UNKNOWN, LATER));
+      }
+
+      expect(unknown.mergeabilityDue).toBeNull();
+    });
+
+    it('waits for the reset of GitHub’s allowance without counting a read', () => {
+      const held = opened().mergeabilityHeldUntil(at(9));
+
+      expect(held.mergeabilityDue?.at).toEqual(at(9));
+      expect(held.mergeabilityDue?.unknownReads).toBe(0);
+    });
+
+    it('is due again when it reopens, and no longer once it closes', () => {
+      const closed = stored(
+        stored(opened().readMergeability(CONFLICTS, LATER)).closedBy({
+          repository: Repository.of('acme/api'),
+          gitHubId: null,
+          merge: null,
+          closedAt: at(4),
+        }),
+      );
+      const reopened = stored(
+        closed.reopenedBy({
+          repository: Repository.of('acme/api'),
+          gitHubId: null,
+          reopenedAt: at(5),
+        }),
+      );
+
+      expect(closed.mergeabilityDue).toBeNull();
+      expect(reopened.mergeable).toBeNull();
+      expect(reopened.mergeabilityDue?.at).toEqual(at(5));
     });
 
     it('reads nothing from GitHub saying the pull request is no longer open', () => {
-      const open = stored(opened());
+      const read = opened().readMergeability(
+        MergeabilityRead.of({ ...CONFLICTS, state: 'merged' }),
+        LATER,
+      );
 
-      expect(
-        open.readMergeability(
-          MergeabilityRead.of({ ...CONFLICTS, state: 'merged' }),
-        ),
-      ).toBe(open);
-    });
-
-    it('reads nothing while GitHub still computes it', () => {
-      const open = stored(opened());
-
-      expect(
-        open.readMergeability(
-          MergeabilityRead.of({ ...CONFLICTS, mergeable: null }),
-        ),
-      ).toBe(open);
+      expect(read.mergeable).toBeNull();
+      expect(read.mergeabilityDue).toBeNull();
+      expect(kinds(read)).toEqual([]);
     });
   });
   describe('the checks on its head', () => {

@@ -1,6 +1,6 @@
 {
-  "id": "756b0558-b345-4151-81ca-8c2fe6f27129",
-  "prevId": "71c3a957-19be-4b38-80f0-c3b4ff041dfe",
+  "id": "c609bb90-8870-4fa3-a4f1-567e7a4dc575",
+  "prevId": "6145f918-c7e4-4a8a-81c7-2e00ca2ceaf9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3343,6 +3343,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "mergeability_due_at": {
+          "name": "mergeability_due_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mergeability_unknown_reads": {
+          "name": "mergeability_unknown_reads",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "head_checks": {
           "name": "head_checks",
           "type": "jsonb",
@@ -3411,6 +3424,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "github_pull_request_mergeability_due_idx": {
+          "name": "github_pull_request_mergeability_due_idx",
+          "columns": [
+            {
+              "expression": "mergeability_due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"github_pull_request\".\"mergeability_due_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

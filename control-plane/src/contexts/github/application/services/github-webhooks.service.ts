@@ -571,11 +571,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
 
     if (event.kind === 'default-branch-pushed') {
-      await this.mergeability.baseMoved(
-        from,
-        Repository.of(event.repository),
-        event.branch,
-      );
+      await this.mergeability.baseMoved(from, Repository.of(event.repository));
     }
 
     if (event.kind === 'pull-request-reopened') {

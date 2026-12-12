@@ -1,5 +1,4 @@
 import { ChecksRerunRefused } from '@github/domain/events/checks-rerun-refused.event';
-import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
 import { PullRequestPurged } from '@github/domain/events/pull-request-purged.event';
@@ -19,6 +18,7 @@ import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
 import { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
 import { InstallationPermissions } from '@github/domain/value-objects/installation-permissions.vo';
+import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
@@ -31,6 +31,7 @@ export const GITHUB_PAYLOAD_TYPES = [
   HeadCheckSuites,
   GitHubInstallation,
   InstallationPermissions,
+  MergeabilityDue,
   MergeabilityRead,
   PullRequestReview,
   PullRequestThread,
@@ -45,7 +46,6 @@ export const GITHUB_PAYLOAD_TYPES = [
   PullRequestUpdated,
   PullRequestRevertMerged,
   PullRequestPurged,
-  PullRequestBaseMoved,
   PullRequestConflicted,
   ChecksRerunRefused,
 ] as const;
