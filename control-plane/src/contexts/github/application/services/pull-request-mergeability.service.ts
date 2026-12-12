@@ -1,33 +1,41 @@
-import { MergeabilityUnknownError } from '@github/application/errors/mergeability-unknown.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import type { DeliveryOrigin } from '@github/application/services/pull-request-sync.service';
 import type { PullRequest } from '@github/domain/aggregates/pull-request.aggregate';
-import type { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
+import type { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+export const READ_MERGEABILITY_EVERY_MS = 30_000;
+
 const ATTEMPTS = 3;
 
+const BATCH = 20;
+
+// A pass reads at most this many batches, so pull requests a busy base marked due are read within a few passes, and one pass never runs on while more come due.
+const MOST_BATCHES = 5;
+
+// Whether each open pull request merges into its base, read from GitHub when it opens, when its head moves and when its base moves.
 export class PullRequestMergeability {
   constructor(
     private readonly pullRequests: PullRequestRepository,
     private readonly connections: GitHubConnectionRepository,
     private readonly github: Pick<PullRequestPort, 'mergeabilityOf'>,
     private readonly transaction: TransactionPort,
+    private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
   ) {}
 
-  // Calls no GitHub API: the subscriber of each base move reads the mergeability, apart from the delivery.
-  async baseMoved(
-    from: DeliveryOrigin,
-    repository: Repository,
-    base: string,
-  ): Promise<void> {
+  // Calls no GitHub API: the next pass reads each open pull request of the repository.
+  async baseMoved(from: DeliveryOrigin, repository: Repository): Promise<void> {
     const connected = await this.connections.connectedWorkspaceOf(
       from.installation,
     );
@@ -36,37 +44,133 @@ export class PullRequestMergeability {
       return;
     }
 
+    const now = this.clock.now();
+
     for (const each of await this.pullRequests.openIn(
       from.workspaceId,
       repository,
     )) {
       await this.changing(from.workspaceId, each.url, (known) =>
-        known.baseMoved(base),
+        known.baseMoved(now),
       );
     }
   }
 
-  async check(moved: PullRequestBaseMoved): Promise<void> {
+  // Reads the pull requests whose mergeability is due, a batch at a time, up to MOST_BATCHES. GitHub's allowance for background work running out holds only the pull requests of that installation until its reset, so one busy workspace never holds up another. A read that fails otherwise counts as unknown, so one pull request never holds up the rest.
+  async readDue(): Promise<number> {
+    const now = this.clock.now();
+    const spent = new Map<string, Date>();
+    const seen = new Set<string>();
+    let read = 0;
+
+    for (let batch = 0; batch < MOST_BATCHES; batch += 1) {
+      const due = (
+        await this.pullRequests.withMergeabilityDueBy(now, BATCH)
+      ).filter((each) => !seen.has(each.url.value));
+
+      if (due.length === 0) {
+        return read;
+      }
+
+      for (const each of due) {
+        seen.add(each.url.value);
+
+        if (await this.readOne(each, now, spent)) {
+          read += 1;
+        }
+      }
+    }
+
+    return read;
+  }
+
+  private async readOne(
+    due: PullRequest,
+    now: Date,
+    spent: Map<string, Date>,
+  ): Promise<boolean> {
+    const allowance = `${due.workspaceId.value}\n${due.repository.host}\n${due.repository.owner.toLowerCase()}`;
+    const resetsAt = spent.get(allowance);
+    const asked = due.mergeabilityDue;
+
+    if (resetsAt) {
+      await this.changing(due.workspaceId, due.url, (known) =>
+        known.mergeabilityHeldUntil(resetsAt),
+      );
+      return false;
+    }
+
+    try {
+      await this.read(due, now);
+      return true;
+    } catch (error) {
+      if (error instanceof UpstreamLimitError) {
+        this.logger.info(
+          { pullRequest: due.url.value, until: error.resetsAt.toISOString() },
+          'GitHub’s allowance for background work is spent; reading whether pull requests merge after it resets',
+        );
+        spent.set(allowance, error.resetsAt);
+        await this.changing(due.workspaceId, due.url, (known) =>
+          known.mergeabilityHeldUntil(error.resetsAt),
+        );
+        return false;
+      }
+
+      this.logger.warn(
+        {
+          pullRequest: due.url.value,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'Reading whether a pull request merges failed; it is read again later',
+      );
+      await this.changing(due.workspaceId, due.url, (known) =>
+        this.unread(known, now, asked),
+      );
+      return false;
+    }
+  }
+
+  private async read(due: PullRequest, now: Date): Promise<void> {
+    const asked = due.mergeabilityDue;
     const answered = await this.github.mergeabilityOf({
-      workspaceId: moved.workspaceId,
-      repository: moved.repository,
-      number: moved.number,
+      workspaceId: due.workspaceId,
+      repository: due.repository,
+      number: due.number,
     });
 
     const read = MergeabilityRead.of({
       state: answered.state,
       mergeable: answered.mergeable,
       branch: answered.branch,
-      base: answered.base ?? moved.base,
+      base: answered.base ?? 'its base branch',
     });
 
-    if (read.pending) {
-      throw new MergeabilityUnknownError(moved.pullRequest.value);
+    await this.changing(due.workspaceId, due.url, (known) =>
+      read.pending
+        ? this.unread(known, now, asked)
+        : known.readMergeability(read, now, asked),
+    );
+  }
+
+  // Says when GitHub never answered within the reads: the pull request is read again on its next push or base move.
+  private unread(
+    known: PullRequest,
+    now: Date,
+    asked: MergeabilityDue | null,
+  ): PullRequest {
+    const unread = known.mergeabilityUnread(now, asked);
+
+    if (unread.mergeabilityDue === null && known.mergeabilityDue !== null) {
+      this.logger.warn(
+        {
+          pullRequest: known.url.value,
+          reads: known.mergeabilityDue.unknownReads + 1,
+        },
+        'GitHub never said whether the pull request merges; it is read again when its head or base moves',
+      );
     }
 
-    await this.changing(moved.workspaceId, moved.pullRequest, (known) =>
-      known.readMergeability(read),
-    );
+    return unread;
   }
 
   private async changing(
