@@ -23,8 +23,15 @@ const GH_SIGNED_OUT =
 const PUSH_REFUSED =
   /\bprotected branch\b|\bpermission to \S+ denied\b|\bcould not read Username\b|\bAuthentication failed\b|\bThe requested URL returned error: (?:403|N)\b|\bnot allowed to push\b/i;
 
+const GH_REFUSED =
+  /\bgh auth login\b|\bnot logged in(?:to)?\b|\bGH_TOKEN\b|\bauthentication required\b|\bResource not accessible by integration\b|\bHTTP 403\b|\bmust have (?:push|write|admin) access\b/i;
+
 const RULES: readonly FaultRule[] = [
-  { fault: 'pull-request', command: /^gh pr (?:create|edit)\b/, error: /./ },
+  {
+    fault: 'pull-request',
+    command: /^gh pr (?:create|edit)\b/,
+    error: GH_REFUSED,
+  },
   { fault: 'pull-request', command: /^git push\b/, error: PUSH_REFUSED },
   {
     fault: 'pull-request',

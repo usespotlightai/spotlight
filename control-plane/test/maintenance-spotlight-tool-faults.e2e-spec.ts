@@ -33,6 +33,10 @@ const CALLS = [
   ['gh pr create', 'To get started with GitHub CLI, please run: gh auth login'],
   ['gh pr edit', 'GraphQL: Resource not accessible by integration'],
   [
+    'gh pr create',
+    'a pull request for branch "fix" into branch "main" already exists',
+  ],
+  [
     'git push',
     'remote: error: GH006: Protected branch update failed for refs/heads/main.',
   ],

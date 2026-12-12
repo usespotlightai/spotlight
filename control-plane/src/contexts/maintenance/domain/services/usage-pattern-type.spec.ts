@@ -223,6 +223,12 @@ describe('a failing call that Spotlight’s own tools replace (R11-P3-22)', () =
         '! [rejected] main -> main (non-fast-forward)',
       ),
       failing('Bash', 'gh run view', 'run 123 not found'),
+      failing(
+        'Bash',
+        'gh pr create',
+        'a pull request for branch "fix" into branch "main" already exists',
+      ),
+      failing('Bash', 'gh pr create', 'No commits between main and fix'),
       failing('Bash', 'git status', 'fatal: not a git repository'),
     ]) {
       expect(usagePatternTypeOf(finding)).toBe('codebase');
