@@ -59,9 +59,19 @@ export interface ChangeVerdict {
   readonly after: Recurrences | null;
   readonly pValue: number | null;
   readonly at: Date;
-  // What before and after count: the station's corrections, for a change that only removed unused skills; absent, the pattern's recurrences.
-  readonly counts?: 'station-corrections';
+  // What the verdict reads: Insights' outcome of the change at the station (station-outcome), for a change whose pattern Spotlight cannot count on each run; absent, the pattern's recurrences.
+  // station-corrections: the station's corrected runs, as such a change was watched before Insights' outcome decided it; kept to read older verdicts.
+  readonly counts?: 'station-corrections' | 'station-outcome';
   readonly afterDays?: number;
+  // On a station-outcome verdict, what Insights measured, once it compared the runs.
+  readonly measured?: StationMeasured;
+}
+
+/** What Insights measured of a merged change at the station: the measures that got worse (none when it was no worse), over how many runs before and after. */
+interface StationMeasured {
+  readonly worseOn: readonly string[];
+  readonly runsBefore: number;
+  readonly runsAfter: number;
 }
 
 /** The windows of runs an early look counts: before the merge, since it until a correction lag ago, and since a correction lag before it. */
@@ -341,42 +351,85 @@ export const changeVerdictOf = (
     : verdict('inconclusive', 'low', fewer);
 };
 
+/** One measure Insights compared for a merged change at the station: whether it got worse, over how many runs before and after. */
+interface ComparedMeasure {
+  readonly measure: string;
+  readonly worse: boolean;
+  readonly runsBefore: number;
+  readonly runsAfter: number;
+}
+
+/** Insights' outcome of a merged change at the station (change-outcome): still measuring, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
+export type StationOutcome =
+  | { readonly kind: 'measuring' | 'uncompared' }
+  | {
+      readonly kind: 'measured';
+      readonly measures: readonly ComparedMeasure[];
+    };
+
 /**
- * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched on how often the station's runs were corrected before and after it instead.
- * Only worse says something: a drop in corrections is no evidence the change helped. The early looks spend half the error rate, as for a pattern.
+ * The measures of Insights' outcome that mean harm for a revert: a person had to follow the run up, or sent it back or held it, as a correction faults a run.
+ * Run time, cost and asking a person move with load and with the work itself, so a worse verdict on them alone suggests no revert.
  */
-export const stationHarmOf = (
-  before: Recurrences,
-  after: Recurrences,
-  at: Date,
-): ChangeVerdict => {
-  const verdict = changeVerdictOf(before, after, at, 'runs');
+const HARM_MEASURES: readonly string[] = [
+  'follow-ups-per-run',
+  'sent-back-or-held-rate',
+];
 
-  return verdict.kind === 'worse' || verdict.kind === 'not-exercised'
-    ? { ...verdict, counts: 'station-corrections' }
-    : {
-        kind: 'inconclusive',
-        confidence: 'low',
-        before,
-        after,
-        pValue: null,
-        at,
-        counts: 'station-corrections',
-      };
-};
-
-/** An early look at the station's corrections after such a change: worse once it is clear, else null until the window ends. */
-export const earlyStationHarmOf = (
-  before: Recurrences,
-  after: RecurrencesSoFar,
-  mergedAt: Date,
+/**
+ * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched for harm on Insights' outcome of the change at the station.
+ * Spotlight judges no harm of its own: worse when Insights measured the station worse on a harm measure, inconclusive when it measured them no worse (it names what it measured) or compared none, or ended without a comparison, as nothing more will come.
+ * While Insights still measures, null until the watch ends: then not exercised when no run at the station took the change, else inconclusive.
+ * Only worse says something: no harm is no evidence the change helped.
+ */
+export const harmVerdictOf = (
+  outcome: StationOutcome,
   at: Date,
+  watch: { readonly ended: boolean; readonly ranAfter: boolean },
 ): ChangeVerdict | null => {
-  const verdict = earlyChangeVerdictOf(before, after, mergedAt, at);
+  const verdict = (
+    kind: 'worse' | 'inconclusive' | 'not-exercised',
+    measured?: StationMeasured,
+  ): ChangeVerdict => ({
+    kind,
+    confidence: kind === 'worse' ? 'medium' : 'low',
+    before: null,
+    after: null,
+    pValue: null,
+    at,
+    counts: 'station-outcome',
+    ...(measured ? { measured } : {}),
+  });
 
-  return verdict?.kind === 'worse'
-    ? { ...verdict, counts: 'station-corrections' }
-    : null;
+  switch (outcome.kind) {
+    case 'measured': {
+      const compared = outcome.measures.filter((each) =>
+        HARM_MEASURES.includes(each.measure),
+      );
+
+      if (compared.length === 0) {
+        return verdict('inconclusive');
+      }
+
+      const worse = compared.filter((each) => each.worse);
+      // The runs of the measures it names: the worse ones, else every harm measure compared.
+      const read = worse.length > 0 ? worse : compared;
+
+      return verdict(worse.length > 0 ? 'worse' : 'inconclusive', {
+        worseOn: worse.map((each) => each.measure),
+        runsBefore: Math.min(...read.map((each) => each.runsBefore)),
+        runsAfter: Math.min(...read.map((each) => each.runsAfter)),
+      });
+    }
+    case 'uncompared':
+      return verdict('inconclusive');
+    case 'measuring':
+      if (!watch.ended) {
+        return null;
+      }
+
+      return verdict(watch.ranAfter ? 'inconclusive' : 'not-exercised');
+  }
 };
 
 export const CHANGE_OUTCOMES = [
@@ -387,8 +440,17 @@ export const CHANGE_OUTCOMES = [
 
 export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number];
 
-/** What an ended verdict found. A watch on the station's corrections finds harm or none, given runs before to compare with; it never says the change helped. */
+/** What an ended verdict found. A harm watch finds harm or none, given something to compare with; it never says the change helped. */
 export const changeOutcomeOf = (verdict: ChangeVerdict): ChangeOutcome => {
+  if (verdict.counts === 'station-outcome') {
+    if (verdict.kind === 'worse') {
+      return 'harm';
+    }
+
+    return verdict.kind === 'inconclusive' && verdict.measured
+      ? 'no-harm'
+      : verdict.kind;
+  }
   if (
     verdict.counts !== 'station-corrections' ||
     verdict.kind === 'not-exercised' ||

@@ -1237,13 +1237,21 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
   }
 }
 
+// Insights' station-success rule fails a run a correction faults, as maintenance reads it.
+const faultedAmong = async (
+  corrections: Pick<CorrectedRunsPort, 'correctedAmong'> | null,
+  runs: readonly RunId[],
+): Promise<ReadonlySet<string>> =>
+  corrections ? (await corrections.correctedAmong(runs)).faulted : new Set();
+
 const acceptedAsReplayed = (
   laterRuns: ReadonlyMap<string, number>,
+  corrections: Pick<CorrectedRunsPort, 'correctedAmong'>,
 ): InsightsPort => ({
   acceptedChangesOf: async (runs) =>
     new Map(runs.map((each) => [each.value, each] as const)),
   originalOutcomes: async () => new Map(),
-  cameBackOf: async () => new Set(),
+  cameBackOf: (runs) => faultedAmong(corrections, runs),
   runNumbersOf: async (runs) =>
     new Map(
       runs.map((each) => [each.value, laterRuns.get(each.value) ?? 1] as const),
@@ -1255,7 +1263,7 @@ export class FakeSuppliers {
   readonly lines = new FakeLines();
   readonly candidates = new FakeStationConfigCandidates();
   readonly configs = new StationConfigs(this.candidates, this.lines);
-  readonly insights = new FakeInsights();
+  readonly insights = new FakeInsights(this.corrections);
   readonly trialableRuns = new FakeTrialableRuns();
   readonly holds = new FakeStartingPointHolds();
   readonly dispatch = new FakeRunDispatch();
@@ -1312,6 +1320,13 @@ export class FakeInsights implements InsightsPort {
   // Runs that came after an earlier run of their task at the station; all others are first runs.
   readonly laterRuns = new Map<string, number>();
 
+  constructor(
+    private readonly corrections: Pick<
+      CorrectedRunsPort,
+      'correctedAmong'
+    > | null = null,
+  ) {}
+
   async acceptedChangesOf(
     runs: readonly RunId[],
   ): Promise<ReadonlyMap<string, RunId>> {
@@ -1333,12 +1348,18 @@ export class FakeInsights implements InsightsPort {
     ]);
   }
 
-  // Insights' station-success rule: a person's send-back brings the work back unless it had an outside cause.
+  // Insights' station-success rule: a person's send-back brings the work back unless it had an outside cause, and a correction that faults the run's work fails it.
   async cameBackOf(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    const faulted = await faultedAmong(this.corrections, runs);
+
     return new Set(
       runs
         .map((run) => run.value)
-        .filter((run) => this.sentBack.has(run) && !this.excused.has(run)),
+        .filter(
+          (run) =>
+            (this.sentBack.has(run) && !this.excused.has(run)) ||
+            faulted.has(run),
+        ),
     );
   }
 
@@ -1528,7 +1549,7 @@ export const calibrationsFor = (
       },
     },
     new UncorrectedRuns(
-      acceptedAsReplayed(suppliers.insights.laterRuns),
+      acceptedAsReplayed(suppliers.insights.laterRuns, suppliers.corrections),
       suppliers.corrections,
     ),
     refreshing,

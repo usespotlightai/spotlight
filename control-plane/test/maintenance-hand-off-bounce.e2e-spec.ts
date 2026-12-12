@@ -129,6 +129,8 @@ const ranAt = async (input: {
     decidingActionBy: input.sentBack ? team.owner.value : null,
     passedTo: input.passedTo ?? null,
     passedAt: input.passedTo === undefined ? null : endedAt,
+    // Work handed on here comes back to its station, by Insights' station-success rule.
+    stationOutcome: input.passedTo === undefined ? null : 'came-back',
     usageRecorded: true,
     dismissals: [],
     memories: {

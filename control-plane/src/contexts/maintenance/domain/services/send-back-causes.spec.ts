@@ -1,5 +1,12 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import { sendBackCausesOf } from '@maintenance/domain/services/send-back-causes';
+import {
+  faultedAtOf,
+  sendBackCausesOf,
+} from '@maintenance/domain/services/send-back-causes';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -77,5 +84,56 @@ describe('the outside cause of the send-back that brought a run’s work back (R
         ),
       ]),
     ).toEqual(new Map());
+  });
+});
+
+describe('when a correction first faulted a run’s own work', () => {
+  it('names each run a review or send-back faults, by its earliest such correction, and no run whose only correction had an outside cause or named no mistake', () => {
+    const later = new Date(AT.getTime() + 60_000);
+    const mistake = patternClassification({
+      key: 'migration-drops-read-column',
+      summary: 'The migration drops a column the code still reads.',
+      type: 'codebase',
+    });
+    const reviewedLater = Correction.noted({
+      id: CorrectionId.of('corr_agent_review'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_implementation'),
+      taskId: TaskId.of('task_run_reviewed'),
+      runId: RunId.of('run_reviewed'),
+      source: 'agent-review',
+      key: 'agent-review:run_cr',
+      text: 'The migration drops a column the API still reads.',
+      place: null,
+      pair: null,
+      reviewedHead: null,
+      notePosition: null,
+      author: null,
+      at: later,
+    });
+
+    expect(
+      faultedAtOf([
+        reviewedLater.classifiedAs(mistake),
+        correction('run_reviewed', 'review-comment', 'review:1').classifiedAs(
+          mistake,
+        ),
+        // A review comment that names no mistake, as "Thanks.", faults nothing.
+        correction('run_thanked', 'review-comment', 'review:2').classifiedAs(
+          NOT_A_PATTERN,
+        ),
+        // One grouping has yet to read faults nothing yet.
+        correction('run_unread', 'agent-review', 'agent-review:run_x'),
+        correction('run_excused', 'sent-back', 'note:2').causedOutside(
+          'base-moved',
+        ),
+        correction('run_retracted', 'held', 'note:3').retractedBy(
+          UserId.of('user_1'),
+          AT,
+        ),
+      ]),
+    ).toEqual(new Map([['run_reviewed', AT]]));
   });
 });

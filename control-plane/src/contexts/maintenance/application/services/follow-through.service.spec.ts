@@ -1,4 +1,8 @@
 import type {
+  ChangeOutcomeAsk,
+  ChangeOutcomesPort,
+} from '@maintenance/application/ports/change-outcomes.port';
+import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
@@ -38,6 +42,7 @@ import {
   CHANGE_VERDICT_WINDOW_MS,
   CORRECTION_LAG_MS,
   type Recurrences,
+  type StationOutcome,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
@@ -64,6 +69,8 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { describe, expect, it } from 'vitest';
 
 const quietLogger = partial<LoggerPort>({ warn: () => {} });
+
+const outcomesFake = partial<ChangeOutcomesPort>({});
 
 const NO_LINES = partial<LinesPort>({ all: async () => [] });
 
@@ -99,6 +106,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -147,6 +155,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -222,6 +231,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -409,6 +419,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => COMPLETED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -455,6 +466,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -513,6 +525,7 @@ describe('following maintenance through', () => {
         NO_LINES,
         partial<PatternFiling>({}),
         partial<RunCountsPort>({}),
+        outcomesFake,
         partial<PatternSignals>({}),
         { now: () => FIXED_AT, sleep: async () => {} },
         { inTransaction: (work) => work() },
@@ -615,6 +628,7 @@ describe('following maintenance through', () => {
         NO_LINES,
         partial<PatternFiling>({}),
         partial<RunCountsPort>({}),
+        outcomesFake,
         partial<PatternSignals>({}),
         { now: () => now, sleep: async () => {} },
         { inTransaction: (work) => work() },
@@ -744,6 +758,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -861,6 +876,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -938,6 +954,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -1189,6 +1206,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -1261,6 +1279,7 @@ describe('following maintenance through', () => {
         },
       }),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -1308,6 +1327,7 @@ describe('following maintenance through', () => {
         fillSlots: async () => {},
       }),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => now, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -1345,6 +1365,7 @@ describe('following maintenance through', () => {
         },
       }),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -1382,12 +1403,12 @@ describe('following maintenance through', () => {
       progress: SearchProgress;
       now?: Date;
       runs?: readonly number[];
-      stationCorrections?: readonly number[];
+      outcome?: StationOutcome;
       recurrences?: readonly (Recurrences & { readonly cut?: boolean })[];
     }) => {
       const saved: Pattern[] = [];
       const windows: unknown[] = [];
-      const corrected = [...(input.stationCorrections ?? [])];
+      const asked: ChangeOutcomeAsk[] = [];
       const service = new FollowThrough(
         partial<PatternRepository>({
           fixing: async () =>
@@ -1405,7 +1426,6 @@ describe('following maintenance through', () => {
         }),
         partial<CorrectionRepository>({
           ofTask: async () => [],
-          correctedRunsAtStation: async () => corrected.shift() ?? 0,
         }),
         partial<RecordCorrections>({}),
         partial<WorkPort>({}),
@@ -1425,6 +1445,12 @@ describe('following maintenance through', () => {
             return input.runs ?? [];
           },
         }),
+        partial<ChangeOutcomesPort>({
+          atStation: async (ask) => {
+            asked.push(ask);
+            return input.outcome ?? { kind: 'measuring' };
+          },
+        }),
         partial<PatternSignals>({
           recurrencesAtStation: async (_place, _signal, read) => {
             windows.push(...read);
@@ -1438,7 +1464,7 @@ describe('following maintenance through', () => {
         quietLogger,
       );
 
-      return { service, saved, windows };
+      return { service, saved, windows, asked };
     };
 
     it('watches a pattern as fixing from the merge once its search’s config pull request merged, and checks the files the change made', async () => {
@@ -2047,24 +2073,39 @@ describe('following maintenance through', () => {
           expect(saved[saved.length - 1]?.searchFix?.before).toBeUndefined();
         });
 
-        it('watches the station’s corrected runs instead when its signal cannot be read on a run (DOP-44)', async () => {
-          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+        it('reads Insights’ outcome of the change instead when its signal cannot be read on a run (DOP-44, R11-P3-35)', async () => {
           const { service, saved, windows } = following({
             patterns: [searchedUsage(null)],
             progress: merged(),
-            now: due,
-            runs: [300, 300],
-            stationCorrections: [6, 5],
+            now: NOW,
+            outcome: {
+              kind: 'measured',
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+                {
+                  measure: 'sent-back-or-held-rate',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
+            },
           });
 
           await service.processDue();
 
-          expect(windows).toEqual([before, { from: MERGED_AT, to: due }]);
+          expect(windows).toEqual([]);
           expect(saved[saved.length - 1]?.searchFix?.verdict).toMatchObject({
             kind: 'inconclusive',
-            before: { count: 6, runs: 300 },
-            after: { count: 5, runs: 300 },
-            counts: 'station-corrections',
+            before: null,
+            after: null,
+            counts: 'station-outcome',
+            measured: { worseOn: [], runsBefore: 30, runsAfter: 10 },
           });
         });
       });
@@ -2107,62 +2148,76 @@ describe('following maintenance through', () => {
               mergedAt: MERGED_AT,
             });
 
-        it('suggests a revert as soon as the station’s runs are clearly corrected more often, though a person merged it', async () => {
+        it('suggests a revert once Insights measured the station worse, though a person merged it, and judges no harm of its own (R11-P3-35)', async () => {
           const pattern = unused();
 
           expect(pattern.watchesStationHarm).toBe(true);
           expect(pattern.canaryVerdict).toBeNull();
 
-          const { service, saved, windows } = following({
+          const { service, saved, windows, asked } = following({
             patterns: [pattern],
             progress: merged(),
             now: NOW,
-            runs: [100, 30, 40],
-            stationCorrections: [3, 30],
+            outcome: {
+              kind: 'measured',
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+                {
+                  measure: 'sent-back-or-held-rate',
+                  worse: true,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
+            },
           });
 
           await service.processDue();
 
-          expect(windows).toEqual([
+          expect(asked).toEqual([
             {
-              from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
-              to: MERGED_AT,
-            },
-            {
-              from: MERGED_AT,
-              to: new Date(NOW.getTime() - CORRECTION_LAG_MS),
-            },
-            {
-              from: new Date(MERGED_AT.getTime() - CORRECTION_LAG_MS),
-              to: NOW,
+              workspaceId: WorkspaceId.of('ws_1'),
+              stationId: StationId.of('station_build'),
+              pullRequest: URL,
             },
           ]);
+          expect(windows).toEqual([]);
 
           const judged = itemAt(saved, saved.length - 1);
 
           expect(judged?.searchFix?.verdict).toMatchObject({
             kind: 'worse',
-            before: { count: 3, runs: 100 },
-            after: { count: 30, runs: 40 },
-            counts: 'station-corrections',
-            afterDays: 10,
+            before: null,
+            after: null,
+            counts: 'station-outcome',
+            measured: {
+              worseOn: ['sent-back-or-held-rate'],
+              runsBefore: 30,
+              runsAfter: 10,
+            },
           });
           expect(judged?.pullEvents()).toContainEqual(
             expect.objectContaining({
               kind: 'pattern.change-worse',
-              counts: 'station-corrections',
-              afterDays: 10,
+              pullRequest: URL,
+              counts: 'station-outcome',
+              before: '30 runs',
+              after: '10 runs, worse on sent-back-or-held-rate',
             }),
           );
         });
 
-        it('says nothing early of fewer corrections, since they are no evidence the change helped', async () => {
+        it('says nothing while Insights still measures the change', async () => {
           const { service, saved } = following({
             patterns: [unused()],
             progress: merged(),
             now: NOW,
-            runs: [700, 700, 700],
-            stationCorrections: [300, 3],
+            outcome: { kind: 'measuring' },
           });
 
           await service.processDue();
@@ -2170,28 +2225,28 @@ describe('following maintenance through', () => {
           expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
         });
 
-        it('waits while the corrections after cannot yet tell a rise from noise', async () => {
+        it('finds no harm, and suggests no revert, once Insights measured the station no worse', async () => {
           const { service, saved } = following({
             patterns: [unused()],
             progress: merged(),
             now: NOW,
-            runs: [100, 15, 19],
-            stationCorrections: [3, 19],
-          });
-
-          await service.processDue();
-
-          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
-        });
-
-        it('closes the watch at the window end when the runs show no harm', async () => {
-          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
-          const { service, saved } = following({
-            patterns: [unused()],
-            progress: merged(),
-            now: due,
-            runs: [700, 700],
-            stationCorrections: [3, 5],
+            outcome: {
+              kind: 'measured',
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+                {
+                  measure: 'sent-back-or-held-rate',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
+            },
           });
 
           await service.processDue();
@@ -2200,17 +2255,58 @@ describe('following maintenance through', () => {
 
           expect(judged?.searchFix?.verdict).toMatchObject({
             kind: 'inconclusive',
-            counts: 'station-corrections',
+            counts: 'station-outcome',
           });
           expect(judged?.state).toBe('fixing');
           expect(judged?.pullEvents()).not.toContainEqual(
             expect.objectContaining({ kind: 'pattern.change-worse' }),
           );
         });
+
+        it('is inconclusive when Insights ended its outcome without a comparison', async () => {
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: NOW,
+            outcome: { kind: 'uncompared' },
+          });
+
+          await service.processDue();
+
+          expect(
+            itemAt(saved, saved.length - 1)?.searchFix?.verdict,
+          ).toMatchObject({ kind: 'inconclusive', counts: 'station-outcome' });
+        });
+
+        it.each([
+          [[40], 'inconclusive'],
+          [[0], 'not-exercised'],
+        ] as const)(
+          'ends the watch without Insights’ outcome by whether any run took the change (runs %j: %s)',
+          async (runs, kind) => {
+            const due = new Date(
+              MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS,
+            );
+            const { service, saved, windows } = following({
+              patterns: [unused()],
+              progress: merged(),
+              now: due,
+              runs,
+              outcome: { kind: 'measuring' },
+            });
+
+            await service.processDue();
+
+            expect(windows).toEqual([{ from: MERGED_AT, to: due }]);
+            expect(
+              itemAt(saved, saved.length - 1)?.searchFix?.verdict,
+            ).toMatchObject({ kind, counts: 'station-outcome' });
+          },
+        );
       });
     });
 
-    it('judges an unused skill’s removal merged without a canary on the station’s corrections, and suggests a revert when they rose (DOP-16)', async () => {
+    it('judges an unused skill’s removal merged without a canary on Insights’ outcome, and suggests a revert when it measured the station worse (DOP-16, R11-P3-35)', async () => {
       const vouched = aSearchedPattern('pattern_unused', FIXED_AT)
         .canaryConcluded({
           pullRequest: URL,
@@ -2229,8 +2325,23 @@ describe('following maintenance through', () => {
         patterns: [vouched],
         progress: merged(),
         now: due,
-        runs: [700, 700],
-        stationCorrections: [3, 30],
+        outcome: {
+          kind: 'measured',
+          measures: [
+            {
+              measure: 'follow-ups-per-run',
+              worse: true,
+              runsBefore: 30,
+              runsAfter: 10,
+            },
+            {
+              measure: 'sent-back-or-held-rate',
+              worse: false,
+              runsBefore: 30,
+              runsAfter: 10,
+            },
+          ],
+        },
       });
 
       await service.processDue();
@@ -2239,14 +2350,12 @@ describe('following maintenance through', () => {
 
       expect(judged?.searchFix?.verdict).toMatchObject({
         kind: 'worse',
-        before: { count: 3, runs: 700 },
-        after: { count: 30, runs: 700 },
-        counts: 'station-corrections',
+        counts: 'station-outcome',
       });
       expect(judged?.pullEvents()).toContainEqual(
         expect.objectContaining({
           kind: 'pattern.change-worse',
-          counts: 'station-corrections',
+          counts: 'station-outcome',
         }),
       );
     });
@@ -2293,6 +2402,7 @@ describe('following one task filed for linked patterns (R7-7)', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
@@ -2379,6 +2489,7 @@ describe('following one station search asked for linked patterns (R9)', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      outcomesFake,
       partial<PatternSignals>({}),
       { now: () => now, sleep: async () => {} },
       { inTransaction: (work) => work() },

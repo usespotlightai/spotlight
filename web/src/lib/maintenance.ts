@@ -443,23 +443,11 @@ export const correctedOn = dayOf;
 
 type CorrectionRateChange = CorrectionRateChangeResponseDto;
 
-const COMPARED: Record<
-  CorrectionRateChange['verdict'],
-  (before: string) => string
-> = {
-  better: (before) => `Fewer corrections than the ${before} before`,
-  worse: (before) => `More corrections than the ${before} before`,
-  unchanged: (before) => `No clear difference from the ${before} before`,
-  insufficient: (before) => `Too few runs to compare with the ${before} before`,
-};
-
 const NOTHING_BEFORE = 'No runs before to compare with';
 
-const comparedWithBefore = ({
-  verdict,
-  before,
-}: CorrectionRateChange): string =>
-  before === null ? NOTHING_BEFORE : COMPARED[verdict](before.toFixed(2));
+// Only the rates: whether a change made the station better or worse is Insights' verdict.
+const comparedWithBefore = ({ before }: CorrectionRateChange): string =>
+  before === null ? NOTHING_BEFORE : `${before.toFixed(2)} per run before`;
 
 export const rateChangeOf = (
   change: CorrectionRateChange,

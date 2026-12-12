@@ -3,7 +3,10 @@ import type {
   SendBackCausesPort,
 } from '@insights/application/ports/send-back-causes.port';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
-import { sendBackCausesOf } from '@maintenance/domain/services/send-back-causes';
+import {
+  faultedAtOf,
+  sendBackCausesOf,
+} from '@maintenance/domain/services/send-back-causes';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class SendBackCauses implements SendBackCausesPort {
@@ -17,5 +20,13 @@ export class SendBackCauses implements SendBackCausesPort {
     return runs.length === 0
       ? new Map()
       : sendBackCausesOf(await this.corrections.ofRuns(runs));
+  }
+
+  async faultedAmong(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, Date>> {
+    return runs.length === 0
+      ? new Map()
+      : faultedAtOf(await this.corrections.ofRuns(runs));
   }
 }

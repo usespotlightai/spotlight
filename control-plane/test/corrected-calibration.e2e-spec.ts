@@ -498,7 +498,7 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
     for (let at = 0; at < 2; at += 1) {
       const commented = await aRun(await aTask(), true);
 
-      await correctedBy(commented, 'review-comment');
+      await correctedBy(commented, 'review-comment', 'pattern');
       corrected.push(commented);
     }
 
@@ -532,7 +532,7 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
   }, 180_000);
 
   it('takes newly corrected tasks off the accepted side once a calibration measures again, and judges on the sent-back side only work with another accepted change to compare with (DOP-61, R11-P3-18)', async () => {
-    await correctedBy(present(uncorrected[0]), 'review-comment');
+    await correctedBy(present(uncorrected[0]), 'review-comment', 'pattern');
     await correctedBy(present(uncorrected[1]), 'message', 'pattern');
 
     const started = bodyOf<{ measuringReplayId: string }>(
@@ -898,7 +898,7 @@ describe('a station whose tasks go round again only to rebase onto a moved base 
       stationId: REBASED,
     });
 
-    await correctedBy(faultedFirst, 'review-comment', null, REBASED);
+    await correctedBy(faultedFirst, 'review-comment', 'pattern', REBASED);
     await aRun(faulted, true, minutesAgo(3), {
       stationId: REBASED,
       runNumber: 2,

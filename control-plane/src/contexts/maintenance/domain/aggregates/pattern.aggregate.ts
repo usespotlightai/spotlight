@@ -110,14 +110,9 @@ export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
 
-// How long a line that searches by itself waits before it asks again for a search the station refused. A refusal from an earlier UTC day waits no longer: the station's daily request count started afresh.
-const SEARCH_RETRIED_AFTER_MS = 60 * 60 * 1_000;
-
-const utcDayOf = (at: Date): string => at.toISOString().slice(0, 10);
-
+// The station says when it may take a refused search again (replays' request reset or recheck); Spotlight asks again then, or at once when the refusal is lifted.
 const refusalWaitedOut = (refusal: PatternSearchRefusal, now: Date): boolean =>
-  now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS ||
-  utcDayOf(refusal.at) < utcDayOf(now);
+  now.getTime() >= refusal.retryAt.getTime();
 
 // A day: a person's stop holds for the day, and what stopped the search (the live config, calibration, the seed's spend) has time to change.
 export const SEARCH_RESTARTED_AFTER_MS = 24 * 60 * 60 * 1_000;
@@ -177,6 +172,8 @@ export interface SearchHandOver {
 export interface PatternSearchRefusal {
   readonly at: Date;
   readonly reason: string;
+  // When the station said it may take the search again by itself.
+  readonly retryAt: Date;
 }
 
 // A merged fix that changed files of the line's station config. While the pattern is fixing, Spotlight checks that the runs of its station took the new config.
@@ -1644,7 +1641,13 @@ export class Pattern extends EventRecorder {
   }
 
   // The station refused the search Spotlight asked for by itself: the claim is let go, and the pattern keeps why, so that the team sees it and Spotlight asks again later.
-  searchRefused(claimedAt: Date, reason: string, now: Date): Pattern {
+  searchRefused(
+    claimedAt: Date,
+    refusal: Pick<PatternSearchRefusal, 'reason' | 'retryAt'>,
+    now: Date,
+  ): Pattern {
+    const { reason, retryAt } = refusal;
+
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
@@ -1661,7 +1664,7 @@ export class Pattern extends EventRecorder {
       stage: {
         ...waiting,
         searchClaimedAt: null,
-        searchRefusal: { at: now, reason },
+        searchRefusal: { at: now, reason, retryAt },
         searchFailedAt: null,
       },
     });
@@ -2018,6 +2021,7 @@ export class Pattern extends EventRecorder {
     if (verdict.kind === 'worse') {
       const rate = (seen: ChangeVerdict['before']) =>
         seen ? `${seen.count} in ${seen.runs} runs` : 'not counted';
+      const { measured } = verdict;
 
       next.record(
         new PatternChangeWorse(
@@ -2025,8 +2029,10 @@ export class Pattern extends EventRecorder {
           this.s.workspaceId,
           this.s.teamId,
           fix.pullRequest,
-          rate(verdict.before),
-          rate(verdict.after),
+          measured ? `${measured.runsBefore} runs` : rate(verdict.before),
+          measured
+            ? `${measured.runsAfter} runs, worse on ${measured.worseOn.join(', ')}`
+            : rate(verdict.after),
           verdict.at,
           verdict.counts ?? 'pattern',
           verdict.afterDays,

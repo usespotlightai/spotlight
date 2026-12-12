@@ -73,6 +73,33 @@ describe('RunFact', () => {
     );
   });
 
+  it('has no station verdict when it stopped outside its station, whatever a person did', () => {
+    const accepted = endedRecord('run_1', {}).recordAction(
+      PersonAction.of('accepted', AT, ACTOR),
+    );
+
+    expect(accepted.factWith(null, null, null, null)?.stationVerdict).toBe(
+      true,
+    );
+    expect(
+      accepted.factWith(null, null, null, 'cancelled')?.stationVerdict,
+    ).toBeNull();
+  });
+
+  it('counts a run cancelled while it waited to retry its own time-out as a timed-out run of its station', () => {
+    const timedOut = factOf(
+      endedRecord('run_1', {
+        ending: 'cancelled',
+        failure: 'timed-out',
+      }),
+    );
+
+    expect(timedOut.leftOut).toBeNull();
+    expect(timedOut.ran).toBe(true);
+    expect(timedOut.timedOut).toBe(true);
+    expect(timedOut.failed).toBe(true);
+  });
+
   it('turned out as its run did', () => {
     const accepted = endedRecord('run_1', { ending: 'failed' }).recordAction(
       PersonAction.of('accepted', AT, ACTOR),
@@ -97,6 +124,34 @@ describe('RunFact', () => {
     expect(fact?.asOf(AT)?.disposition).toBe('asked');
     expect(fact?.asOf(LATER)?.actions.decidingAction?.kind).toBe('started');
     expect(fact?.asOf(LATER)?.disposition).toBe('asked');
+  });
+
+  it('fails at its station once a correction faults its work, and not before', () => {
+    const fact = endedRecord('run_1', { endedAt: EARLIER })
+      .recordAction(PersonAction.of('accepted', EARLIER, ACTOR))
+      .factWith(null, null, null, null, null, AT);
+
+    expect(fact?.stationOutcome).toBe('came-back');
+    expect(fact?.asOf(AT)?.stationVerdict).toBe(false);
+    expect(fact?.asOf(EARLIER)?.stationVerdict).toBe(true);
+    expect(fact?.disposition).toBe('accepted');
+    // People still kept its work: it is the accepted change a replay compares with.
+    expect(fact?.workKept).toBe(true);
+  });
+
+  it('keeps the work of a run its station kept, as one handed on, and not of one that only ended', () => {
+    const handedOn = endedRecord('run_1', { endedAt: EARLIER })
+      .passTo(StationPass.of(StationId.of('station_2'), AT))
+      .factWith(null, null, null, null);
+    const ended = endedRecord('run_2', { endedAt: EARLIER }).factWith(
+      null,
+      null,
+      null,
+      null,
+    );
+
+    expect(handedOn?.workKept).toBe(true);
+    expect(ended?.workKept).toBe(false);
   });
 
   it('knows what was known of it at a moment, its task’s pull request too', () => {

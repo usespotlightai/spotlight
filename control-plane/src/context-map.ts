@@ -167,6 +167,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       { kind: 'port', at: `${INSIGHTS_PORTS}/run-acceptance.port.ts` },
       { kind: 'port', at: `${INSIGHTS_PORTS}/settled-runs.port.ts` },
       { kind: 'port', at: `${INSIGHTS_PORTS}/station-run-usage.port.ts` },
+      { kind: 'port', at: `${INSIGHTS_PORTS}/line-hand-offs.port.ts` },
       {
         kind: 'read-model',
         at: 'contexts/insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts',
@@ -174,24 +175,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['replays', 'maintenance'],
     names: ['stationVerdictOf', 'followedAtOf', 'sentBackOf'],
-    rederivedIn: [
-      {
-        at: 'contexts/replays/application/services/uncorrected-runs.service.ts',
-        how: "Calibration's accepted side: a task's labelled 'accepted' disposition, so a run handed on and kept never counts.",
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/maintenance/domain/services/usage-detectors/hand-off-bounce.ts',
-        name: 'sentBackOf',
-        how: 'Hand-off bounces: "handed on, then came back" from raw passes, with no outside-cause exclusion.',
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/insights/domain/services/settled-run.ts',
-        how: "Inside the owner: the canary's settled run counts a failed run as sent back; measured runs (change outcomes) leave it out.",
-        tracked: 'fix queue',
-      },
-    ],
+    rederivedIn: [],
   },
   'outside-cause': {
     question: "Was a send-back or stop not the agent's fault?",
@@ -202,6 +186,10 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     },
     publishedAs: [
       { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
+      {
+        kind: 'inverted-port',
+        at: `${INSIGHTS_PORTS}/send-back-causes.port.ts`,
+      },
       // Which run endings never count against their station: refused, setup, infrastructure and cancelled stops.
       { kind: 'inverted-port', at: `${INSIGHTS_PORTS}/run-endings.port.ts` },
     ],
@@ -256,16 +244,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     },
     publishedAs: [
       { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
+      {
+        kind: 'inverted-port',
+        at: `${INSIGHTS_PORTS}/send-back-causes.port.ts`,
+      },
     ],
     consumers: ['replays', 'insights'],
     names: ['faultsItsRun'],
-    rederivedIn: [
-      {
-        at: 'contexts/insights/domain/value-objects/human-label.vo.ts',
-        how: "HumanLabel decides sent back or held from work's person actions only; pushes over the agent's work, reverts, review comments and agent reviews fault a run in maintenance but not here.",
-        tracked: 'fix queue',
-      },
-    ],
+    rederivedIn: [],
   },
   calibration: {
     question: 'Is the station calibrated?',
@@ -363,13 +349,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: [],
     names: ['waitingReasonOf'],
-    rederivedIn: [
-      {
-        at: 'contexts/maintenance/domain/aggregates/pattern.aggregate.ts',
-        how: "refusalWaitedOut re-derives when the station takes a request again (replays' daily reset) and adds its own one-hour retry.",
-        tracked: 'R11-P3-27 (#1363, partly: it keeps the timer)',
-      },
-    ],
+    rederivedIn: [],
   },
   'change-outcome': {
     question: 'Did a merged config change make the station better or worse?',
@@ -379,26 +359,15 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       symbol: 'measureOutcomesOf',
     },
     publishedAs: [
+      { kind: 'port', at: `${INSIGHTS_PORTS}/config-change-verdicts.port.ts` },
       {
         kind: 'read-model',
         at: 'contexts/insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts',
       },
     ],
-    consumers: [],
+    consumers: ['maintenance'],
     names: ['measureOutcomesOf', 'MIN_MEASURED_RUNS'],
-    rederivedIn: [
-      {
-        at: 'contexts/maintenance/domain/services/correction-rate.ts',
-        name: 'MIN_MEASURED_RUNS',
-        how: 'A second before/after rate verdict (better, worse, unchanged, insufficient) on corrections per run, shown on the pattern.',
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/maintenance/domain/services/config-change-verdict.ts',
-        how: "stationHarmOf judges whether the station got worse from maintenance's own corrections over insights' run counts, with other windows and another test.",
-        tracked: 'R11-P3-35 (#1371 aligns the test only)',
-      },
-    ],
+    rederivedIn: [],
   },
   mergeability: {
     question: 'Does a pull request conflict with its base?',

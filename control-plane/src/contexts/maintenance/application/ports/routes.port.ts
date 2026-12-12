@@ -120,7 +120,10 @@ interface Refused {
   readonly reason: string;
 }
 
-export type RouteOutcome = { readonly outcome: 'requested' } | Refused;
+// The station says when it may take the search again by itself.
+export type RouteOutcome =
+  | { readonly outcome: 'requested' }
+  | (Refused & { readonly retryAt: Date });
 
 export type RetirementOutcome =
   | { readonly outcome: 'proposed'; readonly retirementId: string }

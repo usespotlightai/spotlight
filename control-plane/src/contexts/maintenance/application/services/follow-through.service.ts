@@ -1,3 +1,4 @@
+import type { ChangeOutcomesPort } from '@maintenance/application/ports/change-outcomes.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type {
   RoutesPort,
@@ -23,10 +24,9 @@ import {
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
   earlyChangeVerdictOf,
-  earlyStationHarmOf,
   earlyWindowsOf,
+  harmVerdictOf,
   type Recurrences,
-  stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
@@ -64,6 +64,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly lines: LinesPort,
     private readonly filing: PatternFiling,
     private readonly runCounts: RunCountsPort,
+    private readonly outcomes: ChangeOutcomesPort,
     private readonly signals: PatternSignals,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -494,11 +495,11 @@ export class FollowThrough implements PendingJobsPort {
 
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
-    if (now.getTime() < ends.getTime()) {
-      if (pattern.watchesStationHarm) {
-        return this.harmJudgedEarly(pattern, mergedAt, now);
-      }
+    if (pattern.watchesStationHarm) {
+      return this.harmJudged(pattern, mergedAt, ends, now);
+    }
 
+    if (now.getTime() < ends.getTime()) {
       return pattern.evidence.source === 'usage'
         ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
@@ -511,19 +512,6 @@ export class FollowThrough implements PendingJobsPort {
       },
       { from: mergedAt, to: ends },
     ];
-
-    if (pattern.watchesStationHarm) {
-      const [corrected, runs] = await Promise.all([
-        this.correctedRuns(pattern, windows),
-        this.runCounts.atStation(pattern.searchedStation, windows),
-      ]);
-      const [before, after] = windows.map((_, at) => ({
-        count: corrected[at] ?? 0,
-        runs: runs[at] ?? 0,
-      }));
-
-      return pattern.changeJudged(stationHarmOf(before, after, now));
-    }
 
     if (pattern.evidence.source === 'usage') {
       const read = await this.usageRecurrences(pattern, mergedAt, ends);
@@ -587,47 +575,36 @@ export class FollowThrough implements PendingJobsPort {
     return verdict ? pattern.changeJudged(verdict) : pattern;
   }
 
-  // The station's corrected runs before the merge and since, with the runs they are read against as for a pattern's corrections.
-  private async harmJudgedEarly(
+  // Insights' outcome of the change at the station decides harm; once the watch ends without one, whether any run at the station took the change.
+  private async harmJudged(
     pattern: Pattern,
     mergedAt: Date,
+    ends: Date,
     now: Date,
   ): Promise<Pattern> {
-    const [before, since] = await this.correctedRuns(pattern, [
-      {
-        from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
-        to: mergedAt,
-      },
-      { from: mergedAt, to: now },
-    ]);
-    const [beforeRuns, settledRuns, reachingRuns] =
-      await this.runCounts.atStation(
-        pattern.searchedStation,
-        earlyWindowsOf(mergedAt, now),
-      );
-    const verdict = earlyStationHarmOf(
-      { count: before, runs: beforeRuns },
-      { count: since, settledRuns, reachingRuns },
-      mergedAt,
-      now,
-    );
+    const fix = pattern.searchFix;
+
+    if (!fix) {
+      return pattern;
+    }
+
+    const outcome = await this.outcomes.atStation({
+      workspaceId: pattern.workspaceId,
+      stationId: pattern.searchedStation,
+      pullRequest: fix.pullRequest,
+    });
+    const ended = now.getTime() >= ends.getTime();
+    const ranAfter =
+      ended && outcome.kind === 'measuring'
+        ? ((
+            await this.runCounts.atStation(pattern.searchedStation, [
+              { from: mergedAt, to: ends },
+            ])
+          )[0] ?? 0) > 0
+        : true;
+    const verdict = harmVerdictOf(outcome, now, { ended, ranAfter });
 
     return verdict ? pattern.changeJudged(verdict) : pattern;
-  }
-
-  private correctedRuns(
-    pattern: Pattern,
-    windows: readonly { readonly from: Date; readonly to: Date }[],
-  ): Promise<number[]> {
-    return Promise.all(
-      windows.map((each) =>
-        this.corrections.correctedRunsAtStation(
-          pattern.searchedStation.value,
-          each.from,
-          each.to,
-        ),
-      ),
-    );
   }
 
   // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the merge slides, which an always-valid bound does not allow.

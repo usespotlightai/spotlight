@@ -3262,23 +3262,27 @@ describe('a usage pattern whose evidence names the station config', () => {
     );
   });
 
-  it('keeps why the station refused a search Spotlight asked for while it waits, and is asked again an hour later', () => {
+  it('keeps why the station refused a search Spotlight asked for while it waits, and is asked again when the station said it may take it (R11-P3-27)', () => {
+    const retryAt = new Date(NOW.getTime() + 60 * 60 * 1000);
     const refused = toolPattern()
       .claimedForSearch(NOW)
-      .searchRefused(NOW, 'Search is off for the station.', NOW);
+      .searchRefused(
+        NOW,
+        { reason: 'Search is off for the station.', retryAt },
+        NOW,
+      );
 
     expect(refused.state).toBe('surfaced');
     expect(refused.searchClaimedAt).toBeNull();
     expect(refused.searchRefusal).toEqual({
       at: NOW,
       reason: 'Search is off for the station.',
+      retryAt,
     });
-    expect(refused.searchesAutomatically(new Date(NOW.getTime() + 1))).toBe(
+    expect(refused.searchesAutomatically(new Date(retryAt.getTime() - 1))).toBe(
       false,
     );
-    expect(
-      refused.searchesAutomatically(new Date(NOW.getTime() + 60 * 60 * 1000)),
-    ).toBe(true);
+    expect(refused.searchesAutomatically(retryAt)).toBe(true);
     expect(fieldsOf(Pattern.rehydrate(fieldsOf(refused)))).toEqual(
       fieldsOf(refused),
     );
@@ -3291,13 +3295,16 @@ describe('a usage pattern whose evidence names the station config', () => {
     ).toThrow(InconsistentStateError);
   });
 
-  it('asks again for a refused search from the next UTC day, when the station counts its requests afresh, or at once once the line changed (DOP-12)', () => {
+  it('keeps no timer of its own: a refusal at the request limit waits for the reset the station named, whatever the hour, or until it is lifted (R11-P3-27)', () => {
     const late = new Date('2026-10-01T23:30:00.000Z');
     const refused = toolPattern()
       .claimedForSearch(late)
       .searchRefused(
         late,
-        'The station took the most requested tests for today.',
+        {
+          reason: 'The station took the most requested tests for today.',
+          retryAt: new Date('2026-10-02T00:00:00.000Z'),
+        },
         late,
       );
 
@@ -3307,6 +3314,21 @@ describe('a usage pattern whose evidence names the station config', () => {
     expect(
       refused.searchesAutomatically(new Date('2026-10-02T00:00:00.000Z')),
     ).toBe(true);
+
+    const early = toolPattern()
+      .claimedForSearch(NOW)
+      .searchRefused(
+        NOW,
+        {
+          reason: 'The station took the most requested tests for today.',
+          retryAt: new Date(NOW.getTime() + 5 * 60 * 60 * 1000),
+        },
+        NOW,
+      );
+
+    expect(
+      early.searchesAutomatically(new Date(NOW.getTime() + 60 * 60 * 1000)),
+    ).toBe(false);
 
     const lifted = refused.searchRefusalLifted();
 
@@ -3318,10 +3340,16 @@ describe('a usage pattern whose evidence names the station config', () => {
   it('records a refusal only under the claim that asked, and with a reason', () => {
     const claimed = toolPattern().claimedForSearch(NOW);
 
-    expect(claimed.searchRefused(at(1), 'refused', at(1))).toBe(claimed);
-    expect(() => claimed.searchRefused(NOW, ' ', NOW)).toThrow(
-      InvalidPatternError,
-    );
+    expect(
+      claimed.searchRefused(
+        at(1),
+        { reason: 'refused', retryAt: at(2) },
+        at(1),
+      ),
+    ).toBe(claimed);
+    expect(() =>
+      claimed.searchRefused(NOW, { reason: ' ', retryAt: at(2) }, NOW),
+    ).toThrow(InvalidPatternError);
   });
 
   it('is not searched by itself again once a search for it ended without a change', () => {

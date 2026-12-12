@@ -2,10 +2,10 @@ import {
   changeOutcomeOf,
   changeVerdictOf,
   earlyChangeVerdictOf,
-  earlyStationHarmOf,
-  stationHarmOf,
+  harmVerdictOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-12-01T10:00:00.000Z');
@@ -134,89 +134,165 @@ describe('the before/after verdict on a merged config change (B2)', () => {
   });
 });
 
-describe('the station’s corrected runs after a change whose pattern Spotlight cannot count per run (DOP-16, DOP-44)', () => {
-  const harmOf = (before: [number, number], after: [number, number]) =>
-    stationHarmOf(
-      { count: before[0], runs: before[1] },
-      { count: after[0], runs: after[1] },
-      AT,
-    );
+describe('the harm watch on a change whose pattern Spotlight cannot count per run reads Insights’ outcome (DOP-16, DOP-44, R11-P3-35)', () => {
+  const MEASURED = { runsBefore: 30, runsAfter: 10 };
+  const RUNNING = { ended: false, ranAfter: true };
+  const compared = (measure: string, worse: boolean, runsBefore = 30) => ({
+    measure,
+    worse,
+    runsBefore,
+    runsAfter: 10,
+  });
 
-  it('reads corrected runs as a share of runs, so a station corrected on every run after reads worse (R11-P3-35)', () => {
+  it('says worse when Insights measured the station worse on a harm measure, and names only those', () => {
     expect(
-      stationHarmOf({ count: 13, runs: 28 }, { count: 18, runs: 18 }, AT),
-    ).toMatchObject({ kind: 'worse', counts: 'station-corrections' });
-  });
-
-  it('keeps half the error rate at the window end, as its early looks spent the rest (DOP-44)', () => {
-    // One-sided p of 0.031: significant at 5%, not at the 2.5% left at the window end.
-    expect(harmOf([0, 100], [5, 100]).kind).toBe('inconclusive');
-    expect(harmOf([0, 100], [6, 100]).kind).toBe('worse');
-  });
-
-  it('says worse early once the rise is clear, and nothing early of a drop', () => {
-    const MERGED_AT = new Date(AT.getTime() - 3 * DAY_MS);
-    const earlyOf = (before: [number, number], count: number, runs: number) =>
-      earlyStationHarmOf(
-        { count: before[0], runs: before[1] },
-        { count, settledRuns: runs, reachingRuns: runs },
-        MERGED_AT,
+      harmVerdictOf(
+        {
+          kind: 'measured',
+          measures: [
+            compared('follow-ups-per-run', false),
+            compared('sent-back-or-held-rate', true),
+            compared('run-time', true),
+          ],
+        },
         AT,
-      );
-
-    expect(earlyOf([1, 100], 30, 50)).toMatchObject({
-      kind: 'worse',
-      counts: 'station-corrections',
-      afterDays: 3,
-    });
-    expect(earlyOf([1, 100], 3, 50)).toBeNull();
-    expect(earlyOf([0, 40], 30, 60)?.kind).toBe('worse');
-    expect(earlyOf([0, 40], 3, 60)).toBeNull();
-    expect(earlyOf([0, 0], 20, 20)).toBeNull();
-    expect(earlyOf([16, 16], 0, 20)).toBeNull();
-  });
-
-  it('says worse when the station’s runs were corrected significantly more often after it', () => {
-    expect(harmOf([3, 700], [30, 700])).toMatchObject({
+        RUNNING,
+      ),
+    ).toEqual({
       kind: 'worse',
       confidence: 'medium',
-      counts: 'station-corrections',
+      before: null,
+      after: null,
+      pValue: null,
+      at: AT,
+      counts: 'station-outcome',
+      measured: { worseOn: ['sent-back-or-held-rate'], ...MEASURED },
     });
   });
 
-  it('reads anything short of worse as inconclusive, since fewer corrections are no evidence the removal helped', () => {
-    for (const after of [1, 3, 5]) {
-      expect(harmOf([3, 700], [after, 700])).toMatchObject({
-        kind: 'inconclusive',
-        confidence: 'low',
-        pValue: null,
-        counts: 'station-corrections',
-      });
-    }
-    expect(harmOf([30, 700], [1, 700]).kind).toBe('inconclusive');
+  it('suggests no revert when only run time, cost or asking a person got worse, as they move with load and the work', () => {
+    expect(
+      harmVerdictOf(
+        {
+          kind: 'measured',
+          measures: [
+            compared('follow-ups-per-run', false),
+            compared('sent-back-or-held-rate', false, 12),
+            compared('cost-per-successful-run', true),
+            compared('asked-a-person-rate', true),
+            compared('run-time', true),
+          ],
+        },
+        AT,
+        RUNNING,
+      ),
+    ).toMatchObject({
+      kind: 'inconclusive',
+      counts: 'station-outcome',
+      measured: { worseOn: [], runsBefore: 12, runsAfter: 10 },
+    });
+    const runTimeOnly = harmVerdictOf(
+      { kind: 'measured', measures: [compared('run-time', true)] },
+      AT,
+      RUNNING,
+    );
+
+    expect(runTimeOnly).toMatchObject({ kind: 'inconclusive' });
+    expect(runTimeOnly?.measured).toBeUndefined();
   });
 
-  it('says not exercised, not inconclusive, when no run came after the change (DOP-51)', () => {
-    expect(harmOf([1, 206], [0, 0])).toMatchObject({
-      kind: 'not-exercised',
-      counts: 'station-corrections',
+  it('reads no worse as inconclusive, since no harm is no evidence the change helped', () => {
+    expect(
+      harmVerdictOf(
+        {
+          kind: 'measured',
+          measures: [
+            compared('follow-ups-per-run', false),
+            compared('sent-back-or-held-rate', false),
+          ],
+        },
+        AT,
+        RUNNING,
+      ),
+    ).toMatchObject({
+      kind: 'inconclusive',
+      confidence: 'low',
+      counts: 'station-outcome',
+      measured: { worseOn: [], ...MEASURED },
     });
+  });
+
+  it('is inconclusive when Insights compared nothing, as another change replaced it', () => {
+    expect(harmVerdictOf({ kind: 'uncompared' }, AT, RUNNING)).toMatchObject({
+      kind: 'inconclusive',
+      counts: 'station-outcome',
+    });
+  });
+
+  it('waits while Insights measures, and at the watch end tells whether a run took the change', () => {
+    expect(harmVerdictOf({ kind: 'measuring' }, AT, RUNNING)).toBeNull();
+    expect(
+      harmVerdictOf({ kind: 'measuring' }, AT, { ended: true, ranAfter: true }),
+    ).toMatchObject({ kind: 'inconclusive', counts: 'station-outcome' });
+    expect(
+      harmVerdictOf({ kind: 'measuring' }, AT, {
+        ended: true,
+        ranAfter: false,
+      }),
+    ).toMatchObject({ kind: 'not-exercised', counts: 'station-outcome' });
   });
 });
 
 describe('what an ended verdict found (DOP-51)', () => {
-  const harmOf = (before: [number, number], after: [number, number]) =>
-    stationHarmOf(
-      { count: before[0], runs: before[1] },
-      { count: after[0], runs: after[1] },
+  const RUNNING = { ended: false, ranAfter: true };
+  const measured = (worseOn: readonly string[]) =>
+    harmVerdictOf(
+      {
+        kind: 'measured',
+        measures: ['follow-ups-per-run', 'sent-back-or-held-rate'].map(
+          (measure) => ({
+            measure,
+            worse: worseOn.includes(measure),
+            runsBefore: 30,
+            runsAfter: 10,
+          }),
+        ),
+      },
       AT,
+      RUNNING,
     );
 
-  it('reads a harm watch as harm, no harm or not exercised', () => {
-    expect(changeOutcomeOf(harmOf([3, 700], [30, 700]))).toBe('harm');
-    expect(changeOutcomeOf(harmOf([0, 36], [0, 24]))).toBe('no-harm');
-    expect(changeOutcomeOf(harmOf([1, 206], [0, 0]))).toBe('not-exercised');
-    expect(changeOutcomeOf(harmOf([0, 0], [0, 24]))).toBe('inconclusive');
+  it('reads a harm watch as harm, no harm, inconclusive or not exercised', () => {
+    expect(changeOutcomeOf(present(measured(['follow-ups-per-run'])))).toBe(
+      'harm',
+    );
+    expect(changeOutcomeOf(present(measured([])))).toBe('no-harm');
+    expect(
+      changeOutcomeOf(
+        present(harmVerdictOf({ kind: 'uncompared' }, AT, RUNNING)),
+      ),
+    ).toBe('inconclusive');
+    expect(
+      changeOutcomeOf(
+        present(
+          harmVerdictOf({ kind: 'measuring' }, AT, {
+            ended: true,
+            ranAfter: false,
+          }),
+        ),
+      ),
+    ).toBe('not-exercised');
+  });
+
+  it('still reads an older watch on the station’s corrected runs', () => {
+    const older = (before: [number, number], after: [number, number]) => ({
+      ...verdictOf(before, after),
+      counts: 'station-corrections' as const,
+    });
+
+    expect(changeOutcomeOf(older([3, 700], [30, 700]))).toBe('harm');
+    expect(changeOutcomeOf(older([0, 36], [0, 24]))).toBe('no-harm');
+    expect(changeOutcomeOf(older([0, 0], [0, 24]))).toBe('inconclusive');
   });
 
   it('reads a verdict on the pattern as its kind', () => {

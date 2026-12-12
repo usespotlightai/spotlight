@@ -3,14 +3,17 @@ import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
 
 export interface SettledRunOutcome {
   readonly settled: boolean;
-  readonly sentBackOrHeld: boolean;
+  // Whether its station failed it, by the station-success rule; null for a run with no verdict, such as one that failed, as measured runs leave it out.
+  readonly sentBackOrHeld: boolean | null;
   readonly checkFailed: boolean;
 }
 
 export const settledRunOf = (fact: RunFact, now: Date): SettledRunOutcome => {
+  const verdict = fact.stationVerdict;
+
   return {
     settled: fact.failed || verdictWaitEnd(fact, now) === null,
-    sentBackOrHeld: fact.failed || fact.stationVerdict === false,
+    sentBackOrHeld: verdict === null ? null : !verdict,
     checkFailed: fact.checks === 'failed',
   };
 };

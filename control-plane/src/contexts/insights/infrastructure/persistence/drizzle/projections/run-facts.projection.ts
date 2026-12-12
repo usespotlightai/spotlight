@@ -155,6 +155,7 @@ export class DrizzleRunFacts implements RunFactsPort {
             runId: runFact.runId,
             stationOutcome: runFact.stationOutcome,
             sendBackCause: runFact.sendBackCause,
+            correctedAt: runFact.correctedAt,
           })
           .from(runFact)
           .where(
@@ -168,6 +169,7 @@ export class DrizzleRunFacts implements RunFactsPort {
         {
           outcomeStored: each.stationOutcome !== null,
           sendBackCause: each.sendBackCause,
+          correctedAt: each.correctedAt,
         },
       ]),
     );

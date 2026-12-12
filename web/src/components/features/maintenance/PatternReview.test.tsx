@@ -1240,12 +1240,12 @@ describe('PatternReview', () => {
     showing(
       pattern({
         state: 'fixing',
-        fix: { before: 0.31, after: 0.12, verdict: 'better' },
+        fix: { before: 0.31, after: 0.12 },
       }),
     );
 
     expect(
-      screen.getByText('0.12 per run. Fewer corrections than the 0.31 before.'),
+      screen.getByText('0.12 per run. 0.31 per run before.'),
     ).toBeInTheDocument();
   });
 

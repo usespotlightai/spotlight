@@ -102,7 +102,11 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
       'Search is off for the station in the Terraform of the line.';
     const refused = station
       .claimedForSearch(NOW)
-      .searchRefused(NOW, refusal, NOW);
+      .searchRefused(
+        NOW,
+        { reason: refusal, retryAt: new Date(NOW.getTime() + 60 * 60_000) },
+        NOW,
+      );
 
     expect(
       filingBlockOf(refused, { hasStation: true, maxOpen: 1 }, [], NOW),
@@ -123,9 +127,14 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
   });
 
   it('offers no person a search through a pattern linked under one whose station refused it (R11-P3-24)', () => {
-    const refused = station
-      .claimedForSearch(NOW)
-      .searchRefused(NOW, 'Search is off for the station.', NOW);
+    const refused = station.claimedForSearch(NOW).searchRefused(
+      NOW,
+      {
+        reason: 'Search is off for the station.',
+        retryAt: new Date(NOW.getTime() + 60 * 60_000),
+      },
+      NOW,
+    );
     const follower = aToolCallPattern({
       id: 'pattern_gh_edit',
       detector: 'failing-tool-call',

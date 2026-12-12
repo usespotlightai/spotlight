@@ -5,7 +5,6 @@ import type {
   ChangeOutcome,
   ChangeVerdictConfidence,
 } from '@maintenance/domain/services/config-change-verdict';
-import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type { StationDelivers } from '@maintenance/domain/services/filing-station';
 import type {
@@ -34,7 +33,6 @@ import type { RunsWaitingFor } from '@maintenance/domain/value-objects/usage-set
 export interface RateChangeDto {
   readonly before: number | null;
   readonly after: number | null;
-  readonly verdict: RateVerdict;
 }
 
 export interface PatternRouteDto {
@@ -150,7 +148,7 @@ export interface PatternChangeVerdictDto {
   readonly endedAt: string;
   readonly outcome: ChangeOutcome;
   readonly confidence: ChangeVerdictConfidence;
-  readonly counts: 'pattern' | 'station-corrections';
+  readonly counts: 'pattern' | 'station-corrections' | 'station-outcome';
   readonly before: PatternChangeRunsDto | null;
   readonly after: PatternChangeRunsDto | null;
   readonly afterDays: number;

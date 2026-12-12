@@ -32,17 +32,17 @@ Each concept has one owner. Others consume its published answer and never re-der
 
 | Concept | Question | Owner | Rule | Published as | Consumers |
 |---|---|---|---|---|---|
-| station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
-| outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |
+| station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>port `insights/application/ports/line-hand-offs.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
+| outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts`<br>inverted-port `insights/application/ports/run-endings.port.ts` | replays, insights |
 | conflict-only-send-back | Was a run faulted only because its branch conflicts with its base, which no replay meets? | maintenance | `maintenance/domain/services/conflict-only.ts` conflictOnlyRunsOf | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays |
 | base-moved | Did the base branch take work under the run's pushed head? | github | `github/domain/services/pushes-on-base.ts` baseMovedUnder | port `github/application/ports/branch-pushes.port.ts` | maintenance |
-| correction | Did a person's or agent's correction fault a run's own work? | maintenance | `maintenance/domain/aggregates/correction.aggregate.ts` Correction | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays, insights |
+| correction | Did a person's or agent's correction fault a run's own work? | maintenance | `maintenance/domain/aggregates/correction.aggregate.ts` Correction | inverted-port `replays/application/ports/corrected-runs.port.ts`<br>inverted-port `insights/application/ports/send-back-causes.port.ts` | replays, insights |
 | calibration | Is the station calibrated? | replays | `replays/domain/services/calibration-status.ts` calibrationStatusOf | port `replays/application/ports/station-search-requests.port.ts`<br>http `replays/application/queries/handlers` | maintenance |
 | search-plan | How big is the search Spotlight plans, and what does its smallest plan cost? | replays | `replays/domain/services/sized-ceilings.ts` searchBudgetOf | http `replays/application/queries/handlers` | — |
 | monthly-budget | How much may a line's searches spend this month? | replays | `replays/domain/services/search-month.ts` monthCeilingsOf | http `replays/application/queries/handlers` | — |
 | pattern | What recurring fault does a station show, and where does it stand? | maintenance | `maintenance/domain/aggregates/pattern.aggregate.ts` Pattern | inverted-port `replays/application/ports/pattern-signals.port.ts`<br>inverted-port `replays/application/ports/pattern-aims.port.ts`<br>inverted-port `replays/application/ports/canary-patterns.port.ts`<br>inverted-port `replays/application/ports/station-themes.port.ts`<br>inverted-port `replays/application/ports/search-ask-titles.port.ts` | replays |
 | waiting-reason | Why is a pattern waiting, and on whom? | maintenance | `maintenance/domain/services/pattern-waiting-reason.ts` waitingReasonOf | http `maintenance/presentation/http/dto/maintenance.response.dto.ts` | — |
-| change-outcome | Did a merged config change make the station better or worse? | insights | `insights/domain/services/change-outcome-verdicts.ts` measureOutcomesOf | read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | — |
+| change-outcome | Did a merged config change make the station better or worse? | insights | `insights/domain/services/change-outcome-verdicts.ts` measureOutcomesOf | port `insights/application/ports/config-change-verdicts.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | maintenance |
 | mergeability | Does a pull request conflict with its base? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | integration-event `shared-kernel/application/integration-events/pull-request-conflicted.integration-event.ts` | integrations, insights |
 | pick | Which of a search's candidates goes forward, or why none does? | replays | `replays/domain/services/pending-pick.ts` pendingPickOf | integration-event `shared-kernel/application/integration-events/search-settled.integration-event.ts`<br>port `replays/application/ports/station-search-requests.port.ts` | maintenance |
 | canary | Did a candidate config pass its canary on live work? | replays | `replays/domain/services/canary-reading.ts` canaryReadingOf | integration-event `shared-kernel/application/integration-events/config-pull-request-settled.integration-event.ts`<br>inverted-port `lines/application/ports/canary-terms.port.ts` | maintenance, lines |
@@ -114,10 +114,10 @@ end
 A-->3
 A-->7
 B-->E
+B-->8
 B-->A
 B-->6
 B-->I
-B-->8
 B-->4
 B-->7
 B-->C
