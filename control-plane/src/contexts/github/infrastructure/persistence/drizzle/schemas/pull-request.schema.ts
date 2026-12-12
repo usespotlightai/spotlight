@@ -121,6 +121,8 @@ export const githubPullRequest = pgTable(
     // Why it was reverted, as the description of the revert says.
     revertedBecause: text('reverted_because'),
     mergeable: boolean('mergeable'),
+    // The branch it merges into, as GitHub last said when asked whether it merges.
+    base: text('base'),
     // When Spotlight next asks GitHub whether it merges, and how many reads GitHub answered unknown.
     mergeabilityDueAt: timestamptz('mergeability_due_at'),
     mergeabilityUnknownReads: integer('mergeability_unknown_reads')

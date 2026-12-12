@@ -9,6 +9,7 @@ import {
   answered,
   callRetrying,
 } from '@github/infrastructure/github/github.rest';
+import { RecentReads } from '@github/infrastructure/github/recent-reads';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -23,6 +24,11 @@ const MOST_PAGES = 30;
 const NO_COMMIT = /^0+$/;
 
 const MOST_FILES = 300;
+
+// What GitHub said of two commits never changes, so a comparison is kept in memory up to this many characters of paths.
+const KEPT_PATHS = 4 * 1024 * 1024;
+
+const COMMIT = /^[0-9a-f]{40}$/i;
 
 const UNAUTHORIZED = 401;
 
@@ -67,6 +73,13 @@ const nextOf = (response: Response): string | null => {
 };
 
 export class GitHubBranchActivity implements BranchActivityPort {
+  // Keyed by workspace as well, so a comparison one installation could read never answers another.
+  readonly #comparisons = new RecentReads<ComparedCommitsDto>(
+    KEPT_PATHS,
+    (compared) =>
+      compared.changed.reduce((size, each) => size + each.length, 0),
+  );
+
   constructor(private readonly access: RepositoryAccessPort) {}
 
   async pushesTo(
@@ -108,6 +121,17 @@ export class GitHubBranchActivity implements BranchActivityPort {
     base: string,
     head: string,
   ): Promise<ComparedCommitsDto> {
+    // Only two commits named by their full ids compare the same for good: a branch or short id may name another commit later.
+    const key =
+      COMMIT.test(base) && COMMIT.test(head)
+        ? `${workspaceId.value}:${repository.value}#${base}...${head}`
+        : null;
+    const kept = key === null ? undefined : this.#comparisons.get(key);
+
+    if (kept !== undefined) {
+      return kept;
+    }
+
     const comparison = await answered<Comparison>(
       await callRetrying(
         `/repos/${repository.owner}/${repository.name}/compare/${base}...${head}?per_page=1`,
@@ -119,7 +143,7 @@ export class GitHubBranchActivity implements BranchActivityPort {
     const files = comparison.files ?? [];
     const mergeBase = comparison.merge_base_commit?.sha;
 
-    return {
+    const compared: ComparedCommitsDto = {
       mergeBase: nonEmpty(mergeBase) ? mergeBase : null,
       changed:
         files.length >= MOST_FILES
@@ -128,6 +152,12 @@ export class GitHubBranchActivity implements BranchActivityPort {
               [each.filename, each.previous_filename].filter(nonEmpty),
             ),
     };
+
+    if (key !== null) {
+      this.#comparisons.set(key, compared);
+    }
+
+    return compared;
   }
 
   // A workspace GitHub will not give a token for cannot be read until a person reconnects it: that is no failure to retry.

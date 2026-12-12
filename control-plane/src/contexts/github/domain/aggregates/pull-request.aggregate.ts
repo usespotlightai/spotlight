@@ -189,6 +189,8 @@ interface Props {
   // Why it was reverted, as the description of the revert says.
   readonly revertedBecause: string | null;
   readonly mergeable: boolean | null;
+  // The branch it merges into, as GitHub last said when asked whether it merges. Null until then.
+  readonly base: string | null;
   // When Spotlight next asks GitHub whether it merges: when it opens, when its head or its base moves. Null while nothing is to ask.
   readonly mergeabilityDue: MergeabilityDue | null;
   readonly headChecks: HeadCheckSuites | null;
@@ -283,6 +285,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: null,
         revertedBecause: null,
         mergeable: null,
+        base: null,
         mergeabilityDue:
           snapshot.state === 'open' ? MergeabilityDue.at(now) : null,
         headChecks: null,
@@ -357,7 +360,8 @@ export class PullRequest extends EventRecorder {
       version: number;
       headChecks?: HeadCheckSuites | null;
       mergeabilityDue?: MergeabilityDue | null;
-    } & Omit<Props, 'headChecks' | 'mergeabilityDue'>,
+      base?: string | null;
+    } & Omit<Props, 'headChecks' | 'mergeabilityDue' | 'base'>,
   ): PullRequest {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
@@ -394,6 +398,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: input.revertedBy,
         revertedBecause: input.revertedBecause,
         mergeable: input.mergeable,
+        base: input.base ?? null,
         mergeabilityDue: input.mergeabilityDue ?? null,
         headChecks: input.headChecks ?? null,
       },
@@ -501,6 +506,10 @@ export class PullRequest extends EventRecorder {
 
   get mergeable(): boolean | null {
     return this.props.mergeable;
+  }
+
+  get base(): string | null {
+    return this.props.base;
   }
 
   get headChecks(): HeadCheckSuites | null {
@@ -732,8 +741,18 @@ export class PullRequest extends EventRecorder {
       : this;
   }
 
+  // Whether the read would raise a conflict: only then is its cause asked of commit order.
+  raisesConflict(read: MergeabilityRead): boolean {
+    return (
+      this.state === 'open' &&
+      read.state === 'open' &&
+      read.mergeable === false &&
+      this.props.mergeable !== false
+    );
+  }
+
   // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict. An answer to an earlier ask is stale once a push, base move or reopening asked anew, so it changes nothing: the new ask is read.
-  // It came of the base moving only when the head as pushed was read merging: then the base's work after the push made it conflict (#1366). Unread since the push, the head may have conflicted as pushed, and an unknown cause is the run's.
+  // It came of the base moving when commit order says the base took work under the head after its push (#1366): the read carries that answer. An unknown cause is the run's.
   readMergeability(
     read: MergeabilityRead,
     now: Date,
@@ -756,6 +775,7 @@ export class PullRequest extends EventRecorder {
     const next = this.withoutEvent({
       ...this.props,
       mergeable: read.mergeable,
+      base: read.base ?? this.props.base,
       mergeabilityDue: null,
     });
 
@@ -767,8 +787,8 @@ export class PullRequest extends EventRecorder {
             this.url,
             this.repository,
             read.branch ?? this.props.branch,
-            read.base,
-            this.props.mergeable === true,
+            read.base ?? this.props.base ?? 'its base branch',
+            read.baseMoved,
             now,
           ),
         );

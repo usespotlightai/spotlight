@@ -16,9 +16,12 @@ export interface PullRequestRepository {
     title: string,
   ): Promise<readonly PullRequest[]>;
 
-  openIn(
+  // The open pull requests that merge into the branch. One never read yet is taken to merge into the default branch.
+  openInto(
     workspaceId: WorkspaceId,
     repository: Repository,
+    branch: string,
+    defaultBranch: string | null,
   ): Promise<readonly PullRequest[]>;
 
   lastUpdatedBefore(

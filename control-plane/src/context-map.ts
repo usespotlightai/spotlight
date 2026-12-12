@@ -207,7 +207,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     owner: 'github',
     rule: {
       at: 'contexts/github/domain/services/pushes-on-base.ts',
-      symbol: 'headsAgainstBase',
+      symbol: 'baseMovedUnder',
     },
     publishedAs: [
       {
@@ -216,16 +216,11 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: ['maintenance'],
-    names: ['headsAgainstBase'],
+    names: ['headsAgainstBase', 'baseMovedUnder'],
     rederivedIn: [
       {
-        at: 'contexts/github/domain/aggregates/pull-request.aggregate.ts',
-        how: "Inside the owner: readMergeability sets PullRequestConflicted.baseMoved from an earlier mergeable read, not from commit order (#1366, #1368). A stacked PR's base move is never read.",
-        tracked: 'fix queue',
-      },
-      {
         at: 'contexts/insights/domain/services/followed-run.ts',
-        how: "Station success excuses a run by that flag and a timing window, while maintenance's outside cause uses commit order and file overlap.",
+        how: "Station success ties a base-moved conflict to a run by a timing window: after the run ends, before its work comes back. The owner's answer is for the head the conflict was read at, and Insights keeps no run's pushed heads.",
         tracked: 'R11-P3-34 (#1370, partly: it keeps the window)',
       },
     ],

@@ -6,20 +6,24 @@ export class MergeabilityRead {
     readonly state: PullRequestState,
     readonly mergeable: boolean | null,
     readonly branch: string | null,
-    readonly base: string,
+    readonly base: string | null,
+    // Whether the base took work under the head after it was pushed, by commit order. Read only for a conflict; false when unknown.
+    readonly baseMoved: boolean,
   ) {}
 
   static of(input: {
     state: PullRequestState;
     mergeable: boolean | null;
     branch: string | null;
-    base: string;
+    base: string | null;
+    baseMoved?: boolean;
   }): MergeabilityRead {
     return new MergeabilityRead(
       input.state,
       input.mergeable,
       input.branch,
       input.base,
+      input.baseMoved ?? false,
     );
   }
 

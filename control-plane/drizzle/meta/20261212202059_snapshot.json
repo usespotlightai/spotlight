@@ -1,6 +1,6 @@
 {
   "id": "ef84bdcf-91c8-4f80-a046-9b723b21338f",
-  "prevId": "7ce843b3-cbeb-4320-b805-0d7b4323d3f8",
+  "prevId": "ff229f07-c6ff-4aeb-8410-a12fbc5055ea",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3340,6 +3340,12 @@
         "mergeable": {
           "name": "mergeable",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "base": {
+          "name": "base",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

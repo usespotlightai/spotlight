@@ -72,6 +72,7 @@ const MERGES: PullRequestMergeabilityDto = {
   mergeable: true,
   branch: 'spotlight/task_18',
   base: 'main',
+  head: 'h1',
 };
 
 const LATER = new Date('2026-11-20T00:10:00Z');
@@ -81,13 +82,22 @@ const mergeabilityOver = (
   stored: readonly PullRequest[],
   answers: readonly (PullRequestMergeabilityDto | Error)[] = [MERGES],
   connected = true,
+  moved: () => Promise<boolean | null> = async () => false,
 ) => {
   const rows = new Map(stored.map((each) => [each.url.value, each]));
   const dispatched: DomainEvent[] = [];
   let now = NOW;
   const pullRequests = partial<PullRequestRepository>({
-    openIn: async () =>
-      [...rows.values()].filter((each) => each.state === 'open'),
+    openInto: async (
+      _: WorkspaceId,
+      __: Repository,
+      branch: string,
+      defaultBranch: string | null,
+    ) =>
+      [...rows.values()].filter(
+        (each) =>
+          each.state === 'open' && (each.base ?? defaultBranch) === branch,
+      ),
     withMergeabilityDueBy: async (by: Date, max: number) =>
       [...rows.values()]
         .filter(
@@ -117,6 +127,7 @@ const mergeabilityOver = (
       return answer;
     }),
   };
+  const pushes = { movedUnder: vi.fn(moved) };
   const logger = {
     info: vi.fn(),
     warn: vi.fn(),
@@ -129,12 +140,14 @@ const mergeabilityOver = (
       pullRequests,
       connections,
       github,
+      pushes,
       { inTransaction: (work) => work() },
       partial<ClockPort>({ now: () => now }),
       partial(logger),
     ),
     dispatched,
     github,
+    pushes,
     logger,
     rows,
     at: (when: Date) => {
@@ -143,13 +156,17 @@ const mergeabilityOver = (
   };
 };
 
-const settled = (pullRequest: PullRequest, mergeable: boolean) => {
+const settled = (
+  pullRequest: PullRequest,
+  mergeable: boolean,
+  base = 'main',
+) => {
   const read = pullRequest.readMergeability(
     MergeabilityRead.of({
       state: 'open',
       mergeable,
       branch: pullRequest.branch,
-      base: 'main',
+      base,
     }),
     NOW,
   );
@@ -309,7 +326,7 @@ describe('PullRequestMergeability', () => {
         expect.stringContaining('read again when its head or base moves'),
       );
 
-      await service.baseMoved(FROM, REPOSITORY);
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
       expect(rows.get(urlOf(18).value)?.mergeabilityDue?.unknownReads).toBe(0);
     });
 
@@ -358,7 +375,7 @@ describe('PullRequestMergeability', () => {
         recorded(16, 'merged'),
       ]);
 
-      await service.baseMoved(FROM, REPOSITORY);
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
 
       expect(github.mergeabilityOf).not.toHaveBeenCalled();
       expect(rows.get(urlOf(17).value)?.mergeabilityDue?.isDueBy(NOW)).toBe(
@@ -374,7 +391,7 @@ describe('PullRequestMergeability', () => {
         [{ ...MERGES, mergeable: false }],
       );
 
-      await service.baseMoved(FROM, REPOSITORY);
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
       await service.readDue();
 
       expect(dispatched).toEqual([
@@ -385,6 +402,152 @@ describe('PullRequestMergeability', () => {
       ]);
     });
 
+    it('reads again only the pull requests that merge into the pushed branch, stacked ones too', async () => {
+      const { service, rows } = mergeabilityOver([
+        settled(recorded(17), true),
+        settled(recorded(18), true, 'spotlight/task_17'),
+        recorded(19),
+      ]);
+
+      await service.baseMoved(FROM, REPOSITORY, 'spotlight/task_17', 'main');
+
+      expect(rows.get(urlOf(17).value)?.mergeabilityDue).toBeNull();
+      expect(rows.get(urlOf(18).value)?.mergeabilityDue?.isDueBy(NOW)).toBe(
+        true,
+      );
+
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+
+      expect(rows.get(urlOf(17).value)?.mergeabilityDue?.isDueBy(NOW)).toBe(
+        true,
+      );
+      // Never read yet, so taken to merge into the default branch.
+      expect(rows.get(urlOf(19).value)?.mergeabilityDue?.isDueBy(NOW)).toBe(
+        true,
+      );
+    });
+
+    it('says the base moved under the head when commit order says so, whatever was read before', async () => {
+      const { service, dispatched, pushes } = mergeabilityOver(
+        [recorded(18)],
+        [{ ...MERGES, mergeable: false }],
+        true,
+        async () => true,
+      );
+
+      await service.readDue();
+
+      expect(pushes.movedUnder).toHaveBeenCalledWith(
+        {
+          workspaceId: WORKSPACE,
+          repository: REPOSITORY,
+          branch: 'spotlight/task_18',
+          base: 'main',
+        },
+        'h1',
+      );
+      expect(dispatched).toEqual([
+        expect.objectContaining({
+          kind: 'pull-request.conflicted',
+          baseMoved: true,
+        }),
+      ]);
+    });
+
+    it('says the head conflicted as pushed when commit order says the base took no work under it', async () => {
+      const { service, dispatched } = mergeabilityOver(
+        [settled(recorded(18), true)],
+        [{ ...MERGES, mergeable: false }],
+        true,
+        async () => false,
+      );
+
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+      await service.readDue();
+
+      expect(dispatched).toEqual([
+        expect.objectContaining({
+          kind: 'pull-request.conflicted',
+          baseMoved: false,
+        }),
+      ]);
+    });
+
+    it.each([
+      ['does not reach the push yet', async () => null],
+      [
+        'cannot be read',
+        async () => {
+          throw new Error('Not Found');
+        },
+      ],
+    ])(
+      'waits a few reads when GitHub’s push activity %s, then says the head conflicted as pushed',
+      async (_, moved) => {
+        const { service, dispatched, pushes, at } = mergeabilityOver(
+          [settled(recorded(18), true)],
+          [{ ...MERGES, mergeable: false }],
+          true,
+          moved,
+        );
+        let when = NOW;
+
+        await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+
+        for (let read = 0; read < 3; read += 1) {
+          at(when);
+          await service.readDue();
+          expect(dispatched).toEqual([]);
+          when = new Date(when.getTime() + 60 * 60_000);
+        }
+
+        at(when);
+        await service.readDue();
+
+        expect(pushes.movedUnder).toHaveBeenCalledTimes(4);
+        expect(dispatched).toEqual([
+          expect.objectContaining({
+            kind: 'pull-request.conflicted',
+            baseMoved: false,
+          }),
+        ]);
+      },
+    );
+
+    it('says the base moved once GitHub’s push activity catches up', async () => {
+      const answers = [null, true];
+      const { service, dispatched, at } = mergeabilityOver(
+        [settled(recorded(18), true)],
+        [{ ...MERGES, mergeable: false }],
+        true,
+        async () => answers.shift() ?? null,
+      );
+
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+      await service.readDue();
+      at(new Date(NOW.getTime() + 60 * 60_000));
+      await service.readDue();
+
+      expect(dispatched).toEqual([
+        expect.objectContaining({
+          kind: 'pull-request.conflicted',
+          baseMoved: true,
+        }),
+      ]);
+    });
+
+    it('asks commit order nothing when the read raises no conflict', async () => {
+      const { service, pushes } = mergeabilityOver(
+        [settled(recorded(17), true), settled(recorded(18), false)],
+        [MERGES, { ...MERGES, mergeable: false }],
+      );
+
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+      await service.readDue();
+
+      expect(pushes.movedUnder).not.toHaveBeenCalled();
+    });
+
     it('reads nothing again for an installation the workspace no longer has', async () => {
       const { service, rows } = mergeabilityOver(
         [settled(recorded(18), true)],
@@ -392,7 +555,7 @@ describe('PullRequestMergeability', () => {
         false,
       );
 
-      await service.baseMoved(FROM, REPOSITORY);
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
 
       expect(rows.get(urlOf(18).value)?.mergeabilityDue).toBeNull();
     });

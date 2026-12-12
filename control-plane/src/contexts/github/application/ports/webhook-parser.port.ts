@@ -97,9 +97,10 @@ export type WebhookEvent =
       readonly suite: CheckSuiteReport;
     }
   | {
-      readonly kind: 'default-branch-pushed';
+      readonly kind: 'branch-pushed';
       readonly repository: string;
       readonly branch: string;
+      readonly defaultBranch: string | null;
     }
   | {
       readonly kind: 'pull-request-activity';

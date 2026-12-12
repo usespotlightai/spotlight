@@ -12,7 +12,7 @@ export class PullRequestConflicted implements DomainEvent {
     readonly repository: Repository,
     readonly branch: string | null,
     readonly base: string,
-    // The head as pushed was read merging, so the base's later work made it conflict (#1366); else it conflicted as pushed, or was not read since.
+    // By commit order, the base took work under the head after it was pushed (#1366); else it conflicted as pushed, or GitHub's activity did not say.
     readonly baseMoved: boolean,
     readonly at: Date,
   ) {}

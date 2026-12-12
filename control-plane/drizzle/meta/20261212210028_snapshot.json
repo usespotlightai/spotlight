@@ -3343,6 +3343,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "base": {
+          "name": "base",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "mergeability_due_at": {
           "name": "mergeability_due_at",
           "type": "timestamp (3) with time zone",
@@ -3394,9 +3400,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "github_pull_request_closed_idx": {
           "name": "github_pull_request_closed_idx",
@@ -3409,9 +3415,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "github_pull_request_updated_idx": {
           "name": "github_pull_request_updated_idx",
@@ -3424,9 +3430,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "github_pull_request_mergeability_due_idx": {
           "name": "github_pull_request_mergeability_due_idx",
@@ -3439,10 +3445,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"github_pull_request\".\"mergeability_due_at\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
