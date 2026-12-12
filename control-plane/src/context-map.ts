@@ -176,12 +176,6 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     names: ['stationVerdictOf', 'followedAtOf', 'sentBackOf'],
     rederivedIn: [
       {
-        at: 'contexts/replays/domain/services/replay-calibration.ts',
-        name: 'sentBackOf',
-        how: "Calibration's sent-back side: person-labelled send-backs minus retractions, not the station verdict.",
-        tracked: 'R11-P3-34 (#1370)',
-      },
-      {
         at: 'contexts/replays/application/services/uncorrected-runs.service.ts',
         how: "Calibration's accepted side: a task's labelled 'accepted' disposition, so a run handed on and kept never counts.",
         tracked: 'fix queue',

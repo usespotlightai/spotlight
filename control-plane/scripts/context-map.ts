@@ -324,6 +324,8 @@ const cruiserConfig = (): string => {
       tsPreCompilationDeps: true,
       tsConfig: { fileName: 'tsconfig.json' },
       enhancedResolveOptions: { extensions: ['.ts', '.js', '.json'] },
+      // A known violation that is gone fails the run, so arch/known-violations.json only shrinks.
+      baseline: { staleEntriesSeverity: 'error' },
     },
   };
 
@@ -443,7 +445,7 @@ const importKey = (known: KnownImport): string =>
 
 type Listed = { readonly concept: string; readonly line: string };
 
-// Every known violation of the three checks, tagged and grouped by concept, and what lacks a tag.
+// Every known violation of the three checks, tagged and grouped by concept, what lacks a tag, and a tag left without its violation.
 const knownViolations = (): { listed: Listed[]; untagged: string[] } => {
   const parsedTags = parsedFile(IMPORT_TAGS);
   const tags = new Map(
@@ -488,12 +490,20 @@ const knownViolations = (): { listed: Listed[]; untagged: string[] } => {
       })),
       ...rederived,
     ],
-    untagged: imports
-      .filter((known) => !tags.has(importKey(known)))
-      .map(
-        (known) =>
-          `${importKey(known)} is in ${KNOWN_IMPORTS} without a tag: add "${importKey(known)}": { "concept", "tag" } to ${IMPORT_TAGS}`,
-      ),
+    untagged: [
+      ...imports
+        .filter((known) => !tags.has(importKey(known)))
+        .map(
+          (known) =>
+            `${importKey(known)} is in ${KNOWN_IMPORTS} without a tag: add "${importKey(known)}": { "concept", "tag" } to ${IMPORT_TAGS}`,
+        ),
+      ...[...tags.keys()]
+        .filter((key) => !imports.some((known) => importKey(known) === key))
+        .map(
+          (key) =>
+            `${key} is tagged in ${IMPORT_TAGS} but not in ${KNOWN_IMPORTS}: remove its tag`,
+        ),
+    ],
   };
 };
 
