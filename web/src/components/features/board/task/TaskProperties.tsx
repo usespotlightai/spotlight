@@ -15,6 +15,7 @@ import { TaskPullRequestLinks } from '@/components/features/board/task/TaskPullR
 import { TaskSourceLink } from '@/components/features/board/task/TaskSourceLink';
 import { TaskChangesLink } from '@/components/features/changes/TaskChangesLink';
 import { OpenInEditorRow } from '@/components/features/editor/OpenInEditorRow';
+import { TaskCorrections } from '@/components/features/maintenance/TaskCorrections';
 import { TaskMaintenanceLink } from '@/components/features/maintenance/TaskMaintenanceLink';
 import { TaskTraceLink } from '@/components/features/trace/TaskTraceLink';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
@@ -174,6 +175,8 @@ export function TaskProperties({
       )}
 
       <BlocksSection slug={slug} task={task} />
+
+      <TaskCorrections teamId={teamId} taskId={task.id} />
 
       <RelatedSection slug={slug} task={task} />
     </aside>

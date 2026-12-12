@@ -1196,6 +1196,8 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
 
   readonly awaiting = new Set<string>();
 
+  readonly retracted = new Set<string>();
+
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
     const values = runs.map((each) => each.value);
 
@@ -1206,6 +1208,7 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
         ),
       ),
       awaiting: new Set(values.filter((each) => this.awaiting.has(each))),
+      retracted: new Set(values.filter((each) => this.retracted.has(each))),
     };
   }
 

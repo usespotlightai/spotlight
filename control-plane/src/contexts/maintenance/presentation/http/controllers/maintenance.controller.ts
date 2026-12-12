@@ -3,6 +3,7 @@ import {
   FilePatternCommand,
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
+import { RetractCorrectionCommand } from '@maintenance/application/commands/retract-correction.command';
 import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
 import { UnlinkPatternCommand } from '@maintenance/application/commands/unlink-pattern.command';
 import type {
@@ -12,10 +13,12 @@ import type {
   PatternDetailDto,
   PatternMatchDto,
   PatternTaskDraftDto,
+  TaskCorrectionDto,
   UsageSweepDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ListLessonsQuery } from '@maintenance/application/queries/list-lessons.query';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
+import { ListTaskCorrectionsQuery } from '@maintenance/application/queries/list-task-corrections.query';
 import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
 import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
@@ -34,6 +37,7 @@ import {
   LineMaintenanceResponseDto,
   PatternMatchResponseDto,
   PatternTaskDraftResponseDto,
+  TaskCorrectionResponseDto,
   TaskMaintenanceResponseDto,
 } from '@maintenance/presentation/http/dto/maintenance.response.dto';
 import {
@@ -44,11 +48,13 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
@@ -393,6 +399,79 @@ export class MaintenanceController {
         ReadTaskMaintenanceQuery,
         PatternDetailDto | null
       >(new ReadTaskMaintenanceQuery(teamId, taskId, user.id)),
+    );
+  }
+
+  @Get('tasks/:taskId/corrections')
+  @ApiOperation({
+    operationId: 'listTaskCorrections',
+    summary:
+      'The corrections of a task that count against its runs, and those the team retracted',
+  })
+  @ApiParam({ name: 'taskId', type: String })
+  @ApiOkResponse({ type: TaskCorrectionResponseDto, isArray: true })
+  async corrections(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TaskCorrectionResponseDto[]> {
+    const corrections = await this.queryBus.execute<
+      ListTaskCorrectionsQuery,
+      readonly TaskCorrectionDto[]
+    >(new ListTaskCorrectionsQuery(teamId, taskId, user.id));
+
+    return corrections.map((each) => new TaskCorrectionResponseDto(each));
+  }
+
+  @Put('corrections/:correctionId/retraction')
+  @ApiOperation({
+    operationId: 'retractCorrection',
+    summary:
+      'Take a correction back as no fault of the agent’s: it stops counting against its run, its patterns and readings',
+  })
+  @ApiParam({ name: 'correctionId', type: String })
+  @ApiOkResponse({ type: TaskCorrectionResponseDto })
+  @ApiNotFoundResponse({ description: 'No such correction on this team' })
+  @ApiConflictResponse({ description: 'The correction changed meanwhile' })
+  async retract(
+    @Param('teamId') teamId: string,
+    @Param('correctionId') correctionId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TaskCorrectionResponseDto> {
+    return this.retraction(teamId, correctionId, user.id, true);
+  }
+
+  @Delete('corrections/:correctionId/retraction')
+  @ApiOperation({
+    operationId: 'restoreCorrection',
+    summary:
+      'Undo a retraction: the correction counts against its run again and is grouped afresh',
+  })
+  @ApiParam({ name: 'correctionId', type: String })
+  @ApiOkResponse({ type: TaskCorrectionResponseDto })
+  @ApiNotFoundResponse({ description: 'No such correction on this team' })
+  @ApiConflictResponse({ description: 'The correction changed meanwhile' })
+  async restore(
+    @Param('teamId') teamId: string,
+    @Param('correctionId') correctionId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TaskCorrectionResponseDto> {
+    return this.retraction(teamId, correctionId, user.id, false);
+  }
+
+  private async retraction(
+    teamId: string,
+    correctionId: string,
+    viewerId: string,
+    retracted: boolean,
+  ): Promise<TaskCorrectionResponseDto> {
+    return new TaskCorrectionResponseDto(
+      await this.commandBus.execute<
+        RetractCorrectionCommand,
+        TaskCorrectionDto
+      >(
+        new RetractCorrectionCommand(teamId, correctionId, viewerId, retracted),
+      ),
     );
   }
 

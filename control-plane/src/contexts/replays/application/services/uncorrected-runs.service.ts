@@ -4,6 +4,7 @@ import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   type CalibrationOriginals,
   calibrationOriginalsOf,
+  sentBackOf,
 } from '@replays/domain/services/replay-calibration';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -28,12 +29,13 @@ export class UncorrectedRuns {
       .filter((each) => outcomes.get(each.value) === 'sent-back')
       .map((each) => each.value);
 
-    const { faulted, awaiting } = await this.corrections.correctedAmong(runs);
+    const { faulted, awaiting, retracted } =
+      await this.corrections.correctedAmong(runs);
 
     return calibrationOriginalsOf(
       runs,
       new Set((await this.insights.acceptedChangesOf(runs)).keys()),
-      new Set([...sentBackByPeople, ...faulted]),
+      sentBackOf(sentBackByPeople, faulted, retracted),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       awaiting,
     );

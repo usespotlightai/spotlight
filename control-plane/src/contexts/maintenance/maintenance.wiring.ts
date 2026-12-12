@@ -19,6 +19,10 @@ import {
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
 import {
+  REVIEW_DISMISSALS as GITHUB_REVIEW_DISMISSALS,
+  type ReviewDismissalsPort as GitHubReviewDismissalsPort,
+} from '@github/application/ports/review-dismissals.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -52,10 +56,12 @@ import { DismissPatternHandler } from '@maintenance/application/commands/handler
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
 import { RebuildRunDigestsHandler } from '@maintenance/application/commands/handlers/rebuild-run-digests.handler';
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
+import { RetractCorrectionHandler } from '@maintenance/application/commands/handlers/retract-correction.handler';
 import { SweepLineUsageHandler } from '@maintenance/application/commands/handlers/sweep-line-usage.handler';
 import { UnlinkPatternHandler } from '@maintenance/application/commands/handlers/unlink-pattern.handler';
 import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
+import { RetractCorrectionCommand } from '@maintenance/application/commands/retract-correction.command';
 import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
 import { UnlinkPatternCommand } from '@maintenance/application/commands/unlink-pattern.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
@@ -112,6 +118,10 @@ import {
   type PushesOnBasePort,
 } from '@maintenance/application/ports/pushes-on-base.port';
 import {
+  REVIEW_DISMISSALS,
+  type ReviewDismissalsPort,
+} from '@maintenance/application/ports/review-dismissals.port';
+import {
   ROUTES,
   type RoutesPort,
 } from '@maintenance/application/ports/routes.port';
@@ -158,6 +168,7 @@ import {
 import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
 import { ListLessonsHandler } from '@maintenance/application/queries/handlers/list-lessons.handler';
 import { ListLinePatternsHandler } from '@maintenance/application/queries/handlers/list-line-patterns.handler';
+import { ListTaskCorrectionsHandler } from '@maintenance/application/queries/handlers/list-task-corrections.handler';
 import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
 import { ReadGroupingSpendHandler } from '@maintenance/application/queries/handlers/read-grouping-spend.handler';
 import { ReadPatternTaskDraftHandler } from '@maintenance/application/queries/handlers/read-pattern-task-draft.handler';
@@ -166,6 +177,7 @@ import { ReadTaskMaintenanceHandler } from '@maintenance/application/queries/han
 import { SearchTeamPatternsHandler } from '@maintenance/application/queries/handlers/search-team-patterns.handler';
 import { ListLessonsQuery } from '@maintenance/application/queries/list-lessons.query';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
+import { ListTaskCorrectionsQuery } from '@maintenance/application/queries/list-task-corrections.query';
 import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read-check-corrections.query';
 import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
 import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
@@ -178,6 +190,7 @@ import { BriefLessons } from '@maintenance/application/services/brief-lessons.se
 import { CanaryPatternReadings } from '@maintenance/application/services/canary-pattern-readings.service';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
+import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
@@ -195,6 +208,7 @@ import { PurgeRunDigests } from '@maintenance/application/services/purge-run-dig
 import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
+import { TeamCorrections } from '@maintenance/application/services/team-corrections.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
 import { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import {
@@ -241,6 +255,7 @@ import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
+import { ReviewDismissals } from '@maintenance/infrastructure/acl/review-dismissals.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
@@ -532,6 +547,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: REVIEW_DISMISSALS,
+    inject: [GITHUB_REVIEW_DISMISSALS],
+    useFactory: (github: GitHubReviewDismissalsPort) =>
+      new ReviewDismissals(github),
+  },
+  {
     provide: PUSHES_ON_BASE,
     inject: [BRANCH_PUSHES],
     useFactory: (pushes: BranchPushesPort) => new PushesOnBase(pushes),
@@ -673,6 +694,14 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new TeamPatterns(access, patterns),
   },
   {
+    provide: TeamCorrections,
+    inject: [MaintenanceAccess, CORRECTIONS],
+    useFactory: (
+      access: MaintenanceAccess,
+      corrections: CorrectionRepository,
+    ) => new TeamCorrections(access, corrections),
+  },
+  {
     provide: CheckedRuns,
     inject: [HELD_RUNS, PATTERNS],
     useFactory: (runs: HeldRunsPort, patterns: PatternRepository) =>
@@ -709,6 +738,33 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         work,
         icons,
         clock,
+      ),
+  },
+  {
+    provide: CorrectionRetractions,
+    inject: [
+      CORRECTIONS,
+      TASK_GROUPINGS,
+      REVIEW_DISMISSALS,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+    ],
+    useFactory: (
+      corrections: CorrectionRepository,
+      groupings: TaskGroupingRepository,
+      dismissals: ReviewDismissalsPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new CorrectionRetractions(
+        corrections,
+        groupings,
+        dismissals,
+        transaction,
+        clock,
+        logger,
       ),
   },
   {
@@ -1180,6 +1236,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     CLOCK,
     TRANSACTION,
   ]),
+  ...bindCommandHandler(RetractCorrectionCommand, RetractCorrectionHandler, [
+    TeamCorrections,
+    CorrectionRetractions,
+  ]),
   ...bindCommandHandler(SweepLineUsageCommand, SweepLineUsageHandler, [
     MaintenanceAccess,
     LINES,
@@ -1227,6 +1287,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     WORK,
     PATTERNS,
     PatternViews,
+  ]),
+  ...bindQueryHandler(ListTaskCorrectionsQuery, ListTaskCorrectionsHandler, [
+    MaintenanceAccess,
+    WORK,
+    CORRECTIONS,
   ]),
   ...bindQueryHandler(ReadCheckCorrectionsQuery, ReadCheckCorrectionsHandler, [
     CheckedRuns,
@@ -1284,6 +1349,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       FixProofs,
       LearnLessons,
       UsageDetectionSchedules,
+      CorrectionRetractions,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -1297,6 +1363,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       proofs: FixProofs,
       learning: LearnLessons,
       detecting: UsageDetectionSchedules,
+      retractions: CorrectionRetractions,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -1310,6 +1377,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           proofs,
           learning,
           detecting,
+          retractions,
         ),
       );
       return true;

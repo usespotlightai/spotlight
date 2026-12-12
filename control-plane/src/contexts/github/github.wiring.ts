@@ -57,6 +57,7 @@ import {
 } from '@github/application/ports/repository-visibility-store.port';
 import { REPOSITORY_VISIBILITY } from '@github/application/ports/repository-visibility.port';
 import { REVIEW_COMMENTS } from '@github/application/ports/review-comments.port';
+import { REVIEW_DISMISSALS } from '@github/application/ports/review-dismissals.port';
 import {
   WEBHOOK_PARSER,
   type WebhookParserPort,
@@ -83,6 +84,7 @@ import { PullRequestMergeability } from '@github/application/services/pull-reque
 import { PullRequestReconciliation } from '@github/application/services/pull-request-reconciliation.service';
 import { PullRequestSync } from '@github/application/services/pull-request-sync.service';
 import { RepositoryVisibilities } from '@github/application/services/repository-visibility.service';
+import { ReviewDismissals } from '@github/application/services/review-dismissals.service';
 import { StoredPullRequestSummaries } from '@github/application/services/stored-pull-request-summaries.service';
 import { WorkspaceConnections } from '@github/application/services/workspace-connections.service';
 import { GITHUB_PAYLOAD_TYPES } from '@github/infrastructure/events/github-payload-types';
@@ -500,6 +502,13 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [REPOSITORY_ACCESS],
     useFactory: (access: RepositoryAccessPort) =>
       new GitHubBranchActivity(access),
+  },
+
+  {
+    provide: REVIEW_DISMISSALS,
+    inject: [DrizzlePullRequests],
+    useFactory: (pullRequests: DrizzlePullRequests) =>
+      new ReviewDismissals(pullRequests),
   },
 
   {

@@ -4,6 +4,7 @@ import type { PullRequestConflicted } from '@github/domain/events/pull-request-c
 import type { PullRequestPurged } from '@github/domain/events/pull-request-purged.event';
 import type { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import type { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
+import type { PullRequestReviewDismissed } from '@github/domain/events/pull-request-review-dismissed.event';
 import type { PullRequestReviewSubmitted } from '@github/domain/events/pull-request-review-submitted.event';
 import type { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import type { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
@@ -40,6 +41,10 @@ import {
   REVIEW_COMMENT_RECEIVED,
   type ReviewCommentReceivedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import {
+  REVIEW_DISMISSED,
+  type ReviewDismissedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-dismissed.integration-event';
 import {
   REVIEW_SUBMITTED,
   type ReviewSubmittedIntegrationEvent,
@@ -108,6 +113,15 @@ export const GITHUB_EVENT_MAPPERS = [
       outside: review.outside,
       submittedAt: review.submittedAt?.toISOString() ?? null,
       commitId: review.commitId,
+    }),
+  ),
+  mapping<PullRequestReviewDismissed>(
+    'pull-request.review-dismissed',
+    (event): ReviewDismissedIntegrationEvent => ({
+      kind: REVIEW_DISMISSED,
+      workspaceId: event.workspaceId.value,
+      pullRequest: event.pullRequest.value,
+      reviewId: event.reviewId,
     }),
   ),
   mapping<PullRequestClosed>(

@@ -19,6 +19,8 @@ export interface CorrectionRepository {
   ofTask(taskId: TaskId): Promise<Correction[]>;
   ofTasks(taskIds: readonly TaskId[]): Promise<Correction[]>;
   withKey(taskId: TaskId, key: string): Promise<Correction | null>;
+  // The corrections of any task of the workspace with this key, as a review's on its task.
+  withKeyIn(workspaceId: WorkspaceId, key: string): Promise<Correction[]>;
   awaitingAgentPush(taskId: TaskId): Promise<Correction[]>;
   find(ids: readonly CorrectionId[]): Promise<Correction[]>;
   // Counts only the corrections for which Correction.faultsItsRun holds.
@@ -57,4 +59,6 @@ export interface CorrectionRepository {
   causeUnreadUntil(id: CorrectionId, at: Date): Promise<void>;
   causeRead(ids: readonly CorrectionId[]): Promise<void>;
   readCauseLater(id: CorrectionId): Promise<void>;
+  // Queues a cause already known, so the patterns holding the correction let it go once they may.
+  causeKnown(id: CorrectionId, cause: OutsideCause): Promise<void>;
 }

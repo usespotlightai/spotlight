@@ -123,6 +123,11 @@ vi.mock('@/hooks/api/useLines', () => ({
     errorUpdateCount: 0,
   }),
 }));
+vi.mock('@/hooks/api/useMaintenance', async (original) => ({
+  ...(await original<typeof import('@/hooks/api/useMaintenance')>()),
+  useTaskCorrections: () => ({ data: [] }),
+  useRetractCorrection: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: worked() }),
 }));

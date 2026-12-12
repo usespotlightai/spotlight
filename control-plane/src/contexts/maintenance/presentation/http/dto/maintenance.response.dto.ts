@@ -1,4 +1,5 @@
 import type {
+  TaskCorrectionDto,
   LinkedPatternDto,
   PatternLinkDto,
   PatternMergeDto,
@@ -1526,6 +1527,63 @@ export const PATTERN_DETAIL_SCHEMA = {
     },
   },
 };
+
+export class CorrectionRetractionResponseDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The team member who retracted it; null when a person dismissed its review on GitHub',
+  })
+  readonly by: string | null;
+
+  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
+  readonly at: string;
+
+  constructor(retraction: { by: string | null; at: string }) {
+    this.by = retraction.by;
+    this.at = retraction.at;
+  }
+}
+
+export class TaskCorrectionResponseDto {
+  @ApiProperty({ example: 'corr_1' })
+  readonly id: string;
+
+  @ApiProperty({ enum: CORRECTION_SOURCES, enumName: 'CorrectionSource' })
+  readonly source: TaskCorrectionDto['source'];
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly text: string | null;
+
+  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    description:
+      'The team took it back as no fault of the agent’s: it no longer counts against the run, its patterns or readings',
+  })
+  readonly retracted: boolean;
+
+  @ApiProperty({
+    type: CorrectionRetractionResponseDto,
+    nullable: true,
+    description:
+      'Who last retracted it and when, kept after an undo; null when it was never retracted',
+  })
+  readonly retraction: CorrectionRetractionResponseDto | null;
+
+  constructor(correction: TaskCorrectionDto) {
+    this.id = correction.id;
+    this.source = correction.source;
+    this.text = correction.text;
+    this.at = correction.at;
+    this.retracted = correction.retracted;
+    this.retraction =
+      correction.retraction &&
+      new CorrectionRetractionResponseDto(correction.retraction);
+  }
+}
 
 @ApiExtraModels(
   PatternFromCorrectionsDetailResponseDto,
