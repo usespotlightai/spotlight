@@ -446,7 +446,10 @@ const monthlyCeiling = (
     room.needs && !room.needs.isWithin(room.planned)
       ? room.needs
       : room.planned;
-  const raisesCeiling = planned !== room.planned;
+  const alsoCeiling =
+    planned === room.planned
+      ? ''
+      : ` and the search ceiling to ${money(planned)}`;
   const setting = settingOf(room);
   const spenders =
     room.pool === 'canary'
@@ -454,9 +457,8 @@ const monthlyCeiling = (
       : "the line's searches";
   const verb =
     room.sizedFrom && setting === 'monthly_ceiling' ? 'set' : 'raise';
-  const alsoCeiling = raisesCeiling ? ' and its search ceiling to match' : '';
 
-  return `This search needs up to ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} left of their ${money(room.ceiling)} ${setting} until ${until}; to start it sooner, ${verb} ${setting} to at least ${money(room.committed.plus(planned))}${alsoCeiling} in the line's Terraform.`;
+  return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}${alsoCeiling}.`;
 };
 
 const REASONS: Readonly<

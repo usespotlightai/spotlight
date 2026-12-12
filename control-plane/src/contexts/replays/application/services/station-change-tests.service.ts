@@ -392,7 +392,16 @@ export class StationChangeTests {
       );
 
       if (!canaryRoom.fits) {
-        return this.refused('monthly-ceiling', { month: canaryRoom.month });
+        return this.refused('monthly-ceiling', {
+          month: await this.roomNeeded(canaryRoom.month, {
+            set,
+            schedule,
+            policy,
+            live,
+            request,
+            aim: canary,
+          }),
+        });
       }
 
       aim = canary;
@@ -910,9 +919,14 @@ export class StationChangeTests {
   ): Promise<MonthRoom> {
     const ready = await this.readinessOf(input);
 
-    return ready.kind === 'skip' &&
-      ready.reason === 'ceiling-too-low' &&
-      ready.shortfall
+    if (ready.kind !== 'skip') {
+      return month;
+    }
+    if (ready.month) {
+      return ready.month;
+    }
+
+    return ready.reason === 'ceiling-too-low' && ready.shortfall
       ? { ...month, needs: ready.shortfall.needed }
       : month;
   }

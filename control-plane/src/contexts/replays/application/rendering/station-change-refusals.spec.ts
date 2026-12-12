@@ -366,7 +366,7 @@ describe('stationChangeRefusalReason', () => {
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, { month }),
     ).toBe(
-      "This search needs up to 129.00 USD, but the line's searches have 103.36 USD left of their 150.00 USD monthly_ceiling until 2026-11-01; to start it sooner, set monthly_ceiling to at least 175.64 USD in the line's Terraform.",
+      "This search needs 129.00 USD, but the line's searches have 103.36 USD of 150.00 USD monthly_ceiling left until 2026-11-01; set monthly_ceiling to at least 175.64 USD.",
     );
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
@@ -380,7 +380,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      "This search needs up to 35.54 USD, but the line's searches have 5.00 USD left of their 50.00 USD monthly_ceiling until 2026-11-01; to start it sooner, raise monthly_ceiling to at least 80.54 USD and its search ceiling to match in the line's Terraform.",
+      "This search needs 35.54 USD, but the line's searches have 5.00 USD of 50.00 USD monthly_ceiling left until 2026-11-01; raise monthly_ceiling to at least 80.54 USD and the search ceiling to 35.54 USD.",
     );
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
@@ -392,7 +392,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      "This search needs up to 129.00 USD, but the line's canary proposals and canaries have 0.00 USD left of their 40.00 USD canary_monthly_ceiling until 2026-11-01; to start it sooner, raise canary_monthly_ceiling to at least 174.00 USD in the line's Terraform.",
+      "This search needs 129.00 USD, but the line's canary proposals and canaries have 0.00 USD of 40.00 USD canary_monthly_ceiling left until 2026-11-01; raise canary_monthly_ceiling to at least 174.00 USD.",
     );
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {

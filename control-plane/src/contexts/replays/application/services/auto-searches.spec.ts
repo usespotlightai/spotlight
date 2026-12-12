@@ -201,6 +201,7 @@ const readiness = () =>
     suppliers.dispatch,
     calibrationsFor(memory, suppliers, standard),
     memory.months(),
+    memory.budgetRepository,
     { sha256 },
     IDS,
     clock,
@@ -683,7 +684,7 @@ describe('AutoSearches', () => {
       expect(ceiling).toBeGreaterThan(45.76);
     });
 
-    it('sizes a search to fewer candidates within half its month, and skips until next month only when its smallest does not fit (R11-P3-28)', async () => {
+    it('sizes a search to fewer candidates within half its month, and skips for a day only when its smallest does not fit (R11-P3-28)', async () => {
       const live = candidateOf(
         'live',
         'candidate_live',
@@ -714,13 +715,36 @@ describe('AutoSearches', () => {
       await auto().processDue();
 
       expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
-      expect(schedule().checkAfter).toEqual(
-        new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1)),
-      );
+      expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + DAY));
       expect(searches()).toEqual([]);
 
-      policy = policyOf({ ceilingSized: true, monthlyCeiling: 300 });
-      now = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1));
+      // Half of 400 USD holds both iterations, but a search admitted and not started yet holds 250 USD of it.
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
+      now = new Date(NOW.getTime() + DAY);
+      await memory.budgetRepository.add(
+        LineSearchBudget.open({
+          lineId: STATION.lineId,
+          workspaceId: STATION.workspaceId,
+          teamId: STATION.teamId,
+          at: now,
+        }).admit(
+          {
+            searchId: SearchId.of('search_admitted'),
+            ceiling: Money.of(250, 'USD'),
+            pool: 'search',
+            admittedAt: now,
+          },
+          STATION.stationId,
+          monthCeilingsOf(policy, Money.none('USD')),
+          {
+            searches: [],
+            judged: new Map(),
+            canaryExtra: Money.none('USD'),
+            judgeProposals: Money.none('USD'),
+            calibrationJudging: Money.none('USD'),
+          },
+        ),
+      );
       await auto().processDue();
 
       const [search] = searches();

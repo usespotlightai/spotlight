@@ -205,6 +205,13 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
     });
   });
 
+  it('plans fewer iterations only, never more than it was asked with', () => {
+    expect(ASKED.withIterations(1).iterations).toBe(1);
+    expect(() => ASKED.withIterations(ASKED.iterations + 1)).toThrow(
+      'iterations',
+    );
+  });
+
   it('keeps the ceiling it was asked with until a run is priced', () => {
     expect(sizing({ ceiling: 150, left: 150 }, true, null)).toEqual({
       kind: 'fits',

@@ -124,7 +124,7 @@ export class SearchBudget {
     });
   }
 
-  // Fewer iterations propose fewer candidates, at the same ceiling.
+  // Fewer iterations, at most the current, propose fewer candidates at the same ceiling.
   withIterations(iterations: number): SearchBudget {
     return new SearchBudget(
       counted(iterations, this.iterations, 'iterations'),

@@ -99,7 +99,7 @@ export const canaryMonthCeilingOf = (
 ): Money => (month.kind === 'written' ? month.ceiling : searchMonth);
 
 // The most of its month one search's sized ceiling plans by default, so a month always holds a second search.
-export const SEARCH_SHARE_OF_MONTH = 0.5;
+const SEARCH_SHARE_OF_MONTH = 0.5;
 
 // The month a search draws from: its ceiling, and what is left of it.
 export interface SearchMonthLeft {
@@ -121,13 +121,7 @@ const fittingIn = (budget: SearchBudget, month: SearchMonthLeft): SizedSearch =>
     ? { kind: 'fits', budget }
     : { kind: 'over-month', budget, least: budget.ceiling };
 
-/**
- * The budget a search starts with: the ceiling the line or station writes, or,
- * left out, what its plan needs, with fewer candidates down to one iteration
- * to stay within half the month and what is left of it. Each smaller plan still
- * pays for all it needs before it can pick. Unpriced, a left-out ceiling stays
- * the one it was asked with.
- */
+// The written ceiling, or, left out, the plan's need, with fewer iterations to fit half the month and what is left.
 export const searchBudgetOf = (
   policy: Pick<SearchPolicy, 'ceilingSized'>,
   input: SearchNeedInput & { readonly month: SearchMonthLeft },
