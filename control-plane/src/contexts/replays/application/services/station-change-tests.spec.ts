@@ -63,9 +63,11 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -661,6 +663,57 @@ describe('StationChangeTests', () => {
       `No month at 20.00 USD monthly_ceiling holds this search's smallest plan of ${needs.toFixed(2)} USD; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
     );
 
+    // A revert a person closed while the worse pick is live is still named with the month (R11-P3-45).
+    const source = {
+      repository: Repository.of('acme/platform'),
+      path: 'teams/core/delivery.tf',
+    };
+    const opened = (number: number, basedOn: string, proposing: string) => ({
+      url: PullRequestUrl.of(`https://github.com/acme/platform/pull/${number}`),
+      number,
+      hostId: 700 + number,
+      repository: Repository.of('acme/platform'),
+      basedOn: StationFingerprint.of(basedOn.repeat(64)),
+      proposing: StationFingerprint.of(proposing.repeat(64)),
+    });
+    const pick = ConfigPullRequest.pick({
+      id: ConfigPullRequestId.of('pull_pick'),
+      searchId: SearchId.of('search_picked'),
+      candidateId: CandidateId.of('candidate_one'),
+      station: STATION,
+      stationKey: 'build',
+      candidateName: CandidateName.rehydrate('one'),
+      lineKey: 'delivery',
+      source,
+      at: NOW,
+      by: BY,
+    })
+      .open(opened(7, 'd', 'e'), NOW)
+      .recordHostClose({ merged: true, at: NOW })
+      .liveSeen(StationFingerprint.of('e'.repeat(64)), NOW);
+
+    await pullRequests.add(pick);
+    await pullRequests.add(
+      ConfigPullRequest.proposeRevert({
+        id: ConfigPullRequestId.of('pull_revert'),
+        of: pick,
+        lineKey: 'delivery',
+        source,
+        at: NOW,
+        by: BY,
+      })
+        .open(opened(8, 'e', 'd'), NOW)
+        .recordHostClose({ merged: false, at: NOW }),
+    );
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringContaining(
+        'or reopen and merge the revert in https://github.com/acme/platform/pull/8',
+      ) as unknown,
+    });
+    pullRequests.stored.clear();
+
     policy = policyOf({
       ceilingSized: true,
       monthlyCeiling: needs,
@@ -710,7 +763,7 @@ describe('StationChangeTests', () => {
       ) as unknown,
     });
 
-    // Refused for something else too, it still names its plan, not the line's 10 USD setting.
+    // Readiness alone answers the month, after what else holds the search back, and never quotes the line's 10 USD setting.
     suppliers.dispatch.invalidAgent = {
       field: 'harness',
       reason: 'is unknown',
@@ -718,12 +771,7 @@ describe('StationChangeTests', () => {
 
     const withoutAgent = await asked({ mode: 'search' });
 
-    expect(withoutAgent).toMatchObject({
-      code: 'monthly-ceiling',
-      reason: expect.stringMatching(
-        /^(This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD|No month at \d+\.\d\d USD monthly_ceiling holds this search's smallest plan)/,
-      ) as unknown,
-    });
+    expect(withoutAgent).toMatchObject({ code: 'no-agent' });
     expect(withoutAgent).not.toMatchObject({
       reason: expect.stringContaining('needs 10.00 USD') as unknown,
     });
@@ -779,7 +827,7 @@ describe('StationChangeTests', () => {
       /This month the line committed 0\.00 USD of its 50\.00 USD monthly_ceiling, so raise monthly_ceiling to at least \d+\.\d\d USD too\.$/,
     );
 
-    // A month that refuses first names the search ceiling too, so a person does not raise the month and then meet this refusal.
+    // A month with too little left names the month too, so a person does not raise the ceiling and then meet a month refusal.
     policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
     await memory.searchRepository.add(
       finished('search_spent', 5).picked({
@@ -789,9 +837,9 @@ describe('StationChangeTests', () => {
     );
 
     expect(await asked()).toMatchObject({
-      code: 'monthly-ceiling',
+      code: 'ceiling-too-low',
       reason: expect.stringMatching(
-        /^No month at 10\.00 USD monthly_ceiling holds this search's smallest plan of (\d+\.\d\d) USD; raise monthly_ceiling to at least \1 USD and the search ceiling to \1 USD\.$/,
+        /that needs a search ceiling of about (\d+\.\d\d) USD; .*This month the line committed 5\.00 USD of its 10\.00 USD monthly_ceiling, so raise monthly_ceiling to at least \d+\.\d\d USD too\.$/,
       ) as unknown,
     });
   });

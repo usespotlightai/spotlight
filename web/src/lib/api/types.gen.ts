@@ -11253,6 +11253,10 @@ export type CalibrationReadingResponseDto = {
    */
   unreachedRuns: number;
   /**
+   * First runs people sent back only because their branch conflicts with its base. A replay starts from a fixed base and the judge reads the run’s own change, so neither meets the conflict. The reading leaves them out
+   */
+  conflictOnlyRuns: number;
+  /**
    * A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together
    */
   pairedTasks: number;

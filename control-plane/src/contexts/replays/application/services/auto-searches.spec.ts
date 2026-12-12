@@ -229,7 +229,6 @@ const auto = () =>
       TRANSACTION,
     ),
     suppliers.configs,
-    memory.months(),
     clock,
     TRANSACTION,
     QUIET,
@@ -596,6 +595,55 @@ describe('AutoSearches', () => {
         'original_8',
         'original_9',
       ]);
+    });
+
+    it('grows no borderline reading for a search its month cannot hold, and skips for the month', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+      const configs = suppliers.configs.live;
+
+      // The 55 USD search ceiling the line writes is more than its 50 USD month.
+      policy = policyOf({ ceiling: 55, monthlyCeiling: 50 });
+      suppliers.configs.live = async (...args) => {
+        const config = await configs(...args);
+
+        return (
+          config && {
+            ...config,
+            threshold: ReplayThreshold.of({
+              maxRegressions: 0,
+              ceiling: 5,
+              currency: 'USD',
+              minGain: 0.05,
+            }),
+          }
+        );
+      };
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        concludedAll(
+          aReplay({
+            id: 'replay_calibration',
+            count: 8,
+            candidate: live,
+            repeats: 2,
+          }),
+        ),
+      );
+      await calibrated(13);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+      expect(
+        [...memory.replays.values()].some((each) => each.grows !== null),
+      ).toBe(false);
     });
 
     it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {

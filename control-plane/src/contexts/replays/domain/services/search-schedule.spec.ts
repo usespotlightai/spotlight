@@ -56,7 +56,6 @@ const due = (over: Partial<DueInput> = {}): DueInput => ({
   busy: false,
   crowded: false,
   pullRequestOpen: false,
-  fitsMonth: true,
   ...over,
   cooldownFrom: over.cooldownFrom ?? over.lastStartedAt ?? null,
 });
@@ -172,27 +171,10 @@ describe('dueVerdict', () => {
     });
   });
 
-  it('skips until next month when one more search does not fit the month', () => {
-    expect(dueVerdict(due({ fitsMonth: true }))).toMatchObject({
+  it('leaves the month to readiness, which sizes the smallest plan, so a due station starts its look', () => {
+    expect(dueVerdict(due())).toMatchObject({
       kind: 'start',
       trigger: 'schedule',
-    });
-    expect(dueVerdict(due({ fitsMonth: false }))).toEqual({
-      kind: 'skip',
-      reason: 'monthly-ceiling',
-      checkAfter: new Date('2026-11-01T00:00:00.000Z'),
-    });
-  });
-
-  it('looks again the next day at a sized search the month has no room for, as a running search may end below its ceiling (R11-P3-28)', () => {
-    expect(
-      dueVerdict(
-        due({ fitsMonth: false, policy: policyOf({ ceilingSized: true }) }),
-      ),
-    ).toEqual({
-      kind: 'skip',
-      reason: 'monthly-ceiling',
-      checkAfter: ahead(DAY),
     });
   });
 });
@@ -420,7 +402,6 @@ describe('requestRefusalOf', () => {
   const free = {
     resultPending: false,
     pullRequestOpen: false,
-    fitsMonth: true,
     takesRequest: true,
   };
 
@@ -431,9 +412,6 @@ describe('requestRefusalOf', () => {
     ).toBe('result-pending');
     expect(requestRefusalOf({ ...free, pullRequestOpen: true })).toBe(
       'pull-request-open',
-    );
-    expect(requestRefusalOf({ ...free, fitsMonth: false })).toBe(
-      'monthly-ceiling',
     );
     expect(requestRefusalOf({ ...free, takesRequest: false })).toBe(
       'request-limit',

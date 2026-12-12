@@ -1,5 +1,5 @@
 {
-  "id": "c79d36c0-8ab0-48cf-9574-34adbbd92d74",
+  "id": "01e7429a-d1ea-4267-9c81-d5dec7a0fd1d",
   "prevId": "ff229f07-c6ff-4aeb-8410-a12fbc5055ea",
   "version": "7",
   "dialect": "postgresql",
@@ -11755,12 +11755,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_refusal_retry_at": {
-          "name": "search_refusal_retry_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "search_failed_at": {
           "name": "search_failed_at",
           "type": "timestamp (3) with time zone",
@@ -12101,7 +12095,7 @@
         },
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
-          "value": "(\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_reason\" is null) and (\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_retry_at\" is null) and (\"pattern\".\"search_refused_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+          "value": "(\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_reason\" is null) and (\"pattern\".\"search_refused_at\" is null or \"pattern\".\"state\" = 'surfaced')"
         },
         "pattern_search_failed_while_surfaced": {
           "name": "pattern_search_failed_while_surfaced",
@@ -18434,6 +18428,13 @@
         },
         "unreached_runs": {
           "name": "unreached_runs",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "conflict_only_runs": {
+          "name": "conflict_only_runs",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -26693,7 +26694,8 @@
       "schema": "public",
       "values": [
         "change",
-        "pull-request"
+        "pull-request",
+        "base-conflict"
       ]
     },
     "public.pattern_route": {

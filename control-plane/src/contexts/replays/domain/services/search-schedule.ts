@@ -95,6 +95,7 @@ export const requestsResetAfter = (at: Date): Date =>
 export const requestRetryAt = (atRequestLimit: boolean, now: Date): Date =>
   atRequestLimit ? requestsResetAfter(now) : after(now, BUSY_RECHECK_MS);
 
+// A month without room for the search's smallest plan refuses it when readiness sizes it (searchBudgetOf), or when the line's budget admits it.
 export type RequestRefusal =
   | 'result-pending'
   | 'pull-request-open'
@@ -104,7 +105,6 @@ export type RequestRefusal =
 export const requestRefusalOf = (input: {
   readonly resultPending: boolean;
   readonly pullRequestOpen: boolean;
-  readonly fitsMonth: boolean;
   readonly takesRequest: boolean;
 }): RequestRefusal | null => {
   if (input.resultPending) {
@@ -112,9 +112,6 @@ export const requestRefusalOf = (input: {
   }
   if (input.pullRequestOpen) {
     return 'pull-request-open';
-  }
-  if (!input.fitsMonth) {
-    return 'monthly-ceiling';
   }
   return input.takesRequest ? null : 'request-limit';
 };
@@ -129,8 +126,6 @@ export interface DueInput {
   // The team's schedules already run as many searches as they may at once.
   readonly crowded: boolean;
   readonly pullRequestOpen: boolean;
-  // Whether a search at the policy's ceiling fits what is left of the line's month.
-  readonly fitsMonth: boolean;
 }
 
 export const dueVerdict = (input: DueInput): ScheduleVerdict => {
@@ -169,14 +164,6 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
       checkAfter: after(now, BUSY_RECHECK_MS),
     };
   }
-  if (!input.fitsMonth) {
-    return {
-      kind: 'skip',
-      reason: 'monthly-ceiling',
-      checkAfter: monthRecheckAfter(now, policy),
-    };
-  }
-
   return { kind: 'start', trigger: alerted ? 'alert' : 'schedule', policy };
 };
 

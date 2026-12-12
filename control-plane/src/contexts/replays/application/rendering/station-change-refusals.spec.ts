@@ -399,20 +399,6 @@ describe('stationChangeRefusalReason', () => {
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
         month: {
           ...month,
-          sizedFrom: null,
-          planned: Money.of(10, 'USD'),
-          committed: Money.of(45, 'USD'),
-          ceiling: Money.of(50, 'USD'),
-          needs: Money.of(35.54, 'USD'),
-        },
-      }),
-    ).toBe(
-      "This search needs 35.54 USD, but the line's searches have 5.00 USD of 50.00 USD monthly_ceiling left until 2026-11-01; raise monthly_ceiling to at least 80.54 USD and the search ceiling to 35.54 USD.",
-    );
-    expect(
-      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
-        month: {
-          ...month,
           pool: 'canary',
           ceiling: Money.of(40, 'USD'),
           committed: Money.of(45, 'USD'),

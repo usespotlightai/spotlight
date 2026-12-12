@@ -3,16 +3,23 @@ import { StationCalibrationChanged } from '@replays/domain/events/station-calibr
 import type { PassRule } from '@replays/domain/services/accepted-pass-rule';
 import {
   type CalibrationFigures,
-  isEnoughToCalibrate,
-  readsEitherSide,
+  decidesFor,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+
+// The set a reading is kept against: the question its judge asks, and when its runs last changed.
+export interface KeptAgainst {
+  readonly id: ReplaySetId;
+  readonly changedAt: Date;
+  readonly referenceQuestion: ReferenceQuestion;
+}
 
 interface State {
   readonly station: ReplayedStation;
@@ -92,6 +99,7 @@ export class StationCalibration extends EventRecorder {
         figures.sentBackTasks,
         figures.referenceMisses,
         figures.unreachedRuns,
+        figures.conflictOnlyRuns,
         ...figures.missedClaims.map((each) => each.failed),
       ].every(isCount) ||
       figures.succeeded > figures.runs ||
@@ -179,20 +187,33 @@ export class StationCalibration extends EventRecorder {
     return new StationCalibration(this.state, true).changed();
   }
 
+  // Whether it read the set as the set stands: the same set, measured since its runs last changed (R11-P3-31).
+  readsSetAsItStands(set: Pick<KeptAgainst, 'id' | 'changedAt'>): boolean {
+    return (
+      this.state.setId.equals(set.id) &&
+      set.changedAt.getTime() <= this.state.measuredAt.getTime()
+    );
+  }
+
   // A newer reading replaces this one, unless it paired too few tasks, or
-  // read too few on either side, to say anything and this one did not. A
-  // reading pools every replay of the config, growths with what they grow.
+  // read too few on the sides the question decides on, to decide, while this
+  // one did and still reads the set as it stands. A reading pools every replay
+  // of the config, growths with what they grow.
   remeasured(
     measure: CalibrationMeasure,
     standard: CalibrationStandard,
+    set: KeptAgainst,
   ): StationCalibration {
+    const question = set.referenceQuestion;
+
     if (
       measure.replayId.equals(this.state.replayId)
         ? sameFigures(measure.figures, this.state.figures) &&
           samePassRule(measure.passRule ?? null, this.state.passRule)
         : measure.at < this.state.measuredAt ||
-          (!readsAnything(measure.figures, standard) &&
-            readsAnything(this.state.figures, standard))
+          (!decidesFor(question, measure.figures, standard) &&
+            decidesFor(question, this.state.figures, standard) &&
+            this.readsSetAsItStands(set))
     ) {
       return this;
     }
@@ -218,12 +239,6 @@ export class StationCalibration extends EventRecorder {
     return this;
   }
 }
-
-const readsAnything = (
-  figures: CalibrationFigures,
-  standard: CalibrationStandard,
-): boolean =>
-  isEnoughToCalibrate(figures, standard) && readsEitherSide(figures, standard);
 
 const fitsFigures = (rule: PassRule, figures: CalibrationFigures) =>
   [rule.matchedRuns, ...rule.claimsMet, rule.succeededAtThreshold ?? 0].every(
@@ -258,6 +273,7 @@ const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.sentBackMeasure === other.sentBackMeasure &&
   one.referenceMisses === other.referenceMisses &&
   one.unreachedRuns === other.unreachedRuns &&
+  one.conflictOnlyRuns === other.conflictOnlyRuns &&
   one.missedClaims.length === other.missedClaims.length &&
   one.missedClaims.every(
     (each, at) =>

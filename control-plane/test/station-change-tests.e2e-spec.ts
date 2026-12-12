@@ -1083,6 +1083,26 @@ describe('the improve-station chat testing its change', () => {
     });
   });
 
+  it('refuses when the searches of the line this month leave no room for one more under the monthly ceiling', async () => {
+    await policyAt(
+      searchedAt(POLISH),
+      { iterations: 1, ceiling: 60 },
+      { monthlyCeiling: 60 },
+    );
+    await freshRequests(POLISH);
+
+    // Readiness sizes the month after the station's own gates, so this runs while the station is not noisy. The 60 USD plan fits a whole 60 USD month, so the refusal names the reset, not a raise (R11-P3-31).
+    expect(
+      await tested(await improving(POLISH), await polishChange('over-month')),
+    ).toMatchObject({
+      started: false,
+      refusal: 'monthly-ceiling',
+      reason: expect.stringMatching(
+        /^This search needs 60\.00 USD, but the line's searches have \d+\.\d{2} USD of 60\.00 USD monthly_ceiling left until \d{4}-\d{2}-01; raise monthly_ceiling to at least \d+\.\d{2} USD\.$/,
+      ) as unknown,
+    });
+  });
+
   it('refuses when two replays of the same task disagree clearly more often than A/A allows (DOP-72)', async () => {
     await polishSet(10);
     await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
@@ -1116,25 +1136,6 @@ describe('the improve-station chat testing its change', () => {
       ) as unknown,
     });
   }, 300_000);
-
-  it('refuses when the searches of the line this month leave no room for one more under the monthly ceiling', async () => {
-    await policyAt(
-      searchedAt(POLISH),
-      { iterations: 1, ceiling: 60 },
-      { monthlyCeiling: 60 },
-    );
-
-    // The 60 USD plan fits a whole 60 USD month, so the refusal names the reset, not a raise (R11-P3-31).
-    expect(
-      await tested(await improving(POLISH), await polishChange('over-month')),
-    ).toMatchObject({
-      started: false,
-      refusal: 'monthly-ceiling',
-      reason: expect.stringMatching(
-        /^This search needs 60\.00 USD, but the line's searches have \d+\.\d{2} USD of 60\.00 USD monthly_ceiling left until \d{4}-\d{2}-01; raise monthly_ceiling to at least \d+\.\d{2} USD\.$/,
-      ) as unknown,
-    });
-  });
 
   it('refuses when search is off for the station', async () => {
     await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
