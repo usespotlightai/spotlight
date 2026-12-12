@@ -5,8 +5,8 @@ import type { BriefedTaskParts } from '@work/domain/value-objects/briefed-task.v
 import { DISPATCH_REFUSALS } from '@work/domain/value-objects/dispatch-refusal';
 import { RUN_DRIVERS } from '@work/domain/value-objects/dispatch-subject';
 import { VARIANT_ARMS } from '@work/domain/value-objects/dispatch-variant';
-import type { StationConfigParts } from '@work/domain/value-objects/station-config.vo';
 import { TRIAL_FOLLOW_UPS } from '@work/domain/value-objects/trial-follow-up';
+import type { StoredStationConfigParts } from '@work/infrastructure/persistence/drizzle/mappers/station-config-parts.mapper';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -65,7 +65,7 @@ export const dispatch = pgTable(
       .$type<BriefedMemoriesParts>()
       .notNull()
       .default({ briefed: [], omitted: [] }),
-    stationConfig: jsonb('station_config').$type<StationConfigParts>(),
+    stationConfig: jsonb('station_config').$type<StoredStationConfigParts>(),
     stationFingerprint: text('station_fingerprint'),
     // The station variant running when the task run was ordered, and which arm the run took.
     variantId: text('variant_id'),

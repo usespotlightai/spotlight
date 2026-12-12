@@ -79,6 +79,14 @@ export class MemoryScope {
     );
   }
 
+  /** Stands at this station of its team: a team memory, one of the station's line, or one of the station itself. */
+  appliesAtStation(lineId: LineId, stationId: StationId): boolean {
+    return (
+      (this.lineId === null || this.lineId.equals(lineId)) &&
+      (this.stationId === null || this.stationId.equals(stationId))
+    );
+  }
+
   matches(runContext: TouchedContext): boolean {
     const { repository } = this;
 

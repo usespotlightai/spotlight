@@ -14,7 +14,10 @@ export const MEMORY_EVENT_MAPPERS = [
       workspaceId: event.workspaceId.value,
       taskId: event.taskId?.value ?? null,
       via: event.via,
-      memories: event.memories.map((each) => each.value),
+      memories: event.memories.map((each) => ({
+        key: each.key.value,
+        revision: each.revisionId.value,
+      })),
     }),
   ),
 ];

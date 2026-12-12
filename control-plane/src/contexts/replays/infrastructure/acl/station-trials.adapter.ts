@@ -41,6 +41,7 @@ export class StationTrials implements StationTrialsPort {
       stationId: request.stationId.value,
       config: request.block.value,
       ...(request.line ? { repositories: request.line.repositories } : {}),
+      memories: request.memories.value,
       followUp: request.answer && FOLLOW_UP[request.answer],
       upToItsAsk: request.upToItsAsk,
     });

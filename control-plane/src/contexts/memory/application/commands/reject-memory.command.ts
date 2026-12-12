@@ -3,7 +3,7 @@ export class RejectMemoryCommand {
     readonly teamId: string,
     readonly taskId: string,
     readonly runId: string,
-    readonly memoryId: string,
+    readonly proposalId: string,
     readonly viewerId: string,
   ) {}
 }

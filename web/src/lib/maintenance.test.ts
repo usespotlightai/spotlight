@@ -74,7 +74,14 @@ describe('a fix that changed the station config', () => {
     expect(
       stateOf({
         ...fixing(),
-        route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+        route: {
+          kind: 'search',
+          taskId: null,
+          proposalId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
+        },
       }),
     ).toBe('Sent to a station search');
   });
@@ -82,7 +89,14 @@ describe('a fix that changed the station config', () => {
   it('names the config pull request a station search opened, until the team merges it (R10-28)', () => {
     const proposed = {
       ...fixing(),
-      route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+      route: {
+        kind: 'search',
+        taskId: null,
+        proposalId: null,
+        revisionId: null,
+        retirementId: null,
+        pullRequest: null,
+      },
       searchPullRequest: {
         pullRequest: 'https://github.com/acme/config/pull/573',
         number: 573,

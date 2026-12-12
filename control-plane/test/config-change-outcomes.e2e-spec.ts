@@ -111,6 +111,7 @@ const CONFIG = {
   tools: [],
   decisions: false,
   memories: false,
+  memoryFiles: [],
 };
 
 const BEFORE = 'a'.repeat(64);

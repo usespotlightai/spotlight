@@ -25,6 +25,7 @@ import { ReplayRunDecision } from '@replays/domain/aggregates/replay-run-decisio
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
+import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaysRequester } from '@replays/domain/value-objects/replays-requester.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -54,6 +55,7 @@ const ORDER: ReplayRunOrder = {
   stationId: StationId.of('station_1'),
   block: StationBlock.of({ key: 'build', name: 'Build', kind: 'work' }),
   line: null,
+  memories: PlannedMemorySets.none(),
   answer: null,
 };
 

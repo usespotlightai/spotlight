@@ -21,6 +21,11 @@ interface ConfiguredSkill {
   readonly hash: string;
 }
 
+interface ConfiguredMemoryFile {
+  readonly key: string;
+  readonly digest: string;
+}
+
 interface ConfiguredJudge {
   readonly rubricHash: string;
 }
@@ -37,6 +42,7 @@ export interface StationConfigParts {
   readonly tools: readonly string[];
   readonly decisions: boolean;
   readonly memories: boolean;
+  readonly memoryFiles: readonly ConfiguredMemoryFile[];
   readonly judge?: ConfiguredJudge;
 }
 
@@ -52,6 +58,7 @@ const CONFIG_PARTS = [
   'tool',
   'decisions',
   'memories',
+  'memory',
   'judge',
 ] as const;
 
@@ -88,6 +95,13 @@ const canonical = (value: unknown): unknown => {
 const canonicalText = (value: unknown): string =>
   JSON.stringify(canonical(value));
 
+/** The parts as fingerprinted: a config that reads no memory file is named as it was before stations read them. */
+const fingerprinted = ({
+  memoryFiles,
+  ...rest
+}: StationConfigParts): Record<string, unknown> =>
+  memoryFiles.length > 0 ? { ...rest, memoryFiles } : rest;
+
 const ordered = (parts: StationConfigParts): StationConfigParts => ({
   prompt: parts.prompt,
   harness: parts.harness,
@@ -106,6 +120,9 @@ const ordered = (parts: StationConfigParts): StationConfigParts => ({
   tools: [...new Set(parts.tools)].sort(textOrder),
   decisions: parts.decisions,
   memories: parts.memories,
+  memoryFiles: [...parts.memoryFiles]
+    .map((each) => ({ key: each.key, digest: each.digest }))
+    .sort((a, b) => textOrder(a.key, b.key)),
   ...(parts.judge
     ? {
         judge: {
@@ -216,14 +233,14 @@ export class StationConfig {
   }
 
   static canonical(parts: StationConfigParts): string {
-    return canonicalText(ordered(parts));
+    return canonicalText(fingerprinted(ordered(parts)));
   }
 
   static agentFingerprintOf(
     parts: StationConfigParts,
     fingerprintOf: (canonical: string) => string,
   ): string {
-    const { judge: _judge, ...agent } = ordered(parts);
+    const { judge: _judge, ...agent } = fingerprinted(ordered(parts));
 
     return fingerprintOf(canonicalText(agent));
   }
@@ -236,7 +253,7 @@ export class StationConfig {
 
     return StationConfig.rehydrate(
       sorted,
-      fingerprintOf(canonicalText(sorted)),
+      fingerprintOf(canonicalText(fingerprinted(sorted))),
     );
   }
 
@@ -328,6 +345,14 @@ export class StationConfig {
         'memories',
         switched(was.memories),
         switched(now.memories),
+      ),
+      ...namedChanges(
+        'memory',
+        was.memoryFiles,
+        now.memoryFiles,
+        (each) => each.key,
+        () => null,
+        (one, other) => one.digest === other.digest,
       ),
       ...judgeChanges(was.judge, now.judge),
     ];

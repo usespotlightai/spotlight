@@ -89,6 +89,8 @@ export class ConfigRepository implements ConfigRepositoryPort {
           path: each.path,
           content: each.content,
         })),
+        deleting: [],
+        mark: null,
       }),
     );
   }

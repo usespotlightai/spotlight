@@ -195,6 +195,7 @@ beforeAll(async () => {
         tools: [],
         decisions: false,
         memories: false,
+        memoryFiles: [],
       },
       repositories: ['acme/api'],
       orderedAt: ago(300),
@@ -703,9 +704,9 @@ describe('the team’s insights (e2e)', () => {
 
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      activeCount: 0,
+      standingCount: 0,
       memoriesBriefed: 0,
-      flagged: [],
+      forgotten: [],
     });
     expect(answer.body).not.toHaveProperty('benchmark');
     expect(body.withMemories.runs).toBe(0);
@@ -1052,6 +1053,7 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
           tools: [],
           decisions: false,
           memories: false,
+          memoryFiles: [],
         },
         orderedAt: ago(120),
         endedAt: ago(119),
@@ -1198,6 +1200,7 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
           tools: [],
           decisions: false,
           memories: false,
+          memoryFiles: [],
         },
         orderedAt: ago(100),
         endedAt: ago(90),

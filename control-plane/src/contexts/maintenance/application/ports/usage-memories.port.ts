@@ -15,16 +15,22 @@ export interface MemoryOwner {
 export interface UsageMemoriesPort {
   ofTeam(
     owner: MemoryOwner,
-    memoryIds: readonly string[],
+    revisionIds: readonly string[],
   ): Promise<readonly UsageMemory[]>;
+
+  /** Since when the memory each proposal became stands, for the proposals whose memory stands now. */
+  standingSinceOf(
+    owner: MemoryOwner,
+    proposalIds: readonly string[],
+  ): Promise<ReadonlyMap<string, Date>>;
 
   latestReviewsOf(
     owner: MemoryOwner,
-    memoryIds: readonly string[],
+    revisionIds: readonly string[],
   ): Promise<ReadonlyMap<string, MemoryReview>>;
 
   reviewIn(
     owner: MemoryOwner,
-    change: { readonly memoryId: string; readonly upkeepId: string },
+    change: { readonly revisionId: string; readonly retirementId: string },
   ): Promise<MemoryReview | null>;
 }

@@ -1,11 +1,8 @@
+import { EXPORTABLE_MEMORY_SETS } from '@configuration/application/ports/exportable-memory-sets.port';
 import {
-  ASSIST_SESSION_LABELS,
-  type AssistSessionLabelsPort,
-} from '@assist/application/ports/assist-session-labels.port';
-import {
-  ASSIST_SESSIONS,
-  type AssistSessionsPort,
-} from '@assist/application/ports/assist-sessions.port';
+  PULL_REQUESTS,
+  type PullRequestPort,
+} from '@github/application/ports/pull-request.port';
 import {
   REPOSITORY_CONTENTS,
   type RepositoryContentsPort,
@@ -15,175 +12,173 @@ import {
   type PersonReaderPort,
 } from '@identity/application/ports/person-reader.port';
 import {
+  TEAM_DIRECTORY,
+  type TeamDirectoryPort,
+} from '@identity/application/ports/team-directory.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
 import {
+  WORKSPACE_DIRECTORY,
+  type WorkspaceDirectoryPort,
+} from '@identity/application/ports/workspace-directory.port';
+import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
 } from '@lines/application/ports/lines.port';
-import { ApproveMemoriesCommand } from '@memory/application/commands/approve-memories.command';
-import { DecideUpkeepProposalCommand } from '@memory/application/commands/decide-upkeep-proposal.command';
-import { EditMemoryCommand } from '@memory/application/commands/edit-memory.command';
+import { AcceptMemoryCommand } from '@memory/application/commands/accept-memory.command';
+import { CreateMemorySetCommand } from '@memory/application/commands/create-memory-set.command';
+import { DeleteMemorySetCommand } from '@memory/application/commands/delete-memory-set.command';
 import { ForgetCommand } from '@memory/application/commands/forget.command';
-import { ApproveMemoriesHandler } from '@memory/application/commands/handlers/approve-memories.handler';
-import { DecideUpkeepProposalHandler } from '@memory/application/commands/handlers/decide-upkeep-proposal.handler';
-import { EditMemoryHandler } from '@memory/application/commands/handlers/edit-memory.handler';
+import { AcceptMemoryHandler } from '@memory/application/commands/handlers/accept-memory.handler';
+import { CreateMemorySetHandler } from '@memory/application/commands/handlers/create-memory-set.handler';
+import { DeleteMemorySetHandler } from '@memory/application/commands/handlers/delete-memory-set.handler';
 import { ForgetHandler } from '@memory/application/commands/handlers/forget.handler';
 import { RecordDeliveryHandler } from '@memory/application/commands/handlers/record-delivery.handler';
 import { RecordRecallHandler } from '@memory/application/commands/handlers/record-recall.handler';
 import { RejectMemoryHandler } from '@memory/application/commands/handlers/reject-memory.handler';
 import { RememberHandler } from '@memory/application/commands/handlers/remember.handler';
-import { RestoreMemoryHandler } from '@memory/application/commands/handlers/restore-memory.handler';
-import { RestoreTeamMemoryHandler } from '@memory/application/commands/handlers/restore-team-memory.handler';
-import { RetireMemoryHandler } from '@memory/application/commands/handlers/retire-memory.handler';
-import { WriteMemoryHandler } from '@memory/application/commands/handlers/write-memory.handler';
+import { UpdateMemorySetHandler } from '@memory/application/commands/handlers/update-memory-set.handler';
 import { RecordDeliveryCommand } from '@memory/application/commands/record-delivery.command';
 import { RecordRecallCommand } from '@memory/application/commands/record-recall.command';
 import { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
 import { RememberCommand } from '@memory/application/commands/remember.command';
-import { RestoreMemoryCommand } from '@memory/application/commands/restore-memory.command';
-import { RestoreTeamMemoryCommand } from '@memory/application/commands/restore-team-memory.command';
-import { RetireMemoryCommand } from '@memory/application/commands/retire-memory.command';
-import { WriteMemoryCommand } from '@memory/application/commands/write-memory.command';
-import { DuplicateCheckReactions } from '@memory/application/events/handlers/duplicate-check-reactions.handler';
+import { UpdateMemorySetCommand } from '@memory/application/commands/update-memory-set.command';
 import { MemoryReactions } from '@memory/application/events/handlers/memory-reactions.handler';
-import { UpkeepReactions } from '@memory/application/events/handlers/upkeep-reactions.handler';
 import { MEMORY_EVENT_MAPPERS } from '@memory/application/integration-events/memory.event-mappers';
 import { LINES, type LinesPort } from '@memory/application/ports/lines.port';
 import {
-  MEMORY_CONSOLIDATOR,
-  type MemoryConsolidatorPort,
-} from '@memory/application/ports/memory-consolidator.port';
-import { MEMORY_LISTING } from '@memory/application/ports/memory-listing.port';
+  MEMORY_FOLDERS,
+  type MemoryFoldersPort,
+} from '@memory/application/ports/memory-folders.port';
+import {
+  MEMORY_PULL_REQUESTS,
+  type MemoryPullRequestsPort,
+} from '@memory/application/ports/memory-pull-requests.port';
 import {
   MEMORY_RELEVANCE,
   type MemoryRelevancePort,
 } from '@memory/application/ports/memory-relevance.port';
 import {
+  MEMORY_SET_COMPILER,
+  type MemorySetCompilerPort,
+} from '@memory/application/ports/memory-set-compiler.port';
+import {
   MEMORY_USES,
   type MemoryUsesPort,
 } from '@memory/application/ports/memory-uses.port';
 import { PEOPLE, type PeoplePort } from '@memory/application/ports/people.port';
-import {
-  PROPOSAL_COMPARER,
-  type ProposalComparerPort,
-} from '@memory/application/ports/proposal-comparer.port';
 import { PROPOSED_MEMORIES } from '@memory/application/ports/proposed-memories.port';
-import {
-  REPOSITORY_PATHS,
-  type RepositoryPathsPort,
-} from '@memory/application/ports/repository-paths.port';
 import { RETIREMENT_PROPOSALS } from '@memory/application/ports/retirement-proposals.port';
 import {
   REVIEWS,
   type ReviewsPort,
 } from '@memory/application/ports/reviews.port';
 import {
-  TEAM_HOST_RUNS,
-  type TeamHostRunsPort,
-} from '@memory/application/ports/team-host-runs.port';
-import { TEAM_MEMORY_USE } from '@memory/application/ports/team-memory-use.port';
+  RUN_LINKS,
+  type RunLinksPort,
+} from '@memory/application/ports/run-links.port';
 import {
-  UPKEEP_NOTICES,
-  type UpkeepNoticesPort,
-} from '@memory/application/ports/upkeep-notices.port';
+  STANDING_MEMORIES,
+  type StandingMemoriesPort,
+} from '@memory/application/ports/standing-memories.port';
+import { TEAM_MEMORY_USE } from '@memory/application/ports/team-memory-use.port';
 import { WORK, type WorkPort } from '@memory/application/ports/work.port';
+import { CheckMemorySetQuery } from '@memory/application/queries/check-memory-set.query';
+import { CheckMemorySetHandler } from '@memory/application/queries/handlers/check-memory-set.handler';
+import { ImportMemorySetHandler } from '@memory/application/queries/handlers/import-memory-set.handler';
+import { ListMemorySetsHandler } from '@memory/application/queries/handlers/list-memory-sets.handler';
 import { ListTeamMemoriesHandler } from '@memory/application/queries/handlers/list-team-memories.handler';
+import { ListTeamMemorySetsHandler } from '@memory/application/queries/handlers/list-team-memory-sets.handler';
 import { ReadMemoryFilesHandler } from '@memory/application/queries/handlers/read-memory-files.handler';
 import { ReadMemoryReviewHandler } from '@memory/application/queries/handlers/read-memory-review.handler';
-import { ReadMemoryUpkeepHandler } from '@memory/application/queries/handlers/read-memory-upkeep.handler';
+import { ReadMemorySetHandler } from '@memory/application/queries/handlers/read-memory-set.handler';
 import { ReadProposedMemoryHandler } from '@memory/application/queries/handlers/read-proposed-memory.handler';
 import { ReadRunMemoriesHandler } from '@memory/application/queries/handlers/read-run-memories.handler';
-import { ReadTeamMemoryHandler } from '@memory/application/queries/handlers/read-team-memory.handler';
 import { RecallMemoriesHandler } from '@memory/application/queries/handlers/recall-memories.handler';
 import { RecallMemoryHandler } from '@memory/application/queries/handlers/recall-memory.handler';
+import { ImportMemorySetQuery } from '@memory/application/queries/import-memory-set.query';
+import { ListMemorySetsQuery } from '@memory/application/queries/list-memory-sets.query';
 import { ListTeamMemoriesQuery } from '@memory/application/queries/list-team-memories.query';
+import { ListTeamMemorySetsQuery } from '@memory/application/queries/list-team-memory-sets.query';
 import { ReadMemoryFilesQuery } from '@memory/application/queries/read-memory-files.query';
 import { ReadMemoryReviewQuery } from '@memory/application/queries/read-memory-review.query';
-import { ReadMemoryUpkeepQuery } from '@memory/application/queries/read-memory-upkeep.query';
+import { ReadMemorySetQuery } from '@memory/application/queries/read-memory-set.query';
 import { ReadProposedMemoryQuery } from '@memory/application/queries/read-proposed-memory.query';
 import { ReadRunMemoriesQuery } from '@memory/application/queries/read-run-memories.query';
-import { ReadTeamMemoryQuery } from '@memory/application/queries/read-team-memory.query';
 import { RecallMemoriesQuery } from '@memory/application/queries/recall-memories.query';
 import { RecallMemoryQuery } from '@memory/application/queries/recall-memory.query';
 import { ApplicableMemories } from '@memory/application/services/applicable-memories.service';
+import { CheckMemoryPullRequests } from '@memory/application/services/check-memory-pull-requests.service';
 import { DeleteMemoryProposalSet } from '@memory/application/services/delete-memory-proposal-set.service';
 import { DeleteTeamMemories } from '@memory/application/services/delete-team-memories.service';
+import { DraftMemoryPullRequests } from '@memory/application/services/draft-memory-pull-requests.service';
+import { DraftMemoryRetirements } from '@memory/application/services/draft-memory-retirements.service';
+import { ExportableMemorySets } from '@memory/application/services/exportable-memory-sets.service';
 import { MemoriesForBriefing } from '@memory/application/services/memories-for-briefing.service';
 import { MemoryAccess } from '@memory/application/services/memory-access.service';
-import { MemoryDuplicateChecks } from '@memory/application/services/memory-duplicate-checks.service';
+import { MemoryDrafts } from '@memory/application/services/memory-drafts.service';
 import { MemoryReviews } from '@memory/application/services/memory-reviews.service';
-import { MemoryUpkeepSweeps } from '@memory/application/services/memory-upkeep-sweeps.service';
+import { MemorySetResources } from '@memory/application/services/memory-set-resources.service';
+import { MemoryViews } from '@memory/application/services/memory-views.service';
+import { PlannedMemoryReader } from '@memory/application/services/planned-memory-reader.service';
 import { ProposedMemories } from '@memory/application/services/proposed-memories.service';
-import { RecalledMemoryViews } from '@memory/application/services/recalled-memory-views.service';
 import { RecordMemoryUses } from '@memory/application/services/record-memory-uses.service';
 import { RecordRunMemoryUses } from '@memory/application/services/record-run-memory-uses.service';
 import { RetirementProposals } from '@memory/application/services/retirement-proposals.service';
 import { RunProposing } from '@memory/application/services/run-proposing.service';
 import { RunnerMemoryLoader } from '@memory/application/services/runner-memory-loader.service';
-import { TeamMemoryLoader } from '@memory/application/services/team-memory-loader.service';
-import { TeamMemoryViews } from '@memory/application/services/team-memory-views.service';
-import { WakeDuplicateChecks } from '@memory/application/services/wake-duplicate-checks.service';
-import { WakeUpkeepSweeps } from '@memory/application/services/wake-upkeep-sweeps.service';
-import {
-  DUPLICATE_CHECKS,
-  type DuplicateCheckRepository,
-} from '@memory/domain/repositories/duplicate-check.repository';
+import { StationMemories } from '@memory/application/services/station-memories.service';
 import {
   MEMORY_PROPOSAL_SETS,
   type MemoryProposalSetRepository,
 } from '@memory/domain/repositories/memory-proposal-set.repository';
 import {
-  MEMORY_UPKEEP_SCHEDULES,
-  MEMORY_UPKEEPS,
-  type MemoryUpkeepRepository,
-  type MemoryUpkeepScheduleRepository,
-} from '@memory/domain/repositories/memory-upkeep.repository';
+  MEMORY_RETIREMENTS,
+  type MemoryRetirementRepository,
+} from '@memory/domain/repositories/memory-retirement.repository';
 import {
-  MEMORIES,
-  type MemoryRepository,
-} from '@memory/domain/repositories/memory.repository';
-import { MemorySessionLabels } from '@memory/infrastructure/acl/assist-session-labels';
+  MEMORY_SETS,
+  type MemorySetRepository,
+} from '@memory/domain/repositories/memory-set.repository';
 import { Lines } from '@memory/infrastructure/acl/lines.adapter';
+import { MemoryFolders } from '@memory/infrastructure/acl/memory-folders.adapter';
+import { MemoryPullRequests } from '@memory/infrastructure/acl/memory-pull-requests.adapter';
 import { People } from '@memory/infrastructure/acl/people.adapter';
-import { RepositoryPaths } from '@memory/infrastructure/acl/repository-paths.adapter';
 import { Reviews } from '@memory/infrastructure/acl/reviews.adapter';
-import { TeamHostRunsAdapter } from '@memory/infrastructure/acl/team-host-runs.adapter';
-import { UpkeepNotices } from '@memory/infrastructure/acl/upkeep-notices.adapter';
 import { Work } from '@memory/infrastructure/acl/work.adapter';
-import { AssistMemoryConsolidator } from '@memory/infrastructure/consolidation/assist-memory-consolidator';
-import { AssistProposalComparer } from '@memory/infrastructure/duplicates/assist-proposal-comparer';
+import { MemorySetCompiler } from '@memory/infrastructure/compilers/memory-set.compile';
 import { MEMORY_PAYLOAD_TYPES } from '@memory/infrastructure/events/memory-payload-types';
-import { DrizzleDuplicateCheckRepository } from '@memory/infrastructure/persistence/drizzle/repositories/duplicate-check.repository';
-import { DrizzleMemoryListing } from '@memory/infrastructure/persistence/drizzle/repositories/memory-listing.reader';
+import { WebRunLinks } from '@memory/infrastructure/links/web-run-links';
 import { DrizzleMemoryProposalSetRepository } from '@memory/infrastructure/persistence/drizzle/repositories/memory-proposal-set.repository';
 import { DrizzleMemoryRelevance } from '@memory/infrastructure/persistence/drizzle/repositories/memory-relevance.reader';
-import {
-  DrizzleMemoryUpkeepRepository,
-  DrizzleMemoryUpkeepScheduleRepository,
-} from '@memory/infrastructure/persistence/drizzle/repositories/memory-upkeep.repository';
+import { DrizzleMemoryRetirements } from '@memory/infrastructure/persistence/drizzle/repositories/memory-retirement.repository';
+import { DrizzleMemorySets } from '@memory/infrastructure/persistence/drizzle/repositories/memory-set.repository';
 import { DrizzleMemoryUses } from '@memory/infrastructure/persistence/drizzle/repositories/memory-uses.ledger';
-import { DrizzleMemoryRepository } from '@memory/infrastructure/persistence/drizzle/repositories/memory.repository';
+import { DrizzleStandingMemories } from '@memory/infrastructure/persistence/drizzle/repositories/standing-memories.reader';
 import { DrizzleTeamMemoryUse } from '@memory/infrastructure/persistence/drizzle/repositories/team-memory-use.reader';
 import { memorySubscribers } from '@memory/presentation/events/memory.subscribers';
 import { MemoryReviewController } from '@memory/presentation/http/controllers/memory-review.controller';
-import { MemoryUpkeepController } from '@memory/presentation/http/controllers/memory-upkeep.controller';
+import { MemorySetResourceController } from '@memory/presentation/http/controllers/memory-set-resource.controller';
 import { RunMemoriesController } from '@memory/presentation/http/controllers/run-memories.controller';
 import { RunnerMemoryFilesController } from '@memory/presentation/http/controllers/runner-memory-files.controller';
 import { RunnerMemoryController } from '@memory/presentation/http/controllers/runner-memory.controller';
+import { TeamMemorySetsController } from '@memory/presentation/http/controllers/team-memory-sets.controller';
 import { TeamMemoryController } from '@memory/presentation/http/controllers/team-memory.controller';
+import { CheckMemoryPullRequestsWorker } from '@memory/presentation/workers/check-memory-pull-requests.worker';
 import type { Provider, Type } from '@nestjs/common';
+import { ENV } from '@platform/config/config.constants';
+import { publicUrlOf } from '@platform/config/env';
+import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
+import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
+import { Leadership } from '@platform/redis/leadership';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
-import {
-  TEAM_RUNS,
-  type TeamRunsPort,
-} from '@runs/application/ports/team-runs.port';
 import {
   CLOCK,
   type ClockPort,
@@ -196,6 +191,7 @@ import {
   ID_GENERATOR,
   type IdGeneratorPort,
 } from '@shared-kernel/application/ports/id-generator.port';
+import { IDEMPOTENT_CREATES } from '@shared-kernel/application/ports/idempotent-creates.port';
 import {
   LOGGER,
   type LoggerPort,
@@ -213,10 +209,7 @@ import {
   type InboxRequestsPort,
 } from '@work/application/ports/inbox-requests.port';
 import { MEMORIES_BRIEFED_BEFORE } from '@work/application/ports/memories-briefed-before.port';
-import {
-  NOTICES,
-  type NoticesPort,
-} from '@work/application/ports/notices.port';
+import { STATION_MEMORIES } from '@work/application/ports/station-memories.port';
 import { TEAM_MEMORIES } from '@work/application/ports/team-memories.port';
 import {
   WORK_RUN_LOOKUP,
@@ -231,14 +224,15 @@ const MEMORY_EVENTS = Symbol('MEMORY_EVENTS');
 
 export const MEMORY_CONTROLLERS: readonly Type[] = [
   MemoryReviewController,
+  MemorySetResourceController,
   TeamMemoryController,
+  TeamMemorySetsController,
   RunMemoriesController,
   RunnerMemoryController,
   RunnerMemoryFilesController,
-  MemoryUpkeepController,
 ];
 
-export const MEMORY_PROVIDERS: readonly Provider[] = [
+const adapters: Provider[] = [
   {
     provide: WORK,
     inject: [WORK_RUN_LOOKUP, WORK_TASK_LOOKUP],
@@ -263,238 +257,102 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
       new People(access, people),
   },
   {
+    provide: MEMORY_FOLDERS,
+    inject: [REPOSITORY_CONTENTS],
+    useFactory: (contents: RepositoryContentsPort) =>
+      new MemoryFolders(contents),
+  },
+  {
+    provide: MEMORY_PULL_REQUESTS,
+    inject: [REPOSITORY_CONTENTS, PULL_REQUESTS],
+    useFactory: (
+      contents: RepositoryContentsPort,
+      pullRequests: PullRequestPort,
+    ) => new MemoryPullRequests(contents, pullRequests),
+  },
+  {
+    provide: RUN_LINKS,
+    inject: [ENV, WORKSPACE_DIRECTORY],
+    useFactory: (env: Env, workspaces: WorkspaceDirectoryPort) =>
+      new WebRunLinks(publicUrlOf(env), workspaces),
+  },
+  {
+    provide: MEMORY_SET_COMPILER,
+    useFactory: () => new MemorySetCompiler(new Sha256ContentHash()),
+  },
+  {
     provide: MEMORY_PROPOSAL_SETS,
     useClass: DrizzleMemoryProposalSetRepository,
   },
-  { provide: MEMORIES, useClass: DrizzleMemoryRepository },
-  { provide: MEMORY_UPKEEPS, useClass: DrizzleMemoryUpkeepRepository },
-  {
-    provide: MEMORY_UPKEEP_SCHEDULES,
-    useClass: DrizzleMemoryUpkeepScheduleRepository,
-  },
-  {
-    provide: REPOSITORY_PATHS,
-    inject: [REPOSITORY_CONTENTS],
-    useFactory: (contents: RepositoryContentsPort) =>
-      new RepositoryPaths(contents),
-  },
-  {
-    provide: UPKEEP_NOTICES,
-    inject: [NOTICES],
-    useFactory: (notices: NoticesPort) => new UpkeepNotices(notices),
-  },
-  {
-    provide: MemorySessionLabels,
-    inject: [ASSIST_SESSION_LABELS],
-    useFactory: (labels: AssistSessionLabelsPort) => {
-      const source = new MemorySessionLabels();
-
-      labels.register(source);
-
-      return source;
-    },
-  },
-  {
-    provide: MEMORY_CONSOLIDATOR,
-    inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
-      new AssistMemoryConsolidator(sessions),
-  },
-  { provide: DUPLICATE_CHECKS, useClass: DrizzleDuplicateCheckRepository },
-  {
-    provide: PROPOSAL_COMPARER,
-    inject: [ASSIST_SESSIONS],
-    useFactory: (sessions: AssistSessionsPort) =>
-      new AssistProposalComparer(sessions),
-  },
-  {
-    provide: WakeDuplicateChecks,
-    inject: [PROPOSAL_COMPARER, DUPLICATE_CHECKS, TRANSACTION, CLOCK],
-    useFactory: (
-      comparer: ProposalComparerPort,
-      checks: DuplicateCheckRepository,
-      transaction: TransactionPort,
-      clock: ClockPort,
-    ) => new WakeDuplicateChecks(comparer, checks, transaction, clock),
-  },
-  {
-    provide: DuplicateCheckReactions,
-    inject: [MEMORY_PROPOSAL_SETS, DUPLICATE_CHECKS, TRANSACTION, CLOCK],
-    useFactory: (
-      sets: MemoryProposalSetRepository,
-      checks: DuplicateCheckRepository,
-      transaction: TransactionPort,
-      clock: ClockPort,
-    ) => new DuplicateCheckReactions(sets, checks, transaction, clock),
-  },
-  {
-    provide: MemoryDuplicateChecks,
-    inject: [
-      DUPLICATE_CHECKS,
-      MEMORY_PROPOSAL_SETS,
-      MEMORIES,
-      LINES,
-      PROPOSAL_COMPARER,
-      CLOCK,
-      LOGGER,
-      TRANSACTION,
-      ERROR_REPORTS,
-      TELEMETRY,
-    ],
-    useFactory: (
-      checks: DuplicateCheckRepository,
-      sets: MemoryProposalSetRepository,
-      memories: MemoryRepository,
-      lines: LinesPort,
-      comparer: ProposalComparerPort,
-      clock: ClockPort,
-      logger: LoggerPort,
-      transaction: TransactionPort,
-      reports: ErrorReportsPort,
-      telemetry: TelemetryPort,
-    ) =>
-      new MemoryDuplicateChecks(
-        checks,
-        sets,
-        memories,
-        lines,
-        comparer,
-        clock,
-        logger,
-        transaction,
-        reports,
-        telemetry,
-      ),
-  },
-  {
-    provide: TEAM_HOST_RUNS,
-    inject: [TEAM_RUNS],
-    useFactory: (runs: TeamRunsPort) => new TeamHostRunsAdapter(runs),
-  },
-  {
-    provide: WakeUpkeepSweeps,
-    inject: [MEMORY_CONSOLIDATOR, MEMORY_UPKEEP_SCHEDULES, TRANSACTION, CLOCK],
-    useFactory: (
-      consolidator: MemoryConsolidatorPort,
-      schedules: MemoryUpkeepScheduleRepository,
-      transaction: TransactionPort,
-      clock: ClockPort,
-    ) => new WakeUpkeepSweeps(consolidator, schedules, transaction, clock),
-  },
-  {
-    provide: UpkeepReactions,
-    inject: [
-      UPKEEP_NOTICES,
-      MEMORIES,
-      MEMORY_UPKEEPS,
-      MEMORY_UPKEEP_SCHEDULES,
-      TRANSACTION,
-      CLOCK,
-    ],
-    useFactory: (
-      notices: UpkeepNoticesPort,
-      memories: MemoryRepository,
-      upkeeps: MemoryUpkeepRepository,
-      schedules: MemoryUpkeepScheduleRepository,
-      transaction: TransactionPort,
-      clock: ClockPort,
-    ) =>
-      new UpkeepReactions(
-        notices,
-        memories,
-        upkeeps,
-        schedules,
-        transaction,
-        clock,
-      ),
-  },
-  {
-    provide: MemoryUpkeepSweeps,
-    inject: [
-      MEMORY_UPKEEP_SCHEDULES,
-      MEMORY_UPKEEPS,
-      MEMORIES,
-      LINES,
-      MEMORY_USES,
-      REPOSITORY_PATHS,
-      MEMORY_CONSOLIDATOR,
-      TEAM_HOST_RUNS,
-      ID_GENERATOR,
-      CLOCK,
-      LOGGER,
-      TRANSACTION,
-      ERROR_REPORTS,
-      TELEMETRY,
-    ],
-    useFactory: (
-      schedules: MemoryUpkeepScheduleRepository,
-      upkeeps: MemoryUpkeepRepository,
-      memories: MemoryRepository,
-      lines: LinesPort,
-      uses: MemoryUsesPort,
-      paths: RepositoryPathsPort,
-      consolidator: MemoryConsolidatorPort,
-      hosts: TeamHostRunsPort,
-      ids: IdGeneratorPort,
-      clock: ClockPort,
-      logger: LoggerPort,
-      transaction: TransactionPort,
-      reports: ErrorReportsPort,
-      telemetry: TelemetryPort,
-    ) =>
-      new MemoryUpkeepSweeps(
-        schedules,
-        upkeeps,
-        memories,
-        lines,
-        uses,
-        paths,
-        consolidator,
-        hosts,
-        ids,
-        clock,
-        logger,
-        transaction,
-        reports,
-        telemetry,
-      ),
-  },
-  ...bindCommandHandler(
-    DecideUpkeepProposalCommand,
-    DecideUpkeepProposalHandler,
-    [MemoryAccess, MEMORY_UPKEEPS, MEMORIES, ID_GENERATOR, TRANSACTION, CLOCK],
-  ),
-  ...bindQueryHandler(ReadMemoryUpkeepQuery, ReadMemoryUpkeepHandler, [
-    MemoryAccess,
-    MEMORY_UPKEEPS,
-    MEMORIES,
-    PEOPLE,
-  ]),
-  { provide: MEMORY_LISTING, useClass: DrizzleMemoryListing },
+  { provide: MEMORY_SETS, useClass: DrizzleMemorySets },
+  { provide: MEMORY_RETIREMENTS, useClass: DrizzleMemoryRetirements },
+  { provide: STANDING_MEMORIES, useClass: DrizzleStandingMemories },
   { provide: MEMORY_RELEVANCE, useClass: DrizzleMemoryRelevance },
+  { provide: MEMORY_USES, useClass: DrizzleMemoryUses },
+  { provide: TEAM_MEMORY_USE, useClass: DrizzleTeamMemoryUse },
+];
+
+const services: Provider[] = [
   {
     provide: ApplicableMemories,
-    inject: [MEMORIES, MEMORY_RELEVANCE],
-    useFactory: (memories: MemoryRepository, relevance: MemoryRelevancePort) =>
-      new ApplicableMemories(memories, relevance),
+    inject: [STANDING_MEMORIES, MEMORY_RELEVANCE],
+    useFactory: (
+      standing: StandingMemoriesPort,
+      relevance: MemoryRelevancePort,
+    ) => new ApplicableMemories(standing, relevance),
+  },
+  {
+    provide: PlannedMemoryReader,
+    inject: [MEMORY_SET_COMPILER, LINES, CLOCK],
+    useFactory: (
+      compiler: MemorySetCompilerPort,
+      lines: LinesPort,
+      clock: ClockPort,
+    ) => new PlannedMemoryReader(compiler, lines, clock),
   },
   {
     provide: MemoriesForBriefing,
-    inject: [ApplicableMemories, MEMORY_RELEVANCE, MEMORY_USES, MEMORIES],
+    inject: [
+      ApplicableMemories,
+      MEMORY_RELEVANCE,
+      MEMORY_USES,
+      STANDING_MEMORIES,
+      PlannedMemoryReader,
+    ],
     useFactory: (
       applicable: ApplicableMemories,
       relevance: MemoryRelevancePort,
       uses: MemoryUsesPort,
-      memories: MemoryRepository,
-    ) => new MemoriesForBriefing(applicable, relevance, uses, memories),
+      standing: StandingMemoriesPort,
+      planned: PlannedMemoryReader,
+    ) =>
+      new MemoriesForBriefing(applicable, relevance, uses, standing, planned),
   },
   { provide: TEAM_MEMORIES, useExisting: MemoriesForBriefing },
   { provide: MEMORIES_BRIEFED_BEFORE, useExisting: MemoriesForBriefing },
+  {
+    provide: STATION_MEMORIES,
+    inject: [STANDING_MEMORIES, PlannedMemoryReader],
+    useFactory: (
+      standing: StandingMemoriesPort,
+      planned: PlannedMemoryReader,
+    ) => new StationMemories(standing, planned),
+  },
+  {
+    provide: EXPORTABLE_MEMORY_SETS,
+    inject: [MEMORY_SETS],
+    useFactory: (sets: MemorySetRepository) => new ExportableMemorySets(sets),
+  },
   {
     provide: MemoryAccess,
     inject: [PEOPLE, WORK],
     useFactory: (people: PeoplePort, work: WorkPort) =>
       new MemoryAccess(people, work),
+  },
+  {
+    provide: RunnerMemoryLoader,
+    inject: [WORK],
+    useFactory: (work: WorkPort) => new RunnerMemoryLoader(work),
   },
   {
     provide: RunProposing,
@@ -516,87 +374,49 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
     ) => new RunProposing(loader, work, sets, transaction, ids, clock),
   },
   {
-    provide: MemoryReviews,
-    inject: [WORK, PEOPLE, MEMORIES, DUPLICATE_CHECKS],
+    provide: MemoryDrafts,
+    inject: [TEAM_DIRECTORY, MEMORY_SETS, LINES, MEMORY_PROPOSAL_SETS],
     useFactory: (
-      work: WorkPort,
-      people: PeoplePort,
-      memories: MemoryRepository,
-      checks: DuplicateCheckRepository,
-    ) => new MemoryReviews(work, people, memories, checks),
+      teams: TeamDirectoryPort,
+      sets: MemorySetRepository,
+      lines: LinesPort,
+      proposals: MemoryProposalSetRepository,
+    ) => new MemoryDrafts(teams, sets, lines, proposals),
+  },
+  {
+    provide: MemoryReviews,
+    inject: [WORK, PEOPLE, MemoryDrafts],
+    useFactory: (work: WorkPort, people: PeoplePort, drafts: MemoryDrafts) =>
+      new MemoryReviews(work, people, drafts),
+  },
+  {
+    provide: MemoryViews,
+    inject: [MEMORY_USES, MEMORY_SETS],
+    useFactory: (uses: MemoryUsesPort, sets: MemorySetRepository) =>
+      new MemoryViews(uses, sets),
+  },
+  {
+    provide: MemorySetResources,
+    inject: [LINES, MEMORY_FOLDERS],
+    useFactory: (lines: LinesPort, folders: MemoryFoldersPort) =>
+      new MemorySetResources(lines, folders),
   },
   {
     provide: MemoryReactions,
-    inject: [REVIEWS, MEMORY_PROPOSAL_SETS, MEMORIES, TRANSACTION, CLOCK],
+    inject: [
+      REVIEWS,
+      MEMORY_PROPOSAL_SETS,
+      MEMORY_RETIREMENTS,
+      TRANSACTION,
+      CLOCK,
+    ],
     useFactory: (
       reviews: ReviewsPort,
       sets: MemoryProposalSetRepository,
-      memories: MemoryRepository,
+      retirements: MemoryRetirementRepository,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new MemoryReactions(reviews, sets, memories, transaction, clock),
-  },
-  ...bindCommandHandler(ApproveMemoriesCommand, ApproveMemoriesHandler, [
-    MemoryAccess,
-    MEMORY_PROPOSAL_SETS,
-    MEMORIES,
-    TRANSACTION,
-    CLOCK,
-  ]),
-  ...bindCommandHandler(RejectMemoryCommand, RejectMemoryHandler, [
-    MemoryAccess,
-    MEMORY_PROPOSAL_SETS,
-    TRANSACTION,
-    CLOCK,
-  ]),
-  ...bindCommandHandler(RestoreMemoryCommand, RestoreMemoryHandler, [
-    MemoryAccess,
-    MEMORY_PROPOSAL_SETS,
-    TRANSACTION,
-  ]),
-  {
-    provide: TeamMemoryLoader,
-    inject: [MEMORIES, LINES],
-    useFactory: (memories: MemoryRepository, lines: LinesPort) =>
-      new TeamMemoryLoader(memories, lines),
-  },
-  { provide: MEMORY_USES, useClass: DrizzleMemoryUses },
-  { provide: TEAM_MEMORY_USE, useClass: DrizzleTeamMemoryUse },
-  {
-    provide: RETIREMENT_PROPOSALS,
-    inject: [MEMORIES, MEMORY_UPKEEPS, TRANSACTION, ID_GENERATOR, CLOCK],
-    useFactory: (
-      memories: MemoryRepository,
-      upkeeps: MemoryUpkeepRepository,
-      transaction: TransactionPort,
-      ids: IdGeneratorPort,
-      clock: ClockPort,
-    ) => new RetirementProposals(memories, upkeeps, transaction, ids, clock),
-  },
-  {
-    provide: PROPOSED_MEMORIES,
-    inject: [MEMORY_PROPOSAL_SETS, TRANSACTION, ID_GENERATOR, CLOCK],
-    useFactory: (
-      sets: MemoryProposalSetRepository,
-      transaction: TransactionPort,
-      ids: IdGeneratorPort,
-      clock: ClockPort,
-    ) => new ProposedMemories(sets, transaction, ids, clock),
-  },
-  {
-    provide: TeamMemoryViews,
-    inject: [MEMORIES, PEOPLE, MEMORY_USES],
-    useFactory: (
-      memories: MemoryRepository,
-      people: PeoplePort,
-      uses: MemoryUsesPort,
-    ) => new TeamMemoryViews(memories, people, uses),
-  },
-  {
-    provide: RecalledMemoryViews,
-    inject: [TeamMemoryViews, WORK, PEOPLE],
-    useFactory: (views: TeamMemoryViews, work: WorkPort, people: PeoplePort) =>
-      new RecalledMemoryViews(views, work, people),
+    ) => new MemoryReactions(reviews, sets, retirements, transaction, clock),
   },
   {
     provide: RecordMemoryUses,
@@ -609,143 +429,320 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: RecordRunMemoryUses,
-    inject: [RecordMemoryUses, WORK, MEMORIES],
+    inject: [RecordMemoryUses, WORK, STANDING_MEMORIES],
     useFactory: (
       recording: RecordMemoryUses,
       work: WorkPort,
-      memories: MemoryRepository,
-    ) => new RecordRunMemoryUses(recording, work, memories),
+      standing: StandingMemoriesPort,
+    ) => new RecordRunMemoryUses(recording, work, standing),
   },
+  {
+    provide: RETIREMENT_PROPOSALS,
+    inject: [
+      STANDING_MEMORIES,
+      MEMORY_SETS,
+      MEMORY_RETIREMENTS,
+      TRANSACTION,
+      ID_GENERATOR,
+      CLOCK,
+    ],
+    useFactory: (
+      standing: StandingMemoriesPort,
+      sets: MemorySetRepository,
+      retirements: MemoryRetirementRepository,
+      transaction: TransactionPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+    ) =>
+      new RetirementProposals(
+        standing,
+        sets,
+        retirements,
+        transaction,
+        ids,
+        clock,
+      ),
+  },
+  {
+    provide: PROPOSED_MEMORIES,
+    inject: [
+      MEMORY_PROPOSAL_SETS,
+      STANDING_MEMORIES,
+      TRANSACTION,
+      ID_GENERATOR,
+      CLOCK,
+    ],
+    useFactory: (
+      sets: MemoryProposalSetRepository,
+      standing: StandingMemoriesPort,
+      transaction: TransactionPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+    ) => new ProposedMemories(sets, standing, transaction, ids, clock),
+  },
+  {
+    provide: DeleteMemoryProposalSet,
+    inject: [MEMORY_PROPOSAL_SETS, CLOCK],
+    useFactory: (sets: MemoryProposalSetRepository, clock: ClockPort) =>
+      new DeleteMemoryProposalSet(sets, clock),
+  },
+  {
+    provide: DeleteTeamMemories,
+    inject: [MEMORY_SETS, TRANSACTION, CLOCK],
+    useFactory: (
+      sets: MemorySetRepository,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => new DeleteTeamMemories(sets, transaction, clock),
+  },
+];
+
+const jobs: Provider[] = [
+  {
+    provide: DraftMemoryPullRequests,
+    inject: [
+      MEMORY_PROPOSAL_SETS,
+      MEMORY_SETS,
+      MEMORY_PULL_REQUESTS,
+      RUN_LINKS,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+      ERROR_REPORTS,
+      TELEMETRY,
+    ],
+    useFactory: (
+      proposals: MemoryProposalSetRepository,
+      sets: MemorySetRepository,
+      pullRequests: MemoryPullRequestsPort,
+      links: RunLinksPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+      reports: ErrorReportsPort,
+      telemetry: TelemetryPort,
+    ) =>
+      new DraftMemoryPullRequests(
+        proposals,
+        sets,
+        pullRequests,
+        links,
+        clock,
+        transaction,
+        logger,
+        reports,
+        telemetry,
+      ),
+  },
+  {
+    provide: DraftMemoryRetirements,
+    inject: [
+      MEMORY_RETIREMENTS,
+      MEMORY_PULL_REQUESTS,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+      ERROR_REPORTS,
+      TELEMETRY,
+    ],
+    useFactory: (
+      retirements: MemoryRetirementRepository,
+      pullRequests: MemoryPullRequestsPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+      reports: ErrorReportsPort,
+      telemetry: TelemetryPort,
+    ) =>
+      new DraftMemoryRetirements(
+        retirements,
+        pullRequests,
+        clock,
+        transaction,
+        logger,
+        reports,
+        telemetry,
+      ),
+  },
+  {
+    provide: PendingJobWorker,
+    inject: [DraftMemoryPullRequests, DraftMemoryRetirements, LOGGER],
+    useFactory: (
+      drafts: DraftMemoryPullRequests,
+      retirements: DraftMemoryRetirements,
+      logger: LoggerPort,
+    ) => new PendingJobWorker([drafts, retirements], logger),
+  },
+  {
+    provide: CheckMemoryPullRequests,
+    inject: [
+      MEMORY_PROPOSAL_SETS,
+      MEMORY_RETIREMENTS,
+      MEMORY_PULL_REQUESTS,
+      MemoryReactions,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      sets: MemoryProposalSetRepository,
+      retirements: MemoryRetirementRepository,
+      pullRequests: MemoryPullRequestsPort,
+      reactions: MemoryReactions,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new CheckMemoryPullRequests(
+        sets,
+        retirements,
+        pullRequests,
+        reactions,
+        transaction,
+        logger,
+      ),
+  },
+  {
+    provide: CheckMemoryPullRequestsWorker,
+    inject: [CheckMemoryPullRequests, Leadership, LOGGER],
+    useFactory: (
+      checking: CheckMemoryPullRequests,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new CheckMemoryPullRequestsWorker(checking, leadership, logger),
+  },
+];
+
+const resourceHandlers: Provider[] = [
+  ...bindCommandHandler(CreateMemorySetCommand, CreateMemorySetHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    MEMORY_SET_COMPILER,
+    MemorySetResources,
+    MEMORY_SETS,
+    IDEMPOTENT_CREATES,
+    ID_GENERATOR,
+    TRANSACTION,
+    CLOCK,
+  ]),
+  ...bindCommandHandler(UpdateMemorySetCommand, UpdateMemorySetHandler, [
+    WORKSPACE_ACCESS,
+    MEMORY_SET_COMPILER,
+    MemorySetResources,
+    MEMORY_SETS,
+    ID_GENERATOR,
+    TRANSACTION,
+    CLOCK,
+  ]),
+  ...bindCommandHandler(DeleteMemorySetCommand, DeleteMemorySetHandler, [
+    WORKSPACE_ACCESS,
+    MEMORY_SETS,
+    TRANSACTION,
+    CLOCK,
+  ]),
+  ...bindQueryHandler(ReadMemorySetQuery, ReadMemorySetHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    MEMORY_SETS,
+    MemorySetResources,
+  ]),
+  ...bindQueryHandler(ImportMemorySetQuery, ImportMemorySetHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    MEMORY_SETS,
+    MemorySetResources,
+  ]),
+  ...bindQueryHandler(ListMemorySetsQuery, ListMemorySetsHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    MEMORY_SETS,
+    MemorySetResources,
+  ]),
+  ...bindQueryHandler(CheckMemorySetQuery, CheckMemorySetHandler, [
+    WORKSPACE_ACCESS,
+    MEMORY_SET_COMPILER,
+    MemorySetResources,
+  ]),
+];
+
+const handlers: Provider[] = [
+  ...bindCommandHandler(AcceptMemoryCommand, AcceptMemoryHandler, [
+    MemoryAccess,
+    MEMORY_PROPOSAL_SETS,
+    TRANSACTION,
+    CLOCK,
+  ]),
+  ...bindCommandHandler(RejectMemoryCommand, RejectMemoryHandler, [
+    MemoryAccess,
+    MEMORY_PROPOSAL_SETS,
+    MEMORY_PULL_REQUESTS,
+    TRANSACTION,
+    CLOCK,
+  ]),
   ...bindQueryHandler(ReadMemoryFilesQuery, ReadMemoryFilesHandler, [
     RunnerMemoryLoader,
     ApplicableMemories,
-    MEMORIES,
-    LINES,
-    PEOPLE,
     WORK,
-  ]),
-  ...bindCommandHandler(WriteMemoryCommand, WriteMemoryHandler, [
-    MemoryAccess,
-    TeamMemoryLoader,
-    MEMORIES,
-    ID_GENERATOR,
-    CLOCK,
-  ]),
-  ...bindCommandHandler(EditMemoryCommand, EditMemoryHandler, [
-    MemoryAccess,
-    TeamMemoryLoader,
-    MEMORIES,
-    ID_GENERATOR,
-    CLOCK,
-  ]),
-  ...bindCommandHandler(RetireMemoryCommand, RetireMemoryHandler, [
-    MemoryAccess,
-    TeamMemoryLoader,
-    MEMORIES,
-    TRANSACTION,
-    CLOCK,
-  ]),
-  ...bindCommandHandler(RestoreTeamMemoryCommand, RestoreTeamMemoryHandler, [
-    MemoryAccess,
-    TeamMemoryLoader,
-    MEMORIES,
-    TRANSACTION,
-    CLOCK,
+    PlannedMemoryReader,
   ]),
   ...bindQueryHandler(ListTeamMemoriesQuery, ListTeamMemoriesHandler, [
     MemoryAccess,
-    MEMORY_LISTING,
-    MEMORIES,
-    TeamMemoryViews,
+    STANDING_MEMORIES,
+    MemoryViews,
+  ]),
+  ...bindQueryHandler(ListTeamMemorySetsQuery, ListTeamMemorySetsHandler, [
+    MemoryAccess,
+    MEMORY_SETS,
+    MemorySetResources,
   ]),
   ...bindQueryHandler(ReadRunMemoriesQuery, ReadRunMemoriesHandler, [
     MemoryAccess,
     WORK,
-    MEMORIES,
+    STANDING_MEMORIES,
     MEMORY_PROPOSAL_SETS,
     MEMORY_USES,
     MemoryReviews,
-    TeamMemoryViews,
+    MemoryViews,
     REVIEWS,
-  ]),
-  ...bindQueryHandler(ReadTeamMemoryQuery, ReadTeamMemoryHandler, [
-    MemoryAccess,
-    TeamMemoryLoader,
-    TeamMemoryViews,
   ]),
   ...bindQueryHandler(ReadMemoryReviewQuery, ReadMemoryReviewHandler, [
     MemoryAccess,
     MEMORY_PROPOSAL_SETS,
     MemoryReviews,
   ]),
-  {
-    provide: RunnerMemoryLoader,
-    inject: [WORK],
-    useFactory: (work: WorkPort) => new RunnerMemoryLoader(work),
-  },
   ...bindQueryHandler(RecallMemoriesQuery, RecallMemoriesHandler, [
     RunnerMemoryLoader,
     ApplicableMemories,
-    TeamMemoryViews,
+    MemoryViews,
+    PlannedMemoryReader,
   ]),
   ...bindQueryHandler(RecallMemoryQuery, RecallMemoryHandler, [
     RunnerMemoryLoader,
-    MEMORIES,
-    RecalledMemoryViews,
+    ApplicableMemories,
+    MemoryViews,
+    PlannedMemoryReader,
   ]),
   ...bindCommandHandler(RecordRecallCommand, RecordRecallHandler, [
     RunnerMemoryLoader,
-    MEMORIES,
+    STANDING_MEMORIES,
     RecordMemoryUses,
   ]),
   ...bindCommandHandler(RecordDeliveryCommand, RecordDeliveryHandler, [
     RunnerMemoryLoader,
-    MEMORIES,
+    STANDING_MEMORIES,
     RecordMemoryUses,
   ]),
-  ...bindCommandHandler(RememberCommand, RememberHandler, [
+  ...bindCommandHandler(RememberCommand, RememberHandler, [RunProposing]),
+  ...bindCommandHandler(ForgetCommand, ForgetHandler, [
     RunProposing,
-    MEMORIES,
+    STANDING_MEMORIES,
   ]),
-  ...bindCommandHandler(ForgetCommand, ForgetHandler, [RunProposing, MEMORIES]),
   ...bindQueryHandler(ReadProposedMemoryQuery, ReadProposedMemoryHandler, [
     RunnerMemoryLoader,
     MEMORY_PROPOSAL_SETS,
     MemoryReviews,
   ]),
-  {
-    provide: DeleteMemoryProposalSet,
-    inject: [MEMORY_PROPOSAL_SETS],
-    useFactory: (sets: MemoryProposalSetRepository) =>
-      new DeleteMemoryProposalSet(sets),
-  },
-  {
-    provide: DeleteTeamMemories,
-    inject: [
-      MEMORIES,
-      TRANSACTION,
-      MEMORY_UPKEEPS,
-      MEMORY_UPKEEP_SCHEDULES,
-      DUPLICATE_CHECKS,
-    ],
-    useFactory: (
-      memories: MemoryRepository,
-      transaction: TransactionPort,
-      upkeeps: MemoryUpkeepRepository,
-      schedules: MemoryUpkeepScheduleRepository,
-      checks: DuplicateCheckRepository,
-    ) =>
-      new DeleteTeamMemories(memories, transaction, upkeeps, schedules, checks),
-  },
-  {
-    provide: PendingJobWorker,
-    inject: [MemoryUpkeepSweeps, MemoryDuplicateChecks, LOGGER],
-    useFactory: (
-      sweeps: MemoryUpkeepSweeps,
-      checks: MemoryDuplicateChecks,
-      logger: LoggerPort,
-    ) => new PendingJobWorker([sweeps, checks], logger),
-  },
+];
+
+const events: Provider[] = [
   {
     provide: MEMORY_EVENTS,
     inject: [
@@ -756,10 +753,6 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
       DeleteTeamMemories,
       MemoryReactions,
       RecordRunMemoryUses,
-      UpkeepReactions,
-      WakeUpkeepSweeps,
-      DuplicateCheckReactions,
-      WakeDuplicateChecks,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -769,26 +762,22 @@ export const MEMORY_PROVIDERS: readonly Provider[] = [
       deletingMemories: DeleteTeamMemories,
       reactions: MemoryReactions,
       recording: RecordRunMemoryUses,
-      upkeep: UpkeepReactions,
-      waking: WakeUpkeepSweeps,
-      checking: DuplicateCheckReactions,
-      wakingChecks: WakeDuplicateChecks,
     ) => {
       types.register('memory', MEMORY_PAYLOAD_TYPES);
       mappers.register(MEMORY_EVENT_MAPPERS);
       subscribers.register(
-        memorySubscribers(
-          deleting,
-          deletingMemories,
-          reactions,
-          recording,
-          upkeep,
-          waking,
-          checking,
-          wakingChecks,
-        ),
+        memorySubscribers(deleting, deletingMemories, reactions, recording),
       );
       return true;
     },
   },
+];
+
+export const MEMORY_PROVIDERS: readonly Provider[] = [
+  ...adapters,
+  ...services,
+  ...jobs,
+  ...resourceHandlers,
+  ...handlers,
+  ...events,
 ];

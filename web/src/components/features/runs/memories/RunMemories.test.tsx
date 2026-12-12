@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RunMemories } from '@/components/features/runs/memories/RunMemories';
-import type { RunMemoriesData, RunProposal, TeamMemory } from '@/lib/memory';
+import type { Memory, ProposedMemory, RunMemoriesData } from '@/lib/memory';
 import { WithRunSidePanel } from '@/test/WithRunSidePanel';
 
 const refetch = vi.fn();
@@ -15,91 +15,94 @@ const memoriesState = {
   errorUpdateCount: 0,
   refetch,
 };
-const retire = {
-  mutate: vi.fn(),
-  reset: vi.fn(),
-  isPending: false,
-};
 
 vi.mock('@/hooks/api/useRunMemories', () => ({
   useRunMemories: () => memoriesState,
 }));
-vi.mock('@/hooks/api/useSession', () => ({
-  useSession: () => ({ data: { user: { name: 'Ada Lovelace', image: null } } }),
-}));
-vi.mock('@/hooks/api/useRetireMemory', () => ({
-  useRetireMemory: () => retire,
-}));
 
-const memory = (over: Partial<TeamMemory>): TeamMemory => ({
-  id: 'memory_1',
-  handle: 'M-1',
-  kind: 'preference',
+const memory = (over: Partial<Memory>): Memory => ({
+  revisionId: 'revision_1',
+  setId: 'set_team',
+  key: 'branch-names',
   body: 'Name branches after the ticket.',
-  source: 'person',
-  status: 'active',
+  content: 'Name branches after the ticket.\n',
   scope: 'team',
-  lineId: null,
-  stationId: null,
   repository: null,
   paths: [],
-  approvedBy: { id: 'user_2', name: 'Maya Chen', image: null },
-  approvedAt: '2026-09-27T10:00:00.000Z',
-  supersedes: null,
-  retirement: null,
-  provenance: null,
+  file: {
+    repository: 'acme/handbook',
+    path: 'memory/core/branch-names.md',
+  },
+  writable: true,
+  stoodFrom: '2026-09-27T10:00:00.000Z',
+  stoodUntil: null,
   runs: 1,
   ...over,
 });
 
-const proposal = (over: Partial<RunProposal>): RunProposal => ({
+const proposal = (over: Partial<ProposedMemory>): ProposedMemory => ({
   id: 'memory_p',
-  kind: 'failure',
   body: 'The worker test hangs without Redis.',
-  source: 'run',
   state: 'proposed',
   scope: 'line',
   repository: null,
   paths: [],
-  supersedes: null,
-  retires: null,
-  editable: true,
-  inactiveMemories: [],
-  similarTo: null,
-  decision: null,
+  forgets: null,
+  draft: {
+    key: 'delivery/worker-needs-redis',
+    folder: null,
+    file: null,
+    text: 'The worker test hangs without Redis.\n',
+    hcl: '',
+    writable: true,
+  },
+  pullRequest: null,
+  acceptedBy: null,
+  closedBy: null,
+  settledAt: null,
   harness: null,
   steps: [],
   notes: [],
-  handle: null,
-  status: null,
   ...over,
 });
 
 const MEMORIES: RunMemoriesData = {
-  briefed: [memory({ id: 'memory_b', handle: 'M-2', body: 'Briefed one.' })],
-  omitted: [memory({ id: 'memory_c', handle: 'M-3', body: 'Cut one.' })],
+  briefed: [
+    memory({
+      revisionId: 'revision_b',
+      key: 'briefed-one',
+      body: 'Briefed one.',
+      file: { repository: 'acme/handbook', path: 'memory/core/briefed.md' },
+    }),
+  ],
+  omitted: [
+    memory({ revisionId: 'revision_c', key: 'cut-one', body: 'Cut one.' }),
+  ],
   recalled: [
     memory({
-      id: 'memory_r',
-      handle: 'M-4',
+      revisionId: 'revision_w',
+      key: 'read-only-one',
+      body: 'Read-only one.',
+      writable: false,
+    }),
+    memory({
+      revisionId: 'revision_r',
+      key: 'recalled-one',
       body: 'Recalled one.',
-      status: 'retired',
-      retirement: {
-        at: '2026-09-27T11:00:00.000Z',
-        by: { id: 'user_2', name: 'Maya Chen', image: null },
-        reason: 'No longer true.',
-        supersededBy: null,
-      },
+      stoodUntil: '2026-09-27T11:00:00.000Z',
     }),
   ],
   proposed: [
     proposal({}),
     proposal({
       id: 'memory_k',
-      body: 'Approved one.',
-      state: 'approved',
-      handle: 'M-5',
-      status: 'active',
+      body: 'Merged one.',
+      state: 'merged',
+      pullRequest: {
+        url: 'https://github.com/acme/handbook/pull/7',
+        state: 'merged',
+        held: false,
+      },
     }),
   ],
   reviewItemId: 'request_1',
@@ -123,7 +126,6 @@ beforeEach(() => {
   memoriesState.data = undefined;
   memoriesState.isPending = false;
   memoriesState.errorUpdateCount = 0;
-  retire.mutate.mockReset();
 });
 
 describe('RunMemories', () => {
@@ -138,7 +140,7 @@ describe('RunMemories', () => {
       term.nextElementSibling?.textContent,
     ]);
     expect(shown).toEqual([
-      ['Supplied', '2'],
+      ['Supplied', '3'],
       ['Proposed', '2'],
     ]);
   });
@@ -184,81 +186,28 @@ describe('RunMemories', () => {
         screen.getByRole('region', { name: 'Proposed by this run' }),
       ).getByRole('link', { name: 'Waiting for you' }),
     ).toHaveAttribute('href', '/w/acme/inbox/request_1');
-    expect(screen.getByRole('link', { name: 'M-2' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'briefed-one' })).toHaveAttribute(
       'href',
-      '/w/acme/team/team_1/memory?memory=memory_b',
+      '/w/acme/team/team_1/memory?memory=briefed-one',
     );
+    expect(
+      screen.getByRole('link', {
+        name: 'Pull request 7 in acme/handbook, merged',
+      }),
+    ).toBeInTheDocument();
   });
 
-  it('shows who retired a memory and why, as their message', async () => {
+  it('links a standing memory to the deletion of its file on GitHub, never one that no longer stands, cannot be written or is still proposed', async () => {
     memoriesState.data = MEMORIES;
 
     await opened();
 
-    const why = screen.getByRole('figure', { name: 'Why it was retired' });
-    expect(within(why).getByText('Maya Chen')).toBeInTheDocument();
-    expect(within(why).getByText('retired this')).toBeInTheDocument();
-    expect(within(why).getByText('No longer true.')).toBeInTheDocument();
-  });
-
-  it('puts the button back when the person thinks better of it', async () => {
-    memoriesState.data = MEMORIES;
-
-    await opened();
-    await userEvent.click(
-      screen.getAllByRole('button', {
-        name: 'This was wrong',
-      })[0],
+    const wrong = screen.getAllByRole('link', { name: 'This was wrong' });
+    expect(wrong).toHaveLength(1);
+    expect(wrong[0]).toHaveAttribute(
+      'href',
+      'https://github.com/acme/handbook/delete/HEAD/memory/core/briefed.md',
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('form', { name: 'Retire this memory' }),
-      ).toBeNull(),
-    );
-    expect(
-      screen.getAllByRole('button', { name: 'This was wrong' }),
-    ).toHaveLength(2);
-  });
-
-  it('offers to retire an active memory as wrong, never one already retired or still proposed', async () => {
-    memoriesState.data = MEMORIES;
-
-    await opened();
-
-    expect(
-      screen.getAllByRole('button', { name: 'This was wrong' }),
-    ).toHaveLength(2);
-
-    const card = within(
-      screen.getByRole('region', { name: 'Supplied to the agent' }),
-    ).getAllByRole('listitem')[0];
-    await userEvent.click(
-      within(card).getByRole('button', { name: 'This was wrong' }),
-    );
-
-    const replying = within(card).getByRole('form', {
-      name: 'Retire this memory',
-    });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(within(replying).getByText('Ada Lovelace')).toBeInTheDocument();
-    expect(within(replying).getByText('retiring this')).toBeInTheDocument();
-    expect(
-      within(card).queryByRole('button', { name: 'This was wrong' }),
-    ).toBeNull();
-
-    await userEvent.type(
-      screen.getByRole('textbox', { name: 'Why it no longer applies' }),
-      'Branches follow the ticket now.',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Retire' }));
-
-    expect(retire.mutate).toHaveBeenCalledWith({
-      teamId: 'team_1',
-      memoryId: 'memory_b',
-      reason: 'Branches follow the ticket now.',
-    });
   });
 
   it('can be opened while the run memories are still loading', async () => {
@@ -274,7 +223,7 @@ describe('RunMemories', () => {
   it('stays out of the way when the cap omitted all the run had', () => {
     memoriesState.data = {
       briefed: [],
-      omitted: [memory({ id: 'memory_c' })],
+      omitted: [memory({ revisionId: 'revision_c' })],
       recalled: [],
       proposed: [],
     };

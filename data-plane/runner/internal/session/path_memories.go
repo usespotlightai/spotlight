@@ -23,10 +23,9 @@ const maxUnrecorded = 45
 const deliveryRecordTimeout = 3 * time.Second
 
 type pathMemory struct {
-	handle   string
-	headline string
-	text     string
-	paths    []string
+	key   string
+	text  string
+	paths []string
 }
 
 type delivery struct {
@@ -39,8 +38,8 @@ type pathMemories struct {
 	dir       string
 	checkouts []protocol.Checkout
 	memories  []pathMemory
-	delivered func(ctx context.Context, handles, paths []string) error
-	dropped   func(handles []string)
+	delivered func(ctx context.Context, keys, paths []string) error
+	dropped   func(keys []string)
 
 	mu         sync.Mutex
 	shown      map[string]bool
@@ -53,7 +52,7 @@ func newPathMemories(
 	dir string,
 	checkouts []protocol.Checkout,
 	files []protocol.MemoryFile,
-	delivered func(ctx context.Context, handles, paths []string) error,
+	delivered func(ctx context.Context, keys, paths []string) error,
 ) *pathMemories {
 	roots := []string{filepath.Clean(dir)}
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != roots[0] {
@@ -70,10 +69,10 @@ func newPathMemories(
 	}
 
 	for _, file := range files {
-		if file.Briefed || file.Elsewhere || file.Handle == "" || file.Repository == nil || len(file.Paths) == 0 {
+		if file.Briefed || file.Elsewhere || file.Key == "" || file.Repository == nil || len(file.Paths) == 0 {
 			continue
 		}
-		if slices.ContainsFunc(index.memories, func(each pathMemory) bool { return each.handle == file.Handle }) {
+		if slices.ContainsFunc(index.memories, func(each pathMemory) bool { return each.key == file.Key }) {
 			continue
 		}
 
@@ -82,8 +81,7 @@ func newPathMemories(
 			continue
 		}
 
-		headline, text := memoryTextOf(file)
-		memory := pathMemory{handle: file.Handle, headline: headline, text: text}
+		memory := pathMemory{key: file.Key, text: memoryTextOf(file.Body)}
 		for _, each := range existingPaths(dir, folder, file.Repository.Owner, file.Repository.Name, file.Paths) {
 			memory.paths = append(memory.paths, joinedPath(folder, each))
 		}
@@ -110,16 +108,17 @@ func checkoutFolderOf(checkouts []protocol.Checkout, repository protocol.MemoryF
 	return "", false
 }
 
-func memoryTextOf(file protocol.MemoryFile) (string, string) {
-	heading, rest, _ := strings.Cut(file.Body, "\n")
-	headline := strings.TrimSpace(strings.TrimPrefix(heading, "#"))
-	if _, kind, found := strings.Cut(headline, " · "); found {
-		headline = kind
+func memoryTextOf(content string) string {
+	text := strings.ReplaceAll(content, "\r\n", "\n")
+	if rest, opened := strings.CutPrefix(text, "---\n"); opened {
+		if _, body, closed := strings.Cut("\n"+rest, "\n---\n"); closed {
+			text = body
+		} else if strings.HasSuffix(rest, "\n---") || rest == "---" {
+			text = ""
+		}
 	}
 
-	text, _, _ := strings.Cut(strings.TrimSpace(rest), "\n\n- Applies to:")
-
-	return headline, strings.Join(strings.Fields(text), " ")
+	return strings.Join(strings.Fields(text), " ")
 }
 
 func (p *pathMemories) empty() bool {
@@ -161,7 +160,7 @@ func (p *pathMemories) awaitsShowing(raw string) bool {
 	}
 
 	return slices.ContainsFunc(p.memories, func(memory pathMemory) bool {
-		return !p.shown[memory.handle] && memory.about(relative)
+		return !p.shown[memory.key] && memory.about(relative)
 	})
 }
 
@@ -215,7 +214,7 @@ func (p *pathMemories) pending(ctx context.Context) string {
 func (p *pathMemories) deliver(ctx context.Context, used []string) string {
 	p.mu.Lock()
 	deliveries := []delivery{}
-	handles, paths, left := []string{}, []string{}, []string{}
+	keys, paths, left := []string{}, []string{}, []string{}
 	for _, raw := range used {
 		relative, found := p.relative(raw)
 		if !found {
@@ -224,18 +223,18 @@ func (p *pathMemories) deliver(ctx context.Context, used []string) string {
 
 		matched := []pathMemory{}
 		for _, memory := range p.memories {
-			if p.shown[memory.handle] || !memory.about(relative) {
+			if p.shown[memory.key] || !memory.about(relative) {
 				continue
 			}
-			if len(handles) >= maxDeliveredAtOnce {
+			if len(keys) >= maxDeliveredAtOnce {
 				if !slices.Contains(left, raw) {
 					left = append(left, raw)
 				}
 				continue
 			}
-			p.shown[memory.handle] = true
+			p.shown[memory.key] = true
 			matched = append(matched, memory)
-			handles = append(handles, memory.handle)
+			keys = append(keys, memory.key)
 		}
 
 		if len(matched) > 0 {
@@ -246,7 +245,7 @@ func (p *pathMemories) deliver(ctx context.Context, used []string) string {
 	for _, each := range left {
 		p.enqueue(each)
 	}
-	recording := append(p.unrecorded, handles...)
+	recording := append(p.unrecorded, keys...)
 	p.unrecorded = nil
 	p.mu.Unlock()
 
@@ -269,7 +268,7 @@ func (p *pathMemories) deliver(ctx context.Context, used []string) string {
 		}
 	}
 
-	if len(handles) == 0 {
+	if len(keys) == 0 {
 		return ""
 	}
 
@@ -295,7 +294,7 @@ func deliveredNote(deliveries []delivery) string {
 	for _, each := range deliveries {
 		lines := []string{fmt.Sprintf("The team remembers this about `%s`, which you just used:", each.path)}
 		for _, memory := range each.memories {
-			lines = append(lines, fmt.Sprintf("- **%s** · %s: %s", memory.handle, memory.headline, memory.text))
+			lines = append(lines, fmt.Sprintf("- **%s**: %s", memory.key, memory.text))
 		}
 		parts = append(parts, strings.Join(lines, "\n"))
 	}
@@ -303,7 +302,7 @@ func deliveredNote(deliveries []delivery) string {
 	return strings.Join(parts, "\n\n")
 }
 
-func deliveredSpan(handles, paths []string, from, to time.Time, err error) json.RawMessage {
+func deliveredSpan(keys, paths []string, from, to time.Time, err error) json.RawMessage {
 	span := recallSpan{
 		TraceID: randomHex(16),
 		SpanID:  randomHex(8),
@@ -311,7 +310,7 @@ func deliveredSpan(handles, paths []string, from, to time.Time, err error) json.
 		Start:   strconv.FormatInt(from.UnixNano(), 10),
 		End:     strconv.FormatInt(to.UnixNano(), 10),
 		Attributes: []spanAttribute{
-			{Key: "spotlight.memory.handles", Value: spanValue{StringValue: strings.Join(handles, ",")}},
+			{Key: "spotlight.memory.keys", Value: spanValue{StringValue: strings.Join(keys, ",")}},
 			{Key: "spotlight.memory.paths", Value: spanValue{StringValue: strings.Join(paths, ",")}},
 		},
 	}

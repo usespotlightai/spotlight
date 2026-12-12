@@ -67,7 +67,7 @@ export function RunMemoriesDetail({
               <MemoryGroup title="Supplied to the agent">
                 {supplied.map((memory) => (
                   <BriefedMemory
-                    key={memory.id}
+                    key={memory.revisionId}
                     slug={slug}
                     teamId={teamId}
                     memory={memory}
@@ -82,7 +82,6 @@ export function RunMemoriesDetail({
                   <ProposedMemoryItem
                     key={proposal.id}
                     slug={slug}
-                    teamId={teamId}
                     proposal={proposal}
                     reviewItemId={memories.reviewItemId}
                   />

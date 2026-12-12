@@ -6,6 +6,7 @@ import type {
 import type { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { StationDependsOn } from '@replays/domain/value-objects/dependency-facts';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -58,12 +59,14 @@ export class StationConfigs {
     stationId: StationId,
     block: unknown,
     line: PlannedLine | null = null,
+    memories: PlannedMemorySets = PlannedMemorySets.none(),
   ): Promise<ValidatedCandidate | null> {
     const validated = await this.candidates.validate(
       lineId,
       stationId,
       block,
       line,
+      memories,
     );
 
     if (!validated?.ok) {

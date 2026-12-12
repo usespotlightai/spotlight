@@ -1,12 +1,13 @@
+import type { MemoryDto } from '@memory/application/dto/memory.dto';
 import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
-import { MEMORY_KINDS } from '@memory/domain/value-objects/memory-kind';
-import { MEMORY_SCOPE_LEVELS } from '@memory/domain/value-objects/memory-scope-level';
-import { MEMORY_SOURCES } from '@memory/domain/value-objects/memory-source';
 
-export const MEMORY_KIND_NAMES = MEMORY_KINDS;
-export const MEMORY_SOURCE_NAMES = MEMORY_SOURCES;
 export const MEMORY_STATE_NAMES = MEMORY_PROPOSAL_STATES;
-export const MEMORY_SCOPE_NAMES = MEMORY_SCOPE_LEVELS;
+/** A memory pull request as the code host shows it: one Spotlight is about to close is still open there. */
+export const MEMORY_PULL_REQUEST_STATE_NAMES = [
+  'open',
+  'merged',
+  'closed',
+] as const;
 
 export interface MemoryProvenanceStepDto {
   readonly index: number;
@@ -27,48 +28,68 @@ export interface MemoryProvenanceNoteDto {
   readonly text: string;
 }
 
-export interface MemoryDecisionDto {
-  readonly by: string;
-  readonly name: string | null;
-  readonly at: string;
-}
-
-export interface RetiringDto {
-  readonly memoryId: string;
-  readonly handle: string;
+export interface ForgettingDto {
+  readonly key: string;
   readonly reason: string;
 }
 
-export interface SimilarMemoryDto {
-  readonly memoryId: string;
-  readonly handle: string;
-  readonly body: string;
-  /** Why the model found that the proposal repeats it, in one sentence. */
-  readonly reason: string;
+export interface MemoryPullRequestDto {
+  readonly url: string;
+  readonly state: string;
+  readonly held: boolean;
+}
+
+/**
+ * Where a proposal is written, or would be: its key, the folder of its memory set and the file in it, the file's
+ * text, and the Terraform to copy when Spotlight cannot write to the folder.
+ */
+export interface MemoryDraftDto {
+  readonly key: string;
+  readonly folder: {
+    readonly repository: string;
+    readonly path: string;
+  } | null;
+  readonly file: string | null;
+  readonly text: string;
+  readonly hcl: string;
+  readonly writable: boolean;
 }
 
 export interface ProposedMemoryDto {
   readonly id: string;
-  readonly kind: string;
   readonly body: string;
-  readonly source: string;
   readonly state: string;
   readonly scope: string;
   readonly repository: string | null;
   readonly paths: readonly string[];
-  readonly supersedes: string | null;
-  readonly retires: RetiringDto | null;
-  readonly editable: boolean;
-  readonly inactiveMemories: readonly string[];
-  readonly similarTo: SimilarMemoryDto | null;
-  readonly decision: MemoryDecisionDto | null;
+  readonly forgets: ForgettingDto | null;
+  readonly draft: MemoryDraftDto;
+  readonly pullRequest: MemoryPullRequestDto | null;
+  readonly acceptedBy: PersonDto | null;
+  readonly closedBy: PersonDto | null;
+  readonly settledAt: string | null;
   readonly harness: string | null;
   readonly steps: readonly MemoryProvenanceStepDto[];
   readonly notes: readonly MemoryProvenanceNoteDto[];
+}
+
+export interface MemoryDraftFailureDto {
+  readonly repository: string;
+  readonly reason: string;
+  readonly at: string;
 }
 
 export interface MemoryReviewDto {
   readonly taskId: string;
   readonly runId: string;
   readonly memories: readonly ProposedMemoryDto[];
+  readonly failures: readonly MemoryDraftFailureDto[];
+}
+
+export interface RunMemoriesDto {
+  readonly briefed: readonly MemoryDto[];
+  readonly omitted: readonly MemoryDto[];
+  readonly recalled: readonly MemoryDto[];
+  readonly proposed: readonly ProposedMemoryDto[];
+  readonly reviewItemId: string | null;
 }

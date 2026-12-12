@@ -1,7 +1,7 @@
 const DOCS = 'https://docs.usespotlight.ai/docs/reference/terraform';
 
 type TerraformResourceLinkProps = {
-  resource: 'secret' | 'skill';
+  resource: 'secret' | 'skill' | 'memories';
 };
 
 export function TerraformResourceLink({

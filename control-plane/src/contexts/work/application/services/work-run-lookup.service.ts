@@ -20,6 +20,7 @@ import type {
 } from '@work/application/ports/dispatched-runs.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type { TrialPlannedMemoriesPort } from '@work/application/ports/trial-planned-memories.port';
 import type {
   FilesUnder,
   LeasedRunLookup,
@@ -93,6 +94,7 @@ export class WorkRunLookup implements WorkRunLookupPort {
     private readonly lines: LineMapsPort,
     private readonly journals: RunJournalReaderPort,
     private readonly readings: RunJournalReadingsPort,
+    private readonly plannedMemories: TrialPlannedMemoriesPort,
   ) {}
 
   async run(runId: RunId): Promise<RunLookup | null> {
@@ -121,6 +123,7 @@ export class WorkRunLookup implements WorkRunLookupPort {
       working: run.working,
       attempt: run.attempt,
       orderedAt: dispatched?.orderedAt ?? null,
+      startedAt: run.startedAt,
       trial: dispatched?.for.kind === 'trial',
       isolated: !run.policy.actsBeyondItself,
       checkouts: run.checkouts.length,
@@ -175,6 +178,7 @@ export class WorkRunLookup implements WorkRunLookupPort {
 
     const dispatched = await this.dispatches.of(runId);
     const runContext = await this.contextOf(leased, dispatched);
+    const trial = dispatched?.for.kind === 'trial';
 
     return (
       runContext && {
@@ -183,8 +187,11 @@ export class WorkRunLookup implements WorkRunLookupPort {
         taskId: taskOf(dispatched),
         replayedTaskId: replayedTaskOf(dispatched),
         asOf: asOfTrial(dispatched),
-        trial: dispatched?.for.kind === 'trial',
+        trial,
         isolated: !leased.policy.actsBeyondItself,
+        plannedMemories: trial
+          ? await this.plannedMemories.ofTrial(leased.runId)
+          : [],
         ...runContext,
       }
     );

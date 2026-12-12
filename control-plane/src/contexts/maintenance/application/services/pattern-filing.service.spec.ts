@@ -720,7 +720,7 @@ describe('filing a pattern of reads the runs repeat', () => {
     expect(filed.state).toBe('fixing');
     expect(filed.route).toEqual({
       kind: 'memory',
-      memoryId: 'memory_proposed',
+      proposalId: 'memory_proposed',
     });
     expect(saved).toEqual([filed]);
   });

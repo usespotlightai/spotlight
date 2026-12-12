@@ -1,12 +1,12 @@
 import type { RecordRecallCommand } from '@memory/application/commands/record-recall.command';
+import type { StandingMemoriesPort } from '@memory/application/ports/standing-memories.port';
 import type { RecordMemoryUses } from '@memory/application/services/record-memory-uses.service';
 import type { RunnerMemoryLoader } from '@memory/application/services/runner-memory-loader.service';
-import type { MemoryRepository } from '@memory/domain/repositories/memory.repository';
 import {
   recallableBy,
   recordsRecall,
 } from '@memory/domain/services/recall-policy';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -18,7 +18,7 @@ export class RecordRecallHandler implements CommandHandlerPort<
 > {
   constructor(
     private readonly loader: RunnerMemoryLoader,
-    private readonly memories: MemoryRepository,
+    private readonly standing: StandingMemoriesPort,
     private readonly recording: RecordMemoryUses,
   ) {}
 
@@ -34,16 +34,12 @@ export class RecordRecallHandler implements CommandHandlerPort<
       }
 
       const recalled = (
-        await this.memories.findAll(
-          command.memories.map((each) => MemoryId.of(each)),
+        await this.standing.withRevisions(
+          command.revisions.map((each) => MemoryRevisionId.of(each)),
         )
       ).filter((each) => recallableBy(each, run));
 
-      await this.recording.recorded(
-        run,
-        'recalled',
-        recalled.map((each) => each.id),
-      );
+      await this.recording.recorded(run, 'recalled', recalled);
     } catch (error) {
       rethrowAsApplicationError(error);
     }

@@ -2,7 +2,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 
 export interface NamedMemory {
   readonly id: string;
-  readonly handle: string;
+  readonly key: string;
 }
 
 export interface BriefedMemoriesParts {
@@ -11,7 +11,7 @@ export interface BriefedMemoriesParts {
 }
 
 const named = (memories: readonly NamedMemory[]): NamedMemory[] =>
-  memories.map((each) => ({ id: each.id, handle: each.handle }));
+  memories.map((each) => ({ id: each.id, key: each.key }));
 
 const same = (
   one: readonly NamedMemory[],
@@ -19,8 +19,7 @@ const same = (
 ): boolean =>
   one.length === other.length &&
   one.every(
-    (each, at) =>
-      other[at]?.id === each.id && other[at]?.handle === each.handle,
+    (each, at) => other[at]?.id === each.id && other[at]?.key === each.key,
   );
 
 export class BriefedMemories {
@@ -37,7 +36,7 @@ export class BriefedMemories {
     const all = [...parts.briefed, ...parts.omitted];
 
     if (
-      all.some((each) => !each.id.trim() || !each.handle.trim()) ||
+      all.some((each) => !each.id.trim() || !each.key.trim()) ||
       new Set(all.map((each) => each.id)).size !== all.length
     ) {
       throw new InconsistentStateError(

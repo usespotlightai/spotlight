@@ -19,8 +19,10 @@ vi.mock('@/hooks/api/useTeamMemories', () => ({
 vi.mock('@/components/features/memory/TeamMemory', () => ({
   TeamMemory: () => <p>The team’s memory</p>,
 }));
-vi.mock('@/components/features/memory/WriteMemoryButton', () => ({
-  WriteMemoryButton: () => <button type="button">Write a memory</button>,
+vi.mock('@/components/features/memory/AddMemoryLink', () => ({
+  AddMemoryLink: () => (
+    <a href="https://github.com/acme/handbook">Add on GitHub</a>
+  ),
 }));
 
 const showing = (search = '') =>
@@ -33,7 +35,7 @@ const showing = (search = '') =>
   );
 
 describe('Memory', () => {
-  it('opens the team’s memory with filtering and writing in the header', () => {
+  it('opens the team’s memory with filtering and adding on GitHub in the header', () => {
     showing();
 
     expect(
@@ -47,12 +49,12 @@ describe('Memory', () => {
       screen.getByRole('button', { name: 'Filter memories' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Write a memory' }),
+      screen.getByRole('link', { name: 'Add on GitHub' }),
     ).toBeInTheDocument();
   });
 
   it('keeps the filters when a link opens one memory', () => {
-    showing('?memory=memory_9');
+    showing('?memory=delivery%2Fuploads');
 
     expect(
       screen.getByRole('button', { name: /Filter memories/ }),

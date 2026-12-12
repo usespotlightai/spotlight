@@ -109,6 +109,7 @@ const ranAndEnded = async (minutesAgo: number) => {
         tools: [],
         decisions: false,
         memories: false,
+        memoryFiles: [],
       },
       orderedAt: ago(minutesAgo + 5),
       endedAt: ago(minutesAgo),

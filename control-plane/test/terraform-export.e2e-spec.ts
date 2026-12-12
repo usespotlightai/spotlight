@@ -739,6 +739,13 @@ const resourceBodyOf = (
         secrets: resource.secrets,
         env: resource.env,
       };
+    case 'memory-set':
+      return {
+        line: resource.line,
+        station: resource.station,
+        source: resource.source,
+        files: resource.files,
+      };
   }
 };
 
@@ -757,6 +764,7 @@ const COLLECTIONS: Readonly<
   hook: 'hooks',
   'harness-profile': 'harness-profiles',
   line: 'lines',
+  'memory-set': 'memory-sets',
 };
 
 const CREATION_ORDER = Object.keys(COLLECTIONS);

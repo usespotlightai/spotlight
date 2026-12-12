@@ -1,63 +1,53 @@
 import { MemoriesUsed } from '@memory/domain/events/memories-used.event';
-import { MemoryApproved } from '@memory/domain/events/memory-approved.event';
-import { MemoryCreated } from '@memory/domain/events/memory-created.event';
-import { MemoryMerged } from '@memory/domain/events/memory-merged.event';
-import { MemoryRestored } from '@memory/domain/events/memory-restored.event';
-import { MemoryRetirementApproved } from '@memory/domain/events/memory-retirement-approved.event';
-import { MemoryReviewReopened } from '@memory/domain/events/memory-review-reopened.event';
 import { MemoryReviewRequested } from '@memory/domain/events/memory-review-requested.event';
 import { MemoryReviewResolved } from '@memory/domain/events/memory-review-resolved.event';
-import { MemoryUpkeepProposed } from '@memory/domain/events/memory-upkeep-proposed.event';
-import { MemoryUpkeepSettled } from '@memory/domain/events/memory-upkeep-settled.event';
-import { MemoryUpkeepSwept } from '@memory/domain/events/memory-upkeep-swept.event';
-import { UpkeepProposalApproved } from '@memory/domain/events/upkeep-proposal-approved.event';
+import { MemorySetCreated } from '@memory/domain/events/memory-set-created.event';
+import { MemorySetDeleted } from '@memory/domain/events/memory-set-deleted.event';
+import { MemorySetUpdated } from '@memory/domain/events/memory-set-updated.event';
 import { BriefingAbout } from '@memory/domain/value-objects/briefing-about.vo';
-import { ConsolidationRound } from '@memory/domain/value-objects/consolidation-round.vo';
-import { DuplicateQuestion } from '@memory/domain/value-objects/duplicate-question.vo';
-import { DuplicateVerdict } from '@memory/domain/value-objects/duplicate-verdict.vo';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
-import { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
-import { MemoryHandle } from '@memory/domain/value-objects/memory-handle.vo';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
+import { MemoryKey } from '@memory/domain/value-objects/memory-key.vo';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
 import { MemoryPath } from '@memory/domain/value-objects/memory-path.vo';
-import { MemoryPredecessor } from '@memory/domain/value-objects/memory-predecessor.vo';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance.vo';
-import { MemoryRetirement } from '@memory/domain/value-objects/memory-retirement.vo';
+import { MemoryPullRequests } from '@memory/domain/value-objects/memory-pull-request.vo';
+import { MemoryRetirementId } from '@memory/domain/value-objects/memory-retirement-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
-import { MemoryUpkeepId } from '@memory/domain/value-objects/memory-upkeep-id.vo';
+import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import { MemorySetPlace } from '@memory/domain/value-objects/memory-set-place.vo';
+import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
+import { PlannedMemories } from '@memory/domain/value-objects/planned-memories.vo';
 import { RecallWords } from '@memory/domain/value-objects/recall-words.vo';
-import { UpkeepProposalId } from '@memory/domain/value-objects/upkeep-proposal-id.vo';
+import { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 
 export const MEMORY_PAYLOAD_TYPES = [
-  ConsolidationRound,
   MemoryProposalSetId,
+  MemoryProposalId,
   MemoryProvenance,
-  MemoryId,
+  MemoryRevisionId,
+  MemorySetId,
+  MemoryRetirementId,
+  MemoryName,
+  MemoryKey,
+  PlannedMemories,
+  MemoryFile,
   MemoryPath,
-  MemoryPredecessor,
   MemoryScope,
+  MemorySetPlace,
+  MemorySetSource,
+  MemoryPullRequests,
+  StandingMemory,
   MemoryReviewRequested,
-  MemoriesUsed,
-  MemoryApproved,
-  MemoryReviewReopened,
   MemoryReviewResolved,
-  MemoryCreated,
-  MemoryMerged,
-  MemoryRetirementApproved,
-  MemoryRestored,
-  MemoryDecision,
-  MemoryRetirement,
-  MemoryHandle,
+  MemoriesUsed,
+  MemorySetCreated,
+  MemorySetUpdated,
+  MemorySetDeleted,
   MemoryBody,
   RecallWords,
   BriefingAbout,
-  MemoryUpkeepId,
-  UpkeepProposalId,
-  MemoryUpkeepSwept,
-  MemoryUpkeepProposed,
-  MemoryUpkeepSettled,
-  UpkeepProposalApproved,
-  DuplicateVerdict,
-  DuplicateQuestion,
 ] as const;

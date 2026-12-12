@@ -928,7 +928,7 @@
               {
                 "group": [
                   "@runners/**",
-                  "@configuration/**",
+                  "@assist/**",
                   "@integrations/**",
                   "@change-review/**",
                   "@insights/**",
@@ -936,7 +936,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -967,7 +967,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@configuration/**",
+                  "!@configuration/application/ports/**",
+                  "!@configuration/application/contracts/**",
+                  "!@configuration/configuration.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3109,7 +3113,7 @@
               {
                 "group": [
                   "@runners/**",
-                  "@configuration/**",
+                  "@assist/**",
                   "@integrations/**",
                   "@change-review/**",
                   "@insights/**",
@@ -3117,7 +3121,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3148,7 +3152,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@configuration/**",
+                  "!@configuration/application/ports/**",
+                  "!@configuration/application/contracts/**",
+                  "!@configuration/configuration.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -3179,7 +3187,7 @@
               {
                 "group": [
                   "@runners/**",
-                  "@configuration/**",
+                  "@assist/**",
                   "@integrations/**",
                   "@change-review/**",
                   "@insights/**",
@@ -3187,7 +3195,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -3218,7 +3226,11 @@
                   "@runs/**",
                   "!@runs/application/ports/**",
                   "!@runs/application/contracts/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@configuration/**",
+                  "!@configuration/application/ports/**",
+                  "!@configuration/application/contracts/**",
+                  "!@configuration/configuration.module"
                 ],
                 "message": "Context encapsulation: outside infrastructure, import only another context's ports, contracts or module. Its integration events belong in presentation/events; its dto and errors in an infrastructure adapter that translates them."
               },
@@ -4653,7 +4665,7 @@
               {
                 "group": [
                   "@runners/**",
-                  "@configuration/**",
+                  "@assist/**",
                   "@integrations/**",
                   "@change-review/**",
                   "@insights/**",
@@ -4661,7 +4673,7 @@
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'memory' may depend on identity, github, secrets, catalog, lines, work, runs, configuration. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4706,7 +4718,13 @@
                   "!@runs/application/contracts/**",
                   "!@runs/application/dto/**",
                   "!@runs/application/errors/**",
-                  "!@runs/runs.module"
+                  "!@runs/runs.module",
+                  "@configuration/**",
+                  "!@configuration/application/ports/**",
+                  "!@configuration/application/contracts/**",
+                  "!@configuration/application/dto/**",
+                  "!@configuration/application/errors/**",
+                  "!@configuration/configuration.module"
                 ],
                 "message": "Context encapsulation: adapters may translate another context's dto and errors, but domain, infrastructure internals, presentation, services and wiring stay private."
               },

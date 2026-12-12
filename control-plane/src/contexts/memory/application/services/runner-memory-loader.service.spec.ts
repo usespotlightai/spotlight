@@ -21,6 +21,7 @@ const leasedRun = (isolated: boolean): LeasedRun => ({
   asOf: null,
   isolated,
   trial: false,
+  plannedMemories: [],
 });
 
 const loader = (run: LeasedRun) =>

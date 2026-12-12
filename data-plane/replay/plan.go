@@ -2,6 +2,7 @@ package replay
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ const (
 	integrationType = "spotlight_integration"
 	hookType        = "spotlight_hook"
 	secretType      = "spotlight_secret"
+	memoriesType    = "spotlight_memories"
 	lineProvider    = "usespotlightai/spotlight"
 	showCommand     = "terraform show -json <planfile>"
 	planOutCommand  = "terraform plan -out=<planfile>"
@@ -70,10 +72,27 @@ type catalogChange struct {
 	keys         []string
 	hooks        []plannedHook
 	integrations []plannedIntegration
+	memories     []plannedMemories
+	scopes       []memoryScope
+	planned      string
 	withheld     string
 }
 
 const maxDefinitionBytes = 16 << 10
+
+const maxMemoryBytes = 256 << 10
+
+type memoryScope struct {
+	line    string
+	station string
+}
+
+type plannedMemories struct {
+	Line    string            `json:"line,omitempty"`
+	Station string            `json:"station,omitempty"`
+	Files   map[string]string `json:"files"`
+	Removed bool              `json:"removed,omitempty"`
+}
 
 type plannedIntegration struct {
 	Key        string         `json:"key"`
@@ -116,6 +135,7 @@ type plannedChanges struct {
 	HarnessProfiles []string             `json:"harnessProfiles,omitempty"`
 	Integrations    []plannedIntegration `json:"integrations,omitempty"`
 	Hooks           []plannedHook        `json:"hooks,omitempty"`
+	Memories        []plannedMemories    `json:"memories,omitempty"`
 }
 
 var derivedAttributes = map[string]bool{"color": true, "diffs": true, "decisions": true, "memories": true}
@@ -175,7 +195,7 @@ func readPlan(in io.Reader) (planned, error) {
 	}
 
 	var lines []resourceChange
-	var unnamed, withheld []catalogChange
+	var unnamed, withheld, memorySets []catalogChange
 	var secrets []string
 	teams := map[string]*plannedChanges{}
 	for _, each := range shown.ResourceChanges {
@@ -188,6 +208,12 @@ func readPlan(in io.Reader) (planned, error) {
 			continue
 		}
 		changed := catalogChangeOf(each)
+		if each.Type == memoriesType {
+			changed = memoryChangeOf(each)
+		}
+		if changed != nil && changed.kind == memoryKind && len(changed.keys) > 0 && changed.teamID != "" {
+			memorySets = append(memorySets, *changed)
+		}
 		switch {
 		case changed == nil:
 		case len(changed.keys) == 0 || changed.kind != "secret" && changed.teamID == "":
@@ -209,12 +235,111 @@ func readPlan(in io.Reader) (planned, error) {
 		teamID, _ := each.Change.Before["team_id"].(string)
 		changes := plannedChanges{Secrets: secrets}
 		if team := teams[teamID]; team != nil {
-			changes.Skills, changes.HarnessProfiles, changes.Integrations, changes.Hooks = team.Skills, team.HarnessProfiles, team.Integrations, team.Hooks
+			changes.Skills, changes.HarnessProfiles, changes.Integrations, changes.Hooks, changes.Memories = team.Skills, team.HarnessProfiles, team.Integrations, team.Hooks, team.Memories
 		}
 		plan.add(each, unnamed, withheld, changes.sorted())
 	}
+	plan.noteUnreached(memorySets, lines)
 
 	return plan, nil
+}
+
+const memoryKind = "memory set"
+
+func memoryChangeOf(change resourceChange) *catalogChange {
+	switch strings.Join(change.Change.Actions, ",") {
+	case "no-op", "read", "":
+		return nil
+	}
+
+	before, after := change.Change.Before, change.Change.After
+	values := before
+	if values == nil {
+		values = after
+	}
+	teamID, _ := values["team_id"].(string)
+	changed := &catalogChange{address: change.Address, kind: memoryKind, teamID: teamID, planned: "files"}
+
+	unknown := objectAt(change.Change.AfterUnknown)
+	if after != nil && (isUnknown(unknown["line"]) || isUnknown(unknown["station"])) {
+		return changed
+	}
+
+	var was, now *memoryScope
+	if before != nil {
+		was = scopeOf(before)
+	}
+	if after != nil {
+		now = scopeOf(after)
+	}
+
+	if was != nil && (now == nil || *now != *was) {
+		changed.memories = append(changed.memories, plannedMemories{Line: was.line, Station: was.station, Removed: true})
+	}
+	if now != nil {
+		files, reason := plannedFilesOf(after["files"], unknown["files"], objectAt(change.Change.AfterSensitive)["files"])
+		if reason != "" {
+			changed.withheld = reason
+		} else {
+			changed.memories = append(changed.memories, plannedMemories{Line: now.line, Station: now.station, Files: files})
+		}
+	}
+
+	for _, each := range []*memoryScope{was, now} {
+		if each != nil && !slices.Contains(changed.scopes, *each) {
+			changed.scopes = append(changed.scopes, *each)
+			changed.keys = append(changed.keys, each.String())
+		}
+	}
+
+	return changed
+}
+
+func scopeOf(values map[string]any) *memoryScope {
+	line, _ := values["line"].(string)
+	station, _ := values["station"].(string)
+	if line == "" {
+		station = ""
+	}
+
+	return &memoryScope{line: line, station: station}
+}
+
+func (s memoryScope) String() string {
+	switch {
+	case s.line == "":
+		return "team"
+	case s.station == "":
+		return s.line
+	default:
+		return s.line + "/" + s.station
+	}
+}
+
+func (s memoryScope) covers(line, station string) bool {
+	return s.line == "" || s.line == line && (s.station == "" || s.station == station)
+}
+
+func plannedFilesOf(node, unknown, sensitive any) (map[string]string, string) {
+	if isUnknown(unknown) {
+		return nil, "are known only after apply"
+	}
+	if isUnknown(sensitive) {
+		return nil, "hold sensitive values"
+	}
+
+	files := map[string]string{}
+	size := 0
+	for name, value := range objectAt(node) {
+		text, _ := value.(string)
+		files[name] = text
+		size += len(name) + len(text)
+	}
+	if size > maxMemoryBytes {
+		return nil, fmt.Sprintf("are larger than %d KiB", maxMemoryBytes>>10)
+	}
+
+	return files, ""
 }
 
 var keyAttributes = map[string]struct{ kind, key string }{
@@ -398,6 +523,14 @@ func (c catalogChange) reaches(teamID string) bool {
 	return c.teamID == "" || c.teamID == teamID
 }
 
+func (c catalogChange) reachesStation(teamID, line, station string) bool {
+	if !c.reaches(teamID) {
+		return false
+	}
+
+	return len(c.scopes) == 0 || slices.ContainsFunc(c.scopes, func(each memoryScope) bool { return each.covers(line, station) })
+}
+
 func (c *plannedChanges) add(changed catalogChange) {
 	switch changed.kind {
 	case "skill":
@@ -408,7 +541,24 @@ func (c *plannedChanges) add(changed catalogChange) {
 		c.Integrations = append(c.Integrations, changed.integrations...)
 	case "hook":
 		c.Hooks = append(c.Hooks, changed.hooks...)
+	case memoryKind:
+		c.Memories = append(c.Memories, changed.memories...)
 	}
+}
+
+func (c plannedChanges) at(line, station string) plannedChanges {
+	reaching := []plannedMemories{}
+	for _, each := range c.Memories {
+		if (memoryScope{line: each.Line, station: each.Station}).covers(line, station) {
+			reaching = append(reaching, each)
+		}
+	}
+	c.Memories = nil
+	if len(reaching) > 0 {
+		c.Memories = reaching
+	}
+
+	return c
 }
 
 func (c plannedChanges) sorted() plannedChanges {
@@ -419,12 +569,35 @@ func (c plannedChanges) sorted() plannedChanges {
 	slices.SortFunc(c.Integrations, func(one, other plannedIntegration) int { return strings.Compare(one.Key, other.Key) })
 	c.Hooks = slices.Clone(c.Hooks)
 	slices.SortFunc(c.Hooks, func(one, other plannedHook) int { return strings.Compare(one.Key, other.Key) })
+	c.Memories = slices.Clone(c.Memories)
+	slices.SortFunc(c.Memories, func(one, other plannedMemories) int {
+		return cmp.Or(strings.Compare(one.Line, other.Line), strings.Compare(one.Station, other.Station), compareFlags(other.Removed, one.Removed))
+	})
+	c.Memories = slices.DeleteFunc(c.Memories, func(each plannedMemories) bool {
+		return each.Removed && slices.ContainsFunc(c.Memories, func(other plannedMemories) bool {
+			return !other.Removed && other.Line == each.Line && other.Station == each.Station
+		})
+	})
+	if len(c.Memories) == 0 {
+		c.Memories = nil
+	}
 
 	return c
 }
 
+func compareFlags(one, other bool) int {
+	switch {
+	case one == other:
+		return 0
+	case one:
+		return 1
+	default:
+		return -1
+	}
+}
+
 func (c plannedChanges) empty() bool {
-	return len(c.Secrets)+len(c.Skills)+len(c.HarnessProfiles)+len(c.Integrations)+len(c.Hooks) == 0
+	return len(c.Secrets)+len(c.Skills)+len(c.HarnessProfiles)+len(c.Integrations)+len(c.Hooks)+len(c.Memories) == 0
 }
 
 func (p *planned) add(change resourceChange, unnamed, withheld []catalogChange, changes plannedChanges) {
@@ -449,6 +622,7 @@ func (p *planned) add(change resourceChange, unnamed, withheld []catalogChange, 
 	lineID, _ := before["id"].(string)
 	teamID, _ := before["team_id"].(string)
 	address, _ := before["address"].(string)
+	lineKey, _ := before["key"].(string)
 	unknown := objectAt(change.Change.AfterUnknown)
 
 	if whole, ok := unknown["station"].(bool); ok && whole {
@@ -497,6 +671,7 @@ func (p *planned) add(change resourceChange, unnamed, withheld []catalogChange, 
 		}
 
 		changed, unknownParts := current.changedFrom(old.values)
+		reaching := changes.at(lineKey, key)
 		var unknownChanges []string
 		for _, each := range unnamed {
 			if entry := fmt.Sprintf("%s %s", each.kind, each.address); each.reaches(teamID) && !slices.Contains(unknownChanges, entry) {
@@ -505,13 +680,13 @@ func (p *planned) add(change resourceChange, unnamed, withheld []catalogChange, 
 		}
 		var withheldChanges []string
 		for _, each := range withheld {
-			if each.reaches(teamID) {
-				withheldChanges = append(withheldChanges, fmt.Sprintf("%s %s, which the CLI does not send to Spotlight since its planned definition %s", each.kind, each.address, each.withheld))
+			if each.reachesStation(teamID, lineKey, key) {
+				withheldChanges = append(withheldChanges, fmt.Sprintf("%s %s, which the CLI does not send to Spotlight since its planned %s %s", each.kind, each.address, cmp.Or(each.planned, "definition"), each.withheld))
 			}
 		}
 
 		lineChanged := repositoriesChanged || repositoriesUnknown
-		if !changed && !lineChanged && len(unknownParts) == 0 && len(unknownChanges) == 0 && len(withheldChanges) == 0 && changes.empty() {
+		if !changed && !lineChanged && len(unknownParts) == 0 && len(unknownChanges) == 0 && len(withheldChanges) == 0 && reaching.empty() {
 			continue
 		}
 
@@ -529,7 +704,7 @@ func (p *planned) add(change resourceChange, unnamed, withheld []catalogChange, 
 			Path:     stationPath(address, change.Address, key),
 			Key:      key,
 			Block:    current.block(),
-			Changed:  changes,
+			Changed:  reaching,
 		}
 
 		switch {
@@ -575,6 +750,19 @@ func (p *planned) replaced(change resourceChange) {
 			Undecided: true,
 			Because:   "not checked, since the plan replaces its line, so it starts with no live config to check it against",
 		})
+	}
+}
+
+func (p *planned) noteUnreached(sets []catalogChange, lines []resourceChange) {
+	for _, set := range sets {
+		reached := slices.ContainsFunc(lines, func(line resourceChange) bool {
+			teamID, _ := line.Change.Before["team_id"].(string)
+			key, _ := line.Change.Before["key"].(string)
+			return teamID == set.teamID && slices.ContainsFunc(set.scopes, func(each memoryScope) bool { return each.line == "" || each.line == key })
+		})
+		if !reached {
+			p.note("%s changes memories, but the plan holds no live line they apply to, so no station is checked for it", set.address)
+		}
 	}
 }
 

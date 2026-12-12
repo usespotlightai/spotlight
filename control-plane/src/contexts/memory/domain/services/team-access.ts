@@ -1,6 +1,6 @@
-import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import { TeamNotFoundError } from '@memory/domain/exceptions/team-not-found.error';
 import type { RunContext } from '@memory/domain/value-objects/run-context';
+import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -30,7 +30,7 @@ export class TeamAccess {
     return new TeamAccess(teamId, viewer.workspaceId, viewer.by);
   }
 
-  includes(memory: Memory): boolean {
+  includes(memory: StandingMemory): boolean {
     return (
       memory.scope.teamId.equals(this.teamId) &&
       memory.workspaceId.equals(this.workspaceId)

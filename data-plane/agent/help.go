@@ -87,46 +87,49 @@ var historyHelp = help.Command{
 
 var recallHelp = help.Command{
 	Path:    "recall",
-	Summary: "Find the team's memories by words, or print one memory in full.",
-	Usage:   []string{`spotlight recall <words>`, "spotlight recall <handle>"},
+	Summary: "Find the team's memories by words, or print one memory in full by its key.",
+	Usage:   []string{`spotlight recall <words>`, "spotlight recall <key>"},
+	Notes: []string{
+		"A key is the memory's name, with its line and station in front when it has them, like upload-retries, delivery/upload-retries or delivery/implementation/upload-retries.",
+		"An argument with a slash in it is a key. One word that is the key of a memory is a key too. Anything else is words to look for. If no memory has the key, recall looks for it as words.",
+		"Each memory is also a file in the working copy, at .spotlight/memory/<key>.md.",
+	},
 	Examples: []help.Example{
 		{Command: `spotlight recall "flaky webhook tests"`},
-		{Comment: "Print one memory in full", Command: "spotlight recall M-12"},
+		{Comment: "Print one memory in full", Command: "spotlight recall delivery/upload-retries"},
 	},
 	Docs: docs + "#spotlight-recall",
 }
 
 var rememberHelp = help.Command{
 	Path:    "remember",
-	Summary: "Propose a memory for later runs. A person approves it first.",
-	Usage:   []string{"spotlight remember --kind <kind> --body <text> [flags]"},
+	Summary: "Propose a memory for later runs. A person chooses Remember or Dismiss before it goes into a pull request.",
+	Usage:   []string{"spotlight remember --body <text> [flags]"},
 	Flags: []help.Flag{
-		{Name: "kind", Value: "<kind>", Usage: "One of rationale, rejected-approach, failure, environment, preference or correction. Required."},
 		{Name: "body", Value: "<text>", Usage: "What to remember. Use - to read standard input. Required."},
 		{Name: "path", Value: "<path>", Usage: "A file or folder of a checked-out repository the memory is about, relative to your working directory or absolute. Repeat for more than one."},
-		{Name: "scope", Value: "<scope>", Usage: "Where it applies: team, line or station. Choose the widest that is still true."},
-		{Name: "supersedes", Value: "<handle>", Usage: "The memory this one corrects, as M-12."},
+		{Name: "scope", Value: "<scope>", Usage: "Where it applies: team, line or station. Choose the widest that is still true. The default is the line."},
 	},
 	Notes: []string{
 		"A memory outlives this sandbox and the line's setup. Do not propose a fact that is true only until one of them changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set. Write it in your handover note instead, so that a person can fix the setup. A trap that comes with the code or with how the team works is worth remembering, such as a test that needs a container that the setup starts.",
+		"To correct a memory, forget it and remember the correct fact.",
 	},
 	Examples: []help.Example{
-		{Command: `spotlight remember --kind environment --body "Integration tests need the queue container." --path test/integration`},
-		{Comment: "Correct an earlier memory", Command: `spotlight remember --kind correction --body "The retry limit is 5, not 3." --supersedes M-12`},
+		{Command: `spotlight remember --body "Integration tests need the queue container." --path test/integration`},
+		{Comment: "A fact for the whole team", Command: `spotlight remember --body "Releases go out on Tuesdays." --scope team`},
 	},
 	Docs: docs + "#spotlight-remember",
 }
 
 var forgetHelp = help.Command{
 	Path:    "forget",
-	Summary: "Propose to retire a memory that no longer applies. A person approves it first.",
-	Usage:   []string{`spotlight forget <handle> --because <text>`},
+	Summary: "Propose to forget a memory that is wrong. A person chooses Forget or Dismiss before it goes into a pull request.",
+	Usage:   []string{`spotlight forget <key> --because <text>`},
 	Flags: []help.Flag{
-		{Name: "because", Value: "<text>", Usage: "Why the memory no longer applies. Use - to read standard input. Required."},
+		{Name: "because", Value: "<text>", Usage: "Why the memory is wrong. Use - to read standard input. Required."},
 	},
 	Examples: []help.Example{
-		{Command: `spotlight forget M-12 --because "The uploads queue was removed in October."`},
-		{Comment: "If a new memory replaces it, use remember with --supersedes instead", Command: `spotlight remember --kind correction --body "Uploads retry in the request." --supersedes M-12`},
+		{Command: `spotlight forget delivery/upload-retries --because "The uploads queue was removed in October."`},
 	},
 	Docs: docs + "#spotlight-forget",
 }

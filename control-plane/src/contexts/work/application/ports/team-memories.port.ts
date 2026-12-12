@@ -20,16 +20,16 @@ export interface BriefingContext extends BriefedContext {
   touched(): Promise<readonly TouchedFile[]>;
 }
 
+/** A memory as a run was briefed with it: the revision of its file that stood then, its key and its text. */
 export interface BriefedMemory {
   readonly id: string;
-  readonly handle: string;
-  readonly kind: string;
+  readonly key: string;
   readonly body: string;
 }
 
 interface OmittedMemory {
   readonly id: string;
-  readonly handle: string;
+  readonly key: string;
 }
 
 export interface MemoryFolder {

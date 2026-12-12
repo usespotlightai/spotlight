@@ -1,29 +1,32 @@
-import type { UpkeepProposalState } from '@memory/domain/value-objects/upkeep-change';
-
 export const RETIREMENT_PROPOSALS = Symbol('MEMORY_RETIREMENT_PROPOSALS');
 
 export interface ProposedRetirement {
   readonly workspaceId: string;
   readonly teamId: string;
-  readonly memoryId: string;
+  readonly revisionId: string;
   readonly reason: string;
 }
 
 export type RetirementProposalOutcome =
-  | { readonly outcome: 'proposed'; readonly upkeepId: string }
+  | { readonly outcome: 'proposed'; readonly retirementId: string }
   | { readonly outcome: 'refused'; readonly reason: string };
 
 export interface OwnedMemory {
   readonly teamId: string;
-  readonly memoryId: string;
+  readonly revisionId: string;
 }
 
+/**
+ * Where a retirement stands: waiting for its pull request, open for review, merged, or closed. Once the team closed
+ * its pull request, it holds the memory back from another retirement for a while.
+ */
 export type RetirementReview =
-  | { readonly state: Exclude<UpkeepProposalState, 'rejected'> }
+  | { readonly state: 'pending'; readonly pullRequest: string | null }
+  | { readonly state: 'applied'; readonly pullRequest: string }
   | {
       readonly state: 'rejected';
+      readonly pullRequest: string | null;
       readonly decidedAt: Date;
-      readonly decidedBy: string;
       readonly heldUntil: Date;
     };
 
@@ -32,11 +35,11 @@ export interface RetirementProposalsPort {
 
   latestReviewsOf(
     teamId: string,
-    memoryIds: readonly string[],
+    revisions: readonly string[],
   ): Promise<ReadonlyMap<string, RetirementReview>>;
 
   reviewIn(
     memory: OwnedMemory,
-    upkeepId: string,
+    retirementId: string,
   ): Promise<RetirementReview | null>;
 }

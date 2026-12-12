@@ -7,29 +7,30 @@ export interface MemoryUseWindow {
   readonly to: Date;
 }
 
-interface FlaggedMemory {
-  readonly memoryId: string;
-  readonly handle: string;
+/** A memory the team forgot in the window: a pull request that deleted its file merged. */
+interface ForgottenMemory {
+  readonly revisionId: string;
+  readonly key: string;
   readonly body: string;
-  readonly reason: string | null;
-  readonly by: string | null;
+  readonly reason: string;
   readonly at: Date;
 }
 
 export interface TeamMemoryUse {
-  readonly activeCount: number;
-  readonly flagged: readonly FlaggedMemory[];
+  readonly standingCount: number;
+  readonly forgotten: readonly ForgottenMemory[];
 }
 
+/** A revision of a memory file: its key and its text. */
 export interface DescribedMemory {
-  readonly memoryId: string;
-  readonly handle: string;
+  readonly revisionId: string;
+  readonly key: string;
   readonly body: string;
 }
 
 export interface TeamMemoryStanding extends DescribedMemory {
-  readonly active: boolean;
-  readonly activeSince: Date;
+  readonly standing: boolean;
+  readonly standingSince: Date;
 }
 
 export interface TeamMemoryUsePort {
@@ -37,12 +38,12 @@ export interface TeamMemoryUsePort {
 
   described(
     workspaceId: string,
-    memories: readonly string[],
+    revisions: readonly string[],
   ): Promise<readonly DescribedMemory[]>;
 
   standing(
     workspaceId: string,
     teamId: string,
-    memories: readonly string[],
+    revisions: readonly string[],
   ): Promise<readonly TeamMemoryStanding[]>;
 }

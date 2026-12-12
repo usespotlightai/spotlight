@@ -9,6 +9,10 @@ import type {
   StationConfigFacts,
   ValidatedStationConfig,
 } from '@work/application/ports/station-config-candidates.port';
+import type {
+  PlannedMemorySet,
+  StationMemoriesPort,
+} from '@work/application/ports/station-memories.port';
 import type { CandidateLines } from '@work/application/services/candidate-lines.service';
 import type { TeamIntegrations } from '@work/application/services/team-integrations.service';
 import {
@@ -70,6 +74,7 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
     private readonly candidates: CandidateLines,
     private readonly integrations: TeamIntegrations,
     private readonly hash: ContentHashPort,
+    private readonly memories: StationMemoriesPort,
   ) {}
 
   async validate(
@@ -77,11 +82,18 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
     stationId: string,
     station: unknown,
     repositories?: unknown,
+    memories: readonly PlannedMemorySet[] = [],
   ): Promise<ValidatedStationConfig | null> {
     const current = await this.candidates.live(lineId, stationId);
 
     if (!current) {
       return null;
+    }
+
+    const problems = this.memories.problemsIn(memories);
+
+    if (problems.length > 0) {
+      return { ok: false, problems };
     }
 
     const built = await this.candidates.withStation(
@@ -94,7 +106,11 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
       return built;
     }
 
-    const config = await this.candidates.configOf(built.line, built.station);
+    const config = await this.candidates.configOf(
+      built.line,
+      built.station,
+      memories,
+    );
     const live = await this.candidates.configOf(current.line, current.station);
 
     return config && live

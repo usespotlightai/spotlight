@@ -15,6 +15,7 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
+import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -215,6 +216,7 @@ describe('Candidate', () => {
         hashes: candidate.hashes,
         line: null,
         hooks: ReplayedHooks.none(),
+        memories: PlannedMemorySets.none(),
         scoring: candidate.scoring,
         changedFrom: candidate.changedFrom,
         createdAt: NOW,
@@ -256,6 +258,35 @@ describe('Candidate', () => {
           ]),
         }),
       ).toThrow('replays planned hooks only when it checks a planned change');
+      expect(() =>
+        Candidate.rehydrate({
+          ...state,
+          kind: 'searched',
+          search: candidate.search,
+          ref: null,
+          memories: PlannedMemorySets.of([{ files: null, removed: true }]),
+        }),
+      ).toThrow(
+        'briefs its runs with planned memories only when it checks a planned change',
+      );
+    });
+
+    it('keeps the memory sets a planned change briefs its runs with', () => {
+      const memories = PlannedMemorySets.of([
+        { line: 'delivery', files: { retries: 'Uploads retry.\n' } },
+      ]);
+
+      expect(
+        Candidate.plan({
+          ...made,
+          id: CandidateId.of('candidate_planned'),
+          changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+          ref: PlannedRef.of({ pullRequest: 42 }),
+          line: null,
+          hooks: ReplayedHooks.none(),
+          memories,
+        }).memories,
+      ).toBe(memories);
     });
 
     it('keeps the hooks a planned change replays, by key', () => {

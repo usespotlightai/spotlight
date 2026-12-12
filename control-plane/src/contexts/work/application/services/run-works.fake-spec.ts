@@ -95,6 +95,7 @@ export const aTrialDispatch = (
         tools: [],
         decisions: false,
         memories: false,
+        memoryFiles: [],
       },
       'f'.repeat(64),
     ),

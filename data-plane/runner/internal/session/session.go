@@ -43,10 +43,10 @@ type Journal interface {
 	History(ctx context.Context, runID string, request protocol.HistoryRequest) (json.RawMessage, error)
 	SearchView(ctx context.Context, runID string) (json.RawMessage, error)
 	RecallMemories(ctx context.Context, runID, words string) (json.RawMessage, error)
-	RecallMemory(ctx context.Context, runID, handle string) (json.RawMessage, error)
+	RecallMemory(ctx context.Context, runID, key string) (json.RawMessage, error)
 	Remember(ctx context.Context, runID string, remembered protocol.RememberRequest) (json.RawMessage, error)
 	Forget(ctx context.Context, runID string, forgotten protocol.ForgetRequest) (json.RawMessage, error)
-	DeliveredMemories(ctx context.Context, runID string, handles []string) error
+	DeliveredMemories(ctx context.Context, runID string, keys []string) error
 	ProposeCandidate(ctx context.Context, runID string, proposal protocol.CandidateProposal) (json.RawMessage, error)
 	RecordCause(ctx context.Context, runID string, record protocol.CauseRecord) (json.RawMessage, error)
 	SubmitAssistResult(ctx context.Context, runID string, result json.RawMessage) (json.RawMessage, error)
@@ -378,7 +378,8 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 			}
 
 			from := time.Now()
-			answer, err := recall(ctx, opts.Journal, run.ID, request)
+			request = standingKey(request, memoryFiles)
+			answer, request, err := recall(ctx, opts.Journal, run.ID, request)
 			journal.append(protocol.Event{Type: protocol.EventSpan, Data: recalled(request, from, time.Now(), answer, err)})
 			return answer, err
 		},
@@ -409,7 +410,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 			return nil, notAllowedInReplay("forget")
 		}
 		if searches(run) {
-			return nil, notAllowedInSearch("propose to retire a memory")
+			return nil, notAllowedInSearch("propose to forget a memory")
 		}
 
 		journal.flush(ctx)
@@ -418,17 +419,17 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 
 	var touches *pathMemories
 	if !replays(run) && !searches(run) {
-		touches = newPathMemories(space.Dir, run.Spec.Checkouts, memoryFiles, func(ctx context.Context, handles, paths []string) error {
+		touches = newPathMemories(space.Dir, run.Spec.Checkouts, memoryFiles, func(ctx context.Context, keys, paths []string) error {
 			from := time.Now()
-			err := opts.Journal.DeliveredMemories(ctx, run.ID, handles)
-			journal.append(protocol.Event{Type: protocol.EventSpan, Data: deliveredSpan(handles, paths, from, time.Now(), err)})
+			err := opts.Journal.DeliveredMemories(ctx, run.ID, keys)
+			journal.append(protocol.Event{Type: protocol.EventSpan, Data: deliveredSpan(keys, paths, from, time.Now(), err)})
 			if err != nil {
 				log.Warn("could not record the memories shown for paths the agent used; they are sent again with the next delivery", "error", err)
 			}
 			return err
 		})
-		touches.dropped = func(handles []string) {
-			log.Warn("could not record the memories shown for paths the agent used, and too many wait, so these are not recorded", "handles", handles)
+		touches.dropped = func(keys []string) {
+			log.Warn("could not record the memories shown for paths the agent used, and too many wait, so these are not recorded", "keys", keys)
 		}
 		channel.Touches(touches.touched)
 	}
@@ -1416,11 +1417,40 @@ func (j *journalWriter) flush(ctx context.Context) bool {
 	return false
 }
 
-func recall(ctx context.Context, journal Journal, runID string, request protocol.RecallRequest) (json.RawMessage, error) {
-	if request.Handle != "" {
-		return journal.RecallMemory(ctx, runID, request.Handle)
+type statusError interface {
+	StatusCode() int
+}
+
+func recall(
+	ctx context.Context, journal Journal, runID string, request protocol.RecallRequest,
+) (json.RawMessage, protocol.RecallRequest, error) {
+	if request.Key == "" {
+		answer, err := journal.RecallMemories(ctx, runID, request.Words)
+		return answer, request, err
 	}
-	return journal.RecallMemories(ctx, runID, request.Words)
+
+	answer, err := journal.RecallMemory(ctx, runID, request.Key)
+	var answered statusError
+	if errors.As(err, &answered) &&
+		(answered.StatusCode() == http.StatusNotFound || answered.StatusCode() == http.StatusUnprocessableEntity) {
+		searched := protocol.RecallRequest{Words: request.Key}
+		answer, err = journal.RecallMemories(ctx, runID, searched.Words)
+		return answer, searched, err
+	}
+
+	return answer, request, err
+}
+
+func standingKey(request protocol.RecallRequest, files []protocol.MemoryFile) protocol.RecallRequest {
+	words := strings.TrimSpace(request.Words)
+	if request.Key != "" || !protocol.IsMemoryKey(words) {
+		return request
+	}
+	if slices.ContainsFunc(files, func(file protocol.MemoryFile) bool { return file.Key == words }) {
+		return protocol.RecallRequest{Key: words}
+	}
+
+	return request
 }
 
 func checkedOutPaths(dir string, checkouts []protocol.Checkout, requested []string) ([]string, error) {

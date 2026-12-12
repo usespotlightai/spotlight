@@ -7,15 +7,13 @@ import {
   REMEMBER_COMMAND,
 } from '@work/domain/services/run-reasoning';
 
-const kindOf = (kind: string): string => kind.replaceAll('-', ' ');
-
 const flat = (body: string): string => body.replace(/\s+/g, ' ').trim();
 
-const REMEMBERING = `When you learn something the next run should know and the code will not tell it — why an approach was taken or dropped, a trap in the code or in how the team works, a correction from a person — propose it with \`${REMEMBER_COMMAND} --kind <kind> --body "…" [--scope <scope>] [--path <path>]\`, choosing the widest scope that is still true; a person approves it before the team stores it. Where you know what replaces a memory that is out of date, add \`--supersedes <handle>\`.`;
+const REMEMBERING = `When you learn something the next run should know and the code will not tell it — why an approach was taken or dropped, a trap in the code or in how the team works, a correction from a person — propose it with \`${REMEMBER_COMMAND} --body "…" [--scope team|line|station] [--path <path>]\`, choosing the widest scope that is still true; a person approves it before the team stores it.`;
 
 const NOT_THIS_SANDBOX = `A memory outlives this sandbox and the line's setup. Do not propose a fact that is true only until one of them changes, such as a tool the sandbox image lacks, a service that is down or a secret that is not set. Write it in your note instead, so that a person can fix the setup. A trap that comes with the code or with how the team works is worth remembering, such as a test that needs a container that the setup starts.`;
 
-const FORGETTING = `Where one no longer applies and nothing replaces it, run \`${FORGET_COMMAND} <handle> --because "…"\`; a person approves it before the team retires it.`;
+const FORGETTING = `Where one is wrong or no longer applies, run \`${FORGET_COMMAND} <key> --because "…"\`; a person approves it before the team forgets it.`;
 
 const ASKED_TO_REMEMBER = `This station keeps what its runs learn. Before you hand over, propose what later runs should know with \`${REMEMBER_COMMAND}\`, one memory each time. Propose nothing where you learned nothing new.`;
 
@@ -34,10 +32,7 @@ export const Learned = {
           '## What the team has learned',
           `The team approved these from earlier work, whatever tool it was done with. Follow the ones that bear on what you do. ${FORGETTING}`,
           memories
-            .map(
-              (each) =>
-                `- **${each.handle}** · ${kindOf(each.kind)}: ${flat(each.body)}`,
-            )
+            .map((each) => `- **${each.key}**: ${flat(each.body)}`)
             .join('\n'),
         ].join('\n\n')
       : null;
@@ -52,7 +47,7 @@ export const Learned = {
 
     return [
       '## The rest of what the team remembers',
-      `${rest.briefed ? 'The list above is only what bears most closely on this work. ' : ''}Everything the team remembers that applies here is in \`${folder.path}/\` in the workspace, one file per memory, named by its handle and laid out by where it applies:`,
+      `${rest.briefed ? 'The list above is only what bears most closely on this work. ' : ''}Everything the team remembers that applies here is in \`${folder.path}/\` in the workspace, one file per memory at \`${folder.path}/<key>.md\`. A key names the file, after its line and its station when it has them, such as \`delivery/implementation/uploads-retry\`:`,
       folder.guide,
       COPY,
     ].join('\n\n');

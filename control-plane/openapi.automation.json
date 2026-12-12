@@ -659,7 +659,7 @@
             "bearer": []
           }
         ],
-        "summary": "The team’s active memories, how many runs were briefed or read them, which were flagged wrong, and how runs with memories went against runs without",
+        "summary": "The team’s standing memories, how many runs were briefed or read them, which the team forgot, and how runs with memories went against runs without",
         "tags": [
           "insights"
         ]
@@ -1499,7 +1499,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead",
+            "description": "The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4573,12 +4573,11 @@
               "judging",
               "replays",
               "searches",
-              "memory",
               "maintenance",
               "other"
             ],
             "example": "change-review",
-            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs"
+            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, maintenance, or other runs"
           },
           "amount": {
             "type": "number",
@@ -6884,13 +6883,13 @@
       "CutMemoryResponseDto": {
         "type": "object",
         "properties": {
-          "memoryId": {
+          "revisionId": {
             "type": "string",
-            "example": "mem_1"
+            "example": "revision_1"
           },
-          "handle": {
+          "key": {
             "type": "string",
-            "example": "M-12"
+            "example": "delivery/implementation/uploads-retry"
           },
           "body": {
             "type": "string",
@@ -6903,22 +6902,22 @@
           }
         },
         "required": [
-          "memoryId",
-          "handle",
+          "revisionId",
+          "key",
           "body",
           "runs"
         ]
       },
-      "FlaggedMemoryResponseDto": {
+      "ForgottenMemoryResponseDto": {
         "type": "object",
         "properties": {
-          "memoryId": {
+          "revisionId": {
             "type": "string",
-            "example": "mem_1"
+            "example": "revision_1"
           },
-          "handle": {
+          "key": {
             "type": "string",
-            "example": "M-12"
+            "example": "delivery/implementation/uploads-retry"
           },
           "body": {
             "type": "string",
@@ -6926,32 +6925,20 @@
           },
           "reason": {
             "type": "string",
-            "nullable": true,
-            "example": "We stopped doing this in August",
-            "description": "Why the person said it was wrong"
-          },
-          "by": {
-            "type": "string",
-            "nullable": true,
-            "example": "user_ada"
-          },
-          "byName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Ada Lovelace"
+            "example": "Runs with it end no better than runs without it",
+            "description": "Why the team forgot it"
           },
           "at": {
             "type": "string",
-            "example": "2026-09-30T10:00:00.000Z"
+            "example": "2026-09-30T10:00:00.000Z",
+            "description": "When the pull request that deleted its file merged"
           }
         },
         "required": [
-          "memoryId",
-          "handle",
+          "revisionId",
+          "key",
           "body",
           "reason",
-          "by",
-          "byName",
           "at"
         ]
       },
@@ -6961,10 +6948,10 @@
           "period": {
             "$ref": "#/components/schemas/InsightsPeriodResponseDto"
           },
-          "activeCount": {
+          "standingCount": {
             "type": "number",
             "example": 14,
-            "description": "Approved memories the team has now"
+            "description": "Memory files that stand for the team now"
           },
           "memoriesBriefed": {
             "type": "number",
@@ -7023,11 +7010,11 @@
               "$ref": "#/components/schemas/CutMemoryResponseDto"
             }
           },
-          "flagged": {
-            "description": "Memories a person retired as wrong in the period, rather than a newer memory replacing them, the latest first",
+          "forgotten": {
+            "description": "Memories the team forgot in the period, by a merged pull request that deleted their file, the latest first",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FlaggedMemoryResponseDto"
+              "$ref": "#/components/schemas/ForgottenMemoryResponseDto"
             }
           },
           "withMemories": {
@@ -7056,7 +7043,7 @@
         },
         "required": [
           "period",
-          "activeCount",
+          "standingCount",
           "memoriesBriefed",
           "memoriesRead",
           "memoriesRecalled",
@@ -7068,7 +7055,7 @@
           "runsDelivered",
           "runsCutThenRead",
           "cutThenRead",
-          "flagged",
+          "forgotten",
           "withMemories",
           "withoutMemories",
           "verdicts"
@@ -9418,6 +9405,40 @@
           "key"
         ]
       },
+      "PlannedMemorySetRequestDto": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "example": "delivery",
+            "description": "The key of the line the set applies to; none for the team’s set"
+          },
+          "station": {
+            "type": "string",
+            "example": "build",
+            "description": "The key of the station the set applies to; none for a team or line set"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true,
+            "example": {
+              "upload-retries": "Uploads retry in the request.\n"
+            },
+            "description": "The set’s memory files as the plan would apply them, by name, byte for byte; candidate runs get them in place of the memories that stand at this scope. None when the plan removes the set here"
+          },
+          "removed": {
+            "type": "boolean",
+            "example": false,
+            "description": "Whether the plan leaves this scope with no memory set; candidate runs then get none of its memories"
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
       "PlannedChangesRequestDto": {
         "type": "object",
         "properties": {
@@ -9463,6 +9484,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlannedHookRequestDto"
+            }
+          },
+          "memories": {
+            "description": "The team’s memory sets the plan changes that apply at the station, each at most once per scope; candidate runs are briefed with them as planned",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedMemorySetRequestDto"
             }
           }
         }
@@ -9524,7 +9552,7 @@
             }
           },
           "changed": {
-            "description": "What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned",
+            "description": "What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; memory sets, and run.starting hooks whose steps call only read-only tools, are the exceptions, which candidate runs replay as planned",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PlannedChangesRequestDto"

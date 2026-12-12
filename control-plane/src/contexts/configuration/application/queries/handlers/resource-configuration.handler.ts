@@ -2,6 +2,7 @@ import type {
   ExportableKind,
   ExportableResourceConfigurationDto,
 } from '@configuration/application/dto/exportable-configuration.dto';
+import type { ExportableMemorySetsPort } from '@configuration/application/ports/exportable-memory-sets.port';
 import type { HarnessProfileResourcesPort } from '@configuration/application/ports/harness-profile-resources.port';
 import type { HookConfigsPort } from '@configuration/application/ports/hook-configs.port';
 import type { IntegrationConfigsPort } from '@configuration/application/ports/integration-configs.port';
@@ -41,6 +42,7 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
     private readonly teams: TeamDirectoryPort,
     private readonly lines: LineResourcesPort,
     private readonly skills: SkillResourcesPort,
+    private readonly memorySets: ExportableMemorySetsPort,
     private readonly integrations: IntegrationConfigsPort,
     private readonly hooks: HookConfigsPort,
     private readonly profiles: HarnessProfileResourcesPort,
@@ -92,6 +94,8 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
         return this.teamWorkspaceOf(
           await this.skills.withId(SkillDefinitionId.of(id)),
         );
+      case 'memory-set':
+        return this.teamWorkspaceOf(await this.memorySets.withId(id));
       case 'integration':
         return this.teamWorkspaceOf(await this.integrations.withId(id));
       case 'hook':

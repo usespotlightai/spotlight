@@ -11,6 +11,7 @@ import type { ReplayRunDecisionRepository } from '@replays/domain/repositories/r
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { OracleAnswer } from '@replays/domain/services/oracle-answer';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import type { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
@@ -26,6 +27,7 @@ export interface ReplayRunOrder {
   readonly stationId: StationId;
   readonly block: StationBlock;
   readonly line: PlannedLine | null;
+  readonly memories: PlannedMemorySets;
   readonly answer: OracleAnswer | null;
 }
 
@@ -116,6 +118,7 @@ export class ReplayRunDispatch implements ReplayRunDispatching {
       stationId: order.stationId,
       block: order.block,
       line: order.line,
+      memories: order.memories,
       answer: order.answer,
       upToItsAsk: await this.askedRuns.is(
         order.owner.workspaceId,

@@ -1,13 +1,7 @@
-import {
-  MEMORY_KIND_NAMES,
-  MEMORY_SCOPE_NAMES,
-} from '@memory/application/dto/memory-review.dto';
+import { MEMORY_SCOPE_NAMES } from '@memory/application/dto/memory.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class RememberRequestDto {
-  @ApiProperty({ enum: MEMORY_KIND_NAMES, example: 'rationale' })
-  readonly kind!: string;
-
   @ApiProperty({ example: 'Uploads retry in the request, not from a queue.' })
   readonly body!: string;
 
@@ -26,17 +20,15 @@ export class RememberRequestDto {
       'Paths it is about, relative to the run’s working copy, each starting with the checkout folder',
   })
   readonly paths?: readonly string[];
-
-  @ApiPropertyOptional({
-    nullable: true,
-    type: String,
-    example: 'M-7',
-    description: 'The active memory it corrects, by handle',
-  })
-  readonly supersedes?: string | null;
 }
 
 export class ForgetRequestDto {
+  @ApiProperty({
+    example: 'delivery/upload-retries',
+    description: 'The memory to forget, by its key',
+  })
+  readonly key!: string;
+
   @ApiProperty({
     example: 'The uploads queue was removed in October.',
     description: 'Why the memory is wrong, for the person who reviews it',
@@ -44,15 +36,23 @@ export class ForgetRequestDto {
   readonly because!: string;
 }
 
+export class ReadMemoryRequestDto {
+  @ApiProperty({
+    example: 'delivery/upload-retries',
+    description: 'The memory to read, by its key',
+  })
+  readonly key!: string;
+}
+
 export class DeliveredMemoriesRequestDto {
   @ApiProperty({
     type: String,
     isArray: true,
-    example: ['M-18'],
+    example: ['delivery/upload-retries'],
     description:
-      'Memories the run showed its agent because the agent used a path they are about',
+      'Memories the run showed its agent because the agent used a path they are about, by key',
   })
-  readonly handles!: readonly string[];
+  readonly keys!: readonly string[];
 }
 
 export class RecallMemoriesRequestDto {

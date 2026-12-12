@@ -1,60 +1,69 @@
+import { MemoryCopyButton } from '@/components/features/inbox/memories/MemoryCopyButton';
 import { DecisionButton } from '@/components/shared/DecisionButton';
 import { DecisionControls } from '@/components/shared/DecisionControls';
+import {
+  copyable,
+  dismissable,
+  type ProposedMemory,
+  undecided,
+} from '@/lib/memory';
 
 type ProposedMemoryControlsProps = {
+  memory: ProposedMemory;
   position: number;
   pending: boolean;
-  editing: boolean;
-  ready: boolean;
   bodyId: string;
-  approvalShown: boolean;
-  onApprove?: () => void;
-  onReject?: () => void;
-  onCancel: () => void;
+  onAccept: () => void;
+  onReject: () => void;
 };
 
 export function ProposedMemoryControls({
+  memory,
   position,
   pending,
-  editing,
-  ready,
   bodyId,
-  approvalShown,
-  onApprove,
+  onAccept,
   onReject,
-  onCancel,
 }: ProposedMemoryControlsProps) {
+  const verb = memory.forgets ? 'Forget' : 'Remember';
+
   return (
     <DecisionControls>
-      {editing ? (
-        <DecisionButton disabled={pending} onClick={onCancel}>
-          Cancel
-        </DecisionButton>
-      ) : (
-        <DecisionButton
-          disabled={pending || !onReject}
-          onClick={onReject}
-          aria-label={`Dismiss memory ${position}`}
-          aria-describedby={bodyId}
-        >
-          Dismiss
-        </DecisionButton>
-      )}
-      {approvalShown && (
+      <DecisionButton
+        disabled={pending || !dismissable(memory)}
+        onClick={onReject}
+        aria-label={`Dismiss memory ${position}`}
+        aria-describedby={bodyId}
+      >
+        Dismiss
+      </DecisionButton>
+      {undecided(memory) && (
         <DecisionButton
           variant="default"
-          data-focus-next
-          disabled={pending || !ready || !onApprove}
-          onClick={onApprove}
-          aria-label={
-            editing
-              ? `Approve memory ${position} as edited`
-              : `Approve memory ${position}`
-          }
+          disabled={pending}
+          onClick={onAccept}
+          aria-label={`${verb} memory ${position}`}
           aria-describedby={bodyId}
         >
-          Approve
+          {verb}
         </DecisionButton>
+      )}
+      {copyable(memory) && (
+        <>
+          <MemoryCopyButton
+            text={memory.draft.hcl}
+            label={`Copy memory ${position} as HCL`}
+          >
+            Copy as HCL
+          </MemoryCopyButton>
+          <MemoryCopyButton
+            primary
+            text={memory.draft.text}
+            label={`Copy the file of memory ${position}`}
+          >
+            Copy
+          </MemoryCopyButton>
+        </>
       )}
     </DecisionControls>
   );

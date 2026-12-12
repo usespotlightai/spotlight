@@ -1,6 +1,6 @@
 import type {
   CutMemoryDto,
-  FlaggedMemoryDto,
+  ForgottenMemoryDto,
   InsightsMemoryDto,
 } from '@insights/application/dto/insights-memory.dto';
 import { InsightsPeriodResponseDto } from '@insights/presentation/http/dto/insights-common.response.dto';
@@ -8,50 +8,43 @@ import { MeasureVerdictResponseDto } from '@insights/presentation/http/dto/measu
 import { RunTallyResponseDto } from '@insights/presentation/http/dto/station-insights.response.dto';
 import { ApiProperty } from '@nestjs/swagger';
 
-export class FlaggedMemoryResponseDto {
-  @ApiProperty({ example: 'mem_1' })
-  readonly memoryId: string;
+export class ForgottenMemoryResponseDto {
+  @ApiProperty({ example: 'revision_1' })
+  readonly revisionId: string;
 
-  @ApiProperty({ example: 'M-12' })
-  readonly handle: string;
+  @ApiProperty({ example: 'delivery/implementation/uploads-retry' })
+  readonly key: string;
 
   @ApiProperty({ example: 'Run the migrations before the tests.' })
   readonly body: string;
 
   @ApiProperty({
-    nullable: true,
-    type: String,
-    example: 'We stopped doing this in August',
-    description: 'Why the person said it was wrong',
+    example: 'Runs with it end no better than runs without it',
+    description: 'Why the team forgot it',
   })
-  readonly reason: string | null;
+  readonly reason: string;
 
-  @ApiProperty({ nullable: true, type: String, example: 'user_ada' })
-  readonly by: string | null;
-
-  @ApiProperty({ nullable: true, type: String, example: 'Ada Lovelace' })
-  readonly byName: string | null;
-
-  @ApiProperty({ example: '2026-09-30T10:00:00.000Z' })
+  @ApiProperty({
+    example: '2026-09-30T10:00:00.000Z',
+    description: 'When the pull request that deleted its file merged',
+  })
   readonly at: string;
 
-  constructor(flagged: FlaggedMemoryDto) {
-    this.memoryId = flagged.memoryId;
-    this.handle = flagged.handle;
-    this.body = flagged.body;
-    this.reason = flagged.reason;
-    this.by = flagged.by;
-    this.byName = flagged.byName;
-    this.at = flagged.at;
+  constructor(forgotten: ForgottenMemoryDto) {
+    this.revisionId = forgotten.revisionId;
+    this.key = forgotten.key;
+    this.body = forgotten.body;
+    this.reason = forgotten.reason;
+    this.at = forgotten.at;
   }
 }
 
 export class CutMemoryResponseDto {
-  @ApiProperty({ example: 'mem_1' })
-  readonly memoryId: string;
+  @ApiProperty({ example: 'revision_1' })
+  readonly revisionId: string;
 
-  @ApiProperty({ example: 'M-12' })
-  readonly handle: string;
+  @ApiProperty({ example: 'delivery/implementation/uploads-retry' })
+  readonly key: string;
 
   @ApiProperty({ example: 'Run the migrations before the tests.' })
   readonly body: string;
@@ -63,8 +56,8 @@ export class CutMemoryResponseDto {
   readonly runs: number;
 
   constructor(cut: CutMemoryDto) {
-    this.memoryId = cut.memoryId;
-    this.handle = cut.handle;
+    this.revisionId = cut.revisionId;
+    this.key = cut.key;
     this.body = cut.body;
     this.runs = cut.runs;
   }
@@ -76,9 +69,9 @@ export class InsightsMemoryResponseDto {
 
   @ApiProperty({
     example: 14,
-    description: 'Approved memories the team has now',
+    description: 'Memory files that stand for the team now',
   })
-  readonly activeCount: number;
+  readonly standingCount: number;
 
   @ApiProperty({
     example: 9,
@@ -149,12 +142,12 @@ export class InsightsMemoryResponseDto {
   readonly cutThenRead: readonly CutMemoryResponseDto[];
 
   @ApiProperty({
-    type: FlaggedMemoryResponseDto,
+    type: ForgottenMemoryResponseDto,
     isArray: true,
     description:
-      'Memories a person retired as wrong in the period, rather than a newer memory replacing them, the latest first',
+      'Memories the team forgot in the period, by a merged pull request that deleted their file, the latest first',
   })
-  readonly flagged: readonly FlaggedMemoryResponseDto[];
+  readonly forgotten: readonly ForgottenMemoryResponseDto[];
 
   @ApiProperty({
     type: RunTallyResponseDto,
@@ -178,7 +171,7 @@ export class InsightsMemoryResponseDto {
 
   constructor(memory: InsightsMemoryDto) {
     this.period = new InsightsPeriodResponseDto(memory.period);
-    this.activeCount = memory.activeCount;
+    this.standingCount = memory.standingCount;
     this.memoriesBriefed = memory.memoriesBriefed;
     this.memoriesRead = memory.memoriesRead;
     this.memoriesRecalled = memory.memoriesRecalled;
@@ -192,8 +185,8 @@ export class InsightsMemoryResponseDto {
     this.cutThenRead = memory.cutThenRead.map(
       (each) => new CutMemoryResponseDto(each),
     );
-    this.flagged = memory.flagged.map(
-      (each) => new FlaggedMemoryResponseDto(each),
+    this.forgotten = memory.forgotten.map(
+      (each) => new ForgottenMemoryResponseDto(each),
     );
     this.withMemories = new RunTallyResponseDto(memory.withMemories);
     this.withoutMemories = new RunTallyResponseDto(memory.withoutMemories);

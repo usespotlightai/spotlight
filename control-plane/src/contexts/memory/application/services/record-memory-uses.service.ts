@@ -3,8 +3,8 @@ import {
   MemoryUses,
   type UsingRun,
 } from '@memory/domain/entities/memory-uses.entity';
-import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
 import type { MemoryUse } from '@memory/domain/value-objects/memory-use';
+import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 
@@ -18,12 +18,15 @@ export class RecordMemoryUses {
   async recorded(
     run: UsingRun,
     via: MemoryUse,
-    memories: readonly MemoryId[],
+    memories: readonly StandingMemory[],
   ): Promise<void> {
     const recorded = MemoryUses.of({
       run,
       via,
-      memories,
+      memories: memories.map((each) => ({
+        revisionId: each.revisionId,
+        key: each.key,
+      })),
       at: this.clock.now(),
     });
 

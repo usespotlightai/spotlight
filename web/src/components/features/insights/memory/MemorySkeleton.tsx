@@ -1,19 +1,23 @@
 import { InsightsCardSkeleton } from '@/components/features/insights/InsightsCardSkeleton';
 import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTilesSkeleton';
 import { OVERVIEW_LAYOUT } from '@/components/features/insights/overview-layout';
+import { FORGOTTEN_MEMORY_COLUMNS } from '@/components/features/memory/columns';
+import { MemoryList } from '@/components/features/memory/MemoryList';
+import { MemoryRowsSkeleton } from '@/components/features/memory/MemoryRowsSkeleton';
 import { NestedTableSkeleton } from '@/components/shared/nested-table/NestedTableSkeleton';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import {
-  FLAGGED_HEADINGS,
-  FLAGGED_NOTE,
+  FORGOTTEN_DETAILS,
+  FORGOTTEN_NOTE,
   MEMORY_COMPARISON_HEADINGS,
   MEMORY_COMPARISON_NOTE,
   MEMORY_COMPARISON_TITLE,
+  STANDING_DETAIL,
 } from '@/lib/insights-memory';
 import type { TileBones } from '@/lib/insights-tiles';
 
 const TILES: readonly TileBones[] = [
-  { label: 'Active memories', detail: 'Approved by the team' },
+  { label: 'Standing memories', detail: STANDING_DETAIL },
   { label: 'Briefed', detail: true },
   { label: 'Recalled', detail: true },
   { label: 'Solved with memories', detail: true },
@@ -41,15 +45,20 @@ export function MemorySkeleton() {
       <InsightsCardSkeleton
         flat
         tableOnly
-        title="Flagged wrong"
-        description={FLAGGED_NOTE}
+        title="Forgotten"
+        description={FORGOTTEN_NOTE}
       >
-        <NestedTableSkeleton
-          label="Loading the memories flagged wrong"
-          headings={FLAGGED_HEADINGS}
-          rows={1}
-          rowClassName="py-2"
-        />
+        <MemoryList
+          label="Loading the memories forgotten"
+          columns={FORGOTTEN_MEMORY_COLUMNS}
+          details={FORGOTTEN_DETAILS}
+        >
+          <MemoryRowsSkeleton
+            columns={FORGOTTEN_MEMORY_COLUMNS}
+            details={FORGOTTEN_DETAILS}
+            rows={1}
+          />
+        </MemoryList>
       </InsightsCardSkeleton>
     </LoadingStatus>
   );

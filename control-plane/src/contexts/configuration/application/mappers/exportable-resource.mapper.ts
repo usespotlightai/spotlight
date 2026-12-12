@@ -3,6 +3,7 @@ import type {
   ExportableWorkingCopies,
 } from '@configuration/application/dto/exportable-configuration.dto';
 import type { HarnessProfileResourceDto } from '@configuration/application/dto/harness-profile-resource.dto';
+import type { ExportableMemorySet } from '@configuration/application/ports/exportable-memory-sets.port';
 import type { HookConfig } from '@configuration/application/ports/hook-configs.port';
 import type { IntegrationConfig } from '@configuration/application/ports/integration-configs.port';
 import type { SkillRecord } from '@configuration/application/ports/skill-resources.port';
@@ -153,6 +154,25 @@ export const ExportableResourceMapper = {
       teamKey,
       key: skill.key,
       files: skill.files,
+    };
+  },
+
+  memorySet(teamKey: string, set: ExportableMemorySet): ExportableResourceDto {
+    return {
+      kind: 'memory-set',
+      ownedBy: 'team',
+      id: set.id,
+      address: [teamKey, set.line, set.station]
+        .filter((each) => each !== null)
+        .join('/'),
+      teamKey,
+      line: set.line,
+      station: set.station,
+      source: set.source && {
+        repository: set.source.repository,
+        path: set.source.path,
+      },
+      files: set.files,
     };
   },
 

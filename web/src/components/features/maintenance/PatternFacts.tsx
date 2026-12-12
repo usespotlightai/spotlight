@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { FixProofList } from '@/components/features/maintenance/FixProofList';
 import { PatternSearchProgress } from '@/components/features/maintenance/PatternSearchProgress';
 import { PullRequestLink } from '@/components/features/maintenance/PullRequestLink';
+import { MemoryPullRequestPill } from '@/components/features/memory/MemoryPullRequestPill';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
   fixOf,
@@ -23,7 +24,7 @@ type PatternFactsProps = {
   pattern: Pattern;
 };
 
-// Where the pattern is: the pull request its search proposed links to GitHub, a fix in Spotlight links to its task or upkeep.
+// Where the pattern is: a proposed search or memory change links its pull request on GitHub, a fix in Spotlight links to its task.
 function PatternState({
   pattern,
   fixedIn,
@@ -39,6 +40,18 @@ function PatternState({
         {proposal.lead} <PullRequestLink href={proposal.pullRequest} />
         {proposal.tail}
       </>
+    );
+  }
+
+  const memoryChange =
+    pattern.route?.kind === 'memory-change' ? pattern.route.pullRequest : null;
+
+  if (memoryChange !== null) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {stateOf(pattern)}
+        <MemoryPullRequestPill pullRequest={memoryChange} />
+      </span>
     );
   }
 

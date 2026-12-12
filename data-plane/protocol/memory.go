@@ -1,79 +1,68 @@
 package protocol
 
+import (
+	"regexp"
+	"strings"
+)
+
 type RecallRequest struct {
-	Words  string `json:"words,omitempty"`
-	Handle string `json:"handle,omitempty"`
+	Words string `json:"words,omitempty"`
+	Key   string `json:"key,omitempty"`
 }
 
 type RememberRequest struct {
-	Kind       string   `json:"kind"`
+	Body  string   `json:"body"`
+	Scope string   `json:"scope,omitempty"`
+	Paths []string `json:"paths,omitempty"`
+	Cwd   string   `json:"cwd,omitempty"`
+}
+
+type Memory struct {
+	RevisionID string   `json:"revisionId"`
+	SetID      string   `json:"setId"`
+	Key        string   `json:"key"`
 	Body       string   `json:"body"`
-	Scope      string   `json:"scope,omitempty"`
-	Paths      []string `json:"paths,omitempty"`
-	Cwd        string   `json:"cwd,omitempty"`
-	Supersedes string   `json:"supersedes,omitempty"`
+	Content    string   `json:"content"`
+	Scope      string   `json:"scope"`
+	Repository *string  `json:"repository"`
+	Paths      []string `json:"paths"`
+	StoodFrom  string   `json:"stoodFrom"`
+	StoodUntil *string  `json:"stoodUntil"`
+	Runs       int      `json:"runs"`
 }
 
-type MemoryPerson struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
+type Forgetting struct {
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
 }
 
-type MemoryProvenance struct {
-	TaskID string `json:"taskId"`
-	RunID  string `json:"runId"`
+type MemoryFolder struct {
+	Repository string `json:"repository"`
+	Path       string `json:"path"`
 }
 
-type MemoryRetirement struct {
-	At     string        `json:"at"`
-	By     *MemoryPerson `json:"by"`
-	Reason *string       `json:"reason"`
+type MemoryDraft struct {
+	Key      string        `json:"key"`
+	Folder   *MemoryFolder `json:"folder"`
+	File     *string       `json:"file"`
+	Writable bool          `json:"writable"`
 }
 
-type MemoryStep struct {
-	Index int    `json:"index"`
-	Kind  string `json:"kind"`
-	Text  string `json:"text"`
-}
-
-type MemoryNote struct {
-	Position int    `json:"position"`
-	By       string `json:"by"`
-	Text     string `json:"text"`
-}
-
-type MemoryLink struct {
-	Handle string `json:"handle"`
-	Body   string `json:"body"`
-}
-
-type RecalledMemory struct {
-	Handle     string            `json:"handle"`
-	Kind       string            `json:"kind"`
-	Body       string            `json:"body"`
-	Source     string            `json:"source"`
-	Status     string            `json:"status"`
-	Scope      string            `json:"scope"`
-	Repository *string           `json:"repository"`
-	Paths      []string          `json:"paths"`
-	ApprovedBy MemoryPerson      `json:"approvedBy"`
-	ApprovedAt string            `json:"approvedAt"`
-	Retirement *MemoryRetirement `json:"retirement"`
-	Provenance *MemoryProvenance `json:"provenance"`
-	Steps      []MemoryStep      `json:"steps"`
-	Notes      []MemoryNote      `json:"notes"`
-	Superseded *MemoryLink       `json:"superseded"`
-	Successor  *MemoryLink       `json:"successor"`
+type MemoryPullRequest struct {
+	URL   string `json:"url"`
+	State string `json:"state"`
 }
 
 type ProposedMemory struct {
-	Kind       string       `json:"kind"`
-	Body       string       `json:"body"`
-	Source     string       `json:"source"`
-	Scope      string       `json:"scope"`
-	Repository *string      `json:"repository"`
-	Paths      []string     `json:"paths"`
-	Steps      []MemoryStep `json:"steps"`
+	ID          string             `json:"id"`
+	Body        string             `json:"body"`
+	State       string             `json:"state"`
+	Scope       string             `json:"scope"`
+	Repository  *string            `json:"repository"`
+	Paths       []string           `json:"paths"`
+	Forgets     *Forgetting        `json:"forgets"`
+	Draft       MemoryDraft        `json:"draft"`
+	PullRequest *MemoryPullRequest `json:"pullRequest"`
 }
 
 type MemoryFileRepository struct {
@@ -84,15 +73,15 @@ type MemoryFileRepository struct {
 type MemoryFile struct {
 	Path       string                `json:"path"`
 	Body       string                `json:"body"`
-	Handle     string                `json:"handle,omitempty"`
-	Repository *MemoryFileRepository `json:"repository,omitempty"`
-	Paths      []string              `json:"paths,omitempty"`
-	Briefed    bool                  `json:"briefed,omitempty"`
-	Elsewhere  bool                  `json:"elsewhere,omitempty"`
+	Key        string                `json:"key"`
+	Repository *MemoryFileRepository `json:"repository"`
+	Paths      []string              `json:"paths"`
+	Briefed    bool                  `json:"briefed"`
+	Elsewhere  bool                  `json:"elsewhere"`
 }
 
 type ForgetRequest struct {
-	Handle  string `json:"handle"`
+	Key     string `json:"key"`
 	Because string `json:"because"`
 }
 
@@ -105,5 +94,21 @@ type TouchedAnswer struct {
 }
 
 type DeliveredMemories struct {
-	Handles []string `json:"handles"`
+	Keys []string `json:"keys"`
+}
+
+var memoryName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,99}$`)
+
+func IsMemoryKey(key string) bool {
+	parts := strings.Split(key, "/")
+	if len(parts) > 3 {
+		return false
+	}
+	for _, part := range parts {
+		if !memoryName.MatchString(part) {
+			return false
+		}
+	}
+
+	return true
 }

@@ -1,7 +1,6 @@
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 export type UsageRunsKept = 'any' | 'priced' | 'reads-known' | 'context-known';
 
@@ -60,17 +59,18 @@ export interface UsageStation {
 
 export interface UsageMemory {
   readonly id: string;
-  readonly handle: string;
+  readonly key: string;
   readonly body: string;
-  readonly active: boolean;
-  readonly activeSince: Date;
+  readonly standing: boolean;
+  readonly standingSince: Date;
 }
 
 export type MemoryReview =
-  | { readonly state: 'pending' | 'approved' | 'applied' | 'lapsed' }
+  | { readonly state: 'pending'; readonly pullRequest: string | null }
+  | { readonly state: 'applied'; readonly pullRequest: string }
   | {
       readonly state: 'rejected';
+      readonly pullRequest: string | null;
       readonly decidedAt: Date;
-      readonly decidedBy: UserId;
       readonly heldUntil: Date;
     };

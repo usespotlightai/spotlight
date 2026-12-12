@@ -206,8 +206,8 @@ describe('the mock insights', () => {
     ]);
     expect(memory.data.runsBriefed).toBeGreaterThan(0);
     expect(memory.data.withoutMemories.runs).toBeGreaterThan(0);
-    expect(memory.data.flagged.map((each) => each.memoryId)).toEqual([
-      'memory_flaky',
+    expect(memory.data.forgotten.map((each) => each.key)).toEqual([
+      'delivery/flaky-checkout-test',
     ]);
   });
 
@@ -311,7 +311,7 @@ describe('the mock insights of a fresh workspace', () => {
     expect(flow.data.flow.stations).toEqual([]);
     expect(people.data.adoption.people).toEqual([]);
     expect(tools.data.skills).toEqual([]);
-    expect(memory.data.activeCount).toBe(0);
+    expect(memory.data.standingCount).toBe(0);
     expect(agentConfigs.data.agentConfigs).toEqual([]);
   });
 });
