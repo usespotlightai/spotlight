@@ -529,7 +529,12 @@ export class FollowThrough implements PendingJobsPort {
       const read = await this.usageRecurrences(pattern, mergedAt, ends);
 
       return (read?.pattern ?? pattern).changeJudged(
-        changeVerdictOf(read?.before ?? null, read?.after ?? null, now),
+        changeVerdictOf(
+          read?.before ?? null,
+          read?.after ?? null,
+          now,
+          pattern.recurrenceBasis,
+        ),
       );
     }
     const counts = windows.map((each) =>
@@ -543,7 +548,12 @@ export class FollowThrough implements PendingJobsPort {
     );
 
     return pattern.changeJudged(
-      changeVerdictOf(recurrences[0] ?? null, recurrences[1] ?? null, now),
+      changeVerdictOf(
+        recurrences[0] ?? null,
+        recurrences[1] ?? null,
+        now,
+        pattern.recurrenceBasis,
+      ),
     );
   }
 

@@ -25,6 +25,7 @@ import {
 import {
   CHANGE_VERDICT_WINDOW_MS,
   type ChangeVerdict,
+  type RecurrenceBasis,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
@@ -1001,6 +1002,13 @@ export class Pattern extends EventRecorder {
       vouched?.from === 'unused-removal' &&
       vouched.pullRequest.equals(fix.pullRequest)
     );
+  }
+
+  // What its change's windows count: runs that showed it, at most one a run, for a usage pattern or a station-harm watch; else its corrections, several of which one run may add.
+  get recurrenceBasis(): RecurrenceBasis {
+    return this.watchesStationHarm || this.s.evidence.source === 'usage'
+      ? 'runs'
+      : 'recurrences';
   }
 
   // Its search's change merged, and Spotlight cannot count the pattern on each run after it, as a removed skill no run can miss: the change is watched for harm on the station's corrected runs instead.
