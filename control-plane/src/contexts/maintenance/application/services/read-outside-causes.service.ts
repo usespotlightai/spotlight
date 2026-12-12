@@ -221,6 +221,10 @@ export class ReadOutsideCauses implements PendingJobsPort {
         this.recorded(correction, cause, now),
       );
 
+      if (!held) {
+        await this.judgedAgain(correction);
+      }
+
       return held ? 'held' : 'moved';
     } catch (error) {
       if (
@@ -305,6 +309,18 @@ export class ReadOutsideCauses implements PendingJobsPort {
   }
 
   // Whether a pattern being filed or fixed holds the correction, so it is tried again later.
+  // Insights judges the run's station success again once the cause is kept; a failure there leaves it to Insights' own repair.
+  private async judgedAgain(correction: Correction): Promise<void> {
+    try {
+      await this.success.sendBackCauseChanged([correction.runId]);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, runId: correction.runId.value },
+        'Could not judge the run again after its send-back cause was read',
+      );
+    }
+  }
+
   private async recorded(
     correction: Correction,
     cause: OutsideCause,
@@ -330,7 +346,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
     if (caused !== correction) {
       await this.corrections.save(caused);
-      await this.success.sendBackCauseChanged([caused.runId]);
     }
     await this.corrections.causeRead([correction.id]);
 

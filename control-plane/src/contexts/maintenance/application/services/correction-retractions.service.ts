@@ -44,8 +44,8 @@ export class CorrectionRetractions {
     await this.transaction.inTransaction(async () => {
       await this.corrections.save(retracted);
       await this.corrections.causeKnown(retracted.id, 'retracted');
-      await this.success.sendBackCauseChanged([retracted.runId]);
     });
+    await this.judgedAgain(retracted);
 
     this.logger.info(
       {
@@ -81,8 +81,8 @@ export class CorrectionRetractions {
       if (grouping && again && again !== grouping) {
         await this.groupings.save(again);
       }
-      await this.success.sendBackCauseChanged([restored.runId]);
     });
+    await this.judgedAgain(restored);
 
     this.logger.info(
       {
@@ -94,6 +94,18 @@ export class CorrectionRetractions {
     );
 
     return restored;
+  }
+
+  // Insights judges the run's station success again; a failure there leaves it to Insights' own repair.
+  private async judgedAgain(correction: Correction): Promise<void> {
+    try {
+      await this.success.sendBackCauseChanged([correction.runId]);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, runId: correction.runId.value },
+        'Could not judge the run again after its correction was retracted or restored',
+      );
+    }
   }
 
   // A person dismissed the review on GitHub: the correction its body recorded is retracted.
