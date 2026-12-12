@@ -1,20 +1,31 @@
+import type { ReviewDismissalsPort } from '@maintenance/application/ports/review-dismissals.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// A team takes a correction back as no fault of the agent's, or undoes that. It stops counting against its run at once; outside cause reading lets its live patterns go as soon as they may, as for any cause found later.
+// A team takes a correction back as no fault of the agent's, or undoes that. It stops counting against its run at once; outside cause reading lets its live patterns go as soon as they may, as for any cause found later. Each is recorded with who and when.
 export class CorrectionRetractions {
   constructor(
     private readonly corrections: CorrectionRepository,
     private readonly groupings: Pick<TaskGroupingRepository, 'ofTask' | 'save'>,
+    private readonly dismissals: ReviewDismissalsPort,
     private readonly transaction: TransactionPort,
+    private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
   ) {}
 
-  async retract(correction: Correction): Promise<Correction> {
-    const retracted = correction.causedOutside('retracted');
+  // By a team member, or by null when a person dismissed its review on GitHub.
+  async retract(
+    correction: Correction,
+    by: UserId | null,
+  ): Promise<Correction> {
+    const retracted = correction.retractedBy(by, this.clock.now());
 
     if (retracted === correction) {
       return correction;
@@ -25,12 +36,21 @@ export class CorrectionRetractions {
       await this.corrections.causeKnown(retracted.id, 'retracted');
     });
 
+    this.logger.info(
+      {
+        correctionId: retracted.id.value,
+        taskId: retracted.taskId.value,
+        by: by?.value ?? 'github-dismissal',
+      },
+      'Retracted a correction as no fault of the agent',
+    );
+
     return retracted;
   }
 
   // Undone, it is grouped afresh, so it joins the patterns it belongs to again.
-  async restore(correction: Correction): Promise<Correction> {
-    const restored = correction.restored();
+  async restore(correction: Correction, by: UserId): Promise<Correction> {
+    const restored = correction.restoredBy(by, this.clock.now());
 
     if (restored === correction) {
       return correction;
@@ -52,6 +72,15 @@ export class CorrectionRetractions {
       }
     });
 
+    this.logger.info(
+      {
+        correctionId: restored.id.value,
+        taskId: restored.taskId.value,
+        by: by.value,
+      },
+      'Undid the retraction of a correction',
+    );
+
     return restored;
   }
 
@@ -64,7 +93,18 @@ export class CorrectionRetractions {
       workspaceId,
       reviewKeyOf(reviewId),
     )) {
-      await this.retract(each);
+      await this.retract(each, null);
+    }
+  }
+
+  // The review's correction was just recorded: one whose dismissal came first, while recording it waited for a retry, is retracted now.
+  async reviewRecorded(
+    workspaceId: WorkspaceId,
+    pullRequest: string,
+    reviewId: number,
+  ): Promise<void> {
+    if (await this.dismissals.dismissed(workspaceId, pullRequest, reviewId)) {
+      await this.reviewDismissed(workspaceId, reviewId);
     }
   }
 }

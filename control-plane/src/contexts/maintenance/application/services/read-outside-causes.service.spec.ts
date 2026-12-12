@@ -593,7 +593,10 @@ describe('reading the outside cause of a message recorded earlier (R11-P3-18)', 
   });
 
   it('takes a correction its team retracted out of its live pattern without asking GitHub (R11-P3-23)', async () => {
-    const retracted = conflict.causedOutside('retracted');
+    const retracted = conflict.retractedBy(
+      null,
+      new Date('2026-12-12T02:19:00Z'),
+    );
     const other = conflictOf('corr_2', TaskId.of('task_2'));
     const { job, unread, savedPatterns, groupings, asked } = reading({
       due: [retracted],

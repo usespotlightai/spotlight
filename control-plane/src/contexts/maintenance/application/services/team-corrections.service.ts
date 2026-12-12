@@ -14,6 +14,10 @@ export const taskCorrectionOf = (each: Correction): TaskCorrectionDto => ({
   text: each.text,
   at: each.at.toISOString(),
   retracted: each.retracted,
+  retraction: each.retraction && {
+    by: each.retraction.by?.value ?? null,
+    at: each.retraction.at.toISOString(),
+  },
 });
 
 // A correction of a team a member of it may see.

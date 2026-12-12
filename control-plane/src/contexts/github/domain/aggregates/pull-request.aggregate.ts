@@ -464,6 +464,11 @@ export class PullRequest extends EventRecorder {
     return this.props.dismissedReviews;
   }
 
+  // Whether a person dismissed the review, though it may not be recorded yet.
+  dismissed(reviewId: number): boolean {
+    return this.props.dismissedReviews.includes(reviewId);
+  }
+
   get comments(): readonly number[] {
     return this.props.comments;
   }

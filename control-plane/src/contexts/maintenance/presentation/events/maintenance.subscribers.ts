@@ -300,6 +300,11 @@ export const maintenanceSubscribers = (
           ? new Date(event.submittedAt)
           : record.recordedAt,
       });
+      await retractions.reviewRecorded(
+        WorkspaceId.of(event.workspaceId),
+        event.pullRequest,
+        event.reviewId,
+      );
     },
   ),
   subscribing<PullRequestPushedIntegrationEvent>(

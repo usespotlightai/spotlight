@@ -19,6 +19,10 @@ import {
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
 import {
+  REVIEW_DISMISSALS as GITHUB_REVIEW_DISMISSALS,
+  type ReviewDismissalsPort as GitHubReviewDismissalsPort,
+} from '@github/application/ports/review-dismissals.port';
+import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -113,6 +117,10 @@ import {
   PUSHES_ON_BASE,
   type PushesOnBasePort,
 } from '@maintenance/application/ports/pushes-on-base.port';
+import {
+  REVIEW_DISMISSALS,
+  type ReviewDismissalsPort,
+} from '@maintenance/application/ports/review-dismissals.port';
 import {
   ROUTES,
   type RoutesPort,
@@ -247,6 +255,7 @@ import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { PushesOnBase } from '@maintenance/infrastructure/acl/pushes-on-base.adapter';
+import { ReviewDismissals } from '@maintenance/infrastructure/acl/review-dismissals.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
@@ -538,6 +547,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: REVIEW_DISMISSALS,
+    inject: [GITHUB_REVIEW_DISMISSALS],
+    useFactory: (github: GitHubReviewDismissalsPort) =>
+      new ReviewDismissals(github),
+  },
+  {
     provide: PUSHES_ON_BASE,
     inject: [BRANCH_PUSHES],
     useFactory: (pushes: BranchPushesPort) => new PushesOnBase(pushes),
@@ -727,12 +742,30 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CorrectionRetractions,
-    inject: [CORRECTIONS, TASK_GROUPINGS, TRANSACTION],
+    inject: [
+      CORRECTIONS,
+      TASK_GROUPINGS,
+      REVIEW_DISMISSALS,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
       groupings: TaskGroupingRepository,
+      dismissals: ReviewDismissalsPort,
       transaction: TransactionPort,
-    ) => new CorrectionRetractions(corrections, groupings, transaction),
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) =>
+      new CorrectionRetractions(
+        corrections,
+        groupings,
+        dismissals,
+        transaction,
+        clock,
+        logger,
+      ),
   },
   {
     provide: BaseMovedCauses,

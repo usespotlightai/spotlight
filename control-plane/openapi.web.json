@@ -18299,6 +18299,24 @@
           "fixes"
         ]
       },
+      "CorrectionRetractionResponseDto": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "nullable": true,
+            "description": "The team member who retracted it; null when a person dismissed its review on GitHub"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-11-20T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ]
+      },
       "TaskCorrectionResponseDto": {
         "type": "object",
         "properties": {
@@ -18324,6 +18342,16 @@
           "retracted": {
             "type": "boolean",
             "description": "The team took it back as no fault of the agent’s: it no longer counts against the run, its patterns or readings"
+          },
+          "retraction": {
+            "nullable": true,
+            "description": "Who last retracted it and when, kept after an undo; null when it was never retracted",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionRetractionResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -18331,7 +18359,8 @@
           "source",
           "text",
           "at",
-          "retracted"
+          "retracted",
+          "retraction"
         ]
       },
       "RetiringResponseDto": {

@@ -120,6 +120,17 @@ const toCorrection = (row: Row): Correction =>
     at: row.at,
     classification: classificationOf(row),
     outside: row.outsideCause,
+    retraction:
+      row.retractedAt === null
+        ? null
+        : {
+            by: nonEmpty(row.retractedBy) ? UserId.of(row.retractedBy) : null,
+            at: row.retractedAt,
+          },
+    restoration:
+      row.restoredAt !== null && nonEmpty(row.restoredBy)
+        ? { by: UserId.of(row.restoredBy), at: row.restoredAt }
+        : null,
     version: row.version,
   });
 
@@ -148,6 +159,10 @@ const columnsOf = (each: Correction) => {
     authorId: each.author?.value ?? null,
     at: each.at,
     outsideCause: each.outside,
+    retractedBy: each.retraction?.by?.value ?? null,
+    retractedAt: each.retraction?.at ?? null,
+    restoredBy: each.restoration?.by.value ?? null,
+    restoredAt: each.restoration?.at ?? null,
     verdict: classification?.verdict ?? null,
     patterns:
       classification?.verdict === 'pattern'

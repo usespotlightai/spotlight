@@ -7,6 +7,7 @@ import {
 } from '@maintenance/application/services/team-corrections.service';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 export class RetractCorrectionHandler implements CommandHandlerPort<
   RetractCorrectionCommand,
@@ -20,11 +21,12 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
   async execute(command: RetractCorrectionCommand): Promise<TaskCorrectionDto> {
     try {
       const correction = await this.seen.seen(command);
+      const by = UserId.of(command.viewerId);
 
       return taskCorrectionOf(
         command.retracted
-          ? await this.retractions.retract(correction)
-          : await this.retractions.restore(correction),
+          ? await this.retractions.retract(correction, by)
+          : await this.retractions.restore(correction, by),
       );
     } catch (error) {
       rethrowAsApplicationError(error);

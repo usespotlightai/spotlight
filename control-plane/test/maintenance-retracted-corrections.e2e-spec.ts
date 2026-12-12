@@ -19,6 +19,7 @@ import {
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -380,7 +381,8 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
       const found = await correctionsOf(`review:${reviewId}`);
       return found[0]?.outsideCause === 'retracted' && found;
     });
-    expect(retracted).toMatchObject({ verdict: 'none' });
+    expect(retracted).toMatchObject({ verdict: 'none', retractedBy: null });
+    expect(retracted.retractedAt).toBeInstanceOf(Date);
     expect(await queuedFor(recorded.id)).toEqual([
       expect.objectContaining({ found: 'retracted' }),
     ]);
@@ -406,8 +408,42 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
     ).toMatchObject({ id: recorded.id, retracted: false });
 
     const [restored] = await correctionsOf(recorded.key);
-    expect(restored).toMatchObject({ outsideCause: null });
+    expect(restored).toMatchObject({
+      outsideCause: null,
+      retractedBy: team.owner.value,
+      restoredBy: team.owner.value,
+    });
     expect(await queuedFor(recorded.id)).toEqual([]);
+  });
+
+  it('is retracted when its review was dismissed before Spotlight recorded the review', async () => {
+    const reviewId = randomInt(1, 1_000_000_000);
+
+    await dismissed(reviewId);
+    await reviewed(reviewId, '7c9f74bc');
+
+    const [retracted] = await drained(async () => {
+      const found = await correctionsOf(`review:${reviewId}`);
+      return found[0]?.outsideCause === 'retracted' && found;
+    });
+    expect(retracted).toMatchObject({ verdict: 'none', retractedBy: null });
+  });
+
+  it('keeps counting once a team member undid its retraction, though GitHub delivers the dismissal again', async () => {
+    const reviewId = randomInt(1, 1_000_000_000);
+    const recorded = await recordedFor(reviewId);
+
+    await retraction('put', recorded.id).expect(200);
+    await retraction('delete', recorded.id).expect(200);
+    await app
+      .get(CorrectionRetractions)
+      .reviewDismissed(team.workspaceId, reviewId);
+
+    const [kept] = await correctionsOf(recorded.key);
+    expect(kept).toMatchObject({
+      outsideCause: null,
+      restoredBy: team.owner.value,
+    });
   });
 
   it('is not found for a person outside the team', async () => {

@@ -6362,6 +6362,14 @@ export type TaskMaintenanceResponseDto = {
   fixes: PatternFromCorrectionsDetailResponseDto | PatternFromUsageDetailResponseDto | null;
 };
 
+export type CorrectionRetractionResponseDto = {
+  /**
+   * The team member who retracted it; null when a person dismissed its review on GitHub
+   */
+  by: string | null;
+  at: string;
+};
+
 export type TaskCorrectionResponseDto = {
   id: string;
   source: CorrectionSource;
@@ -6371,6 +6379,10 @@ export type TaskCorrectionResponseDto = {
    * The team took it back as no fault of the agent’s: it no longer counts against the run, its patterns or readings
    */
   retracted: boolean;
+  /**
+   * Who last retracted it and when, kept after an undo; null when it was never retracted
+   */
+  retraction: CorrectionRetractionResponseDto | null;
 };
 
 export type CheckLinesResponseDto = {

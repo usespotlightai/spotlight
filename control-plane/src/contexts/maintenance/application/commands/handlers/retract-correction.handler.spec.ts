@@ -17,6 +17,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { describe, expect, it, vi } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
+const AT = new Date('2026-12-12T02:19:00.000Z');
 
 const correction = (
   over: {
@@ -44,10 +45,12 @@ const correction = (
   });
 
 const handling = (stored: Correction) => {
-  const retract = vi.fn(async (each: Correction) =>
-    each.causedOutside('retracted'),
+  const retract = vi.fn(async (each: Correction, by: UserId | null) =>
+    each.retractedBy(by, AT),
   );
-  const restore = vi.fn(async (each: Correction) => each.restored());
+  const restore = vi.fn(async (each: Correction, by: UserId) =>
+    each.restoredBy(by, AT),
+  );
   const handler = new RetractCorrectionHandler(
     new TeamCorrections(
       new MaintenanceAccess({
@@ -69,11 +72,15 @@ describe('RetractCorrectionHandler (R11-P3-23)', () => {
       new RetractCorrectionCommand('team_1', 'corr_1', 'u', true),
     );
 
-    expect(retracted).toMatchObject({ id: 'corr_1', retracted: true });
-    expect(retract).toHaveBeenCalledOnce();
+    expect(retracted).toMatchObject({
+      id: 'corr_1',
+      retracted: true,
+      retraction: { by: 'u', at: AT.toISOString() },
+    });
+    expect(retract).toHaveBeenCalledWith(expect.anything(), UserId.of('u'));
 
     const { handler: undoing, restore } = handling(
-      correction().causedOutside('retracted'),
+      correction().retractedBy(UserId.of('u'), AT),
     );
 
     expect(
@@ -81,7 +88,7 @@ describe('RetractCorrectionHandler (R11-P3-23)', () => {
         new RetractCorrectionCommand('team_1', 'corr_1', 'u', false),
       ),
     ).toMatchObject({ retracted: false });
-    expect(restore).toHaveBeenCalledOnce();
+    expect(restore).toHaveBeenCalledWith(expect.anything(), UserId.of('u'));
   });
 
   it('finds no correction of another team, or one that never counted', async () => {

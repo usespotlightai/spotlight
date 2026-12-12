@@ -4,17 +4,23 @@ import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggre
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const WORKSPACE = WorkspaceId.of('ws_1');
 const TASK = TaskId.of('task_1');
+const LEAD = UserId.of('user_lead');
+const NOW = new Date('2026-12-12T02:19:00.000Z');
+const PULL_REQUEST = 'https://github.com/acme/app/pull/720';
 
 const reviewedInput = (
   id: string,
@@ -41,7 +47,10 @@ const reviewedInput = (
 const reviewed = (id: string, key: string) =>
   Correction.noted(reviewedInput(id, key));
 
-const retracting = (stored: readonly Correction[]) => {
+const retracting = (
+  stored: readonly Correction[],
+  dismissedOnGitHub: readonly number[] = [],
+) => {
   const saved: Correction[] = [];
   const queued = new Map<string, OutsideCause | null>();
   const groupings: TaskGrouping[] = [];
@@ -77,7 +86,15 @@ const retracting = (stored: readonly Correction[]) => {
         groupings.push(each);
       },
     },
+    {
+      dismissed: async (workspaceId, pullRequest, reviewId) =>
+        workspaceId.equals(WORKSPACE) &&
+        pullRequest === PULL_REQUEST &&
+        dismissedOnGitHub.includes(reviewId),
+    },
     { inTransaction: (work) => work() },
+    partial<ClockPort>({ now: () => NOW }),
+    partial<LoggerPort>({ info: () => undefined }),
   );
 
   return { retractions, saved, queued, groupings };
@@ -95,14 +112,44 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     expect(saved.map((each) => [each.id.value, each.retracted])).toEqual([
       ['corr_1', true],
     ]);
+    expect(saved[0]?.retraction).toEqual({ by: null, at: NOW });
     expect([...queued]).toEqual([['corr_1', 'retracted']]);
   });
 
+  it('retracts a review’s correction recorded after its dismissal, as when recording it was retried', async () => {
+    const late = reviewed('corr_1', 'review:6306287818');
+    const { retractions, saved } = retracting([late], [6306287818]);
+
+    await retractions.reviewRecorded(WORKSPACE, PULL_REQUEST, 6306287818);
+
+    expect(saved.map((each) => each.retracted)).toEqual([true]);
+  });
+
+  it('leaves a review’s correction counting when the review was not dismissed', async () => {
+    const counted = reviewed('corr_1', 'review:6306287818');
+    const { retractions, saved } = retracting([counted]);
+
+    await retractions.reviewRecorded(WORKSPACE, PULL_REQUEST, 6306287818);
+
+    expect(saved).toEqual([]);
+  });
+
+  it('keeps a team member’s undo over a dismissal delivered again', async () => {
+    const restored = reviewed('corr_1', 'review:6306287818')
+      .retractedBy(null, NOW)
+      .restoredBy(LEAD, NOW);
+    const { retractions, saved } = retracting([restored]);
+
+    await retractions.reviewDismissed(WORKSPACE, 6306287818);
+
+    expect(saved).toEqual([]);
+  });
+
   it('does nothing for a correction already retracted', async () => {
-    const already = reviewed('corr_1', 'review:1').causedOutside('retracted');
+    const already = reviewed('corr_1', 'review:1').retractedBy(LEAD, NOW);
     const { retractions, saved } = retracting([already]);
 
-    expect(await retractions.retract(already)).toBe(already);
+    expect(await retractions.retract(already, LEAD)).toBe(already);
     expect(saved).toEqual([]);
   });
 
@@ -110,7 +157,7 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     const counted = reviewed('corr_1', 'review:1');
     const { retractions, saved, groupings } = retracting([counted]);
 
-    expect(await retractions.restore(counted)).toBe(counted);
+    expect(await retractions.restore(counted, LEAD)).toBe(counted);
     expect(saved).toEqual([]);
     expect(groupings).toEqual([]);
   });
@@ -119,10 +166,14 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     const correction = reviewed('corr_1', 'review:1');
     const { retractions, saved, queued, groupings } = retracting([correction]);
 
-    const retracted = await retractions.retract(correction);
-    const restored = await retractions.restore(retracted);
+    const retracted = await retractions.retract(correction, LEAD);
+    const restored = await retractions.restore(retracted, LEAD);
 
     expect(restored.faultsItsRun).toBe(true);
+    expect(restored).toMatchObject({
+      retraction: { by: LEAD, at: NOW },
+      restoration: { by: LEAD, at: NOW },
+    });
     expect(saved.map((each) => each.retracted)).toEqual([true, false]);
     expect(queued.size).toBe(0);
     expect(groupings).toHaveLength(1);
@@ -135,7 +186,7 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     });
     const { retractions, queued } = retracting([review]);
 
-    await retractions.restore(await retractions.retract(review));
+    await retractions.restore(await retractions.retract(review, LEAD), LEAD);
 
     expect([...queued]).toEqual([['corr_9', null]]);
   });

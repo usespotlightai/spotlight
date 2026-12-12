@@ -108,6 +108,7 @@ const REVIEW: ReviewSubmittedIntegrationEvent = {
 
 const recordingReviews = () => {
   const reviewed = vi.fn(async () => {});
+  const reviewRecorded = vi.fn(async () => {});
   const subscriber = maintenanceSubscribers(
     partial<RecordCorrections>({ reviewed }),
     partial<GroupCorrections>({}),
@@ -118,17 +119,32 @@ const recordingReviews = () => {
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
     partial<UsageDetectionSchedules>({}),
-    partial<CorrectionRetractions>({}),
+    partial<CorrectionRetractions>({ reviewRecorded }),
   ).find((each) => each.name === 'maintenance.record-correction-from-review');
 
   if (!subscriber) {
     throw new Error('nobody records a submitted review');
   }
 
-  return { subscriber, reviewed };
+  return { subscriber, reviewed, reviewRecorded };
 };
 
 describe('maintenance recording submitted reviews', () => {
+  it('retracts the recorded correction when the review was dismissed before it was recorded (R11-P3-23)', async () => {
+    const { subscriber, reviewed, reviewRecorded } = recordingReviews();
+
+    await subscriber.handle(REVIEW, anOutboxRecord());
+
+    expect(reviewRecorded).toHaveBeenCalledWith(
+      expect.objectContaining({ value: REVIEW.workspaceId }),
+      REVIEW.pullRequest,
+      900,
+    );
+    expect(reviewed.mock.invocationCallOrder[0]).toBeLessThan(
+      reviewRecorded.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
   it('records what a person wrote in a review', async () => {
     const { subscriber, reviewed } = recordingReviews();
 

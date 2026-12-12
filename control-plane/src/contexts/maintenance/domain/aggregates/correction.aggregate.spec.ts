@@ -343,8 +343,12 @@ describe('a correction', () => {
         }),
       );
 
+    const lead = UserId.of('user_lead');
+    const at = new Date('2026-12-12T02:19:00Z');
+    const later = new Date('2026-12-12T03:00:00Z');
+
     it('no longer counts against its run, or waits to be grouped, and its team still sees it to undo', () => {
-      const retracted = sentBack().causedOutside('retracted');
+      const retracted = sentBack().retractedBy(lead, at);
 
       expect(retracted).toMatchObject({
         retracted: true,
@@ -352,32 +356,56 @@ describe('a correction', () => {
         awaitsClassification: false,
         shownToTeam: true,
         classification: NOT_A_PATTERN,
+        retraction: { by: lead, at },
       });
-      expect(retracted.causedOutside('retracted')).toBe(retracted);
+      expect(retracted.retractedBy(lead, later)).toBe(retracted);
+      expect(retracted.retractedBy(null, later)).toBe(retracted);
       expect(retracted.causedOutside('base-moved')).toBe(retracted);
+    });
+
+    it('is made only with who and when, never as a cause found', () => {
+      const counted = sentBack();
+
+      expect(counted.causedOutside('retracted')).toBe(counted);
+    });
+
+    it('records a dismissal on GitHub as by nobody in Spotlight', () => {
+      expect(sentBack().retractedBy(null, at).retraction).toEqual({
+        by: null,
+        at,
+      });
     });
 
     it('outweighs a cause found before', () => {
       const moved = sentBack().causedOutside('base-moved');
 
-      expect(moved.causedOutside('retracted')).toMatchObject({
+      expect(moved.retractedBy(lead, at)).toMatchObject({
         outside: 'retracted',
         faultsItsRun: false,
       });
     });
 
-    it('counts against its run again once undone, and is grouped afresh', () => {
-      const restored = sentBack().causedOutside('retracted').restored();
+    it('counts against its run again once undone, is grouped afresh, and keeps who retracted and who undid it', () => {
+      const restored = sentBack().retractedBy(null, at).restoredBy(lead, later);
 
       expect(restored).toMatchObject({
         retracted: false,
         outside: null,
         classified: false,
         faultsItsRun: true,
+        retraction: { by: null, at },
+        restoration: { by: lead, at: later },
       });
       const counted = sentBack();
 
-      expect(counted.restored()).toBe(counted);
+      expect(counted.restoredBy(lead, later)).toBe(counted);
+    });
+
+    it('stays counted when a dismissal on GitHub comes again after a team member undid its retraction, though a member may retract it again', () => {
+      const restored = sentBack().retractedBy(null, at).restoredBy(lead, later);
+
+      expect(restored.retractedBy(null, later)).toBe(restored);
+      expect(restored.retractedBy(lead, later).retracted).toBe(true);
     });
 
     it('has its outside cause read again once undone only when it is an agent review’s', () => {

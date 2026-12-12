@@ -300,6 +300,11 @@ export interface TaskCorrectionDto {
   readonly text: string | null;
   readonly at: string;
   readonly retracted: boolean;
+  // Who last retracted it, and when; null by when a person dismissed its review on GitHub.
+  readonly retraction: {
+    readonly by: string | null;
+    readonly at: string;
+  } | null;
 }
 
 export interface PatternFromCorrectionsDetailDto {

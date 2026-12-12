@@ -8,6 +8,7 @@ import {
   correctedOn,
   RETRACT,
   RETRACTED,
+  refusalOf,
   sourceOf,
   type TaskCorrection,
 } from '@/lib/maintenance';
@@ -21,7 +22,7 @@ type TaskCorrectionsProps = {
 // The task's corrections that count against its runs. The team can retract one made by mistake, and undo that.
 export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
   const { data: corrections = [] } = useTaskCorrections(teamId, taskId);
-  const { mutate, isPending } = useRetractCorrection();
+  const { mutate, isPending, isError, error } = useRetractCorrection();
 
   if (!nonEmpty(teamId) || corrections.length === 0) {
     return null;
@@ -38,6 +39,11 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
       <h2 id="task-corrections" className={TASK_PROPERTIES_HEADING}>
         Corrections
       </h2>
+      {isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {refusalOf(error.message)}
+        </p>
+      )}
       <ul className="flex flex-col divide-y divide-border">
         {corrections.map((correction) => (
           <li

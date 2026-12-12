@@ -7,10 +7,16 @@ import type { TaskCorrection } from '@/lib/maintenance';
 
 const retract = vi.fn();
 let listed: TaskCorrection[] = [];
+let failure: Error | null = null;
 
 vi.mock('@/hooks/api/useMaintenance', () => ({
   useTaskCorrections: () => ({ data: listed }),
-  useRetractCorrection: () => ({ mutate: retract, isPending: false }),
+  useRetractCorrection: () => ({
+    mutate: retract,
+    isPending: false,
+    isError: failure !== null,
+    error: failure,
+  }),
 }));
 
 const sentBack = (over: Partial<TaskCorrection> = {}): TaskCorrection => ({
@@ -19,11 +25,13 @@ const sentBack = (over: Partial<TaskCorrection> = {}): TaskCorrection => ({
   text: 'Add a test that fails without this change.',
   at: '2026-12-11T20:46:44.000Z',
   retracted: false,
+  retraction: null,
   ...over,
 });
 
 describe('TaskCorrections (R11-P3-23)', () => {
   beforeEach(() => {
+    failure = null;
     retract.mockClear();
   });
 
@@ -65,5 +73,15 @@ describe('TaskCorrections (R11-P3-23)', () => {
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('says why a retraction failed', () => {
+    listed = [sentBack()];
+    failure = new Error('The correction changed meanwhile.');
+    render(<TaskCorrections teamId="team_1" taskId="task_1" />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The correction changed meanwhile.',
+    );
   });
 });

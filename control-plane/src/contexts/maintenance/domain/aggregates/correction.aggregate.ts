@@ -63,12 +63,27 @@ interface CorrectionFields {
   readonly classification: CorrectionClassification | null;
   // Why it is no mistake of its run, as when the base moved after the run pushed; null when it is.
   readonly outside: OutsideCause | null;
+  // Who took it back as no fault of the agent's, and when, kept after an undo.
+  readonly retraction: CorrectionRetraction | null;
+  // Who undid the last retraction, and when.
+  readonly restoration: CorrectionRestoration | null;
   readonly version: number;
+}
+
+// A retraction, by a team member, or by nobody in Spotlight when a person dismissed the review on GitHub.
+export interface CorrectionRetraction {
+  readonly by: UserId | null;
+  readonly at: Date;
+}
+
+export interface CorrectionRestoration {
+  readonly by: UserId;
+  readonly at: Date;
 }
 
 type Noted = Omit<
   CorrectionFields,
-  'classification' | 'version' | 'outside'
+  'classification' | 'version' | 'outside' | 'retraction' | 'restoration'
 > & {
   readonly outside?: OutsideCause | null;
 };
@@ -145,6 +160,8 @@ export class Correction {
             : commitOf(input.reviewedHead, 'reviewed commit'),
         text: textOf(input.text),
         outside,
+        retraction: null,
+        restoration: null,
         // One the cause explains whole is no pattern of the station, so it is never grouped.
         classification:
           outside !== null && explainsAll(outside) ? NOT_A_PATTERN : null,
@@ -156,6 +173,12 @@ export class Correction {
   static rehydrate(fields: CorrectionFields): Correction {
     if (fields.version < 0) {
       throw new InconsistentStateError('correction', 'has a negative version');
+    }
+    if (fields.outside === 'retracted' && fields.retraction === null) {
+      throw new InconsistentStateError(
+        'correction',
+        'is retracted by nobody known',
+      );
     }
 
     return new Correction(fields);
@@ -344,12 +367,9 @@ export class Correction {
         });
   }
 
-  // A cause outside the station found after it was recorded: it is classified again with the cause known. The team retracting it outweighs any cause found before.
+  // A cause outside the station found after it was recorded: it is classified again with the cause known. A retraction is made only by retractedBy, which records who and when.
   causedOutside(outside: OutsideCause): Correction {
-    if (
-      this.s.outside === outside ||
-      (this.s.outside !== null && outside !== 'retracted')
-    ) {
+    if (this.s.outside !== null || outside === 'retracted') {
       return this;
     }
 
@@ -375,10 +395,37 @@ export class Correction {
     return this.s.source === 'agent-review';
   }
 
-  // The team undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is. A cause found before the retraction is read again, as when it was recorded.
-  restored(): Correction {
+  get retraction(): CorrectionRetraction | null {
+    return this.s.retraction;
+  }
+
+  get restoration(): CorrectionRestoration | null {
+    return this.s.restoration;
+  }
+
+  // The team takes it back as no fault of the agent's, which outweighs any cause found before. A dismissal on GitHub (by null) leaves one a team member restored counting, so a dismissal delivered again never overrides that undo.
+  retractedBy(by: UserId | null, at: Date): Correction {
+    if (this.retracted || (by === null && this.s.restoration !== null)) {
+      return this;
+    }
+
+    return new Correction({
+      ...this.s,
+      outside: 'retracted',
+      classification: NOT_A_PATTERN,
+      retraction: { by, at },
+    });
+  }
+
+  // A team member undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is. A cause found before the retraction is read again, as when it was recorded.
+  restoredBy(by: UserId, at: Date): Correction {
     return this.retracted
-      ? new Correction({ ...this.s, outside: null, classification: null })
+      ? new Correction({
+          ...this.s,
+          outside: null,
+          classification: null,
+          restoration: { by, at },
+        })
       : this;
   }
 

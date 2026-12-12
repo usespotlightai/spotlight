@@ -357,6 +357,13 @@ describe('PullRequest', () => {
       expect(kinds(stored(dismissed).dismissReview(1))).toEqual([]);
     });
 
+    it('says a review was dismissed, even one it has yet to record (R11-P3-23)', () => {
+      const dismissed = stored(opened().dismissReview(1));
+
+      expect(dismissed.dismissed(1)).toBe(true);
+      expect(dismissed.dismissed(2)).toBe(false);
+    });
+
     it('announces a dismissal that came before its review right after the review (R11-P3-23)', () => {
       const late = stored(opened().dismissReview(1)).recordReview(
         review(1, 'changes-requested', 9),

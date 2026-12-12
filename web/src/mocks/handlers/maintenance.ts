@@ -20,8 +20,8 @@ const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
 
 const MEMORY_UNDER_REVIEW = 'memory_billing';
 
-// Corrections the team retracted in this session of the mock.
-const retracted = new Set<string>();
+// Corrections the team retracted in this session of the mock, with when.
+const retracted = new Map<string, string>();
 
 const taskCorrectionsOf = (taskId: string) =>
   Object.values(patternRecords())
@@ -33,6 +33,9 @@ const taskCorrectionsOf = (taskId: string) =>
       text: each.text,
       at: each.at,
       retracted: retracted.has(each.id),
+      retraction: retracted.has(each.id)
+        ? { by: 'user_1', at: retracted.get(each.id) ?? '' }
+        : null,
     }));
 
 const correctionNamed = (correctionId: string) =>
@@ -225,7 +228,7 @@ export const maintenanceHandlers: RequestHandler[] = [
         }
 
         if (method === 'put') {
-          retracted.add(found.id);
+          retracted.set(found.id, new Date().toISOString());
         } else {
           retracted.delete(found.id);
         }
