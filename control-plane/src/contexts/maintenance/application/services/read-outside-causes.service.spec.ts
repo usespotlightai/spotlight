@@ -19,6 +19,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -139,6 +140,7 @@ const reading = (
     patterns?: readonly Pattern[];
     due?: readonly Correction[];
     stopAnswered?: 'infrastructure' | 'work' | null;
+    patternsUnreadable?: boolean;
   } = {},
 ) => {
   const unread = new Map<string, OutsideCause | null>(
@@ -189,7 +191,15 @@ const reading = (
       },
     }),
     partial<PatternRepository>({
-      ofLineLocked: async () => [...patterns],
+      ofLineLocked: async () => {
+        if (over.patternsUnreadable) {
+          throw new InconsistentStateError(
+            'pattern',
+            'is about process, and its detector finds patterns about codebase',
+          );
+        }
+        return [...patterns];
+      },
       save: async (pattern) => {
         savedPatterns.push(pattern);
       },
@@ -383,6 +393,16 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
     expect(asked.count).toBe(3);
     expect(unread.size).toBe(0);
+  });
+
+  it('keeps what GitHub said when recording it fails, so the next pass does not ask GitHub again', async () => {
+    const { job, asked, unread } = reading({ patternsUnreadable: true });
+
+    await expect(job.processDue()).rejects.toThrow(/stored pattern/);
+    await expect(job.processDue()).rejects.toThrow(/stored pattern/);
+
+    expect(asked.count).toBe(1);
+    expect(unread.get(conflict.id.value)).not.toBeNull();
   });
 
   it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub refuses', async () => {

@@ -175,14 +175,16 @@ export class ReadOutsideCauses implements PendingJobsPort {
       return 'own';
     }
 
+    // What GitHub said is kept before it is recorded, so a pass that fails to record it does not ask GitHub again.
+    if (unread.found === null) {
+      await this.corrections.causeFound(correction.id, cause);
+    }
+
     try {
       const held = await this.transaction.inTransaction(() =>
         this.recorded(correction, cause, now),
       );
 
-      if (held && unread.found === null) {
-        await this.corrections.causeFound(correction.id, cause);
-      }
       return held ? 'held' : 'moved';
     } catch (error) {
       if (
@@ -190,9 +192,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
         error instanceof PatternVersionConflictError ||
         error instanceof TaskGroupingVersionConflictError
       ) {
-        if (unread.found === null) {
-          await this.corrections.causeFound(correction.id, cause);
-        }
         return 'unread';
       }
       throw error;
