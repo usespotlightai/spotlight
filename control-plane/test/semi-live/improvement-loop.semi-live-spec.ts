@@ -21,6 +21,7 @@
  * - SPOTLIGHT_SEMI_LIVE_SCRATCH: where the working copies and the JSON report go (a temporary folder by default).
  * - SPOTLIGHT_SEMI_LIVE_REPOSITORY: a local clone of the team's repository, checked out as each session's working copy.
  * - SPOTLIGHT_SEMI_LIVE_PARTS: `judge`, `proposals` or both (the default), comma-separated.
+ * - SPOTLIGHT_SEMI_LIVE_SIDES: `accepted`, `sent-back` or both (the default), the sides the judge reads.
  * - SPOTLIGHT_SEMI_LIVE_RUNS_PER_SIDE: judge only the first this many runs of each side, for a quick check.
  * - SPOTLIGHT_SEMI_LIVE_FREEZE=1 with SPOTLIGHT_SEMI_LIVE_TEAM: picks the stored runs again and rewrites fixture.json.
  *
@@ -298,20 +299,23 @@ describe.skipIf(!SETTINGS.on)('the improvement loop, semi-live', () => {
       const run = opened();
       const { judge } = readFixture();
       const perSide = SETTINGS.runsPerSide ?? RUNS_PER_SIDE;
+      const sideOf = (side: Side, runs: readonly JudgedRunFixture[]) =>
+        SETTINGS.sides.has(side) ? runs.slice(0, perSide) : [];
 
       await guarded(async () => {
         for (const each of alternating(
-          judge.accepted.slice(0, perSide),
-          judge.sentBack.slice(0, perSide),
+          sideOf('accepted', judge.accepted),
+          sideOf('sent-back', judge.sentBack),
         )) {
           judged.push(await judgeStoredRun(run.app, each.run, each.side));
         }
       });
 
-      expect([
-        agreementOf('accepted', judged).meetsBar,
-        agreementOf('sent-back', judged).meetsBar,
-      ]).toEqual([true, true]);
+      expect(
+        (['accepted', 'sent-back'] as const)
+          .filter((side) => SETTINGS.sides.has(side))
+          .map((side) => agreementOf(side, judged).meetsBar),
+      ).not.toContain(false);
     },
   );
 });

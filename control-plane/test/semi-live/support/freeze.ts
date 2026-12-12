@@ -10,9 +10,9 @@ import type { SemiLiveApp } from './semi-live-app';
 
 /**
  * Picks the stored runs a semi-live run judges, from the dev stack: first runs of the team's lines from the last 30
- * days of its clock, on the side the product reads them on today (sent back with no outside cause and no retraction,
- * or accepted uncorrected), each with a change people accepted to compare with. Runs are spread over stations, in an
- * order fixed by their ids, so that a frozen pick does not lean on one station.
+ * days of its clock, on the side the product reads them on today (accepted uncorrected, or sent back), the sent-back
+ * side only where the send-back was plainly the agent's fault, each with a change people accepted to compare with.
+ * Runs are spread over stations, in an order fixed by their ids, so that a frozen pick does not lean on one station.
  */
 interface CandidateRow {
   readonly run_id: string;
@@ -34,6 +34,29 @@ const CANDIDATES = `
     and rf.ended_at > (select max(ended_at) from run_fact where team_id = $1) - interval '30 days'
   order by rf.ended_at desc
   limit 800`;
+
+// The sent-back runs plainly sent back for the agent's own work: a person sent the run back, or a review found a fault
+// in it, with no outside cause (base-moved under #1366, retry, infrastructure stop) and no retraction. The product's
+// sent-back side also counts runs only steered by a message (a rate limit, a doubt) and conflicts a review was handed.
+const AGENTS_FAULT = `
+  select rf.run_id
+  from run_fact rf
+  where rf.run_id = any($1)
+    and rf.deciding_action is distinct from 'accepted'
+    and not exists (
+      select 1 from correction c
+      where c.run_id = rf.run_id
+        and (c.outside_cause is not null or c.retracted_at is not null)
+    )
+    and (
+      rf.deciding_action = 'sent-back'
+      or exists (
+        select 1 from correction c
+        where c.run_id = rf.run_id
+          and c.source <> 'message'
+          and c.verdict <> 'none'
+      )
+    )`;
 
 const orderOf = (run: string): string =>
   createHash('sha256').update(run).digest('hex');
@@ -104,6 +127,11 @@ export const freezeJudgedRuns = async (
       station: row.station,
     });
     const referenced = rows.filter((row) => references.has(row.run_id));
+    const agentsFault = new Set(
+      (
+        await pool.query<{ run_id: string }>(AGENTS_FAULT, [[...read.sentBack]])
+      ).rows.map((row) => row.run_id),
+    );
 
     return {
       accepted: spread(
@@ -118,7 +146,10 @@ export const freezeJudgedRuns = async (
       ),
       sentBack: spread(
         referenced
-          .filter((row) => read.sentBack.has(row.run_id))
+          .filter(
+            (row) =>
+              read.sentBack.has(row.run_id) && agentsFault.has(row.run_id),
+          )
           .map(fixtureOf),
         perSide,
       ),

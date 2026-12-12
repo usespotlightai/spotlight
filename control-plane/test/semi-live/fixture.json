@@ -1,5 +1,5 @@
 {
-  "frozenAt": "2026-12-12T13:02:21.532Z",
+  "frozenAt": "2026-12-12T13:37:41.734Z",
   "source": "the dev stack's database (container spotlight-db-1, database staging), read-only",
   "judge": {
     "accepted": [
@@ -166,7 +166,7 @@
     ],
     "sentBack": [
       {
-        "runId": "2bf4428c-8132-4590-80a1-fc727bd8f6f4",
+        "runId": "48ac5014-f51b-4010-9867-ce38038f5d33",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
         "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
@@ -174,7 +174,7 @@
         "station": "Implementation"
       },
       {
-        "runId": "61e2c429-de16-42fc-9226-a7282454bc14",
+        "runId": "6ca7cd1d-1e70-46eb-a888-554749770c4f",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "34019c11-a68a-4ad8-82b8-e3a34a092067",
         "stationId": "0b4d33e2-e57f-4769-ae74-e619b4f21ff6",
@@ -182,15 +182,7 @@
         "station": "Implementation"
       },
       {
-        "runId": "1e6d581f-fc56-4de1-8296-ad2eb7fad5fd",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "6de8e0c9-ef81-4c62-a580-efcca08fb39f",
-        "stationId": "175d0cfd-ac49-4262-92bf-53b8e56addbc",
-        "line": "lab",
-        "station": "Pricey"
-      },
-      {
-        "runId": "810ff868-f8a0-40ee-9dd0-93dafe1dd4d4",
+        "runId": "2bb92b9b-dbd6-4d31-b4b4-1f08402985a4",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
         "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
@@ -206,15 +198,7 @@
         "station": "Code Review"
       },
       {
-        "runId": "8f9cff1e-daa9-455f-9943-b613f30682ed",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
-        "stationId": "838c370d-dd67-4b1c-b5b7-549afa2fb189",
-        "line": "r11-d",
-        "station": "Code Review"
-      },
-      {
-        "runId": "408e316d-bc4b-4af7-9181-14296a7e14b3",
+        "runId": "e2b82178-828a-4f61-abd6-0ffae93256cf",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
         "stationId": "98d03a2a-e1c7-4e21-a400-72a79e004aa1",
@@ -238,7 +222,7 @@
         "station": "Implementation"
       },
       {
-        "runId": "ba81dd0c-739e-458b-9651-e616ee669c67",
+        "runId": "bd0c27a6-331e-4128-887e-627bc60b81be",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
         "stationId": "e34ae970-00a9-4517-9ad1-b6c122e8a80b",
@@ -254,15 +238,7 @@
         "station": "Implementation"
       },
       {
-        "runId": "61c1f083-3c45-4f38-bb46-1d523f3c6358",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "4ce00dbc-f38a-413e-8e6e-18e203eeee9b",
-        "stationId": "f0919c35-93bb-4eb7-afa3-0b232e181086",
-        "line": "tp-a",
-        "station": "Implementation"
-      },
-      {
-        "runId": "48ac5014-f51b-4010-9867-ce38038f5d33",
+        "runId": "8c577fd4-ad52-4ec3-a622-9efce8ff89df",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
         "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
@@ -270,23 +246,7 @@
         "station": "Implementation"
       },
       {
-        "runId": "e480c61e-a8fd-4608-85b0-3d62270ee136",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "34019c11-a68a-4ad8-82b8-e3a34a092067",
-        "stationId": "0b4d33e2-e57f-4769-ae74-e619b4f21ff6",
-        "line": "tp-b",
-        "station": "Implementation"
-      },
-      {
-        "runId": "8b33e605-c5c0-4988-8601-73d4c33a37ce",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "6de8e0c9-ef81-4c62-a580-efcca08fb39f",
-        "stationId": "175d0cfd-ac49-4262-92bf-53b8e56addbc",
-        "line": "lab",
-        "station": "Pricey"
-      },
-      {
-        "runId": "fe992300-8940-4eb2-aff9-4e14ef637d7c",
+        "runId": "dfe034d1-1404-45a4-a691-23c8087b28a6",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
         "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
@@ -294,7 +254,7 @@
         "station": "Implementation"
       },
       {
-        "runId": "a072c7a9-303d-426a-88b2-eed0c61f5b3f",
+        "runId": "ada3de82-33ef-4e13-bb58-9f98806b219a",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
         "stationId": "79226293-f232-4f28-bcd7-a5a4d7a44684",
@@ -302,15 +262,7 @@
         "station": "Code Review"
       },
       {
-        "runId": "15f0e74c-ab81-4b2f-9c41-60926a1cb201",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
-        "stationId": "838c370d-dd67-4b1c-b5b7-549afa2fb189",
-        "line": "r11-d",
-        "station": "Code Review"
-      },
-      {
-        "runId": "9b46ee0d-df5a-45c4-9367-a7d4993df764",
+        "runId": "9c8a7d7a-5c91-4ac0-9cb2-311c58280243",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
         "stationId": "98d03a2a-e1c7-4e21-a400-72a79e004aa1",
@@ -318,11 +270,59 @@
         "station": "Implementation"
       },
       {
-        "runId": "5b6bf882-1a2a-43e5-8105-13d21395dd56",
+        "runId": "c48db911-e024-456f-a2c7-36cb003039c9",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "456da47c-97d9-474f-b3c4-88c4e7bb99fd",
         "stationId": "dd6de5aa-d645-4aff-bf54-5bb68c0af766",
         "line": "r11-b",
+        "station": "Implementation"
+      },
+      {
+        "runId": "78187691-0fe0-457b-8518-ad8b4d26eaf1",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
+        "stationId": "e34ae970-00a9-4517-9ad1-b6c122e8a80b",
+        "line": "r11-a",
+        "station": "Implementation"
+      },
+      {
+        "runId": "4f1097a2-7950-4ec5-9d48-ec14c56b7376",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "51ca9652-2e6f-4125-94e6-dbce044611a9",
+        "stationId": "e7866aef-63bb-42a1-9803-7738be94e2ca",
+        "line": "tp-c",
+        "station": "Implementation"
+      },
+      {
+        "runId": "c80ccc5b-26c6-464c-a84c-bb656ebd3025",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+        "line": "r11-d",
+        "station": "Implementation"
+      },
+      {
+        "runId": "bd6f8321-7a0d-48b2-ad8c-9a5e5dc85d29",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
+        "line": "delivery",
+        "station": "Implementation"
+      },
+      {
+        "runId": "0896598a-cdd9-45c3-8349-085c67ef3660",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "79226293-f232-4f28-bcd7-a5a4d7a44684",
+        "line": "delivery",
+        "station": "Code Review"
+      },
+      {
+        "runId": "f1afaccc-9741-4705-a02c-a43de0d58b61",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
+        "stationId": "98d03a2a-e1c7-4e21-a400-72a79e004aa1",
+        "line": "r11-c",
         "station": "Implementation"
       }
     ]

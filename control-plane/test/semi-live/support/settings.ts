@@ -10,6 +10,7 @@ export interface SemiLiveSettings {
   readonly repository: string | null;
   readonly team: string | null;
   readonly parts: ReadonlySet<string>;
+  readonly sides: ReadonlySet<string>;
   readonly runsPerSide: number | null;
   readonly envFile: string | null;
   readonly databaseUrl: string | null;
@@ -32,6 +33,11 @@ export const semiLiveSettings = (): SemiLiveSettings => ({
   team: text('SPOTLIGHT_SEMI_LIVE_TEAM'),
   parts: new Set(
     (text('SPOTLIGHT_SEMI_LIVE_PARTS') ?? 'judge,proposals')
+      .split(',')
+      .map((each) => each.trim()),
+  ),
+  sides: new Set(
+    (text('SPOTLIGHT_SEMI_LIVE_SIDES') ?? 'accepted,sent-back')
       .split(',')
       .map((each) => each.trim()),
   ),
