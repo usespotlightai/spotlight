@@ -1,5 +1,5 @@
 -- Custom SQL migration file, put your code below! --
--- The replay of the dismissals stored before R11-P3-23 recorded each as the github context's domain event. Its subscriber hears the integration event github.review-dismissed.v1, so those deliveries were never claimed. Each one still waiting becomes that integration event, with the payload the outbox records for a live dismissal (it is delivered only to this subscriber, so no old history is sent anywhere else), so the correction the review recorded is retracted by the same rule.
+-- 20261212031929 stored its replays as the domain event, which their subscriber does not hear: each still waiting becomes the integration event it hears.
 UPDATE "event_outbox" AS "o"
 SET
   "kind" = 'github.review-dismissed.v1',
