@@ -6,12 +6,13 @@ import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 export class MonthlyCeilingReachedError extends DomainError {
   readonly kind = 'conflict' as const;
 
-  // What the pool committed when the search did not fit, and what it holds.
+  // What the pool committed when the search did not fit, what it holds, and the search's own ceiling.
   constructor(
     lineId: LineId,
     readonly pool: SpendPool,
     readonly committed: Money,
     readonly ceiling: Money,
+    readonly planned: Money,
   ) {
     super(
       `Line ${lineId.value} has no room left in the monthly ${pool} ceiling of its search policy.`,

@@ -7,6 +7,7 @@ import {
   monthTallyOf,
   nearlySpent,
   poolOf,
+  roomForSearch,
   sizedSearchCeiling,
   type SpendingSearch,
 } from '@replays/domain/services/search-month';
@@ -210,6 +211,21 @@ describe('the month tally', () => {
     expect(fitsMonth(ceilings, spent, 'search', usd(10))).toBe(false);
     expect(fitsMonth(ceilings, spent, 'search', usd(5))).toBe(true);
     expect(fitsMonth(ceilings, spent, 'canary', usd(10))).toBe(true);
+  });
+
+  it('has room before sizing for a written ceiling that fits, or, sized, for any search while the pool has some left (R11-P3-28)', () => {
+    const ceilings = monthCeilingsOf(policyOf(50), usd(0));
+    const tallied = (amount: number) =>
+      monthTallyOf(
+        spending({ searches: [search('a', { spent: usd(amount) })] }),
+        'USD',
+      );
+    const written = { ceilingSized: false, ceiling: usd(10) };
+    const sized = { ceilingSized: true, ceiling: usd(10) };
+
+    expect(roomForSearch(ceilings, tallied(45), 'search', written)).toBe(false);
+    expect(roomForSearch(ceilings, tallied(45), 'search', sized)).toBe(true);
+    expect(roomForSearch(ceilings, tallied(50), 'search', sized)).toBe(false);
   });
 
   it('is nearly spent from four fifths of the search ceiling', () => {

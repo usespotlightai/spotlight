@@ -190,6 +190,17 @@ export const monthTallyOf = (
   };
 };
 
+// Whether a search could start before readiness sizes it: one at the ceiling the line writes, or, sized, any at all.
+export const roomForSearch = (
+  ceilings: MonthCeilings,
+  tally: MonthTally,
+  pool: SpendPool,
+  policy: Pick<SearchPolicy, 'ceilingSized' | 'ceiling'>,
+): boolean =>
+  policy.ceilingSized
+    ? !tally[pool].meets(ceilings[pool])
+    : fitsMonth(ceilings, tally, pool, policy.ceiling);
+
 export const fitsMonth = (
   ceilings: MonthCeilings,
   tally: MonthTally,

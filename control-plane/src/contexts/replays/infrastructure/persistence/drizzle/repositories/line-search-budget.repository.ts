@@ -68,6 +68,22 @@ export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetReposi
     return found ? toBudget(found) : null;
   }
 
+  async of(lineId: LineId, month: Date): Promise<LineSearchBudget | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(lineSearchBudget)
+        .where(
+          and(
+            eq(lineSearchBudget.lineId, lineId.value),
+            eq(lineSearchBudget.month, month),
+          ),
+        ),
+    );
+
+    return found ? toBudget(found) : null;
+  }
+
   async ofTeam(teamId: TeamId): Promise<readonly LineSearchBudget[]> {
     return (
       await this.context.db
