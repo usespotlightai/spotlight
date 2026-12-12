@@ -103,6 +103,11 @@ type Filing =
   | { readonly kind: 'filed'; readonly pattern: Pattern }
   | { readonly kind: 'claimed'; readonly claim: SearchClaim };
 
+// Where a station's refusal may no longer hold: one station, a line (stationId null), or a workspace.
+export type RefusalsAt =
+  | { readonly lineId: LineId; readonly stationId: StationId | null }
+  | { readonly workspaceId: WorkspaceId };
+
 export class PatternFiling {
   constructor(
     private readonly patterns: PatternRepository,
@@ -263,49 +268,57 @@ export class PatternFiling {
 
   // A line whose settings changed (a raised request limit or ceiling, say) asks again at once for the searches its stations refused, then fills its slots.
   async lineChanged(lineId: LineId): Promise<void> {
-    await this.transaction.inTransaction(async () => {
-      for (const each of await this.patterns.ofLineLocked(lineId)) {
-        const lifted = each.searchRefusalLifted();
-
-        if (lifted !== each) {
-          await this.patterns.save(lifted);
-        }
-      }
-    });
-
+    await this.refusalsLifted(lineId, () => true);
     await this.fillSlots(lineId);
   }
 
   // The same, for the station patterns of one station, once a replay let go of the station's replay set.
   async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
-    await this.refusalsLifted(lineId, (each) =>
-      each.searchedStation.equals(stationId),
-    );
+    await this.refusalsAskedAgain({ lineId, stationId });
   }
 
-  // A search of the workspace came to its result, or its config pull request settled: what made a station refuse a search (a result still pending, a pull request still open) may have stopped holding. Each refusal is asked again, so the station says afresh whether, and why, it still refuses.
-  async searchesSettled(workspaceId: WorkspaceId): Promise<void> {
-    const refused = (await this.patterns.ofWorkspace(workspaceId)).filter(
-      (each) => each.searchRefusal !== null,
-    );
-
-    const lines = new Map(
-      refused.map((each) => [each.lineId.value, each.lineId]),
-    );
-
-    for (const lineId of lines.values()) {
-      await this.refusalsLifted(lineId, () => true);
+  // What a station's refusal was decided on may have changed: a search settled, a calibration was read, a month was committed or freed, or Spotlight started with rules that may decide otherwise. Each refusal it may touch is asked again at once, so the station says afresh whether, and why, it still refuses; a refusal never outlives what it was decided on (R11-P3-27).
+  async refusalsAskedAgain(at: RefusalsAt): Promise<void> {
+    for (const lineId of await this.linesOf(at)) {
+      if (
+        await this.refusalsLifted(
+          lineId,
+          (each) =>
+            !('lineId' in at) ||
+            at.stationId === null ||
+            each.searchedStation.equals(at.stationId),
+        )
+      ) {
+        await this.fillSlots(lineId);
+      }
     }
   }
 
+  private async linesOf(at: RefusalsAt): Promise<readonly LineId[]> {
+    if ('lineId' in at) {
+      return [at.lineId];
+    }
+
+    const refused = (await this.patterns.ofWorkspace(at.workspaceId)).filter(
+      (each) => each.searchRefusal !== null,
+    );
+
+    return [
+      ...new Map(
+        refused.map((each) => [each.lineId.value, each.lineId]),
+      ).values(),
+    ];
+  }
+
+  // Whether any refusal was lifted.
   private async refusalsLifted(
     lineId: LineId,
     at: (pattern: Pattern) => boolean,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const lifted = (each: Pattern) => each.searchRefusal !== null && at(each);
 
     if (!(await this.patterns.ofLine(lineId)).some(lifted)) {
-      return;
+      return false;
     }
 
     await this.transaction.inTransaction(async () => {
@@ -316,7 +329,7 @@ export class PatternFiling {
       }
     });
 
-    await this.fillSlots(lineId);
+    return true;
   }
 
   // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.

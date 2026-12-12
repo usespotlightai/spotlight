@@ -1470,10 +1470,12 @@ describe('filing station patterns to searches by itself', () => {
       patterns: [present(refusing.stored.get(pattern.id.value))],
     });
 
-    await service.searchesSettled(WorkspaceId.of('ws_other'));
+    await service.refusalsAskedAgain({
+      workspaceId: WorkspaceId.of('ws_other'),
+    });
     expect(asked).toEqual([]);
 
-    await service.searchesSettled(CHECKS_LINE.workspaceId);
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
     expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
@@ -1493,12 +1495,39 @@ describe('filing station patterns to searches by itself', () => {
     });
     clock.at = new Date(NOW.getTime() + 60_000);
 
-    await service.searchesSettled(CHECKS_LINE.workspaceId);
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
 
     expect(stored.get(pattern.id.value)?.searchRefusal).toEqual({
       at: clock.at,
       reason: 'The station took the most requested tests for today.',
     });
+  });
+
+  it('asks again at once for a search refused by sizing once what it is decided on changes at its station or line, not at another station (R11-P3-27)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal:
+        "This search needs 171.00 USD, but the line's searches have 103.26 USD of 150.00 USD monthly_ceiling left until 2027-02-01; set monthly_ceiling to at least 217.74 USD.",
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.refusalsAskedAgain({
+      lineId: CHECKS_LINE.id,
+      stationId: StationId.of('station_other'),
+    });
+    expect(asked).toEqual([]);
+
+    await service.refusalsAskedAgain({
+      lineId: CHECKS_LINE.id,
+      stationId: pattern.searchedStation,
+    });
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
   });
 
   it('leaves a pattern whose search ended without a change to the team', async () => {

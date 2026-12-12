@@ -3,7 +3,10 @@ import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type {
+  PatternFiling,
+  RefusalsAt,
+} from '@maintenance/application/services/pattern-filing.service';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
@@ -24,7 +27,6 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const reopenedNoteOf = (event: PatternReopened): string =>
   event.source === 'corrections'
@@ -96,9 +98,9 @@ export class PatternReactions {
     return this.filing.stationReleased(lineId, stationId);
   }
 
-  // A search or its config pull request settled, so a station that refused a search may take it now, or says afresh why not.
-  onSearchesSettled(workspaceId: WorkspaceId): Promise<void> {
-    return this.filing.searchesSettled(workspaceId);
+  // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, or a month was committed or freed.
+  onSearchTermsChanged(at: RefusalsAt): Promise<void> {
+    return this.filing.refusalsAskedAgain(at);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {

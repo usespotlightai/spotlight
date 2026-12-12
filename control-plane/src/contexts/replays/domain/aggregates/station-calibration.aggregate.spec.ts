@@ -195,6 +195,53 @@ describe('StationCalibration', () => {
     ).toBe(kept);
   });
 
+  it('says what a search of its station is gated on changed when read, read again or let go, and not when it reads the same (R11-P3-27)', () => {
+    const changed = {
+      kind: 'station-calibration.changed',
+      workspaceId: STATION.workspaceId,
+      lineId: STATION.lineId,
+      stationId: STATION.stationId,
+    };
+    const read = StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figures(12),
+      at: NOW,
+    });
+
+    expect(read.pullEvents()).toEqual([expect.objectContaining(changed)]);
+    expect(
+      read
+        .remeasured(
+          {
+            replayId: ReplayId.of('replay_1'),
+            figures: figures(12),
+            at: later(1),
+          },
+          STANDARD,
+        )
+        .pullEvents(),
+    ).toEqual([]);
+    expect(
+      read
+        .remeasured(
+          {
+            replayId: ReplayId.of('replay_2'),
+            figures: figures(15, 3),
+            at: later(1),
+          },
+          STANDARD,
+        )
+        .pullEvents(),
+    ).toEqual([expect.objectContaining(changed)]);
+    expect(read.delete().pullEvents()).toEqual([
+      expect.objectContaining(changed),
+    ]);
+  });
+
   it('changes nothing when its own replay reads the same', () => {
     expect(
       calibration.remeasured(

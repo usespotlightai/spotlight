@@ -30,6 +30,10 @@ import {
   SEARCH_SETTLED,
   type SearchSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/search-settled.integration-event';
+import {
+  SEARCH_TERMS_CHANGED,
+  type SearchTermsChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
 import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -338,12 +342,12 @@ describe('maintenance at a station whose replay set a replay let go of (DOP-46)'
 
 describe('maintenance after a search or its config pull request settles (R11 row 4)', () => {
   const reacting = () => {
-    const onSearchesSettled = vi.fn(async () => {});
+    const onSearchTermsChanged = vi.fn(async () => {});
     const subscribers = maintenanceSubscribers(
       partial<RecordCorrections>({}),
       partial<GroupCorrections>({}),
       partial<FollowThrough>({}),
-      partial<PatternReactions>({ onSearchesSettled }),
+      partial<PatternReactions>({ onSearchTermsChanged }),
       partial<EraseMaintenance>({}),
       partial<DigestRuns>({}),
       partial<FixProofs>({}),
@@ -352,11 +356,11 @@ describe('maintenance after a search or its config pull request settles (R11 row
       partial<CorrectionRetractions>({}),
     );
 
-    return { subscribers, onSearchesSettled };
+    return { subscribers, onSearchTermsChanged };
   };
 
   it('asks again for the searches stations of the workspace refused', async () => {
-    const { subscribers, onSearchesSettled } = reacting();
+    const { subscribers, onSearchTermsChanged } = reacting();
     const settled: SearchSettledIntegrationEvent = {
       kind: SEARCH_SETTLED,
       searchId: 'search_1',
@@ -370,20 +374,47 @@ describe('maintenance after a search or its config pull request settles (R11 row
 
     await subscribers
       .find(
-        (each) => each.name === 'maintenance.ask-again-after-settled-search',
+        (each) =>
+          each.name === 'maintenance.ask-again-after-search-terms-changed',
       )
       ?.handle(settled, anOutboxRecord());
     await subscribers
       .find(
         (each) =>
-          each.name ===
-          'maintenance.ask-again-after-settled-config-pull-request',
+          each.name === 'maintenance.ask-again-after-search-terms-changed',
       )
       ?.handle(pullRequest, anOutboxRecord());
 
-    expect(onSearchesSettled.mock.calls).toEqual([
-      [WorkspaceId.of('ws_1')],
-      [WorkspaceId.of('ws_1')],
+    expect(onSearchTermsChanged.mock.calls).toEqual([
+      [{ workspaceId: WorkspaceId.of('ws_1') }],
+      [{ workspaceId: WorkspaceId.of('ws_1') }],
+    ]);
+  });
+
+  it('asks again where a calibration was read, or a month committed or freed (R11-P3-27)', async () => {
+    const { subscribers, onSearchTermsChanged } = reacting();
+    const changed = subscribers.find(
+      (each) =>
+        each.name === 'maintenance.ask-again-after-search-terms-changed',
+    );
+    const terms = (
+      lineId: string | null,
+      stationId: string | null,
+    ): SearchTermsChangedIntegrationEvent => ({
+      kind: SEARCH_TERMS_CHANGED,
+      workspaceId: 'ws_1',
+      lineId,
+      stationId,
+    });
+
+    await changed?.handle(terms('line_1', 'station_1'), anOutboxRecord());
+    await changed?.handle(terms('line_1', null), anOutboxRecord());
+    await changed?.handle(terms(null, null), anOutboxRecord());
+
+    expect(onSearchTermsChanged.mock.calls).toEqual([
+      [{ lineId: LineId.of('line_1'), stationId: StationId.of('station_1') }],
+      [{ lineId: LineId.of('line_1'), stationId: null }],
+      [{ workspaceId: WorkspaceId.of('ws_1') }],
     ]);
   });
 });

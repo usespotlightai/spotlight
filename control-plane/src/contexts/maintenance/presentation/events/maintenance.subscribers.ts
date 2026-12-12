@@ -78,6 +78,10 @@ import {
   type SearchSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/search-settled.integration-event';
 import {
+  SEARCH_TERMS_CHANGED,
+  type SearchTermsChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
+import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-acted-on.integration-event';
@@ -432,16 +436,23 @@ export const maintenanceSubscribers = (
     [SEARCH_SETTLED],
     (event) => learning.searchSettled(event.searchId),
   ),
-  subscribing<SearchSettledIntegrationEvent>(
-    'maintenance.ask-again-after-settled-search',
-    [SEARCH_SETTLED],
-    (event) => reactions.onSearchesSettled(WorkspaceId.of(event.workspaceId)),
-    { callsOut: true },
-  ),
-  subscribing<ConfigPullRequestSettledIntegrationEvent>(
-    'maintenance.ask-again-after-settled-config-pull-request',
-    [CONFIG_PULL_REQUEST_SETTLED],
-    (event) => reactions.onSearchesSettled(WorkspaceId.of(event.workspaceId)),
+  subscribing<
+    | SearchSettledIntegrationEvent
+    | ConfigPullRequestSettledIntegrationEvent
+    | SearchTermsChangedIntegrationEvent
+  >(
+    'maintenance.ask-again-after-search-terms-changed',
+    [SEARCH_SETTLED, CONFIG_PULL_REQUEST_SETTLED, SEARCH_TERMS_CHANGED],
+    (event) =>
+      reactions.onSearchTermsChanged(
+        event.kind === SEARCH_TERMS_CHANGED && event.lineId !== null
+          ? {
+              lineId: LineId.of(event.lineId),
+              stationId:
+                event.stationId === null ? null : StationId.of(event.stationId),
+            }
+          : { workspaceId: WorkspaceId.of(event.workspaceId) },
+      ),
     { callsOut: true },
   ),
   subscribing<ConfigPullRequestSettledIntegrationEvent>(

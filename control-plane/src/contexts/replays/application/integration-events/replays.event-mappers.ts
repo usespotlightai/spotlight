@@ -1,4 +1,5 @@
 import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import type { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import type { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
@@ -9,6 +10,8 @@ import type { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-s
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
+import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
+import type { StationCalibrated } from '@replays/domain/events/station-calibrated.event';
 import {
   CONFIG_PULL_REQUEST_SETTLED,
   type ConfigPullRequestSettledIntegrationEvent,
@@ -21,6 +24,10 @@ import {
   SEARCH_SETTLED,
   type SearchSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/search-settled.integration-event';
+import {
+  SEARCH_TERMS_CHANGED,
+  type SearchTermsChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
 import { mapping } from '@shared-kernel/application/ports/integration-event-mapper.port';
 
 const settled = (
@@ -46,7 +53,30 @@ const pullRequestSettled = (
   workspaceId: event.workspaceId.value,
 });
 
+const termsChanged = (
+  workspaceId: { readonly value: string },
+  lineId: { readonly value: string } | null,
+  stationId: { readonly value: string } | null,
+): SearchTermsChangedIntegrationEvent => ({
+  kind: SEARCH_TERMS_CHANGED,
+  workspaceId: workspaceId.value,
+  lineId: lineId?.value ?? null,
+  stationId: stationId?.value ?? null,
+});
+
 export const REPLAYS_EVENT_MAPPERS = [
+  mapping<StationCalibrated>('station-calibration.changed', (event) =>
+    termsChanged(event.workspaceId, event.lineId, event.stationId),
+  ),
+  mapping<SearchReplaysPlanned>('search.replays-planned', (event) =>
+    termsChanged(event.workspaceId, null, null),
+  ),
+  mapping<CanaryStarted>('canary.started', (event) =>
+    termsChanged(event.workspaceId, event.lineId, null),
+  ),
+  mapping<CanaryEnded>('canary.ended', (event) =>
+    termsChanged(event.workspaceId, event.lineId, null),
+  ),
   mapping<SearchCandidatePicked>('search.candidate-picked', settled),
   mapping<SearchPickDeclined>('search.pick-declined', settled),
   // A finished search picks next; only a search that stopped short has its result now.
