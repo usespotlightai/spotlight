@@ -14,6 +14,7 @@ const setUp = (drift: RunFactsDrift = { checked: 4, repaired: [] }) => {
   const facts: RunFactsMaintenance = {
     repairEndedSince: vi.fn().mockResolvedValue(drift),
     projectWithoutStationOutcome: vi.fn().mockResolvedValue(0),
+    projectUnsettledAmong: vi.fn(),
     rebuild: vi.fn(),
     workspaces: vi.fn(),
   };

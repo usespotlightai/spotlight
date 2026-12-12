@@ -19,7 +19,16 @@ import { inList } from '@platform/persistence/drizzle/in-list';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, getTableColumns, gte, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { union } from 'drizzle-orm/pg-core';
 
 const replaced = Object.fromEntries(
@@ -137,6 +146,29 @@ export class DrizzleRunFacts implements RunFactsPort {
         .where(isNull(runFact.stationOutcome))
         .orderBy(asc(runFact.runId))
         .limit(max)
+    ).map((each) => RunId.of(each.runId));
+  }
+
+  async withoutStationOutcomeAmong(
+    runIds: readonly RunId[],
+  ): Promise<readonly RunId[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    return (
+      await this.context.db
+        .select({ runId: runFact.runId })
+        .from(runFact)
+        .where(
+          and(
+            isNull(runFact.stationOutcome),
+            inArray(
+              runFact.runId,
+              runIds.map((each) => each.value),
+            ),
+          ),
+        )
     ).map((each) => RunId.of(each.runId));
   }
 

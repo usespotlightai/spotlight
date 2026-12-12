@@ -29,6 +29,8 @@ export interface RunFactsMaintenance {
 
   projectWithoutStationOutcome(): Promise<number>;
 
+  projectUnsettledAmong(runIds: readonly RunId[]): Promise<void>;
+
   rebuild(owner: RunFactOwner): Promise<number>;
 
   workspaces(): Promise<readonly string[]>;
@@ -164,6 +166,11 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     }
 
     return runIds.length;
+  }
+
+  // Projects again those of the runs whose fact has no station outcome yet, so a reader never takes a fact stored before the outcome came for a success.
+  async projectUnsettledAmong(runIds: readonly RunId[]): Promise<void> {
+    await this.ofRuns(await this.facts.withoutStationOutcomeAmong(runIds));
   }
 
   async repairEndedSince(since: Date): Promise<RunFactsDrift> {

@@ -8,6 +8,7 @@ import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -25,9 +26,13 @@ export class CorrectionRetractions {
     private readonly logger: LoggerPort,
   ) {}
 
-  // Its run moved to another side of the station's calibrations, which read it again from the verdicts they keep (R11-P3-26).
-  calibrationsReread(stationId: StationId): Promise<void> {
-    return this.calibrations.sidesChanged(stationId);
+  // A cause outside the run was found for a correction, or retracted, or undone: Insights judges the run's station success again first, then the station's calibrations read their sides again from the verdicts they keep (R11-P3-26, R11-P3-34).
+  async calibrationsReread(changed: {
+    readonly stationId: StationId;
+    readonly runId: RunId;
+  }): Promise<void> {
+    await this.success.sendBackCauseChanged([changed.runId]);
+    await this.calibrations.sidesChanged(changed.stationId);
   }
 
   // By a team member, or by null when a person dismissed its review on GitHub.
@@ -45,7 +50,6 @@ export class CorrectionRetractions {
       await this.corrections.save(retracted);
       await this.corrections.causeKnown(retracted.id, 'retracted');
     });
-    await this.judgedAgain(retracted);
 
     this.logger.info(
       {
@@ -82,7 +86,6 @@ export class CorrectionRetractions {
         await this.groupings.save(again);
       }
     });
-    await this.judgedAgain(restored);
 
     this.logger.info(
       {
@@ -94,18 +97,6 @@ export class CorrectionRetractions {
     );
 
     return restored;
-  }
-
-  // Insights judges the run's station success again; a failure there leaves it to Insights' own repair.
-  private async judgedAgain(correction: Correction): Promise<void> {
-    try {
-      await this.success.sendBackCauseChanged([correction.runId]);
-    } catch (error) {
-      this.logger.warn(
-        { err: error, runId: correction.runId.value },
-        'Could not judge the run again after its correction was retracted or restored',
-      );
-    }
   }
 
   // A person dismissed the review on GitHub: the correction its body recorded is retracted.

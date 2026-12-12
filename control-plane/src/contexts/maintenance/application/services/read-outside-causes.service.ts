@@ -1,5 +1,4 @@
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
-import type { RunSuccessPort } from '@maintenance/application/ports/run-success.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type {
   BaseMovedCauses,
@@ -61,7 +60,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
       GroupingNoticesPort,
       'causesUnreadable' | 'causesReadable' | 'causesStuck' | 'causesUnstuck'
     >,
-    private readonly success: RunSuccessPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -221,10 +219,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
         this.recorded(correction, cause, now),
       );
 
-      if (!held) {
-        await this.judgedAgain(correction);
-      }
-
       return held ? 'held' : 'moved';
     } catch (error) {
       if (
@@ -309,18 +303,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
   }
 
   // Whether a pattern being filed or fixed holds the correction, so it is tried again later.
-  // Insights judges the run's station success again once the cause is kept; a failure there leaves it to Insights' own repair.
-  private async judgedAgain(correction: Correction): Promise<void> {
-    try {
-      await this.success.sendBackCauseChanged([correction.runId]);
-    } catch (error) {
-      this.logger.warn(
-        { err: error, runId: correction.runId.value },
-        'Could not judge the run again after its send-back cause was read',
-      );
-    }
-  }
-
   private async recorded(
     correction: Correction,
     cause: OutsideCause,

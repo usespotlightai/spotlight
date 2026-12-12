@@ -420,8 +420,9 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
   { provide: LINE_HAND_OFFS, useClass: DrizzleLineHandOffs },
   {
     provide: RUN_ACCEPTANCE,
-    inject: [STATION_FACTS],
-    useFactory: (facts: StationFactsPort) => new RunAcceptance(facts),
+    inject: [STATION_FACTS, ProjectRunFacts],
+    useFactory: (facts: StationFactsPort, projection: ProjectRunFacts) =>
+      new RunAcceptance(facts, projection),
   },
   {
     provide: SETTLED_RUNS,

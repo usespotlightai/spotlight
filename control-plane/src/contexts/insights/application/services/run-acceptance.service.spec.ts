@@ -12,6 +12,9 @@ import {
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
+// Every fact here was projected with its station outcome.
+const SETTLED = { projectUnsettledAmong: async () => undefined };
+
 const AT = new Date('2026-09-30T11:00:00.000Z');
 
 const ACTOR = UserId.of('user_lin');
@@ -36,6 +39,7 @@ const acceptanceOf = async (
 
   const acceptance = new RunAcceptance(
     new StationFactsInMemory(records, { pullRequests }),
+    SETTLED,
   );
 
   return {
@@ -110,7 +114,10 @@ describe('RunAcceptance', () => {
         endedAt: new Date('2026-09-30T13:00:00.000Z'),
       }).recordAction(PersonAction.of('accepted', AT, ACTOR)),
     );
-    const acceptance = new RunAcceptance(new StationFactsInMemory(records));
+    const acceptance = new RunAcceptance(
+      new StationFactsInMemory(records),
+      SETTLED,
+    );
 
     expect(await acceptance.acceptedRuns(['run_1', 'run_2'])).toEqual(
       new Map([
@@ -125,7 +132,10 @@ describe('RunAcceptance', () => {
     const records = new RunRecordsInMemory();
     await records.add(endedRecord('run_1'));
     await records.add(endedRecord('run_2', { runNumber: 2 }));
-    const acceptance = new RunAcceptance(new StationFactsInMemory(records));
+    const acceptance = new RunAcceptance(
+      new StationFactsInMemory(records),
+      SETTLED,
+    );
 
     expect(
       await acceptance.runNumbers(['run_1', 'run_2', 'run_unknown']),

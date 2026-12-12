@@ -157,7 +157,6 @@ const reading = (
   const unknown = new Set<string>();
   const notices: string[] = [];
   const stuckNotices: string[] = [];
-  const judgedAgain: string[] = [];
   let now = NOW;
   const grouping = TaskGrouping.decided({
     taskId: TASK,
@@ -254,11 +253,6 @@ const reading = (
         stuckNotices.push(`unstuck:${teamId.value}`);
       },
     },
-    {
-      sendBackCauseChanged: async (runIds) => {
-        judgedAgain.push(...runIds.map((each) => each.value));
-      },
-    },
     { now: () => now, sleep: async () => {} },
     { inTransaction: (work) => work() },
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -279,22 +273,22 @@ const reading = (
     unknown,
     notices,
     stuckNotices,
-    judgedAgain,
   };
 };
 
 describe('reading the outside cause of review feedback recorded earlier (R11-P3-13)', () => {
   it('takes a conflict the base’s later work caused out of its pattern, and groups its task again with the cause known', async () => {
     const other = conflictOf('corr_2');
-    const { job, unread, saved, savedPatterns, groupings, asked, judgedAgain } =
-      reading({
-        patterns: [patternOf(conflict, other)],
-      });
+    const { job, unread, saved, savedPatterns, groupings, asked } = reading({
+      patterns: [patternOf(conflict, other)],
+    });
 
     await job.processDue();
 
-    // Insights judges the corrected run's station success again (R11-P3-34).
-    expect(judgedAgain).toEqual([conflict.runId.value]);
+    // Its event has Insights and the station's calibrations read the send-back again (R11-P3-34).
+    expect(
+      saved.flatMap((each) => each.pullEvents()).map((each) => each.kind),
+    ).toContain('correction.caused-outside');
 
     // Read as a length of time after the reviewed run started, so Spotlight's clock need not agree with GitHub's.
     expect(asked.at).toEqual([

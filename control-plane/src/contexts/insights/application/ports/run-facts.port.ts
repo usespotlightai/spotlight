@@ -29,6 +29,11 @@ export interface RunFactsPort {
 
   withoutStationOutcome(max: number): Promise<readonly RunId[]>;
 
+  // Of these runs, those whose stored fact has no station outcome yet.
+  withoutStationOutcomeAmong(
+    runIds: readonly RunId[],
+  ): Promise<readonly RunId[]>;
+
   differing(facts: readonly RunFact[]): Promise<readonly RunId[]>;
 
   workspaces(): Promise<readonly WorkspaceId[]>;

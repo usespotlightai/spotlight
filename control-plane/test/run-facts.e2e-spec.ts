@@ -1,4 +1,5 @@
 import type { ProjectRunFacts } from '@insights/application/services/project-run-facts.service';
+import { RunAcceptance } from '@insights/application/services/run-acceptance.service';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { TaskActions } from '@insights/domain/aggregates/task-actions.aggregate';
@@ -19,6 +20,7 @@ import { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
 import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import { TaskOpening } from '@insights/domain/value-objects/task-opening.vo';
 import { DrizzleInsightsReader } from '@insights/infrastructure/persistence/drizzle/readers/insights.reader';
+import { DrizzleStationFacts } from '@insights/infrastructure/persistence/drizzle/readers/station-facts.reader';
 import type { DrizzlePullRequestRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/pull-request-record.repository';
 import type { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/run-record.repository';
 import type { DrizzleTaskActionsRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-actions.repository';
@@ -877,6 +879,7 @@ describe('run facts', () => {
     await database.db.delete(correction);
     const corrections = new DrizzleCorrectionRepository(
       new DrizzleContext(database.db),
+      { dispatch: async () => undefined },
     );
     const sentBack = (runId: string, taskId: string, key: string) =>
       Correction.noted({
@@ -933,6 +936,21 @@ describe('run facts', () => {
     expect(moved?.sendBackCause).toBe('base-moved');
     expect((await factOf('run_own'))?.sendBackCause).toBeNull();
     expect((await factOf('run_own'))?.stationOutcome).toBe('came-back');
+
+    // A fact stored before the send-back's cause came is projected again before calibration reads it, never taken for a success or a failure on stale fields.
+    await database.db
+      .update(runFact)
+      .set({ stationOutcome: null, sendBackCause: null })
+      .where(eq(runFact.runId, 'run_moved'));
+    const acceptance = new RunAcceptance(
+      new DrizzleStationFacts(new DrizzleContext(database.db)),
+      facts,
+    );
+
+    expect([...(await acceptance.cameBack(['run_moved', 'run_own']))]).toEqual([
+      'run_own',
+    ]);
+    expect((await factOf('run_moved'))?.stationOutcome).toBe('succeeded');
   });
 
   it('stores each run’s station outcome by the station-success rule, projects again facts stored without one, and counts them per station', async () => {

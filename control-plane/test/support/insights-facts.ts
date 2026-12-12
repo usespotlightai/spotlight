@@ -52,7 +52,7 @@ export const projectedInsights = (
     pullRequests,
     new DrizzleRunFacts(context),
     new RunEndings(),
-    new SendBackCauses(new DrizzleCorrectionRepository(context)),
+    new SendBackCauses(new DrizzleCorrectionRepository(context, dispatcher)),
     context,
   );
   const pullRequestFacts = new ProjectPullRequestFacts(

@@ -54,8 +54,9 @@ const retracting = (
   const saved: Correction[] = [];
   const queued = new Map<string, OutsideCause | null>();
   const groupings: TaskGrouping[] = [];
-  const reread: StationId[] = [];
   const judgedAgain: string[] = [];
+  const reread: StationId[] = [];
+  const judgedBeforeReread: number[] = [];
   const grouping = TaskGrouping.decided({
     taskId: TASK,
     workspaceId: WORKSPACE,
@@ -102,6 +103,7 @@ const retracting = (
     {
       sidesChanged: async (stationId) => {
         reread.push(stationId);
+        judgedBeforeReread.push(judgedAgain.length);
       },
     },
     { inTransaction: (work) => work() },
@@ -109,23 +111,40 @@ const retracting = (
     partial<LoggerPort>({ info: () => undefined }),
   );
 
-  return { retractions, saved, queued, groupings, reread, judgedAgain };
+  return {
+    retractions,
+    saved,
+    queued,
+    groupings,
+    judgedAgain,
+    reread,
+    judgedBeforeReread,
+  };
 };
 
 describe('CorrectionRetractions (R11-P3-23)', () => {
+  it('has Insights judge the run again before the station’s calibrations read their sides, once a cause changes (R11-P3-34)', async () => {
+    const { retractions, judgedAgain, reread, judgedBeforeReread } = retracting(
+      [],
+    );
+
+    await retractions.calibrationsReread({
+      stationId: StationId.of('station_1'),
+      runId: RunId.of('run_1'),
+    });
+
+    expect(judgedAgain).toEqual(['run_1']);
+    expect(reread).toEqual([StationId.of('station_1')]);
+    expect(judgedBeforeReread).toEqual([1]);
+  });
+
   it('retracts the correction a dismissed review recorded, and queues its patterns to let it go', async () => {
     const dismissed = reviewed('corr_1', 'review:6306287818');
     const other = reviewed('corr_2', 'review:6306448650');
-    const { retractions, saved, queued, judgedAgain } = retracting([
-      dismissed,
-      other,
-    ]);
+    const { retractions, saved, queued } = retracting([dismissed, other]);
 
     await retractions.reviewDismissed(WORKSPACE, 6306287818);
     await retractions.reviewDismissed(WorkspaceId.of('ws_2'), 6306448650);
-
-    // Insights judges the corrected run's station success again (R11-P3-34).
-    expect(judgedAgain).toEqual([dismissed.runId.value]);
 
     expect(saved.map((each) => [each.id.value, each.retracted])).toEqual([
       ['corr_1', true],

@@ -8,6 +8,7 @@ import type { GroupCorrections } from '@maintenance/application/services/group-c
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
+import type { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import type { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import type { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
@@ -166,10 +167,16 @@ export const maintenanceSubscribers = (
   detecting: UsageDetectionSchedules,
   retractions: CorrectionRetractions,
 ): readonly DomainEventSubscriber[] => [
-  subscribing<CorrectionRetracted | CorrectionRestored>(
+  subscribing<
+    CorrectionRetracted | CorrectionRestored | CorrectionCausedOutside
+  >(
     'maintenance.reread-calibrations-after-correction-retracted',
-    ['correction.retracted', 'correction.restored'],
-    (event) => retractions.calibrationsReread(event.stationId),
+    [
+      'correction.retracted',
+      'correction.restored',
+      'correction.caused-outside',
+    ],
+    (event) => retractions.calibrationsReread(event),
   ),
   subscribing<ReviewDismissedIntegrationEvent>(
     'maintenance.retract-correction-of-dismissed-review',

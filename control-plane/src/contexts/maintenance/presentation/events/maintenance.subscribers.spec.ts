@@ -8,6 +8,7 @@ import type { GroupCorrections } from '@maintenance/application/services/group-c
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
+import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -420,8 +421,10 @@ describe('maintenance after a search or its config pull request settles (R11 row
 });
 
 describe('maintenance after a correction is retracted or restored (R11-P3-26)', () => {
-  it('has the station’s calibrations read again either way', async () => {
-    const calibrationsReread = vi.fn(async () => {});
+  it('has the station’s calibrations read again either way, and when a cause outside the run is found (R11-P3-34)', async () => {
+    const calibrationsReread = vi.fn(
+      async (_changed: { stationId: StationId; runId: RunId }) => {},
+    );
     const subscriber = maintenanceSubscribers(
       partial<RecordCorrections>({}),
       partial<GroupCorrections>({}),
@@ -448,10 +451,20 @@ describe('maintenance after a correction is retracted or restored (R11-P3-26)', 
 
     await subscriber?.handle(new CorrectionRetracted(...of), anOutboxRecord());
     await subscriber?.handle(new CorrectionRestored(...of), anOutboxRecord());
+    await subscriber?.handle(
+      new CorrectionCausedOutside(...of),
+      anOutboxRecord(),
+    );
 
-    expect(calibrationsReread.mock.calls).toEqual([
-      [StationId.of('station_build')],
-      [StationId.of('station_build')],
+    expect(
+      calibrationsReread.mock.calls.map(([changed]) => [
+        changed.stationId.value,
+        changed.runId.value,
+      ]),
+    ).toEqual([
+      ['station_build', 'run_1'],
+      ['station_build', 'run_1'],
+      ['station_build', 'run_1'],
     ]);
   });
 });
