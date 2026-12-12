@@ -32638,91 +32638,6 @@
           "value"
         ]
       },
-      "HostSandboxRequestDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "5d2e8f1a-7c4b-4e9a-b3f6-1a8d0c7e2b95",
-            "description": "The sandbox Spotlight named when it assigned the run"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "RegisteredHarnessRequestDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "claude-code"
-          },
-          "models": {
-            "example": [
-              "claude-sonnet-5",
-              "claude-opus-4-8"
-            ],
-            "description": "The models this harness reported it can answer with, discovered by the runner from the CLI. Empty where the CLI could not enumerate them.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "version": {
-            "type": "string",
-            "example": "2.1.270",
-            "description": "The release of this harness the runner found installed, as the Runners page shows it"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "HostImageRequestDto": {
-        "type": "object",
-        "properties": {
-          "image": {
-            "type": "string",
-            "example": "ghcr.io/acme/api-runner:main",
-            "description": "The image as Spotlight told the host to run it"
-          },
-          "digest": {
-            "type": "string",
-            "example": "ghcr.io/acme/api-runner@sha256:9b2f5c1e0d7a4b3c8e6f1a2d5c7b9e0f3a4d6c8b1e2f5a7c9d0b3e6f8a1c4d7e",
-            "description": "The digest it pulled last, which its sandboxes start from"
-          },
-          "isDefault": {
-            "type": "boolean",
-            "example": false,
-            "description": "Whether this is the host’s default, which runs lines that name no image"
-          },
-          "release": {
-            "type": "string",
-            "example": "v0.3.0",
-            "description": "The release of the runner inside the image"
-          },
-          "harnesses": {
-            "description": "The harnesses the image contains, each with the models found",
-            "type": "array",
-            "items": {
-              "type": "array",
-              "items": {
-                "$ref": "#/components/schemas/RegisteredHarnessRequestDto"
-              }
-            }
-          },
-          "unavailableReason": {
-            "type": "string",
-            "example": "Runner is on release v0.2.0. Minimum version required: v0.3.0",
-            "description": "Why the host will not run it, when it will not"
-          }
-        },
-        "required": [
-          "image",
-          "isDefault"
-        ]
-      },
       "HostHeartbeatRequestDto": {
         "type": "object",
         "properties": {
@@ -32763,23 +32678,23 @@
           },
           "sandboxes": {
             "description": "The sandboxes whose containers it has now",
-            "type": "array",
             "items": {
               "type": "array",
               "items": {
-                "$ref": "#/components/schemas/HostSandboxRequestDto"
+                "type": "hostSandboxRequestDto"
               }
-            }
+            },
+            "type": "array"
           },
           "images": {
             "description": "The runner images it supports or cannot use, each with what it found inside",
-            "type": "array",
             "items": {
               "type": "array",
               "items": {
-                "$ref": "#/components/schemas/HostImageRequestDto"
+                "type": "hostImageRequestDto"
               }
-            }
+            },
+            "type": "array"
           },
           "stopping": {
             "type": "boolean",
@@ -33169,13 +33084,13 @@
         "properties": {
           "harnesses": {
             "description": "The harnesses the runner found installed, each with the models it discovered. What is on a machine is a fact about that machine, so the machine is what says it.",
-            "type": "array",
             "items": {
               "type": "array",
               "items": {
-                "$ref": "#/components/schemas/RegisteredHarnessRequestDto"
+                "type": "registeredHarnessRequestDto"
               }
-            }
+            },
+            "type": "array"
           }
         }
       },
@@ -40758,6 +40673,12 @@
             "example": "One station search, since one cause is in the station config",
             "description": "Where its link goes, one task or one station search, and why in one short line; null while it is not linked"
           },
+          "waitingReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "The line has no maintenance station that takes tasks, so it waits for one.",
+            "description": "Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why"
+          },
           "merges": {
             "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
             "type": "array",
@@ -40843,6 +40764,7 @@
           "link",
           "linked",
           "linkRoute",
+          "waitingReason",
           "merges",
           "source",
           "historyCheck",
@@ -41561,6 +41483,12 @@
             "example": "One station search, since one cause is in the station config",
             "description": "Where its link goes, one task or one station search, and why in one short line; null while it is not linked"
           },
+          "waitingReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "The line has no maintenance station that takes tasks, so it waits for one.",
+            "description": "Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why"
+          },
           "merges": {
             "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
             "type": "array",
@@ -41636,6 +41564,7 @@
           "link",
           "linked",
           "linkRoute",
+          "waitingReason",
           "merges",
           "source",
           "detector",

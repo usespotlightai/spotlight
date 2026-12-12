@@ -57,3 +57,20 @@ describe('what a station search for a link is asked (R9)', () => {
     ).toBe(60);
   });
 });
+
+describe('what a station search for a call Spotlight’s own tools replace is asked (R11-P3-22)', () => {
+  it('asks for a config that tells the agents to call Spotlight’s tool instead', () => {
+    const gh = aToolCallPattern({
+      id: 'pattern_gh',
+      detector: 'failing-tool-call',
+      command: 'gh pr create',
+      error: 'To get started with GitHub CLI, please run: gh auth login',
+      tasks: TASKS,
+      at: AT,
+    });
+
+    expect(searchHypothesisOf(gh, null, [])).toContain(
+      'The agents call `gh pr create`, which fails where `spotlight tools call pull-request` works. Find a station config that brings it under 3 tasks: tell the agents, in the prompt or a skill, to call that instead.',
+    );
+  });
+});

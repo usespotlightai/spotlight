@@ -3,6 +3,10 @@ import {
   toolFailureKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import {
+  spotlightToolFaultOf,
+  spotlightToolOf,
+} from '@maintenance/domain/services/spotlight-tool-faults';
+import {
   type DigestFindingInput,
   type ReadCounts,
   digestDetection,
@@ -163,6 +167,7 @@ const proseOf = (input: {
   tasks: number;
   calls: number;
   which: string;
+  instead: string | null;
 }): FindingProse => {
   const { failures, called, tasks, calls } = input;
 
@@ -195,13 +200,22 @@ const proseOf = (input: {
       ],
     ],
     share: null,
-    proposal: [
-      text('Fix what makes '),
-      value(called),
-      text(
-        ' fail in the runs. Look at the tool config, a setup step, or how the repository says to use it.',
-      ),
-    ],
+    proposal:
+      input.instead === null
+        ? [
+            text('Fix what makes '),
+            value(called),
+            text(
+              ' fail in the runs. Look at the tool config, a setup step, or how the repository says to use it.',
+            ),
+          ]
+        : [
+            text('Tell the agents to call '),
+            value(input.instead),
+            text(', not '),
+            value(called),
+            text('.'),
+          ],
     examplesLead: 'Runs that failed',
   };
 };
@@ -232,13 +246,18 @@ const findingOf = ({
   const called = calledOf(first);
   const which = windowOf(afterFix);
   const calls = failures.reduce((sum, each) => sum + each.calls, 0);
+  const fault = spotlightToolFaultOf({ ...first, error: first.errorKind });
+  const instead = fault === null ? null : spotlightToolOf(fault);
 
   return UsageFinding.found({
     detector: DETECTOR,
     stationId: station.id,
     subject: subjectOf(first),
     summary: `${station.name} runs fail ${called} on ${counted(tasks, 'task', 'tasks')} ${which}: ${shownError}`,
-    proposal: `Fix what makes ${called} fail in the runs: the tool config, a setup step, or how the repository says to use it`,
+    proposal:
+      instead === null
+        ? `Fix what makes ${called} fail in the runs: the tool config, a setup step, or how the repository says to use it`
+        : `Tell the agents to call ${instead}, not ${called}`,
     measure: {
       value: tasks,
       threshold: RULE.evidence.tasks,
@@ -276,6 +295,7 @@ const findingOf = ({
       tasks,
       calls,
       which,
+      instead,
     }),
     examples: examplesOf(failures),
     namedTasks: namedTasksOf(failures, names),

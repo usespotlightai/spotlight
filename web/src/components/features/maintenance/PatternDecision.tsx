@@ -83,6 +83,9 @@ export function PatternDecision({
       {searchRoute !== null && (
         <p className="text-muted-foreground text-sm">{searchRoute}</p>
       )}
+      {pattern.waitingReason !== null && (
+        <p className="text-muted-foreground text-sm">{pattern.waitingReason}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {file}
         {dismiss}

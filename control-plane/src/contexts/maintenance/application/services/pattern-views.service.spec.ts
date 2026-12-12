@@ -1,6 +1,9 @@
 import type { PatternDto } from '@maintenance/application/dto/maintenance.dto';
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
-import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type {
+  LinesPort,
+  MaintainedStation,
+} from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   StationIcon,
@@ -98,7 +101,10 @@ const usagePattern = (examples: readonly UsageExample[]): Pattern =>
     surfaces: true,
   });
 
-const viewsOf = (onLine: readonly Pattern[]) => {
+const viewsOf = (
+  onLine: readonly Pattern[],
+  line: Awaited<ReturnType<LinesPort['line']>> = null,
+) => {
   const taskNames = vi.fn<WorkPort['taskNames']>(
     async () => new Map([['task_named', 'Fix the login form']]),
   );
@@ -109,7 +115,7 @@ const viewsOf = (onLine: readonly Pattern[]) => {
     partial<CorrectionRepository>({ find: async () => [] }),
     partial<CorrectionsWithoutRunPort>({ countOnLine: async () => 0 }),
     partial<PatternRepository>({ ofLine: async () => [...onLine] }),
-    partial<LinesPort>({ line: async () => null }),
+    partial<LinesPort>({ line: async () => line }),
     partial<RunCountsPort>({ atStation: async () => [0, 0] }),
     partial<WorkPort>({ taskNames, mergedPullRequests: async () => [] }),
     { ofLines },
@@ -196,5 +202,30 @@ describe('the views of usage patterns', () => {
     expect(await views.summaries([pattern])).toHaveLength(1);
     expect(taskNames).not.toHaveBeenCalled();
     expect(ofLines).not.toHaveBeenCalled();
+  });
+});
+
+describe('why a pattern waits for the team (R11-P3-22)', () => {
+  it('says why a surfaced pattern the line files no task for waits, and nothing once the line files it', async () => {
+    const surfaced = aSurfacedPattern('pattern_code', NOW);
+    const lineOf = (files: boolean) =>
+      partial<NonNullable<Awaited<ReturnType<LinesPort['line']>>>>({
+        files,
+        searches: true,
+        maxOpen: 3,
+        station: partial<MaintainedStation>({ delivers: 'itself' }),
+      });
+
+    const [off] = await viewsOf([surfaced], lineOf(false)).views.summaries([
+      surfaced,
+    ]);
+    const [on] = await viewsOf([surfaced], lineOf(true)).views.summaries([
+      surfaced,
+    ]);
+
+    expect(off.waitingReason).toBe(
+      'The line does not file tasks by itself, so it waits for you to file one.',
+    );
+    expect(on.waitingReason).toBeNull();
   });
 });

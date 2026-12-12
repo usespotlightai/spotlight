@@ -1,0 +1,79 @@
+import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
+import { waitingReasonOf } from '@maintenance/domain/services/pattern-waiting-reason';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-12-12T02:00:00.000Z');
+
+const ROUTES_ALL = { files: true, searches: true, takesTasks: true };
+
+const codebase = aToolCallPattern({
+  id: 'pattern_git_status',
+  detector: 'failing-tool-call',
+  command: 'git status',
+  error: 'fatal: not a git repository',
+  tasks: ['task_a', 'task_b', 'task_c'],
+  at: NOW,
+});
+
+const station = aToolCallPattern({
+  id: 'pattern_gh',
+  detector: 'failing-tool-call',
+  command: 'gh pr create',
+  error: 'To get started with GitHub CLI, please run: gh auth login',
+  tasks: ['task_a', 'task_b', 'task_c'],
+  at: NOW,
+});
+
+describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
+  it('says nothing while Spotlight files or searches it by itself', () => {
+    expect(waitingReasonOf(codebase, 'task', ROUTES_ALL)).toBeNull();
+    expect(waitingReasonOf(station, 'search', ROUTES_ALL)).toBeNull();
+  });
+
+  it('says why in one sentence when the line routes nothing of its kind', () => {
+    expect(
+      waitingReasonOf(codebase, 'task', { ...ROUTES_ALL, takesTasks: false }),
+    ).toBe(
+      'The line has no maintenance station that takes tasks, so it waits for one.',
+    );
+    expect(
+      waitingReasonOf(codebase, 'task', { ...ROUTES_ALL, files: false }),
+    ).toBe(
+      'The line does not file tasks by itself, so it waits for you to file one.',
+    );
+    expect(
+      waitingReasonOf(station, 'search', { ...ROUTES_ALL, searches: false }),
+    ).toBe(
+      'The line does not search its stations by itself, so it waits for you to start one.',
+    );
+  });
+
+  it('leaves a filed pattern, and one linked under another, to their route', () => {
+    const none = { files: false, searches: false, takesTasks: false };
+
+    expect(
+      waitingReasonOf(aFiledPattern('filed', NOW), 'task', none),
+    ).toBeNull();
+    expect(
+      waitingReasonOf(
+        codebase.linkedTo(station, 'Same fault', NOW),
+        'search',
+        none,
+      ),
+    ).toBeNull();
+  });
+
+  it('gives every surfaced, unrouted pattern on a line that routes nothing a reason or a team step', () => {
+    const none = { files: false, searches: false, takesTasks: false };
+
+    for (const filesTo of [
+      'task',
+      'search',
+      'memory',
+      'memory-change',
+    ] as const) {
+      expect(waitingReasonOf(codebase, filesTo, none)).not.toBeNull();
+    }
+  });
+});
