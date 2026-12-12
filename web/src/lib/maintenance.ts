@@ -480,6 +480,19 @@ export const fixOf = (pattern: Pattern): string | null => {
   return `${since}. ${comparedWithBefore(pattern.fix)}.`;
 };
 
+// The before/after verdict or harm watch on its search's merged change: while due, and what it found once it ended, so that one no run tried does not vanish.
+export const changeVerdictOf = (pattern: Pattern): string | null => {
+  const ended = pattern.changeVerdict;
+
+  if (ended !== null) {
+    return `${ended.says} Ended ${dayOf(ended.endedAt)}.`;
+  }
+
+  const wait = pattern.verdictWait;
+
+  return wait === null ? null : `${wait.says} Due by ${dayOf(wait.verdictBy)}.`;
+};
+
 export const historyCheckOf = (pattern: Pattern): string | null => {
   if (pattern.source !== 'corrections' || pattern.historyCheck === null) {
     return null;

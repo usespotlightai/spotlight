@@ -11,8 +11,10 @@ import {
   REDISCOVERY_PATTERN_ID,
   RETRY_LOOP_PATTERN_ID,
   TOOL_CALL_PATTERN_ID,
+  UNEXERCISED_REMOVAL_PATTERN_ID,
   USAGE_PATTERN_ID,
   WASTED_ORDER_PATTERN_ID,
+  WATCHED_REMOVAL_PATTERN_ID,
 } from '@/mocks/world/patterns';
 import { type PageArgs, pageStory } from '@/stories/application';
 
@@ -82,4 +84,14 @@ export const WastedOrder: StoryObj<typeof meta> = {
 export const AboutAMemory: StoryObj<typeof meta> = {
   name: 'About a memory',
   args: { pattern: MEMORY_PATTERN_ID },
+};
+
+export const HarmWatched: StoryObj<typeof meta> = {
+  name: 'Change watched for harm',
+  args: { pattern: WATCHED_REMOVAL_PATTERN_ID },
+};
+
+export const HarmWatchNotExercised: StoryObj<typeof meta> = {
+  name: 'Harm watch ended, not exercised',
+  args: { pattern: UNEXERCISED_REMOVAL_PATTERN_ID },
 };
