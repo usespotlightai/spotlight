@@ -57,6 +57,26 @@ describe('calibrationCaveatText', () => {
     );
   });
 
+  it('says in one sentence how many sent-back runs it left out as only conflicting with their base (R11-P3-47)', () => {
+    const caveat = (conflictOnlyRuns: number) =>
+      calibrationCaveatText({
+        kind: 'replay-borderline',
+        borderlines: [{ figure: 'success', count: 13, of: 20 }],
+        conflictOnlyRuns,
+        minSuccess: 0.7,
+        maxSentBackSuccess: 0.5,
+        maxDiscordance: 0.2,
+      });
+
+    expect(caveat(4)).toMatch(
+      / 4 runs were sent back only for a conflict with the base, which no replay meets, so the reading leaves them out\.$/,
+    );
+    expect(caveat(1)).toMatch(
+      / 1 run was sent back only for a conflict with the base, which no replay meets, so the reading leaves it out\.$/,
+    );
+    expect(caveat(0)).not.toMatch(/conflict/);
+  });
+
   it('says a calibration is reading the station instead of asking for one (DOP-74)', () => {
     expect(
       calibrationCaveatText({ kind: 'replay-unread' }, 'measuring'),

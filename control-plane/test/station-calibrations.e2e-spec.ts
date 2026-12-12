@@ -120,6 +120,7 @@ describe('DrizzleStationCalibrationRepository', () => {
       missedClaims: [{ claim: 'Adds a test.', failed: 30, mustHold: false }],
       referenceMisses: 12,
       unreachedRuns: 0,
+      conflictOnlyRuns: 0,
     });
     expect(
       (

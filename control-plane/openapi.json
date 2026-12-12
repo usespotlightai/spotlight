@@ -54491,6 +54491,10 @@
             "type": "number",
             "description": "Replays of the set’s first runs that failed before their agent took a turn, such as when the model provider rejected the runner’s credential. The reading leaves them out"
           },
+          "conflictOnlyRuns": {
+            "type": "number",
+            "description": "First runs people sent back only because their branch conflicts with its base. A replay starts from a fixed base and the judge reads the run’s own change, so neither meets the conflict. The reading leaves them out"
+          },
           "pairedTasks": {
             "type": "number",
             "description": "A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together"
@@ -54537,6 +54541,7 @@
           "missedClaims",
           "referenceMisses",
           "unreachedRuns",
+          "conflictOnlyRuns",
           "pairedTasks",
           "discordantTasks",
           "discordance",

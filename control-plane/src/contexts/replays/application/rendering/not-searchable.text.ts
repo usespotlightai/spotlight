@@ -3,6 +3,7 @@ import {
   judgeLooserThanTeam,
   judgeStricterThanTeam,
   unreachedText,
+  conflictOnlyText,
   judgeUnstableAsked,
   judgeUnstableFigures,
   MORE_DECIDED,
@@ -78,6 +79,7 @@ const offLiveWords = (reason: OffLive): Words => {
     .map((each) => offLiveFigure(reason, each));
   const oneSided = oneSidedReading(reason);
   const unreached = unreachedText(reason.unreachedRuns);
+  const conflictOnly = conflictOnlyText(reason.conflictOnlyRuns);
 
   return {
     reason: 'Replays of the live config don’t track live runs.',
@@ -85,6 +87,7 @@ const offLiveWords = (reason: OffLive): Words => {
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),
       ...(unreached === null ? [] : [unreached]),
+      ...(conflictOnly === null ? [] : [conflictOnly]),
       `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
     ].join(' '),
   };
