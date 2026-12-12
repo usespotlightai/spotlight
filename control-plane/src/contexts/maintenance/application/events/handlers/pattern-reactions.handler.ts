@@ -171,6 +171,25 @@ export class PatternReactions {
     });
   }
 
+  // A worse change of Spotlight's is undone first by a revert pull request, which needs no search: a search of the worse config is sized on its runs (R11-P3-45).
+  async revertWorseChange(event: PatternChangeWorse): Promise<void> {
+    const outcome = await this.routes.revert({
+      workspaceId: event.workspaceId,
+      pullRequest: event.pullRequest,
+    });
+
+    if (outcome.outcome === 'refused') {
+      this.logger.info(
+        {
+          patternId: event.patternId.value,
+          pullRequest: event.pullRequest.value,
+          reason: outcome.reason,
+        },
+        'Spotlight proposed no revert of the worse change',
+      );
+    }
+  }
+
   onSettled(event: PatternSettled): Promise<void> {
     return this.notices.settled(event.patternId, event.teamId, event.at);
   }

@@ -326,6 +326,10 @@ import {
   type CalibrationRereadsPort,
 } from '@replays/application/ports/calibration-rereads.port';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
+import {
+  CONFIG_REVERTS,
+  type ConfigRevertsPort,
+} from '@replays/application/ports/config-reverts.port';
 import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_AIMS } from '@replays/application/ports/pattern-aims.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
@@ -453,12 +457,18 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: ROUTES,
-    inject: [STATION_SEARCH_REQUESTS, PROPOSED_MEMORIES, RETIREMENT_PROPOSALS],
+    inject: [
+      STATION_SEARCH_REQUESTS,
+      PROPOSED_MEMORIES,
+      RETIREMENT_PROPOSALS,
+      CONFIG_REVERTS,
+    ],
     useFactory: (
       searches: StationSearchRequestsPort,
       memories: ProposedMemoriesPort,
       retirements: RetirementProposalsPort,
-    ) => new Routes(searches, memories, retirements),
+      reverts: ConfigRevertsPort,
+    ) => new Routes(searches, memories, retirements, reverts),
   },
   {
     provide: RUN_COUNTS,

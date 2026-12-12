@@ -9,6 +9,7 @@ import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-r
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
+import { InvalidConfigPullRequestError } from '@replays/domain/exceptions/invalid-config-pull-request.error';
 import {
   CONFIG_PULL_REQUEST_LIFECYCLE,
   type ConfigPullRequestEndEvent,
@@ -184,9 +185,13 @@ export type ConfigPullRequestOrigin =
       readonly candidateId: CandidateId;
     }
   | { readonly kind: 'judge'; readonly proposalId: JudgeProposalId }
-  | { readonly kind: 'ceiling'; readonly raise: CeilingRaise };
+  | { readonly kind: 'ceiling'; readonly raise: CeilingRaise }
+  // Spotlight's pick that made the station worse, which this one undoes.
+  | { readonly kind: 'revert'; readonly reverts: ConfigPullRequestId };
 
 const JUDGE_CLAIMS = 'judge-claims';
+
+const REVERT = 'revert';
 
 const CEILING_NAMES = {
   search: 'search-ceiling',
@@ -352,6 +357,69 @@ export class ConfigPullRequest extends EventRecorder {
     }
 
     return proposed;
+  }
+
+  // The undoing of a pick of Spotlight's that made the station worse, which a person decides on as on the pick. It restores the config from before the pick, so it needs no search.
+  static proposeRevert(input: {
+    id: ConfigPullRequestId;
+    of: ConfigPullRequest;
+    lineKey: string;
+    source: ConfigSourceOf | null;
+    at: Date;
+    by: ChangeActor;
+  }): ConfigPullRequest {
+    const { of } = input;
+
+    if (!of.revertable) {
+      throw new InvalidConfigPullRequestError(
+        'reverts only a merged pick of a search whose config is still live',
+      );
+    }
+
+    const proposed = new ConfigPullRequest({
+      id: input.id,
+      origin: { kind: 'revert', reverts: of.id },
+      station: of.station,
+      stationKey: of.state.stationKey,
+      candidateName: CandidateName.rehydrate(REVERT),
+      branch: BranchName.of(
+        `spotlight/${REVERT}-${of.id.value.slice(0, SEARCH_PREFIX)}`,
+      ),
+      stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
+      retries: 0,
+      lastCommit: null,
+      canaryRoute: null,
+      createdAt: input.at,
+      updatedAt: input.at,
+      version: 0,
+    });
+    const { stage } = proposed.state;
+
+    proposed.record(proposed.wanted(input.by));
+
+    if (stage.kind === 'failed') {
+      proposed.record(proposed.failureOf(stage.reason));
+    }
+
+    return proposed;
+  }
+
+  // A pick of a search, merged and applied, that nothing has undone yet: what a revert may undo.
+  get revertable(): boolean {
+    const { origin, stage } = this.state;
+
+    return (
+      origin.kind === 'search' &&
+      stage.kind === 'merged' &&
+      stage.appliedAt !== null &&
+      stage.revert === null
+    );
+  }
+
+  get reverts(): ConfigPullRequestId | null {
+    const { origin } = this.state;
+
+    return origin.kind === 'revert' ? origin.reverts : null;
   }
 
   static rehydrate(state: State): ConfigPullRequest {
@@ -1067,7 +1135,9 @@ export class ConfigPullRequest extends EventRecorder {
           }
         : origin.kind === 'judge'
           ? { judgeProposalId: origin.proposalId.value, candidate }
-          : { raisedTo: origin.raise.to.amount, candidate },
+          : origin.kind === 'revert'
+            ? { reverts: origin.reverts.value, candidate }
+            : { raisedTo: origin.raise.to.amount, candidate },
     );
 
     return new ConfigPullRequestRequested(

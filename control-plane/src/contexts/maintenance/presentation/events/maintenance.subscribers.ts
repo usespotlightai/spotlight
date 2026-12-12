@@ -544,6 +544,11 @@ export const maintenanceSubscribers = (
     ['pattern.change-worse'],
     (event) => reactions.onChangeWorse(event),
   ),
+  subscribing<PatternChangeWorse>(
+    'maintenance.revert-worse-change',
+    ['pattern.change-worse'],
+    (event) => reactions.revertWorseChange(event),
+  ),
   subscribing<PatternSettled>(
     'maintenance.resolve-settled-pattern-notice',
     ['pattern.settled'],

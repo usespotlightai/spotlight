@@ -236,7 +236,7 @@ describe('ConfigPullRequestBody', () => {
         "No canary runs: at this station's volume one would need about 60 days to decide, longer than the line's canary window.",
       );
       expect(suggested).toContain('Spotlight does not merge it by itself');
-      expect(suggested).toContain('suggests a revert if that gets worse');
+      expect(suggested).toContain('proposes a revert if that gets worse');
       expect(suggested).not.toContain('runs it as a canary');
       expect(
         proposed(

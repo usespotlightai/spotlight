@@ -7,6 +7,10 @@ import type {
   RetirementProposalsPort,
 } from '@memory/application/ports/retirement-proposals.port';
 import type {
+  ConfigRevertRequest,
+  ConfigRevertsPort,
+} from '@replays/application/ports/config-reverts.port';
+import type {
   StationSearchAsk,
   StationSearchProgress,
   StationSearchRequest,
@@ -47,6 +51,7 @@ describe('the routes of a pattern', () => {
       }),
       partial<ProposedMemoriesPort>({}),
       partial<RetirementProposalsPort>({}),
+      partial<ConfigRevertsPort>({}),
     );
 
     expect(await routes.search(ROUTE)).toEqual({ outcome: 'requested' });
@@ -104,6 +109,7 @@ describe('the routes of a pattern', () => {
       }),
       partial<ProposedMemoriesPort>({}),
       partial<RetirementProposalsPort>({}),
+      partial<ConfigRevertsPort>({}),
     );
     const progress = () =>
       routes.progress({
@@ -167,6 +173,7 @@ describe('the routes of a pattern', () => {
       }),
       partial<ProposedMemoriesPort>({}),
       partial<RetirementProposalsPort>({}),
+      partial<ConfigRevertsPort>({}),
     );
 
     await routes.search(ROUTE);
@@ -220,6 +227,7 @@ describe('the routes of a pattern', () => {
       }),
       partial<ProposedMemoriesPort>({}),
       partial<RetirementProposalsPort>({}),
+      partial<ConfigRevertsPort>({}),
     );
 
     expect(
@@ -258,6 +266,7 @@ describe('the routes of a pattern', () => {
             : { outcome: 'proposed', retirementId: 'retirement_1' };
         },
       }),
+      partial<ConfigRevertsPort>({}),
     );
     const route = {
       workspaceId: WorkspaceId.of('ws_1'),
@@ -283,6 +292,43 @@ describe('the routes of a pattern', () => {
     expect(await routes.retire(route)).toEqual({
       outcome: 'refused',
       reason: 'the memory is already retired',
+    });
+  });
+
+  it('asks replays to revert a worse change by its link, and passes a refusal on', async () => {
+    const asked: ConfigRevertRequest[] = [];
+    let refused = false;
+    const routes = new Routes(
+      partial<StationSearchRequestsPort>({}),
+      partial<ProposedMemoriesPort>({}),
+      partial<RetirementProposalsPort>({}),
+      partial<ConfigRevertsPort>({
+        propose: async (request) => {
+          asked.push(request);
+
+          return refused
+            ? { outcome: 'refused', reason: 'The change is no longer live.' }
+            : { outcome: 'proposed', pullRequestId: 'cpr_2' };
+        },
+      }),
+    );
+    const route = {
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+    };
+
+    expect(await routes.revert(route)).toEqual({ outcome: 'proposed' });
+    expect(asked).toEqual([
+      {
+        workspaceId: 'ws_1',
+        pullRequest: 'https://github.com/acme/config/pull/7',
+      },
+    ]);
+
+    refused = true;
+    expect(await routes.revert(route)).toEqual({
+      outcome: 'refused',
+      reason: 'The change is no longer live.',
     });
   });
 });

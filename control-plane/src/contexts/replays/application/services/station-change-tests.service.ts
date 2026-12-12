@@ -11,6 +11,7 @@ import type {
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import {
   type MonthRoom,
+  type PendingRevert,
   type RefusalDetail,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
@@ -56,6 +57,7 @@ import {
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
+import { pendingRevertOf } from '@replays/domain/services/pending-revert';
 import {
   roomForSearch,
   poolOf,
@@ -324,6 +326,10 @@ export class StationChangeTests {
           policy.requestsPerDay,
           schedule.requestsResetAfter(now),
         ),
+        revert:
+          refusal === 'pull-request-open' || refusal === 'monthly-ceiling'
+            ? await this.pendingRevertAt(stationId)
+            : null,
         month:
           refusal === 'monthly-ceiling'
             ? await this.roomNeeded(room.month, {
@@ -492,6 +498,7 @@ export class StationChangeTests {
           ceiling: error.ceiling,
           planned: error.planned,
         },
+        revert: await this.pendingRevertAt(station.stationId),
       });
     }
     if (error instanceof RequestLimitReachedError) {
@@ -1036,6 +1043,21 @@ export class StationChangeTests {
     return (await this.refreshing.refreshBefore(setId, patternTasks))
       ? { kind: 'refreshed' }
       : { kind: 'not-refreshed' };
+  }
+
+  // Spotlight's revert of a worse pick, which a refused search points to (R11-P3-45).
+  private async pendingRevertAt(
+    stationId: StationId,
+  ): Promise<PendingRevert | null> {
+    const reverts = await this.pullRequests.revertsAt(stationId);
+    const revert = pendingRevertOf(
+      reverts,
+      await this.pullRequests.findMany(
+        reverts.flatMap((each) => (each.reverts ? [each.reverts] : [])),
+      ),
+    );
+
+    return revert && { open: revert.isOpen, url: revert.url?.value ?? null };
   }
 
   private refused(

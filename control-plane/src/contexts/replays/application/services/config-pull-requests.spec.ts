@@ -16,6 +16,7 @@ import {
   CloseStaleConfigPullRequests,
   STALE_COMMENT,
 } from '@replays/application/services/close-stale-config-pull-requests.service';
+import { ConfigReverts } from '@replays/application/services/config-reverts.service';
 import { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
@@ -79,7 +80,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -1501,5 +1502,55 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
     expect(only().current).toBe('failed');
     expect(only().reason?.code).toBe('live-changed');
     expect(editor.raises).toEqual([]);
+  });
+});
+
+describe('opening the revert of a pick that made the station worse (R11-P3-45)', () => {
+  it('writes the seed back over the live pick, and proposes the config it was based on', async () => {
+    await opened();
+    liveIs(PROPOSED);
+    await closedOnHost(true);
+
+    const pick = only();
+    const proposed = await new ConfigReverts(
+      pullRequests,
+      suppliers.lines,
+      IDS,
+      clock,
+      TRANSACTION,
+    ).propose({
+      workspaceId: STATION_VIEW.workspaceId.value,
+      pullRequest: present(pick.url).value,
+    });
+
+    expect(proposed).toMatchObject({ outcome: 'proposed' });
+
+    await opening().processDue();
+
+    const revert = present(
+      [...pullRequests.stored.values()].find((each) => each.reverts !== null),
+    );
+    const seed = present(memory.candidates.get(search.seed.candidateId.value));
+    const picked = present(memory.candidates.get(TERSE.value));
+
+    expect(revert).toMatchObject({
+      current: 'opened',
+      basedOn: PROPOSED,
+      proposing: seed.fingerprint,
+    });
+    expect(itemAt(editor.edits, editor.edits.length - 1)).toMatchObject({
+      seed: picked.block,
+      candidate: seed.block,
+    });
+    const revertOpening = present(
+      itemAt(configs.openings, configs.openings.length - 1),
+    );
+
+    expect(revertOpening.title).toBe(
+      `Revert ${pick.candidateName.value} at the build station`,
+    );
+    expect(revertOpening.body).toContain(
+      `Spotlight's change in ${present(pick.url).value} made the build station worse.`,
+    );
   });
 });

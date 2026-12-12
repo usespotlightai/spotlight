@@ -64,6 +64,13 @@ export interface RefusalDetail {
   readonly liveRuns?: LiveRunsAwaited | null;
   readonly holder?: SetHolder | null;
   readonly control?: ControlShortfall | null;
+  readonly revert?: PendingRevert | null;
+}
+
+// Spotlight's revert of a pick that made the station worse: open, its link null until it opens, or closed by a person while the pick is still live.
+export interface PendingRevert {
+  readonly open: boolean;
+  readonly url: string | null;
 }
 
 // The control tasks gate (b) has outside the pattern, against what bounding a loss within the line's margin needs at the measured A/A discordance.
@@ -516,13 +523,31 @@ const requestLimit = (limit: RequestLimit | undefined): string =>
     ? `${REASONS['request-limit']} Maximum requests a day: ${limit.perDay}. The count resets at ${time(limit.resetsAt)}. To allow more, set requests_per_day in the search block of the station or of the line in Terraform.`
     : REASONS['request-limit'];
 
+const revertOpen = (revert: PendingRevert): string =>
+  `Spotlight proposes reverting the change that made the station worse${revert.url === null ? '' : ` in ${revert.url}`}; a person must merge or close it first.`;
+
+// A search still needed after a person closed the revert points back to it (R11-P3-45).
+const orReopened = (
+  said: string,
+  revert: PendingRevert | null | undefined,
+): string =>
+  revert && !revert.open && revert.url !== null
+    ? `${said.replace(/\.$/, '')}; or reopen the revert in ${revert.url} to search from the config before the change.`
+    : said;
+
 export const stationChangeRefusalReason = (
   refusal: StationChangeRefusal,
   nextMonthStart: Date,
   detail: RefusalDetail = NO_DETAIL,
 ): string => {
   if (refusal === 'monthly-ceiling') {
-    return monthlyCeiling(detail.month, nextMonthStart);
+    return orReopened(
+      monthlyCeiling(detail.month, nextMonthStart),
+      detail.revert,
+    );
+  }
+  if (refusal === 'pull-request-open' && detail.revert?.open === true) {
+    return revertOpen(detail.revert);
   }
 
   if (refusal === 'request-limit') {

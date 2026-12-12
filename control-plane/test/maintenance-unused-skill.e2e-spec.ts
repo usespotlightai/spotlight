@@ -98,6 +98,7 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', retirementId: 'upkeep_1' }),
+  revert: async () => ({ outcome: 'proposed' }),
   progress: async () => progresses.progress(),
   withdraw: async () => undefined,
 };

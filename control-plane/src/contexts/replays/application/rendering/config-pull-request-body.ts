@@ -191,7 +191,7 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
         route.onPass === 'merge'
           ? "As the line's canary setting `on_pass` is `merge`, Spotlight merges it once it opens, unless the live config moved on or GitHub refuses, for example while required checks run: then it says so here and tries again every few hours."
           : "Spotlight does not merge it by itself, as the line's canary setting `on_pass` is `suggest`.",
-        "After the merge, Spotlight compares how often the station's runs are corrected before and after it, and suggests a revert if that gets worse.",
+        "After the merge, Spotlight compares how often the station's runs are corrected before and after it, and proposes a revert if that gets worse.",
       ].join(' ');
     case 'person':
       return `Spotlight proposes it for a person to judge. ${pattern} No canary runs: ${

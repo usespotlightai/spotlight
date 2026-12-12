@@ -109,6 +109,12 @@ export interface RetirementRoute {
   readonly reason: string;
 }
 
+// A merged config change of a pattern's search that made it worse, to undo by a revert pull request.
+export interface RevertRoute {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: PullRequestUrl;
+}
+
 interface Refused {
   readonly outcome: 'refused';
   readonly reason: string;
@@ -120,8 +126,11 @@ export type RetirementOutcome =
   | { readonly outcome: 'proposed'; readonly retirementId: string }
   | Refused;
 
+export type RevertOutcome = { readonly outcome: 'proposed' } | Refused;
+
 export interface RoutesPort {
   search(route: SearchRoute): Promise<RouteOutcome>;
+  revert(route: RevertRoute): Promise<RevertOutcome>;
   progress(ask: SearchAsk): Promise<SearchProgress>;
   withdraw(withdrawal: SearchWithdrawal): Promise<void>;
   remember(route: MemoryRoute): Promise<string>;

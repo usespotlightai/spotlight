@@ -22,6 +22,12 @@ export interface ConfigPullRequestRepository {
     candidateId: CandidateId,
   ): Promise<ConfigPullRequest | null>;
 
+  // The pull request that reverts a pick, if Spotlight proposed one.
+  revertOf(id: ConfigPullRequestId): Promise<ConfigPullRequest | null>;
+
+  // The reverts Spotlight proposed at a station.
+  revertsAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
+
   ofSearch(searchId: SearchId): Promise<readonly ConfigPullRequest[]>;
 
   findMany(

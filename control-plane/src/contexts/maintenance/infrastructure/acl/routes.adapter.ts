@@ -2,6 +2,8 @@ import type {
   MemoryRoute,
   RetirementOutcome,
   RetirementRoute,
+  RevertOutcome,
+  RevertRoute,
   RoutesPort,
   RouteOutcome,
   SearchAsk,
@@ -15,6 +17,7 @@ import { searchAskNameOf } from '@maintenance/infrastructure/acl/search-ask-name
 import { searchedPatternOf } from '@maintenance/infrastructure/acl/searched-pattern';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
+import type { ConfigRevertsPort } from '@replays/application/ports/config-reverts.port';
 import type {
   StationSearchPullRequest,
   StationSearchRequestsPort,
@@ -88,7 +91,19 @@ export class Routes implements RoutesPort {
     private readonly searches: StationSearchRequestsPort,
     private readonly memories: ProposedMemoriesPort,
     private readonly retirements: RetirementProposalsPort,
+    private readonly reverts: ConfigRevertsPort,
   ) {}
+
+  async revert(route: RevertRoute): Promise<RevertOutcome> {
+    const outcome = await this.reverts.propose({
+      workspaceId: route.workspaceId.value,
+      pullRequest: route.pullRequest.value,
+    });
+
+    return outcome.outcome === 'refused'
+      ? { outcome: 'refused', reason: outcome.reason }
+      : { outcome: 'proposed' };
+  }
 
   async search(route: SearchRoute): Promise<RouteOutcome> {
     const outcome = await this.searches.request({

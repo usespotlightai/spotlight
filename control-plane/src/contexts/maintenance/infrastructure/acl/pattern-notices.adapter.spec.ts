@@ -324,7 +324,8 @@ describe('the notice of a surfaced pattern', () => {
         headline: 'The config change in #7 looks worse: consider reverting it',
         points: [
           'The pattern came back 9 in 100 runs in the 28 days after the merge, against 1 in 100 runs in the 28 days before it.',
-          'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
+          'Spotlight opens a pull request that reverts a change it proposed, and never merges it by itself.',
+          'Once reverted, the station does not try this config again against the same live config.',
         ],
       }),
     ]);
