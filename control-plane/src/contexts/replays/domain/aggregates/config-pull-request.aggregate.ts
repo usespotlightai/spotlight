@@ -948,6 +948,19 @@ export class ConfigPullRequest extends EventRecorder {
     if (!reason.waitsForSource) {
       return this.failed(reason, at);
     }
+    // A revert whose fields someone changed after the pick does not wait: waiting would hold the station's one open pull request for what never applies (R11-P3-45).
+    if (this.reverts && reason.code === 'base-changed') {
+      return this.failed(
+        ConfigPullRequestReason.of({
+          code: reason.code,
+          message: `${reason.attribute === null ? 'The config' : `\`${reason.attribute}\``} changed after the pick merged, so Spotlight leaves it as it is.`,
+          attribute: reason.attribute,
+          expression: reason.expression,
+          wanted: reason.wanted,
+        }),
+        at,
+      );
+    }
 
     const blockedSince = stage.kind === 'blocked' ? stage.blockedSince : at;
 

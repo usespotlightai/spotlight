@@ -7,6 +7,7 @@ import {
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -108,6 +109,31 @@ describe('reverting a pick that made the station worse (R11-P3-45)', () => {
     ).toEqual({
       outcome: 'refused',
       reason: 'The change is not live at the station.',
+    });
+  });
+
+  it('answers a duplicate delivery that lost the race with the revert the other proposed', async () => {
+    const { reverts, pullRequests } = revertsWith(pick('pr_1', true));
+    const add = pullRequests.add.bind(pullRequests);
+
+    pullRequests.add = async (added) => {
+      await add(added);
+      throw new ConfigPullRequestVersionConflictError(added.id.value);
+    };
+
+    expect(await reverts.propose(asked)).toMatchObject({
+      outcome: 'proposed',
+    });
+  });
+
+  it('refuses while another pull request holds the station', async () => {
+    const { reverts, pullRequests } = revertsWith(pick('pr_1', true));
+
+    pullRequests.openAtStation = async () => true;
+
+    expect(await reverts.propose(asked)).toEqual({
+      outcome: 'refused',
+      reason: 'A config pull request for the station is open.',
     });
   });
 });

@@ -5,6 +5,6 @@ export const ConfigRevertBody = {
   },
 
   of(reverted: string, stationKey: string): string {
-    return `Spotlight's change in ${reverted} made the ${stationKey} station worse. Merge to bring back the config from before it.\n\n🤖 Proposed by Spotlight.`;
+    return `Spotlight's change in ${reverted} made the ${stationKey} station worse, so merging this brings back the config from before it.\n\n🤖 Proposed by Spotlight.`;
   },
 };

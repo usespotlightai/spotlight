@@ -3517,6 +3517,26 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     );
   });
 
+  it('names its worse change for a revert until it is searched again (R11-P3-45)', () => {
+    const verdict = {
+      confidence: 'medium',
+      before: { count: 1, runs: 100 },
+      after: { count: 9, runs: 100 },
+      pValue: 0.01,
+      at: at(31),
+    } as const;
+    const worse = merged()
+      .joined(member('task_3', at(4)), true)
+      .changeJudged({ ...verdict, kind: 'worse' });
+
+    expect(worse.worseChange).toEqual(worse.searchFix?.pullRequest);
+    expect(worse.worseChange).not.toBeNull();
+    expect(
+      merged().changeJudged({ ...verdict, kind: 'no-effect' }).worseChange,
+    ).toBeNull();
+    expect(merged().worseChange).toBeNull();
+  });
+
   it('reopens a recurred pattern on a not-exercised verdict unmarked, so lessons learn from the recurrence (DOP-51)', () => {
     const recurred = merged().joined(member('task_3', at(4)), true);
     recurred.pullEvents();

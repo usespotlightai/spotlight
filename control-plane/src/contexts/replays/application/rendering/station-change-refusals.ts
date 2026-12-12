@@ -532,7 +532,7 @@ const orReopened = (
   revert: PendingRevert | null | undefined,
 ): string =>
   revert && !revert.open && revert.url !== null
-    ? `${said.replace(/\.$/, '')}; or reopen the revert in ${revert.url} to search from the config before the change.`
+    ? `${said.replace(/\.$/, '')}; or reopen and merge the revert in ${revert.url}, so the next search starts from the config before the change.`
     : said;
 
 export const stationChangeRefusalReason = (

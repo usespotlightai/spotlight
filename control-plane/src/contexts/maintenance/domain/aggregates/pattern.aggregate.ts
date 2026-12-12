@@ -960,6 +960,13 @@ export class Pattern extends EventRecorder {
     return this.s.searchFix;
   }
 
+  // Its search's merged change that made it worse and nothing undid yet: undone first by a revert pull request, before the pattern is searched again (R11-P3-45).
+  get worseChange(): PullRequestUrl | null {
+    const fix = this.s.searchFix;
+
+    return fix?.verdict?.kind === 'worse' ? fix.pullRequest : null;
+  }
+
   get verdictDue(): PatternVerdictDue | null {
     const fix = this.s.searchFix;
 
@@ -1974,7 +1981,7 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one suggests reverting the change; Spotlight never reverts it by itself.
+  // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one has Spotlight propose reverting the change, which it never merges by itself.
   // A fixing or resolved pattern opens again on a worse or no-effect verdict, or on any other but helped once a correction came after the fix; a held usage pattern's settling reopens it after that.
   changeJudged(verdict: ChangeVerdict): Pattern {
     const fix = this.s.searchFix;

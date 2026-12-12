@@ -1550,7 +1550,7 @@ describe('opening the revert of a pick that made the station worse (R11-P3-45)',
       `Revert ${pick.candidateName.value} at the build station`,
     );
     expect(revertOpening.body).toContain(
-      `Spotlight's change in ${present(pick.url).value} made the build station worse.`,
+      `Spotlight's change in ${present(pick.url).value} made the build station worse, so merging this brings back the config from before it.`,
     );
   });
 });

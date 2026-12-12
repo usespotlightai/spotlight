@@ -654,5 +654,21 @@ describe('ConfigPullRequest', () => {
       }
       expect(revertOf(live()).revertable).toBe(false);
     });
+
+    it('fails at once when the config changed after the pick, so the station is not held for a week', () => {
+      const changed = ConfigPullRequestReason.of({
+        code: 'base-changed',
+        message: 'model changed in the repository.',
+        attribute: 'model',
+      });
+      const revert = revertOf(live()).blocked(changed, later(21));
+
+      expect(revert.current).toBe('failed');
+      expect(revert.isOpen).toBe(false);
+      expect(revert.reason?.message).toBe(
+        '`model` changed after the pick merged, so Spotlight leaves it as it is.',
+      );
+      expect(picked().blocked(changed, later(21)).current).toBe('blocked');
+    });
   });
 });

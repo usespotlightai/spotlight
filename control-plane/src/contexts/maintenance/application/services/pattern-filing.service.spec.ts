@@ -37,6 +37,7 @@ import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -1028,6 +1029,7 @@ const searchFiling = (input: {
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const asked: SearchRoute[] = [];
+  const reverted: string[] = [];
   const filed: FiledMaintenanceTask[] = [];
   const clock = { at: NOW };
   const line: MaintainedLine = {
@@ -1049,6 +1051,10 @@ const searchFiling = (input: {
     },
   });
   const routes = partial<RoutesPort>({
+    revert: async (route) => {
+      reverted.push(route.pullRequest.value);
+      return { outcome: 'proposed' };
+    },
     search: async (route) => {
       asked.push(route);
       if (input.failure) {
@@ -1089,6 +1095,7 @@ const searchFiling = (input: {
   return {
     stored,
     asked,
+    reverted,
     filed,
     clock,
     service: new PatternFiling(
@@ -1233,6 +1240,32 @@ describe('filing station patterns to searches by itself', () => {
 
     await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toBe(failure);
     expect(asked).toHaveLength(2);
+  });
+
+  it('asks again for the revert of its worse change before it searches again, as the first ask may meet another open pull request (R11-P3-45)', async () => {
+    const change = PullRequestUrl.of('https://github.com/acme/api/pull/41');
+    const pattern = searched(missingBash())
+      .configChangeMerged({ pullRequest: change, files: null, mergedAt: NOW })
+      .changeJudged({
+        kind: 'worse',
+        confidence: 'medium',
+        before: { count: 1, runs: 100 },
+        after: { count: 9, runs: 100 },
+        pValue: 0.01,
+        at: NOW,
+      });
+    const { service, asked, reverted } = searchFiling({
+      patterns: [pattern],
+      refusal:
+        'Spotlight proposes reverting the change that made the station worse; a person must merge or close it first.',
+    });
+
+    expect(pattern.state).toBe('surfaced');
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(reverted).toEqual([change.value]);
+    expect(asked).toHaveLength(1);
   });
 
   it('files the next waiting pattern when a station refuses the search', async () => {

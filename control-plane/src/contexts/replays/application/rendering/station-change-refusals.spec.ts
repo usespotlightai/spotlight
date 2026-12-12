@@ -371,7 +371,7 @@ describe('stationChangeRefusalReason', () => {
         revert: { open: false, url },
       }),
     ).toBe(
-      `No month at 150.00 USD monthly_ceiling holds this search's smallest plan of 166.00 USD; raise monthly_ceiling to at least 166.00 USD; or reopen the revert in ${url} to search from the config before the change.`,
+      `No month at 150.00 USD monthly_ceiling holds this search's smallest plan of 166.00 USD; raise monthly_ceiling to at least 166.00 USD; or reopen and merge the revert in ${url}, so the next search starts from the config before the change.`,
     );
   });
 

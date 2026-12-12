@@ -5,6 +5,7 @@ import type {
 } from '@replays/application/ports/config-reverts.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -86,6 +87,15 @@ export class ConfigReverts implements ConfigRevertsPort {
     try {
       await this.transaction.inTransaction(() => this.pullRequests.add(revert));
     } catch (error) {
+      // A duplicate change-worse delivery that proposed the same revert at once wins the pick's one revert.
+      const raced =
+        error instanceof ConfigPullRequestVersionConflictError
+          ? await this.pullRequests.revertOf(pick.id)
+          : null;
+
+      if (raced) {
+        return proposed(raced);
+      }
       if (!(error instanceof PullRequestOpenAtStationError)) {
         throw error;
       }
