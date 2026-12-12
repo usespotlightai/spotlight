@@ -4,7 +4,7 @@ import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   type CalibrationOriginals,
   calibrationOriginalsOf,
-  sentBackOf,
+  sentBackSideOf,
 } from '@replays/domain/services/replay-calibration';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -29,7 +29,7 @@ export class UncorrectedRuns {
     return calibrationOriginalsOf(
       runs,
       new Set((await this.insights.acceptedChangesOf(runs)).keys()),
-      sentBackOf(await this.insights.cameBackOf(runs), faulted),
+      sentBackSideOf(await this.insights.cameBackOf(runs), faulted),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       awaiting,
     );

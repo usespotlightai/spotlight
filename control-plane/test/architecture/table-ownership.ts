@@ -16,19 +16,20 @@ import type { Violation } from './violation';
 
 const PLATFORM = 'platform';
 
-const ownerOfPath = (path: string): string => contextOf(path) ?? PLATFORM;
+export const ownerOfPath = (path: string): string =>
+  contextOf(path) ?? PLATFORM;
 
-const ownerOfTable = (name: string): string | null => {
+export const ownerOfTable = (name: string): string | null => {
   const table = tableNamed(name);
 
   return table ? ownerOfPath(table.file) : null;
 };
 
-const TABLE_NAMES: ReadonlySet<string> = new Set(
+export const TABLE_NAMES: ReadonlySet<string> = new Set(
   DRIZZLE_TABLES.map((table) => table.name),
 );
 
-const RAW_TABLE =
+export const RAW_TABLE =
   /\b(?:from|join|into|update|delete\s+from|table)\s+(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?/gi;
 
 const SQL_TAGS = /^sql(\.raw)?\b/;

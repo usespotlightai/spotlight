@@ -3,6 +3,8 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import ts from 'typescript';
 
+import { CONTEXTS as CONTEXT_MAP } from '@/context-map';
+
 import {
   CONTEXTS,
   contextOf,
@@ -15,25 +17,14 @@ import {
 } from './source-index';
 import type { Violation } from './violation';
 
-export const UPSTREAM_CONTEXTS: Readonly<Record<string, readonly string[]>> = {
-  identity: [],
-  secrets: ['identity'],
-  catalog: ['identity'],
-  github: ['identity'],
-  runners: ['identity', 'secrets'],
-  lines: ['identity', 'catalog'],
-  runs: ['identity', 'secrets', 'runners', 'lines'],
-  work: ['catalog', 'github', 'runners', 'lines', 'runs'],
-  configuration: ['work'],
-  'change-review': ['work', 'assist'],
-  memory: ['work', 'lines', 'configuration'],
-  insights: ['change-review', 'memory', 'configuration'],
-  replays: ['change-review', 'insights', 'configuration', 'assist'],
-  integrations: ['configuration'],
-  notifications: ['work'],
-  assist: ['work'],
-  maintenance: ['replays', 'memory'],
-};
+// The context map in src/context-map.ts is the one source of which contexts each context may depend on.
+export const UPSTREAM_CONTEXTS: Readonly<Record<string, readonly string[]>> =
+  Object.fromEntries(
+    Object.entries(CONTEXT_MAP).map(([context, { upstream }]) => [
+      context,
+      upstream,
+    ]),
+  );
 
 export const reachableFrom = (context: string): ReadonlySet<string> => {
   const reached = new Set<string>();

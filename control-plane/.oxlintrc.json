@@ -19,6 +19,7 @@
   },
   "ignorePatterns": [
     "drizzle/**",
+    ".dependency-cruiser.cjs",
     "dist/**",
     "src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts"
   ],
@@ -220,7 +221,11 @@
                   "@runs/**",
                   "!@runs/runs.module",
                   "@assist/**",
-                  "!@assist/assist.module"
+                  "!@assist/assist.module",
+                  "@maintenance/**",
+                  "!@maintenance/maintenance.module",
+                  "@notifications/**",
+                  "!@notifications/notifications.module"
                 ],
                 "message": "The application root composes the context modules: it imports their module classes and nothing else."
               },
@@ -259,6 +264,7 @@
                   "@notifications/**",
                   "@assist/**",
                   "@/**",
+                  "!@/context-map",
                   "../**"
                 ],
                 "message": "The architecture checks read the source as text: they load no bounded context directly; contexts reach them only through the source index."

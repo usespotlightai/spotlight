@@ -42,6 +42,9 @@ jobs:
       - name: Lint
         run: npx oxlint --format github
 
+      - name: Context map (owned concepts, context imports, raw SQL, generated map)
+        run: npm run arch
+
       - name: Unused code and dependencies
         run: npm run knip
 

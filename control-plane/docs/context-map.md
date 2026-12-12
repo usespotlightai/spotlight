@@ -1,0 +1,155 @@
+# Context map
+
+Generated from `src/context-map.ts` by `npm run arch:write`. `npm run arch` fails when this file is stale.
+
+## Contexts
+
+A context may import another only through its public module: `application/ports/`, `application/contracts/` and `<context>.module.ts`. Infrastructure adapters and specs may also translate its `application/dto/` and `application/errors/`. A context depends only on what is upstream of it, directly or through another upstream context.
+
+| Context | Owns | Upstream |
+|---|---|---|
+| assist | Assist sessions: the helper agent sessions other contexts ask for. | work |
+| catalog | The catalog of integrations and tools a team can add. | identity |
+| change-review | Change stacks, push diffs, reviews and their checks. | work, assist |
+| configuration | Team configuration as code: harness profiles, skills and Terraform state. | work |
+| github | GitHub connections, the pull request mirror (mergeability, head checks), webhooks and branch pushes. | identity |
+| identity | Workspaces, teams, members, invites, tokens and OIDC trust. | — |
+| insights | Run facts and station success, pull request records, alerts and config change outcomes. | change-review, memory, configuration |
+| integrations | Integration connections and definitions, hooks, deliveries and tool policies. | configuration |
+| lines | Lines, their stations and variants, and the line settings written in Terraform. | identity, catalog |
+| maintenance | Corrections and their outside causes, patterns, lessons and follow-through. | replays, memory |
+| memory | Team memory: memory sets, proposals and retirements. | work, lines, configuration |
+| notifications | Push subscriptions and the notification stream. | work |
+| replays | Replays, calibration, station searches, picks, canaries and the search budget. | change-review, insights, configuration, assist |
+| runners | Runners, hosts and their outages, pools, sandboxes and egress. | identity, secrets |
+| runs | The run lifecycle: start, harness, journal, usage, archives and how a run ended. | identity, secrets, runners, lines |
+| secrets | Secrets and the grants that hand them to runs. | identity |
+| work | Tasks, their dispatch to stations, chats, inbox requests and notices. | catalog, github, runners, lines, runs |
+
+## Concepts
+
+Each concept has one owner. Others consume its published answer and never re-derive it.
+
+| Concept | Question | Owner | Rule | Published as | Consumers |
+|---|---|---|---|---|---|
+| station-success | Did a run succeed at its station? | insights | `insights/domain/services/run-classification.ts` stationVerdictOf | port `insights/application/ports/run-acceptance.port.ts`<br>port `insights/application/ports/settled-runs.port.ts`<br>port `insights/application/ports/station-run-usage.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | replays, maintenance |
+| outside-cause | Was a send-back or stop not the agent's fault? | maintenance | `maintenance/domain/services/outside-cause.ts` outsideCauseOf | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays, insights |
+| base-moved | Did the base branch take work under the run's pushed head? | github | `github/domain/services/pushes-on-base.ts` headsAgainstBase | port `github/application/ports/branch-pushes.port.ts` | maintenance |
+| correction | Did a person's or agent's correction fault a run's own work? | maintenance | `maintenance/domain/aggregates/correction.aggregate.ts` Correction | inverted-port `replays/application/ports/corrected-runs.port.ts` | replays, insights |
+| calibration | Is the station calibrated? | replays | `replays/domain/services/calibration-status.ts` calibrationStatusOf | port `replays/application/ports/station-search-requests.port.ts`<br>http `replays/application/queries/handlers` | maintenance |
+| search-plan | How big is the search Spotlight plans, and what does its smallest plan cost? | replays | `replays/domain/services/sized-ceilings.ts` searchBudgetOf | http `replays/application/queries/handlers` | — |
+| monthly-budget | How much may a line's searches spend this month? | replays | `replays/domain/services/search-month.ts` monthCeilingsOf | http `replays/application/queries/handlers` | — |
+| pattern | What recurring fault does a station show, and where does it stand? | maintenance | `maintenance/domain/aggregates/pattern.aggregate.ts` Pattern | inverted-port `replays/application/ports/pattern-signals.port.ts`<br>inverted-port `replays/application/ports/pattern-aims.port.ts`<br>inverted-port `replays/application/ports/canary-patterns.port.ts`<br>inverted-port `replays/application/ports/station-themes.port.ts`<br>inverted-port `replays/application/ports/search-ask-titles.port.ts` | replays |
+| waiting-reason | Why is a pattern waiting, and on whom? | maintenance | `maintenance/domain/services/pattern-waiting-reason.ts` waitingReasonOf | http `maintenance/presentation/http/dto/maintenance.response.dto.ts` | — |
+| change-outcome | Did a merged config change make the station better or worse? | insights | `insights/domain/services/change-outcome-verdicts.ts` measureOutcomesOf | read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | — |
+| mergeability | Does a pull request conflict with its base? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | integration-event `shared-kernel/application/integration-events/pull-request-conflicted.integration-event.ts` | integrations, insights |
+| pick | Which of a search's candidates goes forward, or why none does? | replays | `replays/domain/services/pending-pick.ts` pendingPickOf | integration-event `shared-kernel/application/integration-events/search-settled.integration-event.ts`<br>port `replays/application/ports/station-search-requests.port.ts` | maintenance |
+| canary | Did a candidate config pass its canary on live work? | replays | `replays/domain/services/canary-reading.ts` canaryReadingOf | integration-event `shared-kernel/application/integration-events/config-pull-request-settled.integration-event.ts` | maintenance |
+| run | What did a run do, and how did it end? | runs | `runs/application/contracts/run-failure.contract.ts` runEndingCauseOf | port `runs/application/ports/runs.port.ts`<br>integration-event `shared-kernel/application/integration-events/run-ended.integration-event.ts` | downstream |
+| task | Where is a task on its line, and who acts on it next? | work | `work/domain/aggregates/task.aggregate.ts` Task | port `work/application/ports/task-reader.port.ts`<br>integration-event `shared-kernel/application/integration-events/task-passed.integration-event.ts` | downstream |
+| line | What are a line's stations and settings? | lines | `lines/domain/aggregates/line.aggregate.ts` Line | port `lines/application/ports/lines.port.ts`<br>integration-event `shared-kernel/application/integration-events/line-changed.integration-event.ts` | downstream |
+| pull-request | What is a pull request's state on GitHub? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | port `github/application/ports/pull-request.port.ts` | downstream |
+
+Known re-derivations of owned concepts, the fix queue, are in `arch/known-violations.md`.
+
+## Dependencies between contexts
+
+Imports between contexts in `src/contexts`, specs left out (`depcruise --collapse`).
+
+```mermaid
+flowchart LR
+
+subgraph 0["src"]
+subgraph 1["contexts"]
+2["assist"]
+3["catalog"]
+4["change-review"]
+5["configuration"]
+6["github"]
+7["identity"]
+8["insights"]
+9["integrations"]
+A["lines"]
+B["maintenance"]
+C["memory"]
+D["notifications"]
+E["replays"]
+F["runners"]
+G["runs"]
+H["secrets"]
+I["work"]
+end
+end
+2-->G
+2-->I
+3-->7
+4-->G
+4-->6
+4-->I
+4-->7
+4-->F
+4-->2
+5-->7
+5-->A
+5-->F
+5-->H
+5-->G
+5-->I
+6-->7
+8-->I
+8-->5
+8-->6
+8-->A
+8-->C
+8-->7
+8-->G
+9-->I
+9-->7
+9-->H
+9-->A
+9-->6
+9-->5
+9-->G
+A-->3
+A-->7
+B-->E
+B-->A
+B-->6
+B-->I
+B-->8
+B-->4
+B-->7
+B-->C
+B-->2
+C-->5
+C-->6
+C-->7
+C-->A
+C-->I
+D-->7
+D-->I
+E-->4
+E-->5
+E-->6
+E-->7
+E-->8
+E-->A
+E-->G
+E-->H
+E-->I
+E-->2
+F-->7
+F-->H
+G-->7
+G-->A
+G-->F
+G-->H
+H-->7
+I-->3
+I-->6
+I-->7
+I-->A
+I-->F
+I-->G
+I-->H
+```
