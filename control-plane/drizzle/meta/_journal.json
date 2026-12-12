@@ -1114,6 +1114,13 @@
       "when": 1797039655546,
       "tag": "20261212031500_r11_slow_setup_pattern_type",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797042398071,
+      "tag": "20261212022638_r11_spotlight_tool_faults_station",
+      "breakpoints": true
     }
   ]
 }

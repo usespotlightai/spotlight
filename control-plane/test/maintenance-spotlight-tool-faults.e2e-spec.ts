@@ -24,7 +24,7 @@ const MIGRATION = readFileSync(
     __dirname,
     '..',
     'drizzle',
-    '20261212020536_r11_spotlight_tool_faults_station.sql',
+    '20261212022638_r11_spotlight_tool_faults_station.sql',
   ),
   'utf8',
 );
