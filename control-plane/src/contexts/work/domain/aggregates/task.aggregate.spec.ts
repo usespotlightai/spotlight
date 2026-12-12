@@ -1877,6 +1877,63 @@ describe('Task, what it is doing', () => {
       ).toEqual([url]);
     });
 
+    describe('that GitHub’s API limit held', () => {
+      const widgets = Repository.of('acme/widgets');
+
+      it('is opened once the limit resets, though the run ended', () => {
+        const ended = added().assignRun(RUN, LINE).leaveRun(RUN, NOW);
+
+        expect(ended.currentRunId).toBeNull();
+        expect(ended.takesHeldPullRequestIn(widgets)).toBe(true);
+
+        const opened = ended.heldPullRequestOpened(url, NOW, LINE);
+
+        expect(opened.pullRequests).toEqual([url]);
+        expect(
+          opened
+            .pullEvents()
+            .filter((each) => each.kind === 'task.pull-request-opened'),
+        ).toHaveLength(1);
+      });
+
+      it('is not opened once the task finished', () => {
+        const finished = added()
+          .assignRun(RUN, LINE)
+          .finishHere(RUN, LINE, newNote);
+
+        expect(finished.takesHeldPullRequestIn(widgets)).toBe(false);
+        expect(() => finished.heldPullRequestOpened(url, NOW, LINE)).toThrow(
+          InvalidTaskTransitionError,
+        );
+      });
+
+      it('is not opened where the task has one in the repository', () => {
+        const owning = added()
+          .assignRun(RUN, LINE)
+          .recordPullRequest(RUN, url, NOW, LINE);
+        const other = PullRequestUrl.of(
+          'https://github.com/acme/widgets/pull/9',
+        );
+
+        expect(owning.takesHeldPullRequestIn(widgets)).toBe(false);
+        expect(owning.takesHeldPullRequestIn(Repository.of('acme/docs'))).toBe(
+          true,
+        );
+        expect(() => owning.heldPullRequestOpened(other, NOW, LINE)).toThrow(
+          InvalidTaskTransitionError,
+        );
+      });
+
+      it('is not opened for a task that reviews another’s', () => {
+        const reviewing = added().reviews(url, { outside: false }, LINE, NOW);
+
+        expect(reviewing.takesHeldPullRequestIn(widgets)).toBe(false);
+        expect(() => reviewing.heldPullRequestOpened(url, NOW, LINE)).toThrow(
+          InvalidTaskTransitionError,
+        );
+      });
+    });
+
     describe('in several repositories', () => {
       const docs = PullRequestUrl.of('https://github.com/acme/docs/pull/3');
       const opened = () =>

@@ -141,7 +141,8 @@ export class OpenPullRequest {
   /** Opens a pull request GitHub's API limit held, once due; GitHub refusing it again holds it until the next reset. */
   async openHeld(hold: PullRequestOpeningHold): Promise<void> {
     const task = await this.tasks.find(hold.taskId);
-    const line = task ? await this.lines.findByStation(task.stationId) : null;
+    // The line of the station the run asked at, as the run's own opening records it.
+    const line = await this.lines.findByStation(hold.stationId);
 
     if (!task || !line || !task.takesHeldPullRequestIn(hold.repository)) {
       await this.holds.release(hold.taskId, hold.repository);

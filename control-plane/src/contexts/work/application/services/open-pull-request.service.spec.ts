@@ -140,6 +140,7 @@ const opening = (
 ) => {
   const holds = new Map<string, PullRequestOpeningHold>();
   const warned: string[] = [];
+  const stations: string[] = [];
   const saved: Task[] = [];
   const hookCalls: BeforeHookEvent[] = [];
   const compared: unknown[][] = [];
@@ -190,7 +191,12 @@ const opening = (
   const line = lineWorking(over.repositories ?? ['acme/widgets']);
   const service = new OpenPullRequest(
     tasks,
-    partial<LineMapsPort>({ findByStation: async () => line }),
+    partial<LineMapsPort>({
+      findByStation: async (station: StationId) => {
+        stations.push(station.value);
+        return line;
+      },
+    }),
     pullRequests,
     { inTransaction: (work) => work() } satisfies TransactionPort,
     new PullRequestOpeningHook(
@@ -263,6 +269,7 @@ const opening = (
     stored: () => stored,
     holds,
     warned,
+    stations,
     opened,
     edited,
     saved,
@@ -661,12 +668,12 @@ describe('OpenPullRequest', () => {
 describe('a pull request GitHub’s API limit kept from opening', () => {
   const RESET = new Date('2026-08-31T09:40:00.000Z');
   const WIDGETS = Repository.of('acme/widgets');
-  const heldFor = (runId = RUN, resetsAt = NOW) =>
+  const heldFor = (runId = RUN, resetsAt = NOW, station = 'station_1') =>
     PullRequestOpeningHold.placed({
       taskId: task().id,
       repository: WIDGETS,
       runId,
-      stationId: StationId.of('station_1'),
+      stationId: StationId.of(station),
       title: PullRequestTitle.of('Fix the queue'),
       body: 'why',
       resetsAt,
@@ -683,11 +690,14 @@ describe('a pull request GitHub’s API limit kept from opening', () => {
   });
 
   it('opens once due and lands on the task, though the run that asked for it has ended', async () => {
-    const { openHeld, holds, opened, saved } = opening();
-    const hold = heldFor(RunId.of('run_ended'));
+    const { openHeld, holds, opened, saved, stations } = opening();
+    // The task has moved on from the station its run asked at.
+    const hold = heldFor(RunId.of('run_ended'), NOW, 'station_asked');
     holds.set('task_1:acme/widgets', hold);
 
     await openHeld(task(), hold);
+
+    expect(stations).toEqual(['station_asked']);
 
     expect(opened.map((each) => each.body)).toEqual(['why']);
     expect(saved[0]?.pullRequests[0]?.value).toBe(
