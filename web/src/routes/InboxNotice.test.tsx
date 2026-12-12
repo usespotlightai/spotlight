@@ -122,6 +122,32 @@ describe('InboxNotice', () => {
     );
   });
 
+  it('says in one sentence why Spotlight held a judge proposal that only loosens the judge (R11-P3-20)', () => {
+    const held =
+      'Held: Spotlight read no work people sent back, so it can’t show the looser judge still fails it.';
+
+    waiting.mockReturnValue([
+      notice({
+        form: 'advice',
+        headline: 'Spotlight holds a looser judge for the code-review station',
+        points: [
+          held,
+          'Remove “The note ends with a merge line.”: replays of accepted work failed it 12 times, and no one corrects work for it.',
+        ],
+        resolvable: false,
+      }),
+    ]);
+    renderNotice();
+
+    const card = screen.getByRole('article', {
+      name: 'Spotlight holds a looser judge for the code-review station',
+    });
+    const [first] = within(within(card).getByRole('list')).getAllByRole(
+      'listitem',
+    );
+    expect(first).toHaveTextContent(held);
+  });
+
   it('opens the page it links to, within its team, by the label it was sent with', () => {
     renderNotice();
 

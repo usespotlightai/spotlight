@@ -1,4 +1,6 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
+import { BlindLooseningHold } from '@replays/domain/services/blind-loosening-hold';
 import {
   type ClaimEffect,
   type ClaimRef,
@@ -25,10 +27,13 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
+// held: proved, but it loosens the judge and read no work people sent back (R11-P3-20); released: a later reading read that side, or a newer hold at the station replaced it.
 export const JUDGE_PROPOSAL_STAGES = [
   'proving',
   'proposed',
   'declined',
+  'held',
+  'released',
 ] as const;
 
 export type JudgeProposalStage = (typeof JUDGE_PROPOSAL_STAGES)[number];
@@ -167,6 +172,19 @@ const marksOfSome = (
       marks.inapplicable.includes(each) ? [to] : [],
     ),
   };
+
+// Every change until the proposal concluded on which it takes.
+const takenOf = (
+  state: Pick<
+    State,
+    'added' | 'hardened' | 'removed' | 'tightened' | 'effects'
+  >,
+): readonly ClaimRef[] =>
+  changesOf(state).filter(
+    (change) =>
+      state.effects.find((each) => sameRef(each, change))?.taken ??
+      state.effects.length === 0,
+  );
 
 const readOf = (
   reading: Reading,
@@ -310,7 +328,7 @@ export class JudgeProposal {
       );
     }
     if (
-      state.stage === 'proposed' &&
+      (state.stage === 'proposed' || state.stage === 'held') &&
       state.effects.length > 0 &&
       !state.effects.some((each) => each.taken)
     ) {
@@ -329,6 +347,19 @@ export class JudgeProposal {
       throw new InconsistentStateError(
         HOLDER,
         'says why when, and only when, it was declined',
+      );
+    }
+    if (
+      state.stage === 'held' &&
+      (state.after === null ||
+        !BlindLooseningHold.holds(takenOf(state), {
+          before: state.before,
+          after: state.after,
+        }))
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'is held only when it loosens the judge and read no work people sent back',
       );
     }
 
@@ -425,9 +456,7 @@ export class JudgeProposal {
 
   // Every change until the proposal concluded on which it takes.
   takes(change: ClaimRef): boolean {
-    const effect = this.state.effects.find((each) => sameRef(each, change));
-
-    return effect?.taken ?? this.state.effects.length === 0;
+    return takenOf(this.state).some((each) => sameRef(each, change));
   }
 
   get takenAdded(): readonly AddedClaim[] {
@@ -496,6 +525,18 @@ export class JudgeProposal {
 
   get isProving(): boolean {
     return this.state.stage === 'proving';
+  }
+
+  get isHeld(): boolean {
+    return this.state.stage === 'held';
+  }
+
+  // Spotlight holds, rather than opens, a change that loosens the judge on a reading of no work people sent back (R11-P3-20).
+  holdsWith(reading: Reading, effects: readonly ClaimEffect[]): boolean {
+    return BlindLooseningHold.holds(
+      takenOf({ ...this.state, effects }),
+      reading,
+    );
   }
 
   // The claims the judge would check: the station's without the removed ones and with the rewrites in place, then the added ones.
@@ -684,12 +725,12 @@ export class JudgeProposal {
   ): JudgeProposal {
     this.mustProve();
 
-    const taken = this.with({ effects });
+    const taken = this.provenWith(reading, effects, standard);
 
-    if (!taken.movesTowardLive(reading, standard)) {
+    if (taken.holdsWith(reading, effects)) {
       throw new InconsistentStateError(
         HOLDER,
-        'is proposed only when it moves the reading toward live, or makes the judge agree with itself more often',
+        'is proposed by Spotlight only when it tightens the judge or read work people sent back',
       );
     }
 
@@ -699,6 +740,56 @@ export class JudgeProposal {
       pullRequestId,
       concludedAt: at,
     });
+  }
+
+  // Proved, but it loosens the judge and read no work people sent back: it waits for that side, or for a person.
+  heldOn(
+    reading: Reading,
+    effects: readonly ClaimEffect[],
+    standard: CalibrationStandard,
+    at: Date,
+  ): JudgeProposal {
+    this.mustProve();
+
+    return this.provenWith(reading, effects, standard).with({
+      stage: 'held',
+      ...readOf(reading),
+      concludedAt: at,
+    });
+  }
+
+  // A person sends the held change anyway; its pull request says the sent-back side was not read.
+  sentByAPerson(pullRequestId: ConfigPullRequestId, at: Date): JudgeProposal {
+    if (!this.isHeld) {
+      throw new NoHeldJudgeProposalError(this.state.station.stationId);
+    }
+
+    return this.with({ stage: 'proposed', pullRequestId, concludedAt: at });
+  }
+
+  // A later reading, on another replay, that read work people sent back releases the hold; the station is then looked at afresh on it.
+  releasedBy(
+    later: {
+      readonly replayId: ReplayId;
+      readonly figures: CalibrationFigures;
+    },
+    at: Date,
+  ): JudgeProposal {
+    return this.isHeld &&
+      !later.replayId.equals(this.state.replayId) &&
+      BlindLooseningHold.releasedBy(later.figures)
+      ? this.with({ stage: 'released', concludedAt: at })
+      : this;
+  }
+
+  // A newer hold at the station, read on a newer replay, replaces this one: the station waits on one hold at a time.
+  supersededBy(newer: JudgeProposal, at: Date): JudgeProposal {
+    return this.isHeld &&
+      newer.isHeld &&
+      !newer.id.equals(this.state.id) &&
+      newer.station.stationId.equals(this.state.station.stationId)
+      ? this.with({ stage: 'released', concludedAt: at })
+      : this;
   }
 
   declinedAs(
@@ -720,6 +811,23 @@ export class JudgeProposal {
 
   delete(): JudgeProposal {
     return new JudgeProposal(this.state, true);
+  }
+
+  private provenWith(
+    reading: Reading,
+    effects: readonly ClaimEffect[],
+    standard: CalibrationStandard,
+  ): JudgeProposal {
+    const taken = this.with({ effects });
+
+    if (!taken.movesTowardLive(reading, standard)) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'is proposed only when it moves the reading toward live, or makes the judge agree with itself more often',
+      );
+    }
+
+    return taken;
   }
 
   private mustProve(): void {

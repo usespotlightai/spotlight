@@ -115,7 +115,7 @@ export class NoticeSearchResults {
     private readonly healths: SetHealths,
     private readonly findings: SearchFindings,
     private readonly lines: LinesPort,
-    private readonly notices: SearchNoticesPort,
+    private readonly notices: Pick<SearchNoticesPort, 'notify' | 'advise'>,
     private readonly calibrations: Pick<ReplayCalibrations, 'caveatAt'>,
   ) {}
 

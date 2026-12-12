@@ -2,7 +2,10 @@ import type { HashPort } from '@replays/application/ports/hash.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
 import type { StationThemesPort } from '@replays/application/ports/station-themes.port';
-import { keptLine } from '@replays/application/rendering/judge-proposal-body';
+import {
+  HELD_FOR_SENT_BACK,
+  keptLine,
+} from '@replays/application/rendering/judge-proposal-body';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import { reviseReplay } from '@replays/application/services/replay-revisions';
 import { resultPendingAt } from '@replays/application/services/result-pending';
@@ -30,6 +33,7 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
+import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
@@ -79,6 +83,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { MAX_CLAIMS } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 // What one judge session marking a run is expected to cost: about the 90th percentile of change judgings.
@@ -90,6 +95,12 @@ const DAY_MS = 24 * 60 * 60_000;
 
 // A proposal whose marks have not all come back by then is read as unjudged.
 const PROVING_FOR_MS = 2 * DAY_MS;
+
+// The advice that a proposal is held stays until the hold ends.
+const HELD_ABOUT = 'judge-claims-held';
+
+const removalPoint = (each: RemovedClaim): string =>
+  `Remove “${each.claim}”: replays of accepted work failed it ${each.failed} times, and no one corrects work for it.`;
 
 const themeRefOf = (theme: CorrectionTheme): ThemeRef => ({
   key: theme.key,
@@ -229,6 +240,7 @@ export class JudgeProposals implements PendingJobsPort {
       if (proving) {
         await this.settled(proving);
       } else {
+        await this.released(set);
         await this.consider(set);
       }
     } catch (error) {
@@ -237,6 +249,54 @@ export class JudgeProposals implements PendingJobsPort {
         'Spotlight could not look at the judge of a station; it tries again later',
       );
     }
+  }
+
+  // A held proposal is released once the station's reading reads work people sent back; the station is looked at afresh on that reading.
+  private async released(set: ReplaySet): Promise<void> {
+    const held = await this.proposals.heldAt(set.station.stationId);
+    const status =
+      held && settledReadingOf(await this.calibrations.statusOf(set));
+
+    if (!held || !status) {
+      return;
+    }
+
+    const now = this.clock.now();
+    const released = held.releasedBy(status.calibration, now);
+
+    if (released !== held) {
+      await this.saved(released);
+      await this.holdEnded(released, now);
+    }
+  }
+
+  // A person sends a held proposal anyway: its config pull request opens in their name.
+  async sentByAPerson(
+    stationId: StationId,
+    by: ChangeActor,
+  ): Promise<JudgeProposal> {
+    const held = await this.proposals.heldAt(stationId);
+
+    if (!held) {
+      throw new NoHeldJudgeProposalError(stationId);
+    }
+    if (await this.pullRequests.openAtStation(stationId)) {
+      throw new PullRequestOpenAtStationError(stationId);
+    }
+
+    const now = this.clock.now();
+    const sent = await this.opened(
+      held,
+      (id) => held.sentByAPerson(id, now),
+      by,
+      now,
+    );
+
+    if (sent !== held) {
+      await this.holdEnded(sent, now);
+    }
+
+    return sent;
   }
 
   async consider(set: ReplaySet): Promise<JudgeProposal | null> {
@@ -794,6 +854,20 @@ export class JudgeProposals implements PendingJobsPort {
       return declined;
     }
 
+    // A change that loosens the judge, read on no work people sent back, waits for that side (R11-P3-20).
+    if (proposal.holdsWith(reading, effects)) {
+      const earlier = await this.proposals.heldAt(proposal.station.stationId);
+      const held = await this.saved(
+        proposal.heldOn(reading, effects, this.calibrations.standard, now),
+      );
+
+      if (earlier) {
+        await this.superseded(earlier, held, now);
+      }
+      await this.heldNoticed(held, now);
+      return held;
+    }
+
     const proposed = await this.withPullRequest(
       proposal,
       reading,
@@ -814,6 +888,36 @@ export class JudgeProposals implements PendingJobsPort {
     effects: readonly ClaimEffect[],
     now: Date,
   ): Promise<JudgeProposal> {
+    try {
+      return await this.opened(
+        proposal,
+        (id) =>
+          proposal.proposed(
+            reading,
+            effects,
+            this.calibrations.standard,
+            id,
+            now,
+          ),
+        ChangeActor.spotlight(proposal.station.workspaceId),
+        now,
+      );
+    } catch (error) {
+      // Another change opened at the station first: the proposal concludes on a later look.
+      if (error instanceof PullRequestOpenAtStationError) {
+        return proposal;
+      }
+      throw error;
+    }
+  }
+
+  // The proposal concludes with its config pull request, in one transaction.
+  private async opened(
+    proposal: JudgeProposal,
+    concluded: (id: ConfigPullRequestId) => JudgeProposal,
+    by: ChangeActor,
+    now: Date,
+  ): Promise<JudgeProposal> {
     const view = await this.lines.station(
       proposal.station.lineId,
       proposal.station.stationId,
@@ -825,39 +929,85 @@ export class JudgeProposals implements PendingJobsPort {
 
     const id = ConfigPullRequestId.of(this.ids.generate());
 
-    try {
-      return await this.transaction.inTransaction(async () => {
-        const proposed = proposal.proposed(
-          reading,
-          effects,
-          this.calibrations.standard,
+    return this.transaction.inTransaction(async () => {
+      const proposed = concluded(id);
+
+      await this.proposals.save(proposed);
+      await this.pullRequests.add(
+        ConfigPullRequest.proposeJudge({
           id,
-          now,
-        );
+          proposalId: proposal.id,
+          station: proposal.station,
+          stationKey: view.key,
+          lineKey: view.lineKey,
+          source: view.source,
+          at: now,
+          by,
+        }),
+      );
 
-        await this.proposals.save(proposed);
-        await this.pullRequests.add(
-          ConfigPullRequest.proposeJudge({
-            id,
-            proposalId: proposal.id,
-            station: proposal.station,
-            stationKey: view.key,
-            lineKey: view.lineKey,
-            source: view.source,
-            at: now,
-            by: ChangeActor.spotlight(proposal.station.workspaceId),
-          }),
-        );
+      return proposed;
+    });
+  }
 
-        return proposed;
-      });
-    } catch (error) {
-      // Another change opened at the station first: the proposal concludes on a later look.
-      if (error instanceof PullRequestOpenAtStationError) {
-        return proposal;
-      }
-      throw error;
+  // The newer hold replaces an earlier one, so only one waits at the station; one a person sent meanwhile stays sent.
+  private async superseded(
+    earlier: JudgeProposal,
+    newer: JudgeProposal,
+    now: Date,
+  ): Promise<void> {
+    const superseded = earlier.supersededBy(newer, now);
+
+    if (superseded === earlier) {
+      return;
     }
+    try {
+      await this.saved(superseded);
+    } catch (error) {
+      if (!(error instanceof JudgeProposalVersionConflictError)) {
+        throw error;
+      }
+    }
+  }
+
+  private async heldNoticed(held: JudgeProposal, now: Date): Promise<void> {
+    await this.notices
+      .adviseUntilEnded(
+        {
+          workspaceId: held.station.workspaceId,
+          teamId: held.station.teamId,
+          lineId: held.station.lineId,
+          stationId: held.station.stationId,
+          about: HELD_ABOUT,
+          headline: `Spotlight holds a looser judge for the ${held.stationKey} station`,
+          points: [HELD_FOR_SENT_BACK, ...held.takenRemoved.map(removalPoint)],
+        },
+        now,
+      )
+      .catch((error: unknown) =>
+        this.logger.warn(
+          { err: error, proposalId: held.id.value },
+          'The team could not be told about a held judge proposal',
+        ),
+      );
+  }
+
+  private async holdEnded(proposal: JudgeProposal, now: Date): Promise<void> {
+    await this.notices
+      .endAdvice(
+        {
+          teamId: proposal.station.teamId,
+          stationId: proposal.station.stationId,
+          about: HELD_ABOUT,
+        },
+        now,
+      )
+      .catch((error: unknown) =>
+        this.logger.warn(
+          { err: error, proposalId: proposal.id.value },
+          'Spotlight could not end the advice that a judge proposal is held',
+        ),
+      );
   }
 
   private async saved(proposal: JudgeProposal): Promise<JudgeProposal> {
@@ -882,10 +1032,7 @@ export class JudgeProposals implements PendingJobsPort {
         (each) =>
           `Make “${each.claim}” must-hold: people sent work back for it (${each.themes.map((theme) => theme.key).join(', ')}).`,
       ),
-      ...removals.map(
-        (each) =>
-          `Remove “${each.claim}”: replays of accepted work failed it ${each.failed} times, and no one corrects work for it.`,
-      ),
+      ...removals.map(removalPoint),
       ...rewrites.map(
         (each) =>
           `Reword “${each.claim}” as “${each.rewrite}”: the judge marked it differently on ${each.flipped} runs it judged twice.`,

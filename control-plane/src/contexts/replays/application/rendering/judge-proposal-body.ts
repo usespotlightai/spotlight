@@ -10,6 +10,7 @@ import type {
   ThemeRef,
   TightenedClaim,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import { BlindLooseningHold } from '@replays/domain/services/blind-loosening-hold';
 import type { ClaimEffect } from '@replays/domain/services/claim-change-selection';
 import {
   agreementOf,
@@ -216,12 +217,16 @@ const SIDE_TASKS = [
   },
 ] as const;
 
-// A change that removes claims loosens the judge: without work people sent back, nothing shows it still fails that work (R11-P3-20).
+// Where a proposal is held because it loosens the judge and read no work people sent back (R11-P3-20).
+export const HELD_FOR_SENT_BACK =
+  'Held: Spotlight read no work people sent back, so it can’t show the looser judge still fails it.';
+
+// A change that removes claims loosens the judge: without work people sent back, nothing shows it still fails that work (R11-P3-20). Spotlight holds such a change; this says so on one a person sends anyway.
 const unreadSentBackLine = (
   before: CalibrationFigures,
   removed: readonly RemovedClaim[],
 ): readonly string[] =>
-  removed.length > 0 && before.sentBackTasks === 0
+  removed.length > 0 && !BlindLooseningHold.readsSentBack(before)
     ? [
         'Spotlight could not check that the judge still fails work people send back: it read none.',
       ]
