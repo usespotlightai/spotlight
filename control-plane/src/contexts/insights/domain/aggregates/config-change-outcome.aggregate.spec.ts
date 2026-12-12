@@ -93,7 +93,7 @@ const runAt = (
   size: 'small',
   followUps: shape.followUps ?? 0,
   sentBackOrHeld: shape.sentBack ?? false,
-  accepted: !(shape.sentBack ?? false),
+  succeeded: !(shape.sentBack ?? false),
   cost: { amount: 1, currency: 'USD' },
   asked: false,
   runTimeMs: 20_000,
@@ -695,7 +695,7 @@ describe('ConfigChangeOutcome', () => {
     expect(measures.map((each) => each.measure)).toEqual([
       'follow-ups-per-run',
       'sent-back-or-held-rate',
-      'cost-per-accepted-run',
+      'cost-per-successful-run',
       'asked-a-person-rate',
       'run-time',
     ]);

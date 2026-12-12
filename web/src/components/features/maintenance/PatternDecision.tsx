@@ -21,6 +21,7 @@ type PatternDecisionProps = {
   teamId: string;
   pattern: Pattern;
   blocked: string | null;
+  offered: boolean;
   pending: boolean;
   onDecide: (decision: Decision) => void;
   onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
@@ -30,6 +31,7 @@ export function PatternDecision({
   teamId,
   pattern,
   blocked,
+  offered,
   pending,
   onDecide,
   onFileTask,
@@ -37,7 +39,8 @@ export function PatternDecision({
   const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
   const dismissable = waits || settlesByItself(pattern);
-  const fileLabel = waits || filesNow(pattern) ? fileLabelOf(pattern) : null;
+  const fileLabel =
+    offered && (waits || filesNow(pattern)) ? fileLabelOf(pattern) : null;
 
   if (!dismissable && fileLabel === null) {
     return null;

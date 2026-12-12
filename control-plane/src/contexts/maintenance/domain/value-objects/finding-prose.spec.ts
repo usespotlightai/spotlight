@@ -37,7 +37,7 @@ const partsOf = (prose: FindingProse | null): UsageFindingParts => ({
   detector: 'cost-outlier',
   stationId: StationId.of('station_build'),
   subject: null,
-  summary: 'Implementation costs $0.84 per accepted run',
+  summary: 'Implementation costs $0.84 per successful run',
   proposal: null,
   measure: { value: 6, threshold: 3, unit: 'USD', currency: 'USD' },
   runs: 6,

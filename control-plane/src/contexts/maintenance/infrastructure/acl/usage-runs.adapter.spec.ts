@@ -21,7 +21,7 @@ const usage = (runId: string): StationRunUsage => ({
   runId,
   taskId: 'task_1',
   beganAt: NOW,
-  accepted: true,
+  succeeded: true,
   cost: null,
   tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
   context: null,

@@ -37,7 +37,7 @@ const WORSE: readonly MeasureOutcome[] = CHANGE_MEASURES.map((measure) => ({
   verdict:
     measure === 'sent-back-or-held-rate' ? 'worse' : 'no-clear-difference',
   uncompared: null,
-  currency: measure === 'cost-per-accepted-run' ? 'USD' : null,
+  currency: measure === 'cost-per-successful-run' ? 'USD' : null,
   runsBefore: 30,
   runsAfter: 10,
   likeWithLike: true,

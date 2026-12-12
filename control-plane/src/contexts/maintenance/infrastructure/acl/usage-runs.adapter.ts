@@ -31,7 +31,7 @@ const usageRunOf = (
   runId: RunId.of(run.runId),
   taskId: TaskId.of(run.taskId),
   beganAt: run.beganAt,
-  accepted: run.accepted,
+  succeeded: run.succeeded,
   cost: run.cost,
   tokens: run.tokens,
   context: run.context,

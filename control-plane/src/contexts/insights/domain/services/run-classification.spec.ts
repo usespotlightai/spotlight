@@ -2,6 +2,7 @@ import {
   type ClassifiedRun,
   dispositionOf,
   resolutionOf,
+  stationVerdictOf,
 } from '@insights/domain/services/run-classification';
 import { HumanLabel } from '@insights/domain/value-objects/human-label.vo';
 import {
@@ -211,5 +212,29 @@ describe('people’s verdict across every run', () => {
     for (const { each, passes } of runs) {
       expect(each.ending !== 'failed' || !passes).toBe(true);
     }
+  });
+});
+
+describe('stationVerdictOf (R11-P3-24)', () => {
+  it.each([
+    ['handed its work on to the next station', run({ passed: true }), true],
+    [
+      'started at the next station by a person',
+      run({ action: 'started' }),
+      true,
+    ],
+    ['accepted', run({ action: 'accepted' }), true],
+    ['merged after it moved on', run({ passed: true, taskMerged: true }), true],
+    ['sent back', run({ action: 'sent-back' }), false],
+    ['held as wrong', run({ action: 'held-as-wrong' }), false],
+    ['failed without a label', run({ ending: 'failed' }), null],
+    ['completed, and nothing since', run(), null],
+    [
+      'stopped before it handed on',
+      run({ ending: 'stopped', passed: true }),
+      null,
+    ],
+  ])('a run %s did its station’s work: %s', (_, classified, verdict) => {
+    expect(stationVerdictOf(classified)).toBe(verdict);
   });
 });

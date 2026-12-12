@@ -35,7 +35,7 @@ const run = (
     runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
     taskId: TaskId.of(`task_${made % 4}`),
     beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
-    accepted: true,
+    succeeded: true,
     cost: { amount: 0.32, currency: 'USD' },
     tokens: { input: 12_000, output: 800, cacheRead: 40_000, cacheWrite: 0 },
     context:
@@ -60,7 +60,7 @@ const run = (
 
 // A run that died with "Prompt is too long": its last reading came before the read that overflowed it.
 const overflowed = (lastUse: number, hoursAgo: number): UsageRun => {
-  const each = run(lastUse, hoursAgo, { accepted: null });
+  const each = run(lastUse, hoursAgo, { succeeded: null });
 
   return {
     ...each,
@@ -185,9 +185,9 @@ describe('the context pressure detector', () => {
 
   it('shows the 3 runs with the highest use as examples', () => {
     expect(pressed().examples.map((each) => each.note)).toEqual([
-      '95% of a 200k token context window, accepted',
-      '90% of a 200k token context window, accepted',
-      '88% of a 200k token context window, accepted',
+      '95% of a 200k token context window, succeeded',
+      '90% of a 200k token context window, succeeded',
+      '88% of a 200k token context window, succeeded',
     ]);
   });
 
@@ -295,7 +295,7 @@ describe('the context pressure detector', () => {
 
   it('counts a run that overflowed before any reading as full', () => {
     const unread = (hoursAgo: number): UsageRun => ({
-      ...run(null, hoursAgo, { accepted: null }),
+      ...run(null, hoursAgo, { succeeded: null }),
       context: { tokens: null, window: null, overflowed: true },
     });
     const finding = found([

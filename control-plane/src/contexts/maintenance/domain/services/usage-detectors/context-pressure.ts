@@ -90,12 +90,12 @@ const useOf = (run: MeasuredRun): number => {
 const overflowedOf = (runs: readonly MeasuredRun[]): number =>
   runs.filter((each) => each.context.overflowed).length;
 
-const verdictOf = (accepted: boolean | null): string => {
-  if (accepted === null) {
+const verdictOf = (succeeded: boolean | null): string => {
+  if (succeeded === null) {
     return 'not labelled';
   }
 
-  return accepted ? 'accepted' : 'not accepted';
+  return succeeded ? 'succeeded' : 'did not succeed';
 };
 
 const useNoteOf = (run: MeasuredRun): string => {
@@ -365,7 +365,7 @@ const findingOf = (station: UsageStation, measure: Measured): UsageFinding => {
         runId: each.runId,
         taskId: each.taskId,
         beganAt: each.beganAt,
-        note: `${useNoteOf(each)}, ${verdictOf(each.accepted)}`,
+        note: `${useNoteOf(each)}, ${verdictOf(each.succeeded)}`,
         output: null,
         steps: [],
       })),

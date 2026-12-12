@@ -44,6 +44,17 @@ export const resolutionOf = (run: ClassifiedRun): RunResolution => {
   return movesOn(run) ? 'moved-on' : 'other';
 };
 
+// Whether a run did its station's work: a person accepted it, or it handed the work on to the next station; null while nothing says.
+export const stationVerdictOf = (run: ClassifiedRun): boolean | null => {
+  const label = HumanLabel.of(run);
+
+  if (label) {
+    return label.passes;
+  }
+
+  return resolutionOf(run) === 'moved-on' ? true : null;
+};
+
 export const dispositionOf = (run: ClassifiedRun): RunDisposition => {
   const label = HumanLabel.of(run);
 

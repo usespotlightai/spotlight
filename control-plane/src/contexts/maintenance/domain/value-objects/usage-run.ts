@@ -37,8 +37,8 @@ export interface UsageRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
   readonly beganAt: Date;
-  // Null for a run nobody labelled.
-  readonly accepted: boolean | null;
+  // Whether it did its station's work: accepted, or handed on to the next station; null while nothing says.
+  readonly succeeded: boolean | null;
   readonly cost: RunCost | null;
   readonly tokens: RunTokens;
   readonly context: RunContext | null;

@@ -527,7 +527,7 @@ export class HistoryCheckResponseDto {
 }
 
 export class UsageFactResponseDto {
-  @ApiProperty({ example: 'Cost per accepted run' })
+  @ApiProperty({ example: 'Cost per successful run' })
   readonly label: string;
 
   @ApiProperty({ example: '$0.84 over the last 10 runs' })
@@ -1462,7 +1462,7 @@ const FILING_BLOCK = {
   type: String,
   example: 'slots-full',
   description:
-    'What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
+    'What stops filing the pattern now: not-waiting when it does not wait for the team or is about how the team works, which is never filed, search-asked while a station search for it is being asked for, search-refused while the station refused the search Spotlight asked for and Spotlight asks again by itself, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed',
 };
 
 export class PatternFromCorrectionsDetailResponseDto {

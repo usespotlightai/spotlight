@@ -40,7 +40,7 @@ export const WORSE_MEASURES: readonly ChangeMeasureOutcomeResponseDto[] = [
     likeWithLike: true,
   },
   {
-    measure: 'cost-per-accepted-run',
+    measure: 'cost-per-successful-run',
     before: 1.8,
     after: 1.2,
     difference: { estimate: -0.6, low: -1.1, high: -0.2 },
@@ -80,8 +80,8 @@ export const WORSE_MEASURES: readonly ChangeMeasureOutcomeResponseDto[] = [
 export const UNCOMPARED_MEASURES: readonly ChangeMeasureOutcomeResponseDto[] =
   WORSE_MEASURES.map((each) => ({
     ...each,
-    before: each.measure === 'cost-per-accepted-run' ? null : each.before,
-    after: each.measure === 'cost-per-accepted-run' ? null : each.after,
+    before: each.measure === 'cost-per-successful-run' ? null : each.before,
+    after: each.measure === 'cost-per-successful-run' ? null : each.after,
     difference: null,
     verdict: null,
     uncompared: 'few-runs-before',

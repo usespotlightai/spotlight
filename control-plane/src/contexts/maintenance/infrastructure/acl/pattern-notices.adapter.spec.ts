@@ -106,7 +106,7 @@ describe('the notice of a surfaced pattern', () => {
       await noticed({
         ...PLACE,
         summary:
-          'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+          'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
         evidence: {
           source: 'usage',
           detector: 'cost-outlier',
@@ -119,7 +119,7 @@ describe('the notice of a surfaced pattern', () => {
     ).toEqual([
       expect.objectContaining({
         headline:
-          'The runs show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+          'The runs show a usage pattern: Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
         points: ['Cost outlier', '10 runs', '4 tasks'],
       }),
     ]);
@@ -130,7 +130,7 @@ describe('the notice of a surfaced pattern', () => {
       await noticed({
         ...PLACE,
         summary:
-          'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+          'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
         evidence: {
           source: 'usage',
           detector: 'cost-outlier',

@@ -4,6 +4,7 @@ import { slotsFull } from '@maintenance/domain/services/maintenance-slots';
 export const FILING_BLOCKS = [
   'not-waiting',
   'search-asked',
+  'search-refused',
   'no-station',
   'slots-full',
 ] as const;
@@ -23,8 +24,16 @@ export const filingBlockOf = (
 ): FilingBlock | null => {
   const own = pattern.filingBlock(now);
 
-  if (own !== null || pattern.type !== 'codebase') {
+  if (own !== null) {
     return own;
+  }
+
+  if (pattern.searchRefusal !== null) {
+    return 'search-refused';
+  }
+
+  if (pattern.type !== 'codebase') {
+    return null;
   }
 
   if (!line.hasStation) {

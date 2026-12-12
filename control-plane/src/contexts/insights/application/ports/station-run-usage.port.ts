@@ -28,8 +28,8 @@ export interface StationRunUsage {
   readonly runId: string;
   readonly taskId: string;
   readonly beganAt: Date;
-  // Null for a run nobody labelled.
-  readonly accepted: boolean | null;
+  // Whether it did its station's work: accepted, or handed on to the next station; null while nothing says.
+  readonly succeeded: boolean | null;
   readonly cost: StationRunCost | null;
   readonly tokens: StationRunTokens;
   readonly context: StationRunContext | null;

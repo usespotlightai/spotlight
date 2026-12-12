@@ -550,7 +550,7 @@ describe('the outcome of a station config change (e2e)', () => {
             verdict: 'worse',
           }),
           expect.objectContaining({
-            measure: 'cost-per-accepted-run',
+            measure: 'cost-per-successful-run',
             difference: null,
             verdict: null,
           }),
@@ -852,7 +852,7 @@ describe('the outcome of a station config change (e2e)', () => {
       measures: [
         measure('follow-ups-per-run', null),
         measure('sent-back-or-held-rate', null),
-        measure('cost-per-accepted-run', null),
+        measure('cost-per-successful-run', null),
       ],
     });
 
@@ -869,7 +869,7 @@ describe('the outcome of a station config change (e2e)', () => {
     ).toEqual([
       ['follow-ups-per-run', 'few-runs-before'],
       ['sent-back-or-held-rate', 'few-runs-before'],
-      ['cost-per-accepted-run', 'few-runs-before'],
+      ['cost-per-successful-run', 'few-runs-before'],
     ]);
   }, 60_000);
 

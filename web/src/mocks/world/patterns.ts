@@ -514,7 +514,7 @@ const seed = (): Record<string, PatternRecord> => ({
         }),
         facts: [
           {
-            label: 'Cost per accepted run',
+            label: 'Cost per successful run',
             value: '$0.84 over the last 10 runs',
           },
           { label: 'Baseline', value: '$0.32 over the 30 runs before' },

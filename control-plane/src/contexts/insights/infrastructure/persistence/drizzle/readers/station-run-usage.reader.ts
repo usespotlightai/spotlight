@@ -52,9 +52,9 @@ const usageOf = (
   unlabelled: StationRunsUnlabelled,
 ): StationRunUsage | null => {
   const fact: RunFact = factOfRow(row);
-  const label = fact.humanLabel;
+  const verdict = fact.stationVerdict;
 
-  if (!label && !UNLABELLED[unlabelled](fact)) {
+  if (verdict === null && !UNLABELLED[unlabelled](fact)) {
     return null;
   }
 
@@ -69,7 +69,7 @@ const usageOf = (
     runId: fact.runId.value,
     taskId: fact.taskId.value,
     beganAt: fact.end.beganAt,
-    accepted: label ? label.passes : null,
+    succeeded: verdict,
     cost: fact.usage?.spend ?? null,
     tokens: {
       input: tokens?.input ?? null,
@@ -192,7 +192,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         count: read.count,
         order: 'newest',
         kept: read.kept,
-        // Earlier runs stand in for a missing comparison group: only labelled runs can.
+        // Earlier runs stand in for a missing comparison group: only runs with a verdict can.
         unlabelled: 'left-out',
         where: and(
           gte(runFact.beganAt, read.from),

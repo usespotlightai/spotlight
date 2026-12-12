@@ -533,6 +533,8 @@ const FILING_BLOCKS: Record<FilingBlock, string> = {
   'not-waiting': 'This pattern no longer waits for the team.',
   'search-asked':
     'A station search is already asked for. Filing opens again if the search does not start.',
+  'search-refused':
+    'The station refused its last search. Spotlight asks again by itself.',
   'no-station': NEEDS_STATION,
   'slots-full':
     'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
@@ -540,6 +542,10 @@ const FILING_BLOCKS: Record<FilingBlock, string> = {
 
 export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
+
+// A search the station refused is asked again only by Spotlight, so a person is not offered one that would be refused.
+export const filingOffered = (detail: PatternDetail): boolean =>
+  detail.filingBlock !== 'search-refused';
 
 export const PATTERNS_NOTE =
   'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it. A mistake that people corrected too few times to surface is watched, and you can file it now.';

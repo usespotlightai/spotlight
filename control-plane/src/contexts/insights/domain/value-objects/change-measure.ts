@@ -1,7 +1,7 @@
 export const FIRST_CHANGE_MEASURES = [
   'follow-ups-per-run',
   'sent-back-or-held-rate',
-  'cost-per-accepted-run',
+  'cost-per-successful-run',
 ] as const;
 
 export const CHANGE_MEASURES = [
@@ -31,7 +31,7 @@ export const UNCOMPARED_CAUSES = [
   'few-runs-before',
   'few-runs-after',
   'mixed-currencies',
-  'no-accepted-run',
+  'no-successful-run',
   'superseded',
 ] as const;
 

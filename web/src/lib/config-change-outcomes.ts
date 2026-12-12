@@ -21,7 +21,7 @@ type ChangeVerdict = NonNullable<ChangeMeasureOutcome['verdict']>;
 const MEASURE_LABELS: Readonly<Record<ChangeMeasureName, string>> = {
   'follow-ups-per-run': 'Follow-ups per run',
   'sent-back-or-held-rate': 'Sent back or held',
-  'cost-per-accepted-run': 'Cost per accepted run',
+  'cost-per-successful-run': 'Cost per successful run',
   'asked-a-person-rate': 'Asked a person',
   'run-time': 'Run time',
 };
@@ -67,7 +67,7 @@ const amountOf = (measure: ChangeMeasureOutcome, value: number): string => {
       return formatPercent(value);
     case 'run-time':
       return formatDuration(Math.round(value));
-    case 'cost-per-accepted-run':
+    case 'cost-per-successful-run':
       return measure.currency === null
         ? value.toFixed(2)
         : spentIn(value, measure.currency);
@@ -90,7 +90,7 @@ const signed = (measure: ChangeMeasureOutcome, value: number): string => {
 };
 
 const COUNTED_RUNS =
-  'A run counts only when a person accepted it, sent it back or held it, or its pull request merged.';
+  'A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged.';
 
 const SAME_SIZE =
   'Runs before the change count only when they are the same size as runs after it.';
@@ -98,7 +98,7 @@ const SAME_SIZE =
 const countedNote = (measure: ChangeMeasureOutcome): string =>
   [
     COUNTED_RUNS,
-    ...(measure.measure === 'cost-per-accepted-run'
+    ...(measure.measure === 'cost-per-successful-run'
       ? ['For cost, it must also have a known cost.']
       : []),
     ...(measure.likeWithLike ? [SAME_SIZE] : []),
@@ -115,8 +115,8 @@ const uncomparedReason = (
       return `Only ${measure.runsAfter} runs after the change count. A comparison needs ${windowRuns}. ${countedNote(measure)}`;
     case 'mixed-currencies':
       return 'The costs are in different currencies.';
-    case 'no-accepted-run':
-      return 'No run on one side was accepted, so there is no cost per accepted run.';
+    case 'no-successful-run':
+      return 'No run on one side succeeded, so there is no cost per successful run.';
     case 'superseded':
       return 'A newer change took effect before the window was full.';
     case null:
@@ -170,7 +170,7 @@ export const windowLabel = (outcome: ConfigChangeOutcome): string =>
   `${outcome.collected} of ${outcome.windowRuns} runs`;
 
 export const OUTCOME_NOTE =
-  'Spotlight compares the first runs after the change that a person accepted, sent back or held as wrong, with the runs before it. It gives a verdict for each measure when the window is full. Run time is from the start of a run to its end, with the time it waited for an answer from a person.';
+  'Spotlight compares the first runs after the change that handed their work on, or that a person accepted, sent back or held as wrong, with the runs before it. It gives a verdict for each measure when the window is full. Run time is from the start of a run to its end, with the time it waited for an answer from a person.';
 
 export const SUPERSEDED_NOTE =
   'A newer config change took effect before the window was full. Spotlight gives no verdict for this change.';
