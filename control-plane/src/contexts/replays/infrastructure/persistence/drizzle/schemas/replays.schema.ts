@@ -51,6 +51,7 @@ import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-r
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 import { SENT_BACK_MEASURES } from '@replays/domain/value-objects/sent-back-measure';
 import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable-reason';
+import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import type {
   StoredAddedClaim,
   StoredCalibrationFigures,
@@ -384,11 +385,8 @@ export interface StoredPatternAim {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // Absent on aims kept before a search could propose for a canary.
   readonly proof?: 'replay' | 'canary';
-  // Absent on aims kept before DOP-16, whose removesSkills named no skill.
-  readonly unused?: readonly {
-    readonly part: 'skill' | 'tool';
-    readonly name: string;
-  }[];
+  // Absent on aims kept before DOP-16.
+  readonly unused?: readonly UnusedPart[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly countsToolErrors?: boolean;
   // Absent on aims kept before a pattern of corrections could be searched for.

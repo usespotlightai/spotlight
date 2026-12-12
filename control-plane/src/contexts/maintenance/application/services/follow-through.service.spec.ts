@@ -169,6 +169,7 @@ describe('following maintenance through', () => {
               reason: ENDED_BECAUSE,
               waitsFor: 'team',
               comparedOn: null,
+              handOver: null,
             }
           : { state: 'searching' },
       saved,
@@ -214,6 +215,7 @@ describe('following maintenance through', () => {
           reason: ENDED_BECAUSE,
           waitsFor: 'team',
           comparedOn: null,
+          handOver: null,
         }),
       }),
       partial<StationConfigChecks>({}),
@@ -283,6 +285,7 @@ describe('following maintenance through', () => {
         reason: ENDED_BECAUSE,
         waitsFor: 'team',
         comparedOn: null,
+        handOver: null,
       }),
       saved,
     );
@@ -312,6 +315,7 @@ describe('following maintenance through', () => {
         reason: ENDED_BECAUSE,
         waitsFor: 'team',
         comparedOn: null,
+        handOver: null,
       },
     };
     const saved: Pattern[] = [];
@@ -357,6 +361,7 @@ describe('following maintenance through', () => {
         reason: ENDED_BECAUSE,
         waitsFor: 'team',
         comparedOn: null,
+        handOver: null,
       }),
       saved,
     );
@@ -2317,6 +2322,7 @@ describe('following one station search asked for linked patterns (R9)', () => {
       reason: ENDED,
       waitsFor: 'team',
       comparedOn: null,
+      handOver: null,
     });
 
     await service.searchSettled(WorkspaceId.of('ws_1'));
@@ -2333,6 +2339,7 @@ describe('following one station search asked for linked patterns (R9)', () => {
       reason: ENDED,
       waitsFor: 'team',
       comparedOn: null,
+      handOver: null,
     });
 
     await service.searchSettled(WorkspaceId.of('ws_1'));

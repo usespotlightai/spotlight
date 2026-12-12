@@ -116,7 +116,14 @@ const columnsOf = (written: Pattern) => {
     searchEndRetries: written.searchEnd?.waitsFor === 'retry',
     searchEndComparedOn: written.searchEnd?.comparedOn ?? null,
     searchEndSeenTasks: written.searchEnd?.seenTasks ?? null,
-    searchEndHandOver: written.searchEnd?.handOver ?? null,
+    searchEndHandOver: written.searchEnd?.handOver
+      ? {
+          ...written.searchEnd.handOver,
+          changes: written.searchEnd.handOver.changes.map((each) => ({
+            ...each,
+          })),
+        }
+      : null,
     searchRefusedAt: written.searchRefusal?.at ?? null,
     searchRefusalReason: written.searchRefusal?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,

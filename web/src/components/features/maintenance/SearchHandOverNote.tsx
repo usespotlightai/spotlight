@@ -27,14 +27,20 @@ export function SearchHandOverNote({
           {refusalOf(open.error.message)}
         </p>
       )}
-      <div>
-        <Button
-          disabled={open.isPending || open.isSuccess}
-          onClick={() => open.mutate({ teamId, searchId: handOver.searchId })}
-        >
-          Open config pull request
-        </Button>
-      </div>
+      {open.isSuccess ? (
+        <p className="text-muted-foreground text-sm">
+          Spotlight is opening its config pull request.
+        </p>
+      ) : (
+        <div>
+          <Button
+            disabled={open.isPending}
+            onClick={() => open.mutate({ teamId, searchId: handOver.searchId })}
+          >
+            Open config pull request
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

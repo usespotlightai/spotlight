@@ -1,57 +1,51 @@
 import { OpenLeftCandidatePullRequestHandler } from '@replays/application/commands/handlers/open-left-candidate-pull-request.handler';
 import { OpenLeftCandidatePullRequestCommand } from '@replays/application/commands/open-left-candidate-pull-request.command';
-import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import {
   ACTOR,
-  CLOCK,
-  IDS,
   STATION_VIEW,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
 import type { TeamAccess } from '@replays/application/services/team-access';
-import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
-import { NoLeftCandidateError } from '@replays/domain/exceptions/no-left-candidate.error';
+import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SEARCH_ID, STATION } from '@replays/domain/replays.fake-spec';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
-import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
-import type { SearchPick } from '@replays/domain/value-objects/search-pick';
-import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { describe, expect, it } from 'vitest';
 
-const LEFT = CandidateId.of('cand_left');
+const LEFT = CandidateId.of('candidate_one');
 
-const aSearch = (pick: SearchPick | null): Search => {
+// The aggregate spec proves the rule; here the search only records whom it was taken by.
+const leftToAPersonSearch = (): Search => {
   const search: Search = partial<Search>({
     id: SEARCH_ID,
     workspaceId: STATION.workspaceId,
     station: STATION,
-    pick,
-    proposals: [
-      partial<SearchProposal>({
-        candidateId: LEFT,
-        name: CandidateName.searched('no-checks-tool'),
-      }),
-    ],
-    leftCandidateTaken: () => {
-      if (pick?.outcome !== 'declined' || !pick.leftToAPerson) {
-        throw new NoLeftCandidateError();
-      }
+    leftCandidateTaken: (by) => {
+      const events = [
+        new SearchCandidatePicked(SEARCH_ID, STATION.workspaceId, LEFT, by),
+      ];
 
-      return aSearch({ outcome: 'picked', candidateId: pick.leftToAPerson });
+      return partial<Search>({
+        ...search,
+        pick: { outcome: 'picked', candidateId: LEFT },
+        pullEvents: () => events,
+      });
     },
   });
 
   return search;
 };
 
-const opening = async (search: Search, mayPlan = true) => {
+const opening = async (
+  search: Search,
+  { mayPlan = true, openAtStation = false } = {},
+) => {
   const saved: Search[] = [];
-  const added: ConfigPullRequest[] = [];
   const outcome = await new OpenLeftCandidatePullRequestHandler(
     partial<ReplaysAccess>({
       forTeam: async () => partial<TeamAccess>({ mayPlan }),
@@ -64,13 +58,8 @@ const opening = async (search: Search, mayPlan = true) => {
       },
     }),
     partial<ConfigPullRequestRepository>({
-      add: async (each) => {
-        added.push(each);
-      },
+      openAtStation: async () => openAtStation,
     }),
-    partial<LinesPort>({ station: async () => STATION_VIEW }),
-    IDS,
-    CLOCK,
     TRANSACTION,
   ).execute(
     new OpenLeftCandidatePullRequestCommand(
@@ -80,46 +69,36 @@ const opening = async (search: Search, mayPlan = true) => {
     ),
   );
 
-  return { outcome, saved, added };
+  return { outcome, saved };
 };
 
 describe('opening the config pull request of a candidate a search left to a person (R11-P3-25)', () => {
-  it('picks the candidate and opens its config pull request in the person’s name', async () => {
-    const { outcome, saved, added } = await opening(
-      aSearch({
-        outcome: 'declined',
-        reason: 'needs-a-person',
-        leftToAPerson: LEFT,
-      }),
-    );
+  it('picks the candidate in the person’s name, so its config pull request opens like any pick’s', async () => {
+    const search = leftToAPersonSearch();
+    const { outcome, saved } = await opening(search);
 
     expect(outcome).toEqual({ outcome: 'updated', id: SEARCH_ID.value });
     expect(saved.map((each) => each.pick)).toEqual([
       { outcome: 'picked', candidateId: LEFT },
     ]);
-    expect(added).toHaveLength(1);
-    expect(added[0]?.origin).toEqual({
-      kind: 'search',
-      searchId: SEARCH_ID,
-      candidateId: LEFT,
-    });
+    expect(saved[0]?.pullEvents()).toEqual([
+      new SearchCandidatePicked(
+        SEARCH_ID,
+        search.workspaceId,
+        LEFT,
+        ChangeActor.of(ACTOR, search.workspaceId),
+      ),
+    ]);
   });
 
-  it('opens nothing for a search that left no candidate, nor for a caller who may not plan', async () => {
+  it('takes nothing while the station has an open config pull request, nor for a caller who may not plan', async () => {
     await expect(
-      opening(aSearch({ outcome: 'declined', reason: 'no-candidate' })),
-    ).rejects.toThrow('The search left no candidate to a person.');
+      opening(leftToAPersonSearch(), { openAtStation: true }),
+    ).rejects.toThrow('has an open config pull request already');
 
-    const forbidden = await opening(
-      aSearch({
-        outcome: 'declined',
-        reason: 'needs-a-person',
-        leftToAPerson: LEFT,
-      }),
-      false,
-    );
+    const forbidden = await opening(leftToAPersonSearch(), { mayPlan: false });
 
     expect(forbidden.outcome).toEqual({ outcome: 'forbidden', act: 'plan' });
-    expect(forbidden.added).toEqual([]);
+    expect(forbidden.saved).toEqual([]);
   });
 });

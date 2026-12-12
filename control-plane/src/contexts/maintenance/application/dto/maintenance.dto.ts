@@ -1,4 +1,5 @@
 import type { StationIcon } from '@maintenance/application/ports/station-icons.port';
+import type { SearchHandOverChange } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type {
   ChangeOutcome,
@@ -99,13 +100,7 @@ export interface SearchHandOverDto {
   readonly searchId: string;
   readonly candidate: string;
   readonly evidence: string;
-  readonly changes: readonly {
-    readonly part: string;
-    readonly name: string | null;
-    readonly kind: 'added' | 'removed' | 'changed';
-    readonly was: string | null;
-    readonly now: string | null;
-  }[];
+  readonly changes: readonly SearchHandOverChange[];
 }
 
 export interface ConfigFixPartDto {

@@ -1905,7 +1905,7 @@ describe('Search', () => {
 
       left.pullEvents();
 
-      const taken = left.leftCandidateTaken();
+      const taken = left.leftCandidateTaken(BY);
 
       expect(taken.pick).toEqual({
         outcome: 'picked',
@@ -1916,14 +1916,27 @@ describe('Search', () => {
           SEARCH_ID,
           taken.workspaceId,
           CandidateId.of('candidate_one'),
+          BY,
         ),
       ]);
-      expect(() => taken.leftCandidateTaken()).toThrow(NoLeftCandidateError);
+      expect(() => taken.leftCandidateTaken(BY)).toThrow(NoLeftCandidateError);
       expect(() =>
         finished
           .picked({ outcome: 'declined', reason: 'needs-a-person' })
-          .leftCandidateTaken(),
+          .leftCandidateTaken(BY),
       ).toThrow(NoLeftCandidateError);
+      expect(() =>
+        finished
+          .picked({ outcome: 'declined', reason: 'no-candidate' })
+          .leftCandidateTaken(BY),
+      ).toThrow(NoLeftCandidateError);
+      expect(() =>
+        finished.picked({
+          outcome: 'declined',
+          reason: 'needs-a-person',
+          leftToAPerson: CandidateId.of('candidate_none'),
+        }),
+      ).toThrow(InvalidSearchError);
     });
   });
 

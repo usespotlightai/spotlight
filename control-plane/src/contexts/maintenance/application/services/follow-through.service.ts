@@ -378,7 +378,7 @@ export class FollowThrough implements PendingJobsPort {
           progress.waitsFor,
           // The replays say null for the station's success; on the pattern, null means not known.
           progress.comparedOn ?? ON_STATION_SUCCESS,
-          progress.handOver ?? null,
+          progress.handOver,
         );
       case 'proposed':
         return this.pullRequestFollowed(pattern, progress.pullRequest);

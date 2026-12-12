@@ -381,6 +381,14 @@ describe('a pattern from corrections', () => {
 
     expect(ended('team')).toEqual(handOver);
     expect(ended('canary')).toBeNull();
+    expect(() =>
+      fixing.searchEnded('Left to a person.', at(1), 'team', null, {
+        ...handOver,
+        changes: [],
+      }),
+    ).toThrow(
+      'hands a candidate over only with its search, name, evidence and changes',
+    );
   });
 
   it('records that it waits for a canary when replay cannot prove a fix for it', () => {

@@ -2223,6 +2223,13 @@ export class Search extends EventRecorder {
     ) {
       throw new InvalidSearchError('picks only a candidate it proposed');
     }
+    const left = pick.outcome === 'declined' ? pick.leftToAPerson : undefined;
+
+    if (left && !this.proposals.some((each) => each.candidateId.equals(left))) {
+      throw new InvalidSearchError(
+        'leaves to a person only a candidate it proposed',
+      );
+    }
     if (
       pick.proofs?.some(
         (proof) =>
@@ -2251,19 +2258,21 @@ export class Search extends EventRecorder {
   }
 
   // A person takes the best candidate the pick left to a person, so its config pull request opens.
-  leftCandidateTaken(): Search {
+  leftCandidateTaken(by: ChangeActor): Search {
     const { stage } = this.state;
     const pick = stage.kind === 'finished' ? stage.pick : null;
+    const candidateId =
+      pick?.outcome === 'declined' ? pick.leftToAPerson : undefined;
 
     if (
       stage.kind !== 'finished' ||
       pick?.outcome !== 'declined' ||
-      !pick.leftToAPerson
+      !candidateId ||
+      !this.proposals.some((each) => each.candidateId.equals(candidateId))
     ) {
       throw new NoLeftCandidateError();
     }
 
-    const candidateId = pick.leftToAPerson;
     const taken = this.with({
       stage: {
         ...stage,
@@ -2279,7 +2288,7 @@ export class Search extends EventRecorder {
     });
 
     taken.record(
-      new SearchCandidatePicked(this.id, this.workspaceId, candidateId),
+      new SearchCandidatePicked(this.id, this.workspaceId, candidateId, by),
     );
 
     return taken;

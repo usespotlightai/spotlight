@@ -345,9 +345,7 @@ export type SearchHandOver = NonNullable<
 
 // The best candidate the last search left to the team, which they may open as a config pull request, or null.
 export const searchHandOverOf = (pattern: Pattern): SearchHandOver | null =>
-  pattern.state === 'surfaced' && pattern.searchEnd?.waitsFor === 'team'
-    ? (pattern.searchEnd.handOver ?? null)
-    : null;
+  pattern.state === 'surfaced' ? (pattern.searchEnd?.handOver ?? null) : null;
 
 type ConfigFixPart = NonNullable<
   NonNullable<Pattern['configFix']>['unappliedParts']

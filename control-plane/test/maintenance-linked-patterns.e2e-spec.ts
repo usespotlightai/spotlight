@@ -332,6 +332,7 @@ describe('patterns of one cause across a station search (R9)', () => {
       reason: ended,
       waitsFor: 'team',
       comparedOn: null,
+      handOver: null,
     });
     await app.get(FollowThrough).searchSettled(team.workspaceId);
 
