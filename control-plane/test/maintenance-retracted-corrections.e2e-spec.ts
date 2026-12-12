@@ -377,37 +377,53 @@ const REPLAYS = [
   '20261212052535_r11_replay_dismissals_as_integration_events.sql',
 ];
 
-const replayed = async (): Promise<void> => {
-  for (const file of REPLAYS) {
+// Runs the replays in order, with between run after the first.
+const replayed = async (between: () => Promise<unknown>): Promise<void> => {
+  for (const [at, file] of REPLAYS.entries()) {
+    if (at === 1) {
+      await between();
+    }
     await db.execute(
       sql.raw(await readFile(join(__dirname, '..', 'drizzle', file), 'utf8')),
     );
   }
 };
 
+// As retention does a week on: the first replay's events, which nobody hears, are gone.
+const sweptFirstReplay = () =>
+  db
+    .delete(schema.eventOutbox)
+    .where(eq(schema.eventOutbox.kind, 'pull-request.review-dismissed'));
+
 describe('a send-back the team made by mistake (R11-P3-23)', () => {
-  it('is retracted by the replay of a dismissal stored before its rule shipped', async () => {
-    const reviewId = randomInt(1, 1_000_000_000);
-    const recorded = await recordedFor(reviewId);
+  it.each([
+    ['at once', async () => undefined],
+    ['after retention swept the first replay', sweptFirstReplay],
+  ])(
+    'is retracted by the replay of a dismissal stored before its rule shipped, run %s',
+    async (_, between) => {
+      const reviewId = randomInt(1, 1_000_000_000);
+      const recorded = await recordedFor(reviewId);
 
-    // As on a deployment before R11-P3-23: the pull request kept the dismissal, and nothing retracted the correction.
-    await db
-      .update(schema.githubPullRequest)
-      .set({ dismissedReviews: [reviewId] })
-      .where(
-        and(
-          eq(schema.githubPullRequest.workspaceId, team.workspaceId.value),
-          eq(schema.githubPullRequest.url, urlOf(PULL_REQUEST_NUMBER)),
-        ),
-      );
-    await replayed();
+      // As on a deployment before R11-P3-23: the pull request kept the dismissal, and nothing retracted the correction.
+      await db
+        .update(schema.githubPullRequest)
+        .set({ dismissedReviews: [reviewId] })
+        .where(
+          and(
+            eq(schema.githubPullRequest.workspaceId, team.workspaceId.value),
+            eq(schema.githubPullRequest.url, urlOf(PULL_REQUEST_NUMBER)),
+          ),
+        );
+      await replayed(between);
 
-    const [retracted] = await drained(async () => {
-      const found = await correctionsOf(recorded.key);
-      return found[0]?.outsideCause === 'retracted' && found;
-    });
-    expect(retracted).toMatchObject({ verdict: 'none', retractedBy: null });
-  });
+      const [retracted] = await drained(async () => {
+        const found = await correctionsOf(recorded.key);
+        return found[0]?.outsideCause === 'retracted' && found;
+      });
+      expect(retracted).toMatchObject({ verdict: 'none', retractedBy: null });
+    },
+  );
 
   it('is retracted when its review is dismissed on GitHub', async () => {
     const reviewId = randomInt(1, 1_000_000_000);
