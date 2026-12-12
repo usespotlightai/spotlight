@@ -40,10 +40,12 @@ export type SearchPick = (
     }
 ) & { readonly proofs?: readonly CandidateProof[] };
 
+// A candidate whose config a person closed before, while the live config stays the same, is not handed back to them.
 export const declinedWith = (
   reason: SearchPickDecline,
   top: CandidateId,
+  rejected: readonly CandidateId[],
 ): SearchPick =>
-  reason === 'needs-a-person'
+  reason === 'needs-a-person' && !rejected.some((each) => each.equals(top))
     ? { outcome: 'declined', reason, leftToAPerson: top }
     : { outcome: 'declined', reason };

@@ -141,7 +141,7 @@ export interface FlaggedCandidate {
 }
 
 const LEFT_TO_A_PERSON =
-  'Spotlight opens no config pull request for such a candidate by itself. Look at its changes and replays in the search, and if it fixes the cause, make the change to the station config yourself.';
+  'Spotlight opens no config pull request for such a candidate by itself. If it fixes the cause, open its pull request from the pattern in Insights, or make the change to the station config yourself.';
 
 const flaggedOf = (flagged: readonly FlaggedCandidate[]): readonly string[] =>
   flagged.map((each) => `Candidate ${each.name}: ${each.flags.join(' ')}`);

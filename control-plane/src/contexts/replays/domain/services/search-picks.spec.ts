@@ -429,6 +429,13 @@ describe('autoPickOf', () => {
       reason: 'needs-a-person',
       leftToAPerson: CandidateId.of('quiet'),
     });
+    // A person closed its config before, while the live config stayed the same: it is not handed back (R11-P3-25).
+    expect(
+      autoPickOf(scoresOf(flagged), 'success', THRESHOLD, {
+        ...NO_CONSTRAINTS,
+        rejected: [CandidateId.of('quiet')],
+      }),
+    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
     expect(
       autoPickOf(scoresOf(removedTool), 'success', THRESHOLD, {
         ...NO_CONSTRAINTS,

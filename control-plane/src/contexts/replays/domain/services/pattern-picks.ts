@@ -208,7 +208,7 @@ export const patternPickOf = (
         reason,
         compared: gate ? gate.wins + gate.losses : 0,
       }
-    : declinedWith(reason, top.candidateId);
+    : declinedWith(reason, top.candidateId, constraints.rejected);
 };
 
 /**
@@ -315,5 +315,6 @@ export const canaryPickOf = (
       ? 'rejected-before'
       : (canaryDeclineOf(top, threshold, constraints) ?? 'no-candidate'),
     top.candidateId,
+    constraints.rejected,
   );
 };

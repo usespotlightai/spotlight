@@ -128,7 +128,10 @@ export const comparedOn = (candidate: Scored): number =>
 const declinedFor = (
   scores: SearchScores,
   reason: SearchPickDecline,
-  top?: CandidateId,
+  top?: {
+    readonly candidateId: CandidateId;
+    readonly rejected: readonly CandidateId[];
+  },
 ): SearchPick => {
   const compared = Math.max(0, ...scores.candidates.map(comparedOn));
 
@@ -140,7 +143,9 @@ const declinedFor = (
     return { outcome: 'declined', reason: 'inconclusive', compared };
   }
 
-  return top ? declinedWith(reason, top) : { outcome: 'declined', reason };
+  return top
+    ? declinedWith(reason, top.candidateId, top.rejected)
+    : { outcome: 'declined', reason };
 };
 
 export const autoPickOf = (
@@ -189,6 +194,6 @@ export const autoPickOf = (
         scores,
         declineOf(top, scores.seed, objective, threshold, constraints) ??
           'no-candidate',
-        top.candidateId,
+        { candidateId: top.candidateId, rejected: constraints.rejected },
       );
 };
