@@ -21,10 +21,6 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
     try {
       const correction = await this.seen.seen(command);
 
-      if (correction.retracted === command.retracted) {
-        return taskCorrectionOf(correction);
-      }
-
       return taskCorrectionOf(
         command.retracted
           ? await this.retractions.retract(correction)

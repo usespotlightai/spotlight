@@ -370,13 +370,11 @@ export class Correction {
     return this.s.outside === 'retracted';
   }
 
-  // The team undid its retraction: it counts against its run again, and is grouped afresh.
+  // The team undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is.
   restored(): Correction {
-    if (!this.retracted) {
-      throw new InvalidCorrectionError('was not retracted');
-    }
-
-    return new Correction({ ...this.s, outside: null, classification: null });
+    return this.retracted
+      ? new Correction({ ...this.s, outside: null, classification: null })
+      : this;
   }
 
   classifiedAs(classification: CorrectionClassification): Correction {

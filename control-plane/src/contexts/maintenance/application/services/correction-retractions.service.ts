@@ -32,6 +32,10 @@ export class CorrectionRetractions {
   async restore(correction: Correction): Promise<Correction> {
     const restored = correction.restored();
 
+    if (restored === correction) {
+      return correction;
+    }
+
     await this.transaction.inTransaction(async () => {
       await this.corrections.save(restored);
       await this.corrections.causeRead([restored.id]);

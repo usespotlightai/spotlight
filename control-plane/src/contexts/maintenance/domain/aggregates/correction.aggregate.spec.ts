@@ -375,7 +375,9 @@ describe('a correction', () => {
         classified: false,
         faultsItsRun: true,
       });
-      expect(() => sentBack().restored()).toThrow(InvalidCorrectionError);
+      const counted = sentBack();
+
+      expect(counted.restored()).toBe(counted);
     });
 
     it('is not shown to the team when it never counted, as a thanks', () => {

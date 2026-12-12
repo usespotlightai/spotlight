@@ -98,6 +98,15 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     expect(saved).toEqual([]);
   });
 
+  it('does nothing to undo for a correction never retracted', async () => {
+    const counted = reviewed('corr_1', 'review:1');
+    const { retractions, saved, groupings } = retracting([counted]);
+
+    expect(await retractions.restore(counted)).toBe(counted);
+    expect(saved).toEqual([]);
+    expect(groupings).toEqual([]);
+  });
+
   it('undoes a retraction: the correction counts again and its task is grouped again', async () => {
     const correction = reviewed('corr_1', 'review:1');
     const { retractions, saved, queued, groupings } = retracting([correction]);
