@@ -115,10 +115,10 @@ const binomialAtMost = (k: number, n: number, p: number): number => {
   );
 };
 
-/** What a window counts: the runs that showed the pattern, at most one a run, or its recurrences, of which a run may add several. */
+/** Runs that showed the pattern, or its recurrences, several of which one run may add. */
 export type RecurrenceBasis = 'runs' | 'recurrences';
 
-// The one-sided tails of the count after the merge, given both windows' counts, when the change did nothing: Fisher's exact test on runs, the binomial test for two Poisson rates on recurrences (R11-P3-35).
+// A per-run share is bounded by its runs, which the Poisson test ignores, so runs take Fisher's exact test.
 const tailsOf = (
   before: Recurrences,
   after: Recurrences,

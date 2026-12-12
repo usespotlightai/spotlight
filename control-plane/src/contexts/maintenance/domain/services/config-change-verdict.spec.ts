@@ -141,6 +141,12 @@ describe('the station’s corrected runs after a change whose pattern Spotlight 
       AT,
     );
 
+  it('reads corrected runs as a share of runs, so a station corrected on every run after reads worse (R11-P3-35)', () => {
+    expect(
+      stationHarmOf({ count: 13, runs: 28 }, { count: 18, runs: 18 }, AT),
+    ).toMatchObject({ kind: 'worse', counts: 'station-corrections' });
+  });
+
   it('keeps half the error rate at the window end, as its early looks spent the rest (DOP-44)', () => {
     // One-sided p of 0.031: significant at 5%, not at the 2.5% left at the window end.
     expect(harmOf([0, 100], [5, 100]).kind).toBe('inconclusive');
