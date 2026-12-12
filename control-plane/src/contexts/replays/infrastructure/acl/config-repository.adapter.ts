@@ -1,9 +1,11 @@
 import { BranchTakenError } from '@github/application/errors/branch-taken.error';
 import { NoGitHubInstallationError } from '@github/application/errors/no-github-installation.error';
 import { RepositoryFileUnwritableError } from '@github/application/errors/repository-file-unwritable.error';
+import { RepositoryFolderTooLargeError } from '@github/application/errors/repository-folder-too-large.error';
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import type { RepositoryContentsPort } from '@github/application/ports/repository-contents.port';
+import { ConfigFolderTooLargeError } from '@replays/application/errors/config-folder-too-large.error';
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
 import type {
   ConfigCommit,
@@ -31,6 +33,9 @@ const withRepositoryErrors = async <T>(call: () => Promise<T>): Promise<T> => {
     }
     if (error instanceof BranchTakenError) {
       throw new ConfigRepositoryError('branch-taken', error.message);
+    }
+    if (error instanceof RepositoryFolderTooLargeError) {
+      throw new ConfigFolderTooLargeError(error.message);
     }
     if (error instanceof RepositoryFileUnwritableError) {
       throw new ConfigRepositoryError('file-unwritable', error.message);
@@ -68,9 +73,16 @@ export class ConfigRepository implements ConfigRepositoryPort {
     repository: Repository,
     directory: string,
     commit: string,
+    limit?: number,
   ): Promise<readonly ConfigFileContent[]> {
     return withRepositoryErrors(() =>
-      this.contents.filesUnder(workspaceId, repository, directory, commit),
+      this.contents.filesUnder(
+        workspaceId,
+        repository,
+        directory,
+        commit,
+        limit,
+      ),
     );
   }
 

@@ -57,6 +57,13 @@ class GitHubQuotas {
 
     return quota && !quota.sparesBackground(now) ? quota : null;
   }
+
+  /** The quota that keeps a live call from GitHub now because GitHub said it is spent until its reset, or null when it may. */
+  keepingLive(token: string, now: Date): ApiQuota | null {
+    const quota = this.#quotas.get(token);
+
+    return quota?.spent(now) ? quota : null;
+  }
 }
 
 export const githubQuotas = new GitHubQuotas();

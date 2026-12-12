@@ -20,6 +20,12 @@ describe('GitHub’s hourly allowance for an installation', () => {
     expect(left(0).sparesBackground(RESET)).toBe(true);
   });
 
+  it('is spent, for live calls too, only with no call left before it resets', () => {
+    expect(left(0).spent(NOW)).toBe(true);
+    expect(left(1).spent(NOW)).toBe(false);
+    expect(left(0).spent(RESET)).toBe(false);
+  });
+
   it('believes the fewer calls left within an hour, whatever order the answers came in, and a later hour over an earlier', () => {
     const later = ApiQuota.of({
       limit: 5_000,

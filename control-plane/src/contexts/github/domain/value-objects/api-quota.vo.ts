@@ -43,6 +43,11 @@ export class ApiQuota {
     return this.resetAt(now) || this.remaining > this.kept;
   }
 
+  /** Whether the hour's allowance is spent until it resets, so any call now, live or background, would only be refused. */
+  spent(now: Date): boolean {
+    return this.remaining === 0 && !this.resetAt(now);
+  }
+
   /** What to believe once this answer comes beside an earlier one: answers can arrive out of order, so within one hour the fewer calls left holds, and a later hour replaces an earlier. */
   heardBeside(earlier: ApiQuota | null): ApiQuota {
     if (!earlier) {

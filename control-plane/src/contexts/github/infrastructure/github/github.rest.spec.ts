@@ -69,6 +69,24 @@ describe('a background read’s share of GitHub’s allowance', () => {
   });
 });
 
+describe('a live call once the allowance is spent', () => {
+  it('stops calling GitHub until the reset, rather than being refused for each call', async () => {
+    left = [0];
+
+    await call('/repos/acme/api/pulls', 'tok_spent');
+    await expect(
+      call('/repos/acme/api/pulls', 'tok_spent'),
+    ).rejects.toMatchObject({ resetsAt: RESET, retryable: true });
+    await call('/repos/acme/api/pulls', 'tok_other_live');
+    expect(sent).toBe(2);
+
+    vi.setSystemTime(RESET);
+    await call('/repos/acme/api/pulls', 'tok_spent');
+
+    expect(sent).toBe(3);
+  });
+});
+
 describe('a call GitHub refused for its limit', () => {
   const refused = (status: number, headers: Record<string, string>) =>
     answered(
