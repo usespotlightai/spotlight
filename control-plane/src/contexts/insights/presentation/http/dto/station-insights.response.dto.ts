@@ -275,14 +275,14 @@ export class StationOutcomeCountsResponseDto {
   @ApiProperty({
     example: 48,
     description:
-      'Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back',
+      'Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back through their own fault',
   })
   readonly succeeded: number;
 
   @ApiProperty({
     example: 113,
     description:
-      'Runs whose work came back: a person sent them back or held them, or the work they handed on came back to their station',
+      'Runs whose work came back through their own fault: a person sent them back or held them, or the work they handed on came back to their station, with no cause outside the run',
   })
   readonly cameBack: number;
 

@@ -951,6 +951,23 @@ describe('run facts', () => {
       'run_own',
     ]);
     expect((await factOf('run_moved'))?.stationOutcome).toBe('succeeded');
+
+    // The team retracts the finding of its own: calibration reads the cause as it is now, though Insights was not yet asked to judge the run again.
+    const own = (await corrections.ofRuns([RunId.of('run_own')])).find(
+      (each) => each.key === 'comment:9',
+    );
+
+    await corrections.save(
+      present(own).retractedBy(UserId.of('user_actor'), at(0.5)),
+    );
+
+    expect([...(await acceptance.cameBack(['run_moved', 'run_own']))]).toEqual(
+      [],
+    );
+    expect(await factOf('run_own')).toMatchObject({
+      sendBackCause: 'base-moved',
+      stationOutcome: 'succeeded',
+    });
   });
 
   it('stores each run’s station outcome by the station-success rule, projects again facts stored without one, and counts them per station', async () => {

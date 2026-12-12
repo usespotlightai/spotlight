@@ -26,13 +26,14 @@ export class CorrectionRetractions {
     private readonly logger: LoggerPort,
   ) {}
 
-  // A cause outside the run was found for a correction, or retracted, or undone: Insights judges the run's station success again first, then the station's calibrations read their sides again from the verdicts they keep (R11-P3-26, R11-P3-34).
-  async calibrationsReread(changed: {
-    readonly stationId: StationId;
-    readonly runId: RunId;
-  }): Promise<void> {
-    await this.success.sendBackCauseChanged([changed.runId]);
-    await this.calibrations.sidesChanged(changed.stationId);
+  // A cause outside the run was found for a correction, or it was retracted, or undone: Insights judges the run's station success again (R11-P3-34).
+  runJudgedAgain(runId: RunId): Promise<void> {
+    return this.success.sendBackCauseChanged([runId]);
+  }
+
+  // The same: the station's calibrations read their sides again from the verdicts they keep, each run judged on its send-back's cause as it is now (R11-P3-26, R11-P3-34).
+  calibrationsReread(stationId: StationId): Promise<void> {
+    return this.calibrations.sidesChanged(stationId);
   }
 
   // By a team member, or by null when a person dismissed its review on GitHub.

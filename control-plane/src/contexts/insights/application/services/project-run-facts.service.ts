@@ -168,9 +168,27 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     return runIds.length;
   }
 
-  // Projects again those of the runs whose fact has no station outcome yet, so a reader never takes a fact stored before the outcome came for a success.
+  // Projects again those of the runs whose fact has no station outcome yet, or was judged on a send-back cause maintenance no longer reads, so a reader never takes a stale fact for a success or a failure, whether or not maintenance's ask to judge the run again came first.
   async projectUnsettledAmong(runIds: readonly RunId[]): Promise<void> {
-    await this.ofRuns(await this.facts.withoutStationOutcomeAmong(runIds));
+    const stored = await this.facts.storedCausesAmong(runIds);
+
+    if (stored.size === 0) {
+      return;
+    }
+
+    const causes = await this.sendBacks.outsideAmong(
+      [...stored.keys()].map((each) => RunId.of(each)),
+    );
+
+    await this.ofRuns(
+      [...stored]
+        .filter(
+          ([runId, each]) =>
+            !each.outcomeStored ||
+            each.sendBackCause !== (causes.get(runId) ?? null),
+        )
+        .map(([runId]) => RunId.of(runId)),
+    );
   }
 
   async repairEndedSince(since: Date): Promise<RunFactsDrift> {

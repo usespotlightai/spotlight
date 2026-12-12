@@ -70,7 +70,7 @@ export class RunAcceptance implements RunAcceptancePort {
 
     const runs = [...new Set(runIds)].map((each) => RunId.of(each));
 
-    // A fact stored before it kept the send-back's cause is projected first, as the backfill would.
+    // A fact stored before it kept the send-back's cause, or before that cause last changed, is projected first.
     await this.projection.projectUnsettledAmong(runs);
     const facts = await this.facts.ofRuns(runs);
 

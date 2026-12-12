@@ -56,7 +56,6 @@ const retracting = (
   const groupings: TaskGrouping[] = [];
   const judgedAgain: string[] = [];
   const reread: StationId[] = [];
-  const judgedBeforeReread: number[] = [];
   const grouping = TaskGrouping.decided({
     taskId: TASK,
     workspaceId: WORKSPACE,
@@ -103,7 +102,6 @@ const retracting = (
     {
       sidesChanged: async (stationId) => {
         reread.push(stationId);
-        judgedBeforeReread.push(judgedAgain.length);
       },
     },
     { inTransaction: (work) => work() },
@@ -118,24 +116,18 @@ const retracting = (
     groupings,
     judgedAgain,
     reread,
-    judgedBeforeReread,
   };
 };
 
 describe('CorrectionRetractions (R11-P3-23)', () => {
-  it('has Insights judge the run again before the station’s calibrations read their sides, once a cause changes (R11-P3-34)', async () => {
-    const { retractions, judgedAgain, reread, judgedBeforeReread } = retracting(
-      [],
-    );
+  it('has Insights judge the run again, and the station’s calibrations read their sides again, once a cause changes (R11-P3-34)', async () => {
+    const { retractions, judgedAgain, reread } = retracting([]);
 
-    await retractions.calibrationsReread({
-      stationId: StationId.of('station_1'),
-      runId: RunId.of('run_1'),
-    });
+    await retractions.runJudgedAgain(RunId.of('run_1'));
+    await retractions.calibrationsReread(StationId.of('station_1'));
 
     expect(judgedAgain).toEqual(['run_1']);
     expect(reread).toEqual([StationId.of('station_1')]);
-    expect(judgedBeforeReread).toEqual([1]);
   });
 
   it('retracts the correction a dismissed review recorded, and queues its patterns to let it go', async () => {

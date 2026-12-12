@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type {
   RunFactOwner,
   RunFactsPort,
+  StoredSendBackCause,
 } from '@insights/application/ports/run-facts.port';
 import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
 import {
@@ -19,16 +20,7 @@ import { inList } from '@platform/persistence/drizzle/in-list';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import {
-  and,
-  asc,
-  eq,
-  getTableColumns,
-  gte,
-  inArray,
-  isNull,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gte, isNull, sql } from 'drizzle-orm';
 import { union } from 'drizzle-orm/pg-core';
 
 const replaced = Object.fromEntries(
@@ -149,27 +141,36 @@ export class DrizzleRunFacts implements RunFactsPort {
     ).map((each) => RunId.of(each.runId));
   }
 
-  async withoutStationOutcomeAmong(
+  async storedCausesAmong(
     runIds: readonly RunId[],
-  ): Promise<readonly RunId[]> {
+  ): Promise<ReadonlyMap<string, StoredSendBackCause>> {
     if (runIds.length === 0) {
-      return [];
+      return new Map();
     }
 
-    return (
-      await this.context.db
-        .select({ runId: runFact.runId })
-        .from(runFact)
-        .where(
-          and(
-            isNull(runFact.stationOutcome),
-            inArray(
+    return new Map(
+      (
+        await this.context.db
+          .select({
+            runId: runFact.runId,
+            stationOutcome: runFact.stationOutcome,
+            sendBackCause: runFact.sendBackCause,
+          })
+          .from(runFact)
+          .where(
+            inList(
               runFact.runId,
               runIds.map((each) => each.value),
             ),
-          ),
-        )
-    ).map((each) => RunId.of(each.runId));
+          )
+      ).map((each) => [
+        each.runId,
+        {
+          outcomeStored: each.stationOutcome !== null,
+          sendBackCause: each.sendBackCause,
+        },
+      ]),
+    );
   }
 
   async runsEndedSince(since: Date): Promise<readonly RunId[]> {

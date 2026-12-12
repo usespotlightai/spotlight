@@ -421,11 +421,18 @@ describe('maintenance after a search or its config pull request settles (R11 row
 });
 
 describe('maintenance after a correction is retracted or restored (R11-P3-26)', () => {
-  it('has the station’s calibrations read again either way, and when a cause outside the run is found (R11-P3-34)', async () => {
-    const calibrationsReread = vi.fn(
-      async (_changed: { stationId: StationId; runId: RunId }) => {},
-    );
-    const subscriber = maintenanceSubscribers(
+  const of = [
+    CorrectionId.of('corr_1'),
+    WorkspaceId.of('ws_1'),
+    LineId.of('line_1'),
+    StationId.of('station_build'),
+    RunId.of('run_1'),
+  ] as const;
+  const subscriberNamed = (
+    name: string,
+    retractions: Partial<CorrectionRetractions>,
+  ) =>
+    maintenanceSubscribers(
       partial<RecordCorrections>({}),
       partial<GroupCorrections>({}),
       partial<FollowThrough>({}),
@@ -435,36 +442,50 @@ describe('maintenance after a correction is retracted or restored (R11-P3-26)', 
       partial<FixProofs>({}),
       partial<LearnLessons>({}),
       partial<UsageDetectionSchedules>({}),
-      partial<CorrectionRetractions>({ calibrationsReread }),
-    ).find(
-      (each) =>
-        each.name ===
-        'maintenance.reread-calibrations-after-correction-retracted',
-    );
-    const of = [
-      CorrectionId.of('corr_1'),
-      WorkspaceId.of('ws_1'),
-      LineId.of('line_1'),
-      StationId.of('station_build'),
-      RunId.of('run_1'),
-    ] as const;
-
+      partial<CorrectionRetractions>(retractions),
+    ).find((each) => each.name === name);
+  const handledByEach = async (
+    subscriber: ReturnType<typeof subscriberNamed>,
+  ) => {
     await subscriber?.handle(new CorrectionRetracted(...of), anOutboxRecord());
     await subscriber?.handle(new CorrectionRestored(...of), anOutboxRecord());
     await subscriber?.handle(
       new CorrectionCausedOutside(...of),
       anOutboxRecord(),
     );
+  };
 
-    expect(
-      calibrationsReread.mock.calls.map(([changed]) => [
-        changed.stationId.value,
-        changed.runId.value,
-      ]),
-    ).toEqual([
-      ['station_build', 'run_1'],
-      ['station_build', 'run_1'],
-      ['station_build', 'run_1'],
+  it('has the station’s calibrations read again either way, and when a cause outside the run is found (R11-P3-34)', async () => {
+    const calibrationsReread = vi.fn(async (_station: StationId) => {});
+
+    await handledByEach(
+      subscriberNamed(
+        'maintenance.reread-calibrations-after-correction-retracted',
+        { calibrationsReread },
+      ),
+    );
+
+    expect(calibrationsReread.mock.calls).toEqual([
+      [StationId.of('station_build')],
+      [StationId.of('station_build')],
+      [StationId.of('station_build')],
+    ]);
+  });
+
+  it('has Insights judge the run again, as its own reaction (R11-P3-34)', async () => {
+    const runJudgedAgain = vi.fn(async (_run: RunId) => {});
+
+    await handledByEach(
+      subscriberNamed(
+        'maintenance.judge-run-again-after-send-back-cause-changed',
+        { runJudgedAgain },
+      ),
+    );
+
+    expect(runJudgedAgain.mock.calls).toEqual([
+      [RunId.of('run_1')],
+      [RunId.of('run_1')],
+      [RunId.of('run_1')],
     ]);
   });
 });

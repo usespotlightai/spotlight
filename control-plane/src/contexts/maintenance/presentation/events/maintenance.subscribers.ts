@@ -170,13 +170,25 @@ export const maintenanceSubscribers = (
   subscribing<
     CorrectionRetracted | CorrectionRestored | CorrectionCausedOutside
   >(
+    'maintenance.judge-run-again-after-send-back-cause-changed',
+    [
+      'correction.retracted',
+      'correction.restored',
+      'correction.caused-outside',
+    ],
+    (event) => retractions.runJudgedAgain(event.runId),
+  ),
+  // A reading judges its sides afresh, so it need not wait for the run to be judged again above (R11-P3-34).
+  subscribing<
+    CorrectionRetracted | CorrectionRestored | CorrectionCausedOutside
+  >(
     'maintenance.reread-calibrations-after-correction-retracted',
     [
       'correction.retracted',
       'correction.restored',
       'correction.caused-outside',
     ],
-    (event) => retractions.calibrationsReread(event),
+    (event) => retractions.calibrationsReread(event.stationId),
   ),
   subscribing<ReviewDismissedIntegrationEvent>(
     'maintenance.retract-correction-of-dismissed-review',

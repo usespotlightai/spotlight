@@ -1184,7 +1184,7 @@ const counted = (
 export const SUCCESS_LABEL = 'Station success';
 
 const SUCCESS_NOTE =
-  'A run succeeded when a person accepted it or it handed its work on and the work did not come back.';
+  'A run succeeds when it is accepted or hands its work on, and the work does not come back through its own fault.';
 
 type SuccessTally = Pick<
   RunTallyResponseDto,
@@ -1202,7 +1202,7 @@ export const successTile = (
   label: SUCCESS_LABEL,
   value: formatSuccess(now),
   detail: `${formatCount(now.stationOutcomes.cameBack)} came back`,
-  tooltip: `${SUCCESS_NOTE} Succeeded: ${formatCount(now.stationOutcomes.succeeded)}. Work came back: ${formatCount(now.stationOutcomes.cameBack)}. No verdict yet: ${formatCount(now.stationOutcomes.noVerdict)}.`,
+  tooltip: SUCCESS_NOTE,
   delta: change,
   drill: undefined,
 });
