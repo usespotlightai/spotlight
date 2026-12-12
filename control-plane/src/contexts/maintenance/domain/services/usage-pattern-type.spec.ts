@@ -179,3 +179,65 @@ describe('the type of a usage pattern', () => {
     ).toBeNull();
   });
 });
+
+describe('a failing call that Spotlight’s own tools replace (R11-P3-22)', () => {
+  it('is about the station: the station did not tell the agents to use them', () => {
+    for (const [command, error, fault] of [
+      [
+        'gh pr create',
+        'To get started with GitHub CLI, please run: gh auth login',
+        'pull-request',
+      ],
+      [
+        'gh pr list',
+        'To get started with GitHub CLI, please run: gh auth login',
+        'github',
+      ],
+    ] as const) {
+      const finding = failing('Bash', command, error);
+
+      expect(namedConfigElementOf(finding)).toEqual({
+        kind: 'spotlight-tool',
+        name: command,
+        fault,
+      });
+      expect(usagePatternTypeOf(finding)).toBe('station');
+    }
+  });
+
+  it('stays about the code when the call fails for its own reasons', () => {
+    for (const finding of [
+      failing(
+        'Bash',
+        'git push',
+        '! [rejected] main -> main (non-fast-forward)',
+      ),
+      // The station has the agents push their branch themselves, so a refused push is not a call Spotlight's tools replace.
+      failing(
+        'Bash',
+        'git push',
+        'remote: error: GH006: Protected branch update failed for refs/heads/main.',
+      ),
+      failing(
+        'Bash',
+        'git push',
+        'remote: Permission to acme/api.git denied to bot. fatal: unable to access: The requested URL returned error: N',
+      ),
+      failing(
+        'Bash',
+        'gh pr create',
+        'HTTP N: Validation Failed (https://api.github.com/graphql)',
+      ),
+      failing('Bash', 'gh run view', 'run 123 not found'),
+      failing(
+        'Bash',
+        'gh pr create',
+        'a pull request for branch "fix" into branch "main" already exists',
+      ),
+      failing('Bash', 'gh pr create', 'No commits between main and fix'),
+      failing('Bash', 'git status', 'fatal: not a git repository'),
+    ]) {
+      expect(usagePatternTypeOf(finding)).toBe('codebase');
+    }
+  });
+});

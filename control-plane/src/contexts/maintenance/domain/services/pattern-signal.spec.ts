@@ -189,6 +189,26 @@ describe('the per-run signal of a pattern', () => {
     }
   });
 
+  it('says a run calls gh pr create instead of Spotlight’s pull-request tool (R11-P3-22)', () => {
+    const subject = JSON.stringify([
+      'Bash',
+      'gh pr create',
+      'To get started with GitHub CLI, please run: gh auth login',
+    ]);
+
+    expect(
+      patternSignalOf({
+        id: ID,
+        summary: 's',
+        evidence: usage('failing-tool-call', { subject }),
+      }),
+    ).toMatchObject({
+      signal: { mode: 'failing-tool-call', failure: subject },
+      shows:
+        'The run calls gh pr create instead of spotlight tools call pull-request, and the call fails with: To get started with GitHub CLI, please run: gh auth login',
+    });
+  });
+
   it('keys a failing tool call on its error signature, and says so in words', () => {
     expect(
       patternSignalOf({

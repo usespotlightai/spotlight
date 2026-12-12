@@ -5726,6 +5726,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   linkRoute: string | null;
   /**
+   * Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why
+   */
+  waitingReason: string | null;
+  /**
    * Patterns of corrections folded into this one as the same mistake, and why, the latest last
    */
   merges: Array<PatternMergeResponseDto>;
@@ -6040,6 +6044,10 @@ export type PatternFromUsageResponseDto = {
    * Where its link goes, one task or one station search, and why in one short line; null while it is not linked
    */
   linkRoute: string | null;
+  /**
+   * Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why
+   */
+  waitingReason: string | null;
   /**
    * Patterns of corrections folded into this one as the same mistake, and why, the latest last
    */

@@ -17,6 +17,7 @@ export const aToolCallPattern = (input: {
   at: Date;
   station?: string;
   surfaces?: boolean;
+  error?: string;
   // A sentence of the station prompt that asks for it, which makes it a pattern about the station config.
   promptAsks?: string;
   place?: {
@@ -29,7 +30,7 @@ export const aToolCallPattern = (input: {
   const failing = input.detector === 'failing-tool-call';
   const subject = JSON.stringify(
     failing
-      ? ['Bash', input.command, 'docs-lint: index busy']
+      ? ['Bash', input.command, input.error ?? 'docs-lint: index busy']
       : ['Bash', input.command],
   );
   const summary = failing

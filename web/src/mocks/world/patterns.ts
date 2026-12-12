@@ -154,6 +154,7 @@ const pattern = (
   link: null,
   linked: [],
   linkRoute: null,
+  waitingReason: null,
   merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
@@ -205,6 +206,7 @@ const usagePattern = (
   link: null,
   linked: [],
   linkRoute: null,
+  waitingReason: null,
   merges: [],
   ...over,
 });

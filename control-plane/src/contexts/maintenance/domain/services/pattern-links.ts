@@ -3,6 +3,11 @@ import {
   teamPatternUnfiled,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import {
+  type SpotlightToolFault,
+  sharedFaultOf,
+  spotlightToolFaultOf,
+} from '@maintenance/domain/services/spotlight-tool-faults';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -26,6 +31,11 @@ interface LinkEvidence {
   // The station, tool and command of a pattern of failing or repeated tool calls.
   readonly call: string | null;
   readonly command: string | null;
+  // The station and the fault of a failing call that Spotlight's own tools replace.
+  readonly fault: {
+    readonly station: string;
+    readonly fault: SpotlightToolFault;
+  } | null;
 }
 
 export interface PatternLinkPlan {
@@ -51,6 +61,7 @@ const evidenceOf = (pattern: Pattern): LinkEvidence => {
       runs: new Set(),
       call: null,
       command: null,
+      fault: null,
     };
   }
 
@@ -61,6 +72,7 @@ const evidenceOf = (pattern: Pattern): LinkEvidence => {
       ? toolCallOf(detector, finding.subject)
       : null;
   const command = call ? (call.command ?? call.tool) : null;
+  const fault = call ? spotlightToolFaultOf(call) : null;
 
   return {
     tasks: new Set([
@@ -77,6 +89,7 @@ const evidenceOf = (pattern: Pattern): LinkEvidence => {
           ])
         : null,
     command,
+    fault: fault === null ? null : { station: evidence.stationId.value, fault },
   };
 };
 
@@ -93,6 +106,17 @@ export const overlapOf = (a: Pattern, b: Pattern): string | null => {
   const right = evidenceOf(b);
   const tasks = sharedOf(left.tasks, right.tasks);
   const runs = sharedOf(left.runs, right.runs);
+
+  const fault =
+    left.fault !== null &&
+    right.fault !== null &&
+    left.fault.station === right.fault.station
+      ? sharedFaultOf(left.fault.fault, right.fault.fault)
+      : null;
+
+  if (fault !== null) {
+    return fault;
+  }
 
   if (
     left.call !== null &&

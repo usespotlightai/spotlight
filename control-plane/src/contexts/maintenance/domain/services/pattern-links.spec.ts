@@ -484,3 +484,68 @@ describe('linking patterns that go to a station search (R9)', () => {
     ]);
   });
 });
+
+describe('linking patterns of one fault with Spotlight’s own tools (R11-P3-22)', () => {
+  const gh = (tasks: readonly string[], station = 'station_glossary') =>
+    aToolCallPattern({
+      id: 'pattern_gh',
+      detector: 'failing-tool-call',
+      command: 'gh pr create',
+      error: 'To get started with GitHub CLI, please run: gh auth login',
+      tasks,
+      at: LATER,
+      station,
+    });
+  const handover = aToolCallPattern({
+    id: 'pattern_handover',
+    detector: 'failing-tool-call',
+    command: 'spotlight handover',
+    error:
+      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request`',
+    tasks: GLOSSARY_TASKS,
+    at: NOW,
+  });
+
+  it('links a gh pr create that fails and a handover refused for the missing pull request, on other tasks, into one station search', () => {
+    const other = gh(['task_w', 'task_x', 'task_y']);
+
+    expect(overlapOf(handover, other)).toBe(
+      'Same fault: the runs do not open the pull request through Spotlight',
+    );
+    expect(linksOf([other, handover])).toEqual([
+      {
+        id: 'pattern_gh',
+        to: 'pattern_handover',
+        reason:
+          'Same fault: the runs do not open the pull request through Spotlight',
+      },
+      { id: 'pattern_handover', to: null, reason: null },
+    ]);
+
+    const linked = other.linkedTo(handover, 'Same fault', LATER);
+
+    expect(linkRouteOf(linked, [handover, linked])).toBe(
+      'One station search, as all are about its config',
+    );
+  });
+
+  it('does not link a gh call that is not signed in with the handover refused for the missing pull request: each asks for its own tool', () => {
+    const signedOut = aToolCallPattern({
+      id: 'pattern_gh_auth',
+      detector: 'failing-tool-call',
+      command: 'gh auth status',
+      error:
+        'You are not logged into any GitHub hosts. To log in, run: gh auth login',
+      tasks: ['task_w', 'task_x', 'task_y'],
+      at: LATER,
+    });
+
+    expect(overlapOf(handover, signedOut)).toBeNull();
+  });
+
+  it('does not link the same fault at another station', () => {
+    expect(
+      overlapOf(handover, gh(['task_w', 'task_x', 'task_y'], 'station_terms')),
+    ).toBeNull();
+  });
+});

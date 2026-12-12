@@ -16547,6 +16547,12 @@
             "example": "One station search, since one cause is in the station config",
             "description": "Where its link goes, one task or one station search, and why in one short line; null while it is not linked"
           },
+          "waitingReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "The line has no maintenance station that takes tasks, so it waits for one.",
+            "description": "Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why"
+          },
           "merges": {
             "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
             "type": "array",
@@ -16632,6 +16638,7 @@
           "link",
           "linked",
           "linkRoute",
+          "waitingReason",
           "merges",
           "source",
           "historyCheck",
@@ -17350,6 +17357,12 @@
             "example": "One station search, since one cause is in the station config",
             "description": "Where its link goes, one task or one station search, and why in one short line; null while it is not linked"
           },
+          "waitingReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "The line has no maintenance station that takes tasks, so it waits for one.",
+            "description": "Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why"
+          },
           "merges": {
             "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
             "type": "array",
@@ -17425,6 +17438,7 @@
           "link",
           "linked",
           "linkRoute",
+          "waitingReason",
           "merges",
           "source",
           "detector",

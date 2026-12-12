@@ -50,8 +50,10 @@ const STATION = {
 interface PatternBody {
   readonly id: string;
   readonly state: string;
+  readonly type: string;
   readonly filesTo: string;
   readonly linkRoute: string | null;
+  readonly waitingReason: string | null;
   readonly searchEnd: { readonly reason: string } | null;
   readonly route: { readonly taskId: string | null } | null;
   readonly link: { readonly patternId: string; readonly reason: string } | null;
@@ -341,5 +343,67 @@ describe('patterns of one cause across a station search (R9)', () => {
         ended,
       ]);
     }
+  });
+});
+
+describe('patterns of one fault with Spotlight’s own tools (R11-P3-22)', () => {
+  it('sends a failing gh pr create to the station search of the handover refused for the missing pull request, on other tasks', async () => {
+    maintained = { ...lineWith(false), searches: true };
+    const place = {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: team.line.id,
+    };
+    const tasksOf = () => [1, 2, 3].map(() => `task_${randomUUID()}`);
+    const handover = aToolCallPattern({
+      id: randomUUID(),
+      detector: 'failing-tool-call',
+      command: 'spotlight handover',
+      error:
+        'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request`',
+      tasks: tasksOf(),
+      at: new Date(Date.now() - 60_000),
+      station: STATION.id.value,
+      place,
+    });
+    const gh = aToolCallPattern({
+      id: randomUUID(),
+      detector: 'failing-tool-call',
+      command: 'gh pr create',
+      error: 'To get started with GitHub CLI, please run: gh auth login',
+      tasks: tasksOf(),
+      at: new Date(),
+      station: STATION.id.value,
+      place,
+    });
+
+    await patterns.add(handover);
+    await patterns.add(gh);
+    await app.get(PatternLinking).linked(team.line.id);
+
+    const follower = await patternOf(gh.id.value);
+
+    expect([follower.type, follower.filesTo, follower.link]).toEqual([
+      'station',
+      'search',
+      expect.objectContaining({
+        patternId: handover.id.value,
+        reason:
+          'Same fault: the runs do not open the pull request through Spotlight',
+      }),
+    ]);
+    expect(follower.linkRoute).toBe(
+      'One station search, as all are about its config',
+    );
+    expect(follower.waitingReason).toBeNull();
+  });
+
+  it('says why a surfaced pattern waits when the line routes nothing of its kind', async () => {
+    maintained = lineWith(false);
+    const { failing } = await oneCause(`lint-${randomUUID().slice(0, 6)}`);
+
+    expect((await patternOf(failing.id.value)).waitingReason).toBe(
+      'The line does not file tasks by itself, so it waits for you to file one.',
+    );
   });
 });

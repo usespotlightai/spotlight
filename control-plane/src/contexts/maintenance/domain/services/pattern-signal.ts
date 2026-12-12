@@ -9,6 +9,10 @@ import {
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type { Recurrences } from '@maintenance/domain/services/config-change-verdict';
 import { currentDigestsOf } from '@maintenance/domain/services/digested-runs';
+import {
+  spotlightToolFaultOf,
+  spotlightToolOf,
+} from '@maintenance/domain/services/spotlight-tool-faults';
 import { CONTEXT_PRESSURE_USE } from '@maintenance/domain/services/usage-detectors/context-pressure';
 import { runFailuresOf } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
@@ -71,6 +75,7 @@ const callOf = (
   subject: string | null,
 ): {
   readonly key: string;
+  readonly tool: string;
   readonly called: string;
   readonly error: string | null;
 } | null => {
@@ -81,9 +86,9 @@ const callOf = (
   const [tool = null, command = null, error = null] = textsOf(subject);
   const called = command ?? tool;
 
-  return called === null || !nonEmpty(called)
+  return tool === null || called === null || !nonEmpty(called)
     ? null
-    : { key: subject, called, error };
+    : { key: subject, tool, called, error };
 };
 
 const readShownOf = (key: string): string => {
@@ -121,12 +126,19 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
     case 'failing-tool-call': {
       const call = callOf(subject);
 
-      return call?.error === null || call?.error === undefined
-        ? unobservable('the pattern does not name the failing call')
-        : observed(
-            { mode: 'failing-tool-call', failure: call.key },
-            `The run calls ${call.called}, and the call fails with: ${cut(withoutHarnessTags(call.error), SHOWN_ERROR)}`,
-          );
+      if (call?.error === null || call?.error === undefined) {
+        return unobservable('the pattern does not name the failing call');
+      }
+
+      const fault = spotlightToolFaultOf({ ...call, command: call.called });
+      const failed = `the call fails with: ${cut(withoutHarnessTags(call.error), SHOWN_ERROR)}`;
+
+      return observed(
+        { mode: 'failing-tool-call', failure: call.key },
+        fault === null
+          ? `The run calls ${call.called}, and ${failed}`
+          : `The run calls ${call.called} instead of ${spotlightToolOf(fault)}, and ${failed}`,
+      );
     }
     case 'retry-loop': {
       const call = callOf(subject);

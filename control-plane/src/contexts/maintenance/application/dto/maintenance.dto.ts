@@ -221,6 +221,8 @@ interface PatternBaseDto {
   readonly changeVerdict: PatternChangeVerdictDto | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
+  // Why it waits for the team while nothing routes it; null when Spotlight routes it by itself or another reason says why.
+  readonly waitingReason: string | null;
   readonly stationIds: readonly string[];
   readonly link: PatternLinkDto | null;
   readonly linked: readonly LinkedPatternDto[];

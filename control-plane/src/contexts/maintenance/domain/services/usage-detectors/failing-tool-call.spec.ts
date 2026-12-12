@@ -208,6 +208,22 @@ describe('the failing tool call detector', () => {
     ]);
   });
 
+  it('asks for Spotlight’s own tool when the call that fails is one it replaces (R11-P3-22)', () => {
+    const gh = {
+      command: 'gh pr create',
+      errorKind: 'To get started with GitHub CLI, please run: gh auth login',
+      errorLine: 'To get started with GitHub CLI, please run: gh auth login',
+    };
+    const finding = foundOn(onTasks(['task_a', 'task_b', 'task_c'], gh));
+
+    expect(finding.proposal).toBe(
+      'Tell the agents to call spotlight tools call pull-request, not gh pr create',
+    );
+    expect(shownOf(finding.prose?.proposal ?? undefined)).toBe(
+      'Tell the agents to call spotlight tools call pull-request, not gh pr create.',
+    );
+  });
+
   it('measures nothing when more than a quarter of the run attempts of its 14 days could not be read, and says how many', () => {
     const failures = onTasks(['task_a', 'task_b', 'task_c']);
     const detectedWith = (others: readonly ReadRun[]) =>
