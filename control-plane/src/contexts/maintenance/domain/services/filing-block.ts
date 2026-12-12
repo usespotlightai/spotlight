@@ -1,9 +1,11 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { slotsFull } from '@maintenance/domain/services/maintenance-slots';
+import { searchAskerOf } from '@maintenance/domain/services/pattern-links';
 
 export const FILING_BLOCKS = [
   'not-waiting',
   'search-asked',
+  'search-refused',
   'no-station',
   'slots-full',
 ] as const;
@@ -23,8 +25,16 @@ export const filingBlockOf = (
 ): FilingBlock | null => {
   const own = pattern.filingBlock(now);
 
-  if (own !== null || pattern.type !== 'codebase') {
+  if (own !== null) {
     return own;
+  }
+
+  if (searchAskerOf(pattern, onLine).searchRefusal !== null) {
+    return 'search-refused';
+  }
+
+  if (pattern.type !== 'codebase') {
+    return null;
   }
 
   if (!line.hasStation) {

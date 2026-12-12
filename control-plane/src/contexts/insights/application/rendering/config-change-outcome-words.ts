@@ -12,7 +12,7 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 const MEASURE_LABELS: Readonly<Record<ChangeMeasure, string>> = {
   'follow-ups-per-run': 'Follow-ups per run',
   'sent-back-or-held-rate': 'Sent back or held',
-  'cost-per-accepted-run': 'Cost per accepted run',
+  'cost-per-successful-run': 'Cost per successful run',
   'asked-a-person-rate': 'Asked a person',
   'run-time': 'Run time',
 };
@@ -65,7 +65,7 @@ const amountOf = (
       const shown = percentOf(value);
       return sign ? signed(shown, value) : shown;
     }
-    case 'cost-per-accepted-run': {
+    case 'cost-per-successful-run': {
       const shown = `${value.toFixed(2)}${outcome.currency === null ? '' : ` ${outcome.currency}`}`;
       return sign ? signed(shown, value) : shown;
     }
@@ -108,8 +108,8 @@ const comparedWithOf = (outcome: ConfigChangeOutcome): string => {
 
 const countedOf = (outcome: MeasureOutcome): string =>
   [
-    'A run counts only when a person accepted it, sent it back or held it, or its pull request merged.',
-    ...(outcome.measure === 'cost-per-accepted-run'
+    'A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged.',
+    ...(outcome.measure === 'cost-per-successful-run'
       ? ['For cost, it must also have a known cost.']
       : []),
     ...(outcome.likeWithLike
@@ -127,8 +127,8 @@ const causeWordsOf = (outcome: MeasureOutcome): string => {
       return `only ${outcome.runsAfter} runs after the change count, and a comparison needs ${OUTCOME_WINDOW_RUNS}. ${countedOf(outcome)}`;
     case 'mixed-currencies':
       return 'the costs are in different currencies.';
-    case 'no-accepted-run':
-      return 'no run on one side was accepted, so there is no cost per accepted run.';
+    case 'no-successful-run':
+      return 'no run on one side succeeded, so there is no cost per successful run.';
     case 'superseded':
       return 'a newer config change took effect before the window was full.';
     case null:

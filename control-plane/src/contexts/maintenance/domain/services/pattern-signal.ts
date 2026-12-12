@@ -183,8 +183,8 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
               amount: measure.threshold,
               currency: measure.currency,
             },
-            // The finding's bar is twice the cost per accepted run before it; one run is held to it on its own cost.
-            `The run alone costs ${moneyOf(measure.threshold, measure.currency)} or more, twice what the station spent per accepted run before the pattern`,
+            // The finding's bar is twice the cost per successful run before it; one run is held to it on its own cost.
+            `The run alone costs ${moneyOf(measure.threshold, measure.currency)} or more, twice what the station spent per successful run before the pattern`,
           );
     case 'unused-skill':
     case 'hand-off-bounce':

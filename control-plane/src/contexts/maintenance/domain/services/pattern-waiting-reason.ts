@@ -20,7 +20,7 @@ const NO_FILING =
 const NO_MEMORY_PROPOSAL =
   'Spotlight proposes no memory change by itself, so it waits for you.';
 
-// Why a surfaced pattern that nothing routes yet waits for the team, in one sentence; null when Spotlight routes it by itself or another reason already says why.
+// Why a surfaced, unrouted pattern waits for the team, in one sentence; null when Spotlight routes it or another reason says why.
 export const waitingReasonOf = (
   pattern: Pattern,
   filesTo: PatternFilingKind,
@@ -31,9 +31,17 @@ export const waitingReasonOf = (
     pattern.state !== 'surfaced' ||
     pattern.route !== null ||
     pattern.link !== null ||
-    pattern.filingBlock(now) !== null ||
+    pattern.filingBlock(now) !== null
+  ) {
+    return null;
+  }
+
+  if (pattern.searchRefusal !== null) {
+    return pattern.searchRefusal.reason;
+  }
+
+  if (
     pattern.searchEnd !== null ||
-    pattern.searchRefusal !== null ||
     pattern.fixRevert !== null ||
     pattern.handBack !== null
   ) {

@@ -45,8 +45,13 @@ export class AdviseWorseConfigChanges {
     }
   }
 
+  // An outcome measured again that is no longer worse lets go of its advice.
   async concluded(event: ConfigChangeOutcomeConcluded): Promise<void> {
     if (!event.worse) {
+      await this.notices.resolveWorse({
+        outcomeId: event.outcomeId,
+        teamId: event.teamId,
+      });
       return;
     }
 

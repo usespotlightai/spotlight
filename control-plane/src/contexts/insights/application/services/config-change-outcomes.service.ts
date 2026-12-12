@@ -20,7 +20,7 @@ import type {
 import type { ConfigIntervalBound } from '@insights/domain/services/config-intervals';
 import {
   followUpSpanOf,
-  labelWaitEnd,
+  verdictWaitEnd,
   measuredRunOf,
 } from '@insights/domain/services/measured-runs';
 import { ConfigChangeOutcomeId } from '@insights/domain/value-objects/config-change-outcome-id.vo';
@@ -323,7 +323,7 @@ export class ConfigChangeOutcomes {
         runId,
         beganAt,
         measured,
-        waitsUntil: measured === null ? labelWaitEnd(fact, now) : null,
+        waitsUntil: measured === null ? verdictWaitEnd(fact, now) : null,
       })),
       superseded: runs.superseded,
     };

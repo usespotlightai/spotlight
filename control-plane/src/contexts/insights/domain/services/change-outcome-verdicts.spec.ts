@@ -33,7 +33,7 @@ const run = (shape: Shape = {}): MeasuredRun => {
     size: shape.size === undefined ? 'small' : shape.size,
     followUps: shape.followUps ?? 0,
     sentBackOrHeld: sentBack,
-    accepted: !sentBack,
+    succeeded: !sentBack,
     cost:
       amount === null ? null : { amount, currency: shape.currency ?? 'USD' },
     asked: shape.asked ?? false,
@@ -82,7 +82,7 @@ describe('measureOutcomesOf', () => {
     expect(outcomes.map((each) => each.measure)).toEqual([
       'follow-ups-per-run',
       'sent-back-or-held-rate',
-      'cost-per-accepted-run',
+      'cost-per-successful-run',
       'asked-a-person-rate',
       'run-time',
     ]);
@@ -99,11 +99,11 @@ describe('measureOutcomesOf', () => {
     expect(verdictsOf(before, after)).toEqual({
       'follow-ups-per-run': 'better',
       'sent-back-or-held-rate': 'better',
-      'cost-per-accepted-run': 'better',
+      'cost-per-successful-run': 'better',
       'asked-a-person-rate': 'no-clear-difference',
       'run-time': 'no-clear-difference',
     });
-    expect(outcomeOf('cost-per-accepted-run', before, after)).toMatchObject({
+    expect(outcomeOf('cost-per-successful-run', before, after)).toMatchObject({
       before: 2,
       after: 1,
       currency: 'USD',
@@ -123,7 +123,7 @@ describe('measureOutcomesOf', () => {
     expect(verdictsOf(before, after)).toEqual({
       'follow-ups-per-run': 'worse',
       'sent-back-or-held-rate': 'worse',
-      'cost-per-accepted-run': 'worse',
+      'cost-per-successful-run': 'worse',
       'asked-a-person-rate': 'no-clear-difference',
       'run-time': 'no-clear-difference',
     });
@@ -143,7 +143,7 @@ describe('measureOutcomesOf', () => {
     expect(verdictsOf(before, after)).toEqual({
       'follow-ups-per-run': 'no-clear-difference',
       'sent-back-or-held-rate': 'no-clear-difference',
-      'cost-per-accepted-run': 'no-clear-difference',
+      'cost-per-successful-run': 'no-clear-difference',
       'asked-a-person-rate': 'no-clear-difference',
       'run-time': 'no-clear-difference',
     });
@@ -164,7 +164,7 @@ describe('measureOutcomesOf', () => {
     expect(verdictsOf(before, after)).toEqual({
       'follow-ups-per-run': 'no-clear-difference',
       'sent-back-or-held-rate': 'no-clear-difference',
-      'cost-per-accepted-run': 'no-clear-difference',
+      'cost-per-successful-run': 'no-clear-difference',
       'asked-a-person-rate': 'worse',
       'run-time': 'worse',
     });
@@ -236,30 +236,34 @@ describe('measureOutcomesOf', () => {
     const unpriced = runs(10, () => ({ amount: null }));
     const inEuros = runs(10, () => ({ amount: 5, currency: 'EUR' }));
 
-    expect(outcomeOf('cost-per-accepted-run', before, unpriced)).toMatchObject({
+    expect(
+      outcomeOf('cost-per-successful-run', before, unpriced),
+    ).toMatchObject({
       after: null,
       runsAfter: 0,
       verdict: null,
     });
-    expect(outcomeOf('cost-per-accepted-run', before, inEuros)).toMatchObject({
-      before: null,
-      after: null,
-      currency: null,
-      difference: null,
-      verdict: null,
-      uncompared: 'mixed-currencies',
-    });
+    expect(outcomeOf('cost-per-successful-run', before, inEuros)).toMatchObject(
+      {
+        before: null,
+        after: null,
+        currency: null,
+        difference: null,
+        verdict: null,
+        uncompared: 'mixed-currencies',
+      },
+    );
   });
 
-  it('has no cost per accepted run and no verdict on it without an accepted run', () => {
+  it('has no cost per successful run and no verdict on it without a successful run', () => {
     const before = runs(30, () => ({ amount: 1 }));
     const after = runs(10, () => ({ amount: 1, sentBack: true }));
 
-    expect(outcomeOf('cost-per-accepted-run', before, after)).toMatchObject({
+    expect(outcomeOf('cost-per-successful-run', before, after)).toMatchObject({
       after: null,
       difference: null,
       verdict: null,
-      uncompared: 'no-accepted-run',
+      uncompared: 'no-successful-run',
     });
     expect(outcomeOf('sent-back-or-held-rate', before, after).verdict).toBe(
       'worse',

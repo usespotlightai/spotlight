@@ -266,11 +266,11 @@ const USAGE = Pattern.ofFinding({
     proposal: null,
     stationId: StationId.of('station_build'),
     summary:
-      'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+      'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
     measure: {
       value: 0.84,
       threshold: 0.64,
-      unit: 'USD per accepted run',
+      unit: 'USD per successful run',
       currency: 'USD',
     },
     runs: 10,
@@ -279,7 +279,10 @@ const USAGE = Pattern.ofFinding({
     to: NOW,
     agentFingerprint: 'config_found',
     facts: [
-      { label: 'Cost per accepted run', value: '$0.84 over the last 10 runs' },
+      {
+        label: 'Cost per successful run',
+        value: '$0.84 over the last 10 runs',
+      },
       { label: 'Cache read tokens', value: 'Not reported' },
     ],
     examples: [
@@ -300,10 +303,10 @@ describe('the hypothesis of a station search for a pattern', () => {
   it('gives the evidence of a usage pattern: its facts and the runs that cost most', () => {
     expect(searchHypothesisOf(USAGE, null)).toBe(
       [
-        'The runs at this station show a usage pattern: Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32. Find a station config that brings it under 0.64 USD per accepted run.',
+        'The runs at this station show a usage pattern: Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32. Find a station config that brings it under 0.64 USD per successful run.',
         '',
         'What the runs show:',
-        '- Cost per accepted run: $0.84 over the last 10 runs',
+        '- Cost per successful run: $0.84 over the last 10 runs',
         '- Cache read tokens: Not reported',
         'Example runs:',
         '- run_9: $2.10, accepted',

@@ -1,5 +1,6 @@
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
+import { filingBlockOf } from '@maintenance/domain/services/filing-block';
 import { waitingReasonOf } from '@maintenance/domain/services/pattern-waiting-reason';
 import { describe, expect, it } from 'vitest';
 
@@ -94,5 +95,53 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
     expect(
       waitingReasonOf(asked, 'search', { ...ROUTES_ALL, searches: false }, NOW),
     ).toBeNull();
+  });
+
+  it('says why the station refused the search Spotlight asked for, and a person cannot ask one it would refuse (R11-P3-24)', () => {
+    const refusal =
+      'Search is off for the station in the Terraform of the line.';
+    const refused = station
+      .claimedForSearch(NOW)
+      .searchRefused(NOW, refusal, NOW);
+
+    expect(
+      filingBlockOf(refused, { hasStation: true, maxOpen: 1 }, [], NOW),
+    ).toBe('search-refused');
+    expect(waitingReasonOf(refused, 'search', ROUTES_ALL, NOW)).toBe(refusal);
+    expect(() => refused.claimedForSearch(NOW, true)).toThrow(
+      'searched again by Spotlight',
+    );
+    expect(refused.claimedForSearch(NOW).filingBlock(NOW)).toBe('search-asked');
+    expect(
+      filingBlockOf(
+        refused.searchRefusalLifted(),
+        { hasStation: true, maxOpen: 1 },
+        [],
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  it('offers no person a search through a pattern linked under one whose station refused it (R11-P3-24)', () => {
+    const refused = station
+      .claimedForSearch(NOW)
+      .searchRefused(NOW, 'Search is off for the station.', NOW);
+    const follower = aToolCallPattern({
+      id: 'pattern_gh_edit',
+      detector: 'failing-tool-call',
+      command: 'gh pr edit',
+      error: 'To get started with GitHub CLI, please run: gh auth login',
+      tasks: ['task_a', 'task_b', 'task_c'],
+      at: NOW,
+    }).linkedTo(refused, 'Same fault', NOW);
+
+    expect(
+      filingBlockOf(
+        follower,
+        { hasStation: true, maxOpen: 1 },
+        [refused, follower],
+        NOW,
+      ),
+    ).toBe('search-refused');
   });
 });

@@ -4,6 +4,7 @@ import {
   dispositionOf,
   effectiveEndingOf,
   resolutionOf,
+  stationVerdictOf,
 } from '@insights/domain/services/run-classification';
 import { type RunSize, sizeOf } from '@insights/domain/services/run-size';
 import type { CheckVerdict } from '@insights/domain/value-objects/check-verdict';
@@ -204,6 +205,10 @@ export class RunFact implements RunFactParts {
 
   get humanLabel(): HumanLabel | null {
     return HumanLabel.of(this.classified);
+  }
+
+  get stationVerdict(): boolean | null {
+    return stationVerdictOf(this.classified);
   }
 
   get leftWork(): boolean {

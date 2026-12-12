@@ -45,9 +45,9 @@ export const INEFFECTIVE_MEMORY_BEFORE_RUNS = 60;
 
 export const INEFFECTIVE_MEMORY_BEFORE_DAYS = 30;
 
-const MIN_NOT_ACCEPTED_WITHOUT = 3;
+const MIN_UNSUCCESSFUL_WITHOUT = 3;
 
-const MIN_ACCEPTED_WITHOUT = 3;
+const MIN_SUCCEEDED_WITHOUT = 3;
 
 const ONE_SIDED_ALPHA = 0.025;
 
@@ -61,7 +61,7 @@ export const REACH_FACTS = {
 } as const;
 
 export interface Share {
-  readonly accepted: number;
+  readonly succeeded: number;
   readonly runs: number;
 }
 
@@ -71,9 +71,9 @@ export interface Interval {
 }
 
 export const wilsonInterval = (share: Share): Interval => {
-  const { accepted, runs } = share;
+  const { succeeded, runs } = share;
   const z2 = Z_95 * Z_95;
-  const p = accepted / runs;
+  const p = succeeded / runs;
   const scale = 1 + z2 / runs;
   const centre = (p + z2 / (2 * runs)) / scale;
   const half =
@@ -86,8 +86,8 @@ export const wilsonInterval = (share: Share): Interval => {
 };
 
 export const differenceInterval = (withIt: Share, without: Share): Interval => {
-  const p1 = withIt.accepted / withIt.runs;
-  const p2 = without.accepted / without.runs;
+  const p1 = withIt.succeeded / withIt.runs;
+  const p2 = without.succeeded / without.runs;
   const one = wilsonInterval(withIt);
   const two = wilsonInterval(without);
   const difference = p1 - p2;
@@ -112,21 +112,18 @@ const readDuringRun = (run: UsageRun, memoryId: string): boolean =>
 const reached = (run: UsageRun, memoryId: string): boolean =>
   briefedWith(run, memoryId) || readDuringRun(run, memoryId);
 
-// A run counts as accepted only when a person accepted it without first
-// correcting it. A send-back answered within the same run, a message asking
-// for changes, a push over the agent's work or a revert all leave the run's
-// label at accepted, yet the run cost the person a correction round: for a
-// memory that misleads every run it briefs, that round is the whole effect.
-const acceptedUncorrected = (
+// A run counts only when it succeeded with no correction first.
+const succeededUncorrected = (
   run: UsageRun,
   corrected: CorrectedRuns,
-): boolean => run.accepted === true && !corrected.has(run.runId);
+): boolean => run.succeeded === true && !corrected.has(run.runId);
 
 const shareOf = (
   runs: readonly UsageRun[],
   corrected: CorrectedRuns,
 ): Share => ({
-  accepted: runs.filter((each) => acceptedUncorrected(each, corrected)).length,
+  succeeded: runs.filter((each) => succeededUncorrected(each, corrected))
+    .length,
   runs: runs.length,
 });
 
@@ -146,21 +143,21 @@ const logChoose = (count: number, chosen: number): number =>
   logFactorialOf(count - chosen);
 
 // Fisher's exact test, one-sided: the chance that, were the memory without
-// effect, the runs with it would end accepted as seldom as they did or less.
+// effect, the runs with it would succeed as seldom as they did or less.
 export const exactLowerTail = (withIt: Share, without: Share): number => {
   const runs = withIt.runs + without.runs;
-  const accepted = withIt.accepted + without.accepted;
+  const succeeded = withIt.succeeded + without.succeeded;
   let tail = 0;
 
   for (
-    let given = Math.max(0, accepted - without.runs);
-    given <= withIt.accepted;
+    let given = Math.max(0, succeeded - without.runs);
+    given <= withIt.succeeded;
     given++
   ) {
     tail += Math.exp(
       logChoose(withIt.runs, given) +
-        logChoose(without.runs, accepted - given) -
-        logChoose(runs, accepted),
+        logChoose(without.runs, succeeded - given) -
+        logChoose(runs, succeeded),
     );
   }
 
@@ -276,11 +273,11 @@ interface Comparison {
 // It does not help: at best it adds under 10 points, while the runs without
 // it failed often enough that it had room to help.
 const helpsTooLittle = (without: Share, interval: Interval): boolean =>
-  without.runs - without.accepted >= MIN_NOT_ACCEPTED_WITHOUT &&
+  without.runs - without.succeeded >= MIN_UNSUCCESSFUL_WITHOUT &&
   interval.upper < MIN_EFFECT;
 
-// It makes runs worse: even at best they end accepted less often with it, on
-// as many runs without it as with it, which were accepted often enough to
+// It makes runs worse: even at best they succeed less often with it, on
+// as many runs without it as with it, which succeeded often enough to
 // show it, and the exact test agrees, since the interval alone is too
 // generous on few runs.
 const makesWorse = (
@@ -289,7 +286,7 @@ const makesWorse = (
   interval: Interval,
 ): boolean =>
   without.runs >= EVIDENCE.runs &&
-  without.accepted >= MIN_ACCEPTED_WITHOUT &&
+  without.succeeded >= MIN_SUCCEEDED_WITHOUT &&
   interval.upper < 0 &&
   exactLowerTail(withIt, without) < ONE_SIDED_ALPHA;
 
@@ -337,18 +334,18 @@ const firstLineOf = (body: string): string => {
 };
 
 const percentOf = (share: Share): number =>
-  Math.round((share.accepted / share.runs) * 100);
+  Math.round((share.succeeded / share.runs) * 100);
 
-const acceptedOf = (share: Share, since: string): string =>
-  `${share.accepted} of ${share.runs} runs${since} (${percentOf(share)}%)`;
+const succeededOf = (share: Share, since: string): string =>
+  `${share.succeeded} of ${share.runs} runs${since} (${percentOf(share)}%)`;
 
-const acceptedWithoutOf = (comparison: Comparison): string => {
+const succeededWithoutOf = (comparison: Comparison): string => {
   const { since, before, corrected } = comparison;
   const share = shareOf([...before, ...since], corrected);
 
   return before.length === 0
-    ? acceptedOf(share, ' since it was approved')
-    : `${acceptedOf(share, '')}: ${since.length} since it was approved, ${before.length} before it on the same agent setup`;
+    ? succeededOf(share, ' since it was approved')
+    : `${succeededOf(share, '')}: ${since.length} since it was approved, ${before.length} before it on the same agent setup`;
 };
 
 const pointsOf = (points: number): string => {
@@ -377,20 +374,18 @@ const boundProseOf = (upper: number): ProsePart[] => {
 
   if (tenths === 0) {
     return [
-      text(
-        'With 95% confidence, the memory does not raise the accepted share.',
-      ),
+      text('With 95% confidence, the memory does not raise the success share.'),
     ];
   }
 
   return tenths > 0
     ? [
-        text('With 95% confidence, the memory raises the accepted share by '),
+        text('With 95% confidence, the memory raises the success share by '),
         value(points),
         text(' at most.'),
       ]
     : [
-        text('With 95% confidence, the memory lowers the accepted share by '),
+        text('With 95% confidence, the memory lowers the success share by '),
         value(points),
         text(' or more.'),
       ];
@@ -431,20 +426,18 @@ const proseOf = (input: {
         text(` of the last ${window.length} runs at `),
         stationPart(station),
         text('. '),
-        value(withShare.accepted),
-        text(
-          ` of these runs ${plural(withShare.accepted, 'was', 'were')} accepted with no correction. That is `,
-        ),
+        value(withShare.succeeded),
+        text(` of these runs succeeded with no correction. That is `),
         value(`${percentOf(withShare)}%`),
         text('. Without the memory, '),
-        value(withoutShare.accepted),
+        value(withoutShare.succeeded),
         text(' of '),
         value(withoutShare.runs),
         text(
-          ` ${plural(withoutShare.runs, 'run', 'runs')} ${plural(withoutShare.accepted, 'was', 'were')} accepted with no correction. That is `,
+          ` ${plural(withoutShare.runs, 'run', 'runs')} succeeded with no correction. That is `,
         ),
         value(`${percentOf(withoutShare)}%`),
-        text('. To help, a memory must raise the accepted share by '),
+        text('. To help, a memory must raise the success share by '),
         value(`${Math.round(MIN_EFFECT * 100)} points`),
         text(' or more.'),
       ],
@@ -471,13 +464,13 @@ const proseOf = (input: {
 };
 
 const exampleNoteOf = (run: UsageRun, corrected: CorrectedRuns): string => {
-  if (!run.accepted) {
-    return 'Not accepted, briefed with it';
+  if (!run.succeeded) {
+    return 'Did not succeed, briefed with it';
   }
 
-  return acceptedUncorrected(run, corrected)
-    ? 'Accepted, briefed with it'
-    : 'Accepted after a correction, briefed with it';
+  return succeededUncorrected(run, corrected)
+    ? 'Succeeded, briefed with it'
+    : 'Succeeded after a correction, briefed with it';
 };
 
 const findingOf = (input: {
@@ -489,7 +482,7 @@ const findingOf = (input: {
   const { window, withIt, since, before, corrected, interval } = comparison;
   const withShare = shareOf(withIt, corrected);
   const withoutShare = shareOf([...before, ...since], corrected);
-  const uncorrected = (run: UsageRun) => acceptedUncorrected(run, corrected);
+  const uncorrected = (run: UsageRun) => succeededUncorrected(run, corrected);
   const counted = (count: number) =>
     `In ${count} of the last ${window.length} runs`;
   const examples = [...withIt]
@@ -525,12 +518,12 @@ const findingOf = (input: {
         value: `${memory.handle}: ${firstLineOf(memory.body)}`,
       },
       {
-        label: 'Accepted with no correction when briefed with it',
-        value: acceptedOf(withShare, ''),
+        label: 'Succeeded with no correction when briefed with it',
+        value: succeededOf(withShare, ''),
       },
       {
-        label: 'Accepted with no correction without it',
-        value: acceptedWithoutOf(comparison),
+        label: 'Succeeded with no correction without it',
+        value: succeededWithoutOf(comparison),
       },
       {
         label: 'Difference',

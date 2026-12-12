@@ -78,7 +78,7 @@ describe('config change outcomes', () => {
     expect(
       shownVerdictOf(
         measure({
-          measure: 'cost-per-accepted-run',
+          measure: 'cost-per-successful-run',
           difference: null,
           verdict: null,
         }),
@@ -104,7 +104,7 @@ describe('config change outcomes', () => {
     ).toBe('60%');
     expect(
       formatMeasureValue(
-        measure({ measure: 'cost-per-accepted-run', currency: 'USD' }),
+        measure({ measure: 'cost-per-successful-run', currency: 'USD' }),
         1.5,
       ),
     ).toBe('$1.50');
@@ -152,12 +152,12 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe(
-      'Not compared. Only 6 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged.',
+      'Not compared. Only 6 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged.',
     );
     expect(
       measureNote(
         measure({
-          measure: 'cost-per-accepted-run',
+          measure: 'cost-per-successful-run',
           difference: null,
           verdict: null,
           uncompared: 'mixed-currencies',
@@ -168,7 +168,7 @@ describe('config change outcomes', () => {
     expect(
       measureNote(
         measure({
-          measure: 'cost-per-accepted-run',
+          measure: 'cost-per-successful-run',
           difference: null,
           verdict: null,
           uncompared: 'few-runs-before',
@@ -178,7 +178,7 @@ describe('config change outcomes', () => {
         10,
       ),
     ).toBe(
-      'Not compared. Only 7 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. For cost, it must also have a known cost.',
+      'Not compared. Only 7 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. For cost, it must also have a known cost.',
     );
   });
 
@@ -200,13 +200,13 @@ describe('config change outcomes', () => {
 
     expect(notComparedNote(closed)).toBeNull();
     expect(comparedWithNote(closed)).toBe(
-      'Compared with 30 runs on the config before the change. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      'Compared with 30 runs on the config before the change. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
     );
     expect(notComparedNote({ ...closed, measures: [uncompared] })).toBe(
-      'Spotlight could not compare this change. Only 8 runs before the change count. A comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      'Spotlight could not compare this change. Only 8 runs before the change count. A comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
     );
     expect(comparedWithNote({ ...closed, baseline: 'restored-config' })).toBe(
-      'This change brought back an earlier config. Too few runs on the config before it count, so Spotlight compared with 30 earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      'This change brought back an earlier config. Too few runs on the config before it count, so Spotlight compared with 30 earlier runs on the config it brought back. "No clear difference" means the station works as it did on that config. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
     );
   });
 });

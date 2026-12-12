@@ -527,7 +527,11 @@ const NEEDS_STATION = 'Line setting required: maintenance.station';
 
 export const MAINTENANCE_STATION_SETTING = 'Line setting: maintenance.station';
 
-type FilingBlock = NonNullable<PatternDetail['filingBlock']>;
+// A refused search is not offered: the pattern's waiting reason says why.
+type FilingBlock = Exclude<
+  NonNullable<PatternDetail['filingBlock']>,
+  'search-refused'
+>;
 
 const FILING_BLOCKS: Record<FilingBlock, string> = {
   'not-waiting': 'This pattern no longer waits for the team.',
@@ -539,7 +543,12 @@ const FILING_BLOCKS: Record<FilingBlock, string> = {
 };
 
 export const filingBlockOf = (detail: PatternDetail): string | null =>
-  detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
+  detail.filingBlock === null || detail.filingBlock === 'search-refused'
+    ? null
+    : FILING_BLOCKS[detail.filingBlock];
+
+export const filingOffered = (detail: PatternDetail): boolean =>
+  detail.filingBlock !== 'search-refused';
 
 export const PATTERNS_NOTE =
   'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it. A mistake that people corrected too few times to surface is watched, and you can file it now.';
