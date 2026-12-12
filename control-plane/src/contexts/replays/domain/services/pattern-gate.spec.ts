@@ -1,3 +1,4 @@
+import { NOW, SEARCH_ID, sha256 } from '@replays/domain/replays.fake-spec';
 import {
   gateDecides,
   gatedTasksOf,
@@ -12,9 +13,12 @@ import {
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -22,6 +26,17 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const TASKS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
+const entriesOf = (tasks: readonly string[]): ReplaySetEntry[] =>
+  tasks.map((task, at) =>
+    ReplaySetEntry.of({
+      runId: RunId.of(`run_${at}`),
+      taskId: TaskId.of(task),
+      endedAt: NOW,
+      addedAt: NOW,
+      reference: acceptedOf(RunId.of(`run_${at}`)),
+    }),
+  );
 
 const aimAt = (code: string) =>
   PatternAim.of({
@@ -553,6 +568,29 @@ describe('how a pattern search proves its fix', () => {
     expect(
       gatedTasksOf(conditional, inSet('a', 'b', 'x')).map((each) => each.value),
     ).toEqual(['a', 'b', 'x']);
+  });
+
+  it('refuses before the seed a set too small to hold out tasks besides those it keeps searched (R11-P3-36)', () => {
+    const quietOf = (gate: 'conditional' | 'yes') =>
+      PatternAim.of({
+        code: AIM.code,
+        shows: AIM.shows,
+        gate,
+        tasks: ['a', 'b', 'c', 'd'].map((each) => TaskId.of(each)),
+        runs: [],
+        quiet: true,
+      });
+    const set = entriesOf(['a', 'b', 'c', 'd', 'x', 'y', 'z', 'w']);
+    const splitFor = (aim: PatternAim) =>
+      HeldOutSplit.tryDraw({
+        searchId: SEARCH_ID,
+        entries: set,
+        hash: sha256,
+        excluding: gatedTasksOf(aim, set),
+      });
+
+    expect(splitFor(quietOf('conditional'))).toBe('no-fresh');
+    expect(splitFor(quietOf('yes'))).toBeInstanceOf(HeldOutSplit);
   });
 });
 

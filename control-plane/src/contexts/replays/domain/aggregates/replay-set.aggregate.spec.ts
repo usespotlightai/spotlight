@@ -139,7 +139,12 @@ describe('ReplaySet', () => {
         { runId: RunId.of('original_0'), at: LATER },
       ]);
       expect(dropped.pullEvents()).toEqual([
-        new ReplaySetEntriesChanged(set.id, STATION.workspaceId),
+        new ReplaySetEntriesChanged(
+          set.id,
+          STATION.workspaceId,
+          STATION.lineId,
+          STATION.stationId,
+        ),
       ]);
     });
 
@@ -218,7 +223,12 @@ describe('ReplaySet', () => {
         'original_0',
       ]);
       expect(refreshed.pullEvents()).toEqual([
-        new ReplaySetEntriesChanged(set.id, set.workspaceId),
+        new ReplaySetEntriesChanged(
+          set.id,
+          set.workspaceId,
+          STATION.lineId,
+          STATION.stationId,
+        ),
       ]);
     });
 

@@ -366,7 +366,14 @@ export class ReplaySet extends EventRecorder {
       },
     });
 
-    changed.record(new ReplaySetEntriesChanged(this.id, this.workspaceId));
+    changed.record(
+      new ReplaySetEntriesChanged(
+        this.id,
+        this.workspaceId,
+        this.state.station.lineId,
+        this.state.station.stationId,
+      ),
+    );
 
     return changed;
   }
@@ -404,7 +411,14 @@ export class ReplaySet extends EventRecorder {
       ],
     });
 
-    dropped.record(new ReplaySetEntriesChanged(this.id, this.workspaceId));
+    dropped.record(
+      new ReplaySetEntriesChanged(
+        this.id,
+        this.workspaceId,
+        this.state.station.lineId,
+        this.state.station.stationId,
+      ),
+    );
 
     return dropped;
   }

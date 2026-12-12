@@ -6,6 +6,7 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
+import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -16,6 +17,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -209,6 +211,13 @@ describe('what replays tells other contexts', () => {
         ),
         new SearchReplaysPlanned(SEARCH, WORKSPACE, [], LineId.of('line_1')),
         new SearchReplaysPlanned(SEARCH, WORKSPACE, [], null),
+        // A set that changed may now hold out enough tasks for a search it refused (R11-P3-36).
+        new ReplaySetEntriesChanged(
+          ReplaySetId.of('set_1'),
+          WORKSPACE,
+          LineId.of('line_1'),
+          StationId.of('station_1'),
+        ),
       ].flatMap(published),
     ).toEqual([
       {
@@ -228,6 +237,12 @@ describe('what replays tells other contexts', () => {
         workspaceId: 'ws_1',
         lineId: null,
         stationId: null,
+      },
+      {
+        kind: 'replays.search-terms-changed.v1',
+        workspaceId: 'ws_1',
+        lineId: 'line_1',
+        stationId: 'station_1',
       },
     ]);
   });

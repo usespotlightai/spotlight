@@ -98,7 +98,7 @@ export class PatternReactions {
     return this.filing.stationReleased(lineId, stationId);
   }
 
-  // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, or a month was committed or freed.
+  // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, its replay set changed, or a month was committed or freed.
   onSearchTermsChanged(at: RefusalsAt): Promise<void> {
     return this.filing.refusalsAskedAgain(at);
   }
