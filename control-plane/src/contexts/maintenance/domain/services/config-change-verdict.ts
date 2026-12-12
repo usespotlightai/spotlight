@@ -115,6 +115,59 @@ const binomialAtMost = (k: number, n: number, p: number): number => {
   );
 };
 
+// The one-sided tails P(X <= k) and P(X >= k) of the recurrences after the merge, given all of them, when the change did nothing.
+// A pattern seen at most once a run is a share of runs, so Fisher's exact (hypergeometric) test; one seen more often, the conditional binomial test for two Poisson rates (R11-P3-35).
+const tailsOf = (
+  before: Recurrences,
+  after: Recurrences,
+): { readonly fewer: number; readonly more: number } => {
+  const n = before.count + after.count;
+
+  if (before.count > before.runs || after.count > after.runs) {
+    const share = after.runs / (before.runs + after.runs);
+
+    return {
+      fewer: binomialAtMost(after.count, n, share),
+      more: 1 - binomialAtMost(after.count - 1, n, share),
+    };
+  }
+
+  const runs = before.runs + after.runs;
+  const logFactorials = [0];
+
+  for (let each = 1; each <= runs; each += 1) {
+    logFactorials.push(logFactorials[each - 1] + Math.log(each));
+  }
+
+  const logChoose = (of: number, pick: number) =>
+    logFactorials[of] - logFactorials[pick] - logFactorials[of - pick];
+  const lowest = Math.max(0, n - before.runs);
+  const highest = Math.min(n, after.runs);
+  const logs = Array.from({ length: highest - lowest + 1 }, (_, at) => {
+    const x = lowest + at;
+
+    return (
+      logChoose(n, x) +
+      logChoose(runs - n, after.runs - x) -
+      logChoose(runs, after.runs)
+    );
+  });
+  const top = Math.max(...logs);
+  const total = logs.reduce((sum, each) => sum + Math.exp(each - top), 0);
+  const tail = (from: number, to: number) =>
+    Math.min(
+      logs
+        .slice(from - lowest, to - lowest + 1)
+        .reduce((sum, each) => sum + Math.exp(each - top), 0) / total,
+      1,
+    );
+
+  return {
+    fewer: tail(lowest, after.count),
+    more: tail(after.count, highest),
+  };
+};
+
 // The exact (Clopper-Pearson) one-sided bounds on the rate behind count of runs, each erring at most alpha.
 const rateBoundsOf = (
   { count, runs }: Recurrences,
@@ -210,7 +263,7 @@ export const earlyChangeVerdictOf = (
 };
 
 /**
- * At the window end, compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
+ * At the window end, compares the recurrence rates per run before and after a merged change with an exact test conditional on all recurrences: Fisher's for a pattern seen at most once a run, else the binomial test for two Poisson rates.
  * Its share of the error rate is what the early looks left.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
@@ -258,9 +311,7 @@ export const changeVerdictOf = (
     };
   }
 
-  const share = after.runs / (before.runs + after.runs);
-  const fewer = binomialAtMost(after.count, n, share);
-  const more = 1 - binomialAtMost(after.count - 1, n, share);
+  const { fewer, more } = tailsOf(before, after);
   const verdict = (
     kind: ChangeVerdictKind,
     confidence: ChangeVerdictConfidence,
