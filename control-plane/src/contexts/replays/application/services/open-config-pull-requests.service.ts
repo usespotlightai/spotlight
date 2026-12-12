@@ -15,6 +15,7 @@ import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
 } from '@replays/application/rendering/config-pull-request-body';
+import { ConfigRevertBody } from '@replays/application/rendering/config-revert-body';
 import { JudgeProposalBody } from '@replays/application/rendering/judge-proposal-body';
 import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
@@ -59,6 +60,7 @@ import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
+import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
@@ -243,6 +245,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         pullRequest.ceilingRaise,
         committed,
       );
+    }
+    if (pullRequest.reverts) {
+      return this.openingRevert(pullRequest, pullRequest.reverts, committed);
     }
 
     const [search, station, teamKey] = await Promise.all([
@@ -429,6 +434,118 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     return edited.ok
       ? { file, edited }
       : { reason: edited.reason, gone: false };
+  }
+
+  // The seed of the pick's search written back over the pick, while the pick is still what the station runs.
+  private async openingRevert(
+    pullRequest: ConfigPullRequest,
+    revertsId: ConfigPullRequestId,
+    committed: (commit: string) => Promise<void>,
+  ): Promise<Opened> {
+    const { repository, path } = pullRequest;
+    const pick = await this.pullRequests.find(revertsId);
+    const [search, station, teamKey] = await Promise.all([
+      pick?.searchId ? this.searches.find(pick.searchId) : null,
+      this.lines.station(
+        pullRequest.station.lineId,
+        pullRequest.station.stationId,
+      ),
+      this.people.teamKey(pullRequest.teamId),
+    ]);
+
+    if (!repository || !path) {
+      return goneAs(
+        'no-source',
+        'The config pull request has no target repository.',
+      );
+    }
+    const picked = pick?.candidateId ?? null;
+    const reverted = pick?.url ?? null;
+
+    if (
+      !pick ||
+      !picked ||
+      !reverted ||
+      !search ||
+      !station ||
+      !nonEmpty(teamKey)
+    ) {
+      return goneAs(
+        'block-not-found',
+        'The reverted change or its station is gone.',
+      );
+    }
+    if (!pick.revertable) {
+      return goneAs(
+        'live-changed',
+        'The reverted change is not live at the station.',
+      );
+    }
+
+    const found = await this.candidates.findMany([
+      picked,
+      search.seed.candidateId,
+    ]);
+    const candidate = found.find((each) => each.id.equals(picked));
+    const seed = found.find((each) => each.id.equals(search.seed.candidateId));
+
+    if (!candidate || !seed) {
+      return goneAs(
+        'block-not-found',
+        'The reverted candidate or the seed of its search no longer exists.',
+      );
+    }
+
+    const written = await this.written(pullRequest, {
+      repository,
+      path,
+      teamKey,
+      lineKey: station.lineKey,
+      stationKey: station.key,
+      seed: candidate.block,
+      candidate: seed.block,
+    });
+
+    if ('reason' in written) {
+      return written;
+    }
+
+    const title = ConfigRevertBody.titleOf(
+      pick.candidateName.value,
+      station.key,
+    );
+
+    await committed(
+      await this.configs.committed(pullRequest.workspaceId, repository, {
+        branch: pullRequest.branch,
+        base: written.file.commit,
+        replacing: pullRequest.lastCommit,
+        message: `${title}\n\nProposed by Spotlight after ${reverted.value} made the ${station.key} station worse.`,
+        files: written.edited.files,
+      }),
+    );
+
+    const opened = await this.configs.opened(
+      pullRequest.workspaceId,
+      repository,
+      {
+        branch: pullRequest.branch,
+        title,
+        body: ConfigRevertBody.of(reverted.value, station.key),
+      },
+    );
+
+    return {
+      opened: {
+        url: PullRequestUrl.of(opened.url),
+        number: opened.number,
+        hostId: opened.hostId,
+        repository: Repository.of(opened.repository),
+        basedOn: candidate.fingerprint,
+        proposing: seed.fingerprint,
+      },
+      canaryRoute: null,
+    };
   }
 
   // A written ceiling raised from what the live config writes now; once that reaches the raise, there is nothing to propose.

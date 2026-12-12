@@ -1024,11 +1024,12 @@ export const configPullRequest = pgTable(
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
-    // A search's pick, a judge proposal's claims, or a raised ceiling.
+    // A search's pick, a judge proposal's claims, a raised ceiling, or the revert of a pick.
     searchId: text('search_id'),
     candidateId: text('candidate_id'),
     judgeProposalId: text('judge_proposal_id'),
     ceilingRaise: jsonb('ceiling_raise').$type<CeilingRaisePrimitives>(),
+    revertsId: text('reverts_id'),
     lineId: text('line_id').notNull(),
     stationId: text('station_id').notNull(),
     stationKey: text('station_key').notNull(),
@@ -1074,7 +1075,7 @@ export const configPullRequest = pgTable(
     ),
     check(
       'config_pull_request_origin',
-      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null and ${table.ceilingRaise} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is not null)`,
+      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is null and ${table.revertsId} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null and ${table.ceilingRaise} is null and ${table.revertsId} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is not null and ${table.revertsId} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is null and ${table.revertsId} is not null)`,
     ),
     check(
       'config_pull_request_merge_followed',
@@ -1087,6 +1088,8 @@ export const configPullRequest = pgTable(
     uniqueIndex('config_pull_request_judge_proposal_idx').on(
       table.judgeProposalId,
     ),
+    // A pick is reverted by one pull request at most.
+    uniqueIndex('config_pull_request_reverts_idx').on(table.revertsId),
     index('config_pull_request_team_idx').on(table.teamId),
     index('config_pull_request_station_idx').on(table.stationId),
     uniqueIndex('config_pull_request_host_idx').on(

@@ -10,6 +10,7 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
@@ -24,6 +25,7 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -339,6 +341,49 @@ describe('the notice of a surfaced pattern', () => {
       PatternId.of('pattern_1'),
       TeamId.of('team_1'),
       SURFACED_AT,
+    );
+  });
+});
+
+describe('a worse change of a pattern’s search (R11-P3-45)', () => {
+  const worse = new PatternChangeWorse(
+    PatternId.of('pattern_1'),
+    WorkspaceId.of('ws_1'),
+    TeamId.of('team_1'),
+    PullRequestUrl.of('https://github.com/acme/config/pull/4'),
+    '1 in 10 runs',
+    '10 in 10 runs',
+    new Date('2026-12-01T00:00:00Z'),
+  );
+
+  it('asks for its revert first, and logs why none was proposed', async () => {
+    const revert = vi.fn<RoutesPort['revert']>(async () => ({
+      outcome: 'refused',
+      reason: 'The change is not live at the station.',
+    }));
+    const info = vi.fn();
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({}),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({ revert }),
+      partial<LoggerPort>({ info }),
+    );
+
+    await reactions.revertWorseChange(worse);
+
+    expect(revert).toHaveBeenCalledWith({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/4'),
+    });
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: 'The change is not live at the station.',
+      }),
+      expect.any(String),
     );
   });
 });

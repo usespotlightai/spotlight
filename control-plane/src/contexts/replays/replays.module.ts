@@ -9,6 +9,7 @@ import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
 import { CALIBRATION_REREADS } from '@replays/application/ports/calibration-rereads.port';
+import { CONFIG_REVERTS } from '@replays/application/ports/config-reverts.port';
 import { SEARCH_OUTCOMES } from '@replays/application/ports/search-outcomes.port';
 import { STATION_SEARCH_REQUESTS } from '@replays/application/ports/station-search-requests.port';
 import {
@@ -45,6 +46,7 @@ const BINDINGS = contextBindings([
   controllers: [...REPLAYS_CONTROLLERS, ...CANARY_CONTROLLERS],
   providers: [...REPLAYS_PROVIDERS, ...CANARY_PROVIDERS, ...BINDINGS.exposed],
   exports: [
+    CONFIG_REVERTS,
     STATION_SEARCH_REQUESTS,
     CALIBRATION_REREADS,
     SEARCH_OUTCOMES,

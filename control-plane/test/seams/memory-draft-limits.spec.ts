@@ -145,6 +145,7 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
         partial<StationSearchRequestsPort>({}),
         memories,
         partial<RetirementProposalsPort>({}),
+        partial({}),
       ),
       noLessons,
       noLinking,

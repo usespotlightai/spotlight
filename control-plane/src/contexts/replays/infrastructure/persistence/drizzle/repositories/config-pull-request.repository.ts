@@ -88,7 +88,9 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
       ? { kind: 'judge', proposalId: JudgeProposalId.of(row.judgeProposalId) }
       : row.ceilingRaise !== null
         ? { kind: 'ceiling', raise: CeilingRaise.rehydrate(row.ceilingRaise) }
-        : searchOf(row);
+        : row.revertsId !== null
+          ? { kind: 'revert', reverts: ConfigPullRequestId.of(row.revertsId) }
+          : searchOf(row);
   const station = {
     workspaceId: WorkspaceId.of(row.workspaceId),
     teamId: TeamId.of(row.teamId),
@@ -159,6 +161,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   candidateId: aggregate.candidateId?.value ?? null,
   judgeProposalId: aggregate.judgeProposalId?.value ?? null,
   ceilingRaise: aggregate.ceilingRaise?.toPrimitives() ?? null,
+  revertsId: aggregate.reverts?.value ?? null,
   lineId: aggregate.station.lineId.value,
   stationId: aggregate.station.stationId.value,
   stationKey: aggregate.stationKey,
@@ -224,6 +227,22 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     );
 
     return found ?? null;
+  }
+
+  async revertOf(id: ConfigPullRequestId): Promise<ConfigPullRequest | null> {
+    return (
+      firstOf(await this.where(eq(configPullRequest.revertsId, id.value))) ??
+      null
+    );
+  }
+
+  revertsAt(stationId: StationId): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.stationId, stationId.value),
+        isNotNull(configPullRequest.revertsId),
+      ),
+    );
   }
 
   ofSearch(searchId: SearchId): Promise<readonly ConfigPullRequest[]> {

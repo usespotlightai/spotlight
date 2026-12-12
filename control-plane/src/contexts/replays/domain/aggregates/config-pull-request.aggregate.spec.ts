@@ -13,6 +13,7 @@ import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-re
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
+import { InvalidConfigPullRequestError } from '@replays/domain/exceptions/invalid-config-pull-request.error';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -604,5 +605,70 @@ describe('ConfigPullRequest', () => {
         .raisesWhileOpen('replay_check'),
     ).toBe(false);
     expect(picked().raisesWhileOpen('search')).toBe(false);
+  });
+
+  describe('a revert of a pick that made the station worse (R11-P3-45)', () => {
+    const live = () =>
+      picked()
+        .open(OPENED, later(5))
+        .recordHostClose({ merged: true, at: later(9) })
+        .liveSeen(PROPOSED, later(10));
+
+    const revertOf = (of: ConfigPullRequest) =>
+      ConfigPullRequest.proposeRevert({
+        id: ConfigPullRequestId.of('pr_2'),
+        of,
+        lineKey: 'delivery',
+        source: SOURCE,
+        at: later(20),
+        by: BY,
+      });
+
+    it('undoes a merged pick the station runs, on its own branch, as a person decides', () => {
+      const pick = live();
+      const revert = revertOf(pick);
+      const [wanted] = revert.pullEvents();
+
+      expect(pick.revertable).toBe(true);
+      expect(revert.reverts).toEqual(pick.id);
+      expect(revert.searchId).toBeNull();
+      expect(revert.current).toBe('opening');
+      expect(revert.station).toEqual(pick.station);
+      expect(revert.branch).toBe('spotlight/revert-pr_1');
+      expect(
+        instanceOf(ConfigPullRequestRequested, wanted).change,
+      ).toMatchObject({ resource: 'config-pull-request', action: 'created' });
+    });
+
+    it('reverts only a pick the station runs and nothing undid yet', () => {
+      const unmerged = picked().open(OPENED, later(5));
+      const unapplied = unmerged.recordHostClose({
+        merged: true,
+        at: later(9),
+      });
+      const undone = live().liveSeen(BASED_ON, later(12));
+
+      for (const each of [unmerged, unapplied, undone]) {
+        expect(each.revertable).toBe(false);
+        expect(() => revertOf(each)).toThrow(InvalidConfigPullRequestError);
+      }
+      expect(revertOf(live()).revertable).toBe(false);
+    });
+
+    it('fails at once when the config changed after the pick, so the station is not held for a week', () => {
+      const changed = ConfigPullRequestReason.of({
+        code: 'base-changed',
+        message: 'model changed in the repository.',
+        attribute: 'model',
+      });
+      const revert = revertOf(live()).blocked(changed, later(21));
+
+      expect(revert.current).toBe('failed');
+      expect(revert.isOpen).toBe(false);
+      expect(revert.reason?.message).toBe(
+        '`model` changed after the pick merged, so Spotlight leaves it as it is.',
+      );
+      expect(picked().blocked(changed, later(21)).current).toBe('blocked');
+    });
   });
 });

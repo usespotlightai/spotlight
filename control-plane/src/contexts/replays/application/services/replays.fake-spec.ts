@@ -1587,6 +1587,21 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async revertOf(id: { value: string }): Promise<ConfigPullRequest | null> {
+    return (
+      [...this.stored.values()].find(
+        (each) => each.reverts?.value === id.value,
+      ) ?? null
+    );
+  }
+
+  async revertsAt(stationId: StationId): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.station.stationId.equals(stationId) && each.reverts !== null,
+    );
+  }
+
   async ofSearch(searchId: { value: string }): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
       (each) => each.searchId?.value === searchId.value,

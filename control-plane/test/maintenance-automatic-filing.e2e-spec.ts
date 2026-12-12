@@ -37,6 +37,10 @@ import { EventOutbox } from '@platform/events/event-outbox';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SystemClock } from '@platform/time/system-clock';
 import {
+  CONFIG_REVERTS,
+  type ConfigRevertsPort,
+} from '@replays/application/ports/config-reverts.port';
+import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
@@ -192,13 +196,15 @@ beforeAll(async () => {
           STATION_SEARCH_REQUESTS,
           PROPOSED_MEMORIES,
           RETIREMENT_PROPOSALS,
+          CONFIG_REVERTS,
         ],
         factory: (
           searches: StationSearchRequestsPort,
           memories: ProposedMemoriesPort,
           retirements: RetirementProposalsPort,
+          reverts: ConfigRevertsPort,
         ): RoutesPort => {
-          return new FailingRoutes(searches, memories, retirements);
+          return new FailingRoutes(searches, memories, retirements, reverts);
         },
       }),
   );

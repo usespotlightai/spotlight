@@ -769,6 +769,15 @@ export class PatternFiling {
 
   private async asked(claim: SearchClaim): Promise<RouteOutcome> {
     const { pattern, by, source } = claim;
+    const worse = pattern.worseChange;
+
+    // Asked again here: the change-worse reaction is refused while another pull request holds the station, and a pick gets one revert at most.
+    if (worse) {
+      await this.routes.revert({
+        workspaceId: pattern.workspaceId,
+        pullRequest: worse,
+      });
+    }
 
     return this.routes.search({
       patternId: pattern.id,

@@ -114,6 +114,7 @@ import {
   CONFIG_REPOSITORY,
   type ConfigRepositoryPort,
 } from '@replays/application/ports/config-repository.port';
+import { CONFIG_REVERTS } from '@replays/application/ports/config-reverts.port';
 import {
   CORRECTED_RUNS,
   type CorrectedRunsPort,
@@ -236,6 +237,7 @@ import { CheckEvaluations } from '@replays/application/services/check-evaluation
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
+import { ConfigReverts } from '@replays/application/services/config-reverts.service';
 import { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { DeleteChangeJudgings } from '@replays/application/services/delete-change-judgings.service';
 import { DeleteConfigPullRequests } from '@replays/application/services/delete-config-pull-requests.service';
@@ -2270,6 +2272,23 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       sidesChanged: (stationId) =>
         calibrations.sidesChanged(StationId.of(stationId)),
     }),
+  },
+  {
+    provide: CONFIG_REVERTS,
+    inject: [
+      DrizzleConfigPullRequestRepository,
+      REPLAYS_LINES,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      pullRequests: DrizzleConfigPullRequestRepository,
+      lines: ReplaysLinesPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) => new ConfigReverts(pullRequests, lines, ids, clock, transaction),
   },
   {
     provide: STATION_SEARCH_REQUESTS,

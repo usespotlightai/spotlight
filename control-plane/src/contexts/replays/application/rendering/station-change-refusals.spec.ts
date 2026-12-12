@@ -348,6 +348,33 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('points to Spotlight’s revert of a worse change: open first, or closed while the change is still live (R11-P3-45)', () => {
+    const url = 'https://github.com/acme/config/pull/8';
+    const month = {
+      pool: 'search' as const,
+      committed: Money.of(0, 'USD'),
+      ceiling: Money.of(150, 'USD'),
+      planned: Money.of(166, 'USD'),
+      sizedFrom: null,
+    };
+
+    expect(
+      stationChangeRefusalReason('pull-request-open', NEXT_MONTH, {
+        revert: { open: true, url },
+      }),
+    ).toBe(
+      `Spotlight proposes reverting the change that made the station worse in ${url}; a person must merge or close it first.`,
+    );
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month,
+        revert: { open: false, url },
+      }),
+    ).toBe(
+      `No month at 150.00 USD monthly_ceiling holds this search's smallest plan of 166.00 USD; raise monthly_ceiling to at least 166.00 USD; or reopen and merge the revert in ${url}, so the next search starts from the config before the change.`,
+    );
+  });
+
   it('names the day the next month starts once the monthly ceiling is reached', () => {
     expect(stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH)).toBe(
       'The searches of the line reached their monthly ceiling until 2026-11-01.',

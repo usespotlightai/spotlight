@@ -22,7 +22,7 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 import { and, eq, isNull } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -1328,6 +1328,122 @@ const improvementLoop = (variant: Variant): void => {
           expect(judged.state, JSON.stringify(judged)).toBe('surfaced');
         },
         120_000,
+      );
+
+      // A search of the worse config is sized on its dearer runs, which the default month does not hold (R11-P3-45).
+      step(
+        9,
+        'proposes reverting the change first, which the team merges and applies',
+        async () => {
+          const pick = firstOf(
+            await db
+              .select()
+              .from(schema.configPullRequest)
+              .where(eq(schema.configPullRequest.searchId, searchId)),
+          );
+          const revert = await gate(
+            line,
+            'the revert pull request',
+            async () => {
+              const row = firstOf(
+                await db
+                  .select()
+                  .from(schema.configPullRequest)
+                  .where(
+                    eq(schema.configPullRequest.revertsId, pick?.id ?? ''),
+                  ),
+              );
+
+              return row?.state === 'opened' ? row : null;
+            },
+          );
+          const touching = github.commits.filter((each) =>
+            each.files.some((file) => file.path === line.file),
+          );
+          const written = itemAt(touching, touching.length - 1);
+
+          // The revert writes back the dearer model the change took out.
+          expect(
+            written?.files.find((file) => file.path === line.file)?.content,
+          ).toContain(variant.planted.model);
+
+          if (revert.number === null) {
+            throw new Error(`the revert ${revert.url} has no number`);
+          }
+
+          const mergeCommit = randomUUID().replaceAll('-', '').padEnd(40, 'f');
+
+          await configPullRequestMerged(revert.number, mergeCommit);
+          await gate(
+            line,
+            'the merge of the revert',
+            async () =>
+              (
+                await db
+                  .select({ state: schema.configPullRequest.state })
+                  .from(schema.configPullRequest)
+                  .where(eq(schema.configPullRequest.id, revert.id))
+              )[0]?.state === 'merged',
+          );
+
+          line = await applied(
+            line,
+            {
+              model: variant.planted.model,
+              effort: variant.planted.effort,
+              tools: variant.planted.tools,
+            },
+            mergeCommit,
+          );
+
+          const undone = await gate(
+            line,
+            'the pick to read as reverted',
+            async () =>
+              firstOf(
+                await db
+                  .select({ revertedAt: schema.configPullRequest.revertedAt })
+                  .from(schema.configPullRequest)
+                  .where(eq(schema.configPullRequest.id, pick?.id ?? '')),
+              )?.revertedAt ?? null,
+          );
+
+          expect(undone).toBeInstanceOf(Date);
+        },
+        120_000,
+      );
+
+      step(
+        10,
+        'searches the pattern again from the restored config, within the default month',
+        async () => {
+          // A refused ask is asked again after an hour.
+          clock.shifted(61 * MINUTE_MS);
+
+          const again = await gate(
+            line,
+            'the search after the revert',
+            async () =>
+              (await searchesAt(line.implementation)).find(
+                (each) => each.id !== searchId,
+              ),
+            async () => {
+              await app.get(FollowThrough).processDue();
+            },
+          );
+          const admitted = (
+            await db
+              .select()
+              .from(schema.lineSearchBudget)
+              .where(eq(schema.lineSearchBudget.lineId, line.id))
+          ).flatMap((each) => each.admissions);
+
+          expect(
+            admitted.find((each) => each.searchId === again.id),
+            await whyStalled(line),
+          ).toBeDefined();
+        },
+        180_000,
       );
     }
   });
