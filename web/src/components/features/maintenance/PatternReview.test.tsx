@@ -133,6 +133,7 @@ const pattern = (
   link: null,
   linked: [],
   linkRoute: null,
+  waitingReason: null,
   merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
@@ -180,6 +181,7 @@ const usage = (
   link: null,
   linked: [],
   linkRoute: null,
+  waitingReason: null,
   merges: [],
   settling: null,
   finding: {
@@ -304,6 +306,7 @@ describe('PatternReview', () => {
       usage({
         filesTo: 'search',
         linkRoute: route,
+        waitingReason: null,
         linked: [
           {
             id: 'pattern_loop',
@@ -1125,6 +1128,21 @@ describe('PatternReview', () => {
 
     expect(decide.mutateAsync).not.toHaveBeenCalled();
     expect(decide.mutate).not.toHaveBeenCalled();
+  });
+
+  it('says in one sentence why a surfaced pattern waits when nothing routes it (R11-P3-22)', () => {
+    showing(
+      pattern({
+        waitingReason:
+          'The line does not file tasks by itself, so it waits for you to file one.',
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        'The line does not file tasks by itself, so it waits for you to file one.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('says why a pattern cannot be filed while every maintenance slot is taken', () => {

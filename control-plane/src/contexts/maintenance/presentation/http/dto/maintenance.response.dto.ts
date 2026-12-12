@@ -1100,6 +1100,16 @@ class PatternBaseResponseDto {
   readonly linkRoute: string | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'The line has no maintenance station that takes tasks, so it waits for one.',
+    description:
+      'Why it waits for the team while nothing routes it, in one sentence; null when Spotlight routes it by itself or another reason says why',
+  })
+  readonly waitingReason: string | null;
+
+  @ApiProperty({
     type: PatternMergeResponseDto,
     isArray: true,
     description:
@@ -1164,6 +1174,7 @@ class PatternBaseResponseDto {
       (each) => new LinkedPatternResponseDto(each),
     );
     this.linkRoute = pattern.linkRoute;
+    this.waitingReason = pattern.waitingReason;
     this.merges = pattern.merges.map(
       (each) => new PatternMergeResponseDto(each),
     );

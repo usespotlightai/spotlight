@@ -1,4 +1,9 @@
 import {
+  SHELL_TOOL,
+  type SpotlightToolFault,
+  spotlightToolFaultOf,
+} from '@maintenance/domain/services/spotlight-tool-faults';
+import {
   type ConfigCause,
   configCauseTextOf,
 } from '@maintenance/domain/value-objects/config-cause';
@@ -11,10 +16,20 @@ import {
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 // A part of the station config that the evidence of a usage pattern names: then the config, not the code, causes it.
-export interface NamedConfigElement {
-  readonly kind: 'tool' | 'skill' | 'spotlight-command' | ConfigCause['kind'];
-  readonly name: string;
-}
+export type NamedConfigElement =
+  | {
+      readonly kind:
+        | 'tool'
+        | 'skill'
+        | 'spotlight-command'
+        | ConfigCause['kind'];
+      readonly name: string;
+    }
+  | {
+      readonly kind: 'spotlight-tool';
+      readonly name: string;
+      readonly fault: SpotlightToolFault;
+    };
 
 interface Named {
   readonly detector: UsageDetector;
@@ -25,8 +40,6 @@ interface Named {
 const SKILL_TOOL = 'Skill';
 
 const MISSING_TOOL = /\bNo such tool available: ([^\s.,;]+)/;
-
-const SHELL_TOOL = 'Bash';
 
 const SPOTLIGHT_COMMAND = /^spotlight(?:\s|$)/;
 
@@ -112,6 +125,12 @@ export const namedConfigElementOf = (
     !failedInSpotlight(withoutHarnessTags(call.error))
   ) {
     return { kind: 'spotlight-command', name: call.command };
+  }
+
+  const fault = spotlightToolFaultOf(call);
+
+  if (fault !== null && call.command !== null) {
+    return { kind: 'spotlight-tool', name: call.command, fault };
   }
 
   // A path under .claude/skills names no skill of the station: the repository under work may have its own.

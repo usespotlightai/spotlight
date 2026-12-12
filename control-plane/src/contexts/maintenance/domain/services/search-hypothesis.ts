@@ -1,4 +1,5 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { spotlightToolOf } from '@maintenance/domain/services/spotlight-tool-faults';
 import { sentence } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
   type NamedConfigElement,
@@ -23,6 +24,8 @@ const elementAskOf = (
       return `The calls use the skill ${element.name} of the station config. Find a station config that brings it under ${thresholdOf(finding)}: fix the skill, or how the prompt tells the agents to use it.`;
     case 'spotlight-command':
       return `Spotlight refuses how the agents call \`${element.name}\`. Find a station config that brings it under ${thresholdOf(finding)}: fix how the prompt or a skill tells the agents to call it.`;
+    case 'spotlight-tool':
+      return `The agents call \`${element.name}\` instead of ${spotlightToolOf(element.fault)}, and it fails. Find a station config that brings it under ${thresholdOf(finding)}: tell the agents, in the prompt or a skill, to call that instead.`;
     case 'prompt':
       return `The station prompt asks the agents for it: “${element.name}” Find a station config that brings it under ${thresholdOf(finding)}: change that instruction, keeping what it is for.`;
     case 'hand-back':

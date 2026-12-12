@@ -16,7 +16,10 @@ import type {
   UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
-import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   StationIcon,
@@ -46,10 +49,8 @@ import {
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
-import {
-  type FilingBlock,
-  filingBlockOf,
-} from '@maintenance/domain/services/filing-block';
+import { filingBlockOf } from '@maintenance/domain/services/filing-block';
+import { takesMaintenanceTasks } from '@maintenance/domain/services/filing-station';
 import {
   conclusionOf,
   fixProofReport,
@@ -61,6 +62,10 @@ import {
   linkGroupOf,
   linkRouteOf,
 } from '@maintenance/domain/services/pattern-links';
+import {
+  type LineRouting,
+  waitingReasonOf,
+} from '@maintenance/domain/services/pattern-waiting-reason';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   FindingProse,
@@ -306,6 +311,22 @@ const linkedOf = (
         }));
 };
 
+// A line Spotlight no longer knows routes nothing by itself.
+const NO_ROUTING: LineRouting = {
+  files: false,
+  searches: false,
+  takesTasks: false,
+};
+
+const routingOf = (line: MaintainedLine | null): LineRouting =>
+  line
+    ? {
+        files: line.files,
+        searches: line.searches,
+        takesTasks: takesMaintenanceTasks(line.station),
+      }
+    : NO_ROUTING;
+
 const sum = (values: readonly number[]): number =>
   values.reduce((total, each) => total + each, 0);
 
@@ -326,6 +347,7 @@ export class PatternViews {
     const now = this.clock.now();
     const addressed = await addressedOfEach(this.work, patterns);
     const onLines = await this.onLinesOf(patterns);
+    const routings = await this.routingsOf(patterns);
     const lookup = await this.lookupOf(patterns);
     const viewed = await Promise.all(
       patterns.map((each) =>
@@ -334,6 +356,7 @@ export class PatternViews {
           now,
           addressed.get(each.id.value) ?? null,
           onLines.get(each.lineId.value) ?? patterns,
+          routings.get(each.lineId.value) ?? NO_ROUTING,
           lookup,
         ),
       ),
@@ -348,8 +371,18 @@ export class PatternViews {
     const now = this.clock.now();
     const { evidence } = pattern;
     const onLine = await this.patterns.ofLine(pattern.lineId);
-    const filingBlock = await this.filingBlockOf(pattern, now, onLine);
     const route = await this.routeOf(pattern);
+    const line = await this.lines.line(pattern.lineId);
+    const routing = routingOf(line);
+    const filingBlock = filingBlockOf(
+      pattern,
+      {
+        hasStation: (line?.station ?? null) !== null,
+        maxOpen: line?.maxOpen ?? 0,
+      },
+      onLine,
+      now,
+    );
 
     if (evidence.source === 'usage') {
       return {
@@ -360,6 +393,7 @@ export class PatternViews {
           now,
           onLine,
           route,
+          routing,
           await this.lookupOf([pattern]),
         ),
         filingBlock,
@@ -384,6 +418,7 @@ export class PatternViews {
         await addressedOf(this.work, pattern),
         onLine,
         route,
+        routing,
       ),
       filingBlock,
       corrections: corrections.map((each): CorrectionDto => ({
@@ -505,21 +540,22 @@ export class PatternViews {
     return { icons, titles };
   }
 
-  private async filingBlockOf(
-    pattern: Pattern,
-    now: Date,
-    onLine: readonly Pattern[],
-  ): Promise<FilingBlock | null> {
-    const line = await this.lines.line(pattern.lineId);
+  private async routingsOf(
+    patterns: readonly Pattern[],
+  ): Promise<ReadonlyMap<string, LineRouting>> {
+    const lineIds = [
+      ...new Map(
+        patterns.map((each) => [each.lineId.value, each.lineId]),
+      ).values(),
+    ];
 
-    return filingBlockOf(
-      pattern,
-      {
-        hasStation: (line?.station ?? null) !== null,
-        maxOpen: line?.maxOpen ?? 0,
-      },
-      onLine,
-      now,
+    return new Map(
+      await Promise.all(
+        lineIds.map(
+          async (lineId) =>
+            [lineId.value, routingOf(await this.lines.line(lineId))] as const,
+        ),
+      ),
     );
   }
 
@@ -567,13 +603,14 @@ export class PatternViews {
     now: Date,
     addressed: AddressedCorrections | null,
     onLine: readonly Pattern[],
+    routing: LineRouting,
     lookup: ProseLookup,
   ): Promise<PatternDto> {
     const { evidence } = pattern;
     const route = await this.routeOf(pattern);
 
     return evidence.source === 'usage'
-      ? this.fromUsageOf(pattern, evidence, now, onLine, route, lookup)
+      ? this.fromUsageOf(pattern, evidence, now, onLine, route, routing, lookup)
       : this.fromCorrectionsOf(
           pattern,
           evidence,
@@ -581,6 +618,7 @@ export class PatternViews {
           addressed,
           onLine,
           route,
+          routing,
         );
   }
 
@@ -617,7 +655,10 @@ export class PatternViews {
     now: Date,
     onLine: readonly Pattern[],
     route: PatternRouteDto | null,
+    routing: LineRouting,
   ) {
+    const filesTo = filingKindOf(pattern, onLine);
+
     const tally = pattern.tally;
     const recent = pattern.recentTally(now);
 
@@ -702,7 +743,8 @@ export class PatternViews {
       verdictWait: verdictWaitOf(pattern),
       changeVerdict: changeVerdictViewOf(pattern),
       route,
-      filesTo: filingKindOf(pattern, onLine),
+      filesTo,
+      waitingReason: waitingReasonOf(pattern, filesTo, routing, now),
       stationIds: pattern.stations.map((each) => each.value),
       link: pattern.link
         ? {
@@ -727,10 +769,11 @@ export class PatternViews {
     now: Date,
     onLine: readonly Pattern[],
     route: PatternRouteDto | null,
+    routing: LineRouting,
     lookup: ProseLookup,
   ): PatternFromUsageDto {
     return {
-      ...this.baseOf(pattern, now, onLine, route),
+      ...this.baseOf(pattern, now, onLine, route, routing),
       source: 'usage',
       detector: evidence.detector,
       stationId: evidence.stationId.value,
@@ -746,11 +789,12 @@ export class PatternViews {
     addressed: AddressedCorrections | null,
     onLine: readonly Pattern[],
     route: PatternRouteDto | null,
+    routing: LineRouting,
   ): Promise<PatternFromCorrectionsDto> {
     const check = evidence.historyCheck;
 
     return {
-      ...this.baseOf(pattern, now, onLine, route),
+      ...this.baseOf(pattern, now, onLine, route, routing),
       source: 'corrections',
       threshold: {
         seen: READY_AT.seen,
