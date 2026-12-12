@@ -153,7 +153,7 @@ const unrefreshed = (refreshedAt: Date | null = null) =>
 beforeEach(() => {
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
-  insights = new FakeInsights();
+  insights = new FakeInsights(suppliers.corrections);
   checks = new InMemoryChecks(memory.events);
 });
 

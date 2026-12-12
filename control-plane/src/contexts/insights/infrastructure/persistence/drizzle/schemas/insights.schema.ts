@@ -261,6 +261,8 @@ export const runFact = pgTable(
     // Why the send-back that brought its work back was no failure of the run, as maintenance read it.
     sendBackCause: runSendBackCause('send_back_cause'),
     stationOutcome: runStationOutcome('station_outcome'),
+    // When a correction first faulted the run's own work, as maintenance read it; null when none does.
+    correctedAt: timestamptz('corrected_at'),
     ran: boolean('ran').notNull(),
     leftOut: runLeftOut('left_out'),
     ranAConfig: boolean('ran_a_config').notNull(),

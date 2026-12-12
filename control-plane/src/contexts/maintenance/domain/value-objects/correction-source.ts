@@ -10,6 +10,13 @@ export const CORRECTION_SOURCES = [
 
 export type CorrectionSource = (typeof CORRECTION_SOURCES)[number];
 
+// The corrections that are words alone: whether they correct a mistake is for classification to say, as a review comment of "Thanks." or a message of "The limit has reset; try again." corrects none.
+export const WORDS_ALONE: readonly CorrectionSource[] = [
+  'message',
+  'review-comment',
+  'agent-review',
+];
+
 // Who makes a correction: a person, or an agent such as the line's own review station. A person's is the stronger signal.
 export type CorrectionMaker = 'person' | 'agent';
 

@@ -1,0 +1,1 @@
+ALTER TABLE "run_fact" ADD COLUMN "corrected_at" timestamp (3) with time zone;

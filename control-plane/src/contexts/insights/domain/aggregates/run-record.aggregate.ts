@@ -172,6 +172,7 @@ export class RunRecord extends EventRecorder {
     followedAt: Date | null,
     endedOutside: LeftOutCause | null,
     sendBackCause: SendBackCause | null = null,
+    correctedAt: Date | null = null,
   ): RunFact | null {
     return this.end
       ? RunFact.of({
@@ -182,6 +183,7 @@ export class RunRecord extends EventRecorder {
           supersededAt: this.supersededAt,
           followedAt,
           sendBackCause,
+          correctedAt,
           asked: this.asked,
           checks: this.checks,
           checkedAt: this.checkedAt,

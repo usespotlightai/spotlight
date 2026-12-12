@@ -9,6 +9,8 @@ const RUNS = [
   'run_came_back',
   'run_excused',
   'run_faulted',
+  'run_awaiting',
+  'run_never_kept',
   'run_conflict_only',
 ];
 
@@ -18,9 +20,13 @@ const sidesOf = (
 ) =>
   new UncorrectedRuns(
     {
-      // Every task merged in the end.
+      // Every task's work was kept at its station in the end, by Insights' rule, but run_never_kept's.
       acceptedChangesOf: async (runs) =>
-        new Map(runs.map((each) => [each.value, each] as const)),
+        new Map(
+          runs
+            .filter((each) => each.value !== 'run_never_kept')
+            .map((each) => [each.value, each] as const),
+        ),
       originalOutcomes: async () =>
         new Map(RUNS.map((each) => [each, 'accepted'] as const)),
       cameBackOf: async () => new Set(cameBack),
@@ -30,7 +36,7 @@ const sidesOf = (
     {
       correctedAmong: async () => ({
         faulted: new Set(['run_faulted', ...conflictOnly]),
-        awaiting: new Set(),
+        awaiting: new Set(['run_awaiting']),
         conflictOnly: new Set(conflictOnly),
       }),
       correctingRepliesAmong: async () => new Map(),
@@ -38,9 +44,12 @@ const sidesOf = (
   ).among(RUNS.map((each) => RunId.of(each)));
 
 describe('the sides a calibration reads (R11-P3-34)', () => {
-  it('puts a first run whose work came back on the sent-back side though its task merged, and one whose send-back had an outside cause on the accepted side', async () => {
-    // Insights' station-success rule leaves run_excused out: the base moved under its send-back.
-    const { uncorrected, sentBack } = await sidesOf(['run_came_back']);
+  it('reads the sent-back side from Insights alone: a run whose work came back or a correction faults, never one whose send-back had an outside cause', async () => {
+    // Insights' station-success rule fails run_faulted for its correction and leaves run_excused out: the base moved under its send-back.
+    const { uncorrected, sentBack } = await sidesOf([
+      'run_came_back',
+      'run_faulted',
+    ]);
 
     expect([...uncorrected].sort()).toEqual([
       'run_clean',
@@ -50,9 +59,17 @@ describe('the sides a calibration reads (R11-P3-34)', () => {
     expect([...sentBack].sort()).toEqual(['run_came_back', 'run_faulted']);
   });
 
+  it('keeps a run off both sides while its correction waits to be classified, and a task whose work its station never kept', async () => {
+    const { uncorrected, sentBack } = await sidesOf([]);
+
+    expect([...uncorrected, ...sentBack]).not.toContain('run_awaiting');
+    expect([...uncorrected, ...sentBack]).not.toContain('run_never_kept');
+  });
+
   it('leaves a first run sent back only for a conflict with its base off both sides, though its work came back (R11-P3-47)', async () => {
+    // Insights fails run_conflict_only at its station: a conflict with the base is still the run's to rebase.
     const { uncorrected, sentBack, conflictOnly } = await sidesOf(
-      ['run_came_back', 'run_conflict_only'],
+      ['run_came_back', 'run_faulted', 'run_conflict_only'],
       ['run_conflict_only'],
     );
 

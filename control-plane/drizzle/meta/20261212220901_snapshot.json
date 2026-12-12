@@ -1,6 +1,6 @@
 {
-  "id": "7a5febb4-d6f0-4055-ae6e-5378c579dad0",
-  "prevId": "01e7429a-d1ea-4267-9c81-d5dec7a0fd1d",
+  "id": "1b340ca5-3988-443d-89cb-a675bc960d3f",
+  "prevId": "8036a764-f496-4510-b196-c7aad966907a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6815,6 +6815,12 @@
           "name": "station_outcome",
           "type": "run_station_outcome",
           "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "corrected_at": {
+          "name": "corrected_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },

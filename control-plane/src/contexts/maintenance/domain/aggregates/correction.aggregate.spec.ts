@@ -52,6 +52,52 @@ const noted = (over: Partial<Parameters<typeof Correction.noted>[0]> = {}) =>
 const REPOSITORY = Repository.of('acme/api');
 
 describe('a correction', () => {
+  describe('says when whether it faults a run’s own work changed, so Insights judges that run’s station success again', () => {
+    const faultChanges = (correction: Correction) =>
+      correction
+        .pullEvents()
+        .filter((each) => each.kind === 'correction.fault-changed')
+        .map((each) => ('runId' in each ? each.runId : null));
+
+    it('for a hold as soon as it is recorded, and for a message only once classified as a mistake', () => {
+      const message = noted();
+
+      expect(faultChanges(noted({ source: 'held', key: 'note:9' }))).toEqual([
+        RunId.of('run_1'),
+      ]);
+      expect(faultChanges(message)).toEqual([]);
+      expect(
+        faultChanges(
+          message.classifiedAs(
+            patternClassification({
+              key: 'missing-failing-test',
+              summary: 'The agent added a feature without a failing test.',
+              type: 'codebase',
+            }),
+          ),
+        ),
+      ).toEqual([RunId.of('run_1')]);
+      expect(faultChanges(noted().classifiedAs(NOT_A_PATTERN))).toEqual([]);
+      expect(faultChanges(noted().as('sent-back'))).toEqual([
+        RunId.of('run_1'),
+      ]);
+    });
+
+    it('for both runs once it moves from one to another', () => {
+      const pushed = noted({ source: 'held', key: 'note:9' });
+      pushed.pullEvents();
+
+      expect(
+        faultChanges(
+          pushed.attributedTo({
+            runId: RunId.of('run_2'),
+            stationId: StationId.of('station_build'),
+          }),
+        ),
+      ).toEqual([RunId.of('run_1'), RunId.of('run_2')]);
+    });
+  });
+
   it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
     const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
     const reverted = (
@@ -255,11 +301,26 @@ describe('a correction', () => {
     expect(noted().classifiedAs(pattern).faultsItsRun).toBe(true);
     expect(noted().classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(false);
 
-    for (const source of ['sent-back', 'held', 'review-comment'] as const) {
+    for (const source of ['sent-back', 'held'] as const) {
       expect(noted({ source }).faultsItsRun).toBe(true);
       expect(noted({ source }).classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(
         true,
       );
+    }
+
+    // Words alone fault only once classification finds a mistake in them: a review comment of "Thanks." or an agent's note of a conflict alone corrects none.
+    for (const source of ['review-comment', 'agent-review'] as const) {
+      expect(noted({ source, text: 'Thanks.' }).faultsItsRun).toBe(false);
+      expect(
+        noted({ source, text: 'Thanks.' }).classifiedAs(NOT_A_PATTERN)
+          .faultsItsRun,
+      ).toBe(false);
+      expect(
+        noted({ source, text: 'Thanks.' }).classifiedAs(NOT_A_PATTERN)
+          .awaitsClassification,
+      ).toBe(false);
+      expect(noted({ source }).awaitsClassification).toBe(true);
+      expect(noted({ source }).classifiedAs(pattern).faultsItsRun).toBe(true);
     }
 
     expect(
@@ -419,17 +480,28 @@ describe('a correction', () => {
       });
     });
 
-    it('counts against its run again once undone, is grouped afresh, and keeps who retracted and who undid it', () => {
+    it('counts against its run again once undone and grouped afresh, and keeps who retracted and who undid it', () => {
       const restored = sentBack().retractedBy(null, at).restoredBy(lead, later);
 
       expect(restored).toMatchObject({
         retracted: false,
         outside: null,
         classified: false,
-        faultsItsRun: true,
+        // A review's words count once grouping finds a mistake in them again.
+        faultsItsRun: false,
+        awaitsClassification: true,
         retraction: { by: null, at },
         restoration: { by: lead, at: later },
       });
+      expect(
+        restored.classifiedAs(
+          patternClassification({
+            key: 'missing-failing-test',
+            summary: 'The agent added a feature without a failing test.',
+            type: 'codebase',
+          }),
+        ).faultsItsRun,
+      ).toBe(true);
       const counted = sentBack();
 
       expect(counted.restoredBy(lead, later)).toBe(counted);
@@ -458,6 +530,19 @@ describe('a correction', () => {
       const thanks = noted({ text: 'Thanks!' }).classifiedAs(NOT_A_PATTERN);
 
       expect(thanks.shownToTeam).toBe(false);
+    });
+
+    it('shows a review grouping has yet to read, so the team may retract it, and hides one that names no mistake once read', () => {
+      const review = noted({
+        source: 'review-comment',
+        key: 'review:7',
+        text: 'Thanks.',
+      });
+
+      expect(review.shownToTeam).toBe(true);
+      expect(review.faultsItsRun).toBe(false);
+      expect(review.classifiedAs(NOT_A_PATTERN).shownToTeam).toBe(false);
+      expect(noted({ text: 'Thanks!' }).shownToTeam).toBe(false);
     });
   });
 });

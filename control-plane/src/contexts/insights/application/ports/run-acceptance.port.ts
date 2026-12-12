@@ -8,6 +8,7 @@ export type RunDisposition =
 export const RUN_ACCEPTANCE = Symbol('RUN_ACCEPTANCE');
 
 export interface RunAcceptancePort {
+  // For each run, the latest run of its task at its station whose work people kept: one they accepted, or one its station kept by the station-success rule, as a run handed on and kept.
   acceptedRuns(runIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 
   dispositions(

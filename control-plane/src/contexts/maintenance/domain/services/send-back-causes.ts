@@ -49,3 +49,20 @@ export const sendBackCausesOf = (
     }),
   );
 };
+
+// When a correction first faulted each run's own work, for the runs one does, by the correction rule (faultsItsRun): Insights fails such a run at its station.
+export const faultedAtOf = (
+  corrections: readonly Correction[],
+): ReadonlyMap<string, Date> => {
+  const faulted = new Map<string, Date>();
+
+  for (const each of corrections) {
+    const first = faulted.get(each.runId.value);
+
+    if (each.faultsItsRun && (!first || each.at.getTime() < first.getTime())) {
+      faulted.set(each.runId.value, each.at);
+    }
+  }
+
+  return faulted;
+};

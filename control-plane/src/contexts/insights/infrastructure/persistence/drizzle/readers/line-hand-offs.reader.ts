@@ -6,6 +6,7 @@ import type {
   SentBackRunsRead,
   TaskRunsRead,
 } from '@insights/application/ports/line-hand-offs.port';
+import type { StationOutcome } from '@insights/domain/value-objects/station-outcome';
 import { runFact } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -32,6 +33,7 @@ const COLUMNS = {
   passedAt: runFact.passedAt,
   decidingAction: runFact.decidingAction,
   decidingActionAt: runFact.decidingActionAt,
+  stationOutcome: runFact.stationOutcome,
 };
 
 interface Row {
@@ -43,6 +45,7 @@ interface Row {
   readonly passedAt: Date | null;
   readonly decidingAction: string | null;
   readonly decidingActionAt: Date | null;
+  readonly stationOutcome: StationOutcome | null;
 }
 
 const handOffRunOf = (row: Row): LineHandOffRun => ({
@@ -55,6 +58,7 @@ const handOffRunOf = (row: Row): LineHandOffRun => ({
       ? { to: row.passedTo, at: row.passedAt }
       : null,
   sentBackAt: row.decidingAction === 'sent-back' ? row.decidingActionAt : null,
+  cameBack: row.stationOutcome === 'came-back',
 });
 
 const capped = (rows: readonly Row[], cap: number): LineHandOffRuns => ({
