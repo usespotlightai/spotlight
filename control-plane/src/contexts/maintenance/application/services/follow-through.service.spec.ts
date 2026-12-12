@@ -1938,6 +1938,33 @@ describe('following maintenance through', () => {
           });
         });
 
+        it('reopens it and suggests a revert at the window end when its share of runs rose to every run (R11-P3-35)', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: due,
+            recurrences: [
+              { count: 13, runs: 28 },
+              { count: 18, runs: 18 },
+            ],
+          });
+
+          await service.processDue();
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged?.searchFix?.verdict?.kind).toBe('worse');
+          expect(judged?.state).toBe('surfaced');
+          expect(judged?.pullEvents()).toContainEqual(
+            expect.objectContaining({
+              kind: 'pattern.change-worse',
+              before: '13 in 28 runs',
+              after: '18 in 18 runs',
+            }),
+          );
+        });
+
         it('keeps the window before as read on the most runs, as run digests are purged after 30 days', async () => {
           const read = following({
             patterns: [searchedUsage()],

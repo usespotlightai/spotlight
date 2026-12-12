@@ -284,7 +284,7 @@ export const changeVerdictOf = (
   before: Recurrences | null,
   after: Recurrences | null,
   at: Date,
-  basis: RecurrenceBasis = 'recurrences',
+  basis: RecurrenceBasis,
 ): ChangeVerdict => {
   if (!before || !after) {
     return {

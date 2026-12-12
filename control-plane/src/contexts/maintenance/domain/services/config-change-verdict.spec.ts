@@ -15,6 +15,7 @@ const verdictOf = (before: [number, number], after: [number, number]) =>
     { count: before[0], runs: before[1] },
     { count: after[0], runs: after[1] },
     AT,
+    'recurrences',
   );
 
 const runsVerdictOf = (before: [number, number], after: [number, number]) =>
@@ -112,7 +113,7 @@ describe('the before/after verdict on a merged config change (B2)', () => {
   });
 
   it('is unmeasured when the pattern has no count Spotlight can read back, and never above medium', () => {
-    expect(changeVerdictOf(null, null, AT)).toEqual({
+    expect(changeVerdictOf(null, null, AT, 'recurrences')).toEqual({
       kind: 'unmeasured',
       confidence: 'low',
       before: null,
@@ -221,7 +222,9 @@ describe('what an ended verdict found (DOP-51)', () => {
   it('reads a verdict on the pattern as its kind', () => {
     expect(changeOutcomeOf(verdictOf([12, 200], [1, 200]))).toBe('helped');
     expect(changeOutcomeOf(verdictOf([3, 364], [0, 0]))).toBe('not-exercised');
-    expect(changeOutcomeOf(changeVerdictOf(null, null, AT))).toBe('unmeasured');
+    expect(
+      changeOutcomeOf(changeVerdictOf(null, null, AT, 'recurrences')),
+    ).toBe('unmeasured');
   });
 });
 
