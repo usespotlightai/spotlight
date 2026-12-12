@@ -2,10 +2,8 @@ import type {
   PatternAim,
   PatternReproduction,
 } from '@replays/domain/value-objects/pattern-aim.vo';
+import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-// The first repeats of each task run as a pair, so the pattern can be told from them.
-const REPRODUCED_ON_REPEATS = 2;
 
 // Whether the seed replayed every pair of the pattern's tasks it holds: then whether it reproduces the pattern is known, before the rest of the seed runs.
 export const patternTasksReplayed = (
@@ -17,8 +15,7 @@ export const patternTasksReplayed = (
   }[],
 ): boolean => {
   const pairs = entries.filter(
-    (each) =>
-      aim.isPatternTask(each.taskId) && each.repeat <= REPRODUCED_ON_REPEATS,
+    (each) => aim.isPatternTask(each.taskId) && each.repeat <= PAIRED_REPEATS,
   );
 
   // A seed without the pattern's tasks tells only once it ended.

@@ -33,6 +33,7 @@ import {
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
+  classingTasksOf,
   gatedTasksOf,
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
@@ -499,6 +500,7 @@ export class CheckSearchReadiness {
       entries: aim ? aim.splitOf(set.entries) : set.entries,
       hash: (text) => this.hash.sha256(text),
       excluding: [...gatedTasksOf(aim, set.entries), ...spent],
+      keptIfRoom: classingTasksOf(aim, set.entries),
       searchedBefore: schedule.searchedTasks,
       control,
     });

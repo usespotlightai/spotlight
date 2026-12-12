@@ -7,6 +7,7 @@ import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import type { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
+import type { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -67,6 +68,14 @@ const termsChanged = (
 export const REPLAYS_EVENT_MAPPERS = [
   mapping<StationCalibrationChanged>('station-calibration.changed', (event) =>
     termsChanged(event.workspaceId, event.lineId, event.stationId),
+  ),
+  // A set that grew or shrank may now hold out enough tasks, or too few.
+  mapping<ReplaySetEntriesChanged>('replay-set.entries-changed', (event) =>
+    termsChanged(
+      event.workspaceId,
+      event.lineId ?? null,
+      event.stationId ?? null,
+    ),
   ),
   mapping<SearchReplaysPlanned>('search.replays-planned', (event) =>
     termsChanged(event.workspaceId, event.lineId ?? null, null),

@@ -1,5 +1,6 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { upperTailOf } from '@replays/domain/services/sign-test';
+import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -43,8 +44,8 @@ export type PatternFailureKind =
   | 'rate'
   | 'unmeasured';
 
-// Why a rate failure is one: it showed in fewer than half the replays of its own tasks, or no more often on them than on the other tasks.
-export type PatternRateCause = 'rare' | 'unbound';
+// Why a rate failure is one: it showed in fewer than half the replays of its own tasks, no more often on them than on the other tasks, or on every replay of too few to tell from chance.
+export type PatternRateCause = 'rare' | 'unbound' | 'too-few';
 
 // Why the seed could not class the pattern: more of its replays of the pattern's tasks never started than were scored, or none was scored.
 export type PatternUnmeasuredCause = 'unstarted' | 'unscored';
@@ -54,6 +55,23 @@ const MOSTLY_ALPHA = 0.05;
 
 // Repeats of one task are alike, so a station-wide pattern shows on at least this many tasks on each side.
 export const LEAST_WIDE_TASKS = 2;
+
+// The fewest replays on which showing every time passes the test above one half.
+const LEAST_MOSTLY_RUNS = (() => {
+  let runs = 1;
+
+  while (upperTailOf(runs, runs) > MOSTLY_ALPHA) {
+    runs += 1;
+  }
+
+  return runs;
+})();
+
+// A seed cut after its pairs can class station-wide on this many tasks a side.
+export const CLASSING_TASKS = Math.max(
+  LEAST_WIDE_TASKS,
+  Math.ceil(LEAST_MOSTLY_RUNS / PAIRED_REPEATS),
+);
 
 const rateOf = (shown: number, scored: number): number =>
   scored === 0 ? 0 : shown / scored;
@@ -315,10 +333,21 @@ export class PatternAim {
       return 'rare';
     }
 
-    return this.gate === 'conditional' &&
-      rateOf(found.shown, found.scored) <=
+    if (
+      this.gate !== 'conditional' ||
+      rateOf(found.shown, found.scored) >
         rateOf(found.otherShown, found.otherScored)
-      ? 'unbound'
-      : null;
+    ) {
+      return null;
+    }
+
+    return found.shown === found.scored &&
+      found.otherShown === found.otherScored &&
+      (found.scored < LEAST_MOSTLY_RUNS ||
+        found.tasks < LEAST_WIDE_TASKS ||
+        found.otherScored < LEAST_MOSTLY_RUNS ||
+        (found.otherTasks ?? 0) < LEAST_WIDE_TASKS)
+      ? 'too-few'
+      : 'unbound';
   }
 }

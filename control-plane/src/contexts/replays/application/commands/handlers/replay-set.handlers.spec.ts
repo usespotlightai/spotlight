@@ -269,7 +269,12 @@ describe('RefreshReplaySets', () => {
       'run_1',
     ]);
     expect(memory.events).toEqual([
-      new ReplaySetEntriesChanged(ReplaySetId.of('set_1'), STATION.workspaceId),
+      new ReplaySetEntriesChanged(
+        ReplaySetId.of('set_1'),
+        STATION.workspaceId,
+        STATION.lineId,
+        STATION.stationId,
+      ),
     ]);
   });
 

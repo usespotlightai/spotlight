@@ -1,4 +1,6 @@
+import { NOW, SEARCH_ID, sha256 } from '@replays/domain/replays.fake-spec';
 import {
+  classingTasksOf,
   gateDecides,
   gatedTasksOf,
   gatesOnNewTasks,
@@ -12,9 +14,12 @@ import {
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -22,6 +27,17 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const TASKS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
+const entriesOf = (tasks: readonly string[]): ReplaySetEntry[] =>
+  tasks.map((task, at) =>
+    ReplaySetEntry.of({
+      runId: RunId.of(`run_${at}`),
+      taskId: TaskId.of(task),
+      endedAt: NOW,
+      addedAt: NOW,
+      reference: acceptedOf(RunId.of(`run_${at}`)),
+    }),
+  );
 
 const aimAt = (code: string) =>
   PatternAim.of({
@@ -530,6 +546,71 @@ describe('how a pattern search proves its fix', () => {
     ).toEqual(['b', 'd']);
     expect(gatedTasksOf(AIM, inSet('x'))).toEqual(AIM.tasks);
     expect(gatedTasksOf(rare.forCanary(), inSet('a'))).toEqual([]);
+  });
+
+  it('keeps enough of a conditional signal’s own and other tasks searched, where the set has room, for its seed to class it station-wide (R11-P3-36)', () => {
+    const conditional = PatternAim.of({
+      code: AIM.code,
+      shows: AIM.shows,
+      gate: 'conditional',
+      tasks: TASKS.map((each) => TaskId.of(each)),
+      runs: [],
+      quiet: true,
+    });
+    const inSet = (...tasks: string[]) =>
+      tasks.map((each) => ({ taskId: TaskId.of(each) }));
+    const set = inSet('a', 'b', 'c', 'd', 'x', 'y', 'z', 'w');
+
+    expect(gatedTasksOf(conditional, set).map((each) => each.value)).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(classingTasksOf(conditional, set).map((each) => each.value)).toEqual(
+      ['c', 'x', 'y', 'z'],
+    );
+    expect(classingTasksOf(AIM.atQuietStation(), set)).toEqual([]);
+    expect(classingTasksOf(conditional.forCanary(), set)).toEqual([]);
+  });
+
+  it('holds out a classing task only when the set has no other to hold out, so a small set is never refused for them (R11-P3-36)', () => {
+    const quiet = PatternAim.of({
+      code: AIM.code,
+      shows: AIM.shows,
+      gate: 'conditional',
+      tasks: ['a', 'b', 'c', 'd'].map((each) => TaskId.of(each)),
+      runs: [],
+      quiet: true,
+    });
+    const splitOf = (tasks: readonly string[]) => {
+      const set = entriesOf(tasks);
+      const split = HeldOutSplit.tryDraw({
+        searchId: SEARCH_ID,
+        entries: set,
+        hash: sha256,
+        excluding: gatedTasksOf(quiet, set),
+        keptIfRoom: classingTasksOf(quiet, set),
+      });
+
+      if (!(split instanceof HeldOutSplit)) {
+        throw new Error(`refused: ${split}`);
+      }
+
+      return new Set(split.heldOut.map((each) => each.taskId.value));
+    };
+    const classing = ['c', 'x', 'y', 'z'];
+
+    // 9 tasks hold out 3: d, w and v, never a classing task.
+    expect(
+      classing.filter((each) =>
+        splitOf(['a', 'b', 'c', 'd', 'x', 'y', 'z', 'w', 'v']).has(each),
+      ),
+    ).toEqual([]);
+    // 8 tasks hold out 3, with only d and w outside the kept ones: one classing task is held out, not the search refused.
+    const small = splitOf(['a', 'b', 'c', 'd', 'x', 'y', 'z', 'w']);
+
+    expect(small.has('d') && small.has('w')).toBe(true);
+    expect(classing.filter((each) => small.has(each))).toHaveLength(1);
+    expect(splitOf(['a', 'b', 'c', 'x', 'y', 'z']).size).toBe(2);
   });
 });
 

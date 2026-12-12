@@ -1,6 +1,9 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import {
+  CLASSING_TASKS,
+  PatternAim,
+} from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -120,6 +123,9 @@ describe('the pattern a search aims at', () => {
     expect(aim().reproducedAs(seen(1, 4)).rateCause).toBe('rare');
     expect(aim().reproducedAs(seen(0, 4)).rateCause).toBe('rare');
     expect(aim('conditional').reproducedAs(seen(4, 4, 4, 4)).rateCause).toBe(
+      'too-few',
+    );
+    expect(aim('conditional').reproducedAs(seen(4, 5, 5, 5)).rateCause).toBe(
       'unbound',
     );
     expect(aim('conditional').reproducedAs(seen(2, 4, 6, 10)).rateCause).toBe(
@@ -127,6 +133,33 @@ describe('the pattern a search aims at', () => {
     );
     expect(aim().reproducedAs(seen(2, 4)).rateCause).toBeNull();
     expect(aim().reproducedAs(seen(0, 0)).rateCause).toBeNull();
+  });
+
+  it('says a pattern on every replay of too few of its tasks is too few to tell, not unbound (R11-P3-36)', () => {
+    const few = aim('conditional').reproducedAs({
+      ...seen(4, 4, 8, 8),
+      tasks: 2,
+    });
+
+    expect(few.failureKind).toBe('rate');
+    expect(few.rateCause).toBe('too-few');
+    expect(
+      aim('conditional').reproducedAs({
+        ...seen(6, 6, 4, 4),
+        tasks: 3,
+        otherTasks: 1,
+      }).rateCause,
+    ).toBe('too-few');
+  });
+
+  it('classes station-wide on the fewest pattern tasks a quiet split keeps searched, on their paired replays (R11-P3-36)', () => {
+    expect(CLASSING_TASKS).toBe(3);
+    expect(
+      aim('conditional').reproducedAs({
+        ...seen(2 * CLASSING_TASKS, 2 * CLASSING_TASKS, 8, 8),
+        tasks: CLASSING_TASKS,
+      }).failureKind,
+    ).toBe('station-wide');
   });
 
   it('refuses a pattern without tasks, runs of other tasks, or more shown than scored', () => {

@@ -15,6 +15,7 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
+  classingTasksOf,
   gatedTasksOf,
   gatesOnNewTasks,
   spentGateTasksOf,
@@ -194,6 +195,7 @@ export class StartSearch {
               )
             : []),
         ],
+        keptIfRoom: classingTasksOf(beginning.aim, set.entries),
         control: beginning.control ?? null,
       });
 
