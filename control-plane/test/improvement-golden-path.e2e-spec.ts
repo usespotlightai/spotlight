@@ -826,7 +826,7 @@ const PAUSE_MS = 200;
 // The steps that drive tens of live runs, with room for a loaded machine.
 const LIVE_RUNS_MS = 420_000;
 
-// A gate that drains a replay of tens of fake runs: a seed takes 40 to 90 s on a loaded runner.
+// A gate that drains a replay of tens of fake runs, with room for a loaded runner.
 const REPLAY_RUNS_MS = 240_000;
 
 const gate = async <T>(
@@ -1162,7 +1162,7 @@ const improvementLoop = (variant: Variant): void => {
         });
       },
       // Two replay gates, so a stall reports why before the step times out.
-      2 * REPLAY_RUNS_MS + WITHIN,
+      2 * REPLAY_RUNS_MS + 2 * WITHIN,
     );
 
     step(

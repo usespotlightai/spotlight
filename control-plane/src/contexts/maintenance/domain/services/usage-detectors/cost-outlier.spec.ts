@@ -93,7 +93,7 @@ describe('the cost outlier detector', () => {
     expect([prose?.share, prose?.proposal, prose?.examplesLead]).toEqual([
       null,
       null,
-      'Most expensive runs',
+      'Most expensive runs, one a task',
     ]);
   });
 
