@@ -54,7 +54,7 @@ export type PatternUnmeasuredCause = 'unstarted' | 'unscored';
 const MOSTLY_ALPHA = 0.05;
 
 // Repeats of one task are alike, so a station-wide pattern shows on at least this many tasks on each side.
-export const LEAST_WIDE_TASKS = 2;
+const LEAST_WIDE_TASKS = 2;
 
 // The fewest replays on which showing every time passes the test above one half.
 const LEAST_MOSTLY_RUNS = (() => {
@@ -67,7 +67,7 @@ const LEAST_MOSTLY_RUNS = (() => {
   return runs;
 })();
 
-// The fewest tasks a side needs searched so that a pattern on every replay of a seed cut after its pairs can class station-wide (R11-P3-36).
+// A seed cut after its pairs can class station-wide on this many tasks a side.
 export const CLASSING_TASKS = Math.max(
   LEAST_WIDE_TASKS,
   Math.ceil(LEAST_MOSTLY_RUNS / PAIRED_REPEATS),
@@ -346,7 +346,6 @@ export class PatternAim {
       return null;
     }
 
-    // On every replay of both sides, it misses station-wide only for having too few to tell from chance (R11-P3-36).
     return found.shown === found.scored &&
       found.otherShown === found.otherScored &&
       (found.scored < LEAST_MOSTLY_RUNS ||

@@ -280,7 +280,7 @@ export const spentGateTasksOf = (
 export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
   aim !== null && aim !== undefined && !aim.provesOnCanary && !aim.quiet;
 
-// The tasks a split holds out none of: the pattern's, all of them when gate (a) waits for new ones, else the first few the set holds; and for a conditional signal the first few others, so its seed can class it station-wide (R11-P3-36).
+// The tasks a split holds out none of: the pattern's, or a quiet station's first few, and a conditional signal's first few others.
 export const gatedTasksOf = (
   aim: PatternAim | null | undefined,
   entries: readonly { readonly taskId: TaskId }[],
