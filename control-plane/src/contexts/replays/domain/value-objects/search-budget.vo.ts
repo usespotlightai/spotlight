@@ -124,12 +124,11 @@ export class SearchBudget {
     });
   }
 
-  // Fewer iterations, at most the current, propose fewer candidates at the same ceiling.
-  // Fewer candidates an iteration, at most the current, at the same ceiling.
+  // Fewer candidates per iteration, at most the current, at the same ceiling.
   withPerIteration(perIteration: number): SearchBudget {
     return new SearchBudget(
       this.iterations,
-      counted(perIteration, this.perIteration, 'candidates an iteration'),
+      counted(perIteration, this.perIteration, 'candidates per iteration'),
       this.ceiling,
       this.concurrency,
       this.repeats,
@@ -138,6 +137,7 @@ export class SearchBudget {
     );
   }
 
+  // Fewer iterations, at most the current, at the same ceiling.
   withIterations(iterations: number): SearchBudget {
     return new SearchBudget(
       counted(iterations, this.iterations, 'iterations'),

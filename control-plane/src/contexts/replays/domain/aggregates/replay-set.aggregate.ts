@@ -169,6 +169,11 @@ export class ReplaySet extends EventRecorder {
     return this.state.createdAt;
   }
 
+  // When its runs last changed: its last refresh that added or removed any, else its creation.
+  get changedAt(): Date {
+    return this.state.lastRefresh?.at ?? this.state.createdAt;
+  }
+
   get refreshedAt(): Date | null {
     return this.state.refreshedAt;
   }

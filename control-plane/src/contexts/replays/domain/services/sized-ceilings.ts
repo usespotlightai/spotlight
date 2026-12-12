@@ -167,6 +167,7 @@ export const searchBudgetOf = (
   const cap = share.isWithin(month.left) ? share : month.left;
 
   let smallest = largest;
+  let largestLeft: SearchBudget | null = null;
 
   for (const plan of smallerPlansOf(input.budget)) {
     smallest = needOf(plan) ?? smallest;
@@ -174,9 +175,16 @@ export const searchBudgetOf = (
     if (smallest.ceiling.isWithin(cap)) {
       return { kind: 'fits', budget: smallest };
     }
+
+    if (!largestLeft && smallest.ceiling.isWithin(month.left)) {
+      largestLeft = smallest;
+    }
   }
 
-  return fittingIn(smallest, month);
+  // Past half the month, the largest plan what is left holds, not one candidate (R11-P3-31).
+  return largestLeft
+    ? { kind: 'fits', budget: largestLeft }
+    : fittingIn(smallest, month);
 };
 
 /**

@@ -410,7 +410,7 @@ describe('month starts', () => {
     expect(monthRecheckAfter(at, sized)).toEqual(
       new Date('2026-12-13T09:00:00.000Z'),
     );
-    expect(monthRecheckAfter(at, sized, true)).toEqual(
+    expect(monthRecheckAfter(at, sized, 'beyond-month')).toEqual(
       new Date('2027-01-01T00:00:00.000Z'),
     );
   });

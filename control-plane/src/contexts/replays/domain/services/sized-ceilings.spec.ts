@@ -196,6 +196,12 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
     });
   });
 
+  it('past half the month, takes the largest plan what is left holds, not one candidate (R11-P3-31)', () => {
+    expect(
+      sizing({ ceiling: oneIteration.amount, left: oneIteration.amount }),
+    ).toEqual({ kind: 'fits', budget: planOf(1).withCeiling(oneIteration) });
+  });
+
   it('refuses, naming its smallest plan, when even that does not fit what is left', () => {
     expect(sizing({ ceiling: 1_000, left: least.amount - 1 })).toEqual({
       kind: 'over-month',
@@ -237,7 +243,7 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
       'iterations',
     );
     expect(() => ASKED.withPerIteration(ASKED.perIteration + 1)).toThrow(
-      'candidates an iteration',
+      'candidates per iteration',
     );
   });
 

@@ -20,6 +20,7 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 import type { NoiseDiscordance } from '@replays/domain/value-objects/candidate-proof';
 import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 
 export const CALIBRATION_STATUSES = [
@@ -113,12 +114,24 @@ export const calibrationStatusOf = (input: {
     : { kind: 'too-few', calibration: current, measuring };
 };
 
-// A seed calibrates when no calibration replay covers the set, unless the station's reading of the live config already decides: that reading is reused, not bought again (R11-P3-31).
+// Whether a reading lets a search go on: it tracks live, or misses only within sampling error.
+const decides = (kind: CalibrationStatus['kind'] | undefined): boolean =>
+  kind === 'tracks-live' || kind === 'borderline';
+
+// A seed calibrates when wanted, unless a deciding reading of the set since its last change is reused (R11-P3-31).
 export const seedCalibrates = (
   wanted: boolean,
   status: CalibrationStatus | null,
+  set: { readonly id: ReplaySetId; readonly changedAt: Date },
 ): boolean =>
-  wanted && status?.kind !== 'tracks-live' && status?.kind !== 'borderline';
+  wanted &&
+  !(
+    status &&
+    'calibration' in status &&
+    decides(status.kind) &&
+    status.calibration.setId.equals(set.id) &&
+    set.changedAt.getTime() <= status.calibration.measuredAt.getTime()
+  );
 
 export interface SettledReading {
   readonly calibration: StationCalibration;
@@ -416,7 +429,7 @@ export const stopsSearch = (
     question,
   });
 
-  return standard.refuses && kind !== 'tracks-live' && kind !== 'borderline';
+  return standard.refuses && !decides(kind);
 };
 
 // A reading folded from replays, oldest first, onto the one kept: replays

@@ -191,6 +191,7 @@ export class CheckSearchReadiness {
       seedCalibrates(
         await this.healths.calibrationWanted(set, standard.fingerprint),
         calibration,
+        set,
       );
     const priced =
       typeof split !== 'string' && standard.fingerprint !== null
@@ -336,7 +337,9 @@ export class CheckSearchReadiness {
         checkAfter: monthRecheckAfter(
           this.clock.now(),
           policy,
-          sizedSearch?.sized.kind === 'beyond-month',
+          sizedSearch?.sized.kind === 'beyond-month'
+            ? 'beyond-month'
+            : 'over-month',
         ),
         warning: null,
         claimFlips: [],
@@ -412,6 +415,7 @@ export class CheckSearchReadiness {
         seedCalibrates(
           await this.healths.calibrationWanted(set, fingerprint),
           await this.calibrations.statusOf(set),
+          set,
         ),
         this.calibrations.standard,
       );

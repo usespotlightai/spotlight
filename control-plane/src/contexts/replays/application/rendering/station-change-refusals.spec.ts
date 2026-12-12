@@ -392,7 +392,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'This search needs at least 129.00 USD, more than the whole 40.00 USD canary_monthly_ceiling, so no month at this budget holds it; raise canary_monthly_ceiling to at least 129.00 USD.',
+      "No month at 40.00 USD canary_monthly_ceiling holds this search's smallest plan of 129.00 USD; raise canary_monthly_ceiling to at least 129.00 USD.",
     );
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
@@ -413,7 +413,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'This search needs at least 171.00 USD, more than the whole 150.00 USD monthly_ceiling, so no month at this budget holds it; set monthly_ceiling to at least 171.00 USD.',
+      "No month at 150.00 USD monthly_ceiling holds this search's smallest plan of 171.00 USD; set monthly_ceiling to at least 171.00 USD.",
     );
   });
 

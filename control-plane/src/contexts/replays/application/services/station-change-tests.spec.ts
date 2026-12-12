@@ -651,16 +651,14 @@ describe('StationChangeTests', () => {
 
     const refused = await asked();
     const reason = refused.outcome === 'refused' ? refused.reason : '';
-    const needs = Number(
-      /^This search needs at least (\d+\.\d\d) USD/.exec(reason)?.[1],
-    );
+    const needs = Number(/smallest plan of (\d+\.\d\d) USD/.exec(reason)?.[1]);
 
     expect(refused).toMatchObject({ code: 'monthly-ceiling' });
     // It names its own smallest plan, which the month cannot hold, not the line's 10 USD search setting.
     expect(needs).toBeGreaterThan(20);
     // No month at 20 USD holds it, so no reset is offered (R11-P3-31).
     expect(reason).toBe(
-      `This search needs at least ${needs.toFixed(2)} USD, more than the whole 20.00 USD monthly_ceiling, so no month at this budget holds it; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
+      `No month at 20.00 USD monthly_ceiling holds this search's smallest plan of ${needs.toFixed(2)} USD; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
     );
 
     policy = policyOf({
@@ -723,7 +721,7 @@ describe('StationChangeTests', () => {
     expect(withoutAgent).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /^This search needs (at least )?\d+\.\d\d USD, (but the line's searches have 0\.00 USD|more than the whole)/,
+        /^(This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD|No month at \d+\.\d\d USD monthly_ceiling holds this search's smallest plan)/,
       ) as unknown,
     });
     expect(withoutAgent).not.toMatchObject({
@@ -793,7 +791,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /^This search needs at least (\d+\.\d\d) USD, more than the whole 10\.00 USD monthly_ceiling, so no month at this budget holds it; raise monthly_ceiling to at least \1 USD and the search ceiling to \1 USD\.$/,
+        /^No month at 10\.00 USD monthly_ceiling holds this search's smallest plan of (\d+\.\d\d) USD; raise monthly_ceiling to at least \1 USD and the search ceiling to \1 USD\.$/,
       ) as unknown,
     });
   });

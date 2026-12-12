@@ -78,9 +78,9 @@ export const nextMonthStartOf = (at: Date): Date =>
 export const monthRecheckAfter = (
   now: Date,
   policy: Pick<SearchPolicy, 'ceilingSized' | 'periodMilliseconds'>,
-  beyondMonth = false,
+  refused: 'over-month' | 'beyond-month' = 'over-month',
 ): Date =>
-  policy.ceilingSized && !beyondMonth
+  policy.ceilingSized && refused === 'over-month'
     ? refusedRecheckAfter(now, policy.periodMilliseconds)
     : nextMonthStartOf(now);
 
