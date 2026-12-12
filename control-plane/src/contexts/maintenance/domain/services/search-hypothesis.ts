@@ -25,7 +25,7 @@ const elementAskOf = (
     case 'spotlight-command':
       return `Spotlight refuses how the agents call \`${element.name}\`. Find a station config that brings it under ${thresholdOf(finding)}: fix how the prompt or a skill tells the agents to call it.`;
     case 'spotlight-tool':
-      return `The agents call \`${element.name}\`, which fails where \`${spotlightToolOf(element.fault)}\` works. Find a station config that brings it under ${thresholdOf(finding)}: tell the agents, in the prompt or a skill, to call that instead.`;
+      return `The agents call \`${element.name}\` instead of ${spotlightToolOf(element.fault)}, and it fails. Find a station config that brings it under ${thresholdOf(finding)}: tell the agents, in the prompt or a skill, to call that instead.`;
     case 'prompt':
       return `The station prompt asks the agents for it: “${element.name}” Find a station config that brings it under ${thresholdOf(finding)}: change that instruction, keeping what it is for.`;
     case 'hand-back':

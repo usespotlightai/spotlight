@@ -1,4 +1,5 @@
 import {
+  SHELL_TOOL,
   type SpotlightToolFault,
   spotlightToolFaultOf,
 } from '@maintenance/domain/services/spotlight-tool-faults';
@@ -39,8 +40,6 @@ interface Named {
 const SKILL_TOOL = 'Skill';
 
 const MISSING_TOOL = /\bNo such tool available: ([^\s.,;]+)/;
-
-const SHELL_TOOL = 'Bash';
 
 const SPOTLIGHT_COMMAND = /^spotlight(?:\s|$)/;
 
@@ -130,7 +129,6 @@ export const namedConfigElementOf = (
 
   const fault = spotlightToolFaultOf(call);
 
-  // A call that Spotlight's own tools replace failed because the station did not tell the agents to use them.
   if (fault !== null && call.command !== null) {
     return { kind: 'spotlight-tool', name: call.command, fault };
   }

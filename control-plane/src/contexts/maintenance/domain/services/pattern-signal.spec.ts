@@ -189,7 +189,7 @@ describe('the per-run signal of a pattern', () => {
     }
   });
 
-  it('says a run that calls gh pr create does not open the pull request through Spotlight (R11-P3-22)', () => {
+  it('says a run calls gh pr create instead of Spotlight’s pull-request tool (R11-P3-22)', () => {
     const subject = JSON.stringify([
       'Bash',
       'gh pr create',
@@ -205,7 +205,7 @@ describe('the per-run signal of a pattern', () => {
     ).toMatchObject({
       signal: { mode: 'failing-tool-call', failure: subject },
       shows:
-        'The run does not open the pull request through Spotlight: it calls gh pr create, and the call fails with: To get started with GitHub CLI, please run: gh auth login',
+        'The run calls gh pr create instead of spotlight tools call pull-request, and the call fails with: To get started with GitHub CLI, please run: gh auth login',
     });
   });
 

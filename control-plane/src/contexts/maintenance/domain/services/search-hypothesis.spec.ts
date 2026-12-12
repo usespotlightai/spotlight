@@ -70,7 +70,7 @@ describe('what a station search for a call Spotlight’s own tools replace is as
     });
 
     expect(searchHypothesisOf(gh, null, [])).toContain(
-      'The agents call `gh pr create`, which fails where `spotlight tools call pull-request` works. Find a station config that brings it under 3 tasks: tell the agents, in the prompt or a skill, to call that instead.',
+      'The agents call `gh pr create` instead of spotlight tools call pull-request, and it fails. Find a station config that brings it under 3 tasks: tell the agents, in the prompt or a skill, to call that instead.',
     );
   });
 });

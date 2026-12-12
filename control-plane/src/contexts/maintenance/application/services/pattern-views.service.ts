@@ -717,7 +717,7 @@ export class PatternViews {
           }
         : null,
       filesTo,
-      waitingReason: waitingReasonOf(pattern, filesTo, routing),
+      waitingReason: waitingReasonOf(pattern, filesTo, routing, now),
       stationIds: pattern.stations.map((each) => each.value),
       link: pattern.link
         ? {

@@ -11,7 +11,7 @@ import type { Recurrences } from '@maintenance/domain/services/config-change-ver
 import { currentDigestsOf } from '@maintenance/domain/services/digested-runs';
 import {
   spotlightToolFaultOf,
-  spotlightToolMissOf,
+  spotlightToolOf,
 } from '@maintenance/domain/services/spotlight-tool-faults';
 import { CONTEXT_PRESSURE_USE } from '@maintenance/domain/services/usage-detectors/context-pressure';
 import { runFailuresOf } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
@@ -137,7 +137,7 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
         { mode: 'failing-tool-call', failure: call.key },
         fault === null
           ? `The run calls ${call.called}, and ${failed}`
-          : `The run does not ${spotlightToolMissOf(fault)}: it calls ${call.called}, and ${failed}`,
+          : `The run calls ${call.called} instead of ${spotlightToolOf(fault)}, and ${failed}`,
       );
     }
     case 'retry-loop': {

@@ -15,13 +15,13 @@ interface FaultRule {
   readonly error: RegExp;
 }
 
-const SHELL_TOOL = 'Bash';
+export const SHELL_TOOL = 'Bash';
 
 const GH_SIGNED_OUT =
   /\bgh auth login\b|\bnot logged in(?:to)?\b|\bGH_TOKEN\b|\bauthentication required\b/i;
 
 const PUSH_REFUSED =
-  /\bprotected branch\b|\bpermission to \S+ denied\b|\bcould not read Username\b|\bAuthentication failed\b|\bThe requested URL returned error: 403\b|\bnot allowed to push\b/i;
+  /\bprotected branch\b|\bpermission to \S+ denied\b|\bcould not read Username\b|\bAuthentication failed\b|\bThe requested URL returned error: (?:403|N)\b|\bnot allowed to push\b/i;
 
 const RULES: readonly FaultRule[] = [
   { fault: 'pull-request', command: /^gh pr (?:create|edit)\b/, error: /./ },
@@ -45,8 +45,8 @@ const FAULT_TEXTS: Readonly<
     misses: 'open the pull request through Spotlight',
   },
   github: {
-    instead: 'Spotlight’s own tools',
-    misses: 'reach GitHub through Spotlight’s own tools',
+    instead: 'Spotlight’s GitHub tools',
+    misses: 'reach GitHub through Spotlight’s tools',
   },
 };
 
@@ -72,6 +72,11 @@ export const spotlightToolFaultOf = (
 export const spotlightToolOf = (fault: SpotlightToolFault): string =>
   FAULT_TEXTS[fault].instead;
 
-// What the runs showing the fault do not do, as the end of a sentence about them.
-export const spotlightToolMissOf = (fault: SpotlightToolFault): string =>
-  FAULT_TEXTS[fault].misses;
+// Why patterns of two faults with Spotlight's own tools at one station have one cause: the station does not tell the agents to use them.
+export const sharedFaultOf = (
+  a: SpotlightToolFault,
+  b: SpotlightToolFault,
+): string =>
+  a === b
+    ? `Same fault: the runs do not ${FAULT_TEXTS[a].misses}`
+    : 'Same fault: the runs do not use Spotlight’s GitHub tools';

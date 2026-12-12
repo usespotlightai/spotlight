@@ -27,23 +27,33 @@ const station = aToolCallPattern({
 
 describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
   it('says nothing while Spotlight files or searches it by itself', () => {
-    expect(waitingReasonOf(codebase, 'task', ROUTES_ALL)).toBeNull();
-    expect(waitingReasonOf(station, 'search', ROUTES_ALL)).toBeNull();
+    expect(waitingReasonOf(codebase, 'task', ROUTES_ALL, NOW)).toBeNull();
+    expect(waitingReasonOf(station, 'search', ROUTES_ALL, NOW)).toBeNull();
   });
 
   it('says why in one sentence when the line routes nothing of its kind', () => {
     expect(
-      waitingReasonOf(codebase, 'task', { ...ROUTES_ALL, takesTasks: false }),
+      waitingReasonOf(
+        codebase,
+        'task',
+        { ...ROUTES_ALL, takesTasks: false },
+        NOW,
+      ),
     ).toBe(
       'The line has no maintenance station that takes tasks, so it waits for one.',
     );
     expect(
-      waitingReasonOf(codebase, 'task', { ...ROUTES_ALL, files: false }),
+      waitingReasonOf(codebase, 'task', { ...ROUTES_ALL, files: false }, NOW),
     ).toBe(
       'The line does not file tasks by itself, so it waits for you to file one.',
     );
     expect(
-      waitingReasonOf(station, 'search', { ...ROUTES_ALL, searches: false }),
+      waitingReasonOf(
+        station,
+        'search',
+        { ...ROUTES_ALL, searches: false },
+        NOW,
+      ),
     ).toBe(
       'The line does not search its stations by itself, so it waits for you to start one.',
     );
@@ -53,13 +63,14 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
     const none = { files: false, searches: false, takesTasks: false };
 
     expect(
-      waitingReasonOf(aFiledPattern('filed', NOW), 'task', none),
+      waitingReasonOf(aFiledPattern('filed', NOW), 'task', none, NOW),
     ).toBeNull();
     expect(
       waitingReasonOf(
         codebase.linkedTo(station, 'Same fault', NOW),
         'search',
         none,
+        NOW,
       ),
     ).toBeNull();
   });
@@ -73,7 +84,15 @@ describe('why a surfaced pattern waits for the team (R11-P3-22)', () => {
       'memory',
       'memory-change',
     ] as const) {
-      expect(waitingReasonOf(codebase, filesTo, none)).not.toBeNull();
+      expect(waitingReasonOf(codebase, filesTo, none, NOW)).not.toBeNull();
     }
+  });
+
+  it('says nothing while a station search is already asked for, by hand or by Spotlight', () => {
+    const asked = station.claimedForSearch(NOW);
+
+    expect(
+      waitingReasonOf(asked, 'search', { ...ROUTES_ALL, searches: false }, NOW),
+    ).toBeNull();
   });
 });

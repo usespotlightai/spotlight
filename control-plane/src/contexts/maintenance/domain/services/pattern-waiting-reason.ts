@@ -25,11 +25,13 @@ export const waitingReasonOf = (
   pattern: Pattern,
   filesTo: PatternFilingKind,
   line: LineRouting,
+  now: Date,
 ): string | null => {
   if (
     pattern.state !== 'surfaced' ||
     pattern.route !== null ||
     pattern.link !== null ||
+    pattern.filingBlock(now) !== null ||
     pattern.searchEnd !== null ||
     pattern.searchRefusal !== null ||
     pattern.fixRevert !== null ||
@@ -40,13 +42,15 @@ export const waitingReasonOf = (
 
   switch (filesTo) {
     case 'search':
-      return line.searches ? null : NO_SEARCHES;
+      return line.searches && pattern.searchesAutomatically(now)
+        ? null
+        : NO_SEARCHES;
     case 'task':
       if (!line.takesTasks) {
         return NO_MAINTENANCE_STATION;
       }
 
-      return line.files ? null : NO_FILING;
+      return line.files && pattern.filesAutomatically ? null : NO_FILING;
     case 'memory':
     case 'memory-change':
       return NO_MEMORY_PROPOSAL;

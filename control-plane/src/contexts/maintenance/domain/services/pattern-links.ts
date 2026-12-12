@@ -5,8 +5,8 @@ import {
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
   type SpotlightToolFault,
+  sharedFaultOf,
   spotlightToolFaultOf,
-  spotlightToolMissOf,
 } from '@maintenance/domain/services/spotlight-tool-faults';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
@@ -33,7 +33,7 @@ interface LinkEvidence {
   readonly command: string | null;
   // The station and the fault of a failing call that Spotlight's own tools replace.
   readonly fault: {
-    readonly key: string;
+    readonly station: string;
     readonly fault: SpotlightToolFault;
   } | null;
 }
@@ -89,10 +89,7 @@ const evidenceOf = (pattern: Pattern): LinkEvidence => {
           ])
         : null,
     command,
-    fault:
-      fault === null
-        ? null
-        : { key: JSON.stringify([evidence.stationId.value, fault]), fault },
+    fault: fault === null ? null : { station: evidence.stationId.value, fault },
   };
 };
 
@@ -110,8 +107,12 @@ export const overlapOf = (a: Pattern, b: Pattern): string | null => {
   const tasks = sharedOf(left.tasks, right.tasks);
   const runs = sharedOf(left.runs, right.runs);
 
-  if (left.fault !== null && left.fault.key === right.fault?.key) {
-    return `Same fault: the runs do not ${spotlightToolMissOf(left.fault.fault)}`;
+  if (
+    left.fault !== null &&
+    right.fault !== null &&
+    left.fault.station === right.fault.station
+  ) {
+    return sharedFaultOf(left.fault.fault, right.fault.fault);
   }
 
   if (

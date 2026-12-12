@@ -194,6 +194,11 @@ describe('a failing call that Spotlight’s own tools replace (R11-P3-22)', () =
         'pull-request',
       ],
       [
+        'git push',
+        'remote: Permission to acme/api.git denied to bot. fatal: unable to access: The requested URL returned error: N',
+        'pull-request',
+      ],
+      [
         'gh pr list',
         'To get started with GitHub CLI, please run: gh auth login',
         'github',
