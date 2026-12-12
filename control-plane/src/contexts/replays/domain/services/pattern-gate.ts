@@ -12,7 +12,7 @@ import type {
   SignTally,
 } from '@replays/domain/value-objects/candidate-proof';
 import {
-  LEAST_WIDE_TASKS,
+  CLASSING_TASKS,
   type PatternAim,
 } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -280,7 +280,7 @@ export const spentGateTasksOf = (
 export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
   aim !== null && aim !== undefined && !aim.provesOnCanary && !aim.quiet;
 
-// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones; at a quiet station the first few the set holds, so the seed classes the pattern on tasks its gate does not count.
+// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones; at a quiet station the first few the set holds, enough to class the pattern on tasks its gate does not count.
 export const gatedTasksOf = (
   aim: PatternAim | null | undefined,
   entries: readonly { readonly taskId: TaskId }[],
@@ -292,7 +292,7 @@ export const gatedTasksOf = (
   return aim.quiet
     ? aim.tasks
         .filter((task) => entries.some((each) => each.taskId.equals(task)))
-        .slice(0, LEAST_WIDE_TASKS)
+        .slice(0, CLASSING_TASKS)
     : aim.tasks;
 };
 

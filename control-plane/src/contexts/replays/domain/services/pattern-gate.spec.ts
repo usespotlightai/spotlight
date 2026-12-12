@@ -517,17 +517,19 @@ describe('how a pattern search proves its fix', () => {
     expect(provenAimOf(rare, gate)).toBe(rare);
   });
 
-  it('holds out none of the first two pattern tasks a quiet station’s set holds, so its seed classes the pattern on tasks gate (a) does not count (DOP-59)', () => {
+  it('holds out none of the first three pattern tasks a quiet station’s set holds, enough for its seed to class the pattern station-wide on tasks gate (a) does not count (DOP-59, R11-P3-36)', () => {
     const rare = provenAimOf(at(3, 14), gate);
     const inSet = (...tasks: string[]) =>
       tasks.map((each) => ({ taskId: TaskId.of(each) }));
 
     expect(
-      gatedTasksOf(rare, inSet('a', 'b', 'c', 'x')).map((each) => each.value),
-    ).toEqual(['a', 'b']);
+      gatedTasksOf(rare, inSet('a', 'b', 'c', 'd', 'x')).map(
+        (each) => each.value,
+      ),
+    ).toEqual(['a', 'b', 'c']);
     expect(
       gatedTasksOf(rare, inSet('b', 'd', 'e', 'x')).map((each) => each.value),
-    ).toEqual(['b', 'd']);
+    ).toEqual(['b', 'd', 'e']);
     expect(gatedTasksOf(AIM, inSet('x'))).toEqual(AIM.tasks);
     expect(gatedTasksOf(rare.forCanary(), inSet('a'))).toEqual([]);
   });
