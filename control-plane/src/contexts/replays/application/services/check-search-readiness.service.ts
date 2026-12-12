@@ -21,6 +21,7 @@ import {
   type CalibrationGate,
   type CalibrationStatus,
   measuredAaOf,
+  seedCalibrates,
 } from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
@@ -187,7 +188,10 @@ export class CheckSearchReadiness {
     );
     const calibrates =
       standard.fingerprint !== null &&
-      (await this.healths.calibrationWanted(set, standard.fingerprint));
+      seedCalibrates(
+        await this.healths.calibrationWanted(set, standard.fingerprint),
+        calibration,
+      );
     const priced =
       typeof split !== 'string' && standard.fingerprint !== null
         ? await this.calibrations.priceOf(set, asked.ceiling.currency)
@@ -224,7 +228,7 @@ export class CheckSearchReadiness {
           };
     const ceilinged = sizedSearch?.sized.budget ?? asked;
     const overMonth =
-      sizedSearch?.sized.kind === 'over-month'
+      sizedSearch && sizedSearch.sized.kind !== 'fits'
         ? { ...sizedSearch.room, planned: sizedSearch.sized.least }
         : null;
     // The ceiling pays for the runs and for judging them (R10-21).
@@ -329,7 +333,11 @@ export class CheckSearchReadiness {
       return {
         kind: 'skip',
         reason: 'monthly-ceiling',
-        checkAfter: monthRecheckAfter(this.clock.now(), policy),
+        checkAfter: monthRecheckAfter(
+          this.clock.now(),
+          policy,
+          sizedSearch?.sized.kind === 'beyond-month',
+        ),
         warning: null,
         claimFlips: [],
         shortfall: null,
@@ -401,7 +409,10 @@ export class CheckSearchReadiness {
     const seedPriced =
       fingerprint !== null &&
       seedPricesCalibration(
-        await this.healths.calibrationWanted(set, fingerprint),
+        seedCalibrates(
+          await this.healths.calibrationWanted(set, fingerprint),
+          await this.calibrations.statusOf(set),
+        ),
         this.calibrations.standard,
       );
 

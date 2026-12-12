@@ -13,6 +13,7 @@ import {
   patternNoiseGateOf,
   searchabilityCaveatOf,
   searchCaveatOf,
+  seedCalibrates,
   settledReadingOf,
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
@@ -201,6 +202,21 @@ describe('a reading that misses its bar within sampling error (DOP-49)', () => {
 
   it('lets a seed whose reading is borderline go on with its search', () => {
     expect(stopsSearch(TP_A, REFUSING, 'change')).toBe(false);
+  });
+});
+
+describe('whether a search’s seed calibrates (R11-P3-31)', () => {
+  it('reuses a reading of the live config that decides, rather than buying it again', () => {
+    expect(seedCalibrates(true, statusOf(measured(14, 2)))).toBe(false);
+  });
+
+  it('calibrates when no reading decides yet, or none is wanted', () => {
+    expect(seedCalibrates(true, statusOf(null, null))).toBe(true);
+    expect(seedCalibrates(true, statusOf(null, measured(20, 0)))).toBe(true);
+    expect(seedCalibrates(true, statusOf(measured(9, 0, 9)))).toBe(true);
+    expect(seedCalibrates(true, statusOf(measured(6, 2)))).toBe(true);
+    expect(seedCalibrates(true, null)).toBe(true);
+    expect(seedCalibrates(false, statusOf(null, null))).toBe(false);
   });
 });
 

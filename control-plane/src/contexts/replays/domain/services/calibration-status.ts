@@ -113,6 +113,13 @@ export const calibrationStatusOf = (input: {
     : { kind: 'too-few', calibration: current, measuring };
 };
 
+// A seed calibrates when no calibration replay covers the set, unless the station's reading of the live config already decides: that reading is reused, not bought again (R11-P3-31).
+export const seedCalibrates = (
+  wanted: boolean,
+  status: CalibrationStatus | null,
+): boolean =>
+  wanted && status?.kind !== 'tracks-live' && status?.kind !== 'borderline';
+
 export interface SettledReading {
   readonly calibration: StationCalibration;
   // What the reading falls short on; none on a station that tracks live or reads too few tasks.

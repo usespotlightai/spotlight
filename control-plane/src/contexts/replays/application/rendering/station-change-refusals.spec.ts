@@ -392,13 +392,29 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      "This search needs 129.00 USD, but the line's canary proposals and canaries have 0.00 USD of 40.00 USD canary_monthly_ceiling left until 2026-11-01; raise canary_monthly_ceiling to at least 174.00 USD.",
+      'This search needs at least 129.00 USD, more than the whole 40.00 USD canary_monthly_ceiling, so no month at this budget holds it; raise canary_monthly_ceiling to at least 129.00 USD.',
     );
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
         month: { ...month, pool: 'canary', canaryMonth: 'sized' },
       }),
     ).toContain('set monthly_ceiling to at least 175.64 USD');
+  });
+
+  it('says plainly that no month holds a search whose smallest plan is more than the whole month (R11-P3-31)', () => {
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: {
+          pool: 'search',
+          committed: Money.of(46.74, 'USD'),
+          ceiling: Money.of(150, 'USD'),
+          planned: Money.of(171, 'USD'),
+          sizedFrom: Money.of(71.31, 'USD'),
+        },
+      }),
+    ).toBe(
+      'This search needs at least 171.00 USD, more than the whole 150.00 USD monthly_ceiling, so no month at this budget holds it; set monthly_ceiling to at least 171.00 USD.',
+    );
   });
 
   it('says when the request limit resets and which setting raises it', () => {
