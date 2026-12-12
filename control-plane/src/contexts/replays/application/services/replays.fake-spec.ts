@@ -375,6 +375,14 @@ export class InMemoryReplays {
       [...this.proposals.values()].find(
         (each) => each.isProving && each.station.stationId.equals(stationId),
       ) ?? null,
+    heldAt: async (stationId) =>
+      [...this.proposals.values()]
+        .filter(
+          (each) => each.isHeld && each.station.stationId.equals(stationId),
+        )
+        .sort(
+          (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
+        )[0] ?? null,
     madeFrom: async (stationId, evidence) =>
       [...this.proposals.values()].some(
         (each) =>

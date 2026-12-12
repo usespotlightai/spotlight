@@ -77,6 +77,7 @@ import { OpenLeftCandidatePullRequestHandler } from '@replays/application/comman
 import { ProposeCeilingRaiseHandler } from '@replays/application/commands/handlers/propose-ceiling-raise.handler';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
+import { SendHeldJudgeProposalHandler } from '@replays/application/commands/handlers/send-held-judge-proposal.handler';
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
 import { StartStationCalibrationHandler } from '@replays/application/commands/handlers/start-station-calibration.handler';
 import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
@@ -86,6 +87,7 @@ import { OpenLeftCandidatePullRequestCommand } from '@replays/application/comman
 import { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
+import { SendHeldJudgeProposalCommand } from '@replays/application/commands/send-held-judge-proposal.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
@@ -1451,6 +1453,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       TRANSACTION,
     ],
+  ),
+  ...bindCommandHandler(
+    SendHeldJudgeProposalCommand,
+    SendHeldJudgeProposalHandler,
+    [ReplaysAccess, JudgeProposals],
   ),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,

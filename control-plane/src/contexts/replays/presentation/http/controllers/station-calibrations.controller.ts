@@ -26,6 +26,7 @@ import {
 import { ProblemException } from '@platform/http/resources/problem.exception';
 import { respondUpdated } from '@platform/http/resources/resource-responses';
 import { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
+import { SendHeldJudgeProposalCommand } from '@replays/application/commands/send-held-judge-proposal.command';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
@@ -335,6 +336,42 @@ export class StationCalibrationsController {
         StopStationCalibrationCommand,
         ResourceUpdated
       >(new StopStationCalibrationCommand(teamId, stationId, replayId, actor)),
+      async () => undefined,
+    );
+  }
+
+  @Post('stations/:stationId/held-judge-proposal/pull-request')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'sendHeldJudgeProposal',
+    summary:
+      'Open the config pull request of the judge proposal Spotlight held, as it only loosens the judge and read no work people sent back',
+    description:
+      'Spotlight releases such a proposal itself once a calibration reads work people sent back; this sends it before then, in the caller’s name.',
+  })
+  @ApiNoContentResponse({
+    description:
+      'The proposal is sent; its config pull request opens like any other judge proposal’s',
+  })
+  @ApiProblemResponse(
+    HttpStatus.CONFLICT,
+    'The station has no held judge proposal, or has an open config pull request',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async sendHeldJudgeProposal(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @CurrentActor() actor: Actor,
+  ): Promise<void> {
+    await respondUpdated(
+      'judge proposal',
+      await this.commandBus.execute<
+        SendHeldJudgeProposalCommand,
+        ResourceUpdated
+      >(new SendHeldJudgeProposalCommand(teamId, stationId, actor)),
       async () => undefined,
     );
   }

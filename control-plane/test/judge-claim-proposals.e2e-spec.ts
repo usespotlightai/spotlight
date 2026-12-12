@@ -32,7 +32,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { decidedByAPerson, journaledChange } from './support/accepted-runs';
@@ -55,6 +55,7 @@ const MIXED = randomUUID();
 const STEADY = randomUUID();
 const LATER = randomUUID();
 const CHANGED = randomUUID();
+const LOOSE = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
@@ -402,6 +403,32 @@ const endedReplay = (
     (original) => [true, !untested.has(original)],
   );
 
+const heldPath = (stationId: string) =>
+  `/api/teams/${team.teamId.value}/stations/${stationId}/held-judge-proposal/pull-request`;
+
+const pullRequestsAt = (stationId: string) =>
+  db
+    .select({ proposal: schema.configPullRequest.judgeProposalId })
+    .from(schema.configPullRequest)
+    .where(eq(schema.configPullRequest.stationId, stationId));
+
+const heldNoticesAt = (stationId: string) =>
+  db
+    .select({
+      points: schema.notice.points,
+      resolvedAt: schema.notice.resolvedAt,
+    })
+    .from(schema.notice)
+    .where(
+      and(
+        eq(schema.notice.teamId, team.teamId.value),
+        like(
+          schema.notice.subject,
+          `station-search ${stationId} judge-claims-held`,
+        ),
+      ),
+    );
+
 const proposalsAt = (stationId: string) =>
   db
     .select()
@@ -562,6 +589,7 @@ beforeAll(async () => {
       { id: RELAXED, key: 'relaxed', name: 'Relaxed' },
       { id: NO_BETTER, key: 'no-better', name: 'No better' },
       { id: MIXED, key: 'mixed', name: 'Mixed' },
+      { id: LOOSE, key: 'loose', name: 'Loose' },
       {
         id: STEADY,
         key: 'steady',
@@ -605,7 +633,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 10,
+      position: 11,
       kind: 'completed',
     },
   ]);
@@ -819,7 +847,7 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     ).toEqual([]);
   }, 180_000);
 
-  it('removes a claim the judge fails accepted work on that no one corrects work for, proved from the verdicts it has', async () => {
+  it('holds a change that only removes a claim when it read no work people sent back, and a person sends it anyway (R11-P3-20)', async () => {
     const accepted: string[] = [];
 
     for (let at = 0; at < 10; at += 1) {
@@ -839,24 +867,133 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     );
     await expect
       .poll(async () => (await proposalsAt(RELAXED))[0]?.stage)
-      .toBe('proposed');
+      .toBe('held');
 
     const [relaxed] = await proposalsAt(RELAXED);
 
     expect(relaxed).toMatchObject({
-      stage: 'proposed',
+      stage: 'held',
       removed: [{ claim: 'Adds a test.', failed: 12 }],
       marks: [],
-      before: { runs: 20, succeeded: 8 },
+      pullRequestId: null,
+      before: { runs: 20, succeeded: 8, sentBackRuns: 0 },
       after: { runs: 20, succeeded: 20 },
     });
-    expect(
-      await db
-        .select({ proposal: schema.configPullRequest.judgeProposalId })
-        .from(schema.configPullRequest)
-        .where(eq(schema.configPullRequest.stationId, RELAXED)),
-    ).toEqual([{ proposal: present(relaxed).id }]);
+    expect(await pullRequestsAt(RELAXED)).toEqual([]);
+    await expect
+      .poll(async () => heldNoticesAt(RELAXED))
+      .toEqual([
+        {
+          points: [
+            'Held: Spotlight read no work people sent back, so it can’t show the looser judge still fails it.',
+            'Remove “Adds a test.”: replays of accepted work failed it 12 times, and no one corrects work for it.',
+          ],
+          resolvedAt: null,
+        },
+      ]);
+
+    await http()
+      .post(heldPath(RELAXED))
+      .set('Authorization', `Bearer ${planToken}`)
+      .set('Spotlight-Client', 'cli/1.2.3')
+      .expect(204);
+
+    expect((await proposalsAt(RELAXED))[0]).toMatchObject({
+      stage: 'proposed',
+      pullRequestId: expect.any(String) as unknown,
+    });
+    expect(await pullRequestsAt(RELAXED)).toEqual([
+      { proposal: present(relaxed).id },
+    ]);
+    await expect
+      .poll(async () => (await heldNoticesAt(RELAXED))[0]?.resolvedAt)
+      .toBeInstanceOf(Date);
+    // Nothing is held now, so there is nothing more to send.
+    await http()
+      .post(heldPath(RELAXED))
+      .set('Authorization', `Bearer ${planToken}`)
+      .set('Spotlight-Client', 'cli/1.2.3')
+      .expect(409);
   }, 180_000);
+
+  it('releases a held change once a later calibration reads work people sent back, and proposes it on that reading (R11-P3-20)', async () => {
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(LOOSE, await aTask(LOOSE), true, minutesAgo(30)),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: LOOSE },
+      accepted,
+    );
+    await endedReplay(
+      await startedCalibration(LOOSE),
+      new Set(accepted.slice(0, 6)),
+    );
+    await expect
+      .poll(async () => (await proposalsAt(LOOSE))[0]?.stage)
+      .toBe('held');
+
+    const [held] = await proposalsAt(LOOSE);
+
+    // Work people sent back for not doing the task: the judge fails it on "Does the task.", whatever it says of tests.
+    const sentBack: string[] = [];
+
+    for (let at = 0; at < 6; at += 1) {
+      const task = await aTask(LOOSE);
+
+      sentBack.push(await aRun(LOOSE, task, false, minutesAgo(20)));
+      await aRun(LOOSE, task, true, minutesAgo(10), 2);
+    }
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: LOOSE },
+      [...accepted, ...sentBack],
+    );
+
+    const untested = new Set(accepted.slice(0, 6));
+
+    await judgedReplay(
+      await startedCalibration(LOOSE),
+      { claims: CLAIMS, passThreshold: 1, mustHold: [] },
+      (original) =>
+        sentBack.includes(original)
+          ? [false, false]
+          : [true, !untested.has(original)],
+    );
+    await expect
+      .poll(async () =>
+        (await proposalsAt(LOOSE)).map((each) => [each.id, each.stage]),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          [present(held).id, 'released'],
+          [expect.any(String) as unknown, 'proposed'],
+        ]),
+      );
+
+    const proposed = (await proposalsAt(LOOSE)).find(
+      (each) => each.stage === 'proposed',
+    );
+
+    expect(proposed).toMatchObject({
+      removed: [
+        { claim: 'Adds a test.', failed: expect.any(Number) as unknown },
+      ],
+      before: { sentBackRuns: 6, sentBackSucceeded: 0 },
+      after: { sentBackRuns: 6, sentBackSucceeded: 0 },
+    });
+    expect(await pullRequestsAt(LOOSE)).toEqual([
+      { proposal: present(proposed).id },
+    ]);
+    await expect
+      .poll(async () => (await heldNoticesAt(LOOSE))[0]?.resolvedAt)
+      .toBeInstanceOf(Date);
+  }, 240_000);
 
   it('declines a claim whose marks move the reading away from live, and opens nothing', async () => {
     const { replayId, sentBack } = await sentBackForChangelog(NO_BETTER);

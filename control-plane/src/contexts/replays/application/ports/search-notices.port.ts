@@ -23,8 +23,19 @@ export interface SearchNotice extends StationNotice {
   readonly pullRequest: string | null;
 }
 
+// Which station advice a notice is, to end it.
+export type StationNoticeKey = Pick<
+  StationNotice,
+  'teamId' | 'stationId' | 'about'
+>;
+
 export interface SearchNoticesPort {
   notify(notice: SearchNotice): Promise<void>;
 
   advise(notice: StationNotice): Promise<void>;
+
+  // Advice that stays until its cause ends; raised again if it comes back after it ended.
+  adviseUntilEnded(notice: StationNotice, since: Date): Promise<void>;
+
+  endAdvice(key: StationNoticeKey, at: Date): Promise<void>;
 }

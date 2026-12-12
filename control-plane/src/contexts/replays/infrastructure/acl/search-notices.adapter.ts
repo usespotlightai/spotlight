@@ -2,13 +2,33 @@ import type {
   SearchNotice,
   SearchNoticesPort,
   StationNotice,
+  StationNoticeKey,
 } from '@replays/application/ports/search-notices.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { NoticesPort } from '@work/application/ports/notices.port';
+import type {
+  NoticeContent,
+  NoticesPort,
+} from '@work/application/ports/notices.port';
 
 const OPENS_STATION = 'Open the station';
 
 const REVIEWS_PULL_REQUEST = 'Review the pull request';
+
+const subjectOf = (key: StationNoticeKey): string =>
+  `station-search ${key.stationId.value} ${key.about}`;
+
+const adviceOf = (notice: StationNotice): NoticeContent => ({
+  workspaceId: notice.workspaceId,
+  teamId: notice.teamId,
+  addressee: null,
+  form: 'advice',
+  subject: subjectOf(notice),
+  link: `lines/${notice.lineId.value}/stations/${notice.stationId.value}`,
+  linkLabel: OPENS_STATION,
+  externalLink: null,
+  headline: notice.headline,
+  points: notice.points,
+});
 
 export class SearchNotices implements SearchNoticesPort {
   constructor(private readonly notices: NoticesPort) {}
@@ -35,17 +55,25 @@ export class SearchNotices implements SearchNoticesPort {
 
   advise(notice: StationNotice): Promise<void> {
     return this.notices.create({
-      workspaceId: notice.workspaceId,
-      teamId: notice.teamId,
-      addressee: null,
+      ...adviceOf(notice),
       autoResolve: false,
+    });
+  }
+
+  adviseUntilEnded(notice: StationNotice, since: Date): Promise<void> {
+    return this.notices.create({
+      ...adviceOf(notice),
+      autoResolve: true,
+      cameBackAt: since,
+    });
+  }
+
+  endAdvice(key: StationNoticeKey, at: Date): Promise<void> {
+    return this.notices.resolve({
+      teamId: key.teamId,
       form: 'advice',
-      subject: `station-search ${notice.stationId.value} ${notice.about}`,
-      link: `lines/${notice.lineId.value}/stations/${notice.stationId.value}`,
-      linkLabel: OPENS_STATION,
-      externalLink: null,
-      headline: notice.headline,
-      points: notice.points,
+      subject: subjectOf(key),
+      endedAt: at,
     });
   }
 }

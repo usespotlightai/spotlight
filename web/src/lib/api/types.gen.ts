@@ -25735,6 +25735,60 @@ export type StopStationCalibrationResponses = {
 
 export type StopStationCalibrationResponse = StopStationCalibrationResponses[keyof StopStationCalibrationResponses];
 
+export type SendHeldJudgeProposalData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/held-judge-proposal/pull-request';
+};
+
+export type SendHeldJudgeProposalErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The station has no held judge proposal, or has an open config pull request
+   */
+  409: ProblemResponseDto;
+};
+
+export type SendHeldJudgeProposalError = SendHeldJudgeProposalErrors[keyof SendHeldJudgeProposalErrors];
+
+export type SendHeldJudgeProposalResponses = {
+  /**
+   * The proposal is sent; its config pull request opens like any other judge proposal’s
+   */
+  204: void;
+};
+
+export type SendHeldJudgeProposalResponse = SendHeldJudgeProposalResponses[keyof SendHeldJudgeProposalResponses];
+
 export type ReadStationRunningReplaysData = {
   body?: never;
   headers?: {

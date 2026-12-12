@@ -1,4 +1,5 @@
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -434,5 +435,132 @@ describe('a judge proposal that rewords the claims its judge marks differently t
     expect(() =>
       started({ hardened: ['Does the task.'], tightened: true }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('a judge proposal that only loosens the judge, read on no work people sent back (R11-P3-20)', () => {
+  const ACCEPTED_ONLY = figuresOf({
+    runs: 40,
+    succeeded: 16,
+    uncorrectedTasks: 20,
+    pairedTasks: 20,
+    discordantTasks: 0,
+  });
+  const LOOSER = figuresOf({
+    runs: 40,
+    succeeded: 38,
+    uncorrectedTasks: 20,
+    pairedTasks: 20,
+    discordantTasks: 0,
+  });
+  const blind = { before: ACCEPTED_ONLY, after: LOOSER };
+  const REMOVE = { claim: 'Adds a test.', change: 'remove' as const };
+  const removing = () => started({ added: false, removed: true });
+  const held = () => removing().heldOn(blind, [], STANDARD, AT);
+
+  it('is held rather than proposed, and names no pull request', () => {
+    expect(removing().holdsWith(blind, [])).toBe(true);
+    expect(() =>
+      removing().proposed(
+        blind,
+        [],
+        STANDARD,
+        ConfigPullRequestId.of('pr_1'),
+        AT,
+      ),
+    ).toThrow(InconsistentStateError);
+    expect(held()).toMatchObject({
+      stage: 'held',
+      isHeld: true,
+      pullRequestId: null,
+      after: LOOSER,
+    });
+    expect(held().takes(REMOVE)).toBe(true);
+  });
+
+  it('is proposed as before once its reading read work people sent back', () => {
+    const read = {
+      before: figuresOf({
+        runs: 40,
+        succeeded: 16,
+        uncorrectedTasks: 20,
+        pairedTasks: 20,
+        discordantTasks: 0,
+        sentBackRuns: 6,
+        sentBackSucceeded: 0,
+        sentBackTasks: 6,
+      }),
+      after: figuresOf({
+        runs: 40,
+        succeeded: 38,
+        uncorrectedTasks: 20,
+        pairedTasks: 20,
+        discordantTasks: 0,
+        sentBackRuns: 6,
+        sentBackSucceeded: 0,
+        sentBackTasks: 6,
+      }),
+    };
+
+    expect(removing().holdsWith(read, [])).toBe(false);
+    expect(() => removing().heldOn(read, [], STANDARD, AT)).toThrow(
+      InconsistentStateError,
+    );
+    expect(
+      removing().proposed(
+        read,
+        [],
+        STANDARD,
+        ConfigPullRequestId.of('pr_1'),
+        AT,
+      ).stage,
+    ).toBe('proposed');
+  });
+
+  it('is not held when it also adds or rewords a claim', () => {
+    expect(started({ removed: true }).holdsWith(blind, [])).toBe(false);
+    expect(
+      started({ added: false, removed: true, tightened: true }).holdsWith(
+        blind,
+        [],
+      ),
+    ).toBe(false);
+  });
+
+  it('is released by a later reading, on another replay, that read work people sent back', () => {
+    const later = (replay: string, sentBackRuns: number) => ({
+      replayId: ReplayId.of(replay),
+      figures: figuresOf({
+        runs: 40,
+        succeeded: 16,
+        uncorrectedTasks: 20,
+        pairedTasks: 20,
+        discordantTasks: 0,
+        sentBackRuns,
+        sentBackSucceeded: 0,
+        sentBackTasks: sentBackRuns,
+      }),
+    });
+
+    expect(held().releasedBy(later('replay_2', 6), AT).stage).toBe('released');
+    expect(held().releasedBy(later('replay_2', 0), AT).stage).toBe('held');
+    expect(held().releasedBy(later('replay_1', 6), AT).stage).toBe('held');
+    expect(removing().releasedBy(later('replay_2', 6), AT).stage).toBe(
+      'proving',
+    );
+  });
+
+  it('is sent by a person anyway, and only when held', () => {
+    const sent = held().sentByAPerson(ConfigPullRequestId.of('pr_1'), AT);
+
+    expect(sent.stage).toBe('proposed');
+    expect(sent.pullRequestId?.value).toBe('pr_1');
+    expect(sent.proposedClaims).toEqual(['Does the task.']);
+    expect(() =>
+      removing().sentByAPerson(ConfigPullRequestId.of('pr_1'), AT),
+    ).toThrow(NoHeldJudgeProposalError);
+    expect(() =>
+      sent.sentByAPerson(ConfigPullRequestId.of('pr_2'), AT),
+    ).toThrow(NoHeldJudgeProposalError);
   });
 });

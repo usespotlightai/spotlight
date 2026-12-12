@@ -15,6 +15,9 @@ export interface JudgeProposalRepository {
 
   provingAt(stationId: StationId): Promise<JudgeProposal | null>;
 
+  // The newest proposal held for want of work people sent back (R11-P3-20).
+  heldAt(stationId: StationId): Promise<JudgeProposal | null>;
+
   madeFrom(stationId: StationId, evidence: string): Promise<boolean>;
 
   startedAtSince(stationId: StationId, since: Date): Promise<number>;
