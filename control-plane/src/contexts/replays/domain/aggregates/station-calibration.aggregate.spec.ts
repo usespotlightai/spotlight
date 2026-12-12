@@ -41,6 +41,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
+      'change',
     );
 
     expect(remeasured.replayId.value).toBe('replay_2');
@@ -57,6 +58,7 @@ describe('StationCalibration', () => {
           at: later(-1),
         },
         STANDARD,
+        'change',
       ),
     ).toBe(calibration);
     expect(
@@ -67,6 +69,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        'change',
       ),
     ).toBe(calibration);
   });
@@ -90,8 +93,43 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        'change',
       ),
     ).toBe(calibration);
+  });
+
+  it('keeps a reading of the sent-back side over a newer one of the accepted side alone on the handover question, as the status decides', () => {
+    const sentBackRead = StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figuresOf({
+        runs: 8,
+        succeeded: 8,
+        pairedTasks: 12,
+        uncorrectedTasks: 4,
+        discordantTasks: 0,
+        sentBackRuns: 16,
+        sentBackSucceeded: 0,
+        sentBackTasks: 8,
+        missedClaims: [],
+      }),
+      at: NOW,
+    });
+    const acceptedOnly = {
+      replayId: ReplayId.of('replay_2'),
+      figures: figures(12),
+      at: later(1),
+    };
+
+    expect(sentBackRead.remeasured(acceptedOnly, STANDARD, 'handover')).toBe(
+      sentBackRead,
+    );
+    expect(
+      sentBackRead.remeasured(acceptedOnly, STANDARD, 'change').replayId.value,
+    ).toBe('replay_2');
   });
 
   it('takes what its own replay reads now on the sent-back side, or of the claims it missed (DOP-61)', () => {
@@ -109,6 +147,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
+      'change',
     );
 
     expect(missed).not.toBe(calibration);
@@ -130,6 +169,7 @@ describe('StationCalibration', () => {
           at: later(2),
         },
         STANDARD,
+        'change',
       ),
     ).toThrow('counts more');
   });
@@ -150,6 +190,7 @@ describe('StationCalibration', () => {
           at: later(at),
         },
         STANDARD,
+        'change',
       );
 
     const missed = reread(9, 1);
@@ -174,6 +215,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
+      'change',
     );
 
     expect(
@@ -191,6 +233,7 @@ describe('StationCalibration', () => {
           at: later(2),
         },
         STANDARD,
+        'change',
       ),
     ).toBe(kept);
   });
@@ -222,6 +265,7 @@ describe('StationCalibration', () => {
             at: later(1),
           },
           STANDARD,
+          'change',
         )
         .pullEvents(),
     ).toEqual([]);
@@ -234,6 +278,7 @@ describe('StationCalibration', () => {
             at: later(1),
           },
           STANDARD,
+          'change',
         )
         .pullEvents(),
     ).toEqual([expect.objectContaining(changed)]);
@@ -251,6 +296,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        'change',
       ),
     ).toBe(calibration);
   });
@@ -273,6 +319,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
+        'change',
       ).passRule,
     ).toEqual(passRule);
   });

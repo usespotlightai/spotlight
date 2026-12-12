@@ -168,6 +168,7 @@ describe('DrizzleStationCalibrationRepository', () => {
         at: later(1),
       },
       STANDARD,
+      'change',
     );
 
     await calibrations.save(remeasured);

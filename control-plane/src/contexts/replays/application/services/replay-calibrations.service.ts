@@ -333,7 +333,7 @@ export class ReplayCalibrations {
       kept,
       set,
       next: kept
-        ? kept.remeasured(measure, this.standard)
+        ? kept.remeasured(measure, this.standard, set.referenceQuestion)
         : StationCalibration.measured({
             station: replay.station,
             setId: replay.setId,
@@ -425,6 +425,7 @@ export class ReplayCalibrations {
       { station: set.station, setId: set.id, ...key },
       measure ? [measure] : [],
       this.standard,
+      set.referenceQuestion,
       stored,
     );
 

@@ -58,11 +58,7 @@ import {
 } from '@replays/domain/services/comparable-sample';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import { pendingRevertOf } from '@replays/domain/services/pending-revert';
-import {
-  roomForSearch,
-  poolOf,
-  type SpendPool,
-} from '@replays/domain/services/search-month';
+import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import {
   nextMonthStartOf,
   requestRefusalOf,
@@ -304,8 +300,6 @@ export class StationChangeTests {
             request,
           })
         : proven;
-    const pool = poolOf(aim);
-    const room = await this.roomOf(request.lineId, policy, pool);
     const refusal = requestRefusalOf({
       resultPending: await resultPendingAt(
         stationId,
@@ -313,7 +307,6 @@ export class StationChangeTests {
         this.pullRequests,
       ),
       pullRequestOpen: await this.pullRequests.openAtStation(stationId),
-      fitsMonth: room.fits,
       // Proposing one change for a canary takes none of the day's requests, which pay for replay searches.
       takesRequest:
         aim?.provesOnCanary === true ||
@@ -327,20 +320,9 @@ export class StationChangeTests {
           schedule.requestsResetAfter(now),
         ),
         revert:
-          refusal === 'pull-request-open' || refusal === 'monthly-ceiling'
+          refusal === 'pull-request-open'
             ? await this.pendingRevertAt(stationId)
             : null,
-        month:
-          refusal === 'monthly-ceiling'
-            ? await this.roomNeeded(room.month, {
-                set,
-                schedule,
-                policy,
-                live,
-                request,
-                aim,
-              })
-            : room.month,
       });
     }
 
@@ -350,7 +332,7 @@ export class StationChangeTests {
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });
     }
-    const readyFor = (refresh: SetRefresh) =>
+    const readyFor = async (refresh: SetRefresh) =>
       this.readyFor({
         set,
         schedule,
@@ -359,7 +341,7 @@ export class StationChangeTests {
         request,
         aim,
         refresh,
-        month: room.month,
+        month: await this.monthRoomOf(request.lineId, policy, poolOf(aim)),
       });
 
     if (givingWay) {
@@ -390,27 +372,7 @@ export class StationChangeTests {
       !aim.provesOnCanary &&
       !byPerson
     ) {
-      const canary = aim.forCanary();
-      const canaryRoom = await this.roomOf(
-        request.lineId,
-        policy,
-        poolOf(canary),
-      );
-
-      if (!canaryRoom.fits) {
-        return this.refused('monthly-ceiling', {
-          month: await this.roomNeeded(canaryRoom.month, {
-            set,
-            schedule,
-            policy,
-            live,
-            request,
-            aim: canary,
-          }),
-        });
-      }
-
-      aim = canary;
+      aim = aim.forCanary();
       checked = await readyFor(refresh);
     }
 
@@ -489,7 +451,7 @@ export class StationChangeTests {
     policy: SearchPolicy,
   ): Promise<StationChangeTestOutcome> {
     if (error instanceof MonthlyCeilingReachedError) {
-      const { month } = await this.roomOf(request.lineId, policy, error.pool);
+      const month = await this.monthRoomOf(request.lineId, policy, error.pool);
 
       return this.refused('monthly-ceiling', {
         month: {
@@ -848,12 +810,12 @@ export class StationChangeTests {
     });
   }
 
-  // Whether the pool it spends from has room this month for a search at the ceiling the line writes, or, sized, for any.
-  private async roomOf(
+  // What the pool it spends from committed this month; readiness alone answers whether the search's smallest plan fits it (searchBudgetOf).
+  private async monthRoomOf(
     lineId: LineId,
     policy: SearchPolicy,
     pool: SpendPool,
-  ): Promise<{ readonly fits: boolean; readonly month: MonthRoom }> {
+  ): Promise<MonthRoom> {
     const { ceilings, tally } = await this.months.of(
       lineId,
       policy,
@@ -861,15 +823,12 @@ export class StationChangeTests {
     );
 
     return {
-      fits: roomForSearch(ceilings, tally, pool, policy),
-      month: {
-        pool,
-        committed: tally[pool],
-        ceiling: ceilings[pool],
-        planned: policy.ceiling,
-        sizedFrom: ceilings.sizedFrom,
-        canaryMonth: ceilings.canaryMonth,
-      },
+      pool,
+      committed: tally[pool],
+      ceiling: ceilings[pool],
+      planned: policy.ceiling,
+      sizedFrom: ceilings.sizedFrom,
+      canaryMonth: ceilings.canaryMonth,
     };
   }
 
@@ -878,13 +837,7 @@ export class StationChangeTests {
     quiet: PatternAim,
     input: Omit<ReadinessAsk, 'aim'>,
   ): Promise<PatternAim> {
-    const room = await this.roomOf(
-      input.request.lineId,
-      input.policy,
-      'search',
-    );
     const opens =
-      room.fits &&
       input.schedule.takesRequestOn(
         this.clock.now(),
         input.policy.requestsPerDay,
@@ -894,7 +847,11 @@ export class StationChangeTests {
           ...input,
           aim: quiet,
           refresh: { kind: 'before' },
-          month: room.month,
+          month: await this.monthRoomOf(
+            input.request.lineId,
+            input.policy,
+            'search',
+          ),
         }));
 
     return opens ? quiet : quiet.forCanary();
@@ -917,24 +874,6 @@ export class StationChangeTests {
       agentless: input.request.mode === 'test',
       aim,
     });
-  }
-
-  // A month refused at the policy's ceiling also names the ceiling a search here needs, when that one is too low too, so a person raises both at once.
-  private async roomNeeded(
-    month: MonthRoom,
-    input: ReadinessAsk,
-  ): Promise<MonthRoom> {
-    const ready = await this.readinessOf(input);
-
-    if (ready.kind !== 'skip') {
-      return month;
-    }
-
-    const room = ready.month ?? month;
-
-    return ready.reason === 'ceiling-too-low' && ready.shortfall
-      ? { ...room, needs: ready.shortfall.needed }
-      : room;
   }
 
   // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.

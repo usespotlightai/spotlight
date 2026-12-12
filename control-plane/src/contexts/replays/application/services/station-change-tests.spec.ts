@@ -710,7 +710,7 @@ describe('StationChangeTests', () => {
       ) as unknown,
     });
 
-    // Refused for something else too, it still names its plan, not the line's 10 USD setting.
+    // Readiness alone answers the month, after what else holds the search back, and never quotes the line's 10 USD setting.
     suppliers.dispatch.invalidAgent = {
       field: 'harness',
       reason: 'is unknown',
@@ -718,12 +718,7 @@ describe('StationChangeTests', () => {
 
     const withoutAgent = await asked({ mode: 'search' });
 
-    expect(withoutAgent).toMatchObject({
-      code: 'monthly-ceiling',
-      reason: expect.stringMatching(
-        /^(This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD|No month at \d+\.\d\d USD monthly_ceiling holds this search's smallest plan)/,
-      ) as unknown,
-    });
+    expect(withoutAgent).toMatchObject({ code: 'no-agent' });
     expect(withoutAgent).not.toMatchObject({
       reason: expect.stringContaining('needs 10.00 USD') as unknown,
     });
@@ -779,7 +774,7 @@ describe('StationChangeTests', () => {
       /This month the line committed 0\.00 USD of its 50\.00 USD monthly_ceiling, so raise monthly_ceiling to at least \d+\.\d\d USD too\.$/,
     );
 
-    // A month that refuses first names the search ceiling too, so a person does not raise the month and then meet this refusal.
+    // A month with too little left names the month too, so a person does not raise the ceiling and then meet a month refusal.
     policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
     await memory.searchRepository.add(
       finished('search_spent', 5).picked({
@@ -789,9 +784,9 @@ describe('StationChangeTests', () => {
     );
 
     expect(await asked()).toMatchObject({
-      code: 'monthly-ceiling',
+      code: 'ceiling-too-low',
       reason: expect.stringMatching(
-        /^No month at 10\.00 USD monthly_ceiling holds this search's smallest plan of (\d+\.\d\d) USD; raise monthly_ceiling to at least \1 USD and the search ceiling to \1 USD\.$/,
+        /that needs a search ceiling of about (\d+\.\d\d) USD; .*This month the line committed 5\.00 USD of its 10\.00 USD monthly_ceiling, so raise monthly_ceiling to at least \d+\.\d\d USD too\.$/,
       ) as unknown,
     });
   });

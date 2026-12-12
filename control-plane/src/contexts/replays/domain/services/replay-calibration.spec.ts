@@ -31,6 +31,8 @@ import {
   isEnoughToCalibrate,
   lacksSentBackSide,
   setLackOf,
+  uncalibratedCauseOf,
+  decidesFor,
   grownBy,
   growthHeld,
   measuredBy,
@@ -970,6 +972,53 @@ describe('the sides a station decides on, by the question its replays are judged
     expect(setLackOf('change', 12, tasks(4, 0), STANDARD)).toBe('sides');
     expect(setLackOf(undefined, 24, tasks(24, 0), STANDARD)).toBeNull();
     expect(setLackOf('handover', 12, tasks(7, 5), STANDARD)).toBeNull();
+  });
+
+  it('names one cause for an uncalibrated station: the set first, then a reading of enough pairs on too few sides, else too few pairs', () => {
+    const reading = (
+      set: number,
+      pairedTasks: number,
+      measured: boolean,
+      sides = tasks(set, 0),
+    ) => ({
+      ...sides,
+      tasks: set,
+      pairedTasks,
+      measured,
+      question: 'change' as const,
+    });
+
+    expect(uncalibratedCauseOf(reading(9, 0, false), STANDARD)).toBe('tasks');
+    expect(
+      uncalibratedCauseOf(reading(12, 12, true, tasks(4, 0)), STANDARD),
+    ).toBe('sides');
+    expect(uncalibratedCauseOf(reading(24, 12, true), STANDARD)).toBe(
+      'reading-sides',
+    );
+    expect(uncalibratedCauseOf(reading(24, 9, true), STANDARD)).toBe('paired');
+    expect(uncalibratedCauseOf(reading(24, 12, false), STANDARD)).toBe(
+      'paired',
+    );
+  });
+
+  it('decides on a question only with enough pairs and the sides it reads', () => {
+    const read = (paired: number, accepted: number, sentBack: number) =>
+      figuresOf({
+        runs: accepted * 2,
+        succeeded: accepted * 2,
+        pairedTasks: paired,
+        uncorrectedTasks: accepted,
+        discordantTasks: 0,
+        sentBackRuns: sentBack * 2,
+        sentBackSucceeded: 0,
+        sentBackTasks: sentBack,
+        missedClaims: [],
+      });
+
+    expect(decidesFor('change', read(12, 12, 0), STANDARD)).toBe(true);
+    expect(decidesFor('handover', read(12, 12, 0), STANDARD)).toBe(false);
+    expect(decidesFor('handover', read(12, 6, 6), STANDARD)).toBe(true);
+    expect(decidesFor('change', read(9, 12, 0), STANDARD)).toBe(false);
   });
 
   it('says only a station judged on the handover question lacks first runs people sent back', () => {

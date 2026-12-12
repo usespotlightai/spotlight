@@ -3,10 +3,10 @@ import { StationCalibrationChanged } from '@replays/domain/events/station-calibr
 import type { PassRule } from '@replays/domain/services/accepted-pass-rule';
 import {
   type CalibrationFigures,
-  isEnoughToCalibrate,
-  readsEitherSide,
+  decidesFor,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
@@ -180,19 +180,20 @@ export class StationCalibration extends EventRecorder {
   }
 
   // A newer reading replaces this one, unless it paired too few tasks, or
-  // read too few on either side, to say anything and this one did not. A
-  // reading pools every replay of the config, growths with what they grow.
+  // read too few on the sides the question decides on, to decide and this one
+  // did. A reading pools every replay of the config, growths with what they grow.
   remeasured(
     measure: CalibrationMeasure,
     standard: CalibrationStandard,
+    question: ReferenceQuestion,
   ): StationCalibration {
     if (
       measure.replayId.equals(this.state.replayId)
         ? sameFigures(measure.figures, this.state.figures) &&
           samePassRule(measure.passRule ?? null, this.state.passRule)
         : measure.at < this.state.measuredAt ||
-          (!readsAnything(measure.figures, standard) &&
-            readsAnything(this.state.figures, standard))
+          (!decidesFor(question, measure.figures, standard) &&
+            decidesFor(question, this.state.figures, standard))
     ) {
       return this;
     }
@@ -218,12 +219,6 @@ export class StationCalibration extends EventRecorder {
     return this;
   }
 }
-
-const readsAnything = (
-  figures: CalibrationFigures,
-  standard: CalibrationStandard,
-): boolean =>
-  isEnoughToCalibrate(figures, standard) && readsEitherSide(figures, standard);
 
 const fitsFigures = (rule: PassRule, figures: CalibrationFigures) =>
   [rule.matchedRuns, ...rule.claimsMet, rule.succeededAtThreshold ?? 0].every(

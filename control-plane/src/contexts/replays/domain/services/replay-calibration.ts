@@ -553,11 +553,6 @@ export const sidesReadOf = (
           : []),
       ];
 
-export const readsEitherSide = (
-  tasks: SideTasks,
-  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
-): boolean => sidesReadOf(tasks, standard).length > 0;
-
 /**
  * Whether a reading reads the sides it decides on, by the question the judge asks of the set's replays. On the
  * handover question only the station's claims tell a good run from a bad one, so a reading decides only once it reads
@@ -574,6 +569,15 @@ export const readsSidesFor = (
     ? sides.includes('sent-back')
     : sides.length > 0;
 };
+
+// Whether a reading can decide on the question: it paired enough tasks and reads the sides the question decides on.
+export const decidesFor = (
+  question: ReferenceQuestion,
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean =>
+  isEnoughToCalibrate(figures, standard) &&
+  readsSidesFor(question, figures, standard);
 
 /**
  * What a set lacks to be calibrated, in this order: too few tasks, too few first runs people sent back at a station
@@ -596,6 +600,26 @@ export const setLackOf = (
 
   return readsSidesFor(question ?? 'change', sides, standard) ? null : 'sides';
 };
+
+/**
+ * Why a station is uncalibrated, once for every reader: what the set lacks first; else, for a reading that paired
+ * enough tasks, too few first runs read on the sides it decides on; else too few tasks replayed twice.
+ */
+export type UncalibratedCause = SetLack | 'reading-sides' | 'paired';
+
+export const uncalibratedCauseOf = (
+  reading: SideTasks & {
+    readonly question?: ReferenceQuestion;
+    readonly tasks: number;
+    readonly pairedTasks: number;
+    readonly measured: boolean;
+  },
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): UncalibratedCause =>
+  setLackOf(reading.question, reading.tasks, reading, standard) ??
+  (reading.measured && reading.pairedTasks >= standard.minTasks
+    ? 'reading-sides'
+    : 'paired');
 
 // Whether a station judged on the handover question still has too few first runs people sent back to decide on.
 export const lacksSentBackSide = (

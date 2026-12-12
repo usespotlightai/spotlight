@@ -8,9 +8,9 @@ import {
   type CalibrationShortfall,
   type Counted,
   calibrationShortfallsOf,
+  decidesFor,
   isEnoughToCalibrate,
   type PatternNoise,
-  readsSidesFor,
   type SideTasks,
   setLackOf,
   sidesReadOf,
@@ -85,7 +85,7 @@ export const calibrationStatusOf = (input: {
 
   const shortfalls = calibrationShortfallsOf(current.figures, standard);
   const borderlines = borderlinesOf(current.figures, standard);
-  const decides = readsSidesFor(question, current.figures, standard);
+  const decides = decidesFor(question, current.figures, standard);
   // On the handover question the sent-back side is the station's only guard, so missing it is never a caveat.
   const sentBackGuardFails =
     question === 'handover' && shortfalls.includes('sent-back');
@@ -441,11 +441,12 @@ export const calibrationFrom = (
   >,
   measures: readonly CalibrationMeasure[],
   standard: CalibrationStandard,
+  question: ReferenceQuestion,
   kept: StationCalibration | null = null,
 ): StationCalibration | null =>
   measures.reduce<StationCalibration | null>((current, measure) => {
     if (current) {
-      return current.remeasured(measure, standard);
+      return current.remeasured(measure, standard, question);
     }
 
     return StationCalibration.measured({ ...config, ...measure });
