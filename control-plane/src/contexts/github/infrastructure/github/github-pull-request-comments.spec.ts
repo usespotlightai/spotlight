@@ -8,9 +8,13 @@ const MARKER = '<!-- spotlight:change-stack -->';
 
 const answering = (existing: { id: number; body: string }[]) => {
   const requests: { url: string; method: string; body: unknown }[] = [];
-  const fetch = async (url: string, init: RequestInit = {}) => {
+  const fetch = async (
+    path: string,
+    _token: string,
+    init: RequestInit = {},
+  ) => {
     requests.push({
-      url,
+      url: `https://api.github.com${path}`,
       method: init.method ?? 'GET',
       body:
         typeof init.body === 'string'
@@ -67,6 +71,16 @@ describe('GitHubPullRequestComments', () => {
       method: 'PATCH',
     });
     expect(requests).toHaveLength(2);
+  });
+
+  it('leaves its comment as it is when it already says the same', async () => {
+    const { requests, comments } = answering([
+      { id: 7, body: `${MARKER}\nThe stack` },
+    ]);
+
+    await upsert(comments);
+
+    expect(requests).toHaveLength(1);
   });
 
   it('deletes its own comment', async () => {

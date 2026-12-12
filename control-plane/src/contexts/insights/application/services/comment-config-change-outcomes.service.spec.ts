@@ -18,6 +18,7 @@ import {
   TEAM,
   WORKSPACE,
 } from '@insights/runs.fake-spec';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -255,6 +256,40 @@ describe('comments on config change outcomes', () => {
     expect(requests.stored.size).toBe(1);
 
     station.movedTo(new Date(now.getTime() + 60_000));
+    await comments.processDue();
+
+    expect(posted).toHaveLength(1);
+    expect(requests.stored.size).toBe(0);
+  });
+
+  it('holds a post the GitHub allowance keeps for live work until it resets, spending no attempt', async () => {
+    const now = new Date('2026-11-20T09:00:00.000Z');
+    const resetsAt = new Date(now.getTime() + 40 * MINUTE_MS);
+    const station = configChangeOutcomesOf({ now });
+    openedOnThePullRequest(station);
+    await ranUpTo(station, 'station_build', OUTCOME_WINDOW_RUNS + 1);
+
+    let held = 6;
+    const { comments, requests, posted } = commentingOn(station, {
+      post: async (comment, into) => {
+        if (held-- > 0) {
+          throw new UpstreamLimitError('commenting', resetsAt);
+        }
+        into.push(comment);
+      },
+    });
+
+    for (const event of concludedAt(station, 'station_build')) {
+      await comments.concluded(event);
+    }
+
+    for (let pass = 0; pass < 6; pass++) {
+      await comments.processDue();
+      expect(posted).toEqual([]);
+      expect(requests.stored.size).toBe(1);
+      station.movedTo(resetsAt);
+    }
+
     await comments.processDue();
 
     expect(posted).toHaveLength(1);

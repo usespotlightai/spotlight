@@ -225,6 +225,21 @@ describe('stationVerdictOf (R11-P3-24)', () => {
     ],
     ['accepted', run({ action: 'accepted' }), true],
     ['merged after it moved on', run({ passed: true, taskMerged: true }), true],
+    [
+      'handed on, and its work came back to its station',
+      run({ passed: true, followed: true }),
+      false,
+    ],
+    [
+      'started at the next station, and its work came back',
+      run({ action: 'started', followed: true }),
+      false,
+    ],
+    [
+      'accepted, and run again at its station',
+      run({ action: 'accepted', followed: true }),
+      true,
+    ],
     ['sent back', run({ action: 'sent-back' }), false],
     ['held as wrong', run({ action: 'held-as-wrong' }), false],
     ['failed without a label', run({ ending: 'failed' }), null],

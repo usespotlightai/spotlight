@@ -8,11 +8,9 @@ export interface SettledRunOutcome {
 }
 
 export const settledRunOf = (fact: RunFact, now: Date): SettledRunOutcome => {
-  const label = fact.humanLabel;
-
   return {
     settled: fact.failed || verdictWaitEnd(fact, now) === null,
-    sentBackOrHeld: fact.failed || (label !== null && !label.passes),
+    sentBackOrHeld: fact.failed || fact.stationVerdict === false,
     checkFailed: fact.checks === 'failed',
   };
 };

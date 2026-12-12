@@ -44,7 +44,7 @@ export const resolutionOf = (run: ClassifiedRun): RunResolution => {
   return movesOn(run) ? 'moved-on' : 'other';
 };
 
-// Accepted or handed on succeeded, sent back or held failed, else null.
+// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed; else null.
 export const stationVerdictOf = (run: ClassifiedRun): boolean | null => {
   const label = HumanLabel.of(run);
 
@@ -52,7 +52,7 @@ export const stationVerdictOf = (run: ClassifiedRun): boolean | null => {
     return label.passes;
   }
 
-  return resolutionOf(run) === 'moved-on' ? true : null;
+  return resolutionOf(run) === 'moved-on' ? !run.followed : null;
 };
 
 export const dispositionOf = (run: ClassifiedRun): RunDisposition => {

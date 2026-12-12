@@ -237,8 +237,15 @@ interface Baseline {
 const sinceOf = (baseline: Baseline): string =>
   baseline.beforeChange ? 'before its agent setup changed' : 'before';
 
+// A run with no known setup is no other setup.
 const sharedSetupOf = (runs: readonly PricedRun[]): string | null => {
-  const setups = [...new Set(runs.map((each) => each.agentFingerprint))];
+  const setups = [
+    ...new Set(
+      runs.flatMap((each) =>
+        each.agentFingerprint === null ? [] : [each.agentFingerprint],
+      ),
+    ),
+  ];
 
   return setups.length === 1 ? (firstOf(setups) ?? null) : null;
 };

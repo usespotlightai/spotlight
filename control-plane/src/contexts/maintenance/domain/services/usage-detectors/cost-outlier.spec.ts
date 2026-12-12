@@ -212,6 +212,16 @@ describe('the cost outlier detector', () => {
       );
     });
 
+    it('reads a recent run with no known setup as no other setup', () => {
+      const unknown = plant().map((each, index, all) =>
+        index === all.length - 1 ? { ...each, agentFingerprint: null } : each,
+      );
+
+      expect(found(unknown)?.summary).toBe(
+        'Implementation costs $0.50 per successful run, 3.0× its baseline of $0.17',
+      );
+    });
+
     it('measures against the runs just before while the setup has not changed', () => {
       expect(
         costOutlierFinding({
