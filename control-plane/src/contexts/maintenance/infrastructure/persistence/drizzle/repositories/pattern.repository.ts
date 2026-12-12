@@ -3,7 +3,10 @@ import type {
   PatternEvidence,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
-import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type {
+  PatternRepository,
+  UnloadablePatterns,
+} from '@maintenance/domain/repositories/pattern.repository';
 import { leadFirst } from '@maintenance/domain/services/pattern-links';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
@@ -20,6 +23,11 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
@@ -206,17 +214,25 @@ export class DrizzlePatternRepository implements PatternRepository {
     private readonly context: DrizzleContext,
     @Inject(DOMAIN_EVENT_DISPATCHER)
     private readonly events: DomainEventDispatcher,
+    @Inject(LOGGER)
+    private readonly logger: LoggerPort,
   ) {}
 
   async find(id: PatternId): Promise<Pattern | null> {
     return firstOf(await this.where(eq(pattern.id, id.value))) ?? null;
   }
 
-  ofLine(lineId: LineId): Promise<Pattern[]> {
-    return this.where(eq(pattern.lineId, lineId.value));
+  ofLine(
+    lineId: LineId,
+    unloadable: UnloadablePatterns = 'fail',
+  ): Promise<Pattern[]> {
+    return this.where(eq(pattern.lineId, lineId.value), unloadable);
   }
 
-  async ofLineLocked(lineId: LineId): Promise<Pattern[]> {
+  async ofLineLocked(
+    lineId: LineId,
+    unloadable: UnloadablePatterns = 'fail',
+  ): Promise<Pattern[]> {
     const rows = await this.context.db
       .select()
       .from(pattern)
@@ -224,7 +240,7 @@ export class DrizzlePatternRepository implements PatternRepository {
       .orderBy(pattern.id)
       .for('update');
 
-    return this.withMembers(rows);
+    return this.withMembers(rows, unloadable);
   }
 
   async withKey(
@@ -277,12 +293,13 @@ export class DrizzlePatternRepository implements PatternRepository {
   }
 
   fixing(): Promise<Pattern[]> {
-    return this.where(eq(pattern.state, 'fixing'));
+    return this.where(eq(pattern.state, 'fixing'), 'skip');
   }
 
   filedToTasks(): Promise<Pattern[]> {
     return this.where(
       and(eq(pattern.state, 'filed'), eq(pattern.routeKind, 'task')),
+      'skip',
     );
   }
 
@@ -307,11 +324,12 @@ export class DrizzlePatternRepository implements PatternRepository {
           searchEndedSince(mergedSince),
         ),
       ),
+      'skip',
     );
   }
 
   afterEndedSearches(endedSince: Date): Promise<Pattern[]> {
-    return this.where(searchEndedSince(endedSince));
+    return this.where(searchEndedSince(endedSince), 'skip');
   }
 
   resolvedBySearch(mergedSince: Date): Promise<Pattern[]> {
@@ -321,6 +339,7 @@ export class DrizzlePatternRepository implements PatternRepository {
         eq(pattern.routeKind, 'search'),
         gte(pattern.searchFixMergedAt, mergedSince),
       ),
+      'skip',
     );
   }
 
@@ -330,6 +349,7 @@ export class DrizzlePatternRepository implements PatternRepository {
         isNotNull(pattern.searchFixPullRequest),
         isNull(pattern.searchFixVerdict),
       ),
+      'skip',
     );
   }
 
@@ -364,11 +384,14 @@ export class DrizzlePatternRepository implements PatternRepository {
       .orderBy(desc(lastSeenAt), pattern.id)
       .limit(limit);
 
-    return this.withMembers(rows);
+    return this.withMembers(rows, 'skip');
   }
 
-  ofWorkspace(workspaceId: WorkspaceId): Promise<Pattern[]> {
-    return this.where(eq(pattern.workspaceId, workspaceId.value));
+  ofWorkspace(
+    workspaceId: WorkspaceId,
+    unloadable: UnloadablePatterns = 'fail',
+  ): Promise<Pattern[]> {
+    return this.where(eq(pattern.workspaceId, workspaceId.value), unloadable);
   }
 
   async add(added: Pattern): Promise<void> {
@@ -463,13 +486,19 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  private async where(condition: SQL | undefined): Promise<Pattern[]> {
+  private async where(
+    condition: SQL | undefined,
+    unloadable: UnloadablePatterns = 'fail',
+  ): Promise<Pattern[]> {
     const rows = await this.context.db.select().from(pattern).where(condition);
 
-    return this.withMembers(rows);
+    return this.withMembers(rows, unloadable);
   }
 
-  private async withMembers(rows: readonly Row[]): Promise<Pattern[]> {
+  private async withMembers(
+    rows: readonly Row[],
+    unloadable: UnloadablePatterns = 'fail',
+  ): Promise<Pattern[]> {
     if (rows.length === 0) {
       return [];
     }
@@ -485,11 +514,28 @@ export class DrizzlePatternRepository implements PatternRepository {
       )
       .orderBy(patternMember.at);
 
-    return rows.map((row) =>
-      toPattern(
-        row,
-        members.filter((each) => each.patternId === row.id),
-      ),
-    );
+    return rows.flatMap((row) => {
+      try {
+        return [
+          toPattern(
+            row,
+            members.filter((each) => each.patternId === row.id),
+          ),
+        ];
+      } catch (error) {
+        if (
+          unloadable === 'fail' ||
+          !(error instanceof InconsistentStateError)
+        ) {
+          throw error;
+        }
+
+        this.logger.warn(
+          { patternId: row.id, lineId: row.lineId, reason: error.message },
+          `Skipped stored pattern ${row.id}, which does not load`,
+        );
+        return [];
+      }
+    });
   }
 }

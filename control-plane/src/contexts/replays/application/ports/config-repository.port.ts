@@ -58,11 +58,13 @@ export interface ConfigRepositoryPort {
     commit?: string,
   ): Promise<ConfigFile | null>;
 
+  /** With a limit, a folder holding more files throws ConfigFolderTooLargeError before any is read. */
   filesUnder(
     workspaceId: WorkspaceId,
     repository: Repository,
     directory: string,
     commit: string,
+    limit?: number,
   ): Promise<readonly ConfigFileContent[]>;
 
   committed(

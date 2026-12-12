@@ -40,7 +40,7 @@ export class ListLinePatternsHandler implements QueryHandlerPort<
       }
 
       const [patterns, correctionRate, withoutRun] = await Promise.all([
-        this.patterns.ofLine(line.id),
+        this.patterns.ofLine(line.id, 'skip'),
         this.views.lineRate(line.stations.map((each) => each.id)),
         this.views.lineWithoutRun(line.id),
       ]);

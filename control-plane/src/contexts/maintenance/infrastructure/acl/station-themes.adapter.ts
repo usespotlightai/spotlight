@@ -13,7 +13,7 @@ export class StationThemes implements StationThemesPort {
     lineId: LineId,
     stationId: StationId,
   ): Promise<readonly StationTheme[]> {
-    return (await this.patterns.ofLine(lineId)).flatMap((pattern) => {
+    return (await this.patterns.ofLine(lineId, 'skip')).flatMap((pattern) => {
       const { evidence } = pattern;
 
       if (evidence.source !== 'corrections' || pattern.state === 'dismissed') {

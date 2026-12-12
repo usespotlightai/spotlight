@@ -9,10 +9,16 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const PATTERNS = Symbol('MAINTENANCE_PATTERNS');
 
+// What a load of many patterns does with a stored one that no longer loads. 'fail' (the default) stops the load: for a caller that acts on which patterns are absent, such as one that adds a pattern it does not see, erases what it sees or withdraws a search no pattern it sees waits for. 'skip' leaves it out with a warning: for a caller that only shows patterns, or acts on each one it gets and on none it does not.
+export type UnloadablePatterns = 'fail' | 'skip';
+
 export interface PatternRepository {
   find(id: PatternId): Promise<Pattern | null>;
-  ofLine(lineId: LineId): Promise<Pattern[]>;
-  ofLineLocked(lineId: LineId): Promise<Pattern[]>;
+  ofLine(lineId: LineId, unloadable?: UnloadablePatterns): Promise<Pattern[]>;
+  ofLineLocked(
+    lineId: LineId,
+    unloadable?: UnloadablePatterns,
+  ): Promise<Pattern[]>;
   withKey(
     lineId: LineId,
     source: PatternSource,
@@ -23,6 +29,7 @@ export interface PatternRepository {
   // Every pattern filed to the task, the lead first: linked patterns are filed together.
   allFixedIn(taskId: TaskId): Promise<Pattern[]>;
   withTask(taskId: TaskId): Promise<Pattern[]>;
+  // The sweeps below act on each pattern they get, so they skip one that does not load.
   fixing(): Promise<Pattern[]>;
   filedToTasks(): Promise<Pattern[]>;
   // Patterns filed to a station search that still follow it: fixing, resolved once its config change merged since `since`, or waiting for the team after it ended since then, of one workspace.
@@ -40,12 +47,15 @@ export interface PatternRepository {
   save(pattern: Pattern): Promise<void>;
   ofTeam(teamId: TeamId): Promise<Pattern[]>;
   // The listed patterns of a team in a workspace whose summary holds each word
-  // of the search, the latest seen first, at most `limit`.
+  // of the search, the latest seen first, at most `limit`. Only shown, so it skips one that does not load.
   listedMatching(
     teamId: TeamId,
     workspaceId: WorkspaceId,
     search: SearchWords,
     limit: number,
   ): Promise<Pattern[]>;
-  ofWorkspace(workspaceId: WorkspaceId): Promise<Pattern[]>;
+  ofWorkspace(
+    workspaceId: WorkspaceId,
+    unloadable?: UnloadablePatterns,
+  ): Promise<Pattern[]>;
 }
