@@ -26,8 +26,8 @@ import type {
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
-import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPlan } from '@replays/domain/value-objects/search-budget.vo';
+import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 import type {
