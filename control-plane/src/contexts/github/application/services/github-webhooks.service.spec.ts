@@ -614,7 +614,6 @@ describe('GitHubWebhooks', () => {
       expect(mergeability.baseMoved).toHaveBeenCalledWith(
         { installation: INSTALLED, workspaceId: WORKSPACE },
         Repository.of('acme/api'),
-        'main',
       );
     });
 

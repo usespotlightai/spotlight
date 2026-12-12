@@ -27,6 +27,11 @@ export interface PullRequestRepository {
     max: number,
   ): Promise<readonly PullRequest[]>;
 
+  withMergeabilityDueBy(
+    now: Date,
+    max: number,
+  ): Promise<readonly PullRequest[]>;
+
   withInfrastructureRerunsDueBy(
     now: Date,
     max: number,

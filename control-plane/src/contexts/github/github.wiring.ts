@@ -119,6 +119,7 @@ import { GitHubConnectionController } from '@github/presentation/http/controller
 import { RepositoryController } from '@github/presentation/http/controllers/repository.controller';
 import { SpotlightStarController } from '@github/presentation/http/controllers/spotlight-star.controller';
 import { InfrastructureRerunsWorker } from '@github/presentation/workers/infrastructure-reruns.worker';
+import { PullRequestMergeabilityWorker } from '@github/presentation/workers/pull-request-mergeability.worker';
 import { PurgePullRequestsWorker } from '@github/presentation/workers/purge-pull-requests.worker';
 import { RedeliverHookDeliveriesWorker } from '@github/presentation/workers/redeliver-hook-deliveries.worker';
 import {
@@ -171,7 +172,6 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       EventSubscribers,
       PullRequestSync,
       WorkspaceConnections,
-      PullRequestMergeability,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -179,11 +179,10 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       subscribers: EventSubscribers,
       sync: PullRequestSync,
       connections: WorkspaceConnections,
-      mergeability: PullRequestMergeability,
     ) => {
       types.register('github', GITHUB_PAYLOAD_TYPES);
       mappers.register(GITHUB_EVENT_MAPPERS);
-      subscribers.register(githubSubscribers(sync, connections, mergeability));
+      subscribers.register(githubSubscribers(sync, connections));
       return true;
     },
   },
@@ -250,19 +249,35 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       DrizzleGitHubConnections,
       PULL_REQUESTS,
       TRANSACTION,
+      CLOCK,
+      LOGGER,
     ],
     useFactory: (
       pullRequests: DrizzlePullRequests,
       connections: DrizzleGitHubConnections,
       github: PullRequestPort,
       transaction: TransactionPort,
+      clock: ClockPort,
+      logger: LoggerPort,
     ) =>
       new PullRequestMergeability(
         pullRequests,
         connections,
         github,
         transaction,
+        clock,
+        logger,
       ),
+  },
+
+  {
+    provide: PullRequestMergeabilityWorker,
+    inject: [PullRequestMergeability, Leadership, LOGGER],
+    useFactory: (
+      mergeability: PullRequestMergeability,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new PullRequestMergeabilityWorker(mergeability, leadership, logger),
   },
 
   {

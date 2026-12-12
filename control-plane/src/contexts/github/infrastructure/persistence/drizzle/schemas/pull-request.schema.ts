@@ -1,5 +1,6 @@
 import { PULL_REQUEST_STATES } from '@github/domain/value-objects/pull-request-state.vo';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -120,6 +121,11 @@ export const githubPullRequest = pgTable(
     // Why it was reverted, as the description of the revert says.
     revertedBecause: text('reverted_because'),
     mergeable: boolean('mergeable'),
+    // When Spotlight next asks GitHub whether it merges, and how many reads GitHub answered unknown.
+    mergeabilityDueAt: timestamptz('mergeability_due_at'),
+    mergeabilityUnknownReads: integer('mergeability_unknown_reads')
+      .notNull()
+      .default(0),
     headChecks: jsonb('head_checks').$type<StoredHeadChecks>(),
     version: integer('version').notNull().default(0),
   },
@@ -132,5 +138,8 @@ export const githubPullRequest = pgTable(
     ),
     index('github_pull_request_closed_idx').on(table.closedAt),
     index('github_pull_request_updated_idx').on(table.updatedAt),
+    index('github_pull_request_mergeability_due_idx')
+      .on(table.mergeabilityDueAt)
+      .where(sql`${table.mergeabilityDueAt} is not null`),
   ],
 );
