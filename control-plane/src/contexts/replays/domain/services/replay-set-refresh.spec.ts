@@ -61,6 +61,7 @@ const setOf = (
     createdAt: daysAgo(200),
     refreshedAt,
     lastRefresh: null,
+    failedRefreshes: null,
     stationGoneAt: null,
     dropped: [],
     version: 0,
@@ -606,6 +607,40 @@ describe('isDueForRefresh', () => {
 
   it('never makes a set at a gone station due', () => {
     expect(isDueForRefresh(setOf().stationLeft(NOW), cutoff)).toBe(false);
+  });
+
+  it('waits a minute after a failed refresh, twice as long after each next one, and at most an hour (R11-P3-37)', () => {
+    const minutesLater = (minutes: number) =>
+      new Date(NOW.getTime() + minutes * 60_000);
+    const failed = (times: number) =>
+      Array.from({ length: times }).reduce<ReplaySet>(
+        (set) => set.refreshFailed(NOW),
+        setOf(),
+      );
+
+    expect(failed(1).failedRefreshes).toEqual({
+      count: 1,
+      retryAt: minutesLater(1),
+    });
+    expect(failed(3).failedRefreshes?.retryAt).toEqual(minutesLater(4));
+    expect(failed(20).failedRefreshes?.retryAt).toEqual(minutesLater(60));
+    expect(isDueForRefresh(failed(3), cutoff)).toBe(false);
+    expect(isDueForRefresh(failed(3), refreshCutoff(minutesLater(4)))).toBe(
+      true,
+    );
+  });
+
+  it('forgets its failed refreshes once a refresh succeeds', () => {
+    const later = new Date(NOW.getTime() + 60_000);
+    const refreshed = setOf()
+      .refreshFailed(NOW)
+      .refresh(
+        { add: [], remove: [], references: new Map() },
+        later,
+        SetUsers.none(),
+      );
+
+    expect(refreshed.failedRefreshes).toBeNull();
   });
 });
 

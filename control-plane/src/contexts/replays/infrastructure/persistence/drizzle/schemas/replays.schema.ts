@@ -538,6 +538,9 @@ export const replaySet = pgTable(
     createdAt: timestamptz('created_at').notNull(),
     refreshedAt: timestamptz('refreshed_at'),
     lastRefresh: jsonb('last_refresh').$type<StoredSetRefresh>(),
+    // How often its refresh has failed in a row, and when it may try again.
+    failedRefreshes: integer('failed_refreshes').notNull().default(0),
+    refreshRetryAt: timestamptz('refresh_retry_at'),
     stationGoneAt: timestamptz('station_gone_at'),
     dropped: jsonb('dropped')
       .$type<readonly StoredDroppedRun[]>()
@@ -550,6 +553,10 @@ export const replaySet = pgTable(
     index('replay_set_team_idx').on(table.teamId),
     index('replay_set_line_idx').on(table.lineId),
     index('replay_set_refreshed_at_idx').on(table.refreshedAt),
+    check(
+      'replay_set_failed_refreshes_whole',
+      sql`(${table.failedRefreshes} = 0) = (${table.refreshRetryAt} is null) and ${table.failedRefreshes} >= 0`,
+    ),
   ],
 );
 

@@ -188,4 +188,33 @@ describe('logger config', () => {
 
     expect(lines.map((line) => line.msg)).toEqual(['handling request']);
   });
+
+  it('writes the message and stack of an error logged under error or err', () => {
+    const chunks: string[] = [];
+    const { httpLogger } = buildLogging(
+      { NODE_ENV: 'test', LOG_LEVEL: 'info' },
+      {
+        write: (chunk: string) => {
+          chunks.push(chunk);
+        },
+      },
+    );
+
+    httpLogger.logger.warn(
+      { error: new TypeError('reading trim'), setId: 'set_1' },
+      'failed',
+    );
+    httpLogger.logger.warn({ err: new Error('boom') }, 'failed');
+
+    const [byError, byErr] = chunks.map((each) =>
+      z.record(z.string(), z.unknown()).parse(JSON.parse(each)),
+    );
+
+    expect(byError).toMatchObject({
+      setId: 'set_1',
+      error: { type: 'TypeError', message: 'reading trim' },
+    });
+    expect(JSON.stringify(byError)).toContain('at ');
+    expect(byErr).toMatchObject({ err: { message: 'boom' } });
+  });
 });

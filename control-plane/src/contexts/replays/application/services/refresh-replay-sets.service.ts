@@ -59,11 +59,38 @@ export class RefreshReplaySets implements PendingJobsPort {
       try {
         await this.refresh(set.id, cutoff);
       } catch (error) {
+        const retryAt = await this.refreshFailed(set.id);
+
         this.logger.warn(
-          { setId: set.id.value, error },
+          { setId: set.id.value, retryAt, error },
           'A replay set could not be refreshed. Spotlight tries again later.',
         );
       }
+    }
+  }
+
+  // Records the failure so the set waits longer before each retry; null when the set is gone or could not be saved.
+  private async refreshFailed(setId: ReplaySetId): Promise<Date | null> {
+    try {
+      return await this.transaction.inTransaction(async () => {
+        const set = await this.sets.locked(setId);
+
+        if (!set) {
+          return null;
+        }
+
+        const failed = set.refreshFailed(this.clock.now());
+        await this.sets.save(failed);
+
+        return failed.failedRefreshes?.retryAt ?? null;
+      });
+    } catch (error) {
+      this.logger.warn(
+        { setId: setId.value, error },
+        'A replay set could not note its failed refresh. Spotlight tries again at once.',
+      );
+
+      return null;
     }
   }
 

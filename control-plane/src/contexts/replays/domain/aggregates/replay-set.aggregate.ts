@@ -23,6 +23,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Retry } from '@shared-kernel/domain/value-objects/retry.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -30,6 +31,18 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const REPLAY_SET_SIZE = 30;
+
+// A refresh that fails waits a minute, then twice as long each time it fails again, up to an hour.
+const REFRESH_RETRY = Retry.backoff({
+  maxAttempts: Number.MAX_SAFE_INTEGER,
+  initialDelayMs: 60_000,
+  maxDelayMs: 60 * 60_000,
+});
+
+export interface FailedRefreshes {
+  readonly count: number;
+  readonly retryAt: Date;
+}
 
 export const KEPT_RUN_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1_000;
 
@@ -73,6 +86,7 @@ interface State {
   readonly createdAt: Date;
   readonly refreshedAt: Date | null;
   readonly lastRefresh: ReplaySetRefresh | null;
+  readonly failedRefreshes: FailedRefreshes | null;
   readonly stationGoneAt: Date | null;
   readonly dropped: readonly DroppedRun[];
   readonly version: number;
@@ -101,6 +115,7 @@ export class ReplaySet extends EventRecorder {
         createdAt: input.at,
         refreshedAt: null,
         lastRefresh: null,
+        failedRefreshes: null,
         stationGoneAt: null,
         dropped: [],
         version: 0,
@@ -136,6 +151,13 @@ export class ReplaySet extends EventRecorder {
 
     if (state.dropped.some((each) => runs.has(each.runId.value))) {
       throw new InconsistentStateError(HOLDER, 'holds a run it dropped');
+    }
+
+    if (state.failedRefreshes !== null && state.failedRefreshes.count < 1) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'waits to retry a refresh that never failed',
+      );
     }
 
     return new ReplaySet(state, false);
@@ -183,6 +205,11 @@ export class ReplaySet extends EventRecorder {
 
   get lastRefresh(): ReplaySetRefresh | null {
     return this.state.lastRefresh;
+  }
+
+  // How often its refresh has failed in a row, and when it may try again; null while its refreshes succeed.
+  get failedRefreshes(): FailedRefreshes | null {
+    return this.state.failedRefreshes;
   }
 
   get stationGoneAt(): Date | null {
@@ -326,12 +353,13 @@ export class ReplaySet extends EventRecorder {
     }
 
     if (added.length === 0 && removed.length === 0) {
-      return this.with({ entries, refreshedAt: at });
+      return this.with({ entries, refreshedAt: at, failedRefreshes: null });
     }
 
     const changed = this.with({
       entries,
       refreshedAt: at,
+      failedRefreshes: null,
       lastRefresh: {
         at,
         added: added.map((each) => each.runId),
@@ -342,6 +370,18 @@ export class ReplaySet extends EventRecorder {
     changed.record(new ReplaySetEntriesChanged(this.id, this.workspaceId));
 
     return changed;
+  }
+
+  // A refresh failed: the set waits longer before each retry, so a refresh that keeps failing does not spin.
+  refreshFailed(at: Date): ReplaySet {
+    const count = (this.state.failedRefreshes?.count ?? 0) + 1;
+
+    return this.with({
+      failedRefreshes: {
+        count,
+        retryAt: REFRESH_RETRY.nextAttemptAt(count, at) ?? at,
+      },
+    });
   }
 
   drop(run: RunId, at: Date, users: SetUsers): ReplaySet {

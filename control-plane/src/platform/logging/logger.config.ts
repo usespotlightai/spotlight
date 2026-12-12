@@ -72,6 +72,12 @@ const locationOf = (req: IncomingMessage) => {
   };
 };
 
+// An Error's message and stack are not its own enumerable fields, so a line would show one under `error` as `{}`.
+const serializers = {
+  err: pino.stdSerializers.err,
+  error: pino.stdSerializers.err,
+};
+
 type LoggerEnv = Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
 
 export type Logging = {
@@ -161,8 +167,8 @@ export function buildLogging(
   const { level, redact, transport } = options;
 
   const logger = destination
-    ? pino({ level, redact, mixin: logContext }, destination)
-    : pino({ level, redact, transport, mixin: logContext });
+    ? pino({ level, redact, serializers, mixin: logContext }, destination)
+    : pino({ level, redact, serializers, transport, mixin: logContext });
 
   const shared: Options = { ...options, logger };
   const httpLogger = pinoHttp(shared);
