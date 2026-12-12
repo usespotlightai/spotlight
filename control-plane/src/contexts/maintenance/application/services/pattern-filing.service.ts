@@ -299,9 +299,9 @@ export class PatternFiling {
       return [at.lineId];
     }
 
-    const refused = (await this.patterns.ofWorkspace(at.workspaceId)).filter(
-      (each) => each.searchRefusal !== null,
-    );
+    const refused = (
+      await this.patterns.ofWorkspace(at.workspaceId, 'skip')
+    ).filter((each) => each.searchRefusal !== null);
 
     return [
       ...new Map(
@@ -310,19 +310,19 @@ export class PatternFiling {
     ];
   }
 
-  // Whether any refusal was lifted.
+  // Whether any refusal was lifted. A stored pattern that does not load is left out, so that it does not hold up the other refusals of the line.
   private async refusalsLifted(
     lineId: LineId,
     at: (pattern: Pattern) => boolean,
   ): Promise<boolean> {
     const lifted = (each: Pattern) => each.searchRefusal !== null && at(each);
 
-    if (!(await this.patterns.ofLine(lineId)).some(lifted)) {
+    if (!(await this.patterns.ofLine(lineId, 'skip')).some(lifted)) {
       return false;
     }
 
     await this.transaction.inTransaction(async () => {
-      for (const each of await this.patterns.ofLineLocked(lineId)) {
+      for (const each of await this.patterns.ofLineLocked(lineId, 'skip')) {
         if (lifted(each)) {
           await this.patterns.save(each.searchRefusalLifted());
         }
