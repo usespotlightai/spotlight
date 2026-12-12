@@ -1,9 +1,13 @@
+import { ConfigFolderTooLargeError } from '@replays/application/errors/config-folder-too-large.error';
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type { StationSourceEditorPort } from '@replays/application/ports/station-source-editor.port';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
-import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
+import {
+  SOURCE_DRIFT_READS,
+  type SourceDrift,
+} from '@replays/domain/value-objects/source-drift';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -74,6 +78,7 @@ export class SourceDrifts implements StationSourceDrifts {
             source.repository,
             path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
             file.commit,
+            SOURCE_DRIFT_READS,
           )
         ).filter((each) => each.path !== path),
       });
@@ -96,6 +101,14 @@ export class SourceDrifts implements StationSourceDrifts {
           }
         : { kind: 'matches' };
     } catch (error) {
+      if (error instanceof ConfigFolderTooLargeError) {
+        this.logger.info(
+          { stationId: stationId.value, reason: error.message },
+          'Spotlight does not check the declared source of the station, as its folder holds more than config',
+        );
+        return UNKNOWN;
+      }
+
       this.logger.warn(
         { err: error, stationId: stationId.value },
         'Spotlight could not read the declared source of the station, so it searches without checking it',

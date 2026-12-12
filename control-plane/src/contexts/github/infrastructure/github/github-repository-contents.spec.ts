@@ -1,8 +1,10 @@
 import { BranchTakenError } from '@github/application/errors/branch-taken.error';
 import { RepositoryFileUnwritableError } from '@github/application/errors/repository-file-unwritable.error';
+import { RepositoryFolderTooLargeError } from '@github/application/errors/repository-folder-too-large.error';
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { GitHubRepositoryContents } from '@github/infrastructure/github/github-repository-contents';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -416,5 +418,168 @@ describe('GitHubRepositoryContents', () => {
     await expect(
       contents().fileAt(WORKSPACE, PLATFORM, 'teams/core/delivery.tf'),
     ).rejects.toMatchObject({ status: 403, retryable: true });
+  });
+});
+
+// A repository of `files` regular files, `spotlight.tf` at its root among them, at one commit; counts every call to GitHub.
+const repositoryOf = (files: number, folder = '') => {
+  const commit = 'a'.repeat(40);
+  const calls: string[] = [];
+  let inFlight = 0;
+  let mostInFlight = 0;
+  const prefix = folder ? `${folder}/` : '';
+  const tree = [
+    {
+      path: `${prefix}spotlight.tf`,
+      type: 'blob',
+      mode: '100644',
+      sha: 'f'.repeat(40),
+    },
+    ...Array.from({ length: files - 1 }, (_, at) => ({
+      path: `${prefix}src/file-${at}.ts`,
+      type: 'blob',
+      mode: '100644',
+      sha: at.toString(16).padStart(40, '0'),
+    })),
+  ];
+
+  vi.stubGlobal('fetch', async (url: string) => {
+    calls.push(url);
+
+    if (url.endsWith('/repos/acme/platform')) {
+      return answering(200, { default_branch: 'trunk' });
+    }
+    if (url.endsWith('/commits/trunk')) {
+      return answering(200, { sha: commit });
+    }
+    if (url.includes('/contents/')) {
+      return answering(200, {
+        type: 'file',
+        path: `${prefix}spotlight.tf`,
+        encoding: 'base64',
+        content: Buffer.from('key = "delivery"\n').toString('base64'),
+        sha: 'f'.repeat(40),
+      });
+    }
+    if (url.includes(`/git/trees/${commit}`)) {
+      return answering(200, { tree });
+    }
+    if (url.includes('/git/blobs/')) {
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight -= 1;
+
+      return answering(200, {
+        content: Buffer.from('export {};\n').toString('base64'),
+      });
+    }
+
+    return answering(500, { message: `unrouted ${url}` });
+  });
+
+  return { calls, mostInFlight: () => mostInFlight };
+};
+
+describe('reading a station config and its folder, as the source drift check does', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The drift check reads the file, then every file in its folder, with a limit of 200.
+  const check = async (
+    reader: GitHubRepositoryContents,
+    folder: string,
+    limit?: number,
+  ) => {
+    const file = await reader.fileAt(
+      WORKSPACE,
+      PLATFORM,
+      folder ? `${folder}/spotlight.tf` : 'spotlight.tf',
+    );
+
+    return reader.filesUnder(
+      WORKSPACE,
+      PLATFORM,
+      folder,
+      file?.commit ?? '',
+      limit,
+    );
+  };
+
+  it('reads none of the 600 files of a repository whose config sits at its root, where it once read each', async () => {
+    const github = repositoryOf(600);
+    const reader = contents();
+
+    // Without a limit, as before: 3 calls for the file, 1 for the tree and 600 blobs.
+    expect(await check(reader, '')).toHaveLength(600);
+    expect(github.calls).toHaveLength(604);
+
+    github.calls.length = 0;
+    await expect(check(contents(), '', 200)).rejects.toBeInstanceOf(
+      RepositoryFolderTooLargeError,
+    );
+    expect(github.calls).toHaveLength(4);
+    expect(github.calls.filter((url) => url.includes('/git/blobs/'))).toEqual(
+      [],
+    );
+  });
+
+  it('reads a folder once per commit, a few blobs at a time, and asks only for the head when checked again', async () => {
+    const github = repositoryOf(71, 'spotlight');
+    const reader = contents();
+
+    expect(await check(reader, 'spotlight', 200)).toHaveLength(71);
+    expect(github.calls).toHaveLength(75);
+    expect(github.mostInFlight()).toBeLessThanOrEqual(8);
+
+    github.calls.length = 0;
+    expect(await check(reader, 'spotlight', 200)).toHaveLength(71);
+    expect(github.calls).toEqual([
+      'https://api.github.com/repos/acme/platform',
+      'https://api.github.com/repos/acme/platform/commits/trunk',
+    ]);
+  });
+
+  it('keeps what one workspace read from another', async () => {
+    const github = repositoryOf(3, 'spotlight');
+    const reader = contents();
+
+    await check(reader, 'spotlight');
+    github.calls.length = 0;
+    await reader.filesUnder(
+      WorkspaceId.of('ws_2'),
+      PLATFORM,
+      'spotlight',
+      'a'.repeat(40),
+    );
+
+    expect(github.calls).toHaveLength(4);
+  });
+});
+
+describe('a repository GitHub refuses while it limits Spotlight', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is limited, not unreachable', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      ...answering(403, {
+        message: 'You have exceeded a secondary rate limit.',
+      }),
+      headers: new Headers({ 'retry-after': '30' }),
+    }));
+
+    await expect(
+      contents().fileAt(WORKSPACE, PLATFORM, 'teams/core/delivery.tf'),
+    ).rejects.toBeInstanceOf(UpstreamLimitError);
+  });
+
+  it('is unreachable when GitHub refuses it for access', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      ...answering(403, { message: 'Resource not accessible by integration' }),
+      headers: new Headers(),
+    }));
+
+    await expect(
+      contents().fileAt(WORKSPACE, PLATFORM, 'teams/core/delivery.tf'),
+    ).rejects.toBeInstanceOf(RepositoryUnreachableError);
   });
 });

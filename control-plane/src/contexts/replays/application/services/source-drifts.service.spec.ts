@@ -1,3 +1,4 @@
+import { ConfigFolderTooLargeError } from '@replays/application/errors/config-folder-too-large.error';
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import type {
   StationSourceEdit,
@@ -18,6 +19,8 @@ const FILE = 'resource "spotlight_line" "core_delivery" {}\n';
 let suppliers: FakeSuppliers;
 let file: string | null;
 let failing: Error | null;
+let folderLimits: (number | undefined)[];
+let folderTooLarge: boolean;
 let answer: StationSourceEdited;
 let edits: StationSourceEdit[];
 let warned: string[];
@@ -30,10 +33,20 @@ const configs = (): ConfigRepositoryPort => ({
 
     return file === null ? null : { path, content: file, commit: 'c1' };
   },
-  filesUnder: async () => [
-    { path: 'teams/core/delivery.tf', content: FILE },
-    { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
-  ],
+  filesUnder: async (_workspace, _repository, _directory, _commit, limit) => {
+    folderLimits.push(limit);
+
+    if (folderTooLarge) {
+      throw new ConfigFolderTooLargeError(
+        'The repository root holds 600 files, more than the 200 Spotlight reads at once.',
+      );
+    }
+
+    return [
+      { path: 'teams/core/delivery.tf', content: FILE },
+      { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
+    ];
+  },
   committed: async () => 'c2',
   opened: async () => ({ url: '', number: 1, hostId: 1, repository: '' }),
   statusOf: async () => ({ state: 'open', closedAt: null }),
@@ -73,6 +86,8 @@ beforeEach(() => {
   suppliers = new FakeSuppliers();
   file = FILE;
   failing = null;
+  folderLimits = [];
+  folderTooLarge = false;
   answer = { ok: true, files: [], unchecked: [], drifted: [] };
   edits = [];
   warned = [];
@@ -93,6 +108,15 @@ describe('SourceDrifts', () => {
       }),
     ]);
     expect(edits[0]?.candidate).toBe(edits[0]?.seed);
+    expect(folderLimits).toEqual([200]);
+  });
+
+  it('leaves the source unchecked, reading none of it, when its folder holds more than config', async () => {
+    folderTooLarge = true;
+
+    expect(await drifts()).toEqual({ kind: 'unknown' });
+    expect(edits).toEqual([]);
+    expect(warned).toEqual([]);
   });
 
   it('names the fields the file says otherwise than the live config', async () => {
