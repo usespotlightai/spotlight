@@ -4,6 +4,7 @@ import {
   conflictsOnlyWithBase,
 } from '@maintenance/domain/services/conflict-only';
 import {
+  concernedAs,
   type PatternNaming,
   patternClassification,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
@@ -81,6 +82,29 @@ describe('conflictsOnlyWithBase (R11-P3-47)', () => {
         review('run_1').classifiedAs(patternClassification(unnamed)),
       ),
     ).toBe(false);
+  });
+
+  it('reads what the pattern itself is about, not what the grouper said of a known one this time', () => {
+    const named = patternClassification({
+      ...CONFLICT,
+      concerns: 'base-conflict',
+    });
+    const keptAsChange = concernedAs(named, () => 'change');
+    const unsaid = patternClassification({ ...CONFLICT, concerns: undefined });
+
+    expect(
+      conflictsOnlyWithBase(review('run_1').classifiedAs(keptAsChange)),
+    ).toBe(false);
+    expect(
+      conflictsOnlyWithBase(
+        review('run_1').classifiedAs(
+          concernedAs(unsaid, () => 'base-conflict'),
+        ),
+      ),
+    ).toBe(true);
+    expect(concernedAs({ verdict: 'none' }, () => 'change')).toEqual({
+      verdict: 'none',
+    });
   });
 
   it('does not hold for a review the base moving already explains', () => {
