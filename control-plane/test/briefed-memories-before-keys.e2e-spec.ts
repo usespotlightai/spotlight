@@ -60,7 +60,7 @@ const KEYED = {
 };
 
 const MIGRATION = readFileSync(
-  join(__dirname, '../drizzle/20261212133618_r11_briefed_memories_keyed.sql'),
+  join(__dirname, '../drizzle/20261212140242_r11_briefed_memories_keyed.sql'),
   'utf8',
 );
 

@@ -29,6 +29,7 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { MergedPullRequest } from '@maintenance/domain/services/addressed-corrections';
+import { waitingReasonOf } from '@maintenance/domain/services/pattern-waiting-reason';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -1022,6 +1023,7 @@ const searchFiling = (input: {
   patterns: Pattern[];
   line?: Partial<MaintainedLine>;
   refusal?: string;
+  failure?: Error;
   progress?: SearchProgress['state'];
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
@@ -1049,6 +1051,9 @@ const searchFiling = (input: {
   const routes = partial<RoutesPort>({
     search: async (route) => {
       asked.push(route);
+      if (input.failure) {
+        throw input.failure;
+      }
       return input.refusal === undefined
         ? { outcome: 'requested' }
         : { outcome: 'refused', reason: input.refusal };
@@ -1194,6 +1199,39 @@ describe('filing station patterns to searches by itself', () => {
 
     clock.at = new Date(NOW.getTime() + 60 * 60_000);
     await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('says so on the pattern when Spotlight cannot start its search, and asks again at its next sweep (R11-P3-37)', async () => {
+    const pattern = missingBash();
+    const failure = new TypeError(
+      "Cannot read properties of undefined (reading 'trim')",
+    );
+    const { service, asked, stored } = searchFiling({
+      patterns: [pattern],
+      failure,
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toBe(failure);
+
+    const failed = present(stored.get(pattern.id.value));
+
+    expect(failed).toMatchObject({
+      state: 'surfaced',
+      searchClaimedAt: null,
+      searchRefusal: null,
+      searchFailedAt: NOW,
+    });
+    expect(
+      waitingReasonOf(
+        failed,
+        'search',
+        { files: true, searches: true, takesTasks: true },
+        NOW,
+      ),
+    ).toBe("Spotlight couldn't start the search; it tries again later.");
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toBe(failure);
     expect(asked).toHaveLength(2);
   });
 

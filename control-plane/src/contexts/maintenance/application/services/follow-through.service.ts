@@ -313,7 +313,7 @@ export class FollowThrough implements PendingJobsPort {
       } catch (error) {
         this.logger.warn(
           { err: error, lineId: line.id.value },
-          'Not filing the waiting patterns of a line that files them itself',
+          'Could not file the waiting patterns of a line; Spotlight tries again at its next sweep',
         );
       }
     }

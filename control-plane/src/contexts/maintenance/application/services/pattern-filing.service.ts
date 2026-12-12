@@ -708,7 +708,14 @@ export class PatternFiling {
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
-    const outcome = await this.asked(claim);
+    let outcome: RouteOutcome;
+
+    try {
+      outcome = await this.asked(claim);
+    } catch (error) {
+      await this.released(claim);
+      throw error;
+    }
 
     if (outcome.outcome === 'refused') {
       await this.released(claim);
@@ -718,9 +725,16 @@ export class PatternFiling {
     return this.filedToSearch(claim);
   }
 
-  // A station that refuses the search Spotlight asked for by itself leaves the pattern waiting, with why.
+  // A station that refuses the search Spotlight asked for by itself leaves the pattern waiting, with why; one Spotlight could not start leaves it waiting, saying so.
   private async searchedAutomatically(claim: SearchClaim): Promise<boolean> {
-    const outcome = await this.asked(claim);
+    let outcome: RouteOutcome;
+
+    try {
+      outcome = await this.asked(claim);
+    } catch (error) {
+      await this.searchFailed(claim);
+      throw error;
+    }
 
     if (outcome.outcome === 'refused') {
       await this.transaction.inTransaction(async () => {
@@ -742,28 +756,34 @@ export class PatternFiling {
     return true;
   }
 
+  private async searchFailed(claim: SearchClaim): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const locked = await this.locked(claim.pattern.id);
+      const failed = locked?.pattern.searchFailed(claim.at, this.clock.now());
+
+      if (failed && failed !== locked?.pattern) {
+        await this.patterns.save(failed);
+      }
+    });
+  }
+
   private async asked(claim: SearchClaim): Promise<RouteOutcome> {
     const { pattern, by, source } = claim;
 
-    try {
-      return await this.routes.search({
-        patternId: pattern.id,
-        workspaceId: pattern.workspaceId,
-        teamId: pattern.teamId,
-        lineId: pattern.lineId,
-        stationId: pattern.searchedStation,
-        requester: by,
-        hypothesis: searchHypothesisOf(pattern, source, claim.linked),
-        evidence: searchEvidenceOf(
-          pattern,
-          this.clock.now(),
-          await this.correctedRunsOf(pattern),
-        ),
-      });
-    } catch (error) {
-      await this.released(claim);
-      throw error;
-    }
+    return this.routes.search({
+      patternId: pattern.id,
+      workspaceId: pattern.workspaceId,
+      teamId: pattern.teamId,
+      lineId: pattern.lineId,
+      stationId: pattern.searchedStation,
+      requester: by,
+      hypothesis: searchHypothesisOf(pattern, source, claim.linked),
+      evidence: searchEvidenceOf(
+        pattern,
+        this.clock.now(),
+        await this.correctedRunsOf(pattern),
+      ),
+    });
   }
 
   // The runs a pattern's corrections fault, which a search shows its agents.

@@ -2303,6 +2303,7 @@ describe('a hand-off bounce pattern', () => {
         searchClaimedAt: null,
         searchEnd: null,
         searchRefusal: null,
+        searchFailedAt: null,
         configFix: null,
         fixRevert: null,
         handBack: null,
