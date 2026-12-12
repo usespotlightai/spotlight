@@ -4,7 +4,7 @@ import type {
   RunsBeforeRead,
   StationRunsKept,
   StationRunsPlace,
-  StationRunsUnlabelled,
+  StationRunsUndecided,
   StationRunUsage,
   StationRunUsagePort,
 } from '@insights/application/ports/station-run-usage.port';
@@ -40,8 +40,8 @@ const PAGE_ROWS = 200;
 
 const MAX_PAGES = 5;
 
-const UNLABELLED: Readonly<
-  Record<StationRunsUnlabelled, (fact: RunFact) => boolean>
+const UNDECIDED: Readonly<
+  Record<StationRunsUndecided, (fact: RunFact) => boolean>
 > = {
   'left-out': () => false,
   'kept-when-overflowed': (fact) => fact.usage?.contextOverflowed ?? false,
@@ -49,12 +49,12 @@ const UNLABELLED: Readonly<
 
 const usageOf = (
   row: RunFactRow,
-  unlabelled: StationRunsUnlabelled,
+  undecided: StationRunsUndecided,
 ): StationRunUsage | null => {
   const fact: RunFact = factOfRow(row);
   const verdict = fact.stationVerdict;
 
-  if (verdict === null && !UNLABELLED[unlabelled](fact)) {
+  if (verdict === null && !UNDECIDED[undecided](fact)) {
     return null;
   }
 
@@ -156,7 +156,7 @@ interface Paged {
   readonly count: number;
   readonly order: Order;
   readonly kept: StationRunsKept;
-  readonly unlabelled: StationRunsUnlabelled;
+  readonly undecided: StationRunsUndecided;
   readonly where: SQL | undefined;
 }
 
@@ -176,7 +176,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         count: read.count,
         order: 'newest',
         kept: read.kept,
-        unlabelled: read.unlabelled,
+        undecided: read.undecided,
         where: undefined,
       })
     ).reverse();
@@ -193,7 +193,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         order: 'newest',
         kept: read.kept,
         // Earlier runs stand in for a missing comparison group: only runs with a verdict can.
-        unlabelled: 'left-out',
+        undecided: 'left-out',
         where: and(
           gte(runFact.beganAt, read.from),
           lt(runFact.beganAt, read.before),
@@ -214,7 +214,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
       count: read.count,
       order: 'oldest',
       kept: read.kept,
-      unlabelled: read.unlabelled,
+      undecided: read.undecided,
       where: and(
         gt(runFact.beganAt, read.after),
         read.otherThan === null
@@ -250,7 +250,7 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
         .limit(PAGE_ROWS);
 
       for (const row of rows) {
-        const usage = usageOf(row, read.unlabelled);
+        const usage = usageOf(row, read.undecided);
 
         if (usage && KEPT[read.kept].kept(usage) && found.length < read.count) {
           found.push(usage);

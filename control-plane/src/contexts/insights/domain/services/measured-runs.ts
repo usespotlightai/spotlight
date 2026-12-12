@@ -8,13 +8,10 @@ export interface FollowUpSpan {
   readonly before: Date;
 }
 
-// A run that handed its work on was decided as it ended: what follows belongs to the next station.
-const labelledAt = (fact: RunFact): Date =>
-  fact.humanLabel === null
-    ? fact.end.endedAt
-    : (fact.actions.decidingAction?.at ??
-      fact.pullRequest?.closedAt ??
-      fact.end.endedAt);
+const decidedAt = (fact: RunFact): Date =>
+  fact.actions.decidingAction?.at ??
+  fact.pullRequest?.closedAt ??
+  fact.end.endedAt;
 
 export const followUpSpanOf = (fact: RunFact): FollowUpSpan | null =>
   fact.stationVerdict === null
@@ -22,13 +19,13 @@ export const followUpSpanOf = (fact: RunFact): FollowUpSpan | null =>
     : {
         taskId: fact.taskId,
         after: fact.end.endedAt,
-        before: labelledAt(fact),
+        before: decidedAt(fact),
       };
 
-const LABEL_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
+const VERDICT_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
 
-export const labelWaitEnd = (fact: RunFact, now: Date): Date | null => {
-  const ends = new Date(fact.end.endedAt.getTime() + LABEL_WAIT_MS);
+export const verdictWaitEnd = (fact: RunFact, now: Date): Date | null => {
+  const ends = new Date(fact.end.endedAt.getTime() + VERDICT_WAIT_MS);
 
   return fact.stationVerdict === null &&
     fact.followedAt === null &&

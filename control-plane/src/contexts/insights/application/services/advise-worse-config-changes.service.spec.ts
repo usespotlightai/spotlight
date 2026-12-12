@@ -75,13 +75,13 @@ const outcomeAt = (
     version: 1,
   });
 
-const concludedOf = (outcome: ConfigChangeOutcome) =>
+const concludedOf = (outcome: ConfigChangeOutcome, worse = true) =>
   new ConfigChangeOutcomeConcluded(
     outcome.id,
     STATION.workspaceId,
     STATION.teamId,
     STATION.stationId,
-    true,
+    worse,
   );
 
 const openedOf = (outcome: ConfigChangeOutcome) =>
@@ -144,6 +144,19 @@ describe('advice about a worse config change', () => {
     await advise.concluded(concludedOf(worse));
 
     expect(advised).toEqual([]);
+  });
+
+  it('resolves its advice when an outcome measured again concludes no longer worse (R11-P3-24)', async () => {
+    const { advise, advised, resolved, stored } = advising();
+    const measuredAgain = outcomeAt('outcome_1', 2, 'collecting');
+    stored(measuredAgain);
+
+    await advise.concluded(concludedOf(measuredAgain, false));
+
+    expect(advised).toEqual([]);
+    expect(resolved).toEqual([
+      { outcomeId: measuredAgain.id, teamId: STATION.teamId },
+    ]);
   });
 
   it('resolves nothing when the first outcome of a station opens', async () => {

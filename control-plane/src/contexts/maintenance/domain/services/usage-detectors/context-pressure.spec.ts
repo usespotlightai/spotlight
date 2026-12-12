@@ -277,7 +277,7 @@ describe('the context pressure detector', () => {
       { label: 'Model', value: 'claude-sonnet-4-5' },
     ]);
     expect(finding?.examples[0].note).toBe(
-      'Overflowed its 200k token context window, not labelled',
+      'Overflowed its 200k token context window, no verdict yet',
     );
   });
 
@@ -316,13 +316,13 @@ describe('the context pressure detector', () => {
       value: '200k tokens',
     });
     expect(finding?.examples[0].note).toBe(
-      'Overflowed its context window before any reading, not labelled',
+      'Overflowed its context window before any reading, no verdict yet',
     );
   });
 
   it('reads runs with a known context, and overflowed ones nobody labelled, as many as it measures', () => {
     expect(contextPressure.read.kept).toBe('context-known');
-    expect(contextPressure.read.unlabelled).toBe('kept-when-overflowed');
+    expect(contextPressure.read.undecided).toBe('kept-when-overflowed');
     expect(contextPressure.read.latest(30)).toBe(10);
   });
 

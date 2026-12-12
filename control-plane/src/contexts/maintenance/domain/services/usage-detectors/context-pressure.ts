@@ -92,7 +92,7 @@ const overflowedOf = (runs: readonly MeasuredRun[]): number =>
 
 const verdictOf = (succeeded: boolean | null): string => {
   if (succeeded === null) {
-    return 'not labelled';
+    return 'no verdict yet';
   }
 
   return succeeded ? 'succeeded' : 'did not succeed';
@@ -443,7 +443,7 @@ export const contextPressureSettling: UsageDetection['settling'] = (
 export const contextPressure: UsageDetection = {
   read: {
     kept: 'context-known',
-    unlabelled: 'kept-when-overflowed',
+    undecided: 'kept-when-overflowed',
     settle: CONTEXT_PRESSURE_SETTLE_READ,
     latest: () => CONTEXT_PRESSURE_RECENT_RUNS,
   },

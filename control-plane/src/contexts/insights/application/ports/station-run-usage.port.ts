@@ -28,7 +28,7 @@ export interface StationRunUsage {
   readonly runId: string;
   readonly taskId: string;
   readonly beganAt: Date;
-  // Whether it did its station's work: accepted, or handed on to the next station; null while nothing says.
+  // Accepted or handed on; null with no verdict yet.
   readonly succeeded: boolean | null;
   readonly cost: StationRunCost | null;
   readonly tokens: StationRunTokens;
@@ -54,12 +54,12 @@ export type StationRunsKept =
   | 'context-known';
 
 // Whether a run nobody labelled is read: left out, or kept when it overflowed its context window.
-export type StationRunsUnlabelled = 'left-out' | 'kept-when-overflowed';
+export type StationRunsUndecided = 'left-out' | 'kept-when-overflowed';
 
 export interface LatestRunsRead {
   readonly count: number;
   readonly kept: StationRunsKept;
-  readonly unlabelled: StationRunsUnlabelled;
+  readonly undecided: StationRunsUndecided;
 }
 
 export interface RunsBeforeRead {
@@ -73,7 +73,7 @@ export interface RunsBeforeRead {
 export interface RunsAfterRead {
   readonly count: number;
   readonly kept: StationRunsKept;
-  readonly unlabelled: StationRunsUnlabelled;
+  readonly undecided: StationRunsUndecided;
   readonly after: Date;
   readonly otherThan: string | null;
 }

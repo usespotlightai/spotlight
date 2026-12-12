@@ -527,23 +527,26 @@ const NEEDS_STATION = 'Line setting required: maintenance.station';
 
 export const MAINTENANCE_STATION_SETTING = 'Line setting: maintenance.station';
 
-type FilingBlock = NonNullable<PatternDetail['filingBlock']>;
+// A refused search is not offered: the pattern's waiting reason says why.
+type FilingBlock = Exclude<
+  NonNullable<PatternDetail['filingBlock']>,
+  'search-refused'
+>;
 
 const FILING_BLOCKS: Record<FilingBlock, string> = {
   'not-waiting': 'This pattern no longer waits for the team.',
   'search-asked':
     'A station search is already asked for. Filing opens again if the search does not start.',
-  'search-refused':
-    'The station refused its last search. Spotlight asks again by itself.',
   'no-station': NEEDS_STATION,
   'slots-full':
     'Each maintenance slot on this line is taken. Filing opens when a maintenance task finishes.',
 };
 
 export const filingBlockOf = (detail: PatternDetail): string | null =>
-  detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
+  detail.filingBlock === null || detail.filingBlock === 'search-refused'
+    ? null
+    : FILING_BLOCKS[detail.filingBlock];
 
-// A search the station refused is asked again only by Spotlight, so a person is not offered one that would be refused.
 export const filingOffered = (detail: PatternDetail): boolean =>
   detail.filingBlock !== 'search-refused';
 

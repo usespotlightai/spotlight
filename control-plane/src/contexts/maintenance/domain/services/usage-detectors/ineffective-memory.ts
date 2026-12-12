@@ -112,8 +112,7 @@ const readDuringRun = (run: UsageRun, memoryId: string): boolean =>
 const reached = (run: UsageRun, memoryId: string): boolean =>
   briefedWith(run, memoryId) || readDuringRun(run, memoryId);
 
-// A run counts only when it succeeded without a person first correcting it: a
-// correction round is the whole effect of a memory that misleads every run.
+// A run counts only when it succeeded with no correction first.
 const succeededUncorrected = (
   run: UsageRun,
   corrected: CorrectedRuns,

@@ -44,7 +44,7 @@ export const COST_OUTLIER_RECENT_WITHIN_MS = 14 * DAY_MS;
 
 const COST_OUTLIER_MIN_BASELINE_RUNS = 10;
 
-// How far back it reads for the runs before the agent setup changed, once the recent runs all share a new one.
+// How far back it looks for the runs before the agent setup changed.
 const COST_OUTLIER_SINCE_CHANGE_RUNS = 100;
 
 const RULE = USAGE_DETECTOR_RULES['cost-outlier'];
@@ -92,9 +92,8 @@ const baselineCostOf = (runs: readonly PricedRun[]): number | null => {
 
 const unitOf = (currency: string): string => `${currency} per successful run`;
 
-// Its measure is a cost per successful run, so one stored per accepted run, before handed-on runs counted, compares with no newer cost.
-const measuredByThisRule = (measure: UsageFinding['measure']): boolean =>
-  measure.currency !== null && measure.unit === unitOf(measure.currency);
+// A finding stored before handed-on runs counted compares with no newer cost.
+const PER_ACCEPTED_RUN = ' per accepted run';
 
 const timesOf = (ratio: number): string => `${ratio.toFixed(1)}×`;
 
@@ -244,22 +243,26 @@ const sharedSetupOf = (runs: readonly PricedRun[]): string | null => {
   return setups.length === 1 ? (firstOf(setups) ?? null) : null;
 };
 
-// The runs it is measured against: those before the recent runs' agent setup took over, when it changed, else the runs just before.
-const baselineRunsOf = (
+// The runs before the recent runs' setup took over; empty when it did not change.
+const beforeChangeOf = (
   earlier: readonly PricedRun[],
   recent: readonly PricedRun[],
   count: number,
-): { readonly runs: readonly PricedRun[]; readonly beforeChange: boolean } => {
+): readonly PricedRun[] => {
   const setup = sharedSetupOf(recent);
   let since = earlier.length;
 
-  while (setup !== null && earlier[since - 1]?.agentFingerprint === setup) {
+  while (
+    setup !== null &&
+    since > 0 &&
+    [setup, null].includes(earlier[since - 1]?.agentFingerprint ?? null)
+  ) {
     since -= 1;
   }
 
-  return since > 0 && since < earlier.length
-    ? { runs: earlier.slice(0, since).slice(-count), beforeChange: true }
-    : { runs: earlier.slice(-count), beforeChange: false };
+  return setup === null || since === earlier.length
+    ? []
+    : earlier.slice(0, since).slice(-count);
 };
 
 const costProseOf = (input: {
@@ -415,6 +418,45 @@ const findingOf = (input: {
 const costOutlierRunsToRead = (baselineRuns: number): number =>
   baselineRuns + COST_OUTLIER_SINCE_CHANGE_RUNS;
 
+const againstBaseline = (input: {
+  station: UsageStation;
+  recent: readonly PricedRun[];
+  before: readonly PricedRun[];
+  beforeChange: boolean;
+}): UsageFinding | null => {
+  const { recent, before } = input;
+  const currency = currencyOf(before);
+  const amount = baselineCostOf(before);
+
+  if (
+    currency === null ||
+    before.length < COST_OUTLIER_MIN_BASELINE_RUNS ||
+    currencyOf(recent) !== currency ||
+    amount === null ||
+    amount <= 0
+  ) {
+    return null;
+  }
+
+  const threshold = rounded(amount * COST_OUTLIER_TIMES);
+  const value = measuredCostOf(recent);
+
+  return value < threshold
+    ? null
+    : findingOf({
+        station: input.station,
+        measured: { runs: recent, value, afterFix: false },
+        baseline: {
+          amount,
+          threshold,
+          currency,
+          runs: before.length,
+          beforeChange: input.beforeChange,
+        },
+      });
+};
+
+// Against the runs just before, and those before the agent setup changed.
 export const costOutlierFinding = (input: {
   station: UsageStation;
   runs: readonly UsageRun[];
@@ -426,47 +468,32 @@ export const costOutlierFinding = (input: {
   const recent = runs
     .slice(-COST_OUTLIER_RECENT_RUNS)
     .filter((each) => each.beganAt.getTime() >= since);
-  const { runs: before, beforeChange } = baselineRunsOf(
-    runs.slice(0, runs.length - recent.length),
-    recent,
-    input.baselineRuns,
+  const earlier = runs.slice(0, runs.length - recent.length);
+
+  if (recent.length < EVIDENCE.runs || tasksOf(recent) < EVIDENCE.tasks) {
+    return null;
+  }
+
+  const found = [
+    againstBaseline({
+      station: input.station,
+      recent,
+      before: earlier.slice(-input.baselineRuns),
+      beforeChange: false,
+    }),
+    againstBaseline({
+      station: input.station,
+      recent,
+      before: beforeChangeOf(earlier, recent, input.baselineRuns),
+      beforeChange: true,
+    }),
+  ].flatMap((each) => (each ? [each] : []));
+
+  return (
+    firstOf(
+      [...found].sort((a, b) => a.measure.threshold - b.measure.threshold),
+    ) ?? null
   );
-  const currency = currencyOf(before);
-
-  if (
-    currency === null ||
-    before.length < COST_OUTLIER_MIN_BASELINE_RUNS ||
-    currencyOf(recent) !== currency ||
-    recent.length < EVIDENCE.runs ||
-    tasksOf(recent) < EVIDENCE.tasks
-  ) {
-    return null;
-  }
-
-  const amount = baselineCostOf(before);
-
-  if (amount === null || amount <= 0) {
-    return null;
-  }
-
-  const threshold = rounded(amount * COST_OUTLIER_TIMES);
-  const value = measuredCostOf(recent);
-
-  if (value < threshold) {
-    return null;
-  }
-
-  return findingOf({
-    station: input.station,
-    measured: { runs: recent, value, afterFix: false },
-    baseline: {
-      amount,
-      threshold,
-      currency,
-      runs: before.length,
-      beforeChange,
-    },
-  });
 };
 
 const qualifyingOf = (
@@ -501,7 +528,7 @@ export const costOutlierSettling = (input: {
 
   if (
     measure.currency === null ||
-    !measuredByThisRule(measure) ||
+    measure.unit.endsWith(PER_ACCEPTED_RUN) ||
     window.some((each) => each.cost.currency !== measure.currency)
   ) {
     return { kind: 'incomparable' };

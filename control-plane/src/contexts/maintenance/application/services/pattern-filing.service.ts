@@ -659,7 +659,7 @@ export class PatternFiling {
     onLine: readonly Pattern[],
   ): Promise<SearchClaim> {
     const again = by === null ? searchAgainOf(pattern, now) : null;
-    const claimed = pattern.claimedForSearch(now);
+    const claimed = pattern.claimedForSearch(now, by !== null);
 
     await this.patterns.save(claimed);
     return {

@@ -106,6 +106,19 @@ const ranAt = async (
   });
 };
 
+const measured = (measure: string, uncompared: string | null) => ({
+  measure,
+  before: null,
+  after: null,
+  difference: null,
+  verdict: null,
+  uncompared,
+  currency: 'USD',
+  runsBefore: 30,
+  runsAfter: 10,
+  likeWithLike: true,
+});
+
 const closedAt = async (stationId: string): Promise<string> => {
   const id = randomUUID();
 
@@ -124,18 +137,9 @@ const closedAt = async (stationId: string): Promise<string> => {
     closedAt: new Date(Date.now() - 10 * HOUR_MS),
     closedAs: 'closed',
     measures: [
-      {
-        measure: 'cost-per-accepted-run',
-        before: null,
-        after: null,
-        difference: null,
-        verdict: null,
-        uncompared: 'no-accepted-run',
-        currency: 'USD',
-        runsBefore: 30,
-        runsAfter: 10,
-        likeWithLike: true,
-      },
+      measured('follow-ups-per-run', null),
+      measured('sent-back-or-held-rate', null),
+      measured('cost-per-accepted-run', 'no-accepted-run'),
     ],
   });
   return id;
@@ -168,12 +172,13 @@ describe('moving stored change outcomes to runs that handed their work on (R11-P
     expect(byId.get(kept)).toMatchObject({
       closedAs: 'closed',
       remeasureAt: null,
-      measures: [
-        expect.objectContaining({
-          measure: 'cost-per-successful-run',
-          uncompared: 'no-successful-run',
-        }),
-      ],
     });
+    expect(
+      byId.get(kept)?.measures?.map((each) => [each.measure, each.uncompared]),
+    ).toEqual([
+      ['follow-ups-per-run', null],
+      ['sent-back-or-held-rate', null],
+      ['cost-per-successful-run', 'no-successful-run'],
+    ]);
   }, 60_000);
 });

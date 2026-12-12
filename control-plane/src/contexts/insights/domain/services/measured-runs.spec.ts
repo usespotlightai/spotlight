@@ -1,6 +1,6 @@
 import {
   followUpSpanOf,
-  labelWaitEnd,
+  verdictWaitEnd,
   measuredRunOf,
 } from '@insights/domain/services/measured-runs';
 import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
@@ -28,18 +28,18 @@ describe('the runs a change outcome measures (R11-P3-24)', () => {
     });
   });
 
-  it('counts its follow-ups only up to its end, since what follows belongs to the next station', () => {
+  it('counts its follow-ups up to its end, and waits for no verdict', () => {
     expect(followUpSpanOf(handedOn())).toMatchObject({
       after: ENDED,
       before: ENDED,
     });
-    expect(labelWaitEnd(handedOn(), ENDED)).toBeNull();
+    expect(verdictWaitEnd(handedOn(), ENDED)).toBeNull();
   });
 
   it('still waits for a verdict on a run that neither handed on nor was decided', () => {
     const waiting = factOf(costedRecord('run_waiting'));
 
     expect(measuredRunOf(waiting, 0)).toBeNull();
-    expect(labelWaitEnd(waiting, ENDED)).not.toBeNull();
+    expect(verdictWaitEnd(waiting, ENDED)).not.toBeNull();
   });
 });

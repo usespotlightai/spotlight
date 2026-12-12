@@ -6,7 +6,7 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 export type UsageRunsKept = 'any' | 'priced' | 'reads-known' | 'context-known';
 
 // Detectors judge a station on runs a person labelled. A run that overflowed its context window is evidence of context pressure whether or not anyone labelled it.
-export type UnlabelledUsageRuns = 'left-out' | 'kept-when-overflowed';
+export type UndecidedUsageRuns = 'left-out' | 'kept-when-overflowed';
 
 interface RunCost {
   readonly amount: number;
@@ -37,7 +37,7 @@ export interface UsageRun {
   readonly runId: RunId;
   readonly taskId: TaskId;
   readonly beganAt: Date;
-  // Whether it did its station's work: accepted, or handed on to the next station; null while nothing says.
+  // Accepted or handed on; null with no verdict yet.
   readonly succeeded: boolean | null;
   readonly cost: RunCost | null;
   readonly tokens: RunTokens;

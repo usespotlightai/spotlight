@@ -1537,15 +1537,8 @@ export class Pattern extends EventRecorder {
       : null;
   }
 
-  // A person files it only when nothing stops it; Spotlight alone asks again a station that refused its search.
   ensureFileable(now: Date): void {
     this.fileable(now);
-
-    if (this.searchRefusal !== null) {
-      throw new InvalidPatternError(
-        'is searched again by Spotlight, as the station refused its last search',
-      );
-    }
   }
 
   private fileable(now: Date): SurfacedStage {
@@ -1578,8 +1571,15 @@ export class Pattern extends EventRecorder {
     return stage;
   }
 
-  claimedForSearch(now: Date): Pattern {
+  // Only Spotlight asks again a station that refused its search.
+  claimedForSearch(now: Date, byPerson = false): Pattern {
     const waiting = this.fileable(now);
+
+    if (byPerson && this.searchRefusal !== null) {
+      throw new InvalidPatternError(
+        'is searched again by Spotlight, as the station refused its last search',
+      );
+    }
 
     if (this.s.type !== 'station') {
       throw new InvalidPatternError(

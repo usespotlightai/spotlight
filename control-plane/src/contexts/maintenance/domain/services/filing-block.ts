@@ -1,5 +1,6 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { slotsFull } from '@maintenance/domain/services/maintenance-slots';
+import { searchAskerOf } from '@maintenance/domain/services/pattern-links';
 
 export const FILING_BLOCKS = [
   'not-waiting',
@@ -28,7 +29,7 @@ export const filingBlockOf = (
     return own;
   }
 
-  if (pattern.searchRefusal !== null) {
+  if (searchAskerOf(pattern, onLine).searchRefusal !== null) {
     return 'search-refused';
   }
 

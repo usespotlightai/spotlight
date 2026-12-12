@@ -173,6 +173,45 @@ describe('the cost outlier detector', () => {
       });
     });
 
+    it('still finds a cost that rose on the runs just before, when too few runs predate the setup', () => {
+      const runs = [
+        ...Array.from({ length: 5 }, (_, index) => run(0.32, 300 - index)).map(
+          setup('config_haiku'),
+        ),
+        ...baseline(30, 0.32).map(setup('config_opus')),
+        ...recent(10, 0.84).map(setup('config_opus')),
+      ];
+
+      expect(found(runs)?.summary).toBe(
+        'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
+      );
+    });
+
+    it('finds a cost that tripled on a setup cheaper than the one before it', () => {
+      const runs = [
+        ...baseline(30, 0.9).map(setup('config_haiku')),
+        ...Array.from({ length: 30 }, (_, index) => run(0.1, 100 - index)).map(
+          setup('config_opus'),
+        ),
+        ...recent(10, 0.3).map(setup('config_opus')),
+      ];
+
+      expect(found(runs)?.measure).toMatchObject({
+        value: 0.3,
+        threshold: 0.2,
+      });
+    });
+
+    it('reads a run with no known setup as no change of setup', () => {
+      const unknown = plant().map((each, index) =>
+        index === 60 ? { ...each, agentFingerprint: null } : each,
+      );
+
+      expect(found(unknown)?.summary).toBe(
+        'Implementation costs $0.50 per successful run, 3.0× its baseline of $0.17',
+      );
+    });
+
     it('measures against the runs just before while the setup has not changed', () => {
       expect(
         costOutlierFinding({
