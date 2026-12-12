@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import { ApiQuota } from '@github/domain/value-objects/api-quota.vo';
 
 const HOUR_MS = 60 * 60_000;
@@ -8,9 +6,6 @@ const HOUR_MS = 60 * 60_000;
 const CORE = 'core';
 
 type Headers = Partial<Pick<globalThis.Headers, 'get'>> | undefined;
-
-const keyOf = (token: string): string =>
-  createHash('sha256').update(token).digest('hex');
 
 const numberOf = (headers: Headers, name: string): number | null => {
   const raw = headers?.get?.(name);
@@ -37,7 +32,7 @@ const quotaOf = (headers: Headers): ApiQuota | null => {
   return ApiQuota.of({ limit, remaining, resetsAt: new Date(reset * 1_000) });
 };
 
-/** What GitHub last said of each installation's hourly allowance, by the token Spotlight calls it with. */
+/** What GitHub last said of each installation's hourly allowance, by the token Spotlight calls it with; held in memory only, as the tokens themselves are. */
 class GitHubQuotas {
   readonly #quotas = new Map<string, ApiQuota>();
 
@@ -53,12 +48,12 @@ class GitHubQuotas {
         this.#quotas.delete(key);
       }
     }
-    this.#quotas.set(keyOf(token), quota);
+    this.#quotas.set(token, quota.heardBeside(this.#quotas.get(token) ?? null));
   }
 
   /** The quota that keeps a background read from calling GitHub now, or null when it may. */
   keepingBackground(token: string, now: Date): ApiQuota | null {
-    const quota = this.#quotas.get(keyOf(token));
+    const quota = this.#quotas.get(token);
 
     return quota && !quota.sparesBackground(now) ? quota : null;
   }

@@ -43,6 +43,22 @@ export class ApiQuota {
     return this.resetAt(now) || this.remaining > this.kept;
   }
 
+  /** What to believe once this answer comes beside an earlier one: answers can arrive out of order, so within one hour the fewer calls left holds, and a later hour replaces an earlier. */
+  heardBeside(earlier: ApiQuota | null): ApiQuota {
+    if (!earlier) {
+      return this;
+    }
+
+    const at = this.resetsAt.getTime();
+    const before = earlier.resetsAt.getTime();
+
+    if (at !== before) {
+      return at > before ? this : earlier;
+    }
+
+    return this.remaining <= earlier.remaining ? this : earlier;
+  }
+
   resetAt(now: Date): boolean {
     return now.getTime() >= this.resetsAt.getTime();
   }
