@@ -19,6 +19,7 @@
   },
   "ignorePatterns": [
     "drizzle/**",
+    ".dependency-cruiser.cjs",
     "dist/**",
     "src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts"
   ],
@@ -259,6 +260,7 @@
                   "@notifications/**",
                   "@assist/**",
                   "@/**",
+                  "!@/context-map",
                   "../**"
                 ],
                 "message": "The architecture checks read the source as text: they load no bounded context directly; contexts reach them only through the source index."
