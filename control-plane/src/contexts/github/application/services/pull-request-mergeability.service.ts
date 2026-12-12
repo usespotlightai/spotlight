@@ -25,6 +25,9 @@ const ATTEMPTS = 3;
 
 const BATCH = 20;
 
+// GitHub's push activity can lag a fresh push: a conflict waits this many unknown reads for it, then counts as the head's own.
+const ACTIVITY_WAITS = 3;
+
 // A pass reads at most this many batches, so pull requests a busy base marked due are read within a few passes, and one pass never runs on while more come due.
 const MOST_BATCHES = 5;
 
@@ -57,9 +60,12 @@ export class PullRequestMergeability {
 
     const now = this.clock.now();
 
-    for (const each of (
-      await this.pullRequests.openIn(from.workspaceId, repository)
-    ).filter((open) => open.mergesInto(branch, defaultBranch))) {
+    for (const each of await this.pullRequests.openInto(
+      from.workspaceId,
+      repository,
+      branch,
+      defaultBranch,
+    )) {
       await this.changing(from.workspaceId, each.url, (known) =>
         known.baseMoved(now),
       );
@@ -148,29 +154,32 @@ export class PullRequestMergeability {
       number: due.number,
     });
 
+    const moved =
+      answered.mergeable === false && due.mergeable !== false
+        ? await this.movedUnderHead(due, answered)
+        : false;
+    const waiting =
+      moved === null && asked?.unknownSoFar(ACTIVITY_WAITS) === false;
     const read = MergeabilityRead.of({
       state: answered.state,
       mergeable: answered.mergeable,
       branch: answered.branch,
       base: answered.base,
-      baseMoved:
-        answered.mergeable === false && due.mergeable !== false
-          ? await this.movedUnderHead(due, answered)
-          : false,
+      baseMoved: moved === true,
     });
 
     await this.changing(due.workspaceId, due.url, (known) =>
-      read.pending
+      read.pending || waiting
         ? this.unread(known, now, asked)
         : known.readMergeability(read, now, asked),
     );
   }
 
-  // Whether the base took work under the head after its push, by commit order. Asked only when the read may raise a conflict. An unknown answer is no, so the conflict counts as the head's own (#1366).
+  // Whether the base took work under the head after its push, by commit order. Asked only when the read may raise a conflict. Null when GitHub's activity does not say yet; in the end an unknown answer is no, so the conflict counts as the head's own (#1366).
   private async movedUnderHead(
     due: PullRequest,
     answered: PullRequestMergeabilityDto,
-  ): Promise<boolean> {
+  ): Promise<boolean | null> {
     const { branch, base, head } = answered;
 
     if (!nonEmpty(branch) || !nonEmpty(base) || !nonEmpty(head)) {
@@ -178,16 +187,14 @@ export class PullRequestMergeability {
     }
 
     try {
-      return (
-        (await this.pushes.movedUnder(
-          {
-            workspaceId: due.workspaceId,
-            repository: due.repository,
-            branch,
-            base,
-          },
-          head,
-        )) === true
+      return await this.pushes.movedUnder(
+        {
+          workspaceId: due.workspaceId,
+          repository: due.repository,
+          branch,
+          base,
+        },
+        head,
       );
     } catch (error) {
       if (error instanceof UpstreamLimitError) {
@@ -199,9 +206,9 @@ export class PullRequestMergeability {
           pullRequest: due.url.value,
           reason: error instanceof Error ? error.message : String(error),
         },
-        'Reading whether the base moved under the head failed; the conflict counts as the head’s own',
+        'Reading whether the base moved under the head failed; it is read again',
       );
-      return false;
+      return null;
     }
   }
 

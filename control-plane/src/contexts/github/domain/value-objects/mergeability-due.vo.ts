@@ -47,6 +47,11 @@ export class MergeabilityDue {
     );
   }
 
+  // Whether this ask already came back unknown that many times.
+  unknownSoFar(reads: number): boolean {
+    return this.unknownReads >= reads;
+  }
+
   isDueBy(now: Date): boolean {
     return this.at.getTime() <= now.getTime();
   }

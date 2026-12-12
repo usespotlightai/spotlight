@@ -88,8 +88,16 @@ const mergeabilityOver = (
   const dispatched: DomainEvent[] = [];
   let now = NOW;
   const pullRequests = partial<PullRequestRepository>({
-    openIn: async () =>
-      [...rows.values()].filter((each) => each.state === 'open'),
+    openInto: async (
+      _: WorkspaceId,
+      __: Repository,
+      branch: string,
+      defaultBranch: string | null,
+    ) =>
+      [...rows.values()].filter(
+        (each) =>
+          each.state === 'open' && (each.base ?? defaultBranch) === branch,
+      ),
     withMergeabilityDueBy: async (by: Date, max: number) =>
       [...rows.values()]
         .filter(
@@ -446,31 +454,86 @@ describe('PullRequestMergeability', () => {
       ]);
     });
 
-    it('says the head conflicted as pushed when commit order says the base took no work under it, or does not know', async () => {
-      for (const moved of [
+    it('says the head conflicted as pushed when commit order says the base took no work under it', async () => {
+      const { service, dispatched } = mergeabilityOver(
+        [settled(recorded(18), true)],
+        [{ ...MERGES, mergeable: false }],
+        true,
         async () => false,
-        async () => null,
+      );
+
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+      await service.readDue();
+
+      expect(dispatched).toEqual([
+        expect.objectContaining({
+          kind: 'pull-request.conflicted',
+          baseMoved: false,
+        }),
+      ]);
+    });
+
+    it.each([
+      ['does not reach the push yet', async () => null],
+      [
+        'cannot be read',
         async () => {
           throw new Error('Not Found');
         },
-      ]) {
-        const { service, dispatched } = mergeabilityOver(
+      ],
+    ])(
+      'waits a few reads when GitHub’s push activity %s, then says the head conflicted as pushed',
+      async (_, moved) => {
+        const { service, dispatched, pushes, at } = mergeabilityOver(
           [settled(recorded(18), true)],
           [{ ...MERGES, mergeable: false }],
           true,
           moved,
         );
+        let when = NOW;
 
         await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+
+        for (let read = 0; read < 3; read += 1) {
+          at(when);
+          await service.readDue();
+          expect(dispatched).toEqual([]);
+          when = new Date(when.getTime() + 60 * 60_000);
+        }
+
+        at(when);
         await service.readDue();
 
+        expect(pushes.movedUnder).toHaveBeenCalledTimes(4);
         expect(dispatched).toEqual([
           expect.objectContaining({
             kind: 'pull-request.conflicted',
             baseMoved: false,
           }),
         ]);
-      }
+      },
+    );
+
+    it('says the base moved once GitHub’s push activity catches up', async () => {
+      const answers = [null, true];
+      const { service, dispatched, at } = mergeabilityOver(
+        [settled(recorded(18), true)],
+        [{ ...MERGES, mergeable: false }],
+        true,
+        async () => answers.shift() ?? null,
+      );
+
+      await service.baseMoved(FROM, REPOSITORY, 'main', 'main');
+      await service.readDue();
+      at(new Date(NOW.getTime() + 60 * 60_000));
+      await service.readDue();
+
+      expect(dispatched).toEqual([
+        expect.objectContaining({
+          kind: 'pull-request.conflicted',
+          baseMoved: true,
+        }),
+      ]);
     });
 
     it('asks commit order nothing when the read raises no conflict', async () => {

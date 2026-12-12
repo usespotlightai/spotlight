@@ -28,7 +28,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, gt, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 
 type PullRequestRow = typeof githubPullRequest.$inferSelect;
 
@@ -216,9 +216,11 @@ export class DrizzlePullRequests implements PullRequestRepository {
     return rows.map(toPullRequest);
   }
 
-  async openIn(
+  async openInto(
     workspaceId: WorkspaceId,
     repository: Repository,
+    branch: string,
+    defaultBranch: string | null,
   ): Promise<readonly PullRequest[]> {
     const rows = await this.context.db
       .select()
@@ -228,6 +230,12 @@ export class DrizzlePullRequests implements PullRequestRepository {
           eq(githubPullRequest.workspaceId, workspaceId.value),
           eq(githubPullRequest.repository, repository.value.toLowerCase()),
           eq(githubPullRequest.state, 'open'),
+          branch === defaultBranch
+            ? or(
+                eq(githubPullRequest.base, branch),
+                isNull(githubPullRequest.base),
+              )
+            : eq(githubPullRequest.base, branch),
         ),
       );
 

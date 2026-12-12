@@ -512,11 +512,6 @@ export class PullRequest extends EventRecorder {
     return this.props.base;
   }
 
-  // Whether a push to the branch moves its base. One never read yet is taken to merge into the repository's default branch.
-  mergesInto(branch: string, defaultBranch: string | null): boolean {
-    return (this.props.base ?? defaultBranch) === branch;
-  }
-
   get headChecks(): HeadCheckSuites | null {
     return this.props.headChecks;
   }

@@ -1343,9 +1343,7 @@ describe('PullRequest', () => {
       );
 
       expect(read.base).toBe('feat/a');
-      expect(read.mergesInto('feat/a', 'main')).toBe(true);
-      expect(read.mergesInto('main', 'main')).toBe(false);
-      expect(opened().mergesInto('main', 'main')).toBe(true);
+      expect(opened().base).toBeNull();
       expect(
         stored(
           read.readMergeability(
