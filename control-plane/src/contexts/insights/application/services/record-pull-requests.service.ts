@@ -70,7 +70,7 @@ export class RecordPullRequests {
     );
   }
 
-  // Spotlight said the pull request conflicts. Only a conflict caused by its base moving is kept: work that came back to its station for it does not fail the run before.
+  // Only a base-moved conflict is kept: one of the head as pushed is the run's own.
   conflicted(conflicted: PullRequestConflicted): Promise<void> {
     return conflicted.baseMoved
       ? this.changing(conflicted, null, (record) =>

@@ -1,4 +1,4 @@
--- Each conflict Spotlight said before its conflicts named their cause (R11-P3-32) was read only after the base took work, or its cause is unknown, and an unknown cause is not the run's (#1366). Insights hears it again as caused by the base moving, at when it was said, so the work that came back for it no longer fails the run before.
+-- Conflicts stored without a cause were read after a base push, or their cause is unknown (#1366): Insights hears them as base-moved.
 WITH "said" AS (
   SELECT
     gen_random_uuid() AS "id",

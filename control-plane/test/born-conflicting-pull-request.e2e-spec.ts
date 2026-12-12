@@ -252,12 +252,27 @@ describe('a pull request born conflicting with its base (e2e)', () => {
     expect(await baseMovedConflictsOf(urlOf())).toEqual([]);
   });
 
-  it('tells Insights a conflict came of the base moving when main took work after the head was pushed', async () => {
+  it('tells Insights its task’s pull request conflicted because main took work after the head was pushed', async () => {
     const number = NUMBER + 1;
     const url = `https://github.com/${repository}/pull/${number}`;
     const github = app.get<GitHubWebhooksPort>(GITHUB_WEBHOOKS);
     const mergeability = app.get(PullRequestMergeability);
 
+    await tasks.add(
+      Task.add({
+        line,
+        at: stationKeyed('code-review').id,
+        title: TaskTitle.of('Add a font picker'),
+        rank: TaskRank.of('j'),
+        now: new Date(NOW - 3 * HOUR),
+        newId: () => randomUUID(),
+      }).recordBranchPullRequest(
+        { url: PullRequestUrl.of(url), open: true },
+        new Date(NOW - 3 * HOUR),
+        line,
+      ),
+    );
+    await app.get(EventDelivery).drain(2_000);
     answer = { ...answer, mergeable: true };
     await github.receive(
       delivered('pull_request', {

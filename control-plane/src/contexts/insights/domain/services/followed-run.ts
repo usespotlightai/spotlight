@@ -23,7 +23,7 @@ const endsAfter = (
   );
 };
 
-// When the run's work came back to its station: the end of the first later run there. Work that came back because the pull request's base took work after its head was pushed (#1351) is no fault of the run, so it never follows it: a conflict of the head as pushed, from a stale cut of the base, still does.
+// When the run's work came back to its station: the end of the first later run there, unless a base-moved conflict (#1351) sent it back.
 export const followedAtOf = (
   record: RunRecord,
   records: readonly RunRecord[],

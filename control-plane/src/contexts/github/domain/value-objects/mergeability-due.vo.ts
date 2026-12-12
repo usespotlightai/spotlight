@@ -5,7 +5,7 @@ const LONGEST_WAIT_MS = 30 * 60_000;
 // GitHub computes mergeability lazily: a pull request it still answers null for is asked again after a wait that doubles, and left once these reads all came back null.
 const MOST_READS = 8;
 
-// When Spotlight next asks GitHub whether an open pull request merges into its base, how many reads came back unknown so far, and whether its base took work since its head was pushed: a conflict read then comes of the base moving, not of the head (#1351).
+// When Spotlight next asks GitHub whether an open pull request merges, how many reads came back unknown, and whether its base moved since its head was pushed (#1351).
 export class MergeabilityDue {
   private constructor(
     readonly at: Date,
@@ -13,12 +13,10 @@ export class MergeabilityDue {
     readonly afterBaseMoved: boolean,
   ) {}
 
-  // Its head was pushed, or it opened: a conflict read next is the head's.
   static afterPush(at: Date): MergeabilityDue {
     return new MergeabilityDue(at, 0, false);
   }
 
-  // Its base took work after its head was pushed, or may have while it was closed: a conflict read next comes of the base moving.
   static afterBaseMoved(at: Date): MergeabilityDue {
     return new MergeabilityDue(at, 0, true);
   }

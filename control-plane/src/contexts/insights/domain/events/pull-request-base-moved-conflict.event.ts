@@ -9,6 +9,6 @@ export class PullRequestBaseMovedConflict implements DomainEvent {
   constructor(
     readonly workspaceId: WorkspaceId,
     readonly pullRequest: PullRequestUrl,
-    readonly ownerTaskId: TaskId | null,
+    readonly ownerTaskId: TaskId,
   ) {}
 }

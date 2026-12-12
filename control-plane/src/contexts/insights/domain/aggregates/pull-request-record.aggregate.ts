@@ -61,7 +61,7 @@ export class PullRequestRecord extends EventRecorder {
     readonly owner: PullRequestOwner | null,
     readonly reviewTasks: readonly ReviewTask[],
     readonly githubPurgedAt: Date | null,
-    // When Spotlight said the pull request conflicts because its base took work after its head was pushed (#1351): work that came back to its station then is no fault of the run before.
+    // When the owner task's pull request conflicted because its base moved after the push (#1351).
     readonly baseMovedConflicts: readonly Date[],
     readonly version: number,
   ) {
@@ -138,10 +138,7 @@ export class PullRequestRecord extends EventRecorder {
 
   get removable(): boolean {
     return (
-      this.seen === null &&
-      this.githubPurgedAt === null &&
-      !this.outlivesGitHub &&
-      this.baseMovedConflicts.length === 0
+      this.seen === null && this.githubPurgedAt === null && !this.outlivesGitHub
     );
   }
 
@@ -210,9 +207,11 @@ export class PullRequestRecord extends EventRecorder {
     return finished(owned.state) ? owned.closedFor(owner) : owned;
   }
 
-  // Spotlight said it conflicts because its base took work after its head was pushed. A conflict of the head as pushed is the run's own, so it is not recorded.
   conflictedAsBaseMoved(at: Date): PullRequestRecord {
+    const { owner } = this;
+
     if (
+      !owner ||
       this.baseMovedConflicts.some((each) => each.getTime() === at.getTime())
     ) {
       return this;
@@ -228,7 +227,7 @@ export class PullRequestRecord extends EventRecorder {
       new PullRequestBaseMovedConflict(
         this.workspaceId,
         this.pullRequest,
-        this.owner?.taskId ?? null,
+        owner.taskId,
       ),
     );
 
@@ -366,7 +365,9 @@ export class PullRequestRecord extends EventRecorder {
     },
     taskIds: readonly TaskId[],
   ): PullRequestRecord | null {
-    const released = this.with(change);
+    const released = this.with(
+      change.owner === null ? { ...change, baseMovedConflicts: [] } : change,
+    );
 
     if (released.removable) {
       return null;
