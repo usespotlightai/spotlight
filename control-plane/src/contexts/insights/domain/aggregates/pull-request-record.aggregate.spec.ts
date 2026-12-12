@@ -48,6 +48,31 @@ describe('PullRequestRecord', () => {
     expect(owned.assignOwner(OWNER)).toBe(owned);
   });
 
+  it('remembers once each time its base moving made it conflict, for the task that owns it', () => {
+    const owned = noted().assignOwner(OWNER);
+    owned.pullEvents();
+    const conflicted = owned
+      .conflictedAsBaseMoved(LATER)
+      .conflictedAsBaseMoved(SEEN_AT)
+      .conflictedAsBaseMoved(LATER);
+
+    expect(conflicted.baseMovedConflicts).toEqual([SEEN_AT, LATER]);
+    expect(kinds(conflicted)).toEqual([
+      'pull-request-record.base-moved-conflict',
+      'pull-request-record.base-moved-conflict',
+    ]);
+    expect(PullRequestRecord.baseMovedConflictsOf([conflicted])).toEqual([
+      SEEN_AT,
+      LATER,
+    ]);
+    expect(
+      PullRequestRecord.baseMovedConflictsOf([
+        noted().conflictedAsBaseMoved(LATER),
+      ]),
+    ).toEqual([]);
+    expect(noted().conflictedAsBaseMoved(LATER).removable).toBe(false);
+  });
+
   it('remembers each review task that ran on it once', () => {
     const reviewed = noted().recordReview(REVIEW).recordReview(REVIEW);
 

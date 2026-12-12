@@ -284,7 +284,7 @@ export class PullRequest extends EventRecorder {
         revertedBecause: null,
         mergeable: null,
         mergeabilityDue:
-          snapshot.state === 'open' ? MergeabilityDue.at(now) : null,
+          snapshot.state === 'open' ? MergeabilityDue.afterPush(now) : null,
         headChecks: null,
       },
       0,
@@ -687,7 +687,7 @@ export class PullRequest extends EventRecorder {
     return this.withoutEvent({
       ...this.props,
       mergeable: null,
-      mergeabilityDue: MergeabilityDue.at(
+      mergeabilityDue: MergeabilityDue.afterBaseMoved(
         reopening.reopenedAt ?? this.props.updatedAt,
       ),
     }).noticed(
@@ -706,7 +706,9 @@ export class PullRequest extends EventRecorder {
       ...this.props,
       mergeable: null,
       mergeabilityDue:
-        this.state === 'open' ? MergeabilityDue.at(pushing.pushedAt) : null,
+        this.state === 'open'
+          ? MergeabilityDue.afterPush(pushing.pushedAt)
+          : null,
       headChecks: HeadCheckSuites.pushedTo(pushing.head),
     }).noticed(
       new PullRequestPushed(
@@ -727,12 +729,12 @@ export class PullRequest extends EventRecorder {
     return this.state === 'open'
       ? this.withoutEvent({
           ...this.props,
-          mergeabilityDue: MergeabilityDue.at(now),
+          mergeabilityDue: MergeabilityDue.afterBaseMoved(now),
         })
       : this;
   }
 
-  // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict. An answer to an earlier ask is stale once a push, base move or reopening asked anew, so it changes nothing: the new ask is read.
+  // A conflict is raised once while the pull request conflicts, saying whether its base moved after its head was pushed: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict. An answer to an earlier ask is stale once a push, base move or reopening asked anew, so it changes nothing: the new ask is read.
   readMergeability(
     read: MergeabilityRead,
     now: Date,
@@ -767,6 +769,8 @@ export class PullRequest extends EventRecorder {
             this.repository,
             read.branch ?? this.props.branch,
             read.base,
+            this.props.mergeabilityDue?.afterBaseMoved ?? false,
+            now,
           ),
         );
   }

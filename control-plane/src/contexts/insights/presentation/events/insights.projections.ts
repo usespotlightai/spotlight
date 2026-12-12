@@ -1,5 +1,6 @@
 import type { ProjectPullRequestFacts } from '@insights/application/services/project-pull-request-facts.service';
 import type { ProjectRunFacts } from '@insights/application/services/project-run-facts.service';
+import type { PullRequestBaseMovedConflict } from '@insights/domain/events/pull-request-base-moved-conflict.event';
 import type { PullRequestOwned } from '@insights/domain/events/pull-request-owned.event';
 import type { PullRequestRecordErased } from '@insights/domain/events/pull-request-record-erased.event';
 import type { PullRequestReleased } from '@insights/domain/events/pull-request-released.event';
@@ -32,6 +33,7 @@ type TaskOpeningChanged = TaskOpeningRecorded | TaskActionsErased;
 
 type PullRequestChanged =
   | PullRequestSeen
+  | PullRequestBaseMovedConflict
   | PullRequestOwned
   | PullRequestReviewTaskAdded
   | PullRequestReleased
@@ -54,6 +56,7 @@ const TASK_OPENING_CHANGES: readonly string[] = [
 
 const PULL_REQUEST_CHANGES: readonly string[] = [
   'pull-request-record.seen',
+  'pull-request-record.base-moved-conflict',
   'pull-request-record.owned',
   'pull-request-record.review-task-added',
   'pull-request-record.released',
@@ -80,6 +83,7 @@ const changedChangeShape = (event: DomainEvent): event is ChangeShapeChanged =>
 const ownersOf = (event: PullRequestChanged): readonly TaskId[] => {
   switch (event.kind) {
     case 'pull-request-record.seen':
+    case 'pull-request-record.base-moved-conflict':
     case 'pull-request-record.erased':
       return event.ownerTaskId ? [event.ownerTaskId] : [];
     case 'pull-request-record.owned':

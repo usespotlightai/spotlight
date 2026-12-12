@@ -23,9 +23,11 @@ const endsAfter = (
   );
 };
 
+// When the run's work came back to its station: the end of the first later run there. Work that came back because the pull request's base took work after its head was pushed (#1351) is no fault of the run, so it never follows it: a conflict of the head as pushed, from a stale cut of the base, still does.
 export const followedAtOf = (
   record: RunRecord,
   records: readonly RunRecord[],
+  baseMovedConflicts: readonly Date[] = [],
 ): Date | null => {
   const { end } = record;
 
@@ -43,9 +45,27 @@ export const followedAtOf = (
     return otherEnd &&
       atSamePlace(end, otherEnd) &&
       endsAfter({ record: other, end: otherEnd }, { record, end })
-      ? [otherEnd.endedAt.getTime()]
+      ? [otherEnd]
       : [];
   });
+  const next = later.reduce<RunEnd | null>(
+    (first, each) =>
+      first === null || each.endedAt.getTime() < first.endedAt.getTime()
+        ? each
+        : first,
+    null,
+  );
 
-  return later.length > 0 ? new Date(Math.min(...later)) : null;
+  if (!next) {
+    return null;
+  }
+
+  const cameBackAt = next.queuedAt ?? next.startedAt ?? next.endedAt;
+  const baseMoved = baseMovedConflicts.some(
+    (at) =>
+      at.getTime() > end.endedAt.getTime() &&
+      at.getTime() <= cameBackAt.getTime(),
+  );
+
+  return baseMoved ? null : next.endedAt;
 };

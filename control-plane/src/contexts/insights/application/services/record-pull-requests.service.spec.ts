@@ -98,6 +98,35 @@ const SHAPED = {
 };
 
 describe('recording every pull request', () => {
+  it('keeps when its base moving made it conflict, and not a conflict of its head as pushed', async () => {
+    const repositories = repositoriesInMemory();
+    const later = new Date(SEEN_AT.getTime() + DAY_MS);
+
+    await recording(repositories).owned({
+      workspaceId: WORKSPACE,
+      pullRequest: PULL,
+      taskId: TASK,
+      teamId: TEAM,
+      at: SEEN_AT,
+    });
+    await recording(repositories).conflicted({
+      workspaceId: WORKSPACE,
+      pullRequest: PULL,
+      baseMoved: false,
+      at: SEEN_AT,
+    });
+    await recording(repositories).conflicted({
+      workspaceId: WORKSPACE,
+      pullRequest: PULL,
+      baseMoved: true,
+      at: later,
+    });
+
+    expect(
+      (await repositories.pullRequests.at(WORKSPACE, PULL))?.baseMovedConflicts,
+    ).toEqual([later]);
+  });
+
   it('locks the workspace before it checks what was deleted', async () => {
     const repositories = repositoriesInMemory();
 

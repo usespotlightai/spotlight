@@ -117,6 +117,14 @@ const conflictsSaid = async () =>
       )
   ).length;
 
+const baseMovedConflictsOf = async (url: string) =>
+  (
+    await db
+      .select({ times: schema.pullRequestRecord.baseMovedConflicts })
+      .from(schema.pullRequestRecord)
+      .where(eq(schema.pullRequestRecord.pullRequest, url))
+  ).flatMap((each) => each.times);
+
 const drained = <T>(check: () => Promise<T | null | undefined | false>) =>
   eventually(async () => {
     await app.get(EventDelivery).drain(2_000);
@@ -240,5 +248,40 @@ describe('a pull request born conflicting with its base (e2e)', () => {
     await mergeability.readDue();
     expect(mergeabilityOf).toHaveBeenCalledTimes(2);
     expect(await conflictsSaid()).toBe(1);
+    // The head conflicted as pushed: the run's own, so Insights keeps no outside cause for it.
+    expect(await baseMovedConflictsOf(urlOf())).toEqual([]);
+  });
+
+  it('tells Insights a conflict came of the base moving when main took work after the head was pushed', async () => {
+    const number = NUMBER + 1;
+    const url = `https://github.com/${repository}/pull/${number}`;
+    const github = app.get<GitHubWebhooksPort>(GITHUB_WEBHOOKS);
+    const mergeability = app.get(PullRequestMergeability);
+
+    answer = { ...answer, mergeable: true };
+    await github.receive(
+      delivered('pull_request', {
+        action: 'opened',
+        pull_request: pull({ id: 6607, number, html_url: url }),
+      }),
+    );
+    await mergeability.readDue();
+
+    await github.receive(
+      delivered('push', {
+        ref: 'refs/heads/main',
+        repository: { full_name: repository, default_branch: 'main' },
+      }),
+    );
+    answer = { ...answer, mergeable: false };
+    await mergeability.readDue();
+
+    const kept = await drained(async () => {
+      const times = await baseMovedConflictsOf(url);
+
+      return times.length > 0 ? times : null;
+    });
+
+    expect(kept).toHaveLength(1);
   });
 });

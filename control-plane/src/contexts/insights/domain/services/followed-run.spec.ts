@@ -22,6 +22,34 @@ describe('followedAtOf', () => {
     ).toEqual(SECOND);
   });
 
+  describe('when Spotlight said the pull request conflicts', () => {
+    const BETWEEN = new Date('2026-09-30T10:30:00.000Z');
+    const back = endedRecord('run_2', {
+      endedAt: SECOND,
+      queuedAt: new Date('2026-09-30T10:31:00.000Z'),
+      startedAt: new Date('2026-09-30T10:32:00.000Z'),
+      runNumber: 2,
+    });
+
+    it('is not followed by the run its work came back for because its base moved after the push', () => {
+      expect(followedAtOf(first, [first, back], [BETWEEN])).toBeNull();
+    });
+
+    it('is still followed when its work came back for a conflict of the head as pushed', () => {
+      expect(followedAtOf(first, [first, back], [])).toEqual(SECOND);
+    });
+
+    it('is still followed when the base moved only before the run ended, or after its work came back', () => {
+      expect(
+        followedAtOf(
+          first,
+          [first, back],
+          [new Date('2026-09-30T09:59:00.000Z'), THIRD],
+        ),
+      ).toEqual(SECOND);
+    });
+  });
+
   it('is null for the station’s last completed run on the task', () => {
     expect(
       followedAtOf(endedRecord('run_2', { endedAt: SECOND }), [

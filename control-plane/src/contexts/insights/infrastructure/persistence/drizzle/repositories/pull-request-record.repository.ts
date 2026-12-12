@@ -57,6 +57,7 @@ const toRecord = (row: PullRequestRow): PullRequestRecord =>
         : null,
     reviewTasks: reviewTasksOf(row),
     githubPurgedAt: row.githubPurgedAt,
+    baseMovedConflicts: row.baseMovedConflicts.map((each) => new Date(each)),
     version: row.version,
   });
 
@@ -99,6 +100,9 @@ const columnsOf = (record: PullRequestRecord) => {
     reviewTaskIds: record.reviewTasks.map((each) => each.taskId.value),
     reviewTeamIds: record.reviewTasks.map((each) => each.teamId.value),
     githubPurgedAt: record.githubPurgedAt,
+    baseMovedConflicts: record.baseMovedConflicts.map((each) =>
+      each.toISOString(),
+    ),
   };
 };
 

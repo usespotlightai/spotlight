@@ -126,6 +126,9 @@ export const githubPullRequest = pgTable(
     mergeabilityUnknownReads: integer('mergeability_unknown_reads')
       .notNull()
       .default(0),
+    mergeabilityDueAfterBaseMoved: boolean('mergeability_due_after_base_moved')
+      .notNull()
+      .default(false),
     headChecks: jsonb('head_checks').$type<StoredHeadChecks>(),
     version: integer('version').notNull().default(0),
   },

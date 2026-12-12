@@ -270,7 +270,11 @@ export class ProjectRunFacts implements RunFactsMaintenance {
       const fact = record.factWith(
         openings.get(key) ?? null,
         PullRequestRecord.taskPullRequestsOf(owned.get(key) ?? []),
-        followedAtOf(record, taskRecords.get(key) ?? []),
+        followedAtOf(
+          record,
+          taskRecords.get(key) ?? [],
+          PullRequestRecord.baseMovedConflictsOf(owned.get(key) ?? []),
+        ),
         record.end ? this.endings.outsideCauseOf(record.end) : null,
       );
 

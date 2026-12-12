@@ -1,3 +1,4 @@
+import { PullRequestBaseMovedConflict } from '@insights/domain/events/pull-request-base-moved-conflict.event';
 import { PullRequestOwned } from '@insights/domain/events/pull-request-owned.event';
 import { PullRequestRecordClosed } from '@insights/domain/events/pull-request-record-closed.event';
 import { PullRequestRecordErased } from '@insights/domain/events/pull-request-record-erased.event';
@@ -60,6 +61,8 @@ export class PullRequestRecord extends EventRecorder {
     readonly owner: PullRequestOwner | null,
     readonly reviewTasks: readonly ReviewTask[],
     readonly githubPurgedAt: Date | null,
+    // When Spotlight said the pull request conflicts because its base took work after its head was pushed (#1351): work that came back to its station then is no fault of the run before.
+    readonly baseMovedConflicts: readonly Date[],
     readonly version: number,
   ) {
     super();
@@ -76,7 +79,17 @@ export class PullRequestRecord extends EventRecorder {
       null,
       [],
       null,
+      [],
       0,
+    );
+  }
+
+  // When a task's pull requests conflicted because their base moved.
+  static baseMovedConflictsOf(
+    records: readonly PullRequestRecord[],
+  ): readonly Date[] {
+    return records.flatMap((each) =>
+      each.owner ? each.baseMovedConflicts : [],
     );
   }
 
@@ -98,6 +111,7 @@ export class PullRequestRecord extends EventRecorder {
     owner: PullRequestOwner | null;
     reviewTasks: readonly ReviewTask[];
     githubPurgedAt: Date | null;
+    baseMovedConflicts?: readonly Date[];
     version: number;
   }): PullRequestRecord {
     return assertConsistent(
@@ -108,6 +122,7 @@ export class PullRequestRecord extends EventRecorder {
         input.owner,
         input.reviewTasks,
         input.githubPurgedAt,
+        input.baseMovedConflicts ?? [],
         input.version,
       ),
     );
@@ -123,7 +138,10 @@ export class PullRequestRecord extends EventRecorder {
 
   get removable(): boolean {
     return (
-      this.seen === null && this.githubPurgedAt === null && !this.outlivesGitHub
+      this.seen === null &&
+      this.githubPurgedAt === null &&
+      !this.outlivesGitHub &&
+      this.baseMovedConflicts.length === 0
     );
   }
 
@@ -190,6 +208,31 @@ export class PullRequestRecord extends EventRecorder {
     );
 
     return finished(owned.state) ? owned.closedFor(owner) : owned;
+  }
+
+  // Spotlight said it conflicts because its base took work after its head was pushed. A conflict of the head as pushed is the run's own, so it is not recorded.
+  conflictedAsBaseMoved(at: Date): PullRequestRecord {
+    if (
+      this.baseMovedConflicts.some((each) => each.getTime() === at.getTime())
+    ) {
+      return this;
+    }
+
+    const conflicted = this.with({
+      baseMovedConflicts: [...this.baseMovedConflicts, at].sort(
+        (one, other) => one.getTime() - other.getTime(),
+      ),
+    });
+
+    conflicted.record(
+      new PullRequestBaseMovedConflict(
+        this.workspaceId,
+        this.pullRequest,
+        this.owner?.taskId ?? null,
+      ),
+    );
+
+    return conflicted;
   }
 
   recordReview(review: ReviewTask): PullRequestRecord {
@@ -376,6 +419,7 @@ export class PullRequestRecord extends EventRecorder {
       owner: PullRequestOwner | null;
       reviewTasks: readonly ReviewTask[];
       githubPurgedAt: Date | null;
+      baseMovedConflicts: readonly Date[];
     }>,
   ): PullRequestRecord {
     const owner = change.owner !== undefined ? change.owner : this.owner;
@@ -393,6 +437,7 @@ export class PullRequestRecord extends EventRecorder {
       owner,
       reviewTasks,
       githubPurgedAt,
+      change.baseMovedConflicts ?? this.baseMovedConflicts,
       this.version,
     );
 

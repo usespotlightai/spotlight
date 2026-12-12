@@ -474,6 +474,11 @@ export const pullRequestRecord = pgTable(
     reviewTaskIds: text('review_task_ids').array().notNull().default([]),
     reviewTeamIds: text('review_team_ids').array().notNull().default([]),
     githubPurgedAt: timestamptz('github_purged_at'),
+    // When Spotlight said it conflicts because its base moved after its head was pushed, as ISO times.
+    baseMovedConflicts: jsonb('base_moved_conflicts')
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     version: integer('version').notNull().default(0),
   },
   (table) => [

@@ -29,6 +29,13 @@ export interface PullRequestPurgedByGitHub {
   readonly updatedAt: Date;
 }
 
+export interface PullRequestConflicted {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: PullRequestUrl;
+  readonly baseMoved: boolean;
+  readonly at: Date;
+}
+
 export interface PullRequestOwned {
   readonly workspaceId: WorkspaceId;
   readonly pullRequest: PullRequestUrl;
@@ -61,6 +68,15 @@ export class RecordPullRequests {
     return this.changing(purged, null, (record) =>
       record.purgedByGitHub(purged.updatedAt),
     );
+  }
+
+  // Spotlight said the pull request conflicts. Only a conflict caused by its base moving is kept: work that came back to its station for it does not fail the run before.
+  conflicted(conflicted: PullRequestConflicted): Promise<void> {
+    return conflicted.baseMoved
+      ? this.changing(conflicted, null, (record) =>
+          record.conflictedAsBaseMoved(conflicted.at),
+        )
+      : Promise.resolve();
   }
 
   owned(owned: PullRequestOwned): Promise<void> {

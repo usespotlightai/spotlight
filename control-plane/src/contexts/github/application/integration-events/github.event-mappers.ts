@@ -159,6 +159,8 @@ export const GITHUB_EVENT_MAPPERS = [
       repository: event.repository.value,
       branch: event.branch,
       base: event.base,
+      baseMoved: event.baseMoved,
+      at: event.at.toISOString(),
     }),
   ),
   mapping<ChecksRerunRefused>(

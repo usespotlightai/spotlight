@@ -1,3 +1,4 @@
+import { PullRequestBaseMovedConflict } from '@insights/domain/events/pull-request-base-moved-conflict.event';
 import { PullRequestOwned } from '@insights/domain/events/pull-request-owned.event';
 import { PullRequestRecordClosed } from '@insights/domain/events/pull-request-record-closed.event';
 import { PullRequestRecordErased } from '@insights/domain/events/pull-request-record-erased.event';
@@ -81,6 +82,7 @@ export const INSIGHTS_PAYLOAD_TYPES = [
   TaskChangeShaped,
   TaskChangeShapeErased,
   PullRequestSeen,
+  PullRequestBaseMovedConflict,
   PullRequestOwned,
   PullRequestReviewTaskAdded,
   PullRequestReleased,

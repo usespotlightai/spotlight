@@ -880,6 +880,24 @@ describe('run facts', () => {
     expect(await factOf('run_2')).toMatchObject({ followedAt: null });
   });
 
+  it('does not mark a run followed by the run its work came back for because the pull request’s base moved after the push, and does for a conflict of the head as pushed', async () => {
+    const OTHER = PullRequestUrl.of('https://github.com/acme/api/pull/8');
+
+    await records.add(ended('run_1', 'task_1', { endedHoursAgo: 3 }));
+    await records.add(ended('run_3', 'task_2', { endedHoursAgo: 3 }));
+    await pullRequests.add(opened('task_1', TEAM));
+    await pullRequests.add(opened('task_2', TEAM, OTHER));
+    // Spotlight said the first conflicts because its base took work; the second conflicted as pushed, which Insights does not keep.
+    await pullRequests.save(
+      (await pullRequestOf()).conflictedAsBaseMoved(at(2)),
+    );
+    await records.add(ended('run_2', 'task_1', { endedHoursAgo: 1 }));
+    await records.add(ended('run_4', 'task_2', { endedHoursAgo: 1 }));
+
+    expect(await factOf('run_1')).toMatchObject({ followedAt: null });
+    expect(await factOf('run_3')).toMatchObject({ followedAt: at(1) });
+  });
+
   it('keeps a run followed, and not accepted, when its task’s pull request merges after the station’s next run', async () => {
     await records.add(ended('run_1', 'task_1', { endedHoursAgo: 2 }));
     await records.add(ended('run_2', 'task_1', { endedHoursAgo: 1 }));

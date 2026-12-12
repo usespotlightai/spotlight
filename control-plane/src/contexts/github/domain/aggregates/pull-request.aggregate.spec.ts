@@ -1272,7 +1272,7 @@ describe('PullRequest', () => {
       ).toBeNull();
     });
 
-    it('says a pull request born conflicting conflicts', () => {
+    it('says a pull request born conflicting conflicts as pushed, not because its base moved', () => {
       const conflicting = opened().readMergeability(CONFLICTS, LATER);
 
       expect(conflicting.mergeable).toBe(false);
@@ -1284,8 +1284,58 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           'fix/uploads',
           'main',
+          false,
+          LATER,
         ),
       ]);
+    });
+
+    it('says a conflict read after its base took work came of the base moving', () => {
+      const conflicted = (pullRequest: PullRequest) =>
+        pullRequest
+          .pullEvents()
+          .filter(
+            (each): each is PullRequestConflicted =>
+              each instanceof PullRequestConflicted,
+          )
+          .map((each) => each.baseMoved);
+
+      expect(
+        conflicted(
+          stored(
+            stored(opened().readMergeability(MERGES, LATER)).baseMoved(LATER),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([true]);
+      // Pushed, then the base moved before the read: the base's work came after the push.
+      expect(
+        conflicted(
+          stored(
+            stored(opened()).recordPush(pushing).baseMoved(LATER),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([true]);
+      // The base moved, then the head was pushed: the push should have taken that work.
+      expect(
+        conflicted(
+          stored(
+            stored(opened().baseMoved(LATER)).recordPush(pushing),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([false]);
+      // Still unknown after an unknown read and a held read.
+      expect(
+        conflicted(
+          stored(
+            stored(
+              stored(opened().baseMoved(LATER)).readMergeability(
+                MergeabilityRead.of({ ...CONFLICTS, mergeable: null }),
+                LATER,
+              ),
+            ).mergeabilityHeldUntil(LATER),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([true]);
     });
 
     it('says it conflicts when it starts to conflict', () => {
