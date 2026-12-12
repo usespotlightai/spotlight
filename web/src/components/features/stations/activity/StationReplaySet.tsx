@@ -27,6 +27,9 @@ const REPLAY_SET_TITLE = 'Replay set';
 const REPLAY_SET_NOTE =
   'The accepted runs that searches and calibrations of this station replay.';
 
+const REFRESH_FAILING =
+  "Spotlight couldn't refresh the replay set; it tries again later.";
+
 const HEADINGS: readonly NestedHeading[] = [
   { label: 'Run', indent: 'edge', size: 'minmax(12rem,2fr)' },
   { label: 'Ended', numeric: false, size: SPREAD },
@@ -70,44 +73,65 @@ export function StationReplaySet({
             query={set}
           />
         </div>
-      ) : (set.data?.entries ?? []).length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          The replay set has no runs yet.
-        </p>
       ) : (
-        <div className="-mx-2">
-          <NestedTable
-            label={REPLAY_SET_TITLE}
-            headings={HEADINGS}
-            trailing
-            compact
-          >
-            {(set.data?.entries ?? []).map((entry) => (
-              <li key={entry.runId} className={cn(TABLE_ROW, ROW_DIVIDER)}>
-                <span className={cn(LEAD_CELL, EDGE_INDENT, 'min-w-0')}>
-                  <Link
-                    to={runPath(slug, teamId, entry.runId)}
-                    className="truncate text-foreground hover:underline"
-                  >
-                    {entry.title ?? entry.runId}
-                  </Link>
-                </span>
-                <NestedCell heading="Ended" numeric={false}>
-                  {endedOn(entry.endedAt)}
-                </NestedCell>
-                <span className="col-span-full flex justify-end @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
-                  <DropEntry
-                    teamId={teamId}
-                    stationId={stationId}
-                    entry={entry}
-                  />
-                </span>
-              </li>
-            ))}
-          </NestedTable>
-        </div>
+        <>
+          {(set.data?.refreshRetryAt ?? null) !== null ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              {REFRESH_FAILING}
+            </p>
+          ) : null}
+          <ReplaySetRuns
+            slug={slug}
+            teamId={teamId}
+            stationId={stationId}
+            entries={set.data?.entries ?? []}
+          />
+        </>
       )}
     </TabSection>
+  );
+}
+
+function ReplaySetRuns({
+  slug,
+  teamId,
+  stationId,
+  entries,
+}: StationReplaySetProps & {
+  entries: readonly ReplaySetEntryResponseDto[];
+}) {
+  return entries.length === 0 ? (
+    <p className="text-muted-foreground text-sm">
+      The replay set has no runs yet.
+    </p>
+  ) : (
+    <div className="-mx-2">
+      <NestedTable
+        label={REPLAY_SET_TITLE}
+        headings={HEADINGS}
+        trailing
+        compact
+      >
+        {entries.map((entry) => (
+          <li key={entry.runId} className={cn(TABLE_ROW, ROW_DIVIDER)}>
+            <span className={cn(LEAD_CELL, EDGE_INDENT, 'min-w-0')}>
+              <Link
+                to={runPath(slug, teamId, entry.runId)}
+                className="truncate text-foreground hover:underline"
+              >
+                {entry.title ?? entry.runId}
+              </Link>
+            </span>
+            <NestedCell heading="Ended" numeric={false}>
+              {endedOn(entry.endedAt)}
+            </NestedCell>
+            <span className="col-span-full flex justify-end @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
+              <DropEntry teamId={teamId} stationId={stationId} entry={entry} />
+            </span>
+          </li>
+        ))}
+      </NestedTable>
+    </div>
   );
 }
 

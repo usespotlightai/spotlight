@@ -13,6 +13,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { ReplaySetViews } from '@replays/application/services/replay-set-views.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
@@ -1175,6 +1176,11 @@ describe('a replay set of runs dispatched before briefed memories were named by 
 
     expect(failed?.count).toBe(1);
     expect(present(failed).retryAt.getTime()).toBeGreaterThan(Date.now());
+    // The station's replay set says it is not refreshing, so a failure that lasts is never hidden.
+    expect(
+      (await app.get(ReplaySetViews).of(present(await sets.find(set.id))))
+        .refreshRetryAt,
+    ).toBe(present(failed).retryAt.toISOString());
 
     await app.get(RefreshReplaySets).processDue();
 
@@ -1194,5 +1200,8 @@ describe('a replay set of runs dispatched before briefed memories were named by 
       [...accepted].sort(),
     );
     expect(refreshed.failedRefreshes).toBeNull();
+    expect((await app.get(ReplaySetViews).of(refreshed)).refreshRetryAt).toBe(
+      null,
+    );
   }, 120_000);
 });

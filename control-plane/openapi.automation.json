@@ -11986,6 +11986,12 @@
           },
           "stationGone": {
             "type": "boolean"
+          },
+          "refreshRetryAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "While its refreshes fail, when Spotlight tries again; null while they succeed"
           }
         },
         "required": [
@@ -11993,7 +11999,8 @@
           "stationId",
           "entries",
           "dropped",
-          "stationGone"
+          "stationGone",
+          "refreshRetryAt"
         ]
       },
       "RunningSearchResponseDto": {

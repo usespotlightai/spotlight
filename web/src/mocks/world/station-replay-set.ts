@@ -21,6 +21,7 @@ const seed = (): Record<string, ReplaySetResponseDto> => ({
     ],
     dropped: [],
     stationGone: false,
+    refreshRetryAt: null,
   },
 });
 

@@ -33,6 +33,7 @@ export class ReplaySetViews {
         droppedAt: each.at.toISOString(),
       })),
       stationGone: set.isAtGoneStation,
+      refreshRetryAt: set.failedRefreshes?.retryAt.toISOString() ?? null,
     };
   }
 }

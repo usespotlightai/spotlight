@@ -11078,6 +11078,10 @@ export type ReplaySetResponseDto = {
    */
   dropped: Array<DroppedRunResponseDto>;
   stationGone: boolean;
+  /**
+   * While its refreshes fail, when Spotlight tries again; null while they succeed
+   */
+  refreshRetryAt: string | null;
 };
 
 export type RunningSearchResponseDto = {

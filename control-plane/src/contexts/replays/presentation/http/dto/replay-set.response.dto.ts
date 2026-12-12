@@ -70,6 +70,15 @@ export class ReplaySetResponseDto {
   @ApiProperty()
   readonly stationGone: boolean;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'While its refreshes fail, when Spotlight tries again; null while they succeed',
+  })
+  readonly refreshRetryAt: string | null;
+
   constructor(set: ReplaySetViewDto) {
     this.setId = set.setId;
     this.stationId = set.stationId;
@@ -78,5 +87,6 @@ export class ReplaySetResponseDto {
     );
     this.dropped = set.dropped.map((each) => new DroppedRunResponseDto(each));
     this.stationGone = set.stationGone;
+    this.refreshRetryAt = set.refreshRetryAt;
   }
 }
