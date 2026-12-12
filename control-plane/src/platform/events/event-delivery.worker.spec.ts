@@ -2,6 +2,7 @@ import type { EventDelivery } from '@platform/events/event-delivery';
 import { EventDeliveryWorker } from '@platform/events/event-delivery.worker';
 import type { EventOutbox } from '@platform/events/event-outbox';
 import type { DeliveryLane } from '@platform/events/event-subscribers';
+import { BackgroundWork } from '@platform/workers/background-work';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -48,5 +49,37 @@ describe('EventDeliveryWorker', () => {
     await first;
 
     expect(lanes.filter((each) => each === 'sinks')).toHaveLength(2);
+  });
+
+  it('delivers an event a background job recorded as live work, since the pass carries every context’s events', async () => {
+    let recorded = () => undefined as void;
+    const seen: boolean[] = [];
+    const delivery = partial<EventDelivery>({
+      processDue: vi.fn(async () => {
+        seen.push(BackgroundWork.running);
+
+        return 0;
+      }),
+    });
+    const worker = new EventDeliveryWorker(
+      delivery,
+      partial<EventOutbox>({
+        onRecorded: (listener: () => void) => {
+          recorded = listener;
+
+          return () => undefined;
+        },
+      }),
+      logger,
+    );
+    worker.onModuleInit();
+
+    await BackgroundWork.run(async () => {
+      recorded();
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(seen).toEqual([false, false]);
   });
 });

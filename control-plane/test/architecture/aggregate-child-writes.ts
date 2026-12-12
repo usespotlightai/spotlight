@@ -162,6 +162,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/change-review/infrastructure/persistence/drizzle/repositories/review-deliveries.repository.ts',
     ],
   },
+  pull_request_opening_hold: {
+    why: 'Work ledger of pull requests GitHub’s API limit kept runs from opening, until Spotlight opens them once it resets',
+    childOf: 'task',
+    writers: [
+      'contexts/work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger.ts',
+    ],
+  },
   repository_visibility: {
     why: 'GitHub cache of whether a repository is public, kept fresh by webhooks and re-checks',
     writers: [

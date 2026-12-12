@@ -189,4 +189,28 @@ describe('PullRequestToolUse', () => {
     });
     expect(opened).toHaveLength(1);
   });
+  it('tells the agent in one sentence when GitHub’s API limit holds its pull request, and to hand over as usual', async () => {
+    const held = new PullRequestToolUse(
+      partial<OpenPullRequest>({
+        open: async () => ({
+          heldUntil: new Date('2026-12-12T01:22:00.000Z'),
+        }),
+      }),
+      { proposeRest: async () => 2 },
+    );
+
+    await expect(
+      held.call(CONTEXT, ToolInputs.of({ title: 'Fix the queue' })),
+    ).resolves.toEqual({
+      held: "GitHub's API limit resets at 01:22 UTC; Spotlight opens this pull request then, so hand over as usual.",
+    });
+    await expect(
+      held.call(
+        CONTEXT,
+        ToolInputs.of({ title: 'Fix the queue', rest: 'The docs' }),
+      ),
+    ).resolves.toMatchObject({
+      rest: { notProposed: 'The pull request is not open yet.' },
+    });
+  });
 });
