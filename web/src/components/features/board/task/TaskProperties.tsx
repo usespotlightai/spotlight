@@ -176,7 +176,7 @@ export function TaskProperties({
 
       <BlocksSection slug={slug} task={task} />
 
-      {nonEmpty(teamId) && <TaskCorrections teamId={teamId} taskId={task.id} />}
+      <TaskCorrections teamId={teamId} taskId={task.id} />
 
       <RelatedSection slug={slug} task={task} />
     </aside>

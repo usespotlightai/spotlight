@@ -14,7 +14,7 @@ import {
 import { nonEmpty } from '@/lib/non-empty';
 
 type TaskCorrectionsProps = {
-  teamId: string;
+  teamId?: string;
   taskId: string;
 };
 
@@ -23,7 +23,7 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
   const { data: corrections = [] } = useTaskCorrections(teamId, taskId);
   const { mutate, isPending } = useRetractCorrection();
 
-  if (corrections.length === 0) {
+  if (!nonEmpty(teamId) || corrections.length === 0) {
     return null;
   }
 
