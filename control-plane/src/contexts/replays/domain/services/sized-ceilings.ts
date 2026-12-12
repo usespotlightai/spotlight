@@ -133,7 +133,7 @@ const fittingIn = (budget: SearchBudget, month: SearchMonthLeft): SizedSearch =>
         least: budget.ceiling,
       };
 
-// The plans a search may shrink to, largest first: fewer iterations, then one candidate fewer at a time in its last.
+// The plans a search may shrink to, largest first: fewer iterations, then at one iteration one candidate fewer at a time.
 const smallerPlansOf = (budget: SearchBudget): readonly SearchBudget[] => [
   ...Array.from({ length: budget.iterations }, (_, index) =>
     budget.withIterations(budget.iterations - index),
