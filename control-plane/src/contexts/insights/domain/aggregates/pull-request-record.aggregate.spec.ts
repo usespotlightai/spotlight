@@ -52,9 +52,9 @@ describe('PullRequestRecord', () => {
     const owned = noted().assignOwner(OWNER);
     owned.pullEvents();
     const conflicted = owned
-      .conflictedAsBaseMoved(LATER)
-      .conflictedAsBaseMoved(SEEN_AT)
-      .conflictedAsBaseMoved(LATER);
+      .conflicted({ baseMoved: true, at: LATER })
+      .conflicted({ baseMoved: true, at: SEEN_AT })
+      .conflicted({ baseMoved: true, at: LATER });
 
     expect(conflicted.baseMovedConflicts).toEqual([SEEN_AT, LATER]);
     expect(kinds(conflicted)).toEqual([
@@ -65,12 +65,17 @@ describe('PullRequestRecord', () => {
       SEEN_AT,
       LATER,
     ]);
-    expect(noted().conflictedAsBaseMoved(LATER).baseMovedConflicts).toEqual([]);
+    expect(
+      noted().conflicted({ baseMoved: true, at: LATER }).baseMovedConflicts,
+    ).toEqual([]);
+    expect(
+      owned.conflicted({ baseMoved: false, at: LATER }).baseMovedConflicts,
+    ).toEqual([]);
     expect(
       noted()
         .seenAs(seenOf())
         .assignOwner(OWNER)
-        .conflictedAsBaseMoved(LATER)
+        .conflicted({ baseMoved: true, at: LATER })
         .erasing(DeletionScope.ofTask(WorkspaceId.of('ws_1'), OWNER.taskId))
         ?.baseMovedConflicts,
     ).toEqual([]);

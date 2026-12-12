@@ -1,7 +1,9 @@
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { followedAtOf } from '@insights/domain/services/followed-run';
+import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import { endedRecord, endOf, WORKSPACE } from '@insights/runs.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -37,6 +39,26 @@ describe('followedAtOf', () => {
 
     it('is still followed when its work came back for a conflict of the head as pushed', () => {
       expect(followedAtOf(first, [first, back], [])).toEqual(SECOND);
+    });
+
+    it('is still followed when a run elsewhere sent the work back after the conflict, and not when it passed it on elsewhere', () => {
+      const review = (to: string) =>
+        endedRecord('run_review', {
+          stationId: 'station_review',
+          endedAt: new Date('2026-09-30T10:30:30.000Z'),
+        }).passTo(
+          StationPass.of(
+            StationId.of(to),
+            new Date('2026-09-30T10:30:30.000Z'),
+          ),
+        );
+
+      expect(
+        followedAtOf(first, [first, review('station_1'), back], [BETWEEN]),
+      ).toEqual(SECOND);
+      expect(
+        followedAtOf(first, [first, review('station_merge'), back], [BETWEEN]),
+      ).toBeNull();
     });
 
     it('is still followed when the base moved only before the run ended, or after its work came back', () => {

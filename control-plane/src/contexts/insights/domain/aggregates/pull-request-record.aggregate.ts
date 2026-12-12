@@ -207,10 +207,13 @@ export class PullRequestRecord extends EventRecorder {
     return finished(owned.state) ? owned.closedFor(owner) : owned;
   }
 
-  conflictedAsBaseMoved(at: Date): PullRequestRecord {
+  // Only a conflict its base moving caused is kept, and only while a task owns it: one of the head as pushed is the run's own.
+  conflicted(conflict: { baseMoved: boolean; at: Date }): PullRequestRecord {
     const { owner } = this;
+    const { at } = conflict;
 
     if (
+      !conflict.baseMoved ||
       !owner ||
       this.baseMovedConflicts.some((each) => each.getTime() === at.getTime())
     ) {

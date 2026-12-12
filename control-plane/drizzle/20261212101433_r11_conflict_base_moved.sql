@@ -1,2 +1,0 @@
-ALTER TABLE "github_pull_request" ADD COLUMN "mergeability_due_after_base_moved" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "pull_request_record" ADD COLUMN "base_moved_conflicts" jsonb DEFAULT '[]'::jsonb NOT NULL;

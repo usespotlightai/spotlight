@@ -1290,7 +1290,7 @@ describe('PullRequest', () => {
       ]);
     });
 
-    it('says a conflict read after its base took work came of the base moving', () => {
+    it('says a conflict came of its base moving only when its head as pushed was read merging', () => {
       const conflicted = (pullRequest: PullRequest) =>
         pullRequest
           .pullEvents()
@@ -1299,36 +1299,46 @@ describe('PullRequest', () => {
               each instanceof PullRequestConflicted,
           )
           .map((each) => each.baseMoved);
+      const pushedAndMerging = () =>
+        stored(stored(opened()).recordPush(pushing)).readMergeability(
+          MERGES,
+          LATER,
+        );
 
       expect(
         conflicted(
-          stored(
-            stored(opened().readMergeability(MERGES, LATER)).baseMoved(LATER),
-          ).readMergeability(CONFLICTS, LATER),
+          stored(stored(pushedAndMerging()).baseMoved(LATER)).readMergeability(
+            CONFLICTS,
+            LATER,
+          ),
         ),
       ).toEqual([true]);
-      // Pushed, then the base moved before the read: the base's work came after the push.
+      // Pushed, and the base moved before GitHub answered: the head may have conflicted as pushed, so the cause is unknown, and the run's.
       expect(
         conflicted(
           stored(
             stored(opened()).recordPush(pushing).baseMoved(LATER),
           ).readMergeability(CONFLICTS, LATER),
         ),
-      ).toEqual([true]);
-      // The base moved, then the head was pushed: the push should have taken that work.
+      ).toEqual([false]);
+      // Read merging, then pushed again: the new head was never read merging.
       expect(
         conflicted(
           stored(
-            stored(opened().baseMoved(LATER)).recordPush(pushing),
+            stored(stored(pushedAndMerging()).baseMoved(LATER)).recordPush(
+              pushing,
+            ),
           ).readMergeability(CONFLICTS, LATER),
         ),
       ).toEqual([false]);
-      // Still unknown after an unknown read and a held read.
+      // Still known merging through an unknown read and a held read.
       expect(
         conflicted(
           stored(
             stored(
-              stored(opened().baseMoved(LATER)).readMergeability(
+              stored(
+                stored(pushedAndMerging()).baseMoved(LATER),
+              ).readMergeability(
                 MergeabilityRead.of({ ...CONFLICTS, mergeable: null }),
                 LATER,
               ),

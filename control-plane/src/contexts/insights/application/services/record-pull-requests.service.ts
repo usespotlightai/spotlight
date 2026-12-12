@@ -70,13 +70,10 @@ export class RecordPullRequests {
     );
   }
 
-  // Only a base-moved conflict is kept: one of the head as pushed is the run's own.
   conflicted(conflicted: PullRequestConflicted): Promise<void> {
-    return conflicted.baseMoved
-      ? this.changing(conflicted, null, (record) =>
-          record.conflictedAsBaseMoved(conflicted.at),
-        )
-      : Promise.resolve();
+    return this.changing(conflicted, null, (record) =>
+      record.conflicted(conflicted),
+    );
   }
 
   owned(owned: PullRequestOwned): Promise<void> {

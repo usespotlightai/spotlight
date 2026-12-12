@@ -85,7 +85,6 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
       ? MergeabilityDue.rehydrate({
           at: row.mergeabilityDueAt,
           unknownReads: row.mergeabilityUnknownReads,
-          afterBaseMoved: row.mergeabilityDueAfterBaseMoved,
         })
       : null,
     headChecks: headChecksOf(row.headChecks),
@@ -143,8 +142,6 @@ const columnsOf = (pullRequest: PullRequest) => ({
   mergeable: pullRequest.mergeable,
   mergeabilityDueAt: pullRequest.mergeabilityDue?.at ?? null,
   mergeabilityUnknownReads: pullRequest.mergeabilityDue?.unknownReads ?? 0,
-  mergeabilityDueAfterBaseMoved:
-    pullRequest.mergeabilityDue?.afterBaseMoved ?? false,
   headChecks: storedHeadChecksOf(pullRequest.headChecks),
 });
 

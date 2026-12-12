@@ -889,7 +889,7 @@ describe('run facts', () => {
     await pullRequests.add(opened('task_2', TEAM, OTHER));
     // Spotlight said the first conflicts because its base took work; the second conflicted as pushed, which Insights does not keep.
     await pullRequests.save(
-      (await pullRequestOf()).conflictedAsBaseMoved(at(2)),
+      (await pullRequestOf()).conflicted({ baseMoved: true, at: at(2) }),
     );
     await records.add(ended('run_2', 'task_1', { endedHoursAgo: 1 }));
     await records.add(ended('run_4', 'task_2', { endedHoursAgo: 1 }));
