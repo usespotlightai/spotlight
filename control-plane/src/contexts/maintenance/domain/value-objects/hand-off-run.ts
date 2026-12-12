@@ -14,6 +14,8 @@ export interface HandOffRun {
   readonly beganAt: Date;
   readonly passed: StationHandOff | null;
   readonly sentBackAt: Date | null;
+  // Whether its work came back to its station, as Insights' station-success rule answers it: never for a send-back with a cause outside the run.
+  readonly cameBack: boolean;
 }
 
 export interface SendBackReason {

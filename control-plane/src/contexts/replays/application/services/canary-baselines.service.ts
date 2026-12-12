@@ -51,12 +51,17 @@ export class CanaryBaselines {
         ? [...pattern.shown.values()].filter((each) => each !== null)
         : null;
 
+    // A run with no station verdict, as one that failed, is not read for sent back, as the canary's guard does not read it.
+    const judged = settled.flatMap((each) =>
+      each.sentBackOrHeld === null ? [] : [each.sentBackOrHeld],
+    );
+
     return {
       runsPerDay: live.length / BASELINE_DAYS,
       runs: read.length,
       sentBackOrHeld: {
-        count: settled.filter((each) => each.sentBackOrHeld).length,
-        of: settled.length,
+        count: judged.filter(Boolean).length,
+        of: judged.length,
       },
       checkFailed: {
         count: settled.filter((each) => each.checkFailed).length,

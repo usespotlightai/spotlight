@@ -1005,6 +1005,8 @@ const handOffRun = (
     beganAt: new Date(at),
     passed: null,
     sentBackAt: null,
+    // Insights' station-success rule finds the handed-on work came back.
+    cameBack: true,
     ...change,
   };
 };

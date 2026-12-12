@@ -68,6 +68,8 @@ export interface RunFactParts {
   readonly supersededAt: Date | null;
   readonly followedAt: Date | null;
   readonly sendBackCause: SendBackCause | null;
+  // When a correction first faulted its own work, as maintenance read it.
+  readonly correctedAt: Date | null;
   readonly asked: boolean;
   readonly checks: CheckVerdict | null;
   readonly checkedAt: Date | null;
@@ -117,6 +119,7 @@ export class RunFact implements RunFactParts {
   readonly supersededAt!: Date | null;
   readonly followedAt!: Date | null;
   readonly sendBackCause!: SendBackCause | null;
+  readonly correctedAt!: Date | null;
   readonly asked!: boolean;
   readonly checks!: CheckVerdict | null;
   readonly checkedAt!: Date | null;
@@ -200,6 +203,7 @@ export class RunFact implements RunFactParts {
       taskMerged: this.taskMerged,
       followed: this.followedAt !== null,
       sentBackOutside: this.sendBackCause !== null,
+      corrected: this.correctedAt !== null,
       asked: this.asked,
       answered: this.actions.answer !== null,
       approvalAnswered: this.approvalAnsweredAt !== null,
@@ -221,6 +225,11 @@ export class RunFact implements RunFactParts {
 
   get stationOutcome(): StationOutcome {
     return stationOutcomeOf(this.stationVerdict);
+  }
+
+  // Whether people kept its work: they accepted it, even if a correction then faulted it, or its station kept it by the station-success rule, as a run handed on and kept.
+  get workKept(): boolean {
+    return this.disposition === 'accepted' || this.stationVerdict === true;
   }
 
   get leftWork(): boolean {
@@ -245,6 +254,7 @@ export class RunFact implements RunFactParts {
       ...this,
       supersededAt: known(this.supersededAt) ? this.supersededAt : null,
       followedAt: known(this.followedAt) ? this.followedAt : null,
+      correctedAt: known(this.correctedAt) ? this.correctedAt : null,
       checks: checked ? this.checks : null,
       checkedAt: checked ? this.checkedAt : null,
       actions: this.actions.knownBy(known),

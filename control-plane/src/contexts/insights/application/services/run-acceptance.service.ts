@@ -26,10 +26,14 @@ export class RunAcceptance implements RunAcceptancePort {
     const runs = await this.facts.ofRuns(
       [...new Set(runIds)].map((each) => RunId.of(each)),
     );
-    const accepted = (
-      await this.facts.ofTasks(distinct(runs.map((each) => each.taskId)))
-    )
-      .filter((each) => each.disposition === 'accepted')
+    const tasks = distinct(runs.map((each) => each.taskId));
+
+    // A fact stored before its send-back's cause or correction last changed is projected first, as for cameBack.
+    await this.projection.projectUnsettledAmong(
+      (await this.facts.ofTasks(tasks)).map((each) => each.runId),
+    );
+    const accepted = (await this.facts.ofTasks(tasks))
+      .filter((each) => each.workKept)
       .sort(
         (one, other) => other.end.endedAt.getTime() - one.end.endedAt.getTime(),
       );

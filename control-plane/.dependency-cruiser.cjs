@@ -889,6 +889,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-station-success-4",
+      "comment": "Did a run succeed at its station? is insights's to answer; contexts/insights/application/ports/line-hand-offs.port.ts is for insights, replays, maintenance. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(insights|replays|maintenance)/"
+      },
+      "to": {
+        "path": "^src/contexts/insights/application/ports/line-hand-offs\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-outside-cause-1",
       "comment": "Was a send-back or stop not the agent's fault? is maintenance's to answer; contexts/replays/application/ports/corrected-runs.port.ts is for maintenance, replays, insights. Add a consumer to src/context-map.ts first.",
       "severity": "error",
@@ -898,6 +910,18 @@ module.exports = {
       },
       "to": {
         "path": "^src/contexts/replays/application/ports/corrected-runs\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-outside-cause-2",
+      "comment": "Was a send-back or stop not the agent's fault? is maintenance's to answer; contexts/insights/application/ports/send-back-causes.port.ts is for maintenance, replays, insights. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(maintenance|replays|insights)/"
+      },
+      "to": {
+        "path": "^src/contexts/insights/application/ports/send-back-causes\\.port\\.ts$"
       }
     },
     {
@@ -934,6 +958,18 @@ module.exports = {
       },
       "to": {
         "path": "^src/contexts/replays/application/ports/corrected-runs\\.port\\.ts$"
+      }
+    },
+    {
+      "name": "concept-correction-2",
+      "comment": "Did a person's or agent's correction fault a run's own work? is maintenance's to answer; contexts/insights/application/ports/send-back-causes.port.ts is for maintenance, replays, insights. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(maintenance|replays|insights)/"
+      },
+      "to": {
+        "path": "^src/contexts/insights/application/ports/send-back-causes\\.port\\.ts$"
       }
     },
     {

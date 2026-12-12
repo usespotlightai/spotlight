@@ -12,6 +12,7 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { WORDS_ALONE } from '@maintenance/domain/value-objects/correction-source';
 import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import {
@@ -49,7 +50,7 @@ import {
   isNull,
   lt,
   lte,
-  ne,
+  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
@@ -181,9 +182,12 @@ const faultingAtStation = (stationId: string, from: Date, to: Date) =>
     eq(correction.stationId, stationId),
     gte(correction.at, from),
     lt(correction.at, to),
-    // As Correction.faultsItsRun: a message, or one caused outside the station, once it names a pattern.
+    // As Correction.faultsItsRun: words alone (a message, a review comment, an agent's review), or one caused outside the station, once it names a pattern.
     or(
-      and(ne(correction.source, 'message'), isNull(correction.outsideCause)),
+      and(
+        notInArray(correction.source, [...WORDS_ALONE]),
+        isNull(correction.outsideCause),
+      ),
       eq(correction.verdict, 'pattern'),
     ),
   );
@@ -374,6 +378,8 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     if (written.length === 0) {
       throw new CorrectionVersionConflictError();
     }
+
+    await this.events.dispatch(added.pullEvents());
   }
 
   async save(saved: Correction): Promise<void> {

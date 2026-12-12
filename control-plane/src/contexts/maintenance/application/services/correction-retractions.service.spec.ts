@@ -191,14 +191,14 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     expect(groupings).toEqual([]);
   });
 
-  it('undoes a retraction: the correction counts again and its task is grouped again', async () => {
+  it('undoes a retraction: its task is grouped again, so the correction counts once grouping finds a mistake in it again', async () => {
     const correction = reviewed('corr_1', 'review:1');
     const { retractions, saved, queued, groupings } = retracting([correction]);
 
     const retracted = await retractions.retract(correction, LEAD);
     const restored = await retractions.restore(retracted, LEAD);
 
-    expect(restored.faultsItsRun).toBe(true);
+    expect(restored.awaitsClassification).toBe(true);
     expect(restored).toMatchObject({
       retraction: { by: LEAD, at: NOW },
       restoration: { by: LEAD, at: NOW },

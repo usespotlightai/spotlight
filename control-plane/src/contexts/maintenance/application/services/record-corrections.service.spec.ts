@@ -611,8 +611,13 @@ describe('recording what a reviewing agent sent back as a correction', () => {
 
       await service.passed(SENT_BACK);
 
+      // An agent's review counts against its run once grouping finds a mistake in it.
       expect(
-        added.map((each) => [each.outside, each.faultsItsRun, each.classified]),
+        added.map((each) => [
+          each.outside,
+          each.awaitsClassification,
+          each.classified,
+        ]),
       ).toEqual([[null, true, false]]);
       expect(readLater).toEqual(added.map((each) => each.id.value));
     });

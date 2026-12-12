@@ -10,4 +10,7 @@ export interface SendBackCausesPort {
   outsideAmong(
     runs: readonly RunId[],
   ): Promise<ReadonlyMap<string, SendBackCauseDto>>;
+
+  // When a correction first faulted each run's own work, for the runs one does: a person's send-back, hold, push over its work, revert or review, or an agent's review, as maintenance's correction rule reads it.
+  faultedAmong(runs: readonly RunId[]): Promise<ReadonlyMap<string, Date>>;
 }

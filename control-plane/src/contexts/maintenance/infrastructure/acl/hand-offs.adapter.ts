@@ -31,6 +31,7 @@ const handOffRunOf = (run: LineHandOffRun): HandOffRun => ({
     ? { to: StationId.of(run.passed.to), at: run.passed.at }
     : null,
   sentBackAt: run.sentBackAt,
+  cameBack: run.cameBack,
 });
 
 const runsOf = (read: LineHandOffRuns): HandOffRuns => ({

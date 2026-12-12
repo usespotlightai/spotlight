@@ -123,19 +123,22 @@ interface HandedOff {
   readonly from: StationId;
   readonly to: StationId;
   readonly at: Date;
+  // Whether the handed-on work came back to the station that passed it, as Insights' station-success rule answers it.
+  readonly cameBack: boolean;
 }
 
-interface SentBack {
+interface Bounce {
   readonly at: Date;
   readonly by: SentBackBy;
 }
 
-const sentBackOf = (
+// Where and when the receiving station sent work back to the one that handed it on. Whether that work came back at all, and whether its send-back had a cause outside the run, is Insights' answer (cameBack), never read here.
+const bounceOf = (
   run: HandOffRun,
   handedOff: HandedOff,
   next: HandOffRun | undefined,
-): SentBack | null => {
-  if (!run.stationId.equals(handedOff.to)) {
+): Bounce | null => {
+  if (!handedOff.cameBack || !run.stationId.equals(handedOff.to)) {
     return null;
   }
 
@@ -177,7 +180,7 @@ const bouncesOfTask = (
 
   for (const [index, run] of runs.entries()) {
     const sentBack = handedOff
-      ? sentBackOf(run, handedOff, itemAt(runs, index + 1))
+      ? bounceOf(run, handedOff, itemAt(runs, index + 1))
       : null;
 
     if (handedOff && sentBack) {
@@ -194,7 +197,12 @@ const bouncesOfTask = (
       });
       handedOff = null;
     } else if (run.passed) {
-      handedOff = { from: run.stationId, to: run.passed.to, at: run.passed.at };
+      handedOff = {
+        from: run.stationId,
+        to: run.passed.to,
+        at: run.passed.at,
+        cameBack: run.cameBack,
+      };
     } else if (handedOff && !run.stationId.equals(handedOff.to)) {
       handedOff = null;
     }

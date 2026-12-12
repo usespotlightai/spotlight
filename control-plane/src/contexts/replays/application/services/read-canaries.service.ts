@@ -130,7 +130,7 @@ export class ReadCanaries implements PendingJobsPort {
         runId: ref.runId,
         arm: ref.arm,
         settled: outcome?.settled === true,
-        sentBackOrHeld: outcome?.sentBackOrHeld === true,
+        sentBackOrHeld: outcome?.sentBackOrHeld ?? null,
         checkFailed: outcome?.checkFailed === true,
         pattern: pattern?.shown.get(ref.runId) ?? null,
         cost:

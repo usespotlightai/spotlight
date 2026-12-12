@@ -16,6 +16,7 @@ export type RunFactOwner =
 export interface StoredSendBackCause {
   readonly outcomeStored: boolean;
   readonly sendBackCause: SendBackCause | null;
+  readonly correctedAt: Date | null;
 }
 
 export interface RunFactsPort {
@@ -35,7 +36,7 @@ export interface RunFactsPort {
 
   withoutStationOutcome(max: number): Promise<readonly RunId[]>;
 
-  // Of these runs, each stored fact's send-back cause, and whether it was stored with its station outcome.
+  // Of these runs, each stored fact's send-back cause and correction, and whether it was stored with its station outcome.
   storedCausesAmong(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, StoredSendBackCause>>;

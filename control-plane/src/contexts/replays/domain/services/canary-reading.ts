@@ -42,7 +42,8 @@ export interface CanaryRun {
   readonly runId: string;
   readonly arm: CanaryArm;
   readonly settled: boolean;
-  readonly sentBackOrHeld: boolean;
+  // Null for a run with no station verdict, as one that failed: the guard does not read it.
+  readonly sentBackOrHeld: boolean | null;
   readonly checkFailed: boolean;
   readonly pattern: boolean | null;
   readonly cost: number | null;
