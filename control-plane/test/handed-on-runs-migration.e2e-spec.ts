@@ -19,7 +19,7 @@ const MIGRATION = readFileSync(
     __dirname,
     '..',
     'drizzle',
-    '20261212032311_r11_handed_on_runs_succeed.sql',
+    '20261212050416_r11_handed_on_runs_succeed.sql',
   ),
   'utf8',
 );
