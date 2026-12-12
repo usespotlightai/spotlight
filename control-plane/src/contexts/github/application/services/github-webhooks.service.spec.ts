@@ -596,14 +596,15 @@ describe('GitHubWebhooks', () => {
     });
   });
 
-  describe('receiving a push to the default branch', () => {
+  describe('receiving a push to a branch', () => {
     const PUSHED: WebhookEvent = {
-      kind: 'default-branch-pushed',
+      kind: 'branch-pushed',
       repository: 'acme/api',
-      branch: 'main',
+      branch: 'feat/a',
+      defaultBranch: 'main',
     };
 
-    it('records that the base of the open pull requests moved', async () => {
+    it('records that the base of the open pull requests that merge into it moved', async () => {
       const { service, mergeability } = hooks({
         installation: '158876513',
         events: [PUSHED],
@@ -614,6 +615,8 @@ describe('GitHubWebhooks', () => {
       expect(mergeability.baseMoved).toHaveBeenCalledWith(
         { installation: INSTALLED, workspaceId: WORKSPACE },
         Repository.of('acme/api'),
+        'feat/a',
+        'main',
       );
     });
 

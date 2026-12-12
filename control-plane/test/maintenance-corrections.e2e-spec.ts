@@ -1719,8 +1719,7 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          changed: ['CHANGELOG.md'],
-          baseChangedAfterPush: ['CHANGELOG.md'],
+          baseMoved: true,
         },
       ];
       seenRequests.length = 0;
@@ -1750,8 +1749,7 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          changed: ['CHANGELOG.md'],
-          baseChangedAfterPush: ['CHANGELOG.md'],
+          baseMoved: true,
         },
       ];
 
@@ -1776,8 +1774,7 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          changed: ['CHANGELOG.md'],
-          baseChangedAfterPush: [],
+          baseMoved: false,
         },
       ];
 
@@ -1791,8 +1788,7 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          changed: ['CHANGELOG.md'],
-          baseChangedAfterPush: ['CHANGELOG.md'],
+          baseMoved: true,
         },
       ];
 
@@ -1885,8 +1881,7 @@ describe('maintenance from corrections', () => {
       const moved = [
         {
           head: 'abc1234',
-          changed: ['CHANGELOG.md'],
-          baseChangedAfterPush: ['CHANGELOG.md'],
+          baseMoved: true,
         },
       ];
       let answer = (): void => {};
@@ -1931,8 +1926,7 @@ describe('maintenance from corrections', () => {
       pushes = [
         {
           head: 'abc1234',
-          changed: ['CHANGELOG.md'],
-          baseChangedAfterPush: [],
+          baseMoved: false,
         },
       ];
 

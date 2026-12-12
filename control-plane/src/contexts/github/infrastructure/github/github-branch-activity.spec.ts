@@ -197,6 +197,20 @@ describe('GitHubBranchActivity', () => {
     ).toBeNull();
   });
 
+  it('asks GitHub once for two commits named by their full ids, per workspace (R11-P3-44)', async () => {
+    const fresh = new GitHubBranchActivity(access);
+    const base = 'a'.repeat(40);
+    const head = 'b'.repeat(40);
+
+    await fresh.compared(WORKSPACE, REPOSITORY, base, head);
+    await fresh.compared(WORKSPACE, REPOSITORY, base, head);
+    await fresh.compared(WorkspaceId.of('ws_other'), REPOSITORY, base, head);
+    await fresh.compared(WORKSPACE, REPOSITORY, 'm1', 'h1');
+    await fresh.compared(WORKSPACE, REPOSITORY, 'm1', 'h1');
+
+    expect(asked.filter((each) => each.includes('/compare/'))).toHaveLength(4);
+  });
+
   it('reads a renamed file under both its paths, and no files from a list GitHub cut short', async () => {
     expect(
       (await activity.compared(WORKSPACE, REPOSITORY, 'm1', 'renamed')).changed,
