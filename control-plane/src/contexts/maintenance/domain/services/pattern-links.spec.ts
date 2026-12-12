@@ -529,7 +529,7 @@ describe('linking patterns of one fault with Spotlight’s own tools (R11-P3-22)
     );
   });
 
-  it('links a gh call that is not signed in with the handover refused for the missing pull request', () => {
+  it('does not link a gh call that is not signed in with the handover refused for the missing pull request: each asks for its own tool', () => {
     const signedOut = aToolCallPattern({
       id: 'pattern_gh_auth',
       detector: 'failing-tool-call',
@@ -540,9 +540,7 @@ describe('linking patterns of one fault with Spotlight’s own tools (R11-P3-22)
       at: LATER,
     });
 
-    expect(overlapOf(handover, signedOut)).toBe(
-      'Same fault: the runs do not use Spotlight’s GitHub tools',
-    );
+    expect(overlapOf(handover, signedOut)).toBeNull();
   });
 
   it('does not link the same fault at another station', () => {

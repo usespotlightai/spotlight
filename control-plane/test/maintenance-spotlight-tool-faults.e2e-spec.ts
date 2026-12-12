@@ -119,6 +119,6 @@ describe('moving stored patterns of a call Spotlight’s own tools replace (R11-
     );
     expect(
       [...stored.values()].filter((type) => type === 'station'),
-    ).toHaveLength(5);
+    ).toHaveLength(3);
   });
 });

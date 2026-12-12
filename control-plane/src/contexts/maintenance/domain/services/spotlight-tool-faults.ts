@@ -20,11 +20,8 @@ export const SHELL_TOOL = 'Bash';
 const GH_SIGNED_OUT =
   /\bgh auth login\b|\bnot logged in(?:to)?\b|\bGH_TOKEN\b|\bauthentication required\b/i;
 
-const PUSH_REFUSED =
-  /\bprotected branch\b|\bpermission to \S+ denied\b|\bcould not read Username\b|\bAuthentication failed\b|\bThe requested URL returned error: (?:403|N)\b|\bnot allowed to push\b/i;
-
 const GH_REFUSED =
-  /\bgh auth login\b|\bnot logged in(?:to)?\b|\bGH_TOKEN\b|\bauthentication required\b|\bResource not accessible by integration\b|\bHTTP 403\b|\bmust have (?:push|write|admin) access\b/i;
+  /\bgh auth login\b|\bnot logged in(?:to)?\b|\bGH_TOKEN\b|\bauthentication required\b|\bResource not accessible by integration\b|\bmust have (?:push|write|admin) access\b/i;
 
 const RULES: readonly FaultRule[] = [
   {
@@ -32,7 +29,6 @@ const RULES: readonly FaultRule[] = [
     command: /^gh pr (?:create|edit)\b/,
     error: GH_REFUSED,
   },
-  { fault: 'pull-request', command: /^git push\b/, error: PUSH_REFUSED },
   {
     fault: 'pull-request',
     command: /^spotlight handover\b/,
@@ -79,11 +75,9 @@ export const spotlightToolFaultOf = (
 export const spotlightToolOf = (fault: SpotlightToolFault): string =>
   FAULT_TEXTS[fault].instead;
 
-// Why patterns of two faults with Spotlight's own tools at one station have one cause: the station does not tell the agents to use them.
+// Why patterns of one fault with Spotlight's own tools at one station have one cause, or null for two faults: each search asks for its own tool.
 export const sharedFaultOf = (
   a: SpotlightToolFault,
   b: SpotlightToolFault,
-): string =>
-  a === b
-    ? `Same fault: the runs do not ${FAULT_TEXTS[a].misses}`
-    : 'Same fault: the runs do not use Spotlight’s GitHub tools';
+): string | null =>
+  a === b ? `Same fault: the runs do not ${FAULT_TEXTS[a].misses}` : null;

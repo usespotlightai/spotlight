@@ -107,12 +107,15 @@ export const overlapOf = (a: Pattern, b: Pattern): string | null => {
   const tasks = sharedOf(left.tasks, right.tasks);
   const runs = sharedOf(left.runs, right.runs);
 
-  if (
+  const fault =
     left.fault !== null &&
     right.fault !== null &&
     left.fault.station === right.fault.station
-  ) {
-    return sharedFaultOf(left.fault.fault, right.fault.fault);
+      ? sharedFaultOf(left.fault.fault, right.fault.fault)
+      : null;
+
+  if (fault !== null) {
+    return fault;
   }
 
   if (

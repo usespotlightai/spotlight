@@ -189,16 +189,6 @@ describe('a failing call that Spotlight’s own tools replace (R11-P3-22)', () =
         'pull-request',
       ],
       [
-        'git push',
-        'remote: error: GH006: Protected branch update failed for refs/heads/main.',
-        'pull-request',
-      ],
-      [
-        'git push',
-        'remote: Permission to acme/api.git denied to bot. fatal: unable to access: The requested URL returned error: N',
-        'pull-request',
-      ],
-      [
         'gh pr list',
         'To get started with GitHub CLI, please run: gh auth login',
         'github',
@@ -221,6 +211,22 @@ describe('a failing call that Spotlight’s own tools replace (R11-P3-22)', () =
         'Bash',
         'git push',
         '! [rejected] main -> main (non-fast-forward)',
+      ),
+      // The station has the agents push their branch themselves, so a refused push is not a call Spotlight's tools replace.
+      failing(
+        'Bash',
+        'git push',
+        'remote: error: GH006: Protected branch update failed for refs/heads/main.',
+      ),
+      failing(
+        'Bash',
+        'git push',
+        'remote: Permission to acme/api.git denied to bot. fatal: unable to access: The requested URL returned error: N',
+      ),
+      failing(
+        'Bash',
+        'gh pr create',
+        'HTTP N: Validation Failed (https://api.github.com/graphql)',
       ),
       failing('Bash', 'gh run view', 'run 123 not found'),
       failing(
