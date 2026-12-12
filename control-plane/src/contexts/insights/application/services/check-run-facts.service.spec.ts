@@ -51,6 +51,17 @@ describe('CheckRunFacts', () => {
     expect(facts.repairEndedSince).toHaveBeenCalledTimes(1);
   });
 
+  it('still repairs drift on schedule when a backfill batch fails', async () => {
+    const { check, facts } = setUp();
+    vi.mocked(facts.projectWithoutStationOutcome).mockRejectedValue(
+      new Error('a bad batch'),
+    );
+
+    await expect(check.processDue()).rejects.toThrow('a bad batch');
+
+    expect(facts.repairEndedSince).toHaveBeenCalledTimes(1);
+  });
+
   it('checks the runs that ended in the last three days', async () => {
     const { check, facts } = setUp();
 
