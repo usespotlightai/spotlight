@@ -855,6 +855,25 @@ const gate = async <T>(
   }
 };
 
+// A replay gate fails at once on a stopped search, so the long wait only absorbs a loaded runner.
+const whileSearching =
+  <T>(
+    line: GoldenLine,
+    id: string,
+    opened: () => Promise<T | null | undefined | false>,
+  ) =>
+  async (): Promise<T | null | undefined | false> => {
+    const search = await searchRow(id);
+
+    if (search?.state === 'stopped') {
+      throw new Error(
+        `the search stopped (${search.stopReason}):\n${await whyStalled(line)}`,
+      );
+    }
+
+    return opened();
+  };
+
 interface Variant {
   readonly key: string;
   readonly letter: string;
@@ -1047,7 +1066,7 @@ const improvementLoop = (variant: Variant): void => {
         await gate(
           line,
           'calibration',
-          async () =>
+          whileSearching(line, searchId, async () =>
             firstOf(
               await db
                 .select()
@@ -1056,6 +1075,7 @@ const improvementLoop = (variant: Variant): void => {
                   eq(schema.stationCalibration.stationId, line.implementation),
                 ),
             ),
+          ),
           () => drainedFor(variant),
           REPLAY_RUNS_MS,
         );
@@ -1099,7 +1119,11 @@ const improvementLoop = (variant: Variant): void => {
         await gate(
           line,
           'the first iteration',
-          async () => (await searchRow(searchId))?.state === 'searching',
+          whileSearching(
+            line,
+            searchId,
+            async () => (await searchRow(searchId))?.state === 'searching',
+          ),
           () => drainedFor(variant),
           REPLAY_RUNS_MS,
         );
@@ -1117,7 +1141,11 @@ const improvementLoop = (variant: Variant): void => {
         await gate(
           line,
           'the search to finish and pick',
-          async () => (await searchRow(searchId))?.pick ?? null,
+          whileSearching(
+            line,
+            searchId,
+            async () => (await searchRow(searchId))?.pick ?? null,
+          ),
           async () => {
             await app.get(AdvanceSearches).processDue();
             await drainedFor(variant);
@@ -1133,7 +1161,8 @@ const improvementLoop = (variant: Variant): void => {
           name: variant.fix.name,
         });
       },
-      LIVE_RUNS_MS,
+      // Two replay gates, so a stall reports why before the step times out.
+      2 * REPLAY_RUNS_MS + WITHIN,
     );
 
     step(
