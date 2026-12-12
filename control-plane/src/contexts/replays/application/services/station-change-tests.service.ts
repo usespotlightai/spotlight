@@ -894,6 +894,11 @@ export class StationChangeTests {
         outcome: this.refused(ready.reason, {
           ...ready,
           month: ready.month ?? input.month,
+          // A search still needed after a person closed the revert points back to it (R11-P3-45).
+          revert:
+            ready.reason === 'monthly-ceiling'
+              ? await this.pendingRevertAt(input.request.stationId)
+              : null,
         }),
       };
     }

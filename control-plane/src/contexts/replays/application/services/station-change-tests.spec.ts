@@ -63,9 +63,11 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -660,6 +662,57 @@ describe('StationChangeTests', () => {
     expect(reason).toBe(
       `No month at 20.00 USD monthly_ceiling holds this search's smallest plan of ${needs.toFixed(2)} USD; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
     );
+
+    // A revert a person closed while the worse pick is live is still named with the month (R11-P3-45).
+    const source = {
+      repository: Repository.of('acme/platform'),
+      path: 'teams/core/delivery.tf',
+    };
+    const opened = (number: number, basedOn: string, proposing: string) => ({
+      url: PullRequestUrl.of(`https://github.com/acme/platform/pull/${number}`),
+      number,
+      hostId: 700 + number,
+      repository: Repository.of('acme/platform'),
+      basedOn: StationFingerprint.of(basedOn.repeat(64)),
+      proposing: StationFingerprint.of(proposing.repeat(64)),
+    });
+    const pick = ConfigPullRequest.pick({
+      id: ConfigPullRequestId.of('pull_pick'),
+      searchId: SearchId.of('search_picked'),
+      candidateId: CandidateId.of('candidate_one'),
+      station: STATION,
+      stationKey: 'build',
+      candidateName: CandidateName.rehydrate('one'),
+      lineKey: 'delivery',
+      source,
+      at: NOW,
+      by: BY,
+    })
+      .open(opened(7, 'd', 'e'), NOW)
+      .recordHostClose({ merged: true, at: NOW })
+      .liveSeen(StationFingerprint.of('e'.repeat(64)), NOW);
+
+    await pullRequests.add(pick);
+    await pullRequests.add(
+      ConfigPullRequest.proposeRevert({
+        id: ConfigPullRequestId.of('pull_revert'),
+        of: pick,
+        lineKey: 'delivery',
+        source,
+        at: NOW,
+        by: BY,
+      })
+        .open(opened(8, 'e', 'd'), NOW)
+        .recordHostClose({ merged: false, at: NOW }),
+    );
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringContaining(
+        'or reopen and merge the revert in https://github.com/acme/platform/pull/8',
+      ) as unknown,
+    });
+    pullRequests.stored.clear();
 
     policy = policyOf({
       ceilingSized: true,
