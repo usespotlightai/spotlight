@@ -3,6 +3,7 @@ import {
   judgeLooserThanTeam,
   judgeStricterThanTeam,
   unreachedText,
+  conflictOnlyText,
   judgeUnstableAsked,
   judgeUnstableFigures,
   MORE_DECIDED,
@@ -20,7 +21,7 @@ import type { CalibrationRetry } from '@replays/domain/services/calibration-stop
 import {
   type CalibrationShortfall,
   sentBackLackOf,
-  setLackOf,
+  uncalibratedCauseOf,
 } from '@replays/domain/services/replay-calibration';
 import {
   blocksSearch,
@@ -78,6 +79,7 @@ const offLiveWords = (reason: OffLive): Words => {
     .map((each) => offLiveFigure(reason, each));
   const oneSided = oneSidedReading(reason);
   const unreached = unreachedText(reason.unreachedRuns);
+  const conflictOnly = conflictOnlyText(reason.conflictOnlyRuns);
 
   return {
     reason: 'Replays of the live config don’t track live runs.',
@@ -85,6 +87,7 @@ const offLiveWords = (reason: OffLive): Words => {
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),
       ...(unreached === null ? [] : [unreached]),
+      ...(conflictOnly === null ? [] : [conflictOnly]),
       `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
     ].join(' '),
   };
@@ -126,12 +129,7 @@ const uncalibratedWords = (
     question,
   } = reason;
 
-  const lack = setLackOf(
-    question,
-    tasks,
-    { uncorrectedTasks, sentBackTasks },
-    reason,
-  );
+  const lack = uncalibratedCauseOf(reason, reason);
 
   if (lack === 'tasks') {
     const sentBack = sentBackLackOf(question, sentBackTasks, reason);
@@ -173,15 +171,15 @@ const uncalibratedWords = (
       }`,
     };
   }
-  if (retry && (!measured || pairedTasks < minTasks)) {
-    return retryWords(retry);
-  }
-  if (measured && pairedTasks >= minTasks) {
+  if (lack === 'reading-sides') {
     return {
       reason:
         'The last calibration read too few first runs on either side, accepted as they were or sent back.',
       todo: `The replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back. Please start a calibration of the station.`,
     };
+  }
+  if (retry) {
+    return retryWords(retry);
   }
 
   return {

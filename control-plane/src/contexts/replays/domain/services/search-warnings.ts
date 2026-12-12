@@ -56,6 +56,8 @@ export type SearchWarning =
       readonly referenceMisses: number;
       // Replays the reading left out because they never reached the agent; absent before R11-P3-14.
       readonly unreachedRuns?: number;
+      // Sent-back runs the reading left out because their only fault was a conflict with the base; absent before R11-P3-47.
+      readonly conflictOnlyRuns?: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;
@@ -67,6 +69,8 @@ export type SearchWarning =
       readonly borderlines: readonly CalibrationBorderline[];
       // Replays the reading left out because they never reached the agent; absent before R11-P3-14.
       readonly unreachedRuns?: number;
+      // Sent-back runs the reading left out because their only fault was a conflict with the base; absent before R11-P3-47.
+      readonly conflictOnlyRuns?: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;

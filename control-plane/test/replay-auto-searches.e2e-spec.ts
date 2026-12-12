@@ -331,11 +331,11 @@ describe('searches Spotlight starts on its own', () => {
     expect(judgedSpend.amount).toBe(7);
     expect((await committed(1_000)) - before).toBeCloseTo(7, 6);
 
-    // Without its judging the next search would fit; with it, it does not.
+    // Without its judging the next search would fit; with it, it does not. Readiness sizes the month, so the ceiling must pay for the plan (about 92 USD).
     await policyAt(
       searchedAt(),
-      { iterations: 1, ceiling: 20 },
-      { monthlyCeiling: Math.ceil(before + 20) + 1 },
+      { iterations: 1, ceiling: 100 },
+      { monthlyCeiling: Math.ceil(before + 100) + 1 },
     );
     await dueNow(searchedAt(), { lastStartedAt: null });
     await autoSearched(app);
