@@ -16,15 +16,18 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
+import { silentLogger } from './support/logger';
 
 let database: TestDatabase;
 let patterns: DrizzlePatternRepository;
 
 beforeAll(async () => {
   database = await openDatabase('pattern_search');
-  patterns = new DrizzlePatternRepository(new DrizzleContext(database.db), {
-    dispatch: async () => {},
-  });
+  patterns = new DrizzlePatternRepository(
+    new DrizzleContext(database.db),
+    { dispatch: async () => {} },
+    silentLogger,
+  );
 }, 60_000);
 
 afterAll(async () => {

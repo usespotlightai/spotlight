@@ -20,6 +20,11 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
@@ -41,6 +46,9 @@ import {
 } from 'drizzle-orm';
 
 type Row = typeof pattern.$inferSelect;
+
+// A load of many patterns skips one stored inconsistently, so that it does not stop the rest; a load of one still throws.
+type OnInconsistent = 'skip' | 'throw';
 
 const evidenceColumnsOf = (evidence: PatternEvidence) => {
   if (evidence.source === 'usage') {
@@ -206,10 +214,12 @@ export class DrizzlePatternRepository implements PatternRepository {
     private readonly context: DrizzleContext,
     @Inject(DOMAIN_EVENT_DISPATCHER)
     private readonly events: DomainEventDispatcher,
+    @Inject(LOGGER)
+    private readonly logger: LoggerPort,
   ) {}
 
   async find(id: PatternId): Promise<Pattern | null> {
-    return firstOf(await this.where(eq(pattern.id, id.value))) ?? null;
+    return firstOf(await this.where(eq(pattern.id, id.value), 'throw')) ?? null;
   }
 
   ofLine(lineId: LineId): Promise<Pattern[]> {
@@ -240,6 +250,7 @@ export class DrizzlePatternRepository implements PatternRepository {
             eq(pattern.source, source),
             eq(pattern.key, key),
           ),
+          'throw',
         ),
       ) ?? null
     );
@@ -463,13 +474,19 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  private async where(condition: SQL | undefined): Promise<Pattern[]> {
+  private async where(
+    condition: SQL | undefined,
+    onInconsistent: OnInconsistent = 'skip',
+  ): Promise<Pattern[]> {
     const rows = await this.context.db.select().from(pattern).where(condition);
 
-    return this.withMembers(rows);
+    return this.withMembers(rows, onInconsistent);
   }
 
-  private async withMembers(rows: readonly Row[]): Promise<Pattern[]> {
+  private async withMembers(
+    rows: readonly Row[],
+    onInconsistent: OnInconsistent = 'skip',
+  ): Promise<Pattern[]> {
     if (rows.length === 0) {
       return [];
     }
@@ -485,11 +502,28 @@ export class DrizzlePatternRepository implements PatternRepository {
       )
       .orderBy(patternMember.at);
 
-    return rows.map((row) =>
-      toPattern(
-        row,
-        members.filter((each) => each.patternId === row.id),
-      ),
-    );
+    return rows.flatMap((row) => {
+      try {
+        return [
+          toPattern(
+            row,
+            members.filter((each) => each.patternId === row.id),
+          ),
+        ];
+      } catch (error) {
+        if (
+          onInconsistent === 'throw' ||
+          !(error instanceof InconsistentStateError)
+        ) {
+          throw error;
+        }
+
+        this.logger.warn(
+          { patternId: row.id, lineId: row.lineId, reason: error.message },
+          `Skipped stored pattern ${row.id}, which does not load`,
+        );
+        return [];
+      }
+    });
   }
 }
