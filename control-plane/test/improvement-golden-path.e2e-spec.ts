@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  CHECK_RUNS,
+  type CheckRunsPort,
+  type HeadStateDto,
+} from '@github/application/ports/check-runs.port';
+import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
@@ -8,14 +13,17 @@ import type { LineDefinitionStation } from '@lines/application/contracts/line-de
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { SystemClock } from '@platform/time/system-clock';
+import { HASH, type HashPort } from '@replays/application/ports/hash.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
@@ -80,24 +88,69 @@ class ShiftedClock implements ClockPort {
 
 const clock = new ShiftedClock();
 
-// What a judging session costs at r11-d, where a run of the live config costs about 0.45 USD.
+// r11-d's price, where a live run costs about 0.45 USD.
 const JUDGE_SESSION_USD = 0.32;
+
+// Fixes the held-out split, which a random search id otherwise draws: the planted fault's tasks and the others in turn.
+const splitRanks = new Map<string, string>();
+const ranked = (taskId: string, planted: boolean, index: number): void => {
+  splitRanks.set(
+    taskId,
+    (index * 2 + (planted ? 0 : 1)).toString(16).padStart(64, '0'),
+  );
+};
+const sha256 = new Sha256Hash();
+const splitInOrder: HashPort = {
+  sha256: (text) => {
+    const parts = text.split(':');
+    const rank = parts.length === 2 ? splitRanks.get(parts[1] ?? '') : null;
+
+    return rank ?? sha256.sha256(text);
+  },
+};
+
+const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
+
+const passing = async (): Promise<HeadStateDto> => ({
+  commit: COMMIT,
+  state: 'passing',
+  checks: [
+    {
+      name: 'ci',
+      state: 'passed',
+      status: 'completed',
+      conclusion: 'success',
+      url: null,
+    },
+  ],
+});
+
+const checksPass: CheckRunsPort = {
+  onHead: async () => ({ ...(await passing()), failed: [] }),
+  headState: passing,
+  branchState: passing,
+  failedInSuite: async () => [],
+  rerunFailedJobs: async () => {},
+  publish: async () => {},
+};
 
 openSearchFlow(
   (module) =>
     module
       .overrideProvider(CLOCK)
       .useValue(clock)
+      .overrideProvider(HASH)
+      .useValue(splitInOrder)
+      .overrideProvider(CHECK_RUNS)
+      .useValue(checksPass)
       .overrideProvider(JudgingPrices)
       .useValue({
         perSessionOf: async (_pricing: unknown, currency: string) =>
           Money.of(JUDGE_SESSION_USD, currency),
       }),
-  // Spotlight's own defaults, which the other e2e suites relax.
   { SPOTLIGHT_REPLAY_CALIBRATION: 'refuse', SPOTLIGHT_JUDGE_PROPOSALS: 'on' },
 );
 
-// The claims search-flow's stub judge marks from the score a replay run reports.
 const CLAIMS = [
   'It drains the queue in order.',
   'It keeps the oldest job first.',
@@ -146,7 +199,6 @@ const stationsOf = (station: Planted) => [
     diffs: false,
     decisions: false,
     memories: false,
-    // Implementation hands its work on to review, as r11-d's did.
     passesTo: ['ship'],
     ends: false,
     alerts: [],
@@ -178,7 +230,6 @@ const stationsOf = (station: Planted) => [
   },
 ];
 
-// The Terraform of the line, as its repository holds it: what a config pull request edits.
 const terraformOf = (
   key: string,
   station: Planted,
@@ -222,7 +273,7 @@ const definitionOf = (key: string, file: string, station: Planted) => ({
   key,
   name: `Golden ${key}`,
   repositories: [{ name: 'acme/api' }],
-  // Nothing tuned: no search, maintenance or canary block, so the line runs on Spotlight's defaults.
+  // No search, maintenance or canary block: Spotlight's defaults.
   source: { repository: CONFIG, path: file },
   stations: stationsOf(station),
   reactions: [],
@@ -270,7 +321,6 @@ const createdLine = async (
 
   const created = bodyOf<LineAnswer>(answer);
 
-  // The work context learns of the line's stations from the outbox.
   await eventually(
     async () =>
       (
@@ -293,7 +343,7 @@ const createdLine = async (
   };
 };
 
-// What the team's Terraform apply does once a change merges: the line takes the definition its repository now holds.
+// The team's Terraform apply after a merge.
 const applied = async (
   line: GoldenLine,
   station: Planted,
@@ -314,9 +364,7 @@ const applied = async (
 };
 
 interface LiveTask {
-  // What a run of Implementation costs.
   readonly cost: number;
-  // Code Review sends the first run's work back once.
   readonly sentBack: boolean;
 }
 
@@ -326,15 +374,29 @@ interface LiveRun {
   readonly sentBack: boolean;
 }
 
-// The sandbox the host keeps each task's working copy in, which the task's next run is claimed into.
 const sandboxes = new Map<string, string>();
 
+const CLAIM_PAUSE_MS = 25;
+
+const claimedSoon = async (taskId: string) => {
+  const deadline = Date.now() + WITHIN;
+
+  for (;;) {
+    const assignment = await claimedIn(sandboxes.get(taskId));
+
+    if (assignment) {
+      return assignment;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`no run of task ${taskId} was queued`);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, CLAIM_PAUSE_MS));
+  }
+};
+
 const runAt = async (taskId: string, stationId: string) => {
-  // The work context queues the run from the outbox.
-  const assignment = await eventually(
-    () => claimedIn(sandboxes.get(taskId)),
-    WITHIN,
-  );
+  const assignment = await claimedSoon(taskId);
   const dispatch = firstOf(
     await db
       .select({
@@ -354,10 +416,6 @@ const runAt = async (taskId: string, stationId: string) => {
   return assignment;
 };
 
-// The commit each live run starts its checkout of acme/api at.
-const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
-
-// What the runner host does around a live run: restore the task's working copy, report where the run started, run the agent, and archive the working copy for the next run.
 const hostRan = async (
   assignment: { token: string; runId: string },
   cost: number,
@@ -365,7 +423,6 @@ const hostRan = async (
 ): Promise<void> => {
   const runner = bearing(assignment.token);
 
-  // The host pulled the run's image and says which digest its sandbox started from.
   await runner
     .post(`/api/runs/${assignment.runId}/image`, {
       image: `ghcr.io/acme/runner@sha256:${'a'.repeat(64)}`,
@@ -432,7 +489,6 @@ const hostRan = async (
     .expect(204);
 };
 
-// GitHub, as its webhooks tell Spotlight of a task's pull request: opened from the task's branch, and merged by the team.
 let installation: number | null = null;
 let pullNumber = 100;
 
@@ -545,13 +601,12 @@ const liveTask = async (line: GoldenLine, task: LiveTask): Promise<LiveRun> => {
     next: 'done',
     note: 'Approved.',
   });
-  // The team merges the pull request Code Review approved.
   await pullRequestMerged(added.id, pullRequest);
 
   return { taskId: added.id, runId: first.runId, sentBack: task.sentBack };
 };
 
-// The fake agent runs of a replay: a replay costs what a live run of its config costs, and passes, as the tasks it replays were merged and their first runs count as accepted (a send-back by the next station does not make the run before it sent back), so the judge tracks live.
+// Replays pass, as the merged tasks they replay did, so the judge tracks live.
 const drainedFor = async (variant: Variant): Promise<void> => {
   await drained(async (replayId) => {
     const replay = await replayRow(replayId);
@@ -563,7 +618,6 @@ const drainedFor = async (variant: Variant): Promise<void> => {
     );
 
     return {
-      // The stub judge meets every claim on a 5.
       score: 5,
       cost:
         candidate?.name === variant.fix.name
@@ -603,7 +657,6 @@ const outcomesAt = async (
       .expect(200),
   ).outcomes.filter((each) => each.stationId === line.implementation);
 
-// GitHub, as its webhook tells Spotlight the team merged a config pull request in the line's own repository.
 const configPullRequestMerged = async (
   number: number,
   mergeCommit: string,
@@ -672,7 +725,6 @@ const searchesAt = (stationId: string) =>
     .from(schema.replaySearch)
     .where(eq(schema.replaySearch.stationId, stationId));
 
-// Everything a gate of the loop says about why it waits, as the team would read it: a stall names its own blocker.
 const whyStalled = async (line: GoldenLine): Promise<string> => {
   const patterns = (await patternsOf(line)).map((each) => ({
     detector: each.detector,
@@ -721,19 +773,17 @@ const whyStalled = async (line: GoldenLine): Promise<string> => {
     sentBackSucceeded: each.sentBackSucceeded,
     sentBackTasks: each.sentBackTasks,
   }));
-  const pullRequests = (
-    await db
-      .select({
-        state: schema.configPullRequest.state,
-        candidateName: schema.configPullRequest.candidateName,
-        searchId: schema.configPullRequest.searchId,
-        judgeProposalId: schema.configPullRequest.judgeProposalId,
-        closedBecause: schema.configPullRequest.closedBecause,
-        errorMessage: schema.configPullRequest.errorMessage,
-      })
-      .from(schema.configPullRequest)
-      .where(eq(schema.configPullRequest.stationId, line.implementation))
-  ).map((each) => each);
+  const pullRequests = await db
+    .select({
+      state: schema.configPullRequest.state,
+      candidateName: schema.configPullRequest.candidateName,
+      searchId: schema.configPullRequest.searchId,
+      judgeProposalId: schema.configPullRequest.judgeProposalId,
+      closedBecause: schema.configPullRequest.closedBecause,
+      errorMessage: schema.configPullRequest.errorMessage,
+    })
+    .from(schema.configPullRequest)
+    .where(eq(schema.configPullRequest.stationId, line.implementation));
 
   return JSON.stringify(
     { patterns, schedule, searches, calibrations, pullRequests },
@@ -744,7 +794,9 @@ const whyStalled = async (line: GoldenLine): Promise<string> => {
 
 const PAUSE_MS = 200;
 
-// Waits for a gate of the loop to open, ticking what drives it; a gate that never opens fails with what every gate says.
+// The steps that drive tens of live runs, with room for a loaded machine.
+const LIVE_RUNS_MS = 420_000;
+
 const gate = async <T>(
   line: GoldenLine,
   name: string,
@@ -776,18 +828,14 @@ interface Variant {
   readonly letter: string;
   readonly title: string;
   readonly detector: string;
-  // What the station runs before the fault is planted, what a run of it costs, and how many tasks run on it.
   readonly before: Planted & { readonly cost: number; readonly tasks: number };
-  // The fault, and what a run costs once it is live.
   readonly planted: Planted & { readonly cost: number; readonly tasks: number };
-  // The candidate that fixes it, and what a replay of it costs.
   readonly fix: {
     readonly name: string;
     readonly hypothesis: string;
     readonly station: (block: LineDefinitionStation) => LineDefinitionStation;
     readonly replayCost: number;
   };
-  // What a live run costs after the change merged, and how the change must read.
   readonly after: { readonly cost: number; readonly sentBackEvery: number };
   readonly verdict: 'better' | 'worse' | 'not-worse';
 }
@@ -812,7 +860,7 @@ const COST_REGRESSION: Variant = {
   title:
     'a cost regression after a config change, at a station whose runs move on',
   detector: 'cost-outlier',
-  // Enough tasks that the split a search draws at random leaves at least three of the pattern's tasks and three others to search on, which a station-wide pattern needs (below that it reads as not replay-provable).
+  // A station-wide pattern needs at least three of its tasks and three others searched.
   before: { tools: [], cost: 0.15, tasks: 18 },
   planted: { ...DEAR, cost: 0.45, tasks: 12 },
   fix: backOnTheDefaultModel,
@@ -855,7 +903,6 @@ const improvementLoop = (variant: Variant): void => {
     let pattern: PatternRead;
     let searchId: string;
     const live: LiveRun[] = [];
-    // A gate that stalls leaves the ones after it nothing to drive: they skip, and the stall names the blocker.
     let stalled: string | null = null;
     const step = (
       number: number,
@@ -872,12 +919,10 @@ const improvementLoop = (variant: Variant): void => {
             context.skip(`after the stall at ${stalled}`);
           }
 
-          try {
-            await run();
-          } catch (error) {
-            stalled = `${number}. ${name}`;
-            throw error;
-          }
+          // Cleared only once the step passed, so a step that times out stalls the ones after it too.
+          stalled = `${number}. ${name}`;
+          await run();
+          stalled = null;
         },
         timeout,
       );
@@ -890,12 +935,13 @@ const improvementLoop = (variant: Variant): void => {
         line = await createdLine(variant.key, variant.before);
 
         for (let each = 0; each < variant.before.tasks; each += 1) {
-          live.push(
-            await liveTask(line, {
-              cost: variant.before.cost,
-              sentBack: each % 4 === 1,
-            }),
-          );
+          const run = await liveTask(line, {
+            cost: variant.before.cost,
+            sentBack: each % 4 === 1,
+          });
+
+          ranked(run.taskId, false, each);
+          live.push(run);
         }
 
         if (variant.planted.model !== variant.before.model) {
@@ -903,17 +949,18 @@ const improvementLoop = (variant: Variant): void => {
         }
 
         for (let each = 0; each < variant.planted.tasks; each += 1) {
-          live.push(
-            await liveTask(line, {
-              cost: variant.planted.cost,
-              sentBack: each % 4 === 1,
-            }),
-          );
+          const run = await liveTask(line, {
+            cost: variant.planted.cost,
+            sentBack: each % 4 === 1,
+          });
+
+          ranked(run.taskId, true, each);
+          live.push(run);
         }
 
         expect(live).toHaveLength(variant.before.tasks + variant.planted.tasks);
       },
-      180_000,
+      LIVE_RUNS_MS,
     );
 
     step(
@@ -955,7 +1002,6 @@ const improvementLoop = (variant: Variant): void => {
         searchId = search.id;
         expect(search.trigger).toBe('request');
 
-        // The seed replays the live config on the station's set: it calibrates the station first.
         await gate(
           line,
           'calibration',
@@ -990,9 +1036,15 @@ const improvementLoop = (variant: Variant): void => {
         ).flatMap((each) => each.admissions);
         const own = admitted.find((each) => each.searchId === searchId);
 
+        const search = await searchRow(searchId);
+
         expect(own, await whyStalled(line)).toBeDefined();
-        // The default month is sized at 20% of the line's 30 days of runs, at least 150 USD.
-        expect(own?.amount).toBeLessThanOrEqual(150);
+        expect(own?.amount).toBeGreaterThan(0);
+        expect(own).toMatchObject({
+          amount: search?.ceilingAmount,
+          currency: search?.ceilingCurrency,
+        });
+        expect(own?.amount).toBeLessThanOrEqual(SIZED_SEARCH_MONTH.least);
       },
       60_000,
     );
@@ -1021,7 +1073,6 @@ const improvementLoop = (variant: Variant): void => {
         await gate(
           line,
           'the search to finish and pick',
-          // The search picks once it finished, from the outbox.
           async () => (await searchRow(searchId))?.pick ?? null,
           async () => {
             await app.get(AdvanceSearches).processDue();
@@ -1065,10 +1116,15 @@ const improvementLoop = (variant: Variant): void => {
           ),
         ).toBe(true);
 
-        // The team merges it, and its Terraform apply sets the line to what the merge holds.
         const mergeCommit = randomUUID().replaceAll('-', '').padEnd(40, 'e');
 
-        await configPullRequestMerged(pullRequest.number ?? 0, mergeCommit);
+        if (pullRequest.number === null) {
+          throw new Error(
+            `the config pull request ${pullRequest.url} has no number`,
+          );
+        }
+
+        await configPullRequestMerged(pullRequest.number, mergeCommit);
         await gate(
           line,
           'the merge of the config pull request',
@@ -1114,7 +1170,10 @@ const improvementLoop = (variant: Variant): void => {
           (each) => each.measure === 'cost-per-successful-run',
         );
 
+        expect(cost?.uncompared, JSON.stringify(outcome)).toBeNull();
+
         if (variant.verdict === 'not-worse') {
+          expect(cost?.verdict, JSON.stringify(outcome)).not.toBeNull();
           expect(
             outcome.measures.filter((each) => each.verdict === 'worse'),
             JSON.stringify(outcome),
@@ -1123,7 +1182,7 @@ const improvementLoop = (variant: Variant): void => {
           expect(cost?.verdict, JSON.stringify(outcome)).toBe(variant.verdict);
         }
       },
-      240_000,
+      LIVE_RUNS_MS,
     );
 
     if (variant.verdict === 'worse') {
@@ -1155,11 +1214,10 @@ const improvementLoop = (variant: Variant): void => {
               ),
           );
 
+          const number = pullRequest?.url?.split('/').pop();
+
           expect(notice.headline).toBe(
-            `The Implementation station got worse after its config change in ${CONFIG}#1`.replace(
-              '#1',
-              `#${pullRequest?.url?.split('/').pop() ?? ''}`,
-            ),
+            `The Implementation station got worse after its config change in ${CONFIG}#${number}`,
           );
         },
         120_000,
@@ -1187,12 +1245,9 @@ const improvementLoop = (variant: Variant): void => {
 
           const verdict = judged.changeVerdict;
 
-          // The runs after the merge show the pattern on every run: at best no effect, never fixed.
-          expect(['worse', 'no-effect'], JSON.stringify(verdict)).toContain(
-            verdict?.outcome,
-          );
-          expect(judged.state, JSON.stringify(judged)).not.toBe('resolved');
-          expect(judged.state).not.toBe('fixing');
+          // The pattern shows on every run after the merge, against fewer than half before.
+          expect(verdict?.outcome, JSON.stringify(verdict)).toBe('worse');
+          expect(judged.state, JSON.stringify(judged)).toBe('surfaced');
         },
         120_000,
       );
