@@ -86,6 +86,7 @@ describe('ReplaySet', () => {
       createdAt: NOW,
       refreshedAt: NOW,
       lastRefresh: null,
+      failedRefreshes: null,
       stationGoneAt: null,
       dropped: [],
       version: 1,

@@ -17,6 +17,9 @@ const NO_MAINTENANCE_STATION =
 const NO_FILING =
   'The line does not file tasks by itself, so it waits for you to file one.';
 
+const SEARCH_FAILED =
+  "Spotlight couldn't start the search; it tries again later.";
+
 const NO_MEMORY_PROPOSAL =
   'Spotlight proposes no memory change by itself, so it waits for you.';
 
@@ -50,9 +53,11 @@ export const waitingReasonOf = (
 
   switch (filesTo) {
     case 'search':
-      return line.searches && pattern.searchesAutomatically(now)
-        ? null
-        : NO_SEARCHES;
+      if (!line.searches || !pattern.searchesAutomatically(now)) {
+        return NO_SEARCHES;
+      }
+
+      return pattern.searchFailedAt === null ? null : SEARCH_FAILED;
     case 'task':
       if (!line.takesTasks) {
         return NO_MAINTENANCE_STATION;

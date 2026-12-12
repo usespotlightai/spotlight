@@ -156,6 +156,7 @@ const travelled = (search: Search): Search => {
 };
 
 const cutoffAt = (before: Date): RefreshCutoff => ({
+  at: NOW,
   before,
   unfilledBefore: before,
   size: REPLAY_SET_SIZE,
@@ -657,6 +658,7 @@ describe('replays, candidates and sets a search stores', () => {
     ).toEqual(['set_1']);
     expect(
       await sets.dueForRefresh({
+        at: NOW,
         before: NOW,
         unfilledBefore: later(1),
         size: 2,
@@ -665,6 +667,7 @@ describe('replays, candidates and sets a search stores', () => {
     expect(
       (
         await sets.dueForRefresh({
+          at: NOW,
           before: NOW,
           unfilledBefore: later(1),
           size: 3,

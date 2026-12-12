@@ -48,6 +48,29 @@ describe('Retry', () => {
     expect(retry.nextAttemptAt(3, noon)).toBeNull();
   });
 
+  it('retries without limit, never waiting longer than its maximum delay', () => {
+    const retry = Retry.unlimited({
+      initialDelayMs: 5_000,
+      maxDelayMs: 120_000,
+    });
+
+    expect(retry.exhaustedAfter(1_000_000)).toBe(false);
+    expect(retry.nextUnlimitedAttemptAt(1, noon)).toEqual(later(5_000));
+    expect(retry.nextUnlimitedAttemptAt(1_000_000, noon)).toEqual(
+      later(120_000),
+    );
+    expect(() =>
+      Retry.backoff({
+        maxAttempts: 3,
+        initialDelayMs: 0,
+        maxDelayMs: 0,
+      }).nextUnlimitedAttemptAt(1, noon),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Retry.unlimited({ initialDelayMs: 10, maxDelayMs: 5 }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('rejects a backoff that allows no second attempt or waits backwards', () => {
     expect(() =>
       Retry.backoff({ maxAttempts: 1, initialDelayMs: 0, maxDelayMs: 0 }),

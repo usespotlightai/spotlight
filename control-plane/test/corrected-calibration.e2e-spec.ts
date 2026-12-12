@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import {
@@ -11,6 +13,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { ReplaySetViews } from '@replays/application/services/replay-set-views.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
@@ -54,6 +57,7 @@ const NEWEST_BACK = randomUUID();
 const MOSTLY_BACK = randomUUID();
 const REPLIED = randomUUID();
 const REBASED = randomUUID();
+const BEFORE_KEYS = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -433,6 +437,7 @@ beforeAll(async () => {
       { id: MOSTLY_BACK, key: 'mostly-back', name: 'Mostly back' },
       { id: REPLIED, key: 'replied', name: 'Replied' },
       { id: REBASED, key: 'rebased', name: 'Rebased' },
+      { id: BEFORE_KEYS, key: 'before-keys', name: 'Before keys' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -450,7 +455,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 10,
+      position: 11,
       kind: 'completed',
     },
   ]);
@@ -1126,4 +1131,77 @@ describe('a calibration both ways: replays should pass what people accepted and 
       todo: 'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds a test.” (failed in 12) may be stricter than the team. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
     });
   }, 180_000);
+});
+
+describe('a replay set of runs dispatched before briefed memories were named by key (R11-P3-37)', () => {
+  const MIGRATION = readFileSync(
+    join(__dirname, '../drizzle/20261212140242_r11_briefed_memories_keyed.sql'),
+    'utf8',
+  );
+  const accepted: string[] = [];
+
+  it('fails to refresh, then waits longer before each retry rather than trying again at once', async () => {
+    for (let at = 0; at < 3; at += 1) {
+      accepted.push(
+        await aRun(await aTask(BEFORE_KEYS), true, new Date(), {
+          stationId: BEFORE_KEYS,
+        }),
+      );
+    }
+    await runEnded(app, {
+      workspaceId: team.workspaceId.value,
+      stationId: BEFORE_KEYS,
+    });
+    // As #1344 left them: a briefed memory named by `handle`.
+    await db.execute(sql`
+      update ${schema.dispatch}
+      set briefed_memories = ${JSON.stringify({
+        briefed: [{ id: randomUUID(), handle: 'M-2' }],
+        omitted: [],
+      })}::jsonb
+      where ${schema.dispatch.id} in (${sql.join(
+        accepted.map((each) => sql`${each}`),
+        sql`, `,
+      )})
+    `);
+    const sets = app.get(DrizzleReplaySetRepository);
+    const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));
+
+    await expect(
+      app.get(RefreshReplaySets).refreshBefore(set.id),
+    ).rejects.toThrow(/reading 'trim'/);
+
+    await app.get(RefreshReplaySets).processDue();
+    const failed = present(await sets.find(set.id)).failedRefreshes;
+
+    expect(failed?.count).toBe(1);
+    expect(present(failed).retryAt.getTime()).toBeGreaterThan(Date.now());
+    // The station's replay set says it is not refreshing, so a failure that lasts is never hidden.
+    expect(
+      (await app.get(ReplaySetViews).of(present(await sets.find(set.id))))
+        .refreshRetryAt,
+    ).toBe(present(failed).retryAt.toISOString());
+
+    await app.get(RefreshReplaySets).processDue();
+
+    expect(present(await sets.find(set.id)).failedRefreshes).toEqual(failed);
+  }, 120_000);
+
+  it('refreshes once its runs are named by key, and forgets its failures', async () => {
+    await db.execute(sql.raw(MIGRATION));
+    const sets = app.get(DrizzleReplaySetRepository);
+    const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));
+
+    expect(await app.get(RefreshReplaySets).refreshBefore(set.id)).toBe(true);
+
+    const refreshed = present(await sets.find(set.id));
+
+    expect(refreshed.runs.map((each) => each.value).sort()).toEqual(
+      [...accepted].sort(),
+    );
+    expect(refreshed.failedRefreshes).toBeNull();
+    expect((await app.get(ReplaySetViews).of(refreshed)).refreshRetryAt).toBe(
+      null,
+    );
+  }, 120_000);
 });

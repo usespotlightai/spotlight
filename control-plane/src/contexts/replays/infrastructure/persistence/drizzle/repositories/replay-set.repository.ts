@@ -7,6 +7,7 @@ import {
 } from '@platform/persistence/drizzle/violations';
 import {
   type DroppedRun,
+  type FailedRefreshes,
   ReplaySet,
   type ReplaySetRefresh,
 } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -41,6 +42,7 @@ import {
   inArray,
   isNull,
   lt,
+  lte,
   or,
   type SQL,
   sql,
@@ -103,6 +105,10 @@ const toSet = (row: SetRow, entries: readonly EntryRow[]): ReplaySet =>
     createdAt: row.createdAt,
     refreshedAt: row.refreshedAt,
     lastRefresh: refreshOf(row.lastRefresh),
+    failedRefreshes:
+      row.refreshRetryAt === null
+        ? null
+        : { count: row.failedRefreshes, retryAt: row.refreshRetryAt },
     stationGoneAt: row.stationGoneAt,
     dropped: row.dropped.map((each) => ({
       runId: RunId.of(each.runId),
@@ -110,6 +116,11 @@ const toSet = (row: SetRow, entries: readonly EntryRow[]): ReplaySet =>
     })),
     version: row.version,
   });
+
+const storedFailedRefreshesOf = (failed: FailedRefreshes | null) => ({
+  failedRefreshes: failed?.count ?? 0,
+  refreshRetryAt: failed?.retryAt ?? null,
+});
 
 @Injectable()
 export class DrizzleReplaySetRepository implements ReplaySetRepository {
@@ -163,6 +174,10 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
         and(
           isNull(replaySet.stationGoneAt),
           or(
+            isNull(replaySet.refreshRetryAt),
+            lte(replaySet.refreshRetryAt, cutoff.at),
+          ),
+          or(
             isNull(replaySet.refreshedAt),
             lt(replaySet.refreshedAt, cutoff.before),
             and(
@@ -203,6 +218,7 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
             createdAt: added.createdAt,
             refreshedAt: added.refreshedAt,
             lastRefresh: storedRefreshOf(added.lastRefresh),
+            ...storedFailedRefreshesOf(added.failedRefreshes),
             dropped: storedDroppedOf(added.dropped),
             version: added.version,
           }),
@@ -237,6 +253,7 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
             .set({
               refreshedAt: saved.refreshedAt,
               lastRefresh: storedRefreshOf(saved.lastRefresh),
+              ...storedFailedRefreshesOf(saved.failedRefreshes),
               stationGoneAt: saved.stationGoneAt,
               dropped: storedDroppedOf(saved.dropped),
               version: saved.version + 1,

@@ -232,6 +232,7 @@ const atVersion = (set: ReplaySet, version: number): ReplaySet =>
     createdAt: set.createdAt,
     refreshedAt: set.refreshedAt,
     lastRefresh: set.lastRefresh,
+    failedRefreshes: set.failedRefreshes,
     stationGoneAt: set.stationGoneAt,
     dropped: set.dropped,
     version,

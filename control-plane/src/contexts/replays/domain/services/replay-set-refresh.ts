@@ -47,12 +47,14 @@ export const replayableUpToTheirAsk = <Run extends Replayable>(
   );
 
 export interface RefreshCutoff {
+  readonly at: Date;
   readonly before: Date;
   readonly unfilledBefore: Date;
   readonly size: number;
 }
 
 export const refreshCutoff = (at: Date): RefreshCutoff => ({
+  at,
   before: new Date(at.getTime() - REPLAY_SET_REFRESH_EVERY_MS),
   unfilledBefore: new Date(at.getTime() - UNFILLED_SET_REFRESH_EVERY_MS),
   size: REPLAY_SET_SIZE,
@@ -63,6 +65,7 @@ export const isDueForRefresh = (
   cutoff: RefreshCutoff,
 ): boolean =>
   !set.isAtGoneStation &&
+  (set.failedRefreshes === null || set.failedRefreshes.retryAt <= cutoff.at) &&
   (set.refreshedAt === null ||
     set.refreshedAt < cutoff.before ||
     (set.entries.length < cutoff.size &&
