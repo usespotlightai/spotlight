@@ -4,10 +4,7 @@ import type {
   PushOnBaseDto,
 } from '@github/application/ports/branch-pushes.port';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
-import {
-  baseTipAt,
-  headsAgainstBase,
-} from '@github/domain/services/pushes-on-base';
+import { headsAgainstBase } from '@github/domain/services/pushes-on-base';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -39,7 +36,7 @@ export class BranchPushes implements BranchPushesPort {
     });
 
     if (!nonEmpty(branch) || !nonEmpty(base)) {
-      return [];
+      return null;
     }
 
     const pushed = await this.activity.pushesTo(
@@ -68,8 +65,7 @@ export class BranchPushes implements BranchPushesPort {
       return null;
     }
 
-    const against = headsAgainstBase(heads, pushed, onBase, until);
-    const started = baseTipAt(onBase, startedAt);
+    const against = headsAgainstBase(heads, pushed, onBase, until, startedAt);
 
     return Promise.all(
       against.map(async (each) => {
@@ -98,9 +94,9 @@ export class BranchPushes implements BranchPushesPort {
           changed: head.changed,
           baseChangedSince: await changedAfter(builtOn),
           baseChangedSinceStart:
-            started === null || started === builtOn
+            each.baseAtStart === null || each.baseAtStart === builtOn
               ? null
-              : await changedAfter(started),
+              : await changedAfter(each.baseAtStart),
         };
       }),
     );

@@ -322,6 +322,16 @@ describe('recording review feedback as corrections', () => {
     ]);
   });
 
+  it('queues a person’s review for its cause by commit order, as an agent review’s, since the base may have moved under the run’s push (R11-P3-30)', async () => {
+    const { service, added, readLater } = recording();
+
+    await service.reviewed(REVIEW);
+    await service.commented(COMMENT);
+
+    expect(readLater).toEqual(added.map((each) => each.id.value));
+    expect(readLater).toHaveLength(2);
+  });
+
   it('records a review body only once when GitHub sends it again', async () => {
     const { service, added } = recording();
 

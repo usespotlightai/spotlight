@@ -393,9 +393,8 @@ export class RecordCorrections {
       return;
     }
 
-    // Whether the base moved under it is read by commit order on GitHub afterwards, so recording never waits on GitHub.
     await this.transaction.inTransaction(async () => {
-      const added = await this.recordedOn(
+      await this.recordedOn(
         task,
         {
           runId: reviewed.runId,
@@ -415,10 +414,6 @@ export class RecordCorrections {
           at: note.at,
         },
       );
-
-      if (added?.causeReadAfterRecording) {
-        await this.corrections.readCauseLater(added.id);
-      }
     });
   }
 
@@ -535,7 +530,9 @@ export class RecordCorrections {
       (await this.work.agentRunBefore(task.id, recorded.at));
 
     if (run) {
-      await this.recordedOn(task, run, recorded);
+      await this.transaction.inTransaction(() =>
+        this.recordedOn(task, run, recorded),
+      );
       return;
     }
 
@@ -592,6 +589,11 @@ export class RecordCorrections {
     });
 
     await this.corrections.add(added);
+
+    // Whether the base moved under the run's push is read by commit order on GitHub afterwards, so recording never waits on GitHub.
+    if (added.causeReadAfterRecording) {
+      await this.corrections.readCauseLater(added.id);
+    }
 
     await this.withoutRun.remove({
       taskId: task.id,

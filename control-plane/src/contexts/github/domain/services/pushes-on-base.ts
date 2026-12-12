@@ -12,6 +12,8 @@ export interface HeadAgainstBase {
   readonly baseTip: string;
   // The base's tip by the branch's next push or `until`, whichever came first.
   readonly baseThen: string;
+  // The base's tip when the run started, never past the push of its head; null when the listed pushes or the start do not say.
+  readonly baseAtStart: string | null;
 }
 
 const latest = (pushes: readonly BranchPush[]): BranchPush | null =>
@@ -25,6 +27,7 @@ export const headsAgainstBase = (
   branch: readonly BranchPush[],
   base: readonly BranchPush[],
   until: Date,
+  startedAt: Date | null,
 ): readonly HeadAgainstBase[] =>
   heads.flatMap((head) => {
     const pushed = latest(branch.filter((each) => each.after === head));
@@ -46,11 +49,21 @@ export const headsAgainstBase = (
       ),
     );
 
-    return [{ head, baseTip: tip.after, baseThen: then?.after ?? tip.after }];
+    return [
+      {
+        head,
+        baseTip: tip.after,
+        baseThen: then?.after ?? tip.after,
+        baseAtStart: baseTipAt(
+          base.filter((each) => each.id < pushed.id),
+          startedAt,
+        ),
+      },
+    ];
   });
 
-// The base's tip when a run started, by the pushes GitHub listed: null when they do not reach back that far, or the run's start is unknown.
-export const baseTipAt = (
+// The base's tip at a time, by the pushes GitHub listed: null when they do not reach back that far, or the time is unknown.
+const baseTipAt = (
   base: readonly BranchPush[],
   at: Date | null,
 ): string | null =>

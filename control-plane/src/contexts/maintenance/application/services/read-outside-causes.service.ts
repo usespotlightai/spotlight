@@ -44,7 +44,7 @@ interface Unanswered {
   readonly until: Date | null;
 }
 
-// Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
+// Reads by commit order whether a send-back recorded earlier came of its base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
 export class ReadOutsideCauses implements PendingJobsPort {
   readonly name = 'Outside cause reading';
 
@@ -102,7 +102,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
         this.#restsUntil = outcome.until ?? new Date(now.getTime() + RETRY_MS);
         this.logger.info(
           { read: outcomes.length, until: this.#restsUntil.toISOString() },
-          'GitHub did not say whether agent-review feedback came of its base moving; reading again later',
+          'GitHub did not say whether a send-back came of its base moving; reading again later',
         );
         return;
       }
@@ -133,7 +133,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
           moved: outcomes.filter((each) => each === 'moved').length,
           left,
         },
-        'Read whether agent-review feedback recorded earlier came of its base moving',
+        'Read whether a send-back recorded earlier came of its base moving',
       );
     }
   }
@@ -273,12 +273,12 @@ export class ReadOutsideCauses implements PendingJobsPort {
       if (error instanceof UpstreamError) {
         this.logger.warn(
           about,
-          'Could not read whether agent-review feedback came of its base moving',
+          'Could not read whether a send-back came of its base moving',
         );
       } else {
         this.logger.error(
           about,
-          'Reading whether agent-review feedback came of its base moving failed',
+          'Reading whether a send-back came of its base moving failed',
         );
       }
       return { kind: 'unanswered', until: null };

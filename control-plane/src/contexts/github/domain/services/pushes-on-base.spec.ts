@@ -1,7 +1,4 @@
-import {
-  baseTipAt,
-  headsAgainstBase,
-} from '@github/domain/services/pushes-on-base';
+import { headsAgainstBase } from '@github/domain/services/pushes-on-base';
 import { describe, expect, it } from 'vitest';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 10, 10, minute));
@@ -26,10 +23,21 @@ describe('headsAgainstBase', () => {
         ],
         base,
         LATER,
+        null,
       ),
     ).toEqual([
-      { head: 'head_1', baseTip: 'base_1', baseThen: 'base_2' },
-      { head: 'head_2', baseTip: 'base_2', baseThen: 'base_3' },
+      {
+        head: 'head_1',
+        baseTip: 'base_1',
+        baseThen: 'base_2',
+        baseAtStart: null,
+      },
+      {
+        head: 'head_2',
+        baseTip: 'base_2',
+        baseThen: 'base_3',
+        baseAtStart: null,
+      },
     ]);
   });
 
@@ -40,8 +48,16 @@ describe('headsAgainstBase', () => {
         [{ id: 15, after: 'head_1', at: at(1) }],
         base,
         at(3),
+        null,
       ),
-    ).toEqual([{ head: 'head_1', baseTip: 'base_1', baseThen: 'base_2' }]);
+    ).toEqual([
+      {
+        head: 'head_1',
+        baseTip: 'base_1',
+        baseThen: 'base_2',
+        baseAtStart: null,
+      },
+    ]);
   });
 
   it('says the base stood still when the branch pushed again first', () => {
@@ -54,8 +70,16 @@ describe('headsAgainstBase', () => {
         ],
         base,
         LATER,
+        null,
       ),
-    ).toEqual([{ head: 'head_1', baseTip: 'base_2', baseThen: 'base_2' }]);
+    ).toEqual([
+      {
+        head: 'head_1',
+        baseTip: 'base_2',
+        baseThen: 'base_2',
+        baseAtStart: null,
+      },
+    ]);
   });
 
   it('reads nothing of a head GitHub never took a push of, or one older than the base pushes it knows', () => {
@@ -65,21 +89,38 @@ describe('headsAgainstBase', () => {
         [{ id: 5, after: 'early', at: at(0) }],
         base,
         LATER,
+        null,
       ),
     ).toEqual([]);
   });
 });
 
-describe('baseTipAt', () => {
+describe('the base when the run that pushed a head started', () => {
   const base = [
-    { id: 40, after: 'base_3', at: at(4) },
     { id: 20, after: 'base_2', at: at(2) },
+    { id: 40, after: 'base_3', at: at(4) },
+    { id: 60, after: 'merged', at: at(6) },
   ];
+  const startingAt = (startedAt: Date | null) =>
+    headsAgainstBase(
+      ['head_1'],
+      [
+        { id: 30, after: 'head_1', at: at(3) },
+        { id: 70, after: 'forced', at: at(7) },
+      ],
+      base,
+      LATER,
+      startedAt,
+    )[0]?.baseAtStart;
 
-  it('reads the base’s tip when a run started, and nothing when the listed pushes or the start do not say (DDD audit)', () => {
-    expect(baseTipAt(base, at(3))).toBe('base_2');
-    expect(baseTipAt(base, at(4))).toBe('base_3');
-    expect(baseTipAt(base, at(1))).toBeNull();
-    expect(baseTipAt(base, null)).toBeNull();
+  it('is the base’s tip at the start, and nothing when the listed pushes or the start do not say', () => {
+    expect(startingAt(at(2))).toBe('base_2');
+    expect(startingAt(at(1))).toBeNull();
+    expect(startingAt(null)).toBeNull();
+  });
+
+  it('never reads base work after the head’s own push, however late the start reads, so a later merge or force-push changes nothing (R11-P3-30)', () => {
+    expect(startingAt(at(5))).toBe('base_2');
+    expect(startingAt(new Date(Date.UTC(2027, 0, 10)))).toBe('base_2');
   });
 });

@@ -149,4 +149,51 @@ describe('BranchPushes', () => {
     ]);
     expect(asked).toEqual(['m2...h0', 'm0...m3', 'm2...m3']);
   });
+
+  it('reads the send-back the same after a later force-push and merge, however late the run’s start reads (R11-P3-30)', async () => {
+    const asked: string[] = [];
+    const known = activity(asked);
+
+    expect(
+      await new BranchPushes(mergeability, {
+        ...known,
+        pushesTo: async (workspace, repository, branch, before) =>
+          branch === 'main'
+            ? known.pushesTo(workspace, repository, branch, before)
+            : [
+                { id: 60, after: 'forced', at: at(10) },
+                { id: 20, after: 'h1', at: at(2) },
+              ],
+      }).onBase(
+        WORKSPACE,
+        PULL_REQUEST,
+        ['h1'],
+        at(5),
+        new Date(Date.UTC(2027, 0, 10)),
+      ),
+    ).toEqual([
+      {
+        head: 'h1',
+        changed: ['CHANGELOG.md', 'api/src/a.ts'],
+        baseChangedSince: ['CHANGELOG.md'],
+        baseChangedSinceStart: null,
+      },
+    ]);
+  });
+
+  it('says it does not know when GitHub names no branch or base for the pull request (R11-P3-30)', async () => {
+    expect(
+      await new BranchPushes(
+        {
+          mergeabilityOf: async () => ({
+            state: 'merged' as const,
+            mergeable: null,
+            branch: null,
+            base: 'main',
+          }),
+        },
+        activity([]),
+      ).onBase(WORKSPACE, PULL_REQUEST, ['h1'], at(5), null),
+    ).toBeNull();
+  });
 });
