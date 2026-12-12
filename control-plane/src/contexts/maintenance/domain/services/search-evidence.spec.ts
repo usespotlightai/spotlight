@@ -103,13 +103,28 @@ describe('what a station search compares on for a pattern', () => {
       shows: 'Implementation never loads the skill release-notes',
       gate: 'no',
       proof: 'canary',
-      unusedSkills: ['release-notes'],
+      unused: [{ kind: 'skill', name: 'release-notes' }],
       tasks: [TaskId.of('task_a'), TaskId.of('task_b')],
       runs: [],
       recent: null,
       countsToolErrors: false,
       claim: null,
     });
+  });
+
+  it('names a tool no run used as unused, as it does a skill (R11-P3-25)', () => {
+    expect(
+      searchEvidenceOf(
+        found({
+          detector: 'unused-skill',
+          subject: 'tool:checks',
+          summary: 'Implementation never calls the tool checks',
+          examples: [],
+          runs: 37,
+          tasks: 2,
+        }),
+      )?.unused,
+    ).toEqual([{ kind: 'tool', name: 'checks' }]);
   });
 
   it('says how often the pattern came, over the days since it was first seen, when asked as of a time', () => {

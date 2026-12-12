@@ -3,6 +3,7 @@ import type { CanaryPass } from '@replays/domain/value-objects/canary-state';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
+import { provedUnused } from '@replays/domain/value-objects/unused-part';
 
 // Whether a canary of the change could run and decide within the line's window at the station's volume.
 export type CanaryOutlook =
@@ -36,10 +37,7 @@ const removesOnlyUnused = ({
   changes.length > 0 &&
   changes.every(
     (each) =>
-      each.part === 'skill' &&
-      each.kind === 'removed' &&
-      each.name !== null &&
-      aim.unusedSkills.includes(each.name),
+      each.kind === 'removed' && provedUnused(aim.unused, each.part, each.name),
   ) &&
   change.proof?.control.verdict === 'held' &&
   !change.needsAPerson;

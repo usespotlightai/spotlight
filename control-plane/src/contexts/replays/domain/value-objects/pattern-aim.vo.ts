@@ -1,5 +1,6 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { upperTailOf } from '@replays/domain/services/sign-test';
+import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -88,8 +89,8 @@ export class PatternAim {
     readonly runs: readonly PatternRun[],
     readonly reproduction: PatternReproduction | null,
     readonly proof: PatternProof,
-    // The skills the pattern proved no run used: its fix removes them, which the hiding checks would otherwise leave to a person.
-    readonly unusedSkills: readonly string[],
+    // The skills and tools the pattern proved no run used: its fix may remove them.
+    readonly unused: readonly UnusedPart[],
     readonly recent: PatternRecent | null,
     // Its signal is a failing tool call: a fix shows as fewer tool errors.
     readonly countsToolErrors: boolean,
@@ -107,7 +108,7 @@ export class PatternAim {
     runs: readonly PatternRun[];
     reproduction?: PatternReproduction | null;
     proof?: PatternProof;
-    unusedSkills?: readonly string[];
+    unused?: readonly UnusedPart[];
     recent?: PatternRecent | null;
     countsToolErrors?: boolean;
     claim?: string | null;
@@ -194,7 +195,7 @@ export class PatternAim {
       input.runs.map((each) => ({ ...each })),
       reproduction,
       proof,
-      [...(input.unusedSkills ?? [])],
+      (input.unused ?? []).map((each) => ({ ...each })),
       recent && { ...recent },
       input.countsToolErrors ?? false,
       input.claim ?? null,
@@ -215,7 +216,7 @@ export class PatternAim {
       runs: this.runs,
       reproduction: this.reproduction,
       proof: this.proof,
-      unusedSkills: this.unusedSkills,
+      unused: this.unused,
       recent: this.recent,
       countsToolErrors: this.countsToolErrors,
       claim: this.claim,

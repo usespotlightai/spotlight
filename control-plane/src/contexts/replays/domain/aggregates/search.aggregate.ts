@@ -10,6 +10,7 @@ import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-plan
 import { SearchStarted } from '@replays/domain/events/search-started.event';
 import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import { NoLeftCandidateError } from '@replays/domain/exceptions/no-left-candidate.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
 import { SearchIterationClosedError } from '@replays/domain/exceptions/search-iteration-closed.error';
@@ -2247,6 +2248,41 @@ export class Search extends EventRecorder {
     );
 
     return recorded;
+  }
+
+  // A person takes the best candidate the pick left to a person, so its config pull request opens.
+  leftCandidateTaken(): Search {
+    const { stage } = this.state;
+    const pick = stage.kind === 'finished' ? stage.pick : null;
+
+    if (
+      stage.kind !== 'finished' ||
+      pick?.outcome !== 'declined' ||
+      !pick.leftToAPerson
+    ) {
+      throw new NoLeftCandidateError();
+    }
+
+    const candidateId = pick.leftToAPerson;
+    const taken = this.with({
+      stage: {
+        ...stage,
+        pick: routedPickOf(
+          {
+            outcome: 'picked',
+            candidateId,
+            ...(pick.proofs ? { proofs: pick.proofs } : {}),
+          },
+          this.state.aim?.provesOnCanary === true,
+        ),
+      },
+    });
+
+    taken.record(
+      new SearchCandidatePicked(this.id, this.workspaceId, candidateId),
+    );
+
+    return taken;
   }
 
   pickWithdrawn(reason: SearchPickDecline): Search {

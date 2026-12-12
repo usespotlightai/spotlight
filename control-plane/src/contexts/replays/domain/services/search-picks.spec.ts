@@ -424,7 +424,11 @@ describe('autoPickOf', () => {
 
     expect(
       autoPickOf(scoresOf(flagged), 'success', THRESHOLD, NO_CONSTRAINTS),
-    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    ).toEqual({
+      outcome: 'declined',
+      reason: 'needs-a-person',
+      leftToAPerson: CandidateId.of('quiet'),
+    });
     expect(
       autoPickOf(scoresOf(removedTool), 'success', THRESHOLD, {
         ...NO_CONSTRAINTS,
@@ -442,7 +446,11 @@ describe('autoPickOf', () => {
           },
         ],
       }),
-    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    ).toEqual({
+      outcome: 'declined',
+      reason: 'needs-a-person',
+      leftToAPerson: CandidateId.of('fewer-tools'),
+    });
     expect(
       autoPickOf(
         scoresOf(flagged, scored('good', { heldOutScore: 0.8 })),

@@ -18,7 +18,7 @@ export const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     proof: stored.proof ?? 'replay',
     recent: stored.recent ?? null,
     countsToolErrors: stored.countsToolErrors ?? false,
-    unusedSkills: stored.unusedSkills ?? [],
+    unused: stored.unused ?? [],
     claim: stored.claim ?? null,
     quiet: stored.quiet ?? false,
   });
@@ -37,7 +37,7 @@ export const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     proof: aim.proof,
     recent: aim.recent,
     countsToolErrors: aim.countsToolErrors,
-    unusedSkills: [...aim.unusedSkills],
+    unused: aim.unused.map((each) => ({ ...each })),
     claim: aim.claim,
     quiet: aim.quiet,
   };

@@ -306,6 +306,7 @@ describe('a pattern from corrections', () => {
       at: at(1),
       comparedOn: null,
       seenTasks: null,
+      handOver: null,
       reason:
         'No candidate did better than the live config on the searched tasks.',
       waitsFor: 'team',
@@ -358,6 +359,30 @@ describe('a pattern from corrections', () => {
     ).toBe('fixing');
   });
 
+  it('keeps the candidate its search left to a person only while it waits for the team (R11-P3-25)', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    const handOver = {
+      searchId: 'search_1',
+      candidate: 'no-checks-tool',
+      evidence: 'Its best candidate, no-checks-tool, passed every other check.',
+      changes: [
+        {
+          part: 'tool',
+          name: 'checks',
+          kind: 'removed' as const,
+          was: null,
+          now: null,
+        },
+      ],
+    };
+    const ended = (waitsFor: 'team' | 'canary') =>
+      fixing.searchEnded('Left to a person.', at(1), waitsFor, null, handOver)
+        .searchEnd?.handOver;
+
+    expect(ended('team')).toEqual(handOver);
+    expect(ended('canary')).toBeNull();
+  });
+
   it('records that it waits for a canary when replay cannot prove a fix for it', () => {
     const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
 
@@ -369,6 +394,7 @@ describe('a pattern from corrections', () => {
       reason: 'A replay cannot prove a fix.',
       comparedOn: null,
       seenTasks: null,
+      handOver: null,
       waitsFor: 'canary',
     });
   });
@@ -380,6 +406,7 @@ describe('a pattern from corrections', () => {
       waitsFor: 'team' as const,
       comparedOn: null,
       seenTasks: null,
+      handOver: null,
     };
     const waiting = surfacedStation();
 
@@ -431,6 +458,7 @@ describe('a pattern from corrections', () => {
       at: at(1),
       comparedOn: null,
       seenTasks: null,
+      handOver: null,
       reason:
         'Its corrections are about work done at Code Review, not at Build, where it was searched.',
       waitsFor: 'team',

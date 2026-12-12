@@ -92,6 +92,20 @@ export interface PatternSearchEndDto {
 
 export interface PatternSearchEndedDto extends PatternSearchEndDto {
   readonly waitsFor: 'team' | 'canary' | 'retry';
+  readonly handOver: SearchHandOverDto | null;
+}
+
+export interface SearchHandOverDto {
+  readonly searchId: string;
+  readonly candidate: string;
+  readonly evidence: string;
+  readonly changes: readonly {
+    readonly part: string;
+    readonly name: string | null;
+    readonly kind: 'added' | 'removed' | 'changed';
+    readonly was: string | null;
+    readonly now: string | null;
+  }[];
 }
 
 export interface ConfigFixPartDto {

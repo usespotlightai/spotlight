@@ -180,6 +180,8 @@ export type StoredSearchPick = (
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
       readonly compared?: number;
+      // Absent on picks kept before R11-P3-25.
+      readonly leftToAPerson?: string;
     }
 ) & { readonly proofs?: readonly StoredCandidateProof[] };
 
@@ -383,7 +385,10 @@ export interface StoredPatternAim {
   // Absent on aims kept before a search could propose for a canary.
   readonly proof?: 'replay' | 'canary';
   // Absent on aims kept before DOP-16, whose removesSkills named no skill.
-  readonly unusedSkills?: readonly string[];
+  readonly unused?: readonly {
+    readonly part: 'skill' | 'tool';
+    readonly name: string;
+  }[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly countsToolErrors?: boolean;
   // Absent on aims kept before a pattern of corrections could be searched for.

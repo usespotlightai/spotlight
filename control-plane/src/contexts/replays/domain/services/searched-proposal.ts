@@ -14,6 +14,7 @@ import type {
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
+import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
@@ -113,7 +114,7 @@ export const searchedProposalOf = (input: {
   // What the search was asked to fix, such as a pattern Spotlight found.
   readonly askedAbout: readonly string[];
   // The fix removes the skills the pattern names, as for a skill never used.
-  readonly removableSkills?: readonly string[];
+  readonly removable?: readonly UnusedPart[];
 }): SearchedProposal =>
   searchedOf(
     input,
@@ -131,7 +132,7 @@ export const searchedProposalOf = (input: {
           candidate: input.proposed.block,
           hypothesis: input.hypothesis,
           askedAbout: input.askedAbout,
-          removableSkills: input.removableSkills ?? [],
+          removable: input.removable ?? [],
         })
       : [],
   );

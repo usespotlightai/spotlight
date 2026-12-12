@@ -14,6 +14,7 @@ import {
   ConventionalApiController,
 } from '@platform/http/resources/conventional-api';
 import { respondUpdated } from '@platform/http/resources/resource-responses';
+import { OpenLeftCandidatePullRequestCommand } from '@replays/application/commands/open-left-candidate-pull-request.command';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
@@ -82,6 +83,41 @@ export class SearchesController {
       await this.commandBus.execute<StopSearchCommand, ResourceUpdated>(
         new StopSearchCommand(teamId, searchId, actor),
       ),
+      async () => undefined,
+    );
+  }
+
+  @Post('searches/:searchId/left-candidate/pull-request')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    operationId: 'openLeftCandidatePullRequest',
+    summary:
+      'Open the config pull request of the best candidate a search left to a person, as it may hide the failure, for the team to review',
+  })
+  @ApiParam({ name: 'searchId', type: String })
+  @ApiNoContentResponse({
+    description:
+      'The search picked the candidate; its config pull request opens like any other pick’s',
+  })
+  @ApiProblemResponse(
+    HttpStatus.CONFLICT,
+    'The search left no candidate to a person, or the station has an open config pull request',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async openLeftCandidatePullRequest(
+    @Param('teamId') teamId: string,
+    @Param('searchId') searchId: string,
+    @CurrentActor() actor: Actor,
+  ): Promise<void> {
+    await respondUpdated(
+      KIND,
+      await this.commandBus.execute<
+        OpenLeftCandidatePullRequestCommand,
+        ResourceUpdated
+      >(new OpenLeftCandidatePullRequestCommand(teamId, searchId, actor)),
       async () => undefined,
     );
   }

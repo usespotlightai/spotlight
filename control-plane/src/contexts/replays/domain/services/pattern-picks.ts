@@ -13,9 +13,10 @@ import { exceedsRegressionLimit } from '@replays/domain/services/search-regressi
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
-import type {
-  SearchPick,
-  SearchPickDecline,
+import {
+  declinedWith,
+  type SearchPick,
+  type SearchPickDecline,
 } from '@replays/domain/value-objects/search-pick';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -207,7 +208,7 @@ export const patternPickOf = (
         reason,
         compared: gate ? gate.wins + gate.losses : 0,
       }
-    : { outcome: 'declined', reason };
+    : declinedWith(reason, top.candidateId);
 };
 
 /**
@@ -309,11 +310,10 @@ export const canaryPickOf = (
     return { outcome: 'picked', candidateId: fresh.candidateId };
   }
 
-  return {
-    outcome: 'declined',
-    reason:
-      passing.length > 0
-        ? 'rejected-before'
-        : (canaryDeclineOf(top, threshold, constraints) ?? 'no-candidate'),
-  };
+  return declinedWith(
+    passing.length > 0
+      ? 'rejected-before'
+      : (canaryDeclineOf(top, threshold, constraints) ?? 'no-candidate'),
+    top.candidateId,
+  );
 };

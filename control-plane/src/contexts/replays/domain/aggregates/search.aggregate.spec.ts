@@ -9,6 +9,7 @@ import { SearchStarted } from '@replays/domain/events/search-started.event';
 import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidFailureCauseError } from '@replays/domain/exceptions/invalid-failure-cause.error';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import { NoLeftCandidateError } from '@replays/domain/exceptions/no-left-candidate.error';
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
@@ -1892,6 +1893,37 @@ describe('Search', () => {
       expect(() => withdrawn.pickWithdrawn('pull-request-open')).toThrow(
         InvalidSearchError,
       );
+    });
+
+    it('lets a person take the best candidate it left to a person, and no other decline (R11-P3-25)', () => {
+      const finished = holdingOutFinished();
+      const left = finished.picked({
+        outcome: 'declined',
+        reason: 'needs-a-person',
+        leftToAPerson: CandidateId.of('candidate_one'),
+      });
+
+      left.pullEvents();
+
+      const taken = left.leftCandidateTaken();
+
+      expect(taken.pick).toEqual({
+        outcome: 'picked',
+        candidateId: CandidateId.of('candidate_one'),
+      });
+      expect(taken.pullEvents()).toEqual([
+        new SearchCandidatePicked(
+          SEARCH_ID,
+          taken.workspaceId,
+          CandidateId.of('candidate_one'),
+        ),
+      ]);
+      expect(() => taken.leftCandidateTaken()).toThrow(NoLeftCandidateError);
+      expect(() =>
+        finished
+          .picked({ outcome: 'declined', reason: 'needs-a-person' })
+          .leftCandidateTaken(),
+      ).toThrow(NoLeftCandidateError);
     });
   });
 

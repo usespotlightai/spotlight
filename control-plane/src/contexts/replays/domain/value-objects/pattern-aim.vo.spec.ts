@@ -200,7 +200,7 @@ describe('a pattern a search proposes a change for a canary on', () => {
       tasks: tasks.map((each) => TaskId.of(each)),
       runs: [],
       proof: 'canary',
-      unusedSkills: ['release-notes'],
+      unused: [{ part: 'skill', name: 'release-notes' }],
     });
   const entries = (tasks: readonly string[]) =>
     tasks.map((each, at) => ({

@@ -6,6 +6,10 @@ import {
   type KeptFinding,
 } from '@replays/domain/value-objects/hiding-finding';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import {
+  provedUnused,
+  type UnusedPart,
+} from '@replays/domain/value-objects/unused-part';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
@@ -149,17 +153,24 @@ const textFindings = (
   });
 };
 
+const PART_OF = { tools: 'tool', skills: 'skill' } as const;
+
 const removedFindings = (
   field: 'tools' | 'skills',
   was: unknown,
   now: unknown,
   askedAbout: readonly string[],
-  removable: readonly string[] = [],
+  removable: readonly UnusedPart[],
 ): readonly KeptFinding[] => {
-  const kept = new Set([...keysOf(now), ...removable]);
+  const kept = new Set(keysOf(now));
 
   return keysOf(was)
-    .filter((key) => !kept.has(key) && namedIn(key, askedAbout))
+    .filter(
+      (key) =>
+        !kept.has(key) &&
+        !provedUnused(removable, PART_OF[field], key) &&
+        namedIn(key, askedAbout),
+    )
     .map((key) => ({
       kind: 'removed-pattern-tool',
       verdict: 'needs-a-person',
@@ -174,21 +185,26 @@ export const hidingFindingsOf = (input: {
   readonly candidate: StationBlock;
   readonly hypothesis: string;
   readonly askedAbout: readonly string[];
-  // Skills the pattern proved no run used, which its fix may remove.
-  readonly removableSkills?: readonly string[];
+  readonly removable?: readonly UnusedPart[];
 }): readonly HidingFinding[] => {
   const was = input.seed.value;
   const now = input.candidate.value;
 
   return [
     ...textFindings(textOf(was.prompt), textOf(now.prompt), input.hypothesis),
-    ...removedFindings('tools', was.tools, now.tools, input.askedAbout),
+    ...removedFindings(
+      'tools',
+      was.tools,
+      now.tools,
+      input.askedAbout,
+      input.removable ?? [],
+    ),
     ...removedFindings(
       'skills',
       was.skills,
       now.skills,
       input.askedAbout,
-      input.removableSkills,
+      input.removable ?? [],
     ),
   ];
 };

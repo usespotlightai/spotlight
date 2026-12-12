@@ -171,7 +171,7 @@ const asked = (
         : 'The run calls bash, and the call fails with: No such tool',
       gate: forCanary ? 'no' : 'yes',
       proof: forCanary ? 'canary' : 'replay',
-      unusedSkills: forCanary ? ['small-pull-requests'] : [],
+      unused: forCanary ? [{ part: 'skill', name: 'small-pull-requests' }] : [],
       tasks: patternTasks.map((each) => each.taskId),
       runs: patternTasks.map((each) => ({
         runId: each.runId,

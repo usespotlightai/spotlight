@@ -12,9 +12,10 @@ import type { CandidateProof } from '@replays/domain/value-objects/candidate-pro
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
-import type {
-  SearchPick,
-  SearchPickDecline,
+import {
+  declinedWith,
+  type SearchPick,
+  type SearchPickDecline,
 } from '@replays/domain/value-objects/search-pick';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -127,14 +128,19 @@ export const comparedOn = (candidate: Scored): number =>
 const declinedFor = (
   scores: SearchScores,
   reason: SearchPickDecline,
+  top?: CandidateId,
 ): SearchPick => {
   const compared = Math.max(0, ...scores.candidates.map(comparedOn));
 
-  return UNMEASURED.includes(reason) &&
+  if (
+    UNMEASURED.includes(reason) &&
     scores.candidates.length > 0 &&
     compared < MIN_PAIRED_TASKS
-    ? { outcome: 'declined', reason: 'inconclusive', compared }
-    : { outcome: 'declined', reason };
+  ) {
+    return { outcome: 'declined', reason: 'inconclusive', compared };
+  }
+
+  return top ? declinedWith(reason, top) : { outcome: 'declined', reason };
 };
 
 export const autoPickOf = (
@@ -183,5 +189,6 @@ export const autoPickOf = (
         scores,
         declineOf(top, scores.seed, objective, threshold, constraints) ??
           'no-candidate',
+        top.candidateId,
       );
 };

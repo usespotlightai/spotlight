@@ -19,7 +19,10 @@ import type {
   SearchEndWithoutChange,
 } from '@replays/domain/services/search-ask-progress';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
-import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
+import type {
+  CandidateProof,
+  SignTally,
+} from '@replays/domain/value-objects/candidate-proof';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
@@ -412,6 +415,13 @@ const resultsOf = (
 const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;
 
 export const SearchResultWording = {
+  // Why the team may open the best candidate a search left to a person.
+  leftToAPerson(name: string, gate: SignTally | null): string {
+    return gate === null
+      ? `Its best candidate, ${name}, passed every other check but may hide the failure.`
+      : `Its best candidate, ${name}, showed the pattern less often on ${tasksText(gate.wins)}, more often on ${gate.losses}, but may hide the failure.`;
+  },
+
   // A pattern search that waits for new tasks to prove its candidates on.
   waitingForGateTasks(missing: number, needed: number, until: Date): string {
     return `Waiting for ${missing} more failing ${missing === 1 ? 'run' : 'runs'}: its candidates are proven on ${tasksText(needed)} the pattern shows on after they were found, which no proposer saw. It waits until ${until.toISOString().slice(0, 10)}, and spends nothing meanwhile.`;

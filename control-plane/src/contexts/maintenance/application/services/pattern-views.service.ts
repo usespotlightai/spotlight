@@ -645,6 +645,12 @@ export class PatternViews {
             at: pattern.searchEnd.at.toISOString(),
             reason: pattern.searchEnd.reason,
             waitsFor: pattern.searchEnd.waitsFor,
+            handOver: pattern.searchEnd.handOver && {
+              ...pattern.searchEnd.handOver,
+              changes: pattern.searchEnd.handOver.changes.map((each) => ({
+                ...each,
+              })),
+            },
           }
         : null,
       searchRefusal: pattern.searchRefusal

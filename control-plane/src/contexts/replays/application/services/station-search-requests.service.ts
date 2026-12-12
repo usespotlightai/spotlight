@@ -1,5 +1,6 @@
 import type {
   StationSearchAsk,
+  StationSearchHandOver,
   StationSearchProgress,
   StationSearchPullRequest,
   StationSearchRequest,
@@ -16,10 +17,12 @@ import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
   type SearchEndWithoutChange,
+  type LeftCandidate,
   searchAskProgressOf,
   waitsForOf,
 } from '@replays/domain/services/search-ask-progress';
@@ -149,6 +152,7 @@ const SEARCHED_AGAIN =
 const endedOf = (
   end: SearchEndWithoutChange,
   comparedOn: string | null,
+  handOver: StationSearchHandOver | null,
 ): StationSearchProgress => {
   const waitsFor = waitsForOf(end);
   const reason = reasonOf(end);
@@ -162,6 +166,7 @@ const endedOf = (
         : reason,
     waitsFor,
     comparedOn,
+    handOver,
   };
 };
 
@@ -171,6 +176,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly searches: SearchRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
     private readonly canaries: CanaryRepository,
+    private readonly candidates: CandidateRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -253,7 +259,11 @@ export class StationSearchRequests implements StationSearchRequestsPort {
 
     switch (progress.state) {
       case 'ended':
-        return endedOf(progress.end, progress.comparedOn);
+        return endedOf(
+          progress.end,
+          progress.comparedOn,
+          await this.handOverOf(progress.left),
+        );
       case 'proposed':
         return {
           state: 'proposed',
@@ -277,6 +287,23 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       case 'gone':
         return { state: progress.state };
     }
+  }
+
+  private async handOverOf(
+    left: LeftCandidate | undefined,
+  ): Promise<StationSearchHandOver | null> {
+    const candidate = left
+      ? await this.candidates.find(left.candidateId)
+      : null;
+
+    return left && candidate
+      ? {
+          searchId: left.searchId.value,
+          candidate: left.name,
+          evidence: SearchResultWording.leftToAPerson(left.name, left.gate),
+          changes: candidate.changedFrom.changes.map((each) => ({ ...each })),
+        }
+      : null;
   }
 
   async withdraw(withdrawal: StationSearchWithdrawal): Promise<void> {

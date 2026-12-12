@@ -1,3 +1,4 @@
+import type { SearchHandOver } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   type EarlyReadKind,
   RUN_DIGEST_STATES,
@@ -322,6 +323,8 @@ export const pattern = pgTable(
     // What the search compared on (the pattern's signal code, or 'success'), and the tasks of a usage pattern it saw; null where Spotlight did not keep them.
     searchEndComparedOn: text('search_end_compared_on'),
     searchEndSeenTasks: integer('search_end_seen_tasks'),
+    // The best candidate the search left to a person, for the team to open; null when it left none.
+    searchEndHandOver: jsonb('search_end_hand_over').$type<SearchHandOver>(),
     // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
     searchRefusedAt: timestamptz('search_refused_at'),
     searchRefusalReason: text('search_refusal_reason'),

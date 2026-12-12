@@ -12,7 +12,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const aim = (unusedSkills: readonly string[]) =>
+const aim = (skills: readonly string[], tools: readonly string[] = []) =>
   PatternAim.of({
     code: '{"mode":"unused-skill"}',
     shows: 'Build never loads the skill small-pull-requests',
@@ -20,7 +20,10 @@ const aim = (unusedSkills: readonly string[]) =>
     tasks: [TaskId.of('a')],
     runs: [],
     proof: 'canary',
-    unusedSkills,
+    unused: [
+      ...skills.map((name) => ({ part: 'skill' as const, name })),
+      ...tools.map((name) => ({ part: 'tool' as const, name })),
+    ],
   });
 
 const controlOf = (loss: number) => ({
@@ -73,6 +76,16 @@ describe('canaryRouteOf (DOP-16)', () => {
     expect(
       canaryRouteOf({ ...UNDECIDABLE, days: null, onPass: 'merge' }, REMOVAL),
     ).toEqual({ kind: 'unused-removal', days: null, onPass: 'merge' });
+  });
+
+  it('routes the removal of a tool the pattern proved unused as it does a skill’s (R11-P3-25)', () => {
+    expect(
+      canaryRouteOf(UNDECIDABLE, {
+        ...REMOVAL,
+        aim: aim([], ['checks']),
+        changes: [{ ...REMOVAL.changes[0], part: 'tool', name: 'checks' }],
+      }),
+    ).toEqual({ kind: 'unused-removal', days: 60, onPass: 'suggest' });
   });
 
   it('leaves any other undecidable change to a person, as one removing a skill the pattern did not prove unused', () => {
