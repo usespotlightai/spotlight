@@ -1,5 +1,6 @@
 import {
   type CalibrationMeasure,
+  type KeptAgainst,
   StationCalibration,
 } from '@replays/domain/aggregates/station-calibration.aggregate';
 import {
@@ -129,8 +130,7 @@ export const seedCalibrates = (
     status &&
     'calibration' in status &&
     decides(status.kind) &&
-    status.calibration.setId.equals(set.id) &&
-    set.changedAt.getTime() <= status.calibration.measuredAt.getTime()
+    status.calibration.readsSetAsItStands(set)
   );
 
 export interface SettledReading {
@@ -441,12 +441,12 @@ export const calibrationFrom = (
   >,
   measures: readonly CalibrationMeasure[],
   standard: CalibrationStandard,
-  question: ReferenceQuestion,
+  set: KeptAgainst,
   kept: StationCalibration | null = null,
 ): StationCalibration | null =>
   measures.reduce<StationCalibration | null>((current, measure) => {
     if (current) {
-      return current.remeasured(measure, standard, question);
+      return current.remeasured(measure, standard, set);
     }
 
     return StationCalibration.measured({ ...config, ...measure });

@@ -14,6 +14,13 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
+// The set a reading is kept against: the question its judge asks, and when its runs last changed.
+export interface KeptAgainst {
+  readonly id: ReplaySetId;
+  readonly changedAt: Date;
+  readonly referenceQuestion: ReferenceQuestion;
+}
+
 interface State {
   readonly station: ReplayedStation;
   readonly setId: ReplaySetId;
@@ -179,21 +186,33 @@ export class StationCalibration extends EventRecorder {
     return new StationCalibration(this.state, true).changed();
   }
 
+  // Whether it read the set as the set stands: the same set, measured since its runs last changed (R11-P3-31).
+  readsSetAsItStands(set: Pick<KeptAgainst, 'id' | 'changedAt'>): boolean {
+    return (
+      this.state.setId.equals(set.id) &&
+      set.changedAt.getTime() <= this.state.measuredAt.getTime()
+    );
+  }
+
   // A newer reading replaces this one, unless it paired too few tasks, or
-  // read too few on the sides the question decides on, to decide and this one
-  // did. A reading pools every replay of the config, growths with what they grow.
+  // read too few on the sides the question decides on, to decide, while this
+  // one did and still reads the set as it stands. A reading pools every replay
+  // of the config, growths with what they grow.
   remeasured(
     measure: CalibrationMeasure,
     standard: CalibrationStandard,
-    question: ReferenceQuestion,
+    set: KeptAgainst,
   ): StationCalibration {
+    const question = set.referenceQuestion;
+
     if (
       measure.replayId.equals(this.state.replayId)
         ? sameFigures(measure.figures, this.state.figures) &&
           samePassRule(measure.passRule ?? null, this.state.passRule)
         : measure.at < this.state.measuredAt ||
           (!decidesFor(question, measure.figures, standard) &&
-            decidesFor(question, this.state.figures, standard))
+            decidesFor(question, this.state.figures, standard) &&
+            this.readsSetAsItStands(set))
     ) {
       return this;
     }

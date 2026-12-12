@@ -13,6 +13,13 @@ import { describe, expect, it } from 'vitest';
 
 const STANDARD = CalibrationStandard.of({});
 
+// The set the kept reading read, unchanged since.
+const SET = {
+  id: ReplaySetId.of('set_1'),
+  changedAt: NOW,
+  referenceQuestion: 'change',
+} as const;
+
 const figures = (paired: number, succeeded = paired) =>
   figuresOf({
     runs: paired * 2,
@@ -41,7 +48,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
-      'change',
+      SET,
     );
 
     expect(remeasured.replayId.value).toBe('replay_2');
@@ -58,7 +65,7 @@ describe('StationCalibration', () => {
           at: later(-1),
         },
         STANDARD,
-        'change',
+        SET,
       ),
     ).toBe(calibration);
     expect(
@@ -69,7 +76,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
-        'change',
+        SET,
       ),
     ).toBe(calibration);
   });
@@ -93,7 +100,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
-        'change',
+        SET,
       ),
     ).toBe(calibration);
   });
@@ -124,11 +131,26 @@ describe('StationCalibration', () => {
       at: later(1),
     };
 
-    expect(sentBackRead.remeasured(acceptedOnly, STANDARD, 'handover')).toBe(
+    const handover = { ...SET, referenceQuestion: 'handover' } as const;
+
+    expect(sentBackRead.remeasured(acceptedOnly, STANDARD, handover)).toBe(
       sentBackRead,
     );
     expect(
-      sentBackRead.remeasured(acceptedOnly, STANDARD, 'change').replayId.value,
+      sentBackRead.remeasured(acceptedOnly, STANDARD, SET).replayId.value,
+    ).toBe('replay_2');
+    // Once the set's runs changed after it, the kept reading no longer stands for the set, so the newer one replaces it.
+    expect(
+      sentBackRead.remeasured(acceptedOnly, STANDARD, {
+        ...handover,
+        changedAt: later(1),
+      }).replayId.value,
+    ).toBe('replay_2');
+    expect(
+      sentBackRead.remeasured(acceptedOnly, STANDARD, {
+        ...handover,
+        id: ReplaySetId.of('set_2'),
+      }).replayId.value,
     ).toBe('replay_2');
   });
 
@@ -147,7 +169,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
-      'change',
+      SET,
     );
 
     expect(missed).not.toBe(calibration);
@@ -169,7 +191,7 @@ describe('StationCalibration', () => {
           at: later(2),
         },
         STANDARD,
-        'change',
+        SET,
       ),
     ).toThrow('counts more');
   });
@@ -190,7 +212,7 @@ describe('StationCalibration', () => {
           at: later(at),
         },
         STANDARD,
-        'change',
+        SET,
       );
 
     const missed = reread(9, 1);
@@ -215,7 +237,7 @@ describe('StationCalibration', () => {
         at: later(1),
       },
       STANDARD,
-      'change',
+      SET,
     );
 
     expect(
@@ -233,7 +255,7 @@ describe('StationCalibration', () => {
           at: later(2),
         },
         STANDARD,
-        'change',
+        SET,
       ),
     ).toBe(kept);
   });
@@ -265,7 +287,7 @@ describe('StationCalibration', () => {
             at: later(1),
           },
           STANDARD,
-          'change',
+          SET,
         )
         .pullEvents(),
     ).toEqual([]);
@@ -278,7 +300,7 @@ describe('StationCalibration', () => {
             at: later(1),
           },
           STANDARD,
-          'change',
+          SET,
         )
         .pullEvents(),
     ).toEqual([expect.objectContaining(changed)]);
@@ -296,7 +318,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
-        'change',
+        SET,
       ),
     ).toBe(calibration);
   });
@@ -319,7 +341,7 @@ describe('StationCalibration', () => {
           at: later(1),
         },
         STANDARD,
-        'change',
+        SET,
       ).passRule,
     ).toEqual(passRule);
   });
