@@ -12,6 +12,9 @@ export interface InsightsPort {
     runs: readonly RunId[],
   ): Promise<ReadonlyMap<string, OriginalOutcome>>;
 
+  // The runs whose work came back to their station, by Insights' station-success rule.
+  cameBackOf(runs: readonly RunId[]): Promise<ReadonlySet<string>>;
+
   // Each run's number among its task's runs at its station; 1 for the first.
   runNumbersOf(runs: readonly RunId[]): Promise<ReadonlyMap<string, number>>;
 }

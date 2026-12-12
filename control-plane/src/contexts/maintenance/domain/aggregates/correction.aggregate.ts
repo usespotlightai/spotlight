@@ -1,3 +1,4 @@
+import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
@@ -390,7 +391,7 @@ export class Correction extends EventRecorder {
       ...this.s,
       outside,
       classification: explainsAll(outside) ? NOT_A_PATTERN : null,
-    });
+    }).recorded(CorrectionCausedOutside);
   }
 
   // Whether its team sees it among the task's corrections: it counts against its run, or the team retracted it and may undo that.
@@ -443,7 +444,10 @@ export class Correction extends EventRecorder {
   }
 
   private recorded(
-    event: typeof CorrectionRetracted | typeof CorrectionRestored,
+    event:
+      | typeof CorrectionRetracted
+      | typeof CorrectionRestored
+      | typeof CorrectionCausedOutside,
   ): Correction {
     this.record(
       new event(

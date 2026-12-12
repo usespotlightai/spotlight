@@ -16,6 +16,8 @@ export const effectiveEndingOf = (
     : end.ending;
 
 export interface ClassifiedRun extends LabelEvidence {
+  // The send-back that brought its work back had a cause outside the run (R11-P3-34).
+  readonly sentBackOutside: boolean;
   readonly asked: boolean;
   readonly answered: boolean;
   readonly approvalAnswered: boolean;
@@ -44,15 +46,17 @@ export const resolutionOf = (run: ClassifiedRun): RunResolution => {
   return movesOn(run) ? 'moved-on' : 'other';
 };
 
-// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed; else null.
+// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed, unless that send-back had a cause outside the run; else null.
 export const stationVerdictOf = (run: ClassifiedRun): boolean | null => {
   const label = HumanLabel.of(run);
 
   if (label) {
-    return label.passes;
+    return label.passes || run.sentBackOutside;
   }
 
-  return resolutionOf(run) === 'moved-on' ? !run.followed : null;
+  return resolutionOf(run) === 'moved-on'
+    ? !run.followed || run.sentBackOutside
+    : null;
 };
 
 export const dispositionOf = (run: ClassifiedRun): RunDisposition => {

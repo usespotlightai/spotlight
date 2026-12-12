@@ -31,6 +31,11 @@ import {
   type LineHandOffsPort,
 } from '@insights/application/ports/line-hand-offs.port';
 import {
+  RUN_FACTS_REFRESH,
+  type RunFactsRefreshPort,
+} from '@insights/application/ports/run-facts-refresh.port';
+import { SEND_BACK_CAUSES } from '@insights/application/ports/send-back-causes.port';
+import {
   STATION_RUN_COUNTS,
   type StationRunCountsPort,
 } from '@insights/application/ports/station-run-counts.port';
@@ -137,6 +142,10 @@ import {
   RUN_MEASURES,
   type RunMeasuresPort,
 } from '@maintenance/application/ports/run-measures.port';
+import {
+  RUN_SUCCESS,
+  type RunSuccessPort,
+} from '@maintenance/application/ports/run-success.port';
 import {
   RUN_TRAILS,
   type RunTrailsPort,
@@ -264,10 +273,12 @@ import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
 import { RunMeasures } from '@maintenance/infrastructure/acl/run-measures.adapter';
+import { RunSuccess } from '@maintenance/infrastructure/acl/run-success.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { SearchAskTitles } from '@maintenance/infrastructure/acl/search-ask-titles.adapter';
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
+import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
 import { StationCalibrations } from '@maintenance/infrastructure/acl/station-calibrations.adapter';
 import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
@@ -528,6 +539,17 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ) => new PatternAims(new FixReplayAims(patterns, corrections, work, clock)),
   },
   {
+    provide: RUN_SUCCESS,
+    inject: [RUN_FACTS_REFRESH],
+    useFactory: (facts: RunFactsRefreshPort) => new RunSuccess(facts),
+  },
+  {
+    provide: SEND_BACK_CAUSES,
+    inject: [CORRECTIONS],
+    useFactory: (corrections: CorrectionRepository) =>
+      new SendBackCauses(corrections),
+  },
+  {
     provide: CORRECTED_RUNS,
     inject: [CORRECTIONS],
     useFactory: (corrections: CorrectionRepository) =>
@@ -765,6 +787,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTIONS,
       TASK_GROUPINGS,
       REVIEW_DISMISSALS,
+      RUN_SUCCESS,
       STATION_CALIBRATIONS,
       TRANSACTION,
       CLOCK,
@@ -774,6 +797,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       corrections: CorrectionRepository,
       groupings: TaskGroupingRepository,
       dismissals: ReviewDismissalsPort,
+      success: RunSuccessPort,
       calibrations: StationCalibrationsPort,
       transaction: TransactionPort,
       clock: ClockPort,
@@ -783,6 +807,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         corrections,
         groupings,
         dismissals,
+        success,
         calibrations,
         transaction,
         clock,

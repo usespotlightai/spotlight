@@ -8,6 +8,8 @@ import { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence
 import { DrizzleTaskActionsRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-actions.repository';
 import { DrizzleTaskChangeShapeRepository } from '@insights/infrastructure/persistence/drizzle/repositories/task-change-shape.repository';
 import { insightsProjections } from '@insights/presentation/events/insights.projections';
+import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
+import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import type { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import type { EventProjection } from '@shared-kernel/application/ports/event-projection.port';
@@ -50,6 +52,7 @@ export const projectedInsights = (
     pullRequests,
     new DrizzleRunFacts(context),
     new RunEndings(),
+    new SendBackCauses(new DrizzleCorrectionRepository(context, dispatcher)),
     context,
   );
   const pullRequestFacts = new ProjectPullRequestFacts(

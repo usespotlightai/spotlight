@@ -1,4 +1,5 @@
 import type { RunFact } from '@insights/domain/value-objects/run-fact.vo';
+import type { SendBackCause } from '@insights/domain/value-objects/send-back-cause';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -11,6 +12,11 @@ export type RunFactOwner =
       readonly teamId: TeamId;
     }
   | { readonly kind: 'workspace'; readonly workspaceId: WorkspaceId };
+
+export interface StoredSendBackCause {
+  readonly outcomeStored: boolean;
+  readonly sendBackCause: SendBackCause | null;
+}
 
 export interface RunFactsPort {
   lockTasks(taskIds: readonly TaskId[]): Promise<void>;
@@ -26,6 +32,13 @@ export interface RunFactsPort {
   runsOf(owner: RunFactOwner): Promise<readonly RunId[]>;
 
   runsEndedSince(since: Date): Promise<readonly RunId[]>;
+
+  withoutStationOutcome(max: number): Promise<readonly RunId[]>;
+
+  // Of these runs, each stored fact's send-back cause, and whether it was stored with its station outcome.
+  storedCausesAmong(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, StoredSendBackCause>>;
 
   differing(facts: readonly RunFact[]): Promise<readonly RunId[]>;
 

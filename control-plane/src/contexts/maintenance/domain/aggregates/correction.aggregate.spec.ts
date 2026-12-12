@@ -365,8 +365,20 @@ describe('a correction', () => {
           runId: RunId.of('run_1'),
         }),
       ]);
-      expect(sentBack().causedOutside('base-moved').hasEvents).toBe(false);
       expect(retracted.retractedBy(lead, later).hasEvents).toBe(false);
+    });
+
+    it('says a cause outside the run was found, so Insights and calibrations read its send-back again (R11-P3-34)', () => {
+      const caused = sentBack().causedOutside('base-moved');
+
+      expect(caused.pullEvents()).toEqual([
+        expect.objectContaining({
+          kind: 'correction.caused-outside',
+          stationId: StationId.of('station_build'),
+          runId: RunId.of('run_1'),
+        }),
+      ]);
+      expect(caused.causedOutside('base-moved').hasEvents).toBe(false);
     });
 
     it('no longer counts against its run, or waits to be grouped, and its team still sees it to undo', () => {

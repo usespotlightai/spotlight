@@ -44992,6 +44992,31 @@
           "other"
         ]
       },
+      "StationOutcomeCountsResponseDto": {
+        "type": "object",
+        "properties": {
+          "succeeded": {
+            "type": "number",
+            "example": 48,
+            "description": "Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back through their own fault"
+          },
+          "cameBack": {
+            "type": "number",
+            "example": 113,
+            "description": "Runs whose work came back through their own fault: a person sent them back or held them, or the work they handed on came back to their station, with no cause outside the run"
+          },
+          "noVerdict": {
+            "type": "number",
+            "example": 3,
+            "description": "Runs with no station verdict yet"
+          }
+        },
+        "required": [
+          "succeeded",
+          "cameBack",
+          "noVerdict"
+        ]
+      },
       "MoneyResponseDto": {
         "type": "object",
         "properties": {
@@ -45062,6 +45087,20 @@
               }
             ]
           },
+          "stationOutcomes": {
+            "description": "Runs by station success, the rule maintenance, change outcomes and cost patterns judge a station by",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StationOutcomeCountsResponseDto"
+              }
+            ]
+          },
+          "successRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.3,
+            "description": "Succeeded runs as a fraction of the runs with a station verdict; none where none has one"
+          },
           "passed": {
             "type": "number",
             "example": 2,
@@ -45115,6 +45154,8 @@
           "checksFailed",
           "resolutions",
           "resolutionShares",
+          "stationOutcomes",
+          "successRate",
           "passed",
           "merged",
           "cost",
@@ -46439,6 +46480,16 @@
               }
             ]
           },
+          "successRate": {
+            "nullable": true,
+            "description": "The success rate against the period before, in points; none where either had no verdict",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeltaResponseDto"
+              }
+            ]
+          },
           "merged": {
             "nullable": true,
             "description": "Merged tasks against the period before",
@@ -46475,6 +46526,7 @@
           "runs",
           "failed",
           "resolutions",
+          "successRate",
           "merged",
           "cost",
           "median"

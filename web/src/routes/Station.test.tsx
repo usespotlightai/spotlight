@@ -443,6 +443,8 @@ const TALLY = {
     failed: 1 / 42,
     other: 10 / 42,
   },
+  stationOutcomes: { succeeded: 28, cameBack: 3, noVerdict: 11 },
+  successRate: 28 / 31,
   cancelled: 0,
   passed: 0,
   merged: 20,
@@ -824,11 +826,14 @@ describe('Station', () => {
         ...document.querySelectorAll('[data-slot="insights-tile"]'),
       ].map((stat) => stat.textContent);
 
-      expect(tiles).toHaveLength(4);
+      expect(tiles).toHaveLength(5);
       expect(tiles[0]).toBe('Runs42');
-      expect(tiles[1]).toMatch(/^Outcomes67% accepted7% ?sent back2% ?failed$/);
-      expect(tiles[2]).toMatch(/^Cost/);
-      expect(tiles[3]).toMatch(/^Median run/);
+      expect(tiles[1]).toMatch(
+        /^Outcomes67% accepted7% ?sent back by a person2% ?failed$/,
+      );
+      expect(tiles[2]).toMatch(/^Station success90%3 came back$/);
+      expect(tiles[3]).toMatch(/^Cost/);
+      expect(tiles[4]).toMatch(/^Median run/);
       expect(
         screen.getByRole('button', { name: 'Time range' }),
       ).toHaveTextContent('Live config');
@@ -1067,7 +1072,7 @@ describe('Station', () => {
           .getAllByRole('img')
           .map((each) => each.getAttribute('aria-label'))
           .filter((label) => label !== 'More information'),
-      ).toEqual([expect.stringMatching(/^Sent back 30%/)]);
+      ).toEqual([expect.stringMatching(/^Sent back by a person 30%/)]);
     });
 
     it('opens a chat with the agent about one signal, handing over the station and what needs attention', async () => {
@@ -1107,7 +1112,7 @@ describe('Station', () => {
       expect(
         document.querySelector('[data-slot="handed-prompt"]'),
       ).toHaveTextContent(
-        /^Sent back 30%.*What should change at this station\?$/,
+        /^Sent back by a person 30%.*What should change at this station\?$/,
       );
       expect(
         JSON.parse(

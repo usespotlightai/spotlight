@@ -24,6 +24,8 @@ export interface RunTally {
   readonly checksFailed: number;
   readonly resolutions: ResolutionCounts;
   readonly resolutionShares: ResolutionShares;
+  readonly stationOutcomes: StationOutcomeCounts;
+  readonly successRate: number | null;
   readonly passed: number;
   readonly merged: number;
   readonly cost: Money | null;
@@ -39,6 +41,12 @@ export interface ResolutionCounts {
   readonly movedOn: number;
   readonly failed: number;
   readonly other: number;
+}
+
+export interface StationOutcomeCounts {
+  readonly succeeded: number;
+  readonly cameBack: number;
+  readonly noVerdict: number;
 }
 
 export interface ResolutionShares {
@@ -80,6 +88,11 @@ export const runTally = (facts: readonly RunFact[]): RunTally => {
       failed: countOf('failed'),
       other: countOf('other'),
     },
+    stationOutcomes: {
+      succeeded: count(ran, (each) => each.stationOutcome === 'succeeded'),
+      cameBack: count(ran, (each) => each.stationOutcome === 'came-back'),
+      noVerdict: count(ran, (each) => each.stationOutcome === 'no-verdict'),
+    },
     passed: count(ran, (each) => each.passed !== null),
     merged: new Set(
       ran.filter((each) => each.taskMerged).map((each) => each.taskId.value),
@@ -92,7 +105,10 @@ export const runTally = (facts: readonly RunFact[]): RunTally => {
   });
 };
 
-export type TallyCounts = Omit<RunTally, 'failedRate' | 'resolutionShares'>;
+export type TallyCounts = Omit<
+  RunTally,
+  'failedRate' | 'resolutionShares' | 'successRate'
+>;
 
 export const NO_RUNS: TallyCounts = {
   runs: 0,
@@ -103,6 +119,7 @@ export const NO_RUNS: TallyCounts = {
   checksPassed: 0,
   checksFailed: 0,
   resolutions: { accepted: 0, sentBack: 0, movedOn: 0, failed: 0, other: 0 },
+  stationOutcomes: { succeeded: 0, cameBack: 0, noVerdict: 0 },
   passed: 0,
   merged: 0,
   cost: null,
@@ -129,6 +146,12 @@ export const tallyOf = (counts: TallyCounts): RunTally => ({
     failed: rateOf(counts.resolutions.failed, counts.runs),
     other: rateOf(counts.resolutions.other, counts.runs),
   },
+  stationOutcomes: counts.stationOutcomes,
+  // Of the runs with a verdict: one with none yet is neither a success nor a failure.
+  successRate: rateOf(
+    counts.stationOutcomes.succeeded,
+    counts.stationOutcomes.succeeded + counts.stationOutcomes.cameBack,
+  ),
   passed: counts.passed,
   merged: counts.merged,
   cost: counts.cost,
@@ -151,6 +174,7 @@ export interface TallyDeltas {
   readonly runs: Delta | null;
   readonly failed: Delta | null;
   readonly resolutions: ResolutionDeltas;
+  readonly successRate: Delta | null;
   readonly merged: Delta | null;
   readonly cost: Delta | null;
   readonly median: Delta | null;
@@ -166,6 +190,7 @@ const NOTHING_BEFORE: Omit<TallyDeltas, 'runsBefore'> = {
     failed: null,
     other: null,
   },
+  successRate: null,
   merged: null,
   cost: null,
   median: null,
@@ -207,6 +232,10 @@ const comparedWith = (
       unit: 'percent',
     }),
   },
+  successRate: deltaOf(now.successRate, before.successRate, {
+    better: 'up',
+    unit: 'points',
+  }),
   merged: deltaOf(now.merged, before.merged, {
     better: 'up',
     unit: 'percent',

@@ -1165,14 +1165,13 @@ describe('calibrationOrderOf (R10-22)', () => {
   });
 });
 
-describe('sentBackOf (R11-P3-23)', () => {
-  it('puts a run people sent back on the sent-back side unless its team retracted the send-back, and every run a correction faults', () => {
+describe('sentBackOf (R11-P3-23, R11-P3-34)', () => {
+  it('puts a run whose work came back by the station-success rule on the sent-back side, and every run a correction faults', () => {
     expect([
       ...sentBackOf(
-        ['run_sent', 'run_retracted'],
-        new Set(['run_faulted']),
-        new Set(['run_retracted']),
+        new Set(['run_came_back', 'run_both']),
+        new Set(['run_faulted', 'run_both']),
       ),
-    ]).toEqual(['run_sent', 'run_faulted']);
+    ]).toEqual(['run_came_back', 'run_both', 'run_faulted']);
   });
 });

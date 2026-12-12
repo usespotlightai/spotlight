@@ -23,10 +23,15 @@ export class CheckRunFacts implements PendingJobsPort {
   async processDue(): Promise<void> {
     const now = this.clock.now().getTime();
 
-    if (this.#checkedAt !== null && now - this.#checkedAt < EVERY_MS) {
-      return;
+    // The repair runs on its own schedule even when a batch of the backfill fails.
+    if (this.#checkedAt === null || now - this.#checkedAt >= EVERY_MS) {
+      await this.repair(now);
     }
 
+    await this.facts.projectWithoutStationOutcome();
+  }
+
+  private async repair(now: number): Promise<void> {
     this.#checkedAt = now;
     const drift = await this.facts.repairEndedSince(new Date(now - CHECKED_MS));
 
