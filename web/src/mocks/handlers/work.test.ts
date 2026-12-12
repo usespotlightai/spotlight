@@ -143,9 +143,9 @@ describe('the mock work area', () => {
       throwOnError: true,
     });
 
-    expect(data.briefed.map((memory) => memory.id)).toEqual([
-      'memory_gone',
-      'memory_staging',
+    expect(data.briefed.map((memory) => memory.key)).toEqual([
+      'delivery/implementation/gone-is-permanent',
+      'delivery/restart-staging-worker',
     ]);
   });
 

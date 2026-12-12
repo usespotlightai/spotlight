@@ -14,6 +14,19 @@ export interface ProposedMemory {
   readonly body: string;
 }
 
+/** The memory a proposal became once the pull request that wrote it merged: its revision and since when it stood. */
+export interface ProposalStanding {
+  readonly proposalId: string;
+  readonly revisionId: string;
+  readonly key: string;
+  readonly standingSince: Date;
+}
+
 export interface ProposedMemoriesPort {
   propose(memory: ProposedMemory): Promise<string>;
+
+  standingOf(
+    teamId: string,
+    proposalIds: readonly string[],
+  ): Promise<readonly ProposalStanding[]>;
 }

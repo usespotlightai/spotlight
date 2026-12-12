@@ -2,7 +2,6 @@ import type { InsightsMemoryDto } from '@insights/application/dto/insights-memor
 import { periodOf } from '@insights/application/dto/insights.dto';
 import type { InsightsReaderPort } from '@insights/application/ports/insights-reader.port';
 import type { MemoryUsePort } from '@insights/application/ports/memory-use.port';
-import type { PeoplePort } from '@insights/application/ports/people.port';
 import type { ReadInsightsMemoryQuery } from '@insights/application/queries/read-insights-memory.query';
 import {
   type TeamScopes,
@@ -11,7 +10,6 @@ import {
 import { memoryComparisonFrom } from '@insights/domain/services/memory-comparison';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export class ReadInsightsMemoryHandler implements QueryHandlerPort<
   ReadInsightsMemoryQuery,
@@ -21,7 +19,6 @@ export class ReadInsightsMemoryHandler implements QueryHandlerPort<
     private readonly scopes: TeamScopes,
     private readonly reader: InsightsReaderPort,
     private readonly memory: MemoryUsePort,
-    private readonly people: PeoplePort,
   ) {}
 
   async execute(query: ReadInsightsMemoryQuery): Promise<InsightsMemoryDto> {
@@ -41,15 +38,12 @@ export class ReadInsightsMemoryHandler implements QueryHandlerPort<
       const use = await this.memory.between(windowOf(access, period.current));
       const cut = await this.memory.described(
         access.workspaceId,
-        compared.cutThenRead.most.map((each) => each.memoryId),
-      );
-      const names = await this.people.namesOf(
-        use.flagged.flatMap((each) => (nonEmpty(each.by) ? [each.by] : [])),
+        compared.cutThenRead.most.map((each) => each.revisionId),
       );
 
       return {
         period: periodOf(period),
-        activeCount: use.activeCount,
+        standingCount: use.standingCount,
         memoriesBriefed: compared.briefed.memories,
         memoriesRead: compared.read.memories,
         memoriesRecalled: compared.recalled.memories,
@@ -61,13 +55,12 @@ export class ReadInsightsMemoryHandler implements QueryHandlerPort<
         runsDelivered: compared.delivered.runs,
         runsCutThenRead: compared.cutThenRead.runs,
         cutThenRead: compared.cutThenRead.most.flatMap((each) => {
-          const memory = cut.get(each.memoryId);
+          const memory = cut.get(each.revisionId);
 
           return memory ? [{ ...memory, runs: each.runs }] : [];
         }),
-        flagged: use.flagged.map((each) => ({
+        forgotten: use.forgotten.map((each) => ({
           ...each,
-          byName: nonEmpty(each.by) ? (names.get(each.by) ?? null) : null,
           at: each.at.toISOString(),
         })),
         withMemories: compared.withMemories,

@@ -184,7 +184,7 @@ export class ReplayChecksController {
   )
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead',
+    'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead',
     CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(

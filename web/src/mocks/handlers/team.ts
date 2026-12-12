@@ -4,22 +4,17 @@ import type {
   ChatResponseDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
+  MemoryResponseDto,
   ProposedMemoryResponseDto,
   RememberRequestDto,
-  RetireMemoryRequestDto,
   SendChatMessageRequestDto,
   StartChatRequestDto,
-  TeamMemoryDetailResponseDto,
-  TeamMemoryResponseDto,
-  WriteMemoryRequestDto,
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
-import { entryOf } from '@/mocks/entry';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { pageOf } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
-import { memoryUpkeeps } from '@/mocks/world/memory-upkeeps';
 import { SAM } from '@/mocks/world/people';
 import {
   type ChatRecord,
@@ -30,20 +25,9 @@ import {
   teamChats,
   turnEndsAt,
 } from '@/mocks/world/team-chats';
-import { teamMemories } from '@/mocks/world/team-memories';
+import { teamMemories, teamMemorySets } from '@/mocks/world/team-memories';
 import { newTask, seenAgain } from '@/mocks/world/work';
 
-const KINDS = [
-  'rationale',
-  'rejected-approach',
-  'failure',
-  'environment',
-  'preference',
-  'correction',
-] as const;
-
-const MAX_BODY = 1_000;
-const MAX_REASON = 500;
 const TITLE_LENGTH = 60;
 
 let idCount = 0;
@@ -55,276 +39,50 @@ const nextId = (prefix: string): string => {
 
 const now = (): string => new Date().toISOString();
 
-const isKind = (raw: unknown): raw is TeamMemoryResponseDto['kind'] =>
-  KINDS.some((kind) => kind === raw);
-
-const memoriesOf = (teamId: string): TeamMemoryResponseDto[] | undefined =>
-  teamMemories()[teamId];
-
-const linkTo = (
-  memories: readonly TeamMemoryResponseDto[],
-  id: string | null,
-) => {
-  const found = memories.find((each) => each.id === id);
-  return found
-    ? { id: found.id, handle: found.handle, body: found.body }
-    : null;
-};
-
-const restorable = (memory: TeamMemoryResponseDto): boolean =>
-  memory.retirement !== null && !nonEmpty(memory.retirement.supersededBy);
-
-const detailOf = (
-  memories: readonly TeamMemoryResponseDto[],
-  memory: TeamMemoryResponseDto,
-): TeamMemoryDetailResponseDto => ({
-  ...memory,
-  superseded: linkTo(memories, memory.supersedes),
-  successor: linkTo(memories, memory.retirement?.supersededBy ?? null),
-  restorable: restorable(memory),
-});
-
-const sinceOf = (memory: TeamMemoryResponseDto): number =>
-  Date.parse(memory.retirement?.at ?? memory.approvedAt);
-
 const listed = (
-  memories: readonly TeamMemoryResponseDto[],
+  memories: readonly MemoryResponseDto[],
   query: URLSearchParams,
-) => {
-  const status = query.get('status') ?? '';
-  const kind = query.get('kind');
-  const lineId = query.get('lineId');
-  const stationId = query.get('stationId');
+): MemoryResponseDto[] => {
+  const line = query.get('line');
+  const station = query.get('station');
   const repository = query.get('repository');
-  const path = query.get('path');
 
   return memories
-    .filter(
-      (memory) =>
-        memory.status === (status === '' ? 'active' : status) &&
-        (!nonEmpty(kind) || memory.kind === kind) &&
-        (!nonEmpty(lineId) || memory.lineId === lineId) &&
-        (!nonEmpty(stationId) || memory.stationId === stationId) &&
-        (!nonEmpty(repository) || memory.repository === repository) &&
-        (!nonEmpty(path) || memory.paths.some((each) => each.startsWith(path))),
-    )
-    .sort((a, b) => sinceOf(b) - sinceOf(a));
+    .filter((memory) => {
+      const [first, second] = memory.key.split('/');
+      const lineKey = memory.scope === 'team' ? null : first;
+      const stationKey = memory.scope === 'station' ? second : null;
+
+      return (
+        (!nonEmpty(line) || lineKey === line) &&
+        (!nonEmpty(station) || stationKey === station) &&
+        (!nonEmpty(repository) || memory.repository === repository)
+      );
+    })
+    .sort((a, b) => b.stoodFrom.localeCompare(a.stoodFrom));
 };
-
-const nextHandle = (): string => {
-  const highest = Object.values(teamMemories())
-    .flat()
-    .map((memory) => Number(memory.handle.slice(2)))
-    .reduce((max, each) => Math.max(max, each), 0);
-
-  return `M-${highest + 1}`;
-};
-
-type Placed = Pick<
-  TeamMemoryResponseDto,
-  'kind' | 'body' | 'scope' | 'lineId' | 'stationId' | 'repository' | 'paths'
->;
-
-const placedFrom = (
-  teamId: string,
-  writing: Partial<WriteMemoryRequestDto>,
-): Placed | string => {
-  const body = writing.body?.trim() ?? '';
-  if (!isKind(writing.kind)) {
-    return 'Sorry, that is not a kind of memory.';
-  }
-  if (!body || body.length > MAX_BODY) {
-    return `A memory needs between 1 and ${MAX_BODY} characters.`;
-  }
-
-  const lines = world().lines[teamId] ?? [];
-  const lineId = writing.lineId ?? '';
-  const line =
-    lineId !== '' ? lines.find((each) => each.id === writing.lineId) : null;
-  if (lineId !== '' && !line) {
-    return 'Sorry, the team has no such line.';
-  }
-  const stationId = writing.stationId ?? '';
-  const station =
-    stationId !== ''
-      ? line?.stations.find((each) => each.id === writing.stationId)
-      : null;
-  if (stationId !== '' && !station) {
-    return 'Sorry, that line has no such station.';
-  }
-  const repositories = new Set(
-    lines.flatMap((each) =>
-      each.repositories.map((repository) => repository.fullName),
-    ),
-  );
-  const repository = writing.repository ?? '';
-  if (repository !== '' && !repositories.has(repository)) {
-    return 'Sorry, the team has no such repository.';
-  }
-
-  return {
-    kind: writing.kind,
-    body,
-    scope: station ? 'station' : line ? 'line' : 'team',
-    lineId: line?.id ?? null,
-    stationId: station?.id ?? null,
-    repository: repository === '' ? null : repository,
-    paths: repository === '' ? [] : (writing.paths ?? []),
-  };
-};
-
-const writtenBySam = (placed: Placed): TeamMemoryResponseDto => ({
-  id: nextId('memory'),
-  handle: nextHandle(),
-  source: 'person',
-  status: 'active',
-  approvedBy: SAM,
-  approvedAt: now(),
-  supersedes: null,
-  retirement: null,
-  provenance: null,
-  runs: 0,
-  ...placed,
-});
 
 const memoryHandlers = [
+  api.get('/teams/:teamId/memory-sets', ({ params }) => {
+    const teamId = String(params.teamId);
+
+    return teamMemories()[teamId] ? json(teamMemorySets()(teamId)) : notFound();
+  }),
+
   api.get('/teams/:teamId/memories', ({ params, request }) => {
-    const memories = memoriesOf(String(params.teamId));
+    const memories = teamMemories()[String(params.teamId)];
     if (!memories) {
       return notFound();
     }
 
     const query = new URL(request.url).searchParams;
-    const status = query.get('status');
-    const kind = query.get('kind');
-    if (
-      (nonEmpty(status) && status !== 'active' && status !== 'retired') ||
-      (nonEmpty(kind) && !isKind(kind))
-    ) {
-      return problem(422, 'Sorry, no memory has that status or kind.');
-    }
-
-    const limit = Number(query.get('limit') ?? Number.POSITIVE_INFINITY);
 
     return json(
-      listed(memories, query)
-        .filter((memory) => searchHolds(request, memory.body))
-        .slice(0, limit),
+      listed(memories, query).filter((memory) =>
+        searchHolds(request, memory.content),
+      ),
     );
   }),
-
-  api.get('/teams/:teamId/memories/:memoryId', ({ params }) => {
-    const memories = memoriesOf(String(params.teamId)) ?? [];
-    const memory = memories.find((each) => each.id === params.memoryId);
-
-    return memory ? json(detailOf(memories, memory)) : notFound();
-  }),
-
-  api.post<WriteMemoryRequestDto>(
-    '/teams/:teamId/memories',
-    async ({ params, request }) => {
-      const teamId = String(params.teamId);
-      const memories = memoriesOf(teamId);
-      if (!memories) {
-        return notFound();
-      }
-
-      const placed = placedFrom(teamId, await request.json());
-      if (typeof placed === 'string') {
-        return problem(422, placed);
-      }
-
-      const written = writtenBySam(placed);
-      memories.push(written);
-
-      return json(detailOf(memories, written), 201);
-    },
-  ),
-
-  api.post<WriteMemoryRequestDto>(
-    '/teams/:teamId/memories/:memoryId/edit',
-    async ({ params, request }) => {
-      const teamId = String(params.teamId);
-      const memories = memoriesOf(teamId) ?? [];
-      const old = memories.find((each) => each.id === params.memoryId);
-      if (!old) {
-        return notFound();
-      }
-      if (old.retirement) {
-        return problem(409, 'Sorry, that memory was already retired.');
-      }
-
-      const placed = placedFrom(teamId, await request.json());
-      if (typeof placed === 'string') {
-        return problem(422, placed);
-      }
-
-      const successor: TeamMemoryResponseDto = {
-        ...writtenBySam(placed),
-        supersedes: old.id,
-        provenance: old.provenance,
-      };
-      old.status = 'retired';
-      old.retirement = {
-        at: successor.approvedAt,
-        by: null,
-        reason: null,
-        supersededBy: successor.id,
-      };
-      memories.push(successor);
-
-      return json(detailOf(memories, successor), 201);
-    },
-  ),
-
-  api.post('/teams/:teamId/memories/:memoryId/restore', ({ params }) => {
-    const memories = memoriesOf(String(params.teamId)) ?? [];
-    const memory = memories.find((each) => each.id === params.memoryId);
-    if (!memory) {
-      return notFound();
-    }
-    if (!restorable(memory)) {
-      return problem(409, 'Sorry, that memory cannot be restored.');
-    }
-
-    memory.status = 'active';
-    memory.retirement = null;
-
-    return json(detailOf(memories, memory));
-  }),
-
-  api.post<Partial<RetireMemoryRequestDto>>(
-    '/teams/:teamId/memories/:memoryId/retire',
-    async ({ params, request }) => {
-      const memories = memoriesOf(String(params.teamId)) ?? [];
-      const memory = memories.find((each) => each.id === params.memoryId);
-      if (!memory) {
-        return notFound();
-      }
-      if (memory.retirement) {
-        return problem(409, 'Sorry, that memory was already retired.');
-      }
-
-      const { reason } = await request.json();
-      const why = reason?.trim() ?? '';
-      if (why === '' || why.length > MAX_REASON) {
-        return problem(
-          422,
-          `A reason needs between 1 and ${MAX_REASON} characters.`,
-        );
-      }
-
-      memory.status = 'retired';
-      memory.retirement = {
-        at: now(),
-        by: SAM,
-        reason: why,
-        supersededBy: null,
-      };
-
-      return json(detailOf(memories, memory));
-    },
-  ),
 
   api.post<Partial<RememberRequestDto>>(
     '/runs/:runId/memories',
@@ -338,39 +96,37 @@ const memoryHandlers = [
 
       const input = await request.json();
       const body = input.body?.trim() ?? '';
-      if (!isKind(input.kind) || body === '') {
-        return problem(
-          422,
-          'Sorry, that is not a memory the team can approve.',
-        );
+      if (body === '') {
+        return problem(422, 'Sorry, a memory needs a body.');
       }
 
-      const supersedes = nonEmpty(input.supersedes)
-        ? (Object.values(teamMemories())
-            .flat()
-            .find((memory) => memory.handle === input.supersedes)?.id ?? null)
-        : null;
+      const id = nextId('memory');
       const remembered: ProposedMemoryResponseDto = {
-        id: nextId('memory'),
-        kind: input.kind,
+        id,
         body,
-        source: 'run',
         state: 'proposed',
         scope: input.scope ?? 'line',
         repository: null,
         paths: input.paths ?? [],
-        supersedes,
-        retires: null,
-        editable: true,
-        inactiveMemories: [],
-        similarTo: null,
-        decision: null,
+        forgets: null,
+        draft: {
+          key: id,
+          folder: null,
+          file: null,
+          text: `${body}\n`,
+          hcl: '',
+          writable: false,
+        },
+        pullRequest: null,
+        acceptedBy: null,
+        closedBy: null,
+        settledAt: null,
         harness: run.harness,
         steps: [
           {
             index: 0,
             kind: 'remember',
-            text: `spotlight remember --kind ${input.kind} --body "${body}"`,
+            text: `spotlight remember --body "${body}"`,
           },
         ],
         notes: [],
@@ -683,46 +439,7 @@ const chatHandlers = [
   }),
 ];
 
-const upkeepHandlers: RequestHandler[] = [
-  api.get('/teams/:teamId/memory-upkeep/:upkeepId', ({ params }) => {
-    const upkeep = entryOf(memoryUpkeeps(), String(params.upkeepId));
-
-    return upkeep && upkeep.teamId === params.teamId
-      ? json(upkeep)
-      : notFound();
-  }),
-
-  ...(['approve', 'reject'] as const).map((verb) =>
-    api.post(
-      `/teams/:teamId/memory-upkeep/:upkeepId/proposals/:proposalId/${verb}`,
-      async ({ params }) => {
-        await delay();
-        const upkeep = entryOf(memoryUpkeeps(), String(params.upkeepId));
-        const proposal = upkeep?.proposals.find(
-          (each) => each.id === params.proposalId,
-        );
-        if (!upkeep || upkeep.teamId !== params.teamId || !proposal) {
-          return notFound();
-        }
-        if (proposal.state !== 'pending') {
-          return problem(
-            409,
-            'Sorry, someone has already decided this change.',
-          );
-        }
-
-        proposal.state = verb === 'approve' ? 'approved' : 'rejected';
-        proposal.decidedBy = { id: SAM.id, name: SAM.name };
-        proposal.decidedAt = now();
-
-        return json(upkeep);
-      },
-    ),
-  ),
-];
-
 export const teamHandlers: RequestHandler[] = [
   ...memoryHandlers,
-  ...upkeepHandlers,
   ...chatHandlers,
 ];

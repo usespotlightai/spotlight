@@ -49,6 +49,7 @@ import {
   cannedReadyProfiles,
   recordingRuns,
 } from '@work/application/ports/runs.fake-spec';
+import type { StationMemory } from '@work/application/ports/station-memories.port';
 import type {
   BriefingContext,
   BriefingSelection,
@@ -368,6 +369,8 @@ let awaitingValue: readonly string[] = [];
 let sandboxNotAllowed: readonly string[] = [];
 let granted: InstallationPermissionsDto | null = null;
 let connected = true;
+let standing: readonly StationMemory[] = [];
+let standingAsked: string[] = [];
 
 const dispatch = async (
   station: Station,
@@ -416,6 +419,13 @@ const dispatch = async (
     { of: async () => granted },
     { ofTeam: async () => [line] },
     { isConnected: async () => connected },
+    {
+      problemsIn: () => [],
+      standingAt: async (place) => {
+        standingAsked.push(place.stationId);
+        return standing;
+      },
+    },
   );
   const working = existing ?? task(station.id.value);
   const runId = await service.runIdFor({ task: working, line });
@@ -442,6 +452,8 @@ describe('DispatchTask', () => {
     sandboxNotAllowed = [];
     granted = null;
     connected = true;
+    standing = [];
+    standingAsked = [];
     readyAs = {};
     briefedAt = [];
     remembered = { briefed: [], omitted: [], folder: null };
@@ -1521,12 +1533,11 @@ describe('DispatchTask, the tools a run is told about', () => {
         briefed: [
           {
             id: 'memory_1',
-            handle: 'M-12',
-            kind: 'preference',
+            key: 'memory-12',
             body: 'Name branches after the ticket.',
           },
         ],
-        omitted: [{ id: 'memory_2', handle: 'M-13' }],
+        omitted: [{ id: 'memory_2', key: 'memory-13' }],
         folder: {
           path: '.spotlight/memory',
           guide: '',
@@ -1549,12 +1560,12 @@ describe('DispatchTask, the tools a run is told about', () => {
       expect(await place?.touched()).toEqual(touchedOnTask);
       const run = itemAt(queued, queued.length - 1);
       expect(ordered.slice(-1)[0]?.briefedMemories.value).toEqual({
-        briefed: [{ id: 'memory_1', handle: 'M-12' }],
-        omitted: [{ id: 'memory_2', handle: 'M-13' }],
+        briefed: [{ id: 'memory_1', key: 'memory-12' }],
+        omitted: [{ id: 'memory_2', key: 'memory-13' }],
       });
-      expect(run?.spec.briefing).not.toContain('M-13');
+      expect(run?.spec.briefing).not.toContain('memory-13');
       expect(run?.spec.briefing).toContain(
-        '- **M-12** · preference: Name branches after the ticket.',
+        '- **memory-12**: Name branches after the ticket.',
       );
     });
 
@@ -1616,6 +1627,17 @@ describe('DispatchTask, the tools a run is told about', () => {
         skills: [],
       });
       expect(config.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('records the memory files that stand at the station, by key and digest', async () => {
+      standing = [{ key: 'triage/known-flake', digest: 'a'.repeat(64) }];
+
+      const config = await configOf(triageAt);
+
+      expect(standingAsked).toContain(triageAt.id.value);
+      expect(config.parts.memoryFiles).toEqual([
+        { key: 'triage/known-flake', digest: 'a'.repeat(64) },
+      ]);
     });
 
     it('gives two runs of an unchanged station the same fingerprint, whatever their tasks say', async () => {

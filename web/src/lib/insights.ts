@@ -484,7 +484,6 @@ export const SPEND_PURPOSE_LABELS: Record<PurposeSlice['purpose'], string> = {
   judging: 'Judging',
   replays: 'Replays',
   searches: 'Replay searches',
-  memory: 'Memory upkeep',
   maintenance: 'Maintenance',
   other: 'Other runs',
 };

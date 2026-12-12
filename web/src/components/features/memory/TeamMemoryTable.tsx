@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 
-import { MemoryHead } from '@/components/features/memory/MemoryHead';
+import { MEMORY_COLUMNS } from '@/components/features/memory/columns';
+import { MemoryList } from '@/components/features/memory/MemoryList';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { TEAM_MEMORY_DETAILS } from '@/lib/memory';
 
 export function TeamMemoryTable({ children }: { children: ReactNode }) {
   return (
@@ -9,11 +11,13 @@ export function TeamMemoryTable({ children }: { children: ReactNode }) {
       className="min-h-0 flex-1"
       contentClassName="min-h-full px-1.5 pt-2 pb-1.5"
     >
-      <MemoryHead />
-
-      <ul aria-label="Memories" className="flex flex-col">
+      <MemoryList
+        label="Memories"
+        columns={MEMORY_COLUMNS}
+        details={TEAM_MEMORY_DETAILS}
+      >
         {children}
-      </ul>
+      </MemoryList>
     </ScrollArea>
   );
 }

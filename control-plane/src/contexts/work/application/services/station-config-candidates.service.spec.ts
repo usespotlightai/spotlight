@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
+import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
@@ -73,6 +75,7 @@ const configWith = (
       tools: tools.map((each) => each.value),
       decisions: false,
       memories: false,
+      memoryFiles: [],
       ...(rubricHash === null ? {} : { judge: { rubricHash } }),
     },
     sha256,
@@ -125,9 +128,12 @@ const liveOf = async (
     toolsOnAnyMark: async () => onAnyMark,
   });
 
-  return new StationConfigCandidates(candidates, integrations, {
-    sha256,
-  }).live('line_1', BUILD.value);
+  return new StationConfigCandidates(
+    candidates,
+    integrations,
+    { sha256 },
+    { problemsIn: () => [], standingAt: async () => [] },
+  ).live('line_1', BUILD.value);
 };
 
 const trialToolsOf = async (
@@ -164,5 +170,54 @@ describe('StationConfigCandidates', () => {
     expect(after?.agentFingerprint).toBe(
       (await liveOf([], []))?.agentFingerprint,
     );
+  });
+
+  it('refuses planned memory files apply would refuse before it reads the candidate, and fingerprints the candidate with the planned files', async () => {
+    const line = lineWith([]);
+    const station = line.stationAt(BUILD);
+    const plannedAt: unknown[] = [];
+    const candidates = partial<CandidateLines>({
+      live: async () => (station ? { line, station } : null),
+      withStation: async () =>
+        station ? { ok: true, line, station } : { ok: false, problems: [] },
+      configOf: async (_line, _station, memories = []) => {
+        plannedAt.push(memories);
+        return configWith([], null);
+      },
+    });
+    const problem = ConfigurationProblem.of({
+      path: '',
+      at: FieldPath.of(['changed', 'memories', 0, 'files', 'retries']),
+      reason: 'says what to remember in 1 to 1,000 characters',
+    });
+    const planned = [
+      { line: 'delivery', station: null, files: { retries: 'Retry.\n' } },
+    ];
+    const validating = (problems: readonly ConfigurationProblem[]) =>
+      new StationConfigCandidates(
+        candidates,
+        new TeamIntegrations({
+          provided: async () => [],
+          toolsOnMarks: async () => [],
+          toolsOnAnyMark: async () => [],
+        }),
+        { sha256 },
+        { problemsIn: () => problems, standingAt: async () => [] },
+      ).validate(
+        LineId.of('line_1').value,
+        BUILD.value,
+        {},
+        undefined,
+        planned,
+      );
+
+    expect(await validating([problem])).toEqual({
+      ok: false,
+      problems: [problem],
+    });
+    expect(plannedAt).toEqual([]);
+
+    expect((await validating([]))?.ok).toBe(true);
+    expect(plannedAt).toEqual([planned, []]);
   });
 });

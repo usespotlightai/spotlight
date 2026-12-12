@@ -1,4 +1,4 @@
-import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import type { UsedMemory } from '@memory/domain/entities/memory-uses.entity';
 import type { MemoryUse } from '@memory/domain/value-objects/memory-use';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -13,6 +13,6 @@ export class MemoriesUsed implements DomainEvent {
     readonly workspaceId: WorkspaceId,
     readonly taskId: TaskId | null,
     readonly via: MemoryUse,
-    readonly memories: readonly MemoryId[],
+    readonly memories: readonly UsedMemory[],
   ) {}
 }

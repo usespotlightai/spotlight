@@ -13,6 +13,10 @@ export interface StationConfigShape {
   readonly tools: readonly string[];
   readonly decisions: boolean;
   readonly memories: boolean;
+  readonly memoryFiles: readonly {
+    readonly key: string;
+    readonly digest: string;
+  }[];
   readonly judge?: { readonly rubricHash: string };
 }
 

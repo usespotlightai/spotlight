@@ -3,23 +3,22 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const MEMORY_USE = Symbol('INSIGHTS_MEMORY_USE');
 
-interface FlaggedMemoryView {
-  readonly memoryId: string;
-  readonly handle: string;
+interface ForgottenMemoryView {
+  readonly revisionId: string;
+  readonly key: string;
   readonly body: string;
-  readonly reason: string | null;
-  readonly by: string | null;
+  readonly reason: string;
   readonly at: Date;
 }
 
 export interface TeamMemoryUseView {
-  readonly activeCount: number;
-  readonly flagged: readonly FlaggedMemoryView[];
+  readonly standingCount: number;
+  readonly forgotten: readonly ForgottenMemoryView[];
 }
 
 export interface MemoryView {
-  readonly memoryId: string;
-  readonly handle: string;
+  readonly revisionId: string;
+  readonly key: string;
   readonly body: string;
 }
 
@@ -28,6 +27,6 @@ export interface MemoryUsePort {
 
   described(
     workspaceId: WorkspaceId,
-    memories: readonly string[],
+    revisions: readonly string[],
   ): Promise<ReadonlyMap<string, MemoryView>>;
 }

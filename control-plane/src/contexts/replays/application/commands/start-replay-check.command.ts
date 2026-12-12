@@ -13,12 +13,20 @@ interface ChangedIntegration {
   readonly definition: Readonly<Record<string, unknown>> | null;
 }
 
+interface ChangedMemorySet {
+  readonly line?: string | null;
+  readonly station?: string | null;
+  readonly files: Readonly<Record<string, string>> | null;
+  readonly removed?: boolean;
+}
+
 interface ChangedResources {
   readonly secrets?: readonly string[];
   readonly skills?: readonly string[];
   readonly harnessProfiles?: readonly string[];
   readonly integrations?: readonly ChangedIntegration[];
   readonly hooks?: readonly ChangedHook[];
+  readonly memories?: readonly ChangedMemorySet[];
 }
 
 export interface CheckedChange {

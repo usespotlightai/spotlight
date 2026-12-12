@@ -29,6 +29,7 @@ const PART_LABELS: Record<ConfigChange['part'], string> = {
   tool: 'Tool',
   decisions: 'Decisions',
   memories: 'Memories',
+  memory: 'Memory',
   judge: 'Judge',
 };
 

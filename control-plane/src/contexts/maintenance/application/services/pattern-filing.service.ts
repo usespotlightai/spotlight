@@ -800,7 +800,7 @@ export class PatternFiling {
       .flatMap((each) =>
         each.notePosition === null ? [] : [each.notePosition],
       );
-    const memoryId = await this.routes.remember({
+    const proposalId = await this.routes.remember({
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
       lineId: pattern.lineId,
@@ -810,12 +810,12 @@ export class PatternFiling {
       body: pattern.summary,
     });
 
-    return { kind: 'memory', memoryId };
+    return { kind: 'memory', proposalId };
   }
 
   private async rememberedFromRuns(pattern: Pattern): Promise<PatternRoute> {
     const draft = memoryDraftOf(pattern);
-    const memoryId = await this.routes.remember({
+    const proposalId = await this.routes.remember({
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
       lineId: pattern.lineId,
@@ -825,15 +825,15 @@ export class PatternFiling {
       body: draft.body,
     });
 
-    return { kind: 'memory', memoryId };
+    return { kind: 'memory', proposalId };
   }
 
   private async retirementProposed(pattern: Pattern): Promise<PatternRoute> {
     const { evidence } = pattern;
-    const memoryId =
+    const revisionId =
       evidence.source === 'usage' ? evidence.finding.subject : null;
 
-    if (memoryId === null) {
+    if (revisionId === null) {
       throw new PatternNotRoutableError(
         'a memory change names the memory, and this pattern names none',
       );
@@ -842,7 +842,7 @@ export class PatternFiling {
     const outcome = await this.routes.retire({
       workspaceId: pattern.workspaceId,
       teamId: pattern.teamId,
-      memoryId,
+      revisionId,
       reason: retirementReasonOf(pattern),
     });
 
@@ -850,7 +850,11 @@ export class PatternFiling {
       throw new PatternNotRoutableError(outcome.reason);
     }
 
-    return { kind: 'memory-change', memoryId, upkeepId: outcome.upkeepId };
+    return {
+      kind: 'memory-change',
+      revisionId,
+      retirementId: outcome.retirementId,
+    };
   }
 
   private async filedTo(

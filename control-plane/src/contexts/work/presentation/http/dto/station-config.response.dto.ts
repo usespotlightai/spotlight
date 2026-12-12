@@ -51,6 +51,19 @@ export class SkillViewResponseDto {
   }
 }
 
+export class MemoryFileViewResponseDto {
+  @ApiProperty({ example: 'delivery/implementation/uploads-retry' })
+  readonly key: string;
+
+  @ApiProperty({ description: "The SHA-256 of the memory's file" })
+  readonly digest: string;
+
+  constructor(from: { key: string; digest: string }) {
+    this.key = from.key;
+    this.digest = from.digest;
+  }
+}
+
 export class RunStationConfigResponseDto {
   @ApiProperty({ nullable: true, type: String })
   readonly prompt: string | null;
@@ -85,6 +98,13 @@ export class RunStationConfigResponseDto {
   @ApiProperty()
   readonly memories: boolean;
 
+  @ApiProperty({
+    type: () => [MemoryFileViewResponseDto],
+    description:
+      'The memory files that stood for the station: the team’s, its line’s and its own',
+  })
+  readonly memoryFiles: MemoryFileViewResponseDto[];
+
   constructor(from: StationConfigShape) {
     this.prompt = from.prompt;
     this.harness = from.harness;
@@ -101,6 +121,9 @@ export class RunStationConfigResponseDto {
     this.tools = [...from.tools];
     this.decisions = from.decisions;
     this.memories = from.memories;
+    this.memoryFiles = from.memoryFiles.map(
+      (each) => new MemoryFileViewResponseDto(each),
+    );
   }
 }
 
@@ -116,6 +139,7 @@ const PARTS = [
   'tool',
   'decisions',
   'memories',
+  'memory',
   'judge',
 ];
 
@@ -127,7 +151,7 @@ export class RunConfigChangeResponseDto {
     nullable: true,
     type: String,
     description:
-      'The repository, skill or tool changed, where the part has several, or claims when the claims of the judge changed',
+      'The repository, skill, tool or memory changed, where the part has several, or claims when the claims of the judge changed',
   })
   readonly name: string | null;
 

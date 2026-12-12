@@ -3162,6 +3162,14 @@ export type SkillViewResponseDto = {
   hash: string;
 };
 
+export type MemoryFileViewResponseDto = {
+  key: string;
+  /**
+   * The SHA-256 of the memory's file
+   */
+  digest: string;
+};
+
 export type RunStationConfigResponseDto = {
   prompt: string | null;
   harness: string;
@@ -3174,6 +3182,10 @@ export type RunStationConfigResponseDto = {
   tools: Array<string>;
   decisions: boolean;
   memories: boolean;
+  /**
+   * The memory files that stood for the station: the team’s, its line’s and its own
+   */
+  memoryFiles: Array<MemoryFileViewResponseDto>;
 };
 
 export type HistoryConfigResponseDto = {
@@ -4524,9 +4536,9 @@ export type TeamRunPageResponseDto = {
 };
 
 export type RunConfigChangeResponseDto = {
-  part: 'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'image' | 'repository' | 'skill' | 'tool' | 'decisions' | 'memories' | 'judge';
+  part: 'prompt' | 'harness' | 'model' | 'effort' | 'profile' | 'image' | 'repository' | 'skill' | 'tool' | 'decisions' | 'memories' | 'memory' | 'judge';
   /**
-   * The repository, skill or tool changed, where the part has several, or claims when the claims of the judge changed
+   * The repository, skill, tool or memory changed, where the part has several, or claims when the claims of the judge changed
    */
   name: string | null;
   kind: 'added' | 'removed' | 'changed';
@@ -5547,17 +5559,41 @@ export type PatternChangeVerdictResponseDto = {
  */
 export type PatternFilingKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
 
+/**
+ * open while the team reviews it, merged once the change applies, closed once the team turns it down
+ */
+export type MemoryChangePullRequestState = 'open' | 'merged' | 'closed';
+
+export type MemoryChangePullRequestResponseDto = {
+  url: string;
+  /**
+   * open while the team reviews it, merged once the change applies, closed once the team turns it down
+   */
+  state: MemoryChangePullRequestState;
+};
+
 export type PatternRouteResponseDto = {
   /**
    * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
    */
   kind: PatternFilingKind;
   taskId: string | null;
-  memoryId: string | null;
   /**
-   * The memory review the change waits in
+   * The memory proposal a memory route waits in
    */
-  upkeepId: string | null;
+  proposalId: string | null;
+  /**
+   * The revision of the memory file a memory change retires
+   */
+  revisionId: string | null;
+  /**
+   * The retirement whose pull request deletes the memory file, while the team reviews it
+   */
+  retirementId: string | null;
+  /**
+   * The pull request of a memory change; null before it opens one, and for every other route
+   */
+  pullRequest: MemoryChangePullRequestResponseDto | null;
 };
 
 export type PatternLinkResponseDto = {
@@ -6519,29 +6555,53 @@ export type RebuildRunDigestsResponseDto = {
   next: string | null;
 };
 
-export type RetiringResponseDto = {
-  memoryId: string;
-  handle: string;
-  /**
-   * Why the memory is wrong
-   */
+export type ForgettingResponseDto = {
+  key: string;
   reason: string;
 };
 
-export type SimilarMemoryResponseDto = {
-  memoryId: string;
-  handle: string;
-  body: string;
-  /**
-   * Why the model found that the proposal repeats it
-   */
-  reason: string;
+export type MemoryFolderResponseDto = {
+  repository: string;
+  path: string;
 };
 
-export type MemoryDecisionResponseDto = {
-  by: string;
+export type MemoryDraftResponseDto = {
+  key: string;
+  /**
+   * The folder its memory set sends, when there is a memory set for it that names one
+   */
+  folder: MemoryFolderResponseDto | null;
+  /**
+   * The file in that folder
+   */
+  file: string | null;
+  /**
+   * The file’s text, to copy when Spotlight cannot write it; empty for a forget
+   */
+  text: string;
+  /**
+   * The Terraform that sends the file, to copy when Spotlight cannot write it
+   */
+  hcl: string;
+  /**
+   * Whether Spotlight writes it in a pull request
+   */
+  writable: boolean;
+};
+
+export type MemoryPullRequestResponseDto = {
+  url: string;
+  state: 'open' | 'merged' | 'closed';
+  /**
+   * A person pushed commits to its branch, so Spotlight no longer changes it: a memory in it is removed only by hand
+   */
+  held: boolean;
+};
+
+export type MemoryPersonResponseDto = {
+  id: string;
   name: string | null;
-  at: string;
+  image: string | null;
 };
 
 export type MemoryProvenanceStepResponseDto = {
@@ -6554,12 +6614,6 @@ export type MemoryProvenanceStepResponseDto = {
    */
   kind: string;
   text: string;
-};
-
-export type MemoryPersonResponseDto = {
-  id: string;
-  name: string | null;
-  image: string | null;
 };
 
 export type MemoryProvenanceNoteResponseDto = {
@@ -6580,280 +6634,227 @@ export type MemoryProvenanceNoteResponseDto = {
 
 export type ProposedMemoryResponseDto = {
   id: string;
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
   body: string;
   /**
-   * person: only notes by a teammate; outside: input the team does not control, approved one at a time; run: anything else
+   * proposed: waits for a person to accept or dismiss it; accepted: waits to be written into a pull request, or to be copied when Spotlight cannot write its folder; opened: in an open pull request; merged: written; closed: let go
    */
-  source: 'person' | 'run' | 'outside';
-  state: 'proposed' | 'approved' | 'rejected' | 'lapsed';
-  /**
-   * Where it applies: the whole team, its line, or its station
-   */
+  state: 'proposed' | 'accepted' | 'opened' | 'merged' | 'closed';
   scope: 'team' | 'line' | 'station';
   repository: string | null;
   paths: Array<string>;
   /**
-   * The active memory it replaces after approval
+   * The memory it forgets and why, when it is a forget
    */
-  supersedes: string | null;
+  forgets: ForgettingResponseDto | null;
+  draft: MemoryDraftResponseDto;
   /**
-   * The active memory it retires after approval, and why; its kind, body and scope are that memory’s
+   * The pull request that writes it, once there is one
    */
-  retires: RetiringResponseDto | null;
+  pullRequest: MemoryPullRequestResponseDto | null;
   /**
-   * Whether a person may change its body before approving; false once decided and for a retirement
+   * Who accepted it to be written into a pull request; null while proposed, or when dismissed before it was accepted
    */
-  editable: boolean;
+  acceptedBy: MemoryPersonResponseDto | null;
   /**
-   * The handles of memories it retires that are no longer active, so it can no longer be approved; empty once decided
+   * Who dismissed it in Spotlight; null otherwise
    */
-  inactiveMemories: Array<string>;
-  /**
-   * The active memory that a model found the proposal repeats, applying in the same place, so it may be a duplicate; null while unchecked and once decided
-   */
-  similarTo: SimilarMemoryResponseDto | null;
-  /**
-   * Who approved or rejected it, and when
-   */
-  decision: MemoryDecisionResponseDto | null;
-  /**
-   * The harness of the run whose steps it cites
-   */
+  closedBy: MemoryPersonResponseDto | null;
+  settledAt: string | null;
   harness: string | null;
-  /**
-   * The steps of its run that it cites
-   */
   steps: Array<MemoryProvenanceStepResponseDto>;
-  /**
-   * The notes on the task that it cites
-   */
   notes: Array<MemoryProvenanceNoteResponseDto>;
+};
+
+export type MemoryDraftFailureResponseDto = {
+  repository: string;
+  /**
+   * Why the code host refused the write
+   */
+  reason: string;
+  at: string;
 };
 
 export type MemoryReviewResponseDto = {
   taskId: string;
   runId: string;
   memories: Array<ProposedMemoryResponseDto>;
+  /**
+   * Repositories Spotlight could not write the pull requests of this task’s memories to; it tries again each hour
+   */
+  failures: Array<MemoryDraftFailureResponseDto>;
 };
 
-export type ApprovedMemoryRequestDto = {
+export type MemorySetSourceResponseDto = {
+  /**
+   * The repository the files come from, as owner/name
+   */
+  repository: string;
+  /**
+   * The folder in it that holds the files, from the repository root
+   */
+  path: string;
+};
+
+export type MemorySetResourceResponseDto = {
+  /**
+   * Issued by Spotlight when the resource is created, and never changed
+   */
   id: string;
   /**
-   * The memory as it should be, where it was edited
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
    */
-  body?: string;
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  /**
+   * The team it belongs to
+   */
+  teamId: string;
+  /**
+   * The key of the line its memories apply to; null for the whole team. Immutable: changing it means replacing the memory set
+   */
+  line: string | null;
+  /**
+   * The key of the station of that line its memories apply to; null for the whole line. Immutable
+   */
+  station: string | null;
+  /**
+   * The folder the files are sent from. When it holds exactly these files at the head of its default branch, Spotlight proposes new memories there in pull requests
+   */
+  source: MemorySetSourceResponseDto | null;
+  /**
+   * Each memory file by its name: optional frontmatter that names a repository and paths, then the memory
+   */
+  files: {
+    [key: string]: string;
+  };
+  /**
+   * Whether the source folder matches the files byte for byte, so Spotlight can propose memories there; not settable
+   */
+  writable: boolean;
 };
 
-export type ApproveMemoriesRequestDto = {
+export type MemorySetCheckResponseDto = {
   /**
-   * The memories to approve; one from outside the team is approved on its own
+   * What an apply would refuse
    */
-  memories: Array<ApprovedMemoryRequestDto>;
+  problems: Array<FieldErrorResponseDto>;
+  /**
+   * What an apply would take, but warn about
+   */
+  warnings: Array<FieldErrorResponseDto>;
 };
 
-export type MemoryRetirementResponseDto = {
-  at: string;
+export type MemorySetResourceListResponseDto = {
   /**
-   * Who retired it; nobody where a newer memory superseded it
+   * Every one there is, each as a read returns it, in address order
    */
-  by: MemoryPersonResponseDto | null;
-  reason: string | null;
-  /**
-   * The memory that replaced it
-   */
-  supersededBy: string | null;
+  items: Array<MemorySetResourceResponseDto>;
 };
 
-export type MemoryProvenanceResponseDto = {
-  taskId: string;
-  runId: string;
+export type MemoryFilePlaceResponseDto = {
+  /**
+   * The repository of the folder its memory set sends it from
+   */
+  repository: string;
+  /**
+   * The path of the file, from the repository root
+   */
+  path: string;
 };
 
-export type TeamMemoryResponseDto = {
-  id: string;
+export type MemoryResponseDto = {
   /**
-   * How runs and people name it, as in spotlight recall M-12
+   * The revision of the memory file: a new one each time an apply changes its text
    */
-  handle: string;
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
+  revisionId: string;
+  /**
+   * The memory set that sent it
+   */
+  setId: string;
+  /**
+   * Its line and station when it has them, then its name
+   */
+  key: string;
   body: string;
-  source: 'person' | 'run' | 'outside';
-  status: 'active' | 'retired';
+  /**
+   * The file’s text, frontmatter and all, byte for byte
+   */
+  content: string;
   scope: 'team' | 'line' | 'station';
-  lineId: string | null;
-  stationId: string | null;
   repository: string | null;
   paths: Array<string>;
   /**
-   * Who approved or wrote it
+   * Its file in the source folder of its memory set; null when the set names no source folder or the memory no longer stands
    */
-  approvedBy: MemoryPersonResponseDto;
-  approvedAt: string;
+  file: MemoryFilePlaceResponseDto | null;
   /**
-   * The memory it replaced
+   * Whether the source folder of its memory set matches the set byte for byte, so Spotlight can propose changes there
    */
-  supersedes: string | null;
-  retirement: MemoryRetirementResponseDto | null;
+  writable: boolean;
   /**
-   * The task and run it cites; none where a person wrote it
+   * When the apply that brought in this revision ran
    */
-  provenance: MemoryProvenanceResponseDto | null;
+  stoodFrom: string;
   /**
-   * How many runs were briefed with it or recalled it
+   * When an apply changed or removed it; null while it stands
+   */
+  stoodUntil: string | null;
+  /**
+   * How many runs were briefed with it, read it or recalled it
    */
   runs: number;
 };
 
-export type WriteMemoryRequestDto = {
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
-  body: string;
+export type TeamMemorySetResponseDto = {
+  setId: string;
   /**
-   * The line it applies to; none for the whole team
+   * The key of the line its memories apply to; null for the whole team
    */
-  lineId?: string | null;
+  line: string | null;
   /**
-   * The station of that line it applies to
+   * The key of the station of that line its memories apply to; null for the whole line
    */
-  stationId?: string | null;
-  repository?: string | null;
-  paths?: Array<string>;
-};
-
-export type MemoryLinkResponseDto = {
-  id: string;
-  handle: string;
-  body: string;
-};
-
-export type TeamMemoryDetailResponseDto = {
-  id: string;
+  station: string | null;
   /**
-   * How runs and people name it, as in spotlight recall M-12
+   * The folder its files are sent from; null when it names none
    */
-  handle: string;
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
-  body: string;
-  source: 'person' | 'run' | 'outside';
-  status: 'active' | 'retired';
-  scope: 'team' | 'line' | 'station';
-  lineId: string | null;
-  stationId: string | null;
-  repository: string | null;
-  paths: Array<string>;
+  source: MemorySetSourceResponseDto | null;
   /**
-   * Who approved or wrote it
+   * Whether the source folder matches the files byte for byte, so Spotlight can propose memories there
    */
-  approvedBy: MemoryPersonResponseDto;
-  approvedAt: string;
+  writable: boolean;
   /**
-   * The memory it replaced
+   * What is wrong with it now, such as a line that no longer exists or a folder Spotlight cannot write to
    */
-  supersedes: string | null;
-  retirement: MemoryRetirementResponseDto | null;
-  /**
-   * The task and run it cites; none where a person wrote it
-   */
-  provenance: MemoryProvenanceResponseDto | null;
-  /**
-   * How many runs were briefed with it or recalled it
-   */
-  runs: number;
-  superseded: MemoryLinkResponseDto | null;
-  successor: MemoryLinkResponseDto | null;
-  /**
-   * Whether a person can restore it: a person retired it and no newer memory replaced it
-   */
-  restorable: boolean;
-};
-
-export type RetireMemoryRequestDto = {
-  /**
-   * Why it no longer applies
-   */
-  reason: string;
-};
-
-export type RunProposalResponseDto = {
-  id: string;
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
-  body: string;
-  /**
-   * person: only notes by a teammate; outside: input the team does not control, approved one at a time; run: anything else
-   */
-  source: 'person' | 'run' | 'outside';
-  state: 'proposed' | 'approved' | 'rejected' | 'lapsed';
-  /**
-   * Where it applies: the whole team, its line, or its station
-   */
-  scope: 'team' | 'line' | 'station';
-  repository: string | null;
-  paths: Array<string>;
-  /**
-   * The active memory it replaces after approval
-   */
-  supersedes: string | null;
-  /**
-   * The active memory it retires after approval, and why; its kind, body and scope are that memory’s
-   */
-  retires: RetiringResponseDto | null;
-  /**
-   * Whether a person may change its body before approving; false once decided and for a retirement
-   */
-  editable: boolean;
-  /**
-   * The handles of memories it retires that are no longer active, so it can no longer be approved; empty once decided
-   */
-  inactiveMemories: Array<string>;
-  /**
-   * The active memory that a model found the proposal repeats, applying in the same place, so it may be a duplicate; null while unchecked and once decided
-   */
-  similarTo: SimilarMemoryResponseDto | null;
-  /**
-   * Who approved or rejected it, and when
-   */
-  decision: MemoryDecisionResponseDto | null;
-  /**
-   * The harness of the run whose steps it cites
-   */
-  harness: string | null;
-  /**
-   * The steps of its run that it cites
-   */
-  steps: Array<MemoryProvenanceStepResponseDto>;
-  /**
-   * The notes on the task that it cites
-   */
-  notes: Array<MemoryProvenanceNoteResponseDto>;
-  /**
-   * Its handle once approved
-   */
-  handle: string | null;
-  /**
-   * After approval, whether it is still active: active or retired
-   */
-  status: string | null;
+  warnings: Array<FieldErrorResponseDto>;
 };
 
 export type RunMemoriesResponseDto = {
   /**
    * What the run was briefed with, in the order of the briefing
    */
-  briefed: Array<TeamMemoryResponseDto>;
+  briefed: Array<MemoryResponseDto>;
   /**
    * What applied to the run but was left out of its briefing by the cap, the nearest first
    */
-  omitted: Array<TeamMemoryResponseDto>;
+  omitted: Array<MemoryResponseDto>;
   /**
    * What the run looked up with spotlight recall, read from the memory folder in its working copy, or was given when it touched a path a memory is about
    */
-  recalled: Array<TeamMemoryResponseDto>;
+  recalled: Array<MemoryResponseDto>;
   /**
-   * What the run proposed or remembered
+   * What the run proposed to remember or forget
    */
-  proposed: Array<RunProposalResponseDto>;
+  proposed: Array<ProposedMemoryResponseDto>;
   /**
-   * The inbox item where people approve or reject what the run proposed; null where it proposed nothing
+   * The inbox item that shows what the run proposed; null where it proposed nothing
    */
   reviewItemId: string | null;
 };
@@ -6867,56 +6868,19 @@ export type RecallMemoriesRequestDto = {
 
 export type DeliveredMemoriesRequestDto = {
   /**
-   * Memories the run showed its agent because the agent used a path they are about
+   * Memories the run showed its agent because the agent used a path they are about, by key
    */
-  handles: Array<string>;
+  keys: Array<string>;
 };
 
-export type RecalledMemoryResponseDto = {
-  id: string;
+export type ReadMemoryRequestDto = {
   /**
-   * How runs and people name it, as in spotlight recall M-12
+   * The memory to read, by its key
    */
-  handle: string;
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
-  body: string;
-  source: 'person' | 'run' | 'outside';
-  status: 'active' | 'retired';
-  scope: 'team' | 'line' | 'station';
-  lineId: string | null;
-  stationId: string | null;
-  repository: string | null;
-  paths: Array<string>;
-  /**
-   * Who approved or wrote it
-   */
-  approvedBy: MemoryPersonResponseDto;
-  approvedAt: string;
-  /**
-   * The memory it replaced
-   */
-  supersedes: string | null;
-  retirement: MemoryRetirementResponseDto | null;
-  /**
-   * The task and run it cites; none where a person wrote it
-   */
-  provenance: MemoryProvenanceResponseDto | null;
-  /**
-   * How many runs were briefed with it or recalled it
-   */
-  runs: number;
-  superseded: MemoryLinkResponseDto | null;
-  successor: MemoryLinkResponseDto | null;
-  /**
-   * Whether a person can restore it: a person retired it and no newer memory replaced it
-   */
-  restorable: boolean;
-  steps: Array<MemoryProvenanceStepResponseDto>;
-  notes: Array<MemoryProvenanceNoteResponseDto>;
+  key: string;
 };
 
 export type RememberRequestDto = {
-  kind: 'rationale' | 'rejected-approach' | 'failure' | 'environment' | 'preference' | 'correction';
   body: string;
   /**
    * Where it applies; the run’s line when left out
@@ -6926,13 +6890,13 @@ export type RememberRequestDto = {
    * Paths it is about, relative to the run’s working copy, each starting with the checkout folder
    */
   paths?: Array<string>;
-  /**
-   * The active memory it corrects, by handle
-   */
-  supersedes?: string | null;
 };
 
 export type ForgetRequestDto = {
+  /**
+   * The memory to forget, by its key
+   */
+  key: string;
   /**
    * Why the memory is wrong, for the person who reviews it
    */
@@ -6949,8 +6913,14 @@ export type MemoryFileResponseDto = {
    * Where to write it, relative to the run’s working copy
    */
   path: string;
+  /**
+   * The memory file’s text, byte for byte as its memory set sent it
+   */
   body: string;
-  handle: string;
+  /**
+   * The memory’s key: its line and station when it has them, then its name
+   */
+  key: string;
   /**
    * The repository the memory is about, if it is about one
    */
@@ -6967,51 +6937,6 @@ export type MemoryFileResponseDto = {
    * Whether it was learned at another line or station about one of the run’s repositories, so it is laid out for reference and never shown for a path the agent used
    */
   elsewhere: boolean;
-};
-
-export type UpkeepMemoryResponseDto = {
-  id: string;
-  handle: string;
-  kind: string;
-  body: string;
-  status: 'active' | 'retired';
-};
-
-export type UpkeepPersonResponseDto = {
-  id: string;
-  name: string | null;
-};
-
-export type UpkeepProposalResponseDto = {
-  id: string;
-  /**
-   * retire ends the memory, merge replaces the memories with one new memory
-   */
-  change: 'retire' | 'merge';
-  /**
-   * Which check found it
-   */
-  finding: 'path-gone' | 'repository-gone' | 'unused' | 'wrong' | 'no-effect' | 'overlap';
-  reason: string;
-  state: 'pending' | 'approved' | 'applied' | 'rejected' | 'lapsed';
-  /**
-   * The body of the memory a merge writes
-   */
-  body: string | null;
-  memories: Array<UpkeepMemoryResponseDto>;
-  decidedBy: UpkeepPersonResponseDto | null;
-  decidedAt: string | null;
-  /**
-   * The handles of the memories of an undecided change that are no longer active, so the change no longer applies
-   */
-  inactiveMemories: Array<string>;
-};
-
-export type MemoryUpkeepResponseDto = {
-  id: string;
-  teamId: string;
-  sweptAt: string;
-  proposals: Array<UpkeepProposalResponseDto>;
 };
 
 export type ConfigProfileResponseDto = {
@@ -7569,9 +7494,9 @@ export type DayOutputResponseDto = {
 
 export type PurposeSliceResponseDto = {
   /**
-   * What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs
+   * What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, maintenance, or other runs
    */
-  purpose: 'task-runs' | 'agent-chats' | 'change-review' | 'judging' | 'replays' | 'searches' | 'memory' | 'maintenance' | 'other';
+  purpose: 'task-runs' | 'agent-chats' | 'change-review' | 'judging' | 'replays' | 'searches' | 'maintenance' | 'other';
   /**
    * In the spend’s currency
    */
@@ -8605,8 +8530,8 @@ export type InsightsAgentConfigsResponseDto = {
 };
 
 export type CutMemoryResponseDto = {
-  memoryId: string;
-  handle: string;
+  revisionId: string;
+  key: string;
   body: string;
   /**
    * Runs that the cap cut it from and that then read it
@@ -8614,25 +8539,26 @@ export type CutMemoryResponseDto = {
   runs: number;
 };
 
-export type FlaggedMemoryResponseDto = {
-  memoryId: string;
-  handle: string;
+export type ForgottenMemoryResponseDto = {
+  revisionId: string;
+  key: string;
   body: string;
   /**
-   * Why the person said it was wrong
+   * Why the team forgot it
    */
-  reason: string | null;
-  by: string | null;
-  byName: string | null;
+  reason: string;
+  /**
+   * When the pull request that deleted its file merged
+   */
   at: string;
 };
 
 export type InsightsMemoryResponseDto = {
   period: InsightsPeriodResponseDto;
   /**
-   * Approved memories the team has now
+   * Memory files that stand for the team now
    */
-  activeCount: number;
+  standingCount: number;
   /**
    * Memories briefed to at least one run in the period
    */
@@ -8678,9 +8604,9 @@ export type InsightsMemoryResponseDto = {
    */
   cutThenRead: Array<CutMemoryResponseDto>;
   /**
-   * Memories a person retired as wrong in the period, rather than a newer memory replacing them, the latest first
+   * Memories the team forgot in the period, by a merged pull request that deleted their file, the latest first
    */
-  flagged: Array<FlaggedMemoryResponseDto>;
+  forgotten: Array<ForgottenMemoryResponseDto>;
   /**
    * How runs that were briefed or read a memory turned out
    */
@@ -9802,6 +9728,27 @@ export type PlannedHookRequestDto = {
   removed?: boolean;
 };
 
+export type PlannedMemorySetRequestDto = {
+  /**
+   * The key of the line the set applies to; none for the team’s set
+   */
+  line?: string;
+  /**
+   * The key of the station the set applies to; none for a team or line set
+   */
+  station?: string;
+  /**
+   * The set’s memory files as the plan would apply them, by name, byte for byte; candidate runs get them in place of the memories that stand at this scope. None when the plan removes the set here
+   */
+  files: {
+    [key: string]: string;
+  } | null;
+  /**
+   * Whether the plan leaves this scope with no memory set; candidate runs then get none of its memories
+   */
+  removed?: boolean;
+};
+
 export type PlannedChangesRequestDto = {
   /**
    * The names of the workspace secrets the plan changes
@@ -9823,6 +9770,10 @@ export type PlannedChangesRequestDto = {
    * The team’s hooks the plan changes, each with the lines and stations it matches and its definition as planned
    */
   hooks?: Array<PlannedHookRequestDto>;
+  /**
+   * The team’s memory sets the plan changes that apply at the station, each at most once per scope; candidate runs are briefed with them as planned
+   */
+  memories?: Array<PlannedMemorySetRequestDto>;
 };
 
 export type PlannedRefRequestDto = {
@@ -9852,7 +9803,7 @@ export type StartReplayCheckRequestDto = {
     [key: string]: unknown;
   };
   /**
-   * What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; a run.starting hook whose steps call only read-only tools is the one exception, which candidate runs replay as planned
+   * What else the plan creates, changes or deletes for the station’s team; when the station depends on one of them, the check answers dependency-changed, since a replay uses only what is live; memory sets, and run.starting hooks whose steps call only read-only tools, are the exceptions, which candidate runs replay as planned
    */
   changed?: PlannedChangesRequestDto;
   reference?: PlannedRefRequestDto;
@@ -22632,43 +22583,7 @@ export type ReadMemoryReviewResponses = {
 
 export type ReadMemoryReviewResponse = ReadMemoryReviewResponses[keyof ReadMemoryReviewResponses];
 
-export type ApproveMemoriesData = {
-  body: ApproveMemoriesRequestDto;
-  path: {
-    teamId: string;
-    taskId: string;
-    runId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/approve';
-};
-
-export type ApproveMemoriesErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-  /**
-   * No memories named, one named twice, an edit too long, or one from outside the team approved with others
-   */
-  422: unknown;
-};
-
-export type ApproveMemoriesResponses = {
-  200: MemoryReviewResponseDto;
-};
-
-export type ApproveMemoriesResponse = ApproveMemoriesResponses[keyof ApproveMemoriesResponses];
-
-export type RestoreMemoryData = {
+export type AcceptMemoryData = {
   body?: never;
   path: {
     teamId: string;
@@ -22677,10 +22592,10 @@ export type RestoreMemoryData = {
     memoryId: string;
   };
   query?: never;
-  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/reject';
+  url: '/teams/{teamId}/tasks/{taskId}/runs/{runId}/memories/{memoryId}/accept';
 };
 
-export type RestoreMemoryErrors = {
+export type AcceptMemoryErrors = {
   /**
    * No valid session
    */
@@ -22690,16 +22605,16 @@ export type RestoreMemoryErrors = {
    */
   404: unknown;
   /**
-   * The memory is not rejected
+   * It was accepted, merged or closed meanwhile
    */
   409: unknown;
 };
 
-export type RestoreMemoryResponses = {
+export type AcceptMemoryResponses = {
   200: MemoryReviewResponseDto;
 };
 
-export type RestoreMemoryResponse = RestoreMemoryResponses[keyof RestoreMemoryResponses];
+export type AcceptMemoryResponse = AcceptMemoryResponses[keyof AcceptMemoryResponses];
 
 export type RejectMemoryData = {
   body?: never;
@@ -22723,7 +22638,7 @@ export type RejectMemoryErrors = {
    */
   404: unknown;
   /**
-   * It was decided meanwhile
+   * It was merged or closed meanwhile, or it is in a pull request a person pushed to, which Spotlight no longer changes
    */
   409: unknown;
 };
@@ -22734,39 +22649,428 @@ export type RejectMemoryResponses = {
 
 export type RejectMemoryResponse = RejectMemoryResponses[keyof RejectMemoryResponses];
 
+export type CreateMemorySetData = {
+  body: {
+    line?: string | null;
+    station?: string | null;
+    source?: {
+      repository: string;
+      path: string;
+    } | null;
+    files: {
+      [key: string]: string;
+    };
+  };
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * Unique per create; a retry with the same key and body returns the resource that the first attempt created, and creates nothing more
+     */
+    'Idempotency-Key': string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/v1/resources/teams/{teamId}/memory-sets';
+};
+
+export type CreateMemorySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the memory-set; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such memory-set that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * A memory-set already exists at that address
+   */
+  409: ProblemResponseDto;
+  /**
+   * What is wrong, field by field; or the Idempotency-Key was used for a different request
+   */
+  422: ProblemResponseDto;
+};
+
+export type CreateMemorySetError = CreateMemorySetErrors[keyof CreateMemorySetErrors];
+
+export type CreateMemorySetResponses = {
+  /**
+   * The memory-set, as a read returns it
+   */
+  201: MemorySetResourceResponseDto;
+};
+
+export type CreateMemorySetResponse = CreateMemorySetResponses[keyof CreateMemorySetResponses];
+
+export type CheckMemorySetData = {
+  body: {
+    line?: string | null;
+    station?: string | null;
+    source?: {
+      repository: string;
+      path: string;
+    } | null;
+    files: {
+      [key: string]: string;
+    };
+  };
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/v1/resources/teams/{teamId}/memory-sets/check';
+};
+
+export type CheckMemorySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type CheckMemorySetError = CheckMemorySetErrors[keyof CheckMemorySetErrors];
+
+export type CheckMemorySetResponses = {
+  200: MemorySetCheckResponseDto;
+};
+
+export type CheckMemorySetResponse = CheckMemorySetResponses[keyof CheckMemorySetResponses];
+
+export type DeleteMemorySetData = {
+  body?: never;
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * The ETag of the version this write was based on; a write to any other version fails with 409
+     */
+    'If-Match': string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/memory-sets/{id}';
+};
+
+export type DeleteMemorySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the memory-set; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such memory-set that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove
+   */
+  409: ProblemResponseDto;
+  /**
+   * If-Match is missing
+   */
+  428: ProblemResponseDto;
+};
+
+export type DeleteMemorySetError = DeleteMemorySetErrors[keyof DeleteMemorySetErrors];
+
+export type DeleteMemorySetResponses = {
+  /**
+   * Deleted
+   */
+  204: void;
+};
+
+export type DeleteMemorySetResponse = DeleteMemorySetResponses[keyof DeleteMemorySetResponses];
+
+export type ReadMemorySetData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/memory-sets/{id}';
+};
+
+export type ReadMemorySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such memory-set that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadMemorySetError = ReadMemorySetErrors[keyof ReadMemorySetErrors];
+
+export type ReadMemorySetResponses = {
+  /**
+   * The memory-set, every field of it
+   */
+  200: MemorySetResourceResponseDto;
+};
+
+export type ReadMemorySetResponse = ReadMemorySetResponses[keyof ReadMemorySetResponses];
+
+export type UpdateMemorySetData = {
+  body: {
+    line?: string | null;
+    station?: string | null;
+    source?: {
+      repository: string;
+      path: string;
+    } | null;
+    files: {
+      [key: string]: string;
+    };
+  };
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * The ETag of the version this write was based on; a write to any other version fails with 409
+     */
+    'If-Match': string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/memory-sets/{id}';
+};
+
+export type UpdateMemorySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the memory-set; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such memory-set that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove
+   */
+  409: ProblemResponseDto;
+  /**
+   * What is wrong, field by field
+   */
+  422: ProblemResponseDto;
+  /**
+   * If-Match is missing
+   */
+  428: ProblemResponseDto;
+};
+
+export type UpdateMemorySetError = UpdateMemorySetErrors[keyof UpdateMemorySetErrors];
+
+export type UpdateMemorySetResponses = {
+  /**
+   * The memory-set, as a read returns it
+   */
+  200: MemorySetResourceResponseDto;
+};
+
+export type UpdateMemorySetResponse = UpdateMemorySetResponses[keyof UpdateMemorySetResponses];
+
+export type ImportMemorySetData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    workspaceId: string;
+  };
+  query: {
+    /**
+     * The memory-set's address within the workspace
+     */
+    address: unknown;
+  };
+  url: '/v1/resources/workspaces/{workspaceId}/memory-sets/import';
+};
+
+export type ImportMemorySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such memory-set that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ImportMemorySetError = ImportMemorySetErrors[keyof ImportMemorySetErrors];
+
+export type ImportMemorySetResponses = {
+  /**
+   * The memory-set, as a read returns it
+   */
+  200: MemorySetResourceResponseDto;
+};
+
+export type ImportMemorySetResponse = ImportMemorySetResponses[keyof ImportMemorySetResponses];
+
+export type ListMemorySetsData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    workspaceId: string;
+  };
+  query?: never;
+  url: '/v1/resources/workspaces/{workspaceId}/memory-sets';
+};
+
+export type ListMemorySetsErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such workspace that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ListMemorySetsError = ListMemorySetsErrors[keyof ListMemorySetsErrors];
+
+export type ListMemorySetsResponses = {
+  /**
+   * Every memory-set there, each as a read returns it, in address order
+   */
+  200: MemorySetResourceListResponseDto;
+};
+
+export type ListMemorySetsResponse = ListMemorySetsResponses[keyof ListMemorySetsResponses];
+
 export type ListTeamMemoriesData = {
   body?: never;
   path: {
     teamId: string;
   };
   query?: {
+    line?: string;
+    station?: string;
+    repository?: string;
     /**
-     * At most this many, the latest first, up to 200. All of them by default
-     */
-    limit?: number;
-    /**
-     * Only the memories whose text holds each word, in any case. At most 200 characters
+     * Words each memory’s text holds
      */
     search?: string;
     /**
-     * Memories about paths beginning with this one
+     * A time, to list what stood then
      */
-    path?: string;
-    repository?: string;
-    stationId?: string;
-    lineId?: string;
-    kind?: string;
-    status?: 'active' | 'retired';
+    asOf?: string;
   };
   url: '/teams/{teamId}/memories';
 };
 
 export type ListTeamMemoriesErrors = {
   /**
-   * A limit that is not a whole number above 0
-   */
-  400: unknown;
-  /**
    * No valid session
    */
   401: unknown;
@@ -22775,27 +23079,27 @@ export type ListTeamMemoriesErrors = {
    */
   404: unknown;
   /**
-   * A status or kind that no memory has
+   * asOf is not a time
    */
   422: unknown;
 };
 
 export type ListTeamMemoriesResponses = {
-  200: Array<TeamMemoryResponseDto>;
+  200: Array<MemoryResponseDto>;
 };
 
 export type ListTeamMemoriesResponse = ListTeamMemoriesResponses[keyof ListTeamMemoriesResponses];
 
-export type WriteMemoryData = {
-  body: WriteMemoryRequestDto;
+export type ListTeamMemorySetsData = {
+  body?: never;
   path: {
     teamId: string;
   };
   query?: never;
-  url: '/teams/{teamId}/memories';
+  url: '/teams/{teamId}/memory-sets';
 };
 
-export type WriteMemoryErrors = {
+export type ListTeamMemorySetsErrors = {
   /**
    * No valid session
    */
@@ -22804,145 +23108,13 @@ export type WriteMemoryErrors = {
    * No such team for this caller
    */
   404: unknown;
-  /**
-   * An unknown kind, a body too long, or a line, station or repository the team does not have
-   */
-  422: unknown;
 };
 
-export type WriteMemoryResponses = {
-  201: TeamMemoryDetailResponseDto;
+export type ListTeamMemorySetsResponses = {
+  200: Array<TeamMemorySetResponseDto>;
 };
 
-export type WriteMemoryResponse = WriteMemoryResponses[keyof WriteMemoryResponses];
-
-export type ReadTeamMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}';
-};
-
-export type ReadTeamMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-};
-
-export type ReadTeamMemoryResponses = {
-  200: TeamMemoryDetailResponseDto;
-};
-
-export type ReadTeamMemoryResponse = ReadTeamMemoryResponses[keyof ReadTeamMemoryResponses];
-
-export type EditMemoryData = {
-  body: WriteMemoryRequestDto;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}/edit';
-};
-
-export type EditMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was already retired
-   */
-  409: unknown;
-  /**
-   * An unknown kind, a body too long, or a line, station or repository the team does not have
-   */
-  422: unknown;
-};
-
-export type EditMemoryResponses = {
-  201: TeamMemoryDetailResponseDto;
-};
-
-export type EditMemoryResponse = EditMemoryResponses[keyof EditMemoryResponses];
-
-export type RetireMemoryData = {
-  body: RetireMemoryRequestDto;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}/retire';
-};
-
-export type RetireMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It was already retired
-   */
-  409: unknown;
-  /**
-   * The reason is missing or too long
-   */
-  422: unknown;
-};
-
-export type RetireMemoryResponses = {
-  200: TeamMemoryDetailResponseDto;
-};
-
-export type RetireMemoryResponse = RetireMemoryResponses[keyof RetireMemoryResponses];
-
-export type RestoreTeamMemoryData = {
-  body?: never;
-  path: {
-    teamId: string;
-    memoryId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memories/{memoryId}/restore';
-};
-
-export type RestoreTeamMemoryErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such memory for this caller
-   */
-  404: unknown;
-  /**
-   * It is not retired, or a newer memory replaced it
-   */
-  409: unknown;
-};
-
-export type RestoreTeamMemoryResponses = {
-  200: TeamMemoryDetailResponseDto;
-};
-
-export type RestoreTeamMemoryResponse = RestoreTeamMemoryResponses[keyof RestoreTeamMemoryResponses];
+export type ListTeamMemorySetsResponse = ListTeamMemorySetsResponses[keyof ListTeamMemorySetsResponses];
 
 export type ReadRunMemoriesData = {
   body?: never;
@@ -23000,7 +23172,7 @@ export type RecallMemoriesErrors = {
 };
 
 export type RecallMemoriesResponses = {
-  200: Array<TeamMemoryResponseDto>;
+  200: Array<MemoryResponseDto>;
 };
 
 export type RecallMemoriesResponse = RecallMemoriesResponses[keyof RecallMemoriesResponses];
@@ -23028,7 +23200,7 @@ export type RecordDeliveredMemoriesErrors = {
    */
   409: unknown;
   /**
-   * Not a handle like M-12
+   * Not a key like delivery/upload-retries
    */
   422: unknown;
 };
@@ -23043,13 +23215,12 @@ export type RecordDeliveredMemoriesResponses = {
 export type RecordDeliveredMemoriesResponse = RecordDeliveredMemoriesResponses[keyof RecordDeliveredMemoriesResponses];
 
 export type RecallMemoryData = {
-  body?: never;
+  body: ReadMemoryRequestDto;
   path: {
     runId: string;
-    handle: string;
   };
   query?: never;
-  url: '/runs/{runId}/memories/{handle}/recall';
+  url: '/runs/{runId}/memories/read';
 };
 
 export type RecallMemoryErrors = {
@@ -23066,13 +23237,13 @@ export type RecallMemoryErrors = {
    */
   409: unknown;
   /**
-   * Not a handle like M-12
+   * Not a key like delivery/upload-retries
    */
   422: unknown;
 };
 
 export type RecallMemoryResponses = {
-  200: RecalledMemoryResponseDto;
+  200: MemoryResponseDto;
 };
 
 export type RecallMemoryResponse = RecallMemoryResponses[keyof RecallMemoryResponses];
@@ -23100,7 +23271,7 @@ export type RememberErrors = {
    */
   409: unknown;
   /**
-   * An unknown kind or scope, a path outside the run’s repositories, or a chat run
+   * An unknown scope, a path outside the run’s repositories, or a chat run
    */
   422: unknown;
 };
@@ -23115,10 +23286,9 @@ export type ForgetData = {
   body: ForgetRequestDto;
   path: {
     runId: string;
-    handle: string;
   };
   query?: never;
-  url: '/runs/{runId}/memories/{handle}/forget';
+  url: '/runs/{runId}/memories/forget';
 };
 
 export type ForgetErrors = {
@@ -23135,7 +23305,7 @@ export type ForgetErrors = {
    */
   409: unknown;
   /**
-   * Not a handle like M-12, a memory that is not active in the run’s team, no reason, or a chat run
+   * Not a key like delivery/upload-retries, a memory that does not stand in the run’s team, no reason, or a chat run
    */
   422: unknown;
 };
@@ -23171,97 +23341,6 @@ export type ReadMemoryFilesResponses = {
 };
 
 export type ReadMemoryFilesResponse = ReadMemoryFilesResponses[keyof ReadMemoryFilesResponses];
-
-export type ReadMemoryUpkeepData = {
-  body?: never;
-  path: {
-    teamId: string;
-    upkeepId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memory-upkeep/{upkeepId}';
-};
-
-export type ReadMemoryUpkeepErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such upkeep for this caller
-   */
-  404: unknown;
-};
-
-export type ReadMemoryUpkeepResponses = {
-  200: MemoryUpkeepResponseDto;
-};
-
-export type ReadMemoryUpkeepResponse = ReadMemoryUpkeepResponses[keyof ReadMemoryUpkeepResponses];
-
-export type ApproveUpkeepProposalData = {
-  body?: never;
-  path: {
-    teamId: string;
-    upkeepId: string;
-    proposalId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/approve';
-};
-
-export type ApproveUpkeepProposalErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such upkeep for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-};
-
-export type ApproveUpkeepProposalResponses = {
-  200: MemoryUpkeepResponseDto;
-};
-
-export type ApproveUpkeepProposalResponse = ApproveUpkeepProposalResponses[keyof ApproveUpkeepProposalResponses];
-
-export type RejectUpkeepProposalData = {
-  body?: never;
-  path: {
-    teamId: string;
-    upkeepId: string;
-    proposalId: string;
-  };
-  query?: never;
-  url: '/teams/{teamId}/memory-upkeep/{upkeepId}/proposals/{proposalId}/reject';
-};
-
-export type RejectUpkeepProposalErrors = {
-  /**
-   * No valid session
-   */
-  401: unknown;
-  /**
-   * No such upkeep for this caller
-   */
-  404: unknown;
-  /**
-   * It was decided meanwhile
-   */
-  409: unknown;
-};
-
-export type RejectUpkeepProposalResponses = {
-  200: MemoryUpkeepResponseDto;
-};
-
-export type RejectUpkeepProposalResponse = RejectUpkeepProposalResponses[keyof RejectUpkeepProposalResponses];
 
 export type ReadStationInsightsData = {
   body?: never;
@@ -24764,7 +24843,7 @@ export type ReadResourceHclData = {
     'Spotlight-Client'?: string;
   };
   path: {
-    collection: 'workspaces' | 'teams' | 'lines' | 'skills' | 'harness-profiles' | 'integrations' | 'hooks' | 'secrets' | 'oidc-trusts' | 'runner-trusts' | 'runner-pools' | 'egresses' | 'workspace-runners';
+    collection: 'workspaces' | 'teams' | 'lines' | 'skills' | 'memory-sets' | 'harness-profiles' | 'integrations' | 'hooks' | 'secrets' | 'oidc-trusts' | 'runner-trusts' | 'runner-pools' | 'egresses' | 'workspace-runners';
     id: string;
   };
   query?: never;
@@ -24835,7 +24914,7 @@ export type StartReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); memory sets, and run.starting hooks whose steps call only read-only tools, are replayed as planned instead
    */
   409: CeilingTooLowProblemResponseDto;
   /**

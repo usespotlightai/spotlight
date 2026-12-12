@@ -594,11 +594,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: USAGE_MEMORIES,
-    inject: [TEAM_MEMORY_USE, RETIREMENT_PROPOSALS],
+    inject: [TEAM_MEMORY_USE, PROPOSED_MEMORIES, RETIREMENT_PROPOSALS],
     useFactory: (
       memories: TeamMemoryUsePort,
+      proposals: ProposedMemoriesPort,
       retirements: RetirementProposalsPort,
-    ) => new UsageMemories(memories, retirements),
+    ) => new UsageMemories(memories, proposals, retirements),
   },
   {
     provide: CORRECTION_GROUPER,
@@ -716,6 +717,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       LINES,
       RUN_COUNTS,
       WORK,
+      USAGE_MEMORIES,
       STATION_ICONS,
       CLOCK,
     ],
@@ -726,6 +728,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       lines: LinesPort,
       runs: RunCountsPort,
       work: WorkPort,
+      memories: UsageMemoriesPort,
       icons: StationIconsPort,
       clock: ClockPort,
     ) =>
@@ -736,6 +739,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         lines,
         runs,
         work,
+        memories,
         icons,
         clock,
       ),

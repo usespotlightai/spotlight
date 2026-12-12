@@ -4,7 +4,7 @@ export const SpotlightCli = {
     [
       '- `spotlight history`: write a station’s recent runs to files — configs, journals, outcomes and diffs;',
       '- `spotlight trace`: write a task’s trace to a JSON file, and print a summary;',
-      '- `spotlight recall`: find the team’s memories by words, or print one in full;',
+      '- `spotlight recall`: find the team’s memories by words, or print one in full by its key;',
       '- `spotlight remember`: propose a memory for later runs, which a person approves first;',
       '- `spotlight tools`: list, find, read and call the tools of this run;',
       '- `spotlight tools search`: find a tool by what it does;',

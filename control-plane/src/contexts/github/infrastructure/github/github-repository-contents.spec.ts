@@ -94,8 +94,38 @@ const github = (
         content: Buffer.from('big = true\n').toString('base64'),
       });
     }
+    if (url.endsWith('/contents/memory/core?ref=commit_1')) {
+      return answering(200, [
+        {
+          type: 'file',
+          name: 'queues.md',
+          path: 'memory/core/queues.md',
+          sha: 'blob_1',
+        },
+        {
+          type: 'symlink',
+          name: 'linked.md',
+          path: 'memory/core/linked.md',
+          sha: 'blob_2',
+        },
+        {
+          type: 'dir',
+          name: 'delivery',
+          path: 'memory/core/delivery',
+          sha: 'tree_9',
+        },
+      ]);
+    }
     if (url.includes('/contents/')) {
       return answering(404, { message: 'Not Found' });
+    }
+    if (url.endsWith('/git/commits/commit_marked')) {
+      return answering(200, {
+        message: 'Remember: queues\n\nSpotlight-Memory-Proposals: set_1\n',
+      });
+    }
+    if (url.endsWith('/git/commits/commit_theirs')) {
+      return answering(200, { message: 'Fix a typo' });
     }
     if (url.endsWith('/git/commits/commit_1')) {
       return answering(200, { tree: { sha: 'tree_1' } });
@@ -203,6 +233,8 @@ describe('GitHubRepositoryContents', () => {
         base: 'commit_1',
         replacing: null,
         message: 'Change build',
+        deleting: [],
+        mark: null,
         files: [
           { path: 'teams/core/delivery.tf', content: 'a\n' },
           { path: 'teams/core/prompts/build.md', content: 'b\n' },
@@ -241,6 +273,8 @@ describe('GitHubRepositoryContents', () => {
       base: 'commit_1',
       replacing: 'commit_mine',
       message: 'Change build',
+      deleting: [],
+      mark: null,
       files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
     });
 
@@ -248,6 +282,69 @@ describe('GitHubRepositoryContents', () => {
       url: 'https://api.github.com/repos/acme/platform/git/refs/heads/spotlight/search-1',
       body: { sha: 'commit_2', force: true },
     });
+  });
+
+  it('moves a branch from a head whose message carries the same mark, and ends its own message with the mark', async () => {
+    github({ branchTaken: true, head: 'commit_marked' });
+
+    await contents().committed(WORKSPACE, PLATFORM, {
+      branch: 'spotlight/memory-1',
+      base: 'commit_1',
+      replacing: null,
+      message: 'Remember: queues',
+      files: [{ path: 'memory/core/queues.md', content: 'a\n' }],
+      deleting: ['memory/core/old.md'],
+      mark: 'Spotlight-Memory-Proposals: set_1',
+    });
+
+    expect(
+      sent.find(
+        (each) => each.url.endsWith('/git/commits') && each.method === 'POST',
+      )?.body.message,
+    ).toBe('Remember: queues\n\nSpotlight-Memory-Proposals: set_1');
+    expect(sent.find((each) => each.method === 'PATCH')).toMatchObject({
+      body: { sha: 'commit_2', force: true },
+    });
+  });
+
+  it('does not move a branch whose head carries no mark or another one', async () => {
+    for (const mark of [
+      'Spotlight-Memory-Proposals: set_1',
+      'Spotlight-Memory-Proposals: set_2',
+    ]) {
+      sent = [];
+      github({
+        branchTaken: true,
+        head: mark.endsWith('set_1') ? 'commit_theirs' : 'commit_marked',
+      });
+
+      await expect(
+        contents().committed(WORKSPACE, PLATFORM, {
+          branch: 'spotlight/memory-1',
+          base: 'commit_1',
+          replacing: null,
+          message: 'Remember: queues',
+          files: [{ path: 'memory/core/queues.md', content: 'a\n' }],
+          deleting: [],
+          mark,
+        }),
+      ).rejects.toBeInstanceOf(BranchTakenError);
+      expect(sent.some((each) => each.method === 'PATCH')).toBe(false);
+    }
+  });
+
+  it('lists the files right inside a folder, with no text for one that is not a regular file, and leaves out folders', async () => {
+    github();
+
+    expect(
+      await contents().filesIn(WORKSPACE, PLATFORM, 'memory/core', 'commit_1'),
+    ).toEqual([
+      { name: 'queues.md', content: 'big = true\n' },
+      { name: 'linked.md', content: null },
+    ]);
+    expect(
+      await contents().filesIn(WORKSPACE, PLATFORM, 'memory/gone', 'commit_1'),
+    ).toEqual([]);
   });
 
   it('does not move a branch that has commits Spotlight did not write', async () => {
@@ -259,6 +356,8 @@ describe('GitHubRepositoryContents', () => {
         base: 'commit_1',
         replacing: 'commit_mine',
         message: 'Change build',
+        deleting: [],
+        mark: null,
         files: [{ path: 'teams/core/delivery.tf', content: 'a\n' }],
       }),
     ).rejects.toBeInstanceOf(BranchTakenError);
@@ -273,6 +372,8 @@ describe('GitHubRepositoryContents', () => {
       base: 'commit_1',
       replacing: null,
       message: 'Change build',
+      deleting: [],
+      mark: null,
       files: [
         { path: 'teams/core/run.sh', content: 'a\n' },
         { path: 'teams/core/new.md', content: 'b\n' },
@@ -291,6 +392,8 @@ describe('GitHubRepositoryContents', () => {
         base: 'commit_1',
         replacing: null,
         message: 'Change build',
+        deleting: [],
+        mark: null,
         files: [{ path: 'teams/core/linked.tf', content: 'a\n' }],
       }),
     ).rejects.toBeInstanceOf(RepositoryFileUnwritableError);

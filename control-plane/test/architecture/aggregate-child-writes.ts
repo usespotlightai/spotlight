@@ -110,9 +110,14 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
     why: 'platform log of numbered live changes, replayed on reconnect and trimmed after a day',
     writers: ['platform/live/drizzle-live-notice-log.ts'],
   },
+  memory_revision: {
+    why: 'Memory ledger of every revision of the memory files of a memory set, kept past the set so a run reads what stood as of its time; written beside the set',
+    writers: [
+      'contexts/memory/infrastructure/persistence/drizzle/repositories/memory-set.repository.ts',
+    ],
+  },
   memory_use: {
     why: 'append-only ledger of memory uses, persisted with RecordedMemoryUses (DECISIONS configuration-memory)',
-    childOf: 'memory',
     writers: [
       'contexts/memory/infrastructure/persistence/drizzle/repositories/memory-uses.ledger.ts',
     ],

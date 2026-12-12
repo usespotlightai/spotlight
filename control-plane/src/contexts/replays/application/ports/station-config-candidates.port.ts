@@ -1,6 +1,7 @@
 import type { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { StationDependsOn } from '@replays/domain/value-objects/dependency-facts';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import type { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import type { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
@@ -42,5 +43,6 @@ export interface StationConfigCandidatesPort {
     stationId: StationId,
     block: unknown,
     line: PlannedLine | null,
+    memories: PlannedMemorySets,
   ): Promise<CandidateValidation | null>;
 }

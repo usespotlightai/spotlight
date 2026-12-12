@@ -7,9 +7,14 @@ import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.
 import { RunEnd } from '@insights/domain/value-objects/run-end.vo';
 import { RunLocation } from '@insights/domain/value-objects/run-location.vo';
 import { DrizzleRunRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/run-record.repository';
+import {
+  STANDING_MEMORIES,
+  type StandingMemoriesPort,
+} from '@memory/application/ports/standing-memories.port';
 import { RecordMemoryUses } from '@memory/application/services/record-memory-uses.service';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import type { MemoryUse } from '@memory/domain/value-objects/memory-use';
+import type { StandingMemory } from '@memory/domain/value-objects/standing-memory.vo';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -20,11 +25,12 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { inArray, sql } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { eventually } from './support/eventually';
+import { seedMemory, type StoredMemory } from './support/memories';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
@@ -36,26 +42,35 @@ let app: INestApplication;
 let db: DrizzleDatabase;
 let team: Awaited<ReturnType<typeof createTeam>>;
 
-const remembered = async (
-  change: Partial<typeof schema.memory.$inferInsert>,
-) => {
-  const id = randomUUID();
-
-  await db.insert(schema.memory).values({
-    id,
-    handle: sql`nextval('memory_handle_seq')`,
+const remembered = (name: string): Promise<StoredMemory> =>
+  seedMemory(db, {
     workspaceId: team.workspaceId.value,
-    kind: 'rationale',
-    body: `Memory ${id.slice(0, 4)}`,
     teamId: team.teamId.value,
-    paths: [],
-    source: 'person',
-    approvedById: team.owner.value,
-    approvedAt: ago(48),
-    ...change,
+    name,
+    body: `Memory ${name}`,
+    stoodFrom: ago(48),
   });
 
-  return id;
+const forgotten = async (memory: StoredMemory, reason: string) => {
+  await db
+    .update(schema.memoryRevision)
+    .set({ stoodUntil: ago(5) })
+    .where(eq(schema.memoryRevision.id, memory.revisionId));
+  await db.insert(schema.memoryRetirement).values({
+    id: randomUUID(),
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    setId: memory.setId,
+    name: memory.key,
+    key: memory.key,
+    revisionId: memory.revisionId,
+    reason,
+    proposedAt: ago(6),
+    state: 'merged',
+    repository: 'acme/handbook',
+    path: 'memory',
+    settledAt: ago(5),
+  });
 };
 
 const ran = async (runId: string) => {
@@ -99,7 +114,12 @@ const ran = async (runId: string) => {
     );
 };
 
-const used = (runId: string, via: MemoryUse, memory: string) =>
+const standingOf = (memory: StoredMemory): Promise<readonly StandingMemory[]> =>
+  app
+    .get<StandingMemoriesPort>(STANDING_MEMORIES)
+    .withRevisions([MemoryRevisionId.of(memory.revisionId)]);
+
+const used = async (runId: string, via: MemoryUse, memory: StoredMemory) =>
   app.get(RecordMemoryUses).recorded(
     {
       id: RunId.of(runId),
@@ -107,7 +127,7 @@ const used = (runId: string, via: MemoryUse, memory: string) =>
       taskId: team.list.id,
     },
     via,
-    [MemoryId.of(memory)],
+    await standingOf(memory),
   );
 
 let activeId: string;
@@ -121,19 +141,10 @@ beforeAll(async () => {
     `memory-${randomUUID().slice(0, 8)}`,
   );
 
-  const active = await remembered({});
-  activeId = active;
-  const wrong = await remembered({
-    status: 'retired',
-    retiredAt: ago(5),
-    retiredById: team.owner.value,
-    retireReason: 'We stopped doing this',
-  });
-  await remembered({
-    status: 'retired',
-    retiredAt: ago(5),
-    supersededBy: active,
-  });
+  const active = await remembered('active');
+  activeId = active.revisionId;
+  const wrong = await remembered('wrong');
+  await forgotten(wrong, 'We stopped doing this');
 
   const [x, y, z] = [
     `${randomUUID()}x`,
@@ -152,7 +163,7 @@ beforeAll(async () => {
     workspaceId: team.workspaceId.value,
     taskId: team.list.id.value,
     via: 'cut',
-    memories: [active],
+    memories: [active.revisionId],
   });
   await app.get(RecordMemoryUses).recorded(
     {
@@ -161,7 +172,7 @@ beforeAll(async () => {
       taskId: TaskId.of(randomUUID()),
     },
     'recalled',
-    [MemoryId.of(wrong)],
+    await standingOf(wrong),
   );
   await eventually(async () => {
     await app.get(EventDelivery).drain(2_000);
@@ -183,11 +194,11 @@ afterAll(async () => {
 });
 
 describe('the team’s memory on Insights (e2e)', () => {
-  it('counts active memories, their use by the period’s runs only, the ones flagged wrong, and runs with memories against runs without', async () => {
+  it('counts standing memories, their use by the period’s runs only, the ones forgotten, and runs with memories against runs without', async () => {
     const answer = (await served(app)
       .get(`/api/teams/${team.teamId.value}/insights/memory?period=7d`)
       .set(TEST_USER_HEADER, team.owner.value)) as Answer<{
-      readonly flagged: unknown;
+      readonly forgotten: unknown;
       readonly cutThenRead: unknown;
       readonly withMemories: unknown;
       readonly withoutMemories: unknown;
@@ -195,7 +206,7 @@ describe('the team’s memory on Insights (e2e)', () => {
 
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      activeCount: 1,
+      standingCount: 1,
       memoriesBriefed: 2,
       memoriesRead: 1,
       memoriesRecalled: 1,
@@ -208,13 +219,16 @@ describe('the team’s memory on Insights (e2e)', () => {
       runsCutThenRead: 1,
     });
     expect(answer.body.cutThenRead).toEqual([
-      expect.objectContaining({ memoryId: activeId, runs: 1 }),
-    ]);
-    expect(answer.body.flagged).toEqual([
       expect.objectContaining({
+        revisionId: activeId,
+        key: 'active',
+        runs: 1,
+      }),
+    ]);
+    expect(answer.body.forgotten).toEqual([
+      expect.objectContaining({
+        key: 'wrong',
         reason: 'We stopped doing this',
-        by: team.owner.value,
-        byName: 'Ada',
       }),
     ]);
     expect(answer.body.withMemories).toMatchObject({

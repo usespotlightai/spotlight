@@ -35,14 +35,16 @@ describe('the targets of what a search found', () => {
     const memory = required(
       memoryTargets('acme', team, [
         {
-          id: 'memory_1',
+          key: 'delivery/restart-staging',
           body: 'Restart the staging worker\nafter every deploy.',
         },
       ])[0],
     );
 
     expect(memory.label).toBe('Restart the staging worker');
-    expect(memory.to).toBe('/w/acme/team/team_1/memory?memory=memory_1');
+    expect(memory.to).toBe(
+      '/w/acme/team/team_1/memory?memory=delivery%2Frestart-staging',
+    );
     expect(matches(memory, 'every deploy')).toBe(true);
   });
 

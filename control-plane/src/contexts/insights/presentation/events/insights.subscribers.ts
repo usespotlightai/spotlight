@@ -357,7 +357,11 @@ export const insightsSubscribers = (
   subscribing<MemoriesUsedIntegrationEvent>(
     'insights.record-run-memories',
     [MEMORIES_USED],
-    (event) => handlers.remembering.used(event),
+    (event) =>
+      handlers.remembering.used({
+        ...event,
+        memories: event.memories.map((each) => each.revision),
+      }),
   ),
   subscribing<DispatchBriefedIntegrationEvent>(
     'insights.record-cut-memories',

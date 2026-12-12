@@ -22,7 +22,6 @@ import {
   patternOf,
   viewOf,
 } from '@/lib/insights';
-import { memoryUpkeepPath } from '@/lib/memory-upkeep';
 import type { NestedHeading } from '@/lib/nested-table';
 import { nonEmpty } from '@/lib/non-empty';
 import { taskPath } from '@/lib/task';
@@ -172,7 +171,7 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 };
 
 const IN_MEMORY_REVIEW =
-  'Filed, waiting for the team to review the memory change';
+  'Filed, waiting for the team to merge the memory pull request';
 
 // A station search took it and has changed no config yet: nothing is fixed.
 const IN_STATION_SEARCH = 'Sent to a station search';
@@ -251,13 +250,7 @@ export const fixPathOf = (
     return null;
   }
 
-  if (nonEmpty(route.taskId)) {
-    return taskPath(slug, teamId, route.taskId);
-  }
-
-  return nonEmpty(route.upkeepId)
-    ? memoryUpkeepPath(slug, teamId, route.upkeepId)
-    : null;
+  return nonEmpty(route.taskId) ? taskPath(slug, teamId, route.taskId) : null;
 };
 
 export const exampleRunAt = (beganAt: string): string =>
@@ -290,7 +283,7 @@ const FILE_LABELS: Record<FiledTo, string> = {
   task: 'File a task',
   search: 'Search the station',
   memory: 'Propose a memory',
-  'memory-change': 'Propose retiring the memory',
+  'memory-change': 'Propose forgetting the memory',
 };
 
 // Null for a pattern about how the team works, which is never filed.

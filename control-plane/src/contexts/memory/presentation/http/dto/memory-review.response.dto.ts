@@ -1,18 +1,18 @@
 import {
-  MEMORY_KIND_NAMES,
-  MEMORY_SCOPE_NAMES,
-  MEMORY_SOURCE_NAMES,
+  MEMORY_PULL_REQUEST_STATE_NAMES,
   MEMORY_STATE_NAMES,
-  type MemoryDecisionDto,
+  type ForgettingDto,
+  type MemoryDraftDto,
+  type MemoryDraftFailureDto,
   type MemoryProvenanceNoteDto,
   type MemoryProvenanceStepDto,
+  type MemoryPullRequestDto,
   type MemoryReviewDto,
   type PersonDto,
   type ProposedMemoryDto,
-  type RetiringDto,
-  type SimilarMemoryDto,
 } from '@memory/application/dto/memory-review.dto';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { MEMORY_SCOPE_NAMES } from '@memory/application/dto/memory.dto';
+import { ApiProperty } from '@nestjs/swagger';
 
 export class MemoryProvenanceStepResponseDto {
   @ApiProperty({
@@ -92,192 +92,193 @@ export class MemoryProvenanceNoteResponseDto {
   }
 }
 
-export class MemoryDecisionResponseDto {
-  @ApiProperty({ example: 'user_1' })
-  readonly by: string;
+export class ForgettingResponseDto {
+  @ApiProperty({ example: 'delivery/upload-retries' })
+  readonly key: string;
 
-  @ApiProperty({ nullable: true, type: String, example: 'Ada Lovelace' })
-  readonly name: string | null;
+  @ApiProperty({ example: 'The uploads queue was removed in October.' })
+  readonly reason: string;
 
-  @ApiProperty({ example: '2026-09-27T10:00:00.000Z' })
-  readonly at: string;
-
-  constructor(decision: MemoryDecisionDto) {
-    this.by = decision.by;
-    this.name = decision.name;
-    this.at = decision.at;
+  constructor(forgetting: ForgettingDto) {
+    this.key = forgetting.key;
+    this.reason = forgetting.reason;
   }
 }
 
-export class RetiringResponseDto {
-  @ApiProperty({ example: 'memory_12' })
-  readonly memoryId: string;
+export class MemoryFolderResponseDto {
+  @ApiProperty({ example: 'acme/handbook' })
+  readonly repository: string;
 
-  @ApiProperty({ example: 'M-12' })
-  readonly handle: string;
+  @ApiProperty({ example: 'memory/core/delivery' })
+  readonly path: string;
 
-  @ApiProperty({
-    example: 'The uploads queue was removed in October.',
-    description: 'Why the memory is wrong',
-  })
-  readonly reason: string;
-
-  constructor(retiring: RetiringDto) {
-    this.memoryId = retiring.memoryId;
-    this.handle = retiring.handle;
-    this.reason = retiring.reason;
+  constructor(folder: { repository: string; path: string }) {
+    this.repository = folder.repository;
+    this.path = folder.path;
   }
 }
 
-export class SimilarMemoryResponseDto {
-  @ApiProperty({ example: 'memory_2' })
-  readonly memoryId: string;
-
-  @ApiProperty({ example: 'M-2' })
-  readonly handle: string;
+export class MemoryDraftResponseDto {
+  @ApiProperty({ example: 'delivery/upload-retries' })
+  readonly key: string;
 
   @ApiProperty({
-    example:
-      'The sandbox has no make, so npm ci cannot compile better-sqlite3.',
+    type: MemoryFolderResponseDto,
+    nullable: true,
+    description:
+      'The folder its memory set sends, when there is a memory set for it that names one',
   })
-  readonly body: string;
+  readonly folder: MemoryFolderResponseDto | null;
 
   @ApiProperty({
-    example:
-      'It gives the same advice as M-2: skip the better-sqlite3 build scripts because the image cannot compile it.',
-    description: 'Why the model found that the proposal repeats it',
+    nullable: true,
+    type: String,
+    example: 'memory/core/delivery/upload-retries.md',
+    description: 'The file in that folder',
   })
-  readonly reason: string;
+  readonly file: string | null;
 
-  constructor(similar: SimilarMemoryDto) {
-    this.memoryId = similar.memoryId;
-    this.handle = similar.handle;
-    this.body = similar.body;
-    this.reason = similar.reason;
+  @ApiProperty({
+    example: 'Uploads retry in the request, not from a queue.\n',
+    description:
+      'The file’s text, to copy when Spotlight cannot write it; empty for a forget',
+  })
+  readonly text: string;
+
+  @ApiProperty({
+    example: `resource "spotlight_memories" "core_delivery" {\n  files = {\n    "upload-retries" = file("\${path.module}/memory/core/delivery/upload-retries.md")\n  }\n}\n`,
+    description:
+      'The Terraform that sends the file, to copy when Spotlight cannot write it',
+  })
+  readonly hcl: string;
+
+  @ApiProperty({
+    description: 'Whether Spotlight writes it in a pull request',
+  })
+  readonly writable: boolean;
+
+  constructor(draft: MemoryDraftDto) {
+    this.key = draft.key;
+    this.folder = draft.folder
+      ? new MemoryFolderResponseDto(draft.folder)
+      : null;
+    this.file = draft.file;
+    this.text = draft.text;
+    this.hcl = draft.hcl;
+    this.writable = draft.writable;
+  }
+}
+
+export class MemoryPullRequestResponseDto {
+  @ApiProperty({ example: 'https://github.com/acme/handbook/pull/12' })
+  readonly url: string;
+
+  @ApiProperty({ enum: MEMORY_PULL_REQUEST_STATE_NAMES, example: 'open' })
+  readonly state: string;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'A person pushed commits to its branch, so Spotlight no longer changes it: a memory in it is removed only by hand',
+  })
+  readonly held: boolean;
+
+  constructor(pullRequest: MemoryPullRequestDto) {
+    this.url = pullRequest.url;
+    this.state = pullRequest.state;
+    this.held = pullRequest.held;
   }
 }
 
 export class ProposedMemoryResponseDto {
-  @ApiProperty({ example: 'memory_1' })
+  @ApiProperty({ example: '0b7c9e2a-4d1f-4a6b-8e3c-5f2d9a7b1c40' })
   readonly id: string;
 
-  @ApiProperty({ enum: MEMORY_KIND_NAMES, example: 'correction' })
-  readonly kind: string;
-
-  @ApiProperty({
-    example: 'Never retry an upload the bucket rejected with a 403.',
-  })
+  @ApiProperty({ example: 'Uploads retry in the request, not from a queue.' })
   readonly body: string;
 
   @ApiProperty({
-    enum: MEMORY_SOURCE_NAMES,
-    example: 'person',
+    enum: MEMORY_STATE_NAMES,
+    example: 'opened',
     description:
-      'person: only notes by a teammate; outside: input the team does not control, approved one at a time; run: anything else',
+      'proposed: waits for a person to accept or dismiss it; accepted: waits to be written into a pull request, or to be copied when Spotlight cannot write its folder; opened: in an open pull request; merged: written; closed: let go',
   })
-  readonly source: string;
-
-  @ApiProperty({ enum: MEMORY_STATE_NAMES, example: 'proposed' })
   readonly state: string;
 
-  @ApiProperty({
-    enum: MEMORY_SCOPE_NAMES,
-    example: 'station',
-    description: 'Where it applies: the whole team, its line, or its station',
-  })
+  @ApiProperty({ enum: MEMORY_SCOPE_NAMES, example: 'line' })
   readonly scope: string;
 
   @ApiProperty({ nullable: true, type: String, example: 'acme/api' })
   readonly repository: string | null;
 
-  @ApiProperty({ type: String, isArray: true, example: ['src/uploads.ts'] })
-  readonly paths: readonly string[];
+  @ApiProperty({ type: [String], example: ['src/uploads'] })
+  readonly paths: string[];
 
   @ApiProperty({
+    type: ForgettingResponseDto,
     nullable: true,
-    type: String,
-    description: 'The active memory it replaces after approval',
+    description: 'The memory it forgets and why, when it is a forget',
   })
-  readonly supersedes: string | null;
+  readonly forgets: ForgettingResponseDto | null;
+
+  @ApiProperty({ type: MemoryDraftResponseDto })
+  readonly draft: MemoryDraftResponseDto;
 
   @ApiProperty({
-    type: RetiringResponseDto,
+    type: MemoryPullRequestResponseDto,
     nullable: true,
-    description:
-      'The active memory it retires after approval, and why; its kind, body and scope are that memory’s',
+    description: 'The pull request that writes it, once there is one',
   })
-  readonly retires: RetiringResponseDto | null;
+  readonly pullRequest: MemoryPullRequestResponseDto | null;
 
   @ApiProperty({
-    description:
-      'Whether a person may change its body before approving; false once decided and for a retirement',
-  })
-  readonly editable: boolean;
-
-  @ApiProperty({
-    type: String,
-    isArray: true,
-    example: ['M-3'],
-    description:
-      'The handles of memories it retires that are no longer active, so it can no longer be approved; empty once decided',
-  })
-  readonly inactiveMemories: readonly string[];
-
-  @ApiProperty({
-    type: SimilarMemoryResponseDto,
+    type: MemoryPersonResponseDto,
     nullable: true,
     description:
-      'The active memory that a model found the proposal repeats, applying in the same place, so it may be a duplicate; null while unchecked and once decided',
+      'Who accepted it to be written into a pull request; null while proposed, or when dismissed before it was accepted',
   })
-  readonly similarTo: SimilarMemoryResponseDto | null;
+  readonly acceptedBy: MemoryPersonResponseDto | null;
 
   @ApiProperty({
-    type: MemoryDecisionResponseDto,
+    type: MemoryPersonResponseDto,
     nullable: true,
-    description: 'Who approved or rejected it, and when',
+    description: 'Who dismissed it in Spotlight; null otherwise',
   })
-  readonly decision: MemoryDecisionResponseDto | null;
+  readonly closedBy: MemoryPersonResponseDto | null;
 
-  @ApiProperty({
-    nullable: true,
-    type: String,
-    example: 'claude-code',
-    description: 'The harness of the run whose steps it cites',
-  })
+  @ApiProperty({ nullable: true, type: String, example: null })
+  readonly settledAt: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'claude-code' })
   readonly harness: string | null;
 
-  @ApiProperty({
-    type: MemoryProvenanceStepResponseDto,
-    isArray: true,
-    description: 'The steps of its run that it cites',
-  })
-  readonly steps: readonly MemoryProvenanceStepResponseDto[];
+  @ApiProperty({ type: MemoryProvenanceStepResponseDto, isArray: true })
+  readonly steps: MemoryProvenanceStepResponseDto[];
 
-  @ApiProperty({
-    type: MemoryProvenanceNoteResponseDto,
-    isArray: true,
-    description: 'The notes on the task that it cites',
-  })
-  readonly notes: readonly MemoryProvenanceNoteResponseDto[];
+  @ApiProperty({ type: MemoryProvenanceNoteResponseDto, isArray: true })
+  readonly notes: MemoryProvenanceNoteResponseDto[];
 
   constructor(memory: ProposedMemoryDto) {
     this.id = memory.id;
-    this.kind = memory.kind;
     this.body = memory.body;
-    this.source = memory.source;
     this.state = memory.state;
     this.scope = memory.scope;
     this.repository = memory.repository;
-    this.paths = memory.paths;
-    this.supersedes = memory.supersedes;
-    this.retires = memory.retires && new RetiringResponseDto(memory.retires);
-    this.editable = memory.editable;
-    this.inactiveMemories = memory.inactiveMemories;
-    this.similarTo =
-      memory.similarTo && new SimilarMemoryResponseDto(memory.similarTo);
-    this.decision = memory.decision
-      ? new MemoryDecisionResponseDto(memory.decision)
+    this.paths = [...memory.paths];
+    this.forgets = memory.forgets
+      ? new ForgettingResponseDto(memory.forgets)
       : null;
+    this.draft = new MemoryDraftResponseDto(memory.draft);
+    this.pullRequest = memory.pullRequest
+      ? new MemoryPullRequestResponseDto(memory.pullRequest)
+      : null;
+    this.acceptedBy = memory.acceptedBy
+      ? new MemoryPersonResponseDto(memory.acceptedBy)
+      : null;
+    this.closedBy = memory.closedBy
+      ? new MemoryPersonResponseDto(memory.closedBy)
+      : null;
+    this.settledAt = memory.settledAt;
     this.harness = memory.harness;
     this.steps = memory.steps.map(
       (each) => new MemoryProvenanceStepResponseDto(each),
@@ -288,15 +289,43 @@ export class ProposedMemoryResponseDto {
   }
 }
 
+export class MemoryDraftFailureResponseDto {
+  @ApiProperty({ example: 'acme/handbook' })
+  readonly repository: string;
+
+  @ApiProperty({
+    example: 'Repository was archived so is read-only',
+    description: 'Why the code host refused the write',
+  })
+  readonly reason: string;
+
+  @ApiProperty({ example: '2026-12-10T09:00:00.000Z' })
+  readonly at: string;
+
+  constructor(failure: MemoryDraftFailureDto) {
+    this.repository = failure.repository;
+    this.reason = failure.reason;
+    this.at = failure.at;
+  }
+}
+
 export class MemoryReviewResponseDto {
-  @ApiProperty({ example: 'task_1' })
+  @ApiProperty({ example: '2a8d6f1b-9c3e-4b7a-8d5f-1e0c7b4a9d62' })
   readonly taskId: string;
 
-  @ApiProperty({ example: 'run_1' })
+  @ApiProperty({ example: '6c1e8b3d-7f2a-4d9c-b5e0-3a8f1d6c2b97' })
   readonly runId: string;
 
   @ApiProperty({ type: ProposedMemoryResponseDto, isArray: true })
-  readonly memories: readonly ProposedMemoryResponseDto[];
+  readonly memories: ProposedMemoryResponseDto[];
+
+  @ApiProperty({
+    type: MemoryDraftFailureResponseDto,
+    isArray: true,
+    description:
+      'Repositories Spotlight could not write the pull requests of this task’s memories to; it tries again each hour',
+  })
+  readonly failures: MemoryDraftFailureResponseDto[];
 
   constructor(review: MemoryReviewDto) {
     this.taskId = review.taskId;
@@ -304,26 +333,8 @@ export class MemoryReviewResponseDto {
     this.memories = review.memories.map(
       (each) => new ProposedMemoryResponseDto(each),
     );
+    this.failures = review.failures.map(
+      (each) => new MemoryDraftFailureResponseDto(each),
+    );
   }
-}
-
-export class ApprovedMemoryRequestDto {
-  @ApiProperty({ example: 'memory_1' })
-  readonly id!: string;
-
-  @ApiPropertyOptional({
-    example: 'Never retry an upload the bucket rejected with a 403 or 404.',
-    description: 'The memory as it should be, where it was edited',
-  })
-  readonly body?: string;
-}
-
-export class ApproveMemoriesRequestDto {
-  @ApiProperty({
-    type: ApprovedMemoryRequestDto,
-    isArray: true,
-    description:
-      'The memories to approve; one from outside the team is approved on its own',
-  })
-  readonly memories!: readonly ApprovedMemoryRequestDto[];
 }

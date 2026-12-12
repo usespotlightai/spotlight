@@ -1,52 +1,40 @@
 import { Inbox } from 'lucide-react';
 
+import { MemoryPullRequestPill } from '@/components/features/memory/MemoryPullRequestPill';
 import { MemoryCard } from '@/components/features/runs/memories/MemoryCard';
-import { MemoryHandleLink } from '@/components/features/runs/memories/MemoryHandleLink';
 import { ButtonLink } from '@/components/ui/button-link';
 import { inboxItemPath } from '@/lib/inbox';
-import { KIND_LABELS, proposalStateOf, type RunProposal } from '@/lib/memory';
+import { type ProposedMemory, proposalStateOf } from '@/lib/memory';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ProposedMemoryItemProps = {
   slug: string;
-  teamId: string;
-  proposal: RunProposal;
+  proposal: ProposedMemory;
   reviewItemId: string | null;
 };
 
 export function ProposedMemoryItem({
   slug,
-  teamId,
   proposal,
   reviewItemId,
 }: ProposedMemoryItemProps) {
-  const waiting = proposal.state === 'proposed' && reviewItemId;
+  const waiting =
+    proposal.state === 'proposed' && nonEmpty(reviewItemId)
+      ? reviewItemId
+      : null;
 
   return (
     <MemoryCard
       slot="run-proposed-memory"
       body={proposal.body}
       about={[
-        KIND_LABELS[proposal.kind],
-        ...(waiting !== null && waiting !== false && waiting !== ''
-          ? []
-          : [proposalStateOf(proposal)]),
-        ...(nonEmpty(proposal.handle)
-          ? [
-              <MemoryHandleLink
-                key="handle"
-                slug={slug}
-                teamId={teamId}
-                memoryId={proposal.id}
-                handle={proposal.handle}
-              />,
-            ]
-          : []),
+        proposal.forgets
+          ? `Forget ${proposal.forgets.key}`
+          : proposal.draft.key,
+        ...(waiting === null ? [proposalStateOf(proposal)] : []),
       ]}
       action={
-        waiting !== null &&
-        waiting !== false &&
-        waiting !== '' && (
+        waiting !== null ? (
           <ButtonLink
             variant="outline"
             size="sm"
@@ -55,10 +43,14 @@ export function ProposedMemoryItem({
             <Inbox aria-hidden className="size-3" />
             {proposalStateOf(proposal)}
           </ButtonLink>
+        ) : (
+          proposal.pullRequest && (
+            <MemoryPullRequestPill
+              pullRequest={proposal.pullRequest}
+              held={proposal.pullRequest.held}
+            />
+          )
         )
-      }
-      retirable={
-        proposal.status === 'active' ? { teamId, memoryId: proposal.id } : null
       }
     />
   );

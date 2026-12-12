@@ -6,7 +6,6 @@ export const SPEND_PURPOSES = [
   'judging',
   'replays',
   'searches',
-  'memory',
   'maintenance',
   'other',
 ] as const;
@@ -42,7 +41,6 @@ const JUDGES = new Set([
 
 const BY_CONTEXT = new Map<string, SpendPurpose>([
   ['change-review', 'change-review'],
-  ['memory', 'memory'],
   ['maintenance', 'maintenance'],
 ]);
 

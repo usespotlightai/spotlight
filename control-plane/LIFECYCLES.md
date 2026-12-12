@@ -228,47 +228,55 @@ stateDiagram-v2
   filed --> surfaced: handBack
 ```
 
-## memory: duplicate check
-
-`DUPLICATE_CHECK_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/duplicate-check.lifecycle.ts`. Terminal: `compared`, `failed`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> pending
-  pending --> compared: compare
-  pending --> failed: fail
-  compared --> [*]
-  failed --> [*]
-```
-
 ## memory: memory proposal
 
-`MEMORY_PROPOSAL_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/memory-proposal.lifecycle.ts`. Terminal: `lapsed`.
+`MEMORY_PROPOSAL_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/memory-proposal.lifecycle.ts`. Terminal: `merged`, `closed`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> proposed
-  proposed --> approved: approve
-  proposed --> rejected: reject
-  approved --> lapsed: lapse
-  rejected --> proposed: restore
-  lapsed --> [*]
+  proposed --> accepted: accept
+  accepted --> opened: open
+  opened --> opened: open
+  opened --> accepted: withdraw
+  opened --> merged: merge
+  proposed --> closed: close
+  accepted --> closed: close
+  opened --> closed: close
+  merged --> [*]
+  closed --> [*]
 ```
 
-## memory: memory upkeep proposal
+## memory: memory pull request
 
-`UPKEEP_PROPOSAL_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/upkeep-proposal.lifecycle.ts`. Terminal: `applied`, `rejected`, `lapsed`.
+`MEMORY_PULL_REQUEST_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/memory-pull-request.lifecycle.ts`. Terminal: `merged`, `closed`.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending
-  pending --> approved: approve
-  pending --> rejected: reject
-  approved --> applied: apply
-  approved --> lapsed: lapse
-  applied --> [*]
-  rejected --> [*]
-  lapsed --> [*]
+  [*] --> open
+  open --> closing: empty
+  closing --> open: keep
+  open --> merged: merge
+  closing --> merged: merge
+  open --> closed: close
+  closing --> closed: close
+  merged --> [*]
+  closed --> [*]
+```
+
+## memory: memory retirement
+
+`MEMORY_RETIREMENT_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/memory-retirement.lifecycle.ts`. Terminal: `merged`, `closed`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> proposed
+  proposed --> opened: open
+  opened --> merged: merge
+  proposed --> closed: close
+  opened --> closed: close
+  merged --> [*]
+  closed --> [*]
 ```
 
 ## replays: canary

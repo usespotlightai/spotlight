@@ -1,5 +1,5 @@
 import type { MemoryUses } from '@memory/domain/entities/memory-uses.entity';
-import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import type { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
 import type { MemoryUse } from '@memory/domain/value-objects/memory-use';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -11,12 +11,14 @@ export interface MemoryUsesPort {
   usedBy(
     runId: RunId,
     vias: readonly MemoryUse[],
-  ): Promise<readonly MemoryId[]>;
+  ): Promise<readonly MemoryRevisionId[]>;
 
   runsUsing(
-    memories: readonly MemoryId[],
+    revisions: readonly MemoryRevisionId[],
     vias?: readonly MemoryUse[],
   ): Promise<ReadonlyMap<string, number>>;
 
-  lastUsed(memories: readonly MemoryId[]): Promise<ReadonlyMap<string, Date>>;
+  lastUsed(
+    revisions: readonly MemoryRevisionId[],
+  ): Promise<ReadonlyMap<string, Date>>;
 }

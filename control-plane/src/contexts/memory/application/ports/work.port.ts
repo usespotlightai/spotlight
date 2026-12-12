@@ -1,3 +1,4 @@
+import type { PlannedMemorySet } from '@memory/application/ports/planned-memory-sets.port';
 import type {
   RunContext,
   StationContext,
@@ -22,6 +23,9 @@ export interface RememberedRun {
   readonly taskId: TaskId | null;
   readonly briefed: readonly string[];
   readonly omitted: readonly string[];
+  readonly trial: boolean;
+  /** When the run last started, and so when its memory folder was laid out. */
+  readonly startedAt: Date | null;
 }
 
 export interface LeasedRun extends RunContext {
@@ -31,6 +35,7 @@ export interface LeasedRun extends RunContext {
   readonly asOf: Date | null;
   readonly isolated: boolean;
   readonly trial: boolean;
+  readonly plannedMemories: readonly PlannedMemorySet[];
 }
 
 export interface RememberedTask {

@@ -8,7 +8,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useMemoryReview } from '@/hooks/api/useMemoryReview';
-import { proposedSummary } from '@/lib/memory';
+import { draftFailureText, proposedSummary } from '@/lib/memory';
 import { failed, loading } from '@/lib/query';
 
 type ProposedMemoriesProps = {
@@ -30,6 +30,7 @@ export function ProposedMemories({
   const review = useMemoryReview({ teamId, taskId, runId });
   const { data: harnesses } = useHarnesses();
   const memories = review.data?.memories ?? [];
+  const failures = review.data?.failures ?? [];
 
   if (loading(review)) {
     return <ProposedMemoriesSkeleton />;
@@ -70,7 +71,17 @@ export function ProposedMemories({
             runId={runId}
             runTitle={runTitle}
             memories={memories}
+            failures={failures}
           />
+          {failures.map((failure) => (
+            <p
+              key={failure.repository}
+              data-slot="memory-draft-failure"
+              className="pt-3 text-sm text-muted-foreground"
+            >
+              {draftFailureText(failure)}
+            </p>
+          ))}
         </div>
       </Collapsible>
     </div>

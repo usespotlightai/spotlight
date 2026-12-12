@@ -1,9 +1,10 @@
 import type { RejectMemoryCommand } from '@memory/application/commands/reject-memory.command';
+import type { MemoryPullRequestsPort } from '@memory/application/ports/memory-pull-requests.port';
+import { memoryProposalsMark } from '@memory/application/rendering/memory-commit-marks';
 import type { MemoryAccess } from '@memory/application/services/memory-access.service';
 import { UnknownMemoryError } from '@memory/domain/exceptions/unknown-memory.error';
 import type { MemoryProposalSetRepository } from '@memory/domain/repositories/memory-proposal-set.repository';
-import { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
+import { MemoryProposalId } from '@memory/domain/value-objects/memory-proposal-id.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -20,6 +21,7 @@ export class RejectMemoryHandler implements CommandHandlerPort<
   constructor(
     private readonly access: MemoryAccess,
     private readonly sets: MemoryProposalSetRepository,
+    private readonly pullRequests: MemoryPullRequestsPort,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -33,28 +35,76 @@ export class RejectMemoryHandler implements CommandHandlerPort<
       );
 
       if (!reviewing) {
-        throw new UnknownMemoryError(command.memoryId);
+        throw new UnknownMemoryError(command.proposalId);
       }
 
+      const runId = RunId.of(command.runId);
+      const id = MemoryProposalId.of(command.proposalId);
+
+      await this.heldNoted(reviewing.task.id, runId, id);
       await this.transaction.inTransaction(async () => {
-        const set = await this.sets.forTask(reviewing.task.id);
+        const set = await this.sets.forTaskLocked(reviewing.task.id);
 
         if (!set) {
-          throw new UnknownMemoryError(command.memoryId);
+          throw new UnknownMemoryError(command.proposalId);
         }
 
-        const decided = set.reject({
-          runId: RunId.of(command.runId),
-          id: MemoryId.of(command.memoryId),
-          decision: MemoryDecision.of({
+        await this.sets.save(
+          set.reject({
+            runId,
+            id,
             by: reviewing.access.by,
             at: this.clock.now(),
           }),
-        });
-        await this.sets.save(decided);
+        );
       });
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  /**
+   * Asks the code host whether a person pushed to the open pull request that holds the proposal, which no drafting
+   * may have seen yet, and notes it so the reject is refused: Spotlight could not take the memory out.
+   */
+  private async heldNoted(
+    taskId: TaskId,
+    runId: RunId,
+    id: MemoryProposalId,
+  ): Promise<void> {
+    const set = await this.sets.forTask(taskId);
+    const proposal = set?.proposals.find(
+      (each) => each.id.equals(id) && each.provenance.runId.equals(runId),
+    );
+    const written = proposal?.state === 'opened' ? proposal.written : null;
+    const pullRequest =
+      written &&
+      set?.pullRequests.all.find(
+        (each) =>
+          each.url.equals(written.pullRequest) &&
+          each.state === 'open' &&
+          !each.held,
+      );
+
+    if (
+      !set ||
+      !pullRequest ||
+      !(await this.pullRequests.heldByAPerson(
+        set.workspaceId,
+        pullRequest.repository,
+        pullRequest.branch,
+        memoryProposalsMark(set.id),
+      ))
+    ) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const locked = await this.sets.forTaskLocked(taskId);
+
+      if (locked) {
+        await this.sets.save(locked.pullRequestHeld(pullRequest.url));
+      }
+    });
   }
 }

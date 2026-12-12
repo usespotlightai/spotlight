@@ -19,17 +19,17 @@ export class MemoryUse implements MemoryUsePort {
     });
 
     return {
-      activeCount: use.activeCount,
-      flagged: use.flagged.map((each) => ({ ...each })),
+      standingCount: use.standingCount,
+      forgotten: use.forgotten.map((each) => ({ ...each })),
     };
   }
 
   async described(
     workspaceId: WorkspaceId,
-    memories: readonly string[],
+    revisions: readonly string[],
   ): Promise<ReadonlyMap<string, MemoryView>> {
-    const found = await this.memory.described(workspaceId.value, memories);
+    const found = await this.memory.described(workspaceId.value, revisions);
 
-    return new Map(found.map((each) => [each.memoryId, { ...each }]));
+    return new Map(found.map((each) => [each.revisionId, { ...each }]));
   }
 }

@@ -178,9 +178,9 @@ func TestAReplayGetsItsMaintenanceCheckTalliedByTheControlPlane(t *testing.T) {
 func TestAnAssistSessionFindsItsFilesAndNoneOfTheTeamsSkillsOrMemory(t *testing.T) {
 	root := t.TempDir()
 	for path, text := range map[string]string{
-		".spotlight/memory/team/M-1.md": "left by an earlier run",
-		".spotlight/assist/stale.md":    "left by an earlier session",
-		"claude/settings.json":          `{"left":"alone"}`,
+		".spotlight/memory/upload-retries.md": "left by an earlier run",
+		".spotlight/assist/stale.md":          "left by an earlier session",
+		"claude/settings.json":                `{"left":"alone"}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o700); err != nil {
 			t.Fatal(err)
@@ -207,7 +207,7 @@ output = JSON.stringify([
 	}), func(o *runOptions) {
 		o.root = root
 		o.resume = protocol.Resume{Key: "assist/assist_1"}
-		o.memory = []protocol.MemoryFile{{Path: ".spotlight/memory/team/M-2.md", Body: "# M-2 · rationale"}}
+		o.memory = []protocol.MemoryFile{{Path: ".spotlight/memory/delivery/upload-retries.md", Body: "Uploads retry in the request.\n", Key: "delivery/upload-retries"}}
 		o.skills = []protocol.SkillFile{{Path: ".claude/skills/review/SKILL.md", Text: "how to review"}}
 		o.settings = []string{"claude/settings.json"}
 		o.setup = protocol.HarnessSetup{Files: []protocol.SetupFile{{Path: ".claude/CLAUDE.md", Text: "be brief"}}}

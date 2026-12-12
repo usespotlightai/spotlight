@@ -14,6 +14,7 @@ import type { ContentHashPort } from '@work/application/ports/content-hash.port'
 import type { HarnessCataloguePort } from '@work/application/ports/harness-catalogue.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { SavepointPort } from '@work/application/ports/savepoint.port';
+import type { StationMemoriesPort } from '@work/application/ports/station-memories.port';
 import type { StationProfilesPort } from '@work/application/ports/station-profiles.port';
 import type { TaskDecisionsPort } from '@work/application/ports/task-decisions.port';
 import {
@@ -68,6 +69,7 @@ export class DispatchTask implements TaskDispatching {
     private readonly permissions: InstallationPermissionsPort,
     private readonly lines: Pick<LineMapsPort, 'ofTeam'>,
     connections: WorkspaceConnectionsPort,
+    stationMemories: StationMemoriesPort,
   ) {
     this.ordering = new StationOrdering(
       harnesses,
@@ -79,6 +81,7 @@ export class DispatchTask implements TaskDispatching {
       hash,
       bound,
       connections,
+      stationMemories,
     );
   }
 

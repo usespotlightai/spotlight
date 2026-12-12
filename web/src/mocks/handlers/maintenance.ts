@@ -6,7 +6,6 @@ import { entryOf } from '@/mocks/entry';
 import { api, json, notFound, problem } from '@/mocks/http';
 import { searchHolds } from '@/mocks/search';
 import { world } from '@/mocks/world';
-import { UPKEEP_ID } from '@/mocks/world/memory-upkeeps';
 import {
   groupingSpendOf,
   patternRecords,
@@ -17,8 +16,6 @@ import {
 
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
   patternDetailOf(record, Object.values(patternRecords()));
-
-const MEMORY_UNDER_REVIEW = 'memory_billing';
 
 // Corrections the team retracted in this session of the mock, with when.
 const retracted = new Map<string, string>();
@@ -52,14 +49,17 @@ const filed = (pattern: Pattern): Pattern => {
   const route = {
     kind: pattern.filesTo,
     taskId: pattern.filesTo === 'task' ? 'task_billing' : null,
-    memoryId:
+    proposalId: pattern.filesTo === 'memory' ? PROPOSED_MEMORY : null,
+    revisionId: pattern.filesTo === 'memory-change' ? 'revision_billing' : null,
+    retirementId:
+      pattern.filesTo === 'memory-change' ? 'retirement_billing' : null,
+    pullRequest:
       pattern.filesTo === 'memory-change'
-        ? MEMORY_UNDER_REVIEW
-        : pattern.filesTo === 'memory'
-          ? PROPOSED_MEMORY
-          : null,
-    upkeepId: pattern.filesTo === 'memory-change' ? UPKEEP_ID : null,
-    by: null,
+        ? {
+            url: 'https://github.com/acme/handbook/pull/45',
+            state: 'open' as const,
+          }
+        : null,
   };
 
   if (pattern.source === 'corrections') {

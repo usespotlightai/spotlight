@@ -5,6 +5,7 @@ import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { PlannedMemorySet } from '@work/application/ports/station-memories.port';
 
 export const WORK_RUN_LOOKUP = Symbol('WORK_RUN_LOOKUP');
 
@@ -19,7 +20,7 @@ export interface RunLocation {
 
 interface BriefedMemory {
   readonly id: string;
-  readonly handle: string;
+  readonly key: string;
 }
 
 export interface RunLookup {
@@ -39,6 +40,7 @@ export interface RunLookup {
   readonly working: boolean;
   readonly attempt: number;
   readonly orderedAt: Date | null;
+  readonly startedAt: Date | null;
   readonly trial: boolean;
   readonly isolated: boolean;
   readonly checkouts: number;
@@ -59,6 +61,7 @@ export interface LeasedRunLookup extends RunContext {
   readonly asOf: Date | null;
   readonly trial: boolean;
   readonly isolated: boolean;
+  readonly plannedMemories: readonly PlannedMemorySet[];
 }
 
 export interface ReasonedStep {

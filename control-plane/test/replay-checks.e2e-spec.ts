@@ -1174,6 +1174,93 @@ describe('a replay check', () => {
     });
   });
 
+  it('replays a change to the memory sets of the station as planned, never as dependency-changed, and keeps checks of other memories apart', async () => {
+    const live = {
+      key: 'build',
+      name: 'Build',
+      kind: 'work',
+      harness: 'claude-code',
+      prompt: 'Build it.',
+      check: 'make test',
+      diffs: false,
+      decisions: false,
+      memories: false,
+      passesTo: ['ship'],
+    };
+    const withMemories = (memories: readonly object[]) => ({
+      ...checkBody(live, 77),
+      changed: { memories },
+    });
+    const started = async (memories: readonly object[]) => {
+      const check = bodyOf<CheckRead>(
+        await bearing(planToken)
+          .post(`${teamPath()}/replay-checks`, withMemories(memories))
+          .expect(201),
+      );
+
+      await replayStarted(check.replayId);
+
+      return check;
+    };
+
+    const retries = await started([
+      {
+        line: 'delivery',
+        files: { 'upload-retries': 'Uploads retry in the request.\n' },
+      },
+    ]);
+    const removed = await started([
+      { files: null, removed: true },
+      {
+        line: 'delivery',
+        files: { 'upload-retries': 'Uploads never retry.\n' },
+      },
+    ]);
+    const stored = present(
+      firstOf(
+        await db
+          .select({ plannedMemories: schema.replayCandidate.plannedMemories })
+          .from(schema.replayCandidate)
+          .where(eq(schema.replayCandidate.id, retries.candidateId)),
+      ),
+    );
+
+    expect(removed.id).not.toBe(retries.id);
+    expect(removed.candidateId).not.toBe(retries.candidateId);
+    expect(stored.plannedMemories).toEqual([
+      {
+        line: 'delivery',
+        station: null,
+        files: { 'upload-retries': 'Uploads retry in the request.\n' },
+      },
+    ]);
+
+    const invalid = (await bearing(planToken)
+      .post(
+        `${teamPath()}/replay-checks`,
+        withMemories([{ line: 'delivery', files: { retries: '' } }]),
+      )
+      .expect(422)) as Answer<Problem>;
+
+    expect(invalid.body.errors).toEqual([
+      expect.objectContaining({ path: 'changed.memories[0].files.retries' }),
+    ]);
+
+    const twice = (await bearing(planToken)
+      .post(
+        `${teamPath()}/replay-checks`,
+        withMemories([
+          { line: 'delivery', files: { retries: 'Retry.\n' } },
+          { line: 'delivery', files: null, removed: true },
+        ]),
+      )
+      .expect(422)) as Answer<Problem>;
+
+    expect(JSON.stringify(twice.body)).toContain(
+      'must change each memory set once',
+    );
+  });
+
   it('are no longer listed per set, and the line shows its threshold', async () => {
     await bearing(readToken)
       .get(`${teamPath()}/replay-sets/${keptSetId}/replay-checks`)

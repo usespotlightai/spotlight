@@ -340,7 +340,7 @@ const implementationChat = (): ChatRecord => {
     },
     {
       kind: 'message',
-      text: 'Two of the last runs were sent back for size, and the Postgres driver upgrade mixed a migration that rewrites 1.3M invoice rows into the same pull request.\n\nI would add this to the Implementation prompt:\n\n> Before opening a pull request, count the changed lines. Above 400, split the work into a stack, and always put migrations in a pull request of their own.\n\nThat matches what the team already requires in memory M-47.',
+      text: 'Two of the last runs were sent back for size, and the Postgres driver upgrade mixed a migration that rewrites 1.3M invoice rows into the same pull request.\n\nI would add this to the Implementation prompt:\n\n> Before opening a pull request, count the changed lines. Above 400, split the work into a stack, and always put migrations in a pull request of their own.\n\nThat matches the team memory `small-pull-requests`.',
     },
   ]);
 

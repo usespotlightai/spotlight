@@ -1,8 +1,8 @@
 import { useParams } from 'react-router';
 
+import { AddMemoryLink } from '@/components/features/memory/AddMemoryLink';
 import { MemoryFilterMenu } from '@/components/features/memory/MemoryFilterMenu';
 import { TeamMemory } from '@/components/features/memory/TeamMemory';
-import { WriteMemoryButton } from '@/components/features/memory/WriteMemoryButton';
 import { TeamSectionPage } from '@/components/features/team/TeamSectionPage';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -20,11 +20,11 @@ export function Memory() {
       actions={
         <>
           <MemoryFilterMenu teamId={teamId} />
-          <WriteMemoryButton />
+          <AddMemoryLink teamId={teamId} />
         </>
       }
     >
-      <TeamMemory slug={slug} teamId={teamId} />
+      <TeamMemory teamId={teamId} />
     </TeamSectionPage>
   );
 }

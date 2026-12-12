@@ -79,6 +79,7 @@ const JUDGED_CONFIG: StationConfigParts = {
   tools: [],
   decisions: false,
   memories: false,
+  memoryFiles: [],
   judge: { rubricHash: 'f'.repeat(64) },
 };
 
@@ -156,6 +157,7 @@ describe('StationRuns.ended', () => {
             tools: [],
             decisions: false,
             memories: false,
+            memoryFiles: [],
           },
           repositories: [API, WEB],
         }),
@@ -220,6 +222,7 @@ describe('StationRuns.ended', () => {
             tools: [],
             decisions: false,
             memories: false,
+            memoryFiles: [],
           },
           repositories: [WEB],
         }),
@@ -272,6 +275,7 @@ describe('StationRuns.unfinished', () => {
               tools: [],
               decisions: false,
               memories: false,
+              memoryFiles: [],
             },
           }),
           unfinishedRow('run_stopping', { progress: 'stopping' }),

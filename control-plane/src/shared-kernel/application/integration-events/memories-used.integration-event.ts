@@ -6,5 +6,8 @@ export type MemoriesUsedIntegrationEvent = {
   readonly workspaceId: string;
   readonly taskId: string | null;
   readonly via: 'briefed' | 'read' | 'recalled' | 'delivered';
-  readonly memories: readonly string[];
+  readonly memories: readonly {
+    readonly key: string;
+    readonly revision: string;
+  }[];
 };

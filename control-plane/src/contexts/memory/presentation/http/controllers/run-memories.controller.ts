@@ -1,4 +1,4 @@
-import type { RunMemoriesDto } from '@memory/application/dto/team-memory.dto';
+import type { RunMemoriesDto } from '@memory/application/dto/memory-review.dto';
 import { ReadRunMemoriesQuery } from '@memory/application/queries/read-run-memories.query';
 import { RunMemoriesResponseDto } from '@memory/presentation/http/dto/run-memories.response.dto';
 import { Controller, Get, Param } from '@nestjs/common';

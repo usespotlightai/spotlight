@@ -8,6 +8,7 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
@@ -78,6 +79,12 @@ const toCandidate = (row: CandidateRow): Candidate =>
         key,
         definition: definition && PlannedHookDocument.of(key, definition),
         removed,
+      })),
+    ),
+    memories: PlannedMemorySets.of(
+      row.plannedMemories.map((each) => ({
+        ...each,
+        removed: each.files === null,
       })),
     ),
     scoring: CandidateScoring.of({
@@ -178,6 +185,7 @@ export class DrizzleCandidateRepository implements CandidateRepository {
               removed,
             }),
           ),
+          plannedMemories: added.memories.value.map((each) => ({ ...each })),
           checksChanges: added.scoring.checksChanges,
           claims: [...added.scoring.judge.claims],
           passThreshold: added.scoring.judge.passThreshold,

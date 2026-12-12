@@ -7,19 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 
 	"usespotlight.ai/data-plane/protocol"
 )
 
-var handleShape = regexp.MustCompile(`^[Mm]-\d+$`)
-
-var sourced = map[string]string{
-	"run":     "a run",
-	"person":  "notes by a person",
-	"outside": "a run on input from outside the team",
-}
+var scopes = []string{"team", "line", "station"}
 
 type paths []string
 
@@ -30,49 +24,46 @@ func (p *paths) Set(value string) error {
 	return nil
 }
 
+func recallRequest(words string) protocol.RecallRequest {
+	if strings.Contains(words, "/") && protocol.IsMemoryKey(words) {
+		return protocol.RecallRequest{Key: words}
+	}
+
+	return protocol.RecallRequest{Words: words}
+}
+
 func recall(args []string, out io.Writer) error {
 	words := strings.TrimSpace(strings.Join(args, " "))
 	if words == "" {
 		return fmt.Errorf("say what to look for\n%s", recallHelp.Synopsis())
 	}
 
-	request := protocol.RecallRequest{Words: words}
-	if handleShape.MatchString(words) {
-		request = protocol.RecallRequest{Handle: strings.ToUpper(words)}
-	}
-
-	answered, err := memoryCall(protocol.AgentAPIRecallPath, request, "recall")
+	answered, err := memoryCall(protocol.AgentAPIRecallPath, recallRequest(words), "recall")
 	if err != nil {
 		return err
 	}
 
-	if request.Handle != "" {
-		var memory protocol.RecalledMemory
-		if err := json.Unmarshal([]byte(answered), &memory); err != nil {
-			return fmt.Errorf("Spotlight answered with %q", answered)
+	var found []protocol.Memory
+	if err := json.Unmarshal([]byte(answered), &found); err == nil {
+		if len(found) == 0 {
+			fmt.Fprintf(out, "The team remembers nothing about %q. Try other words.\n", words)
+			return nil
 		}
 
-		fmt.Fprint(out, inFull(memory))
+		for _, memory := range found {
+			fmt.Fprint(out, inBrief(memory))
+			fmt.Fprintln(out)
+		}
+		fmt.Fprintln(out, "Read one in full with: spotlight recall <key>")
 		return nil
 	}
 
-	var found []protocol.RecalledMemory
-	if err := json.Unmarshal([]byte(answered), &found); err != nil {
+	var memory protocol.Memory
+	if err := json.Unmarshal([]byte(answered), &memory); err != nil || memory.Key == "" {
 		return fmt.Errorf("Spotlight answered with %q", answered)
 	}
 
-	if len(found) == 0 {
-		fmt.Fprintf(out, "The team remembers nothing about %q. Try other words.\n", words)
-		return nil
-	}
-
-	for at, memory := range found {
-		if at > 0 {
-			fmt.Fprintln(out)
-		}
-		fmt.Fprint(out, inBrief(memory))
-	}
-
+	fmt.Fprint(out, inFull(memory))
 	return nil
 }
 
@@ -80,10 +71,8 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 	flags := flag.NewFlagSet("remember", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
-	kind := flags.String("kind", "", "what kind of memory it is")
 	body := flags.String("body", "", "what to remember")
 	scope := flags.String("scope", "", "where it applies: team, line or station")
-	supersedes := flags.String("supersedes", "", "the memory it corrects, like M-12")
 	var about paths
 	flags.Var(&about, "path", "a file or folder it is about")
 
@@ -94,8 +83,9 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("put everything in flags, not %q\n%s", flags.Arg(0), rememberHelp.Synopsis())
 	}
 
-	if strings.TrimSpace(*kind) == "" {
-		return fmt.Errorf("--kind is required\n%s", rememberHelp.Synopsis())
+	where := strings.TrimSpace(*scope)
+	if where != "" && !slices.Contains(scopes, where) {
+		return fmt.Errorf("--scope is team, line or station, not %q\n%s", where, rememberHelp.Synopsis())
 	}
 
 	memory, err := prose(*body, in)
@@ -117,12 +107,10 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 
 	cwd, _ := os.Getwd()
 	answered, err := memoryCall(protocol.AgentAPIRememberPath, protocol.RememberRequest{
-		Kind:       strings.TrimSpace(*kind),
-		Body:       memory,
-		Scope:      strings.TrimSpace(*scope),
-		Paths:      absolute,
-		Cwd:        cwd,
-		Supersedes: strings.TrimSpace(*supersedes),
+		Body:  memory,
+		Scope: where,
+		Paths: absolute,
+		Cwd:   cwd,
 	}, "remember")
 	if err != nil {
 		return err
@@ -133,11 +121,63 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("Spotlight answered with %q", answered)
 	}
 
-	fmt.Fprintf(
-		out,
-		"Proposed %s for the %s: %s\nIt waits in the inbox for a person to approve it. It goes into the team's memory only after approval.\n",
-		strings.ReplaceAll(proposed.Kind, "-", " "), scopeOf(proposed.Scope, proposed.Repository, proposed.Paths), proposed.Body,
-	)
+	fmt.Fprintf(out, "Proposed %s for the %s: %s\n", proposed.Draft.Key, appliesTo(proposed.Scope, proposed.Repository, proposed.Paths), flat(proposed.Body))
+	if into := pullRequestRepository(proposed.Draft); into != "" {
+		fmt.Fprintf(out, "It waits in the inbox. A person chooses Remember or Dismiss before it goes into a pull request in %s. Later runs get the memory when a person merges it.\n", into)
+	} else {
+		fmt.Fprintln(out, "It waits in the inbox. A person chooses Remember or Dismiss. Later runs get the memory when a person adds it to the team's memory set.")
+	}
+
+	return nil
+}
+
+func forget(args []string, in io.Reader, out io.Writer) error {
+	flags := flag.NewFlagSet("forget", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+
+	because := flags.String("because", "", "why the memory is wrong")
+
+	key, rest := "", args
+	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		key, rest = rest[0], rest[1:]
+	}
+	if err := flags.Parse(rest); err != nil {
+		return fmt.Errorf("%v\n%s", err, forgetHelp.Synopsis())
+	}
+	if key == "" && flags.NArg() > 0 {
+		key = flags.Arg(0)
+	} else if flags.NArg() > 0 {
+		return fmt.Errorf("name one memory, not %q\n%s", flags.Arg(0), forgetHelp.Synopsis())
+	}
+
+	if !protocol.IsMemoryKey(key) {
+		return fmt.Errorf("say which memory by its key, like delivery/upload-retries\n%s", forgetHelp.Synopsis())
+	}
+
+	reason, err := prose(*because, in)
+	if err != nil {
+		return fmt.Errorf("read the reason: %w", err)
+	}
+	if reason == "" {
+		return fmt.Errorf("--because is required\n%s", forgetHelp.Synopsis())
+	}
+
+	answered, err := memoryCall(protocol.AgentAPIForgetPath, protocol.ForgetRequest{Key: key, Because: reason}, "forget")
+	if err != nil {
+		return err
+	}
+
+	var proposed protocol.ProposedMemory
+	if err := json.Unmarshal([]byte(answered), &proposed); err != nil {
+		return fmt.Errorf("Spotlight answered with %q", answered)
+	}
+
+	fmt.Fprintf(out, "Proposed to forget %s: %s\n", key, flat(proposed.Body))
+	if into := pullRequestRepository(proposed.Draft); into != "" {
+		fmt.Fprintf(out, "It waits in the inbox. A person chooses Forget or Dismiss before it goes into a pull request in %s that deletes its file. The team keeps the memory until a person merges it.\n", into)
+	} else {
+		fmt.Fprintln(out, "It waits in the inbox. A person chooses Forget or Dismiss. The team keeps the memory until a person removes it from the team's memory set.")
+	}
 
 	return nil
 }
@@ -156,56 +196,39 @@ func memoryCall(path string, payload any, doing string) (string, error) {
 	return post(strings.TrimSuffix(endpoint, "/")+path, token, body)
 }
 
-func inBrief(memory protocol.RecalledMemory) string {
+func inBrief(memory protocol.Memory) string {
 	return fmt.Sprintf(
-		"%s · %s · %s\n  %s\n  %s\n",
-		memory.Handle, strings.ReplaceAll(memory.Kind, "-", " "),
-		scopeOf(memory.Scope, memory.Repository, memory.Paths),
-		flat(memory.Body), provenanceOf(memory),
+		"%s\n  %s\n  Applies to the %s.\n",
+		memory.Key, flat(memory.Body), appliesTo(memory.Scope, memory.Repository, memory.Paths),
 	)
 }
 
-func inFull(memory protocol.RecalledMemory) string {
+func inFull(memory protocol.Memory) string {
 	var shown strings.Builder
 
-	fmt.Fprintf(&shown, "%s · %s · %s\n\n%s\n\n", memory.Handle, strings.ReplaceAll(memory.Kind, "-", " "), memory.Status, memory.Body)
-	fmt.Fprintf(&shown, "Applies to the %s.\n", scopeOf(memory.Scope, memory.Repository, memory.Paths))
-	fmt.Fprintf(&shown, "%s.\n", provenanceOf(memory))
-
-	if memory.Provenance != nil {
-		fmt.Fprintf(&shown, "Read the whole task with: spotlight trace --task %s\n", memory.Provenance.TaskID)
+	fmt.Fprintf(&shown, "%s\n\n%s\n\n", memory.Key, strings.TrimSpace(memory.Body))
+	fmt.Fprintf(&shown, "Applies to the %s.\n", appliesTo(memory.Scope, memory.Repository, memory.Paths))
+	if memory.StoodUntil != nil {
+		fmt.Fprintf(&shown, "It stood from %s until %s.\n", day(memory.StoodFrom), day(*memory.StoodUntil))
+	} else {
+		fmt.Fprintf(&shown, "It stands since %s.\n", day(memory.StoodFrom))
 	}
-
-	if len(memory.Steps) > 0 || len(memory.Notes) > 0 {
-		fmt.Fprintln(&shown, "\nIt cites:")
-		for _, note := range memory.Notes {
-			fmt.Fprintf(&shown, "- note %d, by a %s: %s\n", note.Position, note.By, flat(note.Text))
-		}
-		for _, step := range memory.Steps {
-			fmt.Fprintf(&shown, "- step %d, %s: %s\n", step.Index, step.Kind, flat(step.Text))
-		}
-	}
-
-	if memory.Superseded != nil {
-		fmt.Fprintf(&shown, "\nIt replaced %s: %s\n", memory.Superseded.Handle, flat(memory.Superseded.Body))
-	}
-
-	if memory.Retirement != nil {
-		fmt.Fprintf(&shown, "\nRetired on %s", day(memory.Retirement.At))
-		if memory.Retirement.Reason != nil && *memory.Retirement.Reason != "" {
-			fmt.Fprintf(&shown, ": %s", flat(*memory.Retirement.Reason))
-		}
-		fmt.Fprintln(&shown, ".")
-	}
-
-	if memory.Successor != nil {
-		fmt.Fprintf(&shown, "It was replaced by %s: %s\n", memory.Successor.Handle, flat(memory.Successor.Body))
-	}
+	fmt.Fprintf(&shown, "Its file is %s/%s.md.\n", memoryFolder, memory.Key)
 
 	return shown.String()
 }
 
-func scopeOf(scope string, repository *string, about []string) string {
+const memoryFolder = ".spotlight/memory"
+
+func pullRequestRepository(draft protocol.MemoryDraft) string {
+	if !draft.Writable || draft.Folder == nil {
+		return ""
+	}
+
+	return draft.Folder.Repository
+}
+
+func appliesTo(scope string, repository *string, about []string) string {
 	where := scope
 	if repository != nil && *repository != "" {
 		where += ", in " + *repository
@@ -215,27 +238,6 @@ func scopeOf(scope string, repository *string, about []string) string {
 	}
 
 	return where
-}
-
-func provenanceOf(memory protocol.RecalledMemory) string {
-	approved := "someone"
-	if memory.ApprovedBy.Name != nil && *memory.ApprovedBy.Name != "" {
-		approved = *memory.ApprovedBy.Name
-	}
-
-	if memory.Provenance == nil {
-		return fmt.Sprintf("Written by %s on %s", approved, day(memory.ApprovedAt))
-	}
-
-	from, known := sourced[memory.Source]
-	if !known {
-		from = sourced["run"]
-	}
-
-	return fmt.Sprintf(
-		"From %s on task %s, approved by %s on %s",
-		from, memory.Provenance.TaskID, approved, day(memory.ApprovedAt),
-	)
 }
 
 func day(at string) string {
@@ -248,59 +250,6 @@ func day(at string) string {
 
 func flat(text string) string {
 	return strings.Join(strings.Fields(text), " ")
-}
-
-func forget(args []string, in io.Reader, out io.Writer) error {
-	flags := flag.NewFlagSet("forget", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-
-	because := flags.String("because", "", "why the memory no longer applies")
-
-	handle, rest := "", args
-	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-		handle, rest = rest[0], rest[1:]
-	}
-	if err := flags.Parse(rest); err != nil {
-		return fmt.Errorf("%v\n%s", err, forgetHelp.Synopsis())
-	}
-	if handle == "" && flags.NArg() > 0 {
-		handle = flags.Arg(0)
-	} else if flags.NArg() > 0 {
-		return fmt.Errorf("name one memory, not %q\n%s", flags.Arg(0), forgetHelp.Synopsis())
-	}
-
-	if !handleShape.MatchString(handle) {
-		return fmt.Errorf("say which memory, like M-12\n%s", forgetHelp.Synopsis())
-	}
-
-	reason, err := prose(*because, in)
-	if err != nil {
-		return fmt.Errorf("read the reason: %w", err)
-	}
-	if reason == "" {
-		return fmt.Errorf("--because is required\n%s", forgetHelp.Synopsis())
-	}
-
-	answered, err := memoryCall(protocol.AgentAPIForgetPath, protocol.ForgetRequest{
-		Handle:  strings.ToUpper(handle),
-		Because: reason,
-	}, "forget")
-	if err != nil {
-		return err
-	}
-
-	var proposed protocol.ProposedMemory
-	if err := json.Unmarshal([]byte(answered), &proposed); err != nil {
-		return fmt.Errorf("Spotlight answered with %q", answered)
-	}
-
-	fmt.Fprintf(
-		out,
-		"Proposed to retire %s: %s\nIt waits in the inbox for a person to approve it. The team keeps the memory until then.\n",
-		strings.ToUpper(handle), flat(proposed.Body),
-	)
-
-	return nil
 }
 
 type toolHook struct {

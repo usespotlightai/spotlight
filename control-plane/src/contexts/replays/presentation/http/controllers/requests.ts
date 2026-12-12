@@ -107,11 +107,19 @@ interface ChangedHookRequest {
   readonly removed: boolean;
 }
 
+interface ChangedMemorySetRequest {
+  readonly line: string | null;
+  readonly station: string | null;
+  readonly files: Readonly<Record<string, string>> | null;
+  readonly removed: boolean;
+}
+
 type ChangedRequest = Partial<
   Record<(typeof KEYED_FIELDS)[number], readonly string[]>
 > & {
   readonly integrations?: readonly ChangedIntegrationRequest[];
   readonly hooks?: readonly ChangedHookRequest[];
+  readonly memories?: readonly ChangedMemorySetRequest[];
 };
 
 const isTexts = (value: unknown): value is readonly string[] =>
@@ -146,6 +154,56 @@ const hookAt = (hook: unknown, index: number): ChangedHookRequest => {
       [...at, 'definition'],
       'Must be the hook’s definition as planned.',
     ),
+    removed:
+      fields.removed === undefined || fields.removed === null
+        ? false
+        : typeof fields.removed === 'boolean'
+          ? fields.removed
+          : rejectAt([...at, 'removed'], 'Must be true or false.'),
+  };
+};
+
+const MAX_MEMORY_SET_BYTES = 256 * 1024;
+
+const isTextsByName = (
+  value: unknown,
+): value is Readonly<Record<string, string>> =>
+  isFields(value) &&
+  Object.values(value).every((each) => typeof each === 'string');
+
+const filesAt = (
+  files: unknown,
+  at: readonly string[],
+): Readonly<Record<string, string>> | null => {
+  if (files === undefined || files === null) {
+    return null;
+  }
+
+  if (!isTextsByName(files)) {
+    return rejectAt(at, 'Must map each file name to its text.');
+  }
+
+  return Buffer.byteLength(JSON.stringify(files)) > MAX_MEMORY_SET_BYTES
+    ? rejectAt(at, 'Must be at most 256 KiB as JSON.')
+    : files;
+};
+
+const memorySetAt = (set: unknown, index: number): ChangedMemorySetRequest => {
+  const fields = fieldsOf(set);
+  const at = ['changed', 'memories', String(index)];
+
+  return {
+    line: optionalTextAt(
+      fields,
+      [...at, 'line'],
+      'Must be the key of the line or left out.',
+    ),
+    station: optionalTextAt(
+      fields,
+      [...at, 'station'],
+      'Must be the key of the station or left out.',
+    ),
+    files: filesAt(fields.files, [...at, 'files']),
     removed:
       fields.removed === undefined || fields.removed === null
         ? false
@@ -224,6 +282,7 @@ export const changedIn = (body: unknown): ChangedRequest => {
     ),
     integrations: listAt(changed, 'integrations', integrationAt),
     hooks: listAt(changed, 'hooks', hookAt),
+    memories: listAt(changed, 'memories', memorySetAt),
   };
 };
 

@@ -229,12 +229,20 @@ func (r redactingJournal) History(ctx context.Context, runID string, request pro
 	return r.Journal.History(ctx, runID, request)
 }
 
-func (r redactingJournal) RecallMemory(ctx context.Context, runID, handle string) (json.RawMessage, error) {
-	return r.Journal.RecallMemory(ctx, runID, r.redactor.Text(handle))
+func (r redactingJournal) RecallMemory(ctx context.Context, runID, key string) (json.RawMessage, error) {
+	return r.Journal.RecallMemory(ctx, runID, r.redactor.Text(key))
 }
 
 func (r redactingJournal) RecallMemories(ctx context.Context, runID, words string) (json.RawMessage, error) {
 	return r.Journal.RecallMemories(ctx, runID, r.redactor.Text(words))
+}
+
+func (r redactingJournal) Forget(
+	ctx context.Context, runID string, forgotten protocol.ForgetRequest,
+) (json.RawMessage, error) {
+	forgotten.Key = r.redactor.Text(forgotten.Key)
+	forgotten.Because = r.redactor.Text(forgotten.Because)
+	return r.Journal.Forget(ctx, runID, forgotten)
 }
 
 func (r redactingJournal) Remember(

@@ -13,7 +13,12 @@ vi.mock('@/hooks/api/useLines', () => ({
         key: 'delivery',
         name: 'Delivery',
         stations: [
-          { id: 'station_build', name: 'Implementation', kind: 'work' },
+          {
+            id: 'station_build',
+            key: 'implementation',
+            name: 'Implementation',
+            kind: 'work',
+          },
         ],
         reactions: [],
         repositories: [
@@ -24,15 +29,6 @@ vi.mock('@/hooks/api/useLines', () => ({
           },
         ],
       },
-    ],
-  }),
-}));
-
-vi.mock('@/hooks/api/useTeamMemories', () => ({
-  useTeamMemories: () => ({
-    data: [
-      { paths: ['src/retries/deliver.ts', 'src/retries/'] },
-      { paths: [] },
     ],
   }),
 }));
@@ -66,7 +62,7 @@ describe('MemoryFilterMenu', () => {
     showing();
 
     expect(
-      screen.queryByRole('button', { name: 'Kind: Every kind' }),
+      screen.queryByRole('button', { name: 'Line: Every line' }),
     ).not.toBeInTheDocument();
 
     await userEvent.click(
@@ -74,81 +70,69 @@ describe('MemoryFilterMenu', () => {
     );
 
     expect(
-      await screen.findByRole('button', { name: 'Kind: Every kind' }),
+      await screen.findByRole('button', { name: 'Line: Every line' }),
     ).toBeVisible();
     expect(
       screen.getByRole('button', { name: 'Station: Every station' }),
     ).toBeDisabled();
   });
 
-  it('narrows the list to a kind, held in the address', async () => {
+  it('narrows the list to a line by its key, held in the address', async () => {
     showing();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Filter memories' }),
     );
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Kind: Every kind' }),
+      await screen.findByRole('button', { name: 'Line: Every line' }),
     );
     await userEvent.click(
-      await screen.findByRole('menuitemradio', { name: 'Failure' }),
+      await screen.findByRole('menuitemradio', { name: 'Delivery' }),
     );
 
-    expect(where()).toHaveTextContent('?kind=failure');
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('menuitemradio', { name: 'Failure' }),
-      ).not.toBeInTheDocument(),
+    expect(where()).toHaveTextContent('?line=delivery');
+  });
+
+  it('narrows the list to a station of the chosen line by its key', async () => {
+    showing('/w/acme/team/team_1/memory?line=delivery');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Filter memories, 1 applied' }),
     );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Station: Every station' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: 'Implementation' }),
+    );
+
+    expect(where()).toHaveTextContent('?line=delivery&station=implementation');
+  });
+
+  it('searches the memories for words once they are entered', async () => {
+    showing();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Filter memories' }),
+    );
+    await userEvent.type(
+      await screen.findByLabelText('Words'),
+      'retries{Enter}',
+    );
+
+    expect(where()).toHaveTextContent('?search=retries');
   });
 
   it('says how many filters are narrowing the list', () => {
-    showing('/w/acme/team/team_1/memory?kind=failure&path=src');
+    showing('/w/acme/team/team_1/memory?repository=acme%2Fapi&search=retries');
 
     expect(
       screen.getByRole('button', { name: 'Filter memories, 2 applied' }),
     ).toHaveTextContent('2');
   });
 
-  it('shows what the address already narrows by', async () => {
-    showing('/w/acme/team/team_1/memory?path=src');
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Filter memories, 1 applied' }),
-    );
-
-    expect(
-      await screen.findByRole('button', { name: 'Path: src' }),
-    ).toBeVisible();
-  });
-
-  it('offers the paths the memories apply to', async () => {
-    showing();
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Filter memories' }),
-    );
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Path: Every path' }),
-    );
-
-    expect(
-      (await screen.findAllByRole('menuitemradio')).map((each) =>
-        each.textContent.trim(),
-      ),
-    ).toEqual(
-      expect.arrayContaining(['src/retries/', 'src/retries/deliver.ts']),
-    );
-
-    await userEvent.click(
-      screen.getByRole('menuitemradio', { name: 'src/retries/' }),
-    );
-
-    expect(where()).toHaveTextContent('?path=src%2Fretries%2F');
-  });
-
-  it('clears every filter at once, keeping which memories are shown', async () => {
-    showing('/w/acme/team/team_1/memory?status=retired&kind=failure&path=src');
+  it('clears every filter at once', async () => {
+    showing('/w/acme/team/team_1/memory?line=delivery&search=retries');
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Filter memories, 2 applied' }),
@@ -157,7 +141,7 @@ describe('MemoryFilterMenu', () => {
       await screen.findByRole('button', { name: 'Clear filters' }),
     );
 
-    expect(where()).toHaveTextContent('?status=retired');
+    await waitFor(() => expect(where()).toBeEmptyDOMElement());
     expect(
       screen.getByRole('button', { name: 'Filter memories' }),
     ).toBeInTheDocument();

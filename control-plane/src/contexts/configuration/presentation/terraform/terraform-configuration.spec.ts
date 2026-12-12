@@ -181,6 +181,9 @@ describe('workspaceTerraform', () => {
       'integration-core-linear.tf',
       'line-core-delivery.tf',
       'line-core-review.tf',
+      'memories-core.tf',
+      'memory/core/ask-first.md',
+      'memory/core/delivery/uploads-retry.md',
       'profiles-core.tf',
       'prompts/core/delivery/implementation.md',
       'runners.tf',
@@ -298,6 +301,13 @@ describe('workspaceTerraform', () => {
       ['spotlight_line', 'core_delivery', 'core/delivery'],
       ['spotlight_line', 'core_review', 'core/review'],
       ['spotlight_skill', 'core_grafana', 'core/grafana'],
+      ['spotlight_memories', 'core_team', 'core'],
+      ['spotlight_memories', 'core_delivery', 'core/delivery'],
+      [
+        'spotlight_memories',
+        'core_delivery_implementation',
+        'core/delivery/implementation',
+      ],
       ['spotlight_integration', 'core_linear', 'core/linear'],
       ['spotlight_hook', 'core_linear-comments', 'core/linear-comments'],
       ['spotlight_hook', 'core_merged', 'core/merged'],
@@ -376,6 +386,23 @@ describe('workspaceTerraform', () => {
     expect(
       fileOf(CONFIGURATION, 'skills/core/grafana/queries/latency.promql'),
     ).toBe('histogram_quantile(0.99, rate(x[5m]))');
+  });
+
+  it('writes a memory set for the team, a line and a station, each file read with file()', () => {
+    const main = mainOf(CONFIGURATION);
+
+    expect(main).toContain(
+      `resource "spotlight_memories" "core_team" {\n  team_id = spotlight_team.core.id\n  files = {\n    ask-first = file("\${path.module}/memory/core/ask-first.md")\n  }\n}\n`,
+    );
+    expect(main).toContain(
+      `resource "spotlight_memories" "core_delivery" {\n  team_id = spotlight_team.core.id\n  line    = spotlight_line.core_delivery.key\n  source = {\n    repository = "acme/platform"\n    path       = "memory/delivery"\n  }\n  files = {\n    uploads-retry = file("\${path.module}/memory/core/delivery/uploads-retry.md")\n  }\n}\n`,
+    );
+    expect(main).toContain(
+      'resource "spotlight_memories" "core_delivery_implementation" {\n  team_id = spotlight_team.core.id\n  line    = spotlight_line.core_delivery.key\n  station = "implementation"\n  files   = {}\n}\n',
+    );
+    expect(fileOf(CONFIGURATION, 'memory/core/delivery/uploads-retry.md')).toBe(
+      '---\nrepository: acme/platform\npaths:\n  - src/uploads\n---\nRetry uploads once.\n',
+    );
   });
 
   it('writes an integration as its definition, keeping its expressions from Terraform', () => {

@@ -1,28 +1,13 @@
-import { Fragment, type ReactNode, useState } from 'react';
-
-import { RetireReply } from '@/components/features/memory/RetireReply';
-import { ThisWasWrong } from '@/components/features/runs/memories/ThisWasWrong';
-
-const BELOW = 'mt-3 text-muted-foreground text-xs leading-5';
+import { Fragment, type ReactNode } from 'react';
 
 type MemoryCardProps = {
   slot: string;
   body: string;
   about: readonly ReactNode[];
-  retirable?: { readonly teamId: string; readonly memoryId: string } | null;
   action?: ReactNode;
-  footer?: ReactNode;
 };
 
-export function MemoryCard({
-  slot,
-  body,
-  about,
-  retirable,
-  action,
-  footer,
-}: MemoryCardProps) {
-  const [retiring, setRetiring] = useState(false);
+export function MemoryCard({ slot, body, about, action }: MemoryCardProps) {
   return (
     <li
       data-slot={slot}
@@ -43,24 +28,9 @@ export function MemoryCard({
             ))}
           </p>
 
-          {retirable && !retiring && (
-            <div className="flex shrink-0">
-              <ThisWasWrong onClick={() => setRetiring(true)} />
-            </div>
-          )}
-
           {Boolean(action) && <div className="flex shrink-0">{action}</div>}
         </div>
       </div>
-
-      <RetireReply
-        open={retiring}
-        retirable={retirable ?? null}
-        onCancel={() => setRetiring(false)}
-        className={BELOW}
-      />
-
-      {Boolean(footer) && <div className={BELOW}>{footer}</div>}
     </li>
   );
 }

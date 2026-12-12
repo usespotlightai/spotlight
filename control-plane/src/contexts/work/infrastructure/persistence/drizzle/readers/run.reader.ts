@@ -55,7 +55,10 @@ import {
   progressOfCurrentRun,
   progressOfTaskRun,
 } from '@work/domain/value-objects/progress';
-import type { StationConfigParts } from '@work/domain/value-objects/station-config.vo';
+import {
+  type StoredStationConfigParts,
+  stationConfigPartsOf,
+} from '@work/infrastructure/persistence/drizzle/mappers/station-config-parts.mapper';
 import {
   attachmentsFor,
   attachmentsOf,
@@ -592,7 +595,7 @@ export class DrizzleRunReader implements RunReaderPort {
         ? {
             runId: found.runId,
             fingerprint: found.fingerprint,
-            parts: found.parts,
+            parts: stationConfigPartsOf(found.parts),
           }
         : null;
 
@@ -640,13 +643,13 @@ const configured = (row: {
   runId: string;
   taskId: string | null;
   fingerprint: string | null;
-  parts: StationConfigParts | null;
+  parts: StoredStationConfigParts | null;
 }): RunConfigView | null =>
   nonEmpty(row.taskId) && nonEmpty(row.fingerprint) && row.parts
     ? {
         runId: row.runId,
         taskId: row.taskId,
         fingerprint: row.fingerprint,
-        parts: row.parts,
+        parts: stationConfigPartsOf(row.parts),
       }
     : null;

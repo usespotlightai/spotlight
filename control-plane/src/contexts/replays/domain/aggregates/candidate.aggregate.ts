@@ -11,6 +11,7 @@ import type { CandidateScoring } from '@replays/domain/value-objects/candidate-s
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
+import { PlannedMemorySets } from '@replays/domain/value-objects/planned-memory-sets.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
@@ -43,6 +44,7 @@ interface State {
   readonly changedFrom: StationChanges;
   readonly line: PlannedLine | null;
   readonly hooks: ReplayedHooks;
+  readonly memories: PlannedMemorySets;
   readonly search: CandidateSearch | null;
   readonly ref: PlannedRef | null;
   readonly createdAt: Date;
@@ -142,6 +144,7 @@ export class Candidate extends EventRecorder {
       ref: PlannedRef;
       line: PlannedLine | null;
       hooks: ReplayedHooks;
+      memories?: PlannedMemorySets;
     },
   ): Candidate {
     return Candidate.make(
@@ -149,7 +152,12 @@ export class Candidate extends EventRecorder {
       CandidateName.planned(input.ref.label, input.at),
       'planned',
       input.changedFrom,
-      { ref: input.ref, line: input.line, hooks: input.hooks },
+      {
+        ref: input.ref,
+        line: input.line,
+        hooks: input.hooks,
+        memories: input.memories,
+      },
     );
   }
 
@@ -158,7 +166,9 @@ export class Candidate extends EventRecorder {
     name: CandidateName,
     kind: CandidateKind,
     changedFrom: StationChanges,
-    origin: Partial<Pick<State, 'search' | 'ref' | 'line' | 'hooks'>> = {},
+    origin: Partial<
+      Pick<State, 'search' | 'ref' | 'line' | 'hooks' | 'memories'>
+    > = {},
   ): Candidate {
     if (input.block.key !== input.address.stationKey) {
       throw new InvalidCandidateError(
@@ -179,6 +189,7 @@ export class Candidate extends EventRecorder {
       changedFrom,
       line: origin.line ?? null,
       hooks: origin.hooks ?? ReplayedHooks.none(),
+      memories: origin.memories ?? PlannedMemorySets.none(),
       search: origin.search ?? null,
       ref: origin.ref ?? null,
       createdAt: input.at,
@@ -203,6 +214,12 @@ export class Candidate extends EventRecorder {
       throw new InconsistentStateError(
         'candidate',
         'replays planned hooks only when it checks a planned change',
+      );
+    }
+    if (!state.memories.isEmpty && state.kind !== 'planned') {
+      throw new InconsistentStateError(
+        'candidate',
+        'briefs its runs with planned memories only when it checks a planned change',
       );
     }
     if ((state.kind === 'planned') !== (state.ref !== null)) {
@@ -309,6 +326,10 @@ export class Candidate extends EventRecorder {
 
   get hooks(): ReplayedHooks {
     return this.state.hooks;
+  }
+
+  get memories(): PlannedMemorySets {
+    return this.state.memories;
   }
 
   get changedFrom(): StationChanges {

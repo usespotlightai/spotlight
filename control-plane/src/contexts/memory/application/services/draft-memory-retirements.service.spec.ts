@@ -1,0 +1,150 @@
+import { createHash } from 'node:crypto';
+
+import type {
+  DraftedPullRequest,
+  MemoryPullRequestsPort,
+} from '@memory/application/ports/memory-pull-requests.port';
+import { DraftMemoryRetirements } from '@memory/application/services/draft-memory-retirements.service';
+import { MemoryRetirement } from '@memory/domain/aggregates/memory-retirement.aggregate';
+import { MemorySet } from '@memory/domain/aggregates/memory-set.aggregate';
+import type { MemoryRetirementRepository } from '@memory/domain/repositories/memory-retirement.repository';
+import { MemoryBody } from '@memory/domain/value-objects/memory-body';
+import { MemoryFile } from '@memory/domain/value-objects/memory-file.vo';
+import { MemoryName } from '@memory/domain/value-objects/memory-name.vo';
+import { MemoryRetirementId } from '@memory/domain/value-objects/memory-retirement-id.vo';
+import { MemoryRevisionId } from '@memory/domain/value-objects/memory-revision-id.vo';
+import { MemorySetId } from '@memory/domain/value-objects/memory-set-id.vo';
+import { MemorySetSource } from '@memory/domain/value-objects/memory-set-source.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const WORKSPACE = WorkspaceId.of('workspace_1');
+const REVISION = MemoryRevisionId.of('revision_1');
+const URL = 'https://github.com/acme/handbook/pull/4';
+const QUIET = partial<LoggerPort>({
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
+  debug: () => undefined,
+});
+
+const retirementOf = () =>
+  MemoryRetirement.propose({
+    id: MemoryRetirementId.of('retirement_1'),
+    set: MemorySet.create({
+      id: MemorySetId.of('set_1'),
+      workspaceId: WORKSPACE,
+      teamId: TeamId.of('team_1'),
+      keys: { line: null, station: null },
+      source: MemorySetSource.of({
+        repository: 'acme/handbook',
+        path: 'memory',
+      }),
+      writable: true,
+      files: [
+        {
+          name: MemoryName.of('queues'),
+          file: MemoryFile.of({
+            content: 'Queues drain.\n',
+            digest: createHash('sha256')
+              .update('Queues drain.\n')
+              .digest('hex'),
+            body: MemoryBody.of('Queues drain.'),
+            repository: null,
+            paths: [],
+          }),
+        },
+      ],
+      lines: [],
+      revisions: () => REVISION,
+      at: new Date('2026-12-01T00:00:00Z'),
+      by: ChangeActor.spotlight(WORKSPACE),
+    }),
+    revisionId: REVISION,
+    reason: 'It kept not helping.',
+    at: new Date('2026-12-01T00:00:00Z'),
+    latest: null,
+  });
+
+const drafting = (outcome: DraftedPullRequest) => {
+  let now = new Date('2026-12-10T09:00:00Z');
+  let stored = retirementOf();
+  const service = new DraftMemoryRetirements(
+    partial<MemoryRetirementRepository>({
+      nextDueJob: async (at) => (stored.job?.isDue(at) ? stored : null),
+      withId: async () => stored,
+      save: async (retirement) => {
+        stored = retirement;
+      },
+    }),
+    partial<MemoryPullRequestsPort>({ draft: async () => outcome }),
+    { now: () => now, sleep: async () => undefined },
+    { inTransaction: <T>(work: () => Promise<T>) => work() },
+    QUIET,
+    { report: () => undefined },
+    telemetryInMemory(),
+  );
+
+  return {
+    get stored() {
+      return stored;
+    },
+    settle: async () => {
+      for (let round = 0; round < 8; round += 1) {
+        await service.processDue();
+        await service.idle();
+        now = new Date(now.getTime() + 60 * 60 * 1000);
+      }
+    },
+  };
+};
+
+describe('drafting memory retirement pull requests', () => {
+  it('records the pull request open from a branch a person pushed to, so its merge still settles the retirement', async () => {
+    const run = drafting({
+      kind: 'held',
+      pullRequest: { number: 4, url: URL },
+    });
+
+    await run.settle();
+
+    expect(run.stored.stage.kind).toBe('opened');
+    expect(
+      run.stored.pullRequestSettled({
+        url: PullRequestUrl.of(URL),
+        merged: true,
+        at: new Date(),
+      }).stage.kind,
+    ).toBe('merged');
+  });
+
+  it('settles with the pull request it finds merged before it recorded it', async () => {
+    const run = drafting({
+      kind: 'settled',
+      number: 4,
+      url: URL,
+      merged: true,
+      carried: ['memory/queues.md'],
+    });
+
+    await run.settle();
+
+    expect(run.stored.stage.kind).toBe('merged');
+    expect(run.stored.pullRequest?.number).toBe(4);
+  });
+
+  it('gives up on a branch a person pushed to with no pull request open from it', async () => {
+    const run = drafting({ kind: 'held', pullRequest: null });
+
+    await run.settle();
+
+    expect(run.stored.stage.kind).toBe('closed');
+    expect(run.stored.pullRequest).toBeNull();
+  });
+});

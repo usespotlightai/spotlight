@@ -157,6 +157,7 @@ const CONFIG = StationConfig.rehydrate(
     tools: [],
     decisions: false,
     memories: false,
+    memoryFiles: [],
   },
   'f'.repeat(64),
 );

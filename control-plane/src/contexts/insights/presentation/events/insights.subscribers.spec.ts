@@ -880,7 +880,10 @@ describe('insightsSubscribers', () => {
         workspaceId: 'ws_1',
         taskId: 'task_1',
         via,
-        memories,
+        memories: memories.map((revision) => ({
+          key: `delivery/${revision}`,
+          revision,
+        })),
       });
 
     await used('briefed', ['mem_1']);
@@ -928,7 +931,7 @@ describe('insightsSubscribers', () => {
         workspaceId: 'ws_1',
         taskId,
         via,
-        memories: ['mem_1'],
+        memories: [{ key: 'delivery/uploads-retry', revision: 'mem_1' }],
       });
 
     await used(null, 'briefed');
