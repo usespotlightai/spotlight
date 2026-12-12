@@ -1,3 +1,5 @@
+import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
+import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
 import {
   explainsAll,
@@ -19,6 +21,7 @@ import {
 } from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
+import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -153,8 +156,10 @@ const SENT_BACK_PUSHES: ReadonlySet<CorrectionSource> = new Set([
   'held',
 ]);
 
-export class Correction {
-  private constructor(private readonly s: CorrectionFields) {}
+export class Correction extends EventRecorder {
+  private constructor(private readonly s: CorrectionFields) {
+    super();
+  }
 
   static noted(input: Noted): Correction {
     const outside = input.outside ?? null;
@@ -422,7 +427,7 @@ export class Correction {
       outside: 'retracted',
       classification: NOT_A_PATTERN,
       retraction: { by, at },
-    });
+    }).recorded(CorrectionRetracted);
   }
 
   // A team member undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is. A cause found before the retraction is read again, as when it was recorded.
@@ -433,8 +438,24 @@ export class Correction {
           outside: null,
           classification: null,
           restoration: { by, at },
-        })
+        }).recorded(CorrectionRestored)
       : this;
+  }
+
+  private recorded(
+    event: typeof CorrectionRetracted | typeof CorrectionRestored,
+  ): Correction {
+    this.record(
+      new event(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.lineId,
+        this.s.stationId,
+        this.s.runId,
+      ),
+    );
+
+    return this;
   }
 
   classifiedAs(classification: CorrectionClassification): Correction {

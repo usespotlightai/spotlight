@@ -1,4 +1,5 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import type { PassRule } from '@replays/domain/services/accepted-pass-rule';
 import {
   type CalibrationFigures,
@@ -10,6 +11,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 interface State {
@@ -38,11 +40,13 @@ const isCount = (value: number): boolean =>
 
 // How replay of a station's live config tracked live acceptance, for one
 // config and rubric: refreshed by each replay that measures it.
-export class StationCalibration {
+export class StationCalibration extends EventRecorder {
   private constructor(
     private readonly state: State,
     readonly isDeleted = false,
-  ) {}
+  ) {
+    super();
+  }
 
   static measured(
     input: Omit<
@@ -69,7 +73,7 @@ export class StationCalibration {
       passRule: input.passRule ?? null,
       measuredAt: input.at,
       version: 0,
-    });
+    }).changed();
   }
 
   static rehydrate(state: State): StationCalibration {
@@ -172,7 +176,7 @@ export class StationCalibration {
   }
 
   delete(): StationCalibration {
-    return new StationCalibration(this.state, true);
+    return new StationCalibration(this.state, true).changed();
   }
 
   // A newer reading replaces this one, unless it paired too few tasks, or
@@ -199,7 +203,19 @@ export class StationCalibration {
       figures: measure.figures,
       passRule: measure.passRule ?? null,
       measuredAt: measure.at,
-    });
+    }).changed();
+  }
+
+  private changed(): StationCalibration {
+    this.record(
+      new StationCalibrationChanged(
+        this.state.station.workspaceId,
+        this.state.station.lineId,
+        this.state.station.stationId,
+      ),
+    );
+
+    return this;
   }
 }
 

@@ -286,6 +286,10 @@ const checksFiling = (input: {
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
+    ofWorkspace: async (workspaceId) =>
+      [...stored.values()].filter((each) =>
+        each.workspaceId.equals(workspaceId),
+      ),
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
     },
@@ -1034,6 +1038,10 @@ const searchFiling = (input: {
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
+    ofWorkspace: async (workspaceId) =>
+      [...stored.values()].filter((each) =>
+        each.workspaceId.equals(workspaceId),
+      ),
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
     },
@@ -1447,6 +1455,79 @@ describe('filing station patterns to searches by itself', () => {
     await service.stationReleased(CHECKS_LINE.id, pattern.searchedStation);
     expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
+  it('asks again at once for a search a station refused while its last search had no result, once a search of the workspace settles (R11 row 4)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The last search of the station has not given its result yet.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.refusalsAskedAgain({
+      workspaceId: WorkspaceId.of('ws_other'),
+    });
+    expect(asked).toEqual([]);
+
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
+  it('keeps a refusal that still holds, with the station’s fresh reason and time, when it is asked again after a search settles', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The last search of the station has not given its result yet.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, stored, clock } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+      refusal: 'The station took the most requested tests for today.',
+    });
+    clock.at = new Date(NOW.getTime() + 60_000);
+
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
+
+    expect(stored.get(pattern.id.value)?.searchRefusal).toEqual({
+      at: clock.at,
+      reason: 'The station took the most requested tests for today.',
+    });
+  });
+
+  it('asks again at once for a search refused by sizing once what it is decided on changes at its station or line, not at another station (R11-P3-27)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal:
+        "This search needs 171.00 USD, but the line's searches have 103.26 USD of 150.00 USD monthly_ceiling left until 2027-02-01; set monthly_ceiling to at least 217.74 USD.",
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.refusalsAskedAgain({
+      lineId: CHECKS_LINE.id,
+      stationId: StationId.of('station_other'),
+    });
+    expect(asked).toEqual([]);
+
+    await service.refusalsAskedAgain({
+      lineId: CHECKS_LINE.id,
+      stationId: pattern.searchedStation,
+    });
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
   });
 
   it('leaves a pattern whose search ended without a change to the team', async () => {

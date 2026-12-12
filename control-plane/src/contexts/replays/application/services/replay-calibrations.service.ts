@@ -254,6 +254,19 @@ export class ReplayCalibrations {
     });
   }
 
+  // The team retracted a send-back of a run at the station, or undid that: each reading of the station is read again from the replays and verdicts it already has, with the run on the side it is on now. Nothing is replayed or judged again.
+  async sidesChanged(stationId: StationId): Promise<void> {
+    for (const calibration of await this.calibrations.ofStation(stationId)) {
+      await this.transaction.inTransaction(async () => {
+        const replay = await this.replays.find(calibration.replayId);
+
+        if (replay?.endedAt) {
+          await this.recorded(replay);
+        }
+      });
+    }
+  }
+
   private async recorded(replay: Replay): Promise<void> {
     const reading = await this.readingAfter(replay);
 

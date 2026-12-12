@@ -210,13 +210,15 @@ export class FollowThrough implements PendingJobsPort {
       return;
     }
 
+    const started = this.#sweptAt === null;
+
     this.#sweptAt = now;
 
     // Slots are filled even when following a pattern through failed, since a missed event waits for the next sweep.
     try {
       await this.followedThrough(now);
     } finally {
-      await this.slotsFilled();
+      await this.slotsFilled(started);
     }
   }
 
@@ -285,10 +287,25 @@ export class FollowThrough implements PendingJobsPort {
     return new Date(this.clock.now().getTime() - CHANGE_FOLLOWED_FOR_MS);
   }
 
-  private async slotsFilled(): Promise<void> {
+  // Spotlight may have started with rules that decide a refusal otherwise, so its first sweep asks each again (R11-P3-27).
+  private async slotsFilled(started: boolean): Promise<void> {
     for (const line of await this.lines.all()) {
       if (!line.files) {
         continue;
+      }
+
+      if (started) {
+        try {
+          await this.filing.refusalsAskedAgain({
+            lineId: line.id,
+            stationId: null,
+          });
+        } catch (error) {
+          this.logger.warn(
+            { err: error, lineId: line.id.value },
+            'Not asking again for the searches a line refused at start',
+          );
+        }
       }
 
       try {

@@ -8,7 +8,14 @@ import type { GroupCorrections } from '@maintenance/application/services/group-c
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
+import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
+import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
+import {
+  CONFIG_PULL_REQUEST_SETTLED,
+  type ConfigPullRequestSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/config-pull-request-settled.integration-event';
 import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
 import {
   REPLAY_LET_GO_OF_SET,
@@ -19,10 +26,19 @@ import type { ReviewDismissedIntegrationEvent } from '@shared-kernel/application
 import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
+  SEARCH_SETTLED,
+  type SearchSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-settled.integration-event';
+import {
+  SEARCH_TERMS_CHANGED,
+  type SearchTermsChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
 import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
@@ -321,6 +337,122 @@ describe('maintenance at a station whose replay set a replay let go of (DOP-46)'
       LineId.of('line_1'),
       StationId.of('station_1'),
     );
+  });
+});
+
+describe('maintenance after a search or its config pull request settles (R11 row 4)', () => {
+  const reacting = () => {
+    const onSearchTermsChanged = vi.fn(async () => {});
+    const subscribers = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({ onSearchTermsChanged }),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
+    );
+
+    return { subscribers, onSearchTermsChanged };
+  };
+
+  it('asks again for the searches stations of the workspace refused', async () => {
+    const { subscribers, onSearchTermsChanged } = reacting();
+    const settled: SearchSettledIntegrationEvent = {
+      kind: SEARCH_SETTLED,
+      searchId: 'search_1',
+      workspaceId: 'ws_1',
+    };
+    const pullRequest: ConfigPullRequestSettledIntegrationEvent = {
+      kind: CONFIG_PULL_REQUEST_SETTLED,
+      pullRequestId: 'cpr_1',
+      workspaceId: 'ws_1',
+    };
+
+    await subscribers
+      .find(
+        (each) =>
+          each.name === 'maintenance.ask-again-after-search-terms-changed',
+      )
+      ?.handle(settled, anOutboxRecord());
+    await subscribers
+      .find(
+        (each) =>
+          each.name === 'maintenance.ask-again-after-search-terms-changed',
+      )
+      ?.handle(pullRequest, anOutboxRecord());
+
+    expect(onSearchTermsChanged.mock.calls).toEqual([
+      [{ workspaceId: WorkspaceId.of('ws_1') }],
+      [{ workspaceId: WorkspaceId.of('ws_1') }],
+    ]);
+  });
+
+  it('asks again where a calibration was read, or a month committed or freed (R11-P3-27)', async () => {
+    const { subscribers, onSearchTermsChanged } = reacting();
+    const changed = subscribers.find(
+      (each) =>
+        each.name === 'maintenance.ask-again-after-search-terms-changed',
+    );
+    const terms = (
+      lineId: string | null,
+      stationId: string | null,
+    ): SearchTermsChangedIntegrationEvent => ({
+      kind: SEARCH_TERMS_CHANGED,
+      workspaceId: 'ws_1',
+      lineId,
+      stationId,
+    });
+
+    await changed?.handle(terms('line_1', 'station_1'), anOutboxRecord());
+    await changed?.handle(terms('line_1', null), anOutboxRecord());
+    await changed?.handle(terms(null, null), anOutboxRecord());
+
+    expect(onSearchTermsChanged.mock.calls).toEqual([
+      [{ lineId: LineId.of('line_1'), stationId: StationId.of('station_1') }],
+      [{ lineId: LineId.of('line_1'), stationId: null }],
+      [{ workspaceId: WorkspaceId.of('ws_1') }],
+    ]);
+  });
+});
+
+describe('maintenance after a correction is retracted or restored (R11-P3-26)', () => {
+  it('has the station’s calibrations read again either way', async () => {
+    const calibrationsReread = vi.fn(async () => {});
+    const subscriber = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({}),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({ calibrationsReread }),
+    ).find(
+      (each) =>
+        each.name ===
+        'maintenance.reread-calibrations-after-correction-retracted',
+    );
+    const of = [
+      CorrectionId.of('corr_1'),
+      WorkspaceId.of('ws_1'),
+      LineId.of('line_1'),
+      StationId.of('station_build'),
+      RunId.of('run_1'),
+    ] as const;
+
+    await subscriber?.handle(new CorrectionRetracted(...of), anOutboxRecord());
+    await subscriber?.handle(new CorrectionRestored(...of), anOutboxRecord());
+
+    expect(calibrationsReread.mock.calls).toEqual([
+      [StationId.of('station_build')],
+      [StationId.of('station_build')],
+    ]);
   });
 });
 

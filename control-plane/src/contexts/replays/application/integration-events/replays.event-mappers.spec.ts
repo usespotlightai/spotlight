@@ -9,6 +9,8 @@ import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.ev
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
+import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
+import { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -162,11 +164,26 @@ describe('what replays tells other contexts', () => {
         ),
       );
 
-    expect([...ended('passed'), ...ended('failed')]).toEqual([
-      settled,
-      settled,
+    const pullRequestSettled = (state: CanaryEnded['state']) =>
+      ended(state).filter((each) => each.kind === settled.kind);
+
+    expect([
+      ...pullRequestSettled('passed'),
+      ...pullRequestSettled('failed'),
+    ]).toEqual([settled, settled]);
+    expect([
+      ...pullRequestSettled('stopped'),
+      ...pullRequestSettled('inconclusive'),
+    ]).toEqual([]);
+    // Whatever its end, a canary frees what it held of the line's month (R11-P3-27).
+    expect(ended('stopped')).toEqual([
+      {
+        kind: 'replays.search-terms-changed.v1',
+        workspaceId: 'ws_1',
+        lineId: 'line_1',
+        stationId: null,
+      },
     ]);
-    expect([...ended('stopped'), ...ended('inconclusive')]).toEqual([]);
     expect(
       published(
         new ConfigPullRequestReopened(
@@ -180,5 +197,38 @@ describe('what replays tells other contexts', () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  it('publishes that what a station’s search is decided on changed, once a calibration is read or a search plans its replays (R11-P3-27)', () => {
+    expect(
+      [
+        new StationCalibrationChanged(
+          WORKSPACE,
+          LineId.of('line_1'),
+          StationId.of('station_1'),
+        ),
+        new SearchReplaysPlanned(SEARCH, WORKSPACE, [], LineId.of('line_1')),
+        new SearchReplaysPlanned(SEARCH, WORKSPACE, [], null),
+      ].flatMap(published),
+    ).toEqual([
+      {
+        kind: 'replays.search-terms-changed.v1',
+        workspaceId: 'ws_1',
+        lineId: 'line_1',
+        stationId: 'station_1',
+      },
+      {
+        kind: 'replays.search-terms-changed.v1',
+        workspaceId: 'ws_1',
+        lineId: 'line_1',
+        stationId: null,
+      },
+      {
+        kind: 'replays.search-terms-changed.v1',
+        workspaceId: 'ws_1',
+        lineId: null,
+        stationId: null,
+      },
+    ]);
   });
 });

@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
+import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
+import {
+  CORRECTIONS,
+  type CorrectionRepository,
+} from '@maintenance/domain/repositories/correction.repository';
 import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -17,14 +22,16 @@ import { DrizzleOwnWorkJudgmentRepository } from '@replays/infrastructure/persis
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { decidedByAPerson, journaledChange } from './support/accepted-runs';
@@ -561,6 +568,65 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
       .where(eq(schema.stationCalibration.stationId, BUILD));
 
     expect(stored).toEqual([{ distinct: 16 }]);
+  }, 180_000);
+
+  it('reads its reading again from the verdicts it has once the team retracts a correction it counted, and once they undo that (R11-P3-26)', async () => {
+    const corrections = app.get<CorrectionRepository>(CORRECTIONS);
+    const retractions = app.get(CorrectionRetractions);
+    const [faulting] = (
+      await corrections.ofTask(
+        TaskId.of(present(taskOf.get(present(uncorrected[0])))),
+      )
+    ).filter((each) => each.faultsItsRun);
+    // The reading kept for the station, as its panel shows it once no replay has ended since.
+    const reading = async () =>
+      firstOf(
+        await db
+          .select({
+            uncorrectedTasks: schema.stationCalibration.uncorrectedTasks,
+            sentBackTasks: schema.stationCalibration.sentBackTasks,
+          })
+          .from(schema.stationCalibration)
+          .where(eq(schema.stationCalibration.stationId, BUILD)),
+      );
+
+    // Verdicts and replay ends delivered in the background read it too; none is left to, so only the retraction reads it again.
+    const calibrationsRecorded = async () =>
+      (
+        await db
+          .select({ id: schema.eventDelivery.eventId })
+          .from(schema.eventDelivery)
+          .where(
+            and(
+              inArray(schema.eventDelivery.subscriber, [
+                'replays.record-replay-calibration',
+                'replays.record-calibration-after-own-work-judged',
+              ]),
+              isNull(schema.eventDelivery.deliveredAt),
+            ),
+          )
+      ).length;
+
+    await expect.poll(calibrationsRecorded, { timeout: 30_000 }).toBe(0);
+    expect(await reading()).toEqual({ uncorrectedTasks: 9, sentBackTasks: 3 });
+
+    await retractions.retract(present(faulting), team.owner);
+
+    // Delivered in the background, the retraction reads the reading again: the task is back on the side people
+    // accepted. Nothing was replayed or judged again, so the sent-back side's verdicts stand (R11-P3-18).
+    await expect
+      .poll(reading, { timeout: 30_000 })
+      .toMatchObject({ uncorrectedTasks: 10, sentBackTasks: 3 });
+
+    const retracted = (await corrections.ofTask(present(faulting).taskId)).find(
+      (each) => each.id.equals(present(faulting).id),
+    );
+
+    await retractions.restore(present(retracted), team.owner);
+
+    await expect
+      .poll(reading, { timeout: 30_000 })
+      .toMatchObject({ uncorrectedTasks: 9, sentBackTasks: 3 });
   }, 180_000);
 });
 

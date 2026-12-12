@@ -54,6 +54,7 @@ const retracting = (
   const saved: Correction[] = [];
   const queued = new Map<string, OutsideCause | null>();
   const groupings: TaskGrouping[] = [];
+  const reread: StationId[] = [];
   const grouping = TaskGrouping.decided({
     taskId: TASK,
     workspaceId: WORKSPACE,
@@ -92,12 +93,17 @@ const retracting = (
         pullRequest === PULL_REQUEST &&
         dismissedOnGitHub.includes(reviewId),
     },
+    {
+      sidesChanged: async (stationId) => {
+        reread.push(stationId);
+      },
+    },
     { inTransaction: (work) => work() },
     partial<ClockPort>({ now: () => NOW }),
     partial<LoggerPort>({ info: () => undefined }),
   );
 
-  return { retractions, saved, queued, groupings };
+  return { retractions, saved, queued, groupings, reread };
 };
 
 describe('CorrectionRetractions (R11-P3-23)', () => {

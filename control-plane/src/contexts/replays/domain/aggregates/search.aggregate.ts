@@ -387,7 +387,12 @@ export class Search extends EventRecorder {
       ),
     );
     started.record(
-      new SearchReplaysPlanned(input.id, set.workspaceId, [seed.replayId]),
+      new SearchReplaysPlanned(
+        input.id,
+        set.workspaceId,
+        [seed.replayId],
+        set.station.lineId,
+      ),
     );
 
     return started;
@@ -2607,7 +2612,12 @@ export class Search extends EventRecorder {
   private planning(replayIds: readonly ReplayId[]): Search {
     if (replayIds.length > 0) {
       this.record(
-        new SearchReplaysPlanned(this.id, this.workspaceId, replayIds),
+        new SearchReplaysPlanned(
+          this.id,
+          this.workspaceId,
+          replayIds,
+          this.station.lineId,
+        ),
       );
     }
 

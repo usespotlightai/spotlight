@@ -90,6 +90,8 @@
   "runner-ended.integration-event.ts:RunnerWorkPublished": "type RunnerWorkPublished = { readonly kind: 'run' | 'check' | 'diff'; readonly id: string; };",
   "search-settled.integration-event.ts:SEARCH_SETTLED": "export const SEARCH_SETTLED = 'replays.search-settled.v1';",
   "search-settled.integration-event.ts:SearchSettledIntegrationEvent": "export type SearchSettledIntegrationEvent = { readonly kind: typeof SEARCH_SETTLED; readonly searchId: string; readonly workspaceId: string; };",
+  "search-terms-changed.integration-event.ts:SEARCH_TERMS_CHANGED": "export const SEARCH_TERMS_CHANGED = 'replays.search-terms-changed.v1';",
+  "search-terms-changed.integration-event.ts:SearchTermsChangedIntegrationEvent": "export type SearchTermsChangedIntegrationEvent = { readonly kind: typeof SEARCH_TERMS_CHANGED; readonly workspaceId: string; readonly lineId: string | null; readonly stationId: string | null; };",
   "station-alert-fired.integration-event.ts:STATION_ALERT_FIRED": "export const STATION_ALERT_FIRED = 'insights.station-alert-fired.v1';",
   "station-alert-fired.integration-event.ts:StationAlertFiredIntegrationEvent": "export type StationAlertFiredIntegrationEvent = { readonly kind: typeof STATION_ALERT_FIRED; readonly alertId: string; readonly workspaceId: string; readonly teamId: string; readonly stationId: string; };",
   "task-acted-on.integration-event.ts:TASK_ACTED_ON": "export const TASK_ACTED_ON = 'work.task-acted-on.v1';",

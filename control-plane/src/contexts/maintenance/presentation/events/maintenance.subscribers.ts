@@ -8,6 +8,8 @@ import type { GroupCorrections } from '@maintenance/application/services/group-c
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
+import type { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
+import type { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
@@ -75,6 +77,10 @@ import {
   SEARCH_SETTLED,
   type SearchSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/search-settled.integration-event';
+import {
+  SEARCH_TERMS_CHANGED,
+  type SearchTermsChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-terms-changed.integration-event';
 import {
   TASK_ACTED_ON,
   type TaskActedOnIntegrationEvent,
@@ -160,6 +166,11 @@ export const maintenanceSubscribers = (
   detecting: UsageDetectionSchedules,
   retractions: CorrectionRetractions,
 ): readonly DomainEventSubscriber[] => [
+  subscribing<CorrectionRetracted | CorrectionRestored>(
+    'maintenance.reread-calibrations-after-correction-retracted',
+    ['correction.retracted', 'correction.restored'],
+    (event) => retractions.calibrationsReread(event.stationId),
+  ),
   subscribing<ReviewDismissedIntegrationEvent>(
     'maintenance.retract-correction-of-dismissed-review',
     [REVIEW_DISMISSED],
@@ -424,6 +435,25 @@ export const maintenanceSubscribers = (
     'maintenance.learn-from-settled-search',
     [SEARCH_SETTLED],
     (event) => learning.searchSettled(event.searchId),
+  ),
+  subscribing<
+    | SearchSettledIntegrationEvent
+    | ConfigPullRequestSettledIntegrationEvent
+    | SearchTermsChangedIntegrationEvent
+  >(
+    'maintenance.ask-again-after-search-terms-changed',
+    [SEARCH_SETTLED, CONFIG_PULL_REQUEST_SETTLED, SEARCH_TERMS_CHANGED],
+    (event) =>
+      reactions.onSearchTermsChanged(
+        event.kind === SEARCH_TERMS_CHANGED && event.lineId !== null
+          ? {
+              lineId: LineId.of(event.lineId),
+              stationId:
+                event.stationId === null ? null : StationId.of(event.stationId),
+            }
+          : { workspaceId: WorkspaceId.of(event.workspaceId) },
+      ),
+    { callsOut: true },
   ),
   subscribing<ConfigPullRequestSettledIntegrationEvent>(
     'maintenance.learn-from-settled-config-pull-request',
