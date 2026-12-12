@@ -30,6 +30,10 @@ export interface JudgedRunResult {
   readonly failure: string | null;
   readonly passes: boolean | null;
   readonly reference: boolean | null;
+  // The change people accepted is the run's own: a run accepted as it was is its own reference. The product never
+  // judges a run against itself (a ChangeJudging refuses it), so such a pass says only that the judge does not fail
+  // work against itself; a calibration reads the accepted side on replays.
+  readonly selfReference: boolean | null;
   readonly claims: readonly {
     readonly claim: string;
     readonly met: boolean;
@@ -50,6 +54,8 @@ export interface SideAgreement {
   readonly bar: number;
   readonly meetsBar: boolean | null;
   readonly unjudged: number;
+  // Judged runs whose reference is their own change; see JudgedRunResult.selfReference.
+  readonly selfReferenced: number;
 }
 
 const sideOf = (
@@ -80,6 +86,7 @@ const unjudged = (
   failure,
   passes: null,
   reference: null,
+  selfReference: null,
   claims: [],
   reasonsAgainst: [],
   model: null,
@@ -182,6 +189,7 @@ export const judgeStoredRun = async (
     failure: null,
     passes: verdict.passes,
     reference: verdict.reference,
+    selfReference: reference.run.equals(runId),
     claims: criteria.claims.map((claim, at) => ({
       claim,
       met: verdict.claimResults[at] ?? false,
@@ -215,5 +223,6 @@ export const agreementOf = (
       rate === null ? null : side === 'accepted' ? rate >= bar : rate <= bar,
     unjudged: results.filter((each) => each.side === side && !each.judged)
       .length,
+    selfReferenced: judged.filter((each) => each.selfReference === true).length,
   };
 };

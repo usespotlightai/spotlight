@@ -133,7 +133,7 @@ export class ClaudeCodeAssistSessions implements AssistSessionsPort {
     deps.api.serve({});
 
     const { result, rejected } = submission;
-    deps.ledger.charge(`${order.purpose} ${order.key}`, ending.costUsd);
+    deps.ledger.charge(`${order.purpose} ${order.key}`, ending.costUsd, budget);
     this.records.push({
       key: order.key,
       basedOnRun: order.basedOnRun,

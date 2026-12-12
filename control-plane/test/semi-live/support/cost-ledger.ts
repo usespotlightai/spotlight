@@ -1,10 +1,16 @@
-/** What every agent session of a semi-live run cost, against a hard cap: the run stops before it can pass the cap. */
+/**
+ * What every agent session of a semi-live run cost, against a hard cap. Each session gets a budget the cap still
+ * leaves, less a margin for the overrun past its own budget a session may make before it stops. The margin grows to
+ * the largest overrun seen, so the run passes the cap by at most one session's overrun beyond that.
+ */
 export interface Charge {
   readonly what: string;
   readonly usd: number;
+  // The budget the session was given; null for a charge made without one.
+  readonly budgetUsd: number | null;
 }
 
-const OVERRUN_USD = 0.05;
+const LEAST_OVERRUN_USD = 0.05;
 
 export class CostCapReached extends Error {
   constructor(spent: number, cap: number, wanted: number) {
@@ -37,10 +43,20 @@ export class CostLedger {
     return [...this.charges];
   }
 
+  // The most a session has run past its own budget so far, and never less than a few cents.
+  get margin(): number {
+    return this.charges.reduce(
+      (most, each) =>
+        each.budgetUsd === null
+          ? most
+          : Math.max(most, each.usd - each.budgetUsd),
+      LEAST_OVERRUN_USD,
+    );
+  }
+
   /** The budget the next session may spend: its own limit, never more than the cap leaves; throws when that is too little. */
   budgetFor(limit: number, least: number): number {
-    // A session may run a little past its own budget before it stops; a margin keeps the run under the cap.
-    const budget = Math.min(limit, this.left - OVERRUN_USD);
+    const budget = Math.min(limit, this.left - this.margin);
 
     if (budget < least) {
       throw new CostCapReached(this.spent, this.cap, least);
@@ -49,7 +65,7 @@ export class CostLedger {
     return budget;
   }
 
-  charge(what: string, usd: number): void {
-    this.charges.push({ what, usd });
+  charge(what: string, usd: number, budgetUsd: number | null = null): void {
+    this.charges.push({ what, usd, budgetUsd });
   }
 }

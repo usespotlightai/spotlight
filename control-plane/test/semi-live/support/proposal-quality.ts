@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  LINES as MAINTAINED_LINES,
+  type LinesPort as MaintainedLinesPort,
+} from '@maintenance/application/ports/lines.port';
+import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { searchAskNameOf } from '@maintenance/infrastructure/acl/search-ask-name';
 import { searchedPatternOf } from '@maintenance/infrastructure/acl/searched-pattern';
 import { LINES, type LinesPort } from '@replays/application/ports/lines.port';
 import {
@@ -23,6 +28,7 @@ import {
   unsearchableChanges,
 } from '@replays/domain/services/searchable-changes';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import {
@@ -71,10 +77,10 @@ export interface ProposalResult {
   readonly failure: string | null;
 }
 
-// What a fresh search proposes with, written into its briefing: one iteration that proposes one change.
+// What a fresh pattern search's first iteration is briefed with. Its iterations and candidates per iteration are the
+// product's automatic budget; its ceiling and split come from the line's policy and set, which a search that is never
+// started does not have, so these stand in for them.
 const SEARCH_SHAPE = {
-  iterations: 1,
-  perIteration: 1,
   ceilingUsd: 25,
   searchedTasks: 10,
   heldOutTasks: 3,
@@ -158,24 +164,33 @@ export const proposeFor = async (
   const now = app.get<ClockPort>(CLOCK).now();
   const evidence = searchEvidenceOf(pattern, now, []);
   const aim = evidence && patternAimOf(searchedPatternOf(evidence));
-  const hypothesis = searchHypothesisOf(pattern, null);
+  // As the product files a pattern to its search: the hypothesis names the Terraform the line's config comes from.
+  const line = await app
+    .get<MaintainedLinesPort>(MAINTAINED_LINES)
+    .line(pattern.lineId);
+  const hypothesis = searchHypothesisOf(pattern, line?.source ?? null);
   const agent = live.search?.agent ?? live.agent;
   const lessons = await app.get<SearchLessonsPort>(SEARCH_LESSONS).forSearch({
     workspaceId: fixture.workspaceId,
     teamId: fixture.teamId,
     lineId: fixture.lineId,
     stationId: fixture.stationId,
-    asks: [`pattern-${fixture.patternId}`],
+    asks: [searchAskNameOf(pattern.id)],
   });
   const ceiling = Money.of(SEARCH_SHAPE.ceilingUsd, 'USD');
+  const budget = SearchBudget.automatic({
+    ceiling,
+    iterations: null,
+    repeats: null,
+  });
   const briefing = SearchBriefing.of({
     stationKey: station.key,
     stationName: station.name,
     lineKey: station.lineKey,
     seed: live.block,
     iteration: 1,
-    iterations: SEARCH_SHAPE.iterations,
-    perIteration: SEARCH_SHAPE.perIteration,
+    iterations: budget.iterations,
+    perIteration: budget.perIteration,
     left: ceiling,
     ceiling,
     searchedTasks: SEARCH_SHAPE.searchedTasks,
@@ -297,6 +312,10 @@ export const proposeFor = async (
   });
 
   try {
+    const sessionBudget = deps.ledger.budgetFor(
+      deps.perSessionUsd,
+      deps.leastUsd,
+    );
     const ending = await runClaudeCode({
       binary: deps.claude,
       cwd: workingCopy(
@@ -307,13 +326,14 @@ export const proposeFor = async (
       briefing,
       model: agent?.model ?? null,
       effort: agent?.effort ?? null,
-      budgetUsd: deps.ledger.budgetFor(deps.perSessionUsd, deps.leastUsd),
+      budgetUsd: sessionBudget,
       env: sessionEnv(deps.scratch, deps.stack, deps.api),
     });
 
     deps.ledger.charge(
       `search proposal for pattern ${fixture.patternId}`,
       ending.costUsd,
+      sessionBudget,
     );
 
     const reading = readProposals(fixture, live.block.value, proposals);

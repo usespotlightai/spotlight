@@ -87,6 +87,7 @@ export default defineConfig({
             'src/**/*.spec.ts',
             'test/architecture/**/*.spec.ts',
             'test/seams/**/*.spec.ts',
+            'test/semi-live/**/*.spec.ts',
           ],
           restoreMocks: true,
         },

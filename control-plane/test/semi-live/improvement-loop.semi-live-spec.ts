@@ -17,7 +17,8 @@
  * The product's code runs as compiled providers that are never started; the judge's and the search agent's sessions
  * run as headless Claude Code sessions on this machine with the product's own briefings, files and result checks.
  *
- * - SPOTLIGHT_SEMI_LIVE_CAP_USD: the hard cost cap, $5 by default; the run stops before a session could pass it.
+ * - SPOTLIGHT_SEMI_LIVE_CAP_USD: the hard cost cap, $5 by default. Each session's budget leaves a margin for the overrun
+ *   past its own budget a session may make; the run can pass the cap by at most one overrun larger than any before it.
  * - SPOTLIGHT_SEMI_LIVE_SCRATCH: where the working copies and the JSON report go (a temporary folder by default).
  * - SPOTLIGHT_SEMI_LIVE_REPOSITORY: a local clone of the team's repository, checked out as each session's working copy.
  * - SPOTLIGHT_SEMI_LIVE_PARTS: `judge`, `proposals` or both (the default), comma-separated.
@@ -25,7 +26,8 @@
  * - SPOTLIGHT_SEMI_LIVE_RUNS_PER_SIDE: judge only the first this many runs of each side, for a quick check.
  * - SPOTLIGHT_SEMI_LIVE_FREEZE=1 with SPOTLIGHT_SEMI_LIVE_TEAM: picks the stored runs again and rewrites fixture.json.
  *
- * Never in CI: the default projects do not include it, and it skips itself without SPOTLIGHT_SEMI_LIVE=1.
+ * Never in CI: the default projects do not include it, and it skips itself without SPOTLIGHT_SEMI_LIVE=1 or without
+ * SPOTLIGHT_SEMI_LIVE_ENV_FILE.
  */
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,7 +60,12 @@ import {
   judgeStoredRun,
 } from './support/judge-agreement';
 import { type ProposalResult, proposeFor } from './support/proposal-quality';
-import { type SemiLiveReport, summaryOf, writeReport } from './support/report';
+import {
+  redacted,
+  type SemiLiveReport,
+  summaryOf,
+  writeReport,
+} from './support/report';
 import {
   openSemiLiveApp,
   type SemiLiveApp,
@@ -159,163 +166,177 @@ const openRun = async (): Promise<Run> => {
   };
 };
 
-describe.skipIf(!SETTINGS.on)('the improvement loop, semi-live', () => {
-  const startedAt = new Date();
-  const judged: JudgedRunResult[] = [];
-  const proposed: ProposalResult[] = [];
-  const state: { run: Run | null; aborted: string | null } = {
-    run: null,
-    aborted: null,
-  };
+// Without the dev stack's credentials there is nothing to run against: the suite skips rather than fails.
+describe.skipIf(!SETTINGS.on || SETTINGS.envFile === null)(
+  'the improvement loop, semi-live',
+  () => {
+    const startedAt = new Date();
+    const judged: JudgedRunResult[] = [];
+    const proposed: ProposalResult[] = [];
+    const state: { run: Run | null; aborted: string | null } = {
+      run: null,
+      aborted: null,
+    };
 
-  const opened = (): Run => {
-    if (!state.run) {
-      throw new Error('the semi-live run did not open');
-    }
-
-    return state.run;
-  };
-
-  beforeAll(async () => {
-    state.run = await openRun();
-  });
-
-  afterAll(async () => {
-    const { run } = state;
-
-    if (!run) {
-      return;
-    }
-
-    if (!SETTINGS.freezing) {
-      const report: SemiLiveReport = {
-        startedAt: startedAt.toISOString(),
-        endedAt: new Date().toISOString(),
-        capUsd: run.ledger.cap,
-        spentUsd: run.ledger.spent,
-        aborted: state.aborted,
-        judge: {
-          agreement: [
-            agreementOf('accepted', judged),
-            agreementOf('sent-back', judged),
-          ],
-          runs: judged,
-          sessions: run.sessions.records,
-        },
-        proposals: proposed,
-        charges: run.ledger.all,
-      };
-      const file = writeReport(run.scratch.root, report);
-
-      process.stdout.write(`\n${summaryOf(report)}\nreport: ${file}\n`);
-    }
-
-    await run.app.close();
-    await run.pool.end();
-    await run.api.close();
-  });
-
-  const guarded = async (work: () => Promise<void>): Promise<void> => {
-    try {
-      await work();
-    } catch (error) {
-      if (error instanceof CostCapReached) {
-        state.aborted = error.message;
+    const opened = (): Run => {
+      if (!state.run) {
+        throw new Error('the semi-live run did not open');
       }
-      throw error;
-    }
-  };
 
-  it('reads the dev stack through a connection that refuses writes', async () => {
-    await expect(
-      opened().pool.query('create temporary table semi_live_probe (x int)'),
-    ).rejects.toThrow(/read-only/);
-  });
+      return state.run;
+    };
 
-  it.runIf(SETTINGS.freezing)('freezes the stored runs it judges', async () => {
-    const run = opened();
-
-    if (SETTINGS.team === null) {
-      throw new Error(
-        'Set SPOTLIGHT_SEMI_LIVE_TEAM to the team whose runs to pick',
-      );
-    }
-
-    const picked = await freezeJudgedRuns(
-      run.app,
-      run.stack.databaseUrl,
-      SETTINGS.team,
-      RUNS_PER_SIDE,
-    );
-
-    writeFixture({
-      ...readFixture(),
-      frozenAt: new Date().toISOString(),
-      judge: picked,
+    beforeAll(async () => {
+      state.run = await openRun();
     });
 
-    expect(picked.accepted.length).toBeGreaterThan(0);
-    expect(picked.sentBack.length).toBeGreaterThan(0);
-  });
+    afterAll(async () => {
+      const { run } = state;
 
-  it.skipIf(SETTINGS.freezing || !SETTINGS.parts.has('proposals'))(
-    'the search agent proposes a fix for the known cause of each pattern',
-    async () => {
-      const run = opened();
+      if (!run) {
+        return;
+      }
 
-      await guarded(async () => {
-        for (const pattern of readFixture().proposals) {
-          proposed.push(
-            await proposeFor(
-              {
-                app: run.app,
-                leases: run.leases,
-                scratch: run.scratch,
-                stack: run.stack,
-                api: run.api,
-                ledger: run.ledger,
-                claude: SETTINGS.claude,
-                repository: SETTINGS.repository,
-                perSessionUsd: PROPOSAL_SESSION_USD.most,
-                leastUsd: PROPOSAL_SESSION_USD.least,
-              },
-              pattern,
-            ),
+      if (!SETTINGS.freezing) {
+        const report: SemiLiveReport = redacted(
+          {
+            startedAt: startedAt.toISOString(),
+            endedAt: new Date().toISOString(),
+            capUsd: run.ledger.cap,
+            spentUsd: run.ledger.spent,
+            aborted: state.aborted,
+            judge: {
+              agreement: [
+                agreementOf('accepted', judged),
+                agreementOf('sent-back', judged),
+              ],
+              runs: judged,
+              sessions: run.sessions.records,
+            },
+            proposals: proposed,
+            charges: run.ledger.all,
+          },
+          [
+            run.stack.oauthToken,
+            decodeURIComponent(new URL(run.stack.databaseUrl).password),
+            run.api.token,
+          ],
+        );
+        const file = writeReport(run.scratch.root, report);
+
+        process.stdout.write(`\n${summaryOf(report)}\nreport: ${file}\n`);
+      }
+
+      await run.app.close();
+      await run.pool.end();
+      await run.api.close();
+    });
+
+    const guarded = async (work: () => Promise<void>): Promise<void> => {
+      try {
+        await work();
+      } catch (error) {
+        if (error instanceof CostCapReached) {
+          state.aborted = error.message;
+        }
+        throw error;
+      }
+    };
+
+    it('reads the dev stack through a connection that refuses writes', async () => {
+      await expect(
+        opened().pool.query('create temporary table semi_live_probe (x int)'),
+      ).rejects.toThrow(/read-only/);
+    });
+
+    it.runIf(SETTINGS.freezing)(
+      'freezes the stored runs it judges',
+      async () => {
+        const run = opened();
+
+        if (SETTINGS.team === null) {
+          throw new Error(
+            'Set SPOTLIGHT_SEMI_LIVE_TEAM to the team whose runs to pick',
           );
         }
-      });
 
-      expect(
-        proposed
-          .filter((each) => !each.passes)
-          .map((each) => `${each.patternId}: ${each.why}`),
-      ).toEqual([]);
-    },
-  );
+        const picked = await freezeJudgedRuns(
+          run.app,
+          run.stack.databaseUrl,
+          SETTINGS.team,
+          RUNS_PER_SIDE,
+        );
 
-  it.skipIf(SETTINGS.freezing || !SETTINGS.parts.has('judge'))(
-    "the judge agrees with the team's accepted and sent-back runs",
-    async () => {
-      const run = opened();
-      const { judge } = readFixture();
-      const perSide = SETTINGS.runsPerSide ?? RUNS_PER_SIDE;
-      const sideOf = (side: Side, runs: readonly JudgedRunFixture[]) =>
-        SETTINGS.sides.has(side) ? runs.slice(0, perSide) : [];
+        writeFixture({
+          ...readFixture(),
+          frozenAt: new Date().toISOString(),
+          judge: picked,
+        });
 
-      await guarded(async () => {
-        for (const each of alternating(
-          sideOf('accepted', judge.accepted),
-          sideOf('sent-back', judge.sentBack),
-        )) {
-          judged.push(await judgeStoredRun(run.app, each.run, each.side));
-        }
-      });
+        expect(picked.accepted.length).toBeGreaterThan(0);
+        expect(picked.sentBack.length).toBeGreaterThan(0);
+      },
+    );
 
-      expect(
-        (['accepted', 'sent-back'] as const)
-          .filter((side) => SETTINGS.sides.has(side))
-          .map((side) => agreementOf(side, judged).meetsBar),
-      ).not.toContain(false);
-    },
-  );
-});
+    it.skipIf(SETTINGS.freezing || !SETTINGS.parts.has('proposals'))(
+      'the search agent proposes a fix for the known cause of each pattern',
+      async () => {
+        const run = opened();
+
+        await guarded(async () => {
+          for (const pattern of readFixture().proposals) {
+            proposed.push(
+              await proposeFor(
+                {
+                  app: run.app,
+                  leases: run.leases,
+                  scratch: run.scratch,
+                  stack: run.stack,
+                  api: run.api,
+                  ledger: run.ledger,
+                  claude: SETTINGS.claude,
+                  repository: SETTINGS.repository,
+                  perSessionUsd: PROPOSAL_SESSION_USD.most,
+                  leastUsd: PROPOSAL_SESSION_USD.least,
+                },
+                pattern,
+              ),
+            );
+          }
+        });
+
+        expect(
+          proposed
+            .filter((each) => !each.passes)
+            .map((each) => `${each.patternId}: ${each.why}`),
+        ).toEqual([]);
+      },
+    );
+
+    it.skipIf(SETTINGS.freezing || !SETTINGS.parts.has('judge'))(
+      "the judge agrees with the team's accepted and sent-back runs",
+      async () => {
+        const run = opened();
+        const { judge } = readFixture();
+        const perSide = SETTINGS.runsPerSide ?? RUNS_PER_SIDE;
+        const sideOf = (side: Side, runs: readonly JudgedRunFixture[]) =>
+          SETTINGS.sides.has(side) ? runs.slice(0, perSide) : [];
+
+        await guarded(async () => {
+          for (const each of alternating(
+            sideOf('accepted', judge.accepted),
+            sideOf('sent-back', judge.sentBack),
+          )) {
+            judged.push(await judgeStoredRun(run.app, each.run, each.side));
+          }
+        });
+
+        expect(
+          (['accepted', 'sent-back'] as const)
+            .filter((side) => SETTINGS.sides.has(side))
+            .map((side) => agreementOf(side, judged).meetsBar),
+        ).not.toContain(false);
+      },
+    );
+  },
+);

@@ -17,6 +17,7 @@ export interface ClaudeCodeSession {
 }
 
 export interface ClaudeCodeEnding {
+  // What the session reported it cost; its whole budget when it ended without saying, as it may have spent it.
   readonly costUsd: number;
   readonly turns: number;
   readonly failed: boolean;
@@ -62,7 +63,11 @@ interface ResultMessage {
 const isResult = (value: unknown): value is ResultMessage =>
   typeof value === 'object' && value !== null;
 
-const endingOf = (stdout: string, code: number | null): ClaudeCodeEnding => {
+const endingOf = (
+  stdout: string,
+  code: number | null,
+  budgetUsd: number,
+): ClaudeCodeEnding => {
   const lines = stdout.trim().split('\n');
   const last = lines[lines.length - 1] ?? '';
 
@@ -71,7 +76,7 @@ const endingOf = (stdout: string, code: number | null): ClaudeCodeEnding => {
 
     if (isResult(parsed)) {
       return {
-        costUsd: parsed.total_cost_usd ?? 0,
+        costUsd: parsed.total_cost_usd ?? budgetUsd,
         turns: parsed.num_turns ?? 0,
         failed: parsed.is_error === true || code !== 0,
         reason:
@@ -85,10 +90,10 @@ const endingOf = (stdout: string, code: number | null): ClaudeCodeEnding => {
   }
 
   return {
-    costUsd: 0,
+    costUsd: budgetUsd,
     turns: 0,
     failed: true,
-    reason: `exit ${code}, no result`,
+    reason: `exit ${code}, no result; charged its whole budget`,
   };
 };
 
@@ -127,6 +132,8 @@ export const runClaudeCode = (
     });
     child.stderr.resume();
     child.on('error', reject);
-    child.on('close', (code) => resolve(endingOf(stdout, code)));
+    child.on('close', (code) =>
+      resolve(endingOf(stdout, code, session.budgetUsd)),
+    );
     child.stdin.end(session.briefing);
   });
