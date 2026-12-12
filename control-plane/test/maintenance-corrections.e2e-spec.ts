@@ -2217,7 +2217,7 @@ describe('maintenance from corrections', () => {
     }
   });
 
-  it('counts a message at a station only once it names a pattern, as a run it faults', async () => {
+  it('counts a message or a review comment at a station only once it names a pattern, as a run it faults', async () => {
     const stationId = StationId.of(randomUUID());
     const at = new Date('2001-02-03T04:05:06.000Z');
     const noted = (source: 'message' | 'review-comment', key: string) => {
@@ -2246,20 +2246,21 @@ describe('maintenance from corrections', () => {
     const answer = noted('message', 'note:1');
     const mistake = noted('message', 'note:1');
     const review = noted('review-comment', 'review:1');
+    const thanks = noted('review-comment', 'review:3');
+    const nullCheck = patternClassification({
+      key: 'missing-null-check',
+      summary: 'Leaves out a null check',
+      type: 'codebase',
+    });
 
-    for (const each of [unclassified, answer, mistake, review]) {
+    for (const each of [unclassified, answer, mistake, review, thanks]) {
       await corrections.add(each);
     }
     await corrections.save(answer.classifiedAs(NOT_A_PATTERN));
-    await corrections.save(
-      mistake.classifiedAs(
-        patternClassification({
-          key: 'missing-null-check',
-          summary: 'Leaves out a null check',
-          type: 'codebase',
-        }),
-      ),
-    );
+    await corrections.save(mistake.classifiedAs(nullCheck));
+    await corrections.save(review.classifiedAs(nullCheck));
+    // A review comment of "Thanks." names no mistake, so it faults no run.
+    await corrections.save(thanks.classifiedAs(NOT_A_PATTERN));
 
     expect(
       await corrections.countAtStation(
@@ -2270,26 +2271,27 @@ describe('maintenance from corrections', () => {
     ).toBe(2);
 
     // A run corrected twice is one corrected run (DOP-44).
-    await corrections.add(
-      Correction.noted({
-        id: CorrectionId.of(randomUUID()),
-        workspaceId: team.workspaceId,
-        teamId: team.teamId,
-        lineId: work.lineId,
-        stationId,
-        taskId: review.taskId,
-        runId: review.runId,
-        source: 'review-comment',
-        key: 'review:2',
-        text: 'Decisions: keep 365 days',
-        place: null,
-        pair: null,
-        reviewedHead: null,
-        notePosition: null,
-        author: null,
-        at,
-      }),
-    );
+    const again = Correction.noted({
+      id: CorrectionId.of(randomUUID()),
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: work.lineId,
+      stationId,
+      taskId: review.taskId,
+      runId: review.runId,
+      source: 'review-comment',
+      key: 'review:2',
+      text: 'Decisions: keep 365 days',
+      place: null,
+      pair: null,
+      reviewedHead: null,
+      notePosition: null,
+      author: null,
+      at,
+    });
+
+    await corrections.add(again);
+    await corrections.save(again.classifiedAs(nullCheck));
 
     expect(
       await corrections.correctedRunsAtStation(

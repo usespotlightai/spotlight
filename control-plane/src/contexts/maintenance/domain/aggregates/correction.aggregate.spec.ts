@@ -301,11 +301,26 @@ describe('a correction', () => {
     expect(noted().classifiedAs(pattern).faultsItsRun).toBe(true);
     expect(noted().classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(false);
 
-    for (const source of ['sent-back', 'held', 'review-comment'] as const) {
+    for (const source of ['sent-back', 'held'] as const) {
       expect(noted({ source }).faultsItsRun).toBe(true);
       expect(noted({ source }).classifiedAs(NOT_A_PATTERN).faultsItsRun).toBe(
         true,
       );
+    }
+
+    // Words alone fault only once classification finds a mistake in them: a review comment of "Thanks." or an agent's note of a conflict alone corrects none.
+    for (const source of ['review-comment', 'agent-review'] as const) {
+      expect(noted({ source, text: 'Thanks.' }).faultsItsRun).toBe(false);
+      expect(
+        noted({ source, text: 'Thanks.' }).classifiedAs(NOT_A_PATTERN)
+          .faultsItsRun,
+      ).toBe(false);
+      expect(
+        noted({ source, text: 'Thanks.' }).classifiedAs(NOT_A_PATTERN)
+          .awaitsClassification,
+      ).toBe(false);
+      expect(noted({ source }).awaitsClassification).toBe(true);
+      expect(noted({ source }).classifiedAs(pattern).faultsItsRun).toBe(true);
     }
 
     expect(
@@ -465,17 +480,28 @@ describe('a correction', () => {
       });
     });
 
-    it('counts against its run again once undone, is grouped afresh, and keeps who retracted and who undid it', () => {
+    it('counts against its run again once undone and grouped afresh, and keeps who retracted and who undid it', () => {
       const restored = sentBack().retractedBy(null, at).restoredBy(lead, later);
 
       expect(restored).toMatchObject({
         retracted: false,
         outside: null,
         classified: false,
-        faultsItsRun: true,
+        // A review's words count once grouping finds a mistake in them again.
+        faultsItsRun: false,
+        awaitsClassification: true,
         retraction: { by: null, at },
         restoration: { by: lead, at: later },
       });
+      expect(
+        restored.classifiedAs(
+          patternClassification({
+            key: 'missing-failing-test',
+            summary: 'The agent added a feature without a failing test.',
+            type: 'codebase',
+          }),
+        ).faultsItsRun,
+      ).toBe(true);
       const counted = sentBack();
 
       expect(counted.restoredBy(lead, later)).toBe(counted);
@@ -504,6 +530,19 @@ describe('a correction', () => {
       const thanks = noted({ text: 'Thanks!' }).classifiedAs(NOT_A_PATTERN);
 
       expect(thanks.shownToTeam).toBe(false);
+    });
+
+    it('shows a review grouping has yet to read, so the team may retract it, and hides one that names no mistake once read', () => {
+      const review = noted({
+        source: 'review-comment',
+        key: 'review:7',
+        text: 'Thanks.',
+      });
+
+      expect(review.shownToTeam).toBe(true);
+      expect(review.faultsItsRun).toBe(false);
+      expect(review.classifiedAs(NOT_A_PATTERN).shownToTeam).toBe(false);
+      expect(noted({ text: 'Thanks!' }).shownToTeam).toBe(false);
     });
   });
 });

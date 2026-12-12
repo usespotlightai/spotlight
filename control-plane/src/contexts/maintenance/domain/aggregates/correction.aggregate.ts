@@ -21,7 +21,10 @@ import {
   type CorrectionRevert,
   revertOf,
 } from '@maintenance/domain/value-objects/correction-revert';
-import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import {
+  type CorrectionSource,
+  WORDS_ALONE,
+} from '@maintenance/domain/value-objects/correction-source';
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -340,17 +343,17 @@ export class Correction extends EventRecorder {
     return this.s.classification !== null;
   }
 
-  // Whether the run it corrects needed a person to step in. Every source but
-  // a message does: a send-back, a hold, a review comment, a push over the
-  // agent's work, a revert. A message does only once its classification found
-  // it corrects a mistake: until then it may be a thanks or a question, and
-  // counting it would let a finding appear and vanish between passes.
-  // Classification follows within minutes, so a real correction counts on the
-  // next pass.
-  // One caused outside the station counts as a message does: only for the
+  // Whether the run it corrects needed someone to step in. A person's
+  // send-back, hold, push over the agent's work or revert does by the act.
+  // Words alone, a message, a review comment or an agent's review, do only
+  // once classification found they correct a mistake: until then they may be
+  // a thanks, a question or a retry, and counting them would let a finding
+  // appear and vanish between passes. Classification follows within minutes,
+  // so a real correction counts on the next pass.
+  // One caused outside the station counts as words alone do: only for the
   // mistakes its classification still found beside that cause.
   get faultsItsRun(): boolean {
-    if (this.s.source !== 'message' && this.s.outside === null) {
+    if (!WORDS_ALONE.includes(this.s.source) && this.s.outside === null) {
       return true;
     }
 
@@ -359,7 +362,7 @@ export class Correction extends EventRecorder {
     return verdict !== undefined && verdict !== NOT_A_PATTERN.verdict;
   }
 
-  // Whether it may yet fault its run once classified: a message, or a correction caused outside the station, that grouping has not classified. Until then it says nothing either way of the run's work.
+  // Whether it may yet fault its run once classified: words alone, or a correction caused outside the station, that grouping has not classified. Until then it says nothing either way of the run's work.
   get awaitsClassification(): boolean {
     return this.s.classification === null && !this.faultsItsRun;
   }
@@ -431,9 +434,15 @@ export class Correction extends EventRecorder {
     }).recorded(CorrectionCausedOutside);
   }
 
-  // Whether its team sees it among the task's corrections: it counts against its run, or the team retracted it and may undo that.
+  // Whether its team sees it among the task's corrections: it counts against its run, the team retracted it and may undo that, or it is a review grouping has yet to read, which the team may retract meanwhile.
   get shownToTeam(): boolean {
-    return this.faultsItsRun || this.retracted;
+    return (
+      this.faultsItsRun ||
+      this.retracted ||
+      (this.awaitsClassification &&
+        this.s.source !== 'message' &&
+        this.s.outside === null)
+    );
   }
 
   // Whether the team took it back as no fault of the agent's, as by dismissing the review it came of.

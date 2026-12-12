@@ -759,6 +759,15 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         notePosition: null,
         authorId: null,
         at,
+        // A review's words count against its run once grouping names the mistake.
+        verdict: 'pattern',
+        patterns: [
+          {
+            key: 'missing-deploy-steps',
+            summary: 'Leaves out the deploy steps.',
+            type: 'station',
+          },
+        ],
       });
     };
 

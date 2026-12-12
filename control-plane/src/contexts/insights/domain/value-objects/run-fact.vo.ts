@@ -227,6 +227,11 @@ export class RunFact implements RunFactParts {
     return stationOutcomeOf(this.stationVerdict);
   }
 
+  // Whether people kept its work: they accepted it, even if a correction then faulted it, or its station kept it by the station-success rule, as a run handed on and kept.
+  get workKept(): boolean {
+    return this.disposition === 'accepted' || this.stationVerdict === true;
+  }
+
   get leftWork(): boolean {
     return leftWork(this.ending);
   }
