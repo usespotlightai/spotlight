@@ -32,9 +32,13 @@ export class RunAcceptance implements RunAcceptancePort {
     await this.projection.projectUnsettledAmong(
       (await this.facts.ofTasks(tasks)).map((each) => each.runId),
     );
-    // The runs whose station kept their work, by the station-success rule: accepted, or handed on and kept.
+    // The work people kept: a run they accepted, even if a correction then faulted it, or one its station kept by the station-success rule, as a run handed on and kept.
     const accepted = (await this.facts.ofTasks(tasks))
-      .filter((each) => each.stationOutcome === 'succeeded')
+      .filter(
+        (each) =>
+          each.disposition === 'accepted' ||
+          each.stationOutcome === 'succeeded',
+      )
       .sort(
         (one, other) => other.end.endedAt.getTime() - one.end.endedAt.getTime(),
       );

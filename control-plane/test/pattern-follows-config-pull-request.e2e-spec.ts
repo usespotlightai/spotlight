@@ -6,12 +6,7 @@ import {
 } from '@lines/application/ports/line-resources.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
-import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import {
-  CORRECTIONS,
-  type CorrectionRepository,
-} from '@maintenance/domain/repositories/correction.repository';
 import {
   PATTERNS,
   type PatternRepository,
@@ -64,7 +59,6 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
@@ -749,29 +743,23 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
 
     await patterns().add(merged);
 
+    // Stored as is: these runs have facts but no run records, so judging them again would drop their facts.
     const correctedAt = async (runId: string, at: Date) => {
-      const taskId = TaskId.of(`task_${randomUUID()}`);
-
-      await app.get<CorrectionRepository>(CORRECTIONS).add(
-        Correction.noted({
-          id: CorrectionId.of(randomUUID()),
-          workspaceId: team.workspaceId,
-          teamId: team.teamId,
-          lineId: LineId.of(DELIVERY),
-          stationId: StationId.of(BUILD),
-          taskId,
-          runId: RunId.of(runId),
-          source: 'review-comment',
-          key: `review:${randomUUID()}`,
-          text: 'The deploy steps are missing',
-          place: null,
-          pair: null,
-          reviewedHead: null,
-          notePosition: null,
-          author: null,
-          at,
-        }),
-      );
+      await db.insert(schema.correction).values({
+        id: randomUUID(),
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        lineId: DELIVERY,
+        stationId: BUILD,
+        taskId: `task_${randomUUID()}`,
+        runId,
+        source: 'review-comment',
+        key: `review:${randomUUID()}`,
+        text: 'The deploy steps are missing',
+        notePosition: null,
+        authorId: null,
+        at,
+      });
     };
 
     // One of 40 runs before the merge was corrected; 25 of the 30 after it were.
