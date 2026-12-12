@@ -18,11 +18,9 @@ export interface StationVariantState {
   readonly version: number;
 }
 
-// The canary that opens a variant sizes its share within the range replays sets; a variant only needs a share of the station's tasks.
-const takesShare = isTaskShare;
-
 const problemOf = (state: StationVariantState): string | null => {
-  if (!takesShare(state.share)) {
+  // The canary that opens a variant sizes its share within the range replays sets; a variant only needs a share of the station's tasks.
+  if (!isTaskShare(state.share)) {
     return 'runs on a share not above 0 and below 1';
   }
 
@@ -36,7 +34,7 @@ export class StationVariant {
   private constructor(private readonly state: StationVariantState) {}
 
   static takesShare(share: number): boolean {
-    return takesShare(share);
+    return isTaskShare(share);
   }
 
   static open(state: Omit<StationVariantState, 'version'>): StationVariant {

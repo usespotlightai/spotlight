@@ -108,6 +108,13 @@ describe('the canary of a line', () => {
     }
   });
 
+  it('reads a stored pass back as written: only compiling a line checks it against the terms', () => {
+    expect(
+      MaintenancePolicy.withDefaults({ canary: { onPass: 'deploy' } }).canary
+        .onPass,
+    ).toBe('deploy');
+  });
+
   it('checks the share and pass against the canary terms replays publishes, not its own copy', () => {
     for (const canary of [
       { share: 0.1 },
