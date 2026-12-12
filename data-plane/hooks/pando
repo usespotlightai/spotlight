@@ -54,10 +54,12 @@ checkpoints() { pando_json volume checkpoints --store "$store"; }
 
 listing() {
   listed=$(checkpoints) && return 0
-  if [ "$?" -ne 4 ]; then
+  case $? in
+  1 | 75)
     sleep 2
     listed=$(checkpoints) && return 0
-  fi
+    ;;
+  esac
   fail "pando could not list the checkpoints of the store $store: $listed"
 }
 
