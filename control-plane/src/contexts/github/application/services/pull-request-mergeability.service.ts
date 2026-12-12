@@ -52,7 +52,7 @@ export class PullRequestMergeability {
     }
   }
 
-  // Reads the pull requests whose mergeability is due. GitHub's allowance for background work running out ends the pass: they wait for its reset.
+  // Reads the pull requests whose mergeability is due. GitHub's allowance for background work running out ends the pass: they wait for its reset. A read that fails otherwise counts as unknown, so one pull request never holds up the rest.
   async readDue(): Promise<number> {
     const now = this.clock.now();
     let read = 0;
@@ -66,7 +66,17 @@ export class PullRequestMergeability {
         read += 1;
       } catch (error) {
         if (!(error instanceof UpstreamLimitError)) {
-          throw error;
+          this.logger.warn(
+            {
+              pullRequest: due.url.value,
+              reason: error instanceof Error ? error.message : String(error),
+            },
+            'Reading whether a pull request merges failed; it is read again later',
+          );
+          await this.changing(due.workspaceId, due.url, (known) =>
+            known.mergeabilityUnread(now),
+          );
+          continue;
         }
 
         this.logger.info(

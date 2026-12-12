@@ -741,10 +741,7 @@ export class PullRequest extends EventRecorder {
     }
 
     if (read.mergeable === null) {
-      return this.withoutEvent({
-        ...this.props,
-        mergeabilityDue: this.props.mergeabilityDue?.unknownAt(now) ?? null,
-      });
+      return this.mergeabilityUnread(now);
     }
 
     const next = this.withoutEvent({
@@ -764,6 +761,18 @@ export class PullRequest extends EventRecorder {
             read.base,
           ),
         );
+  }
+
+  // GitHub gave no answer: it is asked again after a longer wait, and no more once the reads ran out.
+  mergeabilityUnread(now: Date): PullRequest {
+    const due = this.props.mergeabilityDue;
+
+    return due === null
+      ? this
+      : this.withoutEvent({
+          ...this.props,
+          mergeabilityDue: due.unknownAt(now),
+        });
   }
 
   // GitHub's allowance for background work is spent: the read waits for its reset.
