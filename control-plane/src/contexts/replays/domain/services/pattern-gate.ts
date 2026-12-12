@@ -13,6 +13,7 @@ import type {
 } from '@replays/domain/value-objects/candidate-proof';
 import {
   CLASSING_TASKS,
+  LEAST_WIDE_TASKS,
   type PatternAim,
 } from '@replays/domain/value-objects/pattern-aim.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -280,7 +281,7 @@ export const spentGateTasksOf = (
 export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
   aim !== null && aim !== undefined && !aim.provesOnCanary && !aim.quiet;
 
-// The tasks a split holds out none of: the pattern's, or a quiet station's first few, and a conditional signal's first few others.
+// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones; at a quiet station the first few the set holds, so the seed classes the pattern on tasks its gate does not count.
 export const gatedTasksOf = (
   aim: PatternAim | null | undefined,
   entries: readonly { readonly taskId: TaskId }[],
@@ -289,22 +290,37 @@ export const gatedTasksOf = (
     return [];
   }
 
-  const inSet = [...new Set(entries.map((each) => each.taskId.value))];
-  const own = aim.quiet
-    ? aim.tasks
-        .filter((task) => inSet.includes(task.value))
-        .slice(0, aim.classingTasks)
+  return aim.quiet
+    ? ownInSet(aim, entries).slice(0, LEAST_WIDE_TASKS)
     : aim.tasks;
-  const others =
-    aim.gate === 'conditional'
-      ? inSet
-          .filter((task) => !aim.isPatternTask(TaskId.of(task)))
-          .slice(0, CLASSING_TASKS)
-          .map((task) => TaskId.of(task))
-      : [];
+};
+
+// The tasks a split keeps searched where the set has room besides: enough of a conditional signal's own and other tasks for its seed to class it station-wide.
+export const classingTasksOf = (
+  aim: PatternAim | null | undefined,
+  entries: readonly { readonly taskId: TaskId }[],
+): readonly TaskId[] => {
+  if (!aim || aim.provesOnCanary || aim.gate !== 'conditional') {
+    return [];
+  }
+
+  const gated = gatedTasksOf(aim, entries);
+  const own = ownInSet(aim, entries)
+    .slice(0, CLASSING_TASKS)
+    .filter((task) => !gated.some((each) => each.equals(task)));
+  const others = [...new Set(entries.map((each) => each.taskId.value))]
+    .map((task) => TaskId.of(task))
+    .filter((task) => !aim.isPatternTask(task))
+    .slice(0, CLASSING_TASKS);
 
   return [...own, ...others];
 };
+
+const ownInSet = (
+  aim: PatternAim,
+  entries: readonly { readonly taskId: TaskId }[],
+): readonly TaskId[] =>
+  aim.tasks.filter((task) => entries.some((each) => each.taskId.equals(task)));
 
 // Decided before the search starts: a pattern that came too rarely to show on enough new tasks within the wait is gated at a quiet station, on held-out tasks once its seed classed it, else by a canary.
 export const provenAimOf = (

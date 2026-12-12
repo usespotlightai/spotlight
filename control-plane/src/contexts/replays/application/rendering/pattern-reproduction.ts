@@ -34,7 +34,7 @@ const RATE_CAUSES: Readonly<Record<PatternRateCause, string>> = {
   unbound:
     'It showed no more often on its own tasks than on the other tasks, yet not on enough replays of both to count as showing across the station, so a replay cannot single out a fix.',
   'too-few':
-    'It showed on every replay, but on too few replays to tell from chance.',
+    'It showed on every replay, but on too few tasks or replays to tell from chance.',
 };
 
 // Stopped as not-replay-provable: a rate failure, which waits for a canary.

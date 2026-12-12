@@ -1,5 +1,6 @@
 import { NOW, SEARCH_ID, sha256 } from '@replays/domain/replays.fake-spec';
 import {
+  classingTasksOf,
   gateDecides,
   gatedTasksOf,
   gatesOnNewTasks,
@@ -547,7 +548,7 @@ describe('how a pattern search proves its fix', () => {
     expect(gatedTasksOf(rare.forCanary(), inSet('a'))).toEqual([]);
   });
 
-  it('keeps enough of a conditional signal’s own and other tasks searched for its seed to class it station-wide (R11-P3-36)', () => {
+  it('keeps enough of a conditional signal’s own and other tasks searched, where the set has room, for its seed to class it station-wide (R11-P3-36)', () => {
     const conditional = PatternAim.of({
       code: AIM.code,
       shows: AIM.shows,
@@ -558,39 +559,58 @@ describe('how a pattern search proves its fix', () => {
     });
     const inSet = (...tasks: string[]) =>
       tasks.map((each) => ({ taskId: TaskId.of(each) }));
+    const set = inSet('a', 'b', 'c', 'd', 'x', 'y', 'z', 'w');
 
-    expect(
-      gatedTasksOf(
-        conditional,
-        inSet('a', 'b', 'c', 'd', 'x', 'y', 'z', 'w'),
-      ).map((each) => each.value),
-    ).toEqual(['a', 'b', 'c', 'x', 'y', 'z']);
-    expect(
-      gatedTasksOf(conditional, inSet('a', 'b', 'x')).map((each) => each.value),
-    ).toEqual(['a', 'b', 'x']);
+    expect(gatedTasksOf(conditional, set).map((each) => each.value)).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(classingTasksOf(conditional, set).map((each) => each.value)).toEqual(
+      ['c', 'x', 'y', 'z'],
+    );
+    expect(classingTasksOf(AIM.atQuietStation(), set)).toEqual([]);
+    expect(classingTasksOf(conditional.forCanary(), set)).toEqual([]);
   });
 
-  it('refuses before the seed a set too small to hold out tasks besides those it keeps searched (R11-P3-36)', () => {
-    const quietOf = (gate: 'conditional' | 'yes') =>
-      PatternAim.of({
-        code: AIM.code,
-        shows: AIM.shows,
-        gate,
-        tasks: ['a', 'b', 'c', 'd'].map((each) => TaskId.of(each)),
-        runs: [],
-        quiet: true,
-      });
-    const set = entriesOf(['a', 'b', 'c', 'd', 'x', 'y', 'z', 'w']);
-    const splitFor = (aim: PatternAim) =>
-      HeldOutSplit.tryDraw({
+  it('holds out a classing task only when the set has no other to hold out, so a small set is never refused for them (R11-P3-36)', () => {
+    const quiet = PatternAim.of({
+      code: AIM.code,
+      shows: AIM.shows,
+      gate: 'conditional',
+      tasks: ['a', 'b', 'c', 'd'].map((each) => TaskId.of(each)),
+      runs: [],
+      quiet: true,
+    });
+    const splitOf = (tasks: readonly string[]) => {
+      const set = entriesOf(tasks);
+      const split = HeldOutSplit.tryDraw({
         searchId: SEARCH_ID,
         entries: set,
         hash: sha256,
-        excluding: gatedTasksOf(aim, set),
+        excluding: gatedTasksOf(quiet, set),
+        keptIfRoom: classingTasksOf(quiet, set),
       });
 
-    expect(splitFor(quietOf('conditional'))).toBe('no-fresh');
-    expect(splitFor(quietOf('yes'))).toBeInstanceOf(HeldOutSplit);
+      if (!(split instanceof HeldOutSplit)) {
+        throw new Error(`refused: ${split}`);
+      }
+
+      return new Set(split.heldOut.map((each) => each.taskId.value));
+    };
+    const classing = ['c', 'x', 'y', 'z'];
+
+    // 9 tasks hold out 3: d, w and v, never a classing task.
+    expect(
+      classing.filter((each) =>
+        splitOf(['a', 'b', 'c', 'd', 'x', 'y', 'z', 'w', 'v']).has(each),
+      ),
+    ).toEqual([]);
+    // 8 tasks hold out 3, with only d and w outside the kept ones: one classing task is held out, not the search refused.
+    const small = splitOf(['a', 'b', 'c', 'd', 'x', 'y', 'z', 'w']);
+
+    expect(small.has('d') && small.has('w')).toBe(true);
+    expect(classing.filter((each) => small.has(each))).toHaveLength(1);
+    expect(splitOf(['a', 'b', 'c', 'x', 'y', 'z']).size).toBe(2);
   });
 });
 

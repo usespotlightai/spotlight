@@ -54,7 +54,7 @@ export type PatternUnmeasuredCause = 'unstarted' | 'unscored';
 const MOSTLY_ALPHA = 0.05;
 
 // Repeats of one task are alike, so a station-wide pattern shows on at least this many tasks on each side.
-const LEAST_WIDE_TASKS = 2;
+export const LEAST_WIDE_TASKS = 2;
 
 // The fewest replays on which showing every time passes the test above one half.
 const LEAST_MOSTLY_RUNS = (() => {
@@ -259,11 +259,6 @@ export class PatternAim {
     return this.provesOnCanary
       ? entries.filter((each) => !this.isPatternTask(each.taskId))
       : entries;
-  }
-
-  // The fewest of its tasks a quiet split keeps searched: a conditional signal needs enough to class station-wide, any other is task-bound on fewer.
-  get classingTasks(): number {
-    return this.gate === 'conditional' ? CLASSING_TASKS : LEAST_WIDE_TASKS;
   }
 
   isPatternTask(taskId: TaskId): boolean {

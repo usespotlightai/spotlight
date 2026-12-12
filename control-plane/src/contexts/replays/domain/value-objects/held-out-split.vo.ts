@@ -61,6 +61,8 @@ interface SplitInput {
   readonly entries: readonly ReplaySetEntry[];
   readonly hash: (text: string) => string;
   readonly excluding?: readonly TaskId[];
+  // Kept searched where the set has room: held out only when no other task can be.
+  readonly keptIfRoom?: readonly TaskId[];
   readonly searchedBefore?: readonly TaskId[];
   readonly control?: ControlDraw | null;
 }
@@ -98,7 +100,8 @@ export class HeldOutSplit {
     }
 
     const heldOutCount = heldOutOf(tasks.length);
-    const fresh = HeldOutSplit.freshOf(input)
+    const kept = new Set((input.keptIfRoom ?? []).map((each) => each.value));
+    const ranked = HeldOutSplit.freshOf(input)
       .map((task) => ({
         task,
         rank: input.hash(`${input.searchId.value}:${task}`),
@@ -108,8 +111,16 @@ export class HeldOutSplit {
           textOrder(one.rank, other.rank) || textOrder(one.task, other.task),
       )
       .map((each) => each.task);
-    const reusable = HeldOutSplit.reusableOf(input);
-    const reused = reusable.slice(0, Math.max(0, heldOutCount - fresh.length));
+    const searchedBefore = HeldOutSplit.reusableOf(input);
+    const fresh = ranked.filter((each) => !kept.has(each));
+    const reusable = searchedBefore.filter((each) => !kept.has(each));
+    const spare = [...ranked, ...searchedBefore].filter((each) =>
+      kept.has(each),
+    );
+    const reused = [...reusable, ...spare].slice(
+      0,
+      Math.max(0, heldOutCount - fresh.length),
+    );
 
     if (fresh.length + reused.length < heldOutCount) {
       return 'no-fresh';
