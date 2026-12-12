@@ -3,7 +3,16 @@ import { parseArgs } from 'node:util';
 
 import type { RebuiltRunFacts } from '@insights/application/services/rebuild-run-facts.service';
 import { openRunFactsRebuild } from '@insights/insights.run-facts-rebuild';
+import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
+import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
+import type { DomainEventDispatcher } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+
+const READS_ONLY: DomainEventDispatcher = {
+  dispatch: async () => {
+    throw new Error('The run facts rebuild only reads corrections');
+  },
+};
 
 const USAGE =
   'Usage: rebuild-run-facts [--workspace <id> [--team <id>]]\nWithout --workspace, rebuilds every workspace.';
@@ -32,7 +41,10 @@ async function rebuild(): Promise<void> {
     return;
   }
 
-  const { facts, close } = openRunFactsRebuild();
+  const { facts, close } = openRunFactsRebuild(
+    (context) =>
+      new SendBackCauses(new DrizzleCorrectionRepository(context, READS_ONLY)),
+  );
 
   try {
     if (given(workspace) && given(team)) {

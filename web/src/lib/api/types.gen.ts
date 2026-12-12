@@ -7107,6 +7107,21 @@ export type ResolutionSharesResponseDto = {
   other: number | null;
 };
 
+export type StationOutcomeCountsResponseDto = {
+  /**
+   * Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back through their own fault
+   */
+  succeeded: number;
+  /**
+   * Runs whose work came back through their own fault: a person sent them back or held them, or the work they handed on came back to their station, with no cause outside the run
+   */
+  cameBack: number;
+  /**
+   * Runs with no station verdict yet
+   */
+  noVerdict: number;
+};
+
 export type MoneyResponseDto = {
   amount: number;
   currency: string;
@@ -7143,6 +7158,14 @@ export type RunTallyResponseDto = {
    * Each resolution as a fraction of the runs
    */
   resolutionShares: ResolutionSharesResponseDto;
+  /**
+   * Runs by station success, the rule maintenance, change outcomes and cost patterns judge a station by
+   */
+  stationOutcomes: StationOutcomeCountsResponseDto;
+  /**
+   * Succeeded runs as a fraction of the runs with a station verdict; none where none has one
+   */
+  successRate: number | null;
   /**
    * Runs that passed their task to another station
    */
@@ -7786,6 +7809,10 @@ export type TallyDeltasResponseDto = {
    * Runs by resolution against the period before
    */
   resolutions: ResolutionDeltasResponseDto;
+  /**
+   * The success rate against the period before, in points; none where either had no verdict
+   */
+  successRate: DeltaResponseDto | null;
   /**
    * Merged tasks against the period before
    */
@@ -25734,6 +25761,60 @@ export type StopStationCalibrationResponses = {
 };
 
 export type StopStationCalibrationResponse = StopStationCalibrationResponses[keyof StopStationCalibrationResponses];
+
+export type SendHeldJudgeProposalData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/held-judge-proposal/pull-request';
+};
+
+export type SendHeldJudgeProposalErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The station has no held judge proposal, or has an open config pull request
+   */
+  409: ProblemResponseDto;
+};
+
+export type SendHeldJudgeProposalError = SendHeldJudgeProposalErrors[keyof SendHeldJudgeProposalErrors];
+
+export type SendHeldJudgeProposalResponses = {
+  /**
+   * The proposal is sent; its config pull request opens like any other judge proposal’s
+   */
+  204: void;
+};
+
+export type SendHeldJudgeProposalResponse = SendHeldJudgeProposalResponses[keyof SendHeldJudgeProposalResponses];
 
 export type ReadStationRunningReplaysData = {
   body?: never;

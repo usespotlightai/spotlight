@@ -925,7 +925,7 @@ const UNUSED_TOOL: Variant = {
   title: 'an unused tool',
   detector: 'unused-skill',
   // The unused-tool detector wants the tool idle on 30 runs in a row.
-  before: { tools: ['checks'], cost: 0.3, tasks: 12 },
+  before: { tools: ['checks'], cost: 0.3, tasks: 15 },
   planted: { tools: ['checks'], cost: 0.3, tasks: 13 },
   fix: {
     name: 'without-checks',
@@ -985,10 +985,11 @@ const improvementLoop = (variant: Variant): void => {
       async () => {
         line = await createdLine(variant.key, variant.before);
 
+        // Before the fault, the station's work moves on: a first run whose work came back reads on the sent-back side, which these fake replays never judge, so calibration would lack accepted tasks.
         for (let each = 0; each < variant.before.tasks; each += 1) {
           const run = await liveTask(line, {
             cost: variant.before.cost,
-            sentBack: each % 4 === 1,
+            sentBack: false,
           });
 
           ranked(run.taskId, false, each);

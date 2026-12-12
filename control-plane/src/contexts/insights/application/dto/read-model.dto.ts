@@ -12,6 +12,7 @@ import type {
   TallySeen,
   ResolutionCounts,
   ResolutionShares,
+  StationOutcomeCounts,
 } from '@insights/domain/services/run-tally';
 import type { SignalReading } from '@insights/domain/services/station-ranking';
 import type { DayTally } from '@insights/domain/services/station-reports';
@@ -25,6 +26,8 @@ export type RunTallyDto = RunTally;
 export type ResolutionCountsDto = ResolutionCounts;
 
 export type ResolutionSharesDto = ResolutionShares;
+
+export type StationOutcomeCountsDto = StationOutcomeCounts;
 
 export type TallyRatesDto = TallyRates;
 

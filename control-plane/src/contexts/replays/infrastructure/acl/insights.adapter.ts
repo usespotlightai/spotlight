@@ -51,6 +51,10 @@ export class Insights implements InsightsPort {
     );
   }
 
+  cameBackOf(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    return this.acceptance.cameBack(runs.map((each) => each.value));
+  }
+
   runNumbersOf(runs: readonly RunId[]): Promise<ReadonlyMap<string, number>> {
     return this.acceptance.runNumbers(runs.map((each) => each.value));
   }

@@ -23,8 +23,9 @@ export type TileBones = {
 export const TALLY_TILES: readonly TileBones[] = [
   { label: 'Runs', delta: true, trend: true },
   { label: 'Failed', delta: true, detail: true, trend: true },
+  { label: 'Station success', delta: true, detail: true },
   { label: 'Accepted', delta: true },
-  { label: 'Sent back', delta: true },
+  { label: 'Sent back by a person', delta: true },
   { label: 'Merged', delta: true },
   { label: 'Cost', wide: true, delta: true },
   { label: 'Median run', delta: true, detail: true },

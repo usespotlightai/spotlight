@@ -29,6 +29,7 @@ import {
 } from '@insights/domain/value-objects/run-memories.vo';
 import type { RunTools } from '@insights/domain/value-objects/run-tools.vo';
 import type { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
+import type { SendBackCause } from '@insights/domain/value-objects/send-back-cause';
 import type { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -170,6 +171,7 @@ export class RunRecord extends EventRecorder {
     pullRequest: RunPullRequest | null,
     followedAt: Date | null,
     endedOutside: LeftOutCause | null,
+    sendBackCause: SendBackCause | null = null,
   ): RunFact | null {
     return this.end
       ? RunFact.of({
@@ -179,6 +181,7 @@ export class RunRecord extends EventRecorder {
           endedOutside,
           supersededAt: this.supersededAt,
           followedAt,
+          sendBackCause,
           asked: this.asked,
           checks: this.checks,
           checkedAt: this.checkedAt,

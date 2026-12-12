@@ -27,6 +27,7 @@ const run = (
     : null,
   taskMerged: change.taskMerged ?? false,
   followed: change.followed ?? false,
+  sentBackOutside: change.sentBackOutside ?? false,
   asked: change.asked ?? false,
   answered: change.answered ?? false,
   approvalAnswered: change.approvalAnswered ?? false,
@@ -242,6 +243,16 @@ describe('stationVerdictOf (R11-P3-24)', () => {
     ],
     ['sent back', run({ action: 'sent-back' }), false],
     ['held as wrong', run({ action: 'held-as-wrong' }), false],
+    [
+      'handed on, its work sent back only because the base moved (R11-P3-34)',
+      run({ passed: true, followed: true, sentBackOutside: true }),
+      true,
+    ],
+    [
+      'sent back by a person, and the team retracted it (R11-P3-34)',
+      run({ action: 'sent-back', sentBackOutside: true }),
+      true,
+    ],
     ['failed without a label', run({ ending: 'failed' }), null],
     ['completed, and nothing since', run(), null],
     [

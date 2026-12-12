@@ -120,6 +120,36 @@ describe('runTally', () => {
     });
   });
 
+  it('counts station success by the one rule: handed on and kept succeeded, handed on and back or sent back came back, else no verdict yet', () => {
+    const FIRST = new Date('2026-09-30T10:00:00.000Z');
+    const SECOND = new Date('2026-09-30T11:00:00.000Z');
+    const tally = tallyWith(
+      [
+        endedRecord('run_1', { taskId: 'task_1', endedAt: FIRST }).passTo(
+          StationPass.of(StationId.of('station_2'), FIRST),
+        ),
+        endedRecord('run_2', {
+          taskId: 'task_1',
+          endedAt: SECOND,
+          runNumber: 2,
+        }).passTo(StationPass.of(StationId.of('station_2'), SECOND)),
+        endedRecord('run_3', { taskId: 'task_2' }).recordAction(
+          PersonAction.of('sent-back', AT, ACTOR),
+        ),
+        endedRecord('run_4', { taskId: 'task_3' }),
+      ],
+      [],
+    );
+
+    expect(tally.resolutions).toMatchObject({ sentBack: 1, movedOn: 2 });
+    expect(tally.stationOutcomes).toEqual({
+      succeeded: 1,
+      cameBack: 2,
+      noVerdict: 1,
+    });
+    expect(tally.successRate).toBeCloseTo(1 / 3);
+  });
+
   it('counts the runs that passed their task to another station', () => {
     const tally = tallyWith(
       [
@@ -276,6 +306,8 @@ describe('runTally', () => {
         failed: null,
         other: null,
       },
+      stationOutcomes: { succeeded: 0, cameBack: 0, noVerdict: 0 },
+      successRate: null,
       passed: 0,
       merged: 0,
       cost: null,
@@ -335,6 +367,7 @@ describe('tallyDeltasOf', () => {
         failed: null,
         other: null,
       },
+      successRate: null,
       merged: null,
       cost: null,
       median: null,

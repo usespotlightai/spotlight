@@ -13,6 +13,8 @@ const setUp = (drift: RunFactsDrift = { checked: 4, repaired: [] }) => {
   let now = new Date('2026-10-14T12:00:00Z');
   const facts: RunFactsMaintenance = {
     repairEndedSince: vi.fn().mockResolvedValue(drift),
+    projectWithoutStationOutcome: vi.fn().mockResolvedValue(0),
+    projectUnsettledAmong: vi.fn(),
     rebuild: vi.fn(),
     workspaces: vi.fn(),
   };
@@ -39,6 +41,28 @@ const setUp = (drift: RunFactsDrift = { checked: 4, repaired: [] }) => {
 };
 
 describe('CheckRunFacts', () => {
+  it('projects again, on every pass, the facts stored without their station outcome', async () => {
+    const { check, facts, later } = setUp();
+
+    await check.processDue();
+    later(HOUR);
+    await check.processDue();
+
+    expect(facts.projectWithoutStationOutcome).toHaveBeenCalledTimes(2);
+    expect(facts.repairEndedSince).toHaveBeenCalledTimes(1);
+  });
+
+  it('still repairs drift on schedule when a backfill batch fails', async () => {
+    const { check, facts } = setUp();
+    vi.mocked(facts.projectWithoutStationOutcome).mockRejectedValue(
+      new Error('a bad batch'),
+    );
+
+    await expect(check.processDue()).rejects.toThrow('a bad batch');
+
+    expect(facts.repairEndedSince).toHaveBeenCalledTimes(1);
+  });
+
   it('checks the runs that ended in the last three days', async () => {
     const { check, facts } = setUp();
 
