@@ -91,6 +91,10 @@ import { StopSearchCommand } from '@replays/application/commands/stop-search.com
 import { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
 import { REPLAYS_EVENT_MAPPERS } from '@replays/application/integration-events/replays.event-mappers';
 import {
+  CALIBRATION_REREADS,
+  type CalibrationRereadsPort,
+} from '@replays/application/ports/calibration-rereads.port';
+import {
   CHANGE_JUDGE_SESSIONS,
   type ChangeJudgeSessionsPort,
 } from '@replays/application/ports/change-judge-sessions.port';
@@ -431,6 +435,7 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import {
   CHAT_TOOL_EXTENSIONS,
   type ChatToolExtensionsPort,
@@ -2227,6 +2232,14 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       pullRequests: DrizzleConfigPullRequestRepository,
       canaries: DrizzleCanaryRepository,
     ) => new SearchOutcomes(searches, candidates, pullRequests, canaries),
+  },
+  {
+    provide: CALIBRATION_REREADS,
+    inject: [ReplayCalibrations],
+    useFactory: (calibrations: ReplayCalibrations): CalibrationRereadsPort => ({
+      sidesChanged: (stationId) =>
+        calibrations.sidesChanged(StationId.of(stationId)),
+    }),
   },
   {
     provide: STATION_SEARCH_REQUESTS,

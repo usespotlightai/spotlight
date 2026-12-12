@@ -8,6 +8,7 @@ import type { GroupCorrections } from '@maintenance/application/services/group-c
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
+import type { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
@@ -160,6 +161,11 @@ export const maintenanceSubscribers = (
   detecting: UsageDetectionSchedules,
   retractions: CorrectionRetractions,
 ): readonly DomainEventSubscriber[] => [
+  subscribing<CorrectionRetracted>(
+    'maintenance.reread-calibrations-after-correction-retracted',
+    ['correction.retracted'],
+    (event) => retractions.calibrationsReread(event.stationId),
+  ),
   subscribing<ReviewDismissedIntegrationEvent>(
     'maintenance.retract-correction-of-dismissed-review',
     [REVIEW_DISMISSED],
@@ -424,6 +430,18 @@ export const maintenanceSubscribers = (
     'maintenance.learn-from-settled-search',
     [SEARCH_SETTLED],
     (event) => learning.searchSettled(event.searchId),
+  ),
+  subscribing<SearchSettledIntegrationEvent>(
+    'maintenance.ask-again-after-settled-search',
+    [SEARCH_SETTLED],
+    (event) => reactions.onSearchesSettled(WorkspaceId.of(event.workspaceId)),
+    { callsOut: true },
+  ),
+  subscribing<ConfigPullRequestSettledIntegrationEvent>(
+    'maintenance.ask-again-after-settled-config-pull-request',
+    [CONFIG_PULL_REQUEST_SETTLED],
+    (event) => reactions.onSearchesSettled(WorkspaceId.of(event.workspaceId)),
+    { callsOut: true },
   ),
   subscribing<ConfigPullRequestSettledIntegrationEvent>(
     'maintenance.learn-from-settled-config-pull-request',

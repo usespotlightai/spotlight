@@ -19,8 +19,12 @@ import {
   causeUnreadCorrection,
   unattributedCorrection,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import {
+  DOMAIN_EVENT_DISPATCHER,
+  type DomainEventDispatcher,
+} from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -185,7 +189,11 @@ const faultingAtStation = (stationId: string, from: Date, to: Date) =>
 
 @Injectable()
 export class DrizzleCorrectionRepository implements CorrectionRepository {
-  constructor(private readonly context: DrizzleContext) {}
+  constructor(
+    private readonly context: DrizzleContext,
+    @Inject(DOMAIN_EVENT_DISPATCHER)
+    private readonly events: DomainEventDispatcher,
+  ) {}
 
   async ofTask(taskId: TaskId): Promise<Correction[]> {
     const rows = await this.context.db
@@ -382,6 +390,8 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     if (written.length === 0) {
       throw new CorrectionVersionConflictError();
     }
+
+    await this.events.dispatch(saved.pullEvents());
   }
 
   async unattributed(

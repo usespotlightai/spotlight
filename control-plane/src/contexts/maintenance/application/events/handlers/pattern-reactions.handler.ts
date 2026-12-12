@@ -24,6 +24,7 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const reopenedNoteOf = (event: PatternReopened): string =>
   event.source === 'corrections'
@@ -93,6 +94,11 @@ export class PatternReactions {
   // A replay let go of a station's replay set, so the station may now take a search it refused while the set was in use.
   onReplayLetGoOfSet(lineId: LineId, stationId: StationId): Promise<void> {
     return this.filing.stationReleased(lineId, stationId);
+  }
+
+  // A search or its config pull request settled, so a station that refused a search may take it now, or says afresh why not.
+  onSearchesSettled(workspaceId: WorkspaceId): Promise<void> {
+    return this.filing.searchesSettled(workspaceId);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {

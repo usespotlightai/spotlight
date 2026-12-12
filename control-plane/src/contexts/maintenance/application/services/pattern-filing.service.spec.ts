@@ -1448,6 +1448,50 @@ describe('filing station patterns to searches by itself', () => {
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
+  it('asks again at once for a search a station refused while its last search had no result, once a search of the workspace settles (R11 row 4)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The last search of the station has not given its result yet.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.searchesSettled(WorkspaceId.of('ws_other'));
+    expect(asked).toEqual([]);
+
+    await service.searchesSettled(CHECKS_LINE.workspaceId);
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
+  it('keeps a refusal that still holds, with the station’s fresh reason and time, when it is asked again after a search settles', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The last search of the station has not given its result yet.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, stored, clock } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+      refusal: 'The station took the most requested tests for today.',
+    });
+    clock.at = new Date(NOW.getTime() + 60_000);
+
+    await service.searchesSettled(CHECKS_LINE.workspaceId);
+
+    expect(stored.get(pattern.id.value)?.searchRefusal).toEqual({
+      at: clock.at,
+      reason: 'The station took the most requested tests for today.',
+    });
+  });
+
   it('leaves a pattern whose search ended without a change to the team', async () => {
     const ended = searched(missingBash()).searchEnded('nothing better', NOW);
     const { service, asked } = searchFiling({ patterns: [ended] });

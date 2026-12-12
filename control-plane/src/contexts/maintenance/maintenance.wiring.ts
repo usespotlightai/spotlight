@@ -146,6 +146,10 @@ import {
   type SearchOutcomesPort as MaintenanceSearchOutcomesPort,
 } from '@maintenance/application/ports/search-outcomes.port';
 import {
+  STATION_CALIBRATIONS,
+  type StationCalibrationsPort,
+} from '@maintenance/application/ports/station-calibrations.port';
+import {
   STATION_ICONS,
   type StationIconsPort,
 } from '@maintenance/application/ports/station-icons.port';
@@ -264,6 +268,7 @@ import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { SearchAskTitles } from '@maintenance/infrastructure/acl/search-ask-titles.adapter';
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
+import { StationCalibrations } from '@maintenance/infrastructure/acl/station-calibrations.adapter';
 import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
@@ -305,6 +310,10 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import {
+  CALIBRATION_REREADS,
+  type CalibrationRereadsPort,
+} from '@replays/application/ports/calibration-rereads.port';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
 import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_AIMS } from '@replays/application/ports/pattern-aims.port';
@@ -617,6 +626,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   { provide: RUN_DIGESTS, useClass: DrizzleRunDigestRepository },
   { provide: LESSONS, useClass: DrizzleLessonRepository },
   {
+    provide: STATION_CALIBRATIONS,
+    inject: [CALIBRATION_REREADS],
+    useFactory: (rereads: CalibrationRereadsPort) =>
+      new StationCalibrations(rereads),
+  },
+  {
     provide: MAINTENANCE_SEARCH_OUTCOMES,
     inject: [SEARCH_OUTCOMES],
     useFactory: (outcomes: SearchOutcomesPort) => new SearchOutcomes(outcomes),
@@ -746,6 +761,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTIONS,
       TASK_GROUPINGS,
       REVIEW_DISMISSALS,
+      STATION_CALIBRATIONS,
       TRANSACTION,
       CLOCK,
       LOGGER,
@@ -754,6 +770,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       corrections: CorrectionRepository,
       groupings: TaskGroupingRepository,
       dismissals: ReviewDismissalsPort,
+      calibrations: StationCalibrationsPort,
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -762,6 +779,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         corrections,
         groupings,
         dismissals,
+        calibrations,
         transaction,
         clock,
         logger,

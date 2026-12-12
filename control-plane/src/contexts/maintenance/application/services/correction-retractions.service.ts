@@ -1,4 +1,5 @@
 import type { ReviewDismissalsPort } from '@maintenance/application/ports/review-dismissals.port';
+import type { StationCalibrationsPort } from '@maintenance/application/ports/station-calibrations.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
@@ -6,6 +7,7 @@ import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -15,10 +17,16 @@ export class CorrectionRetractions {
     private readonly corrections: CorrectionRepository,
     private readonly groupings: Pick<TaskGroupingRepository, 'ofTask' | 'save'>,
     private readonly dismissals: ReviewDismissalsPort,
+    private readonly calibrations: StationCalibrationsPort,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
+
+  // Its run moved to another side of the station's calibrations, which read it again from the verdicts they keep (R11-P3-26).
+  calibrationsReread(stationId: StationId): Promise<void> {
+    return this.calibrations.sidesChanged(stationId);
+  }
 
   // By a team member, or by null when a person dismissed its review on GitHub.
   async retract(
