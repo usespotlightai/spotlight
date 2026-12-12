@@ -10,6 +10,8 @@ import type { NoticesPort } from '@work/application/ports/notices.port';
 
 const CAUSES_UNREADABLE = 'outside causes unreadable';
 
+const CAUSES_STUCK = 'outside causes stuck';
+
 const usd = (amount: number): string => `${amount.toFixed(2)} USD`;
 
 export class GroupingNotices implements GroupingNoticesPort {
@@ -63,6 +65,33 @@ export class GroupingNotices implements GroupingNoticesPort {
       teamId,
       form: 'advice',
       subject: CAUSES_UNREADABLE,
+      endedAt: null,
+    });
+  }
+
+  causesStuck(notice: CausesUnreadableNotice): Promise<void> {
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'advice',
+      subject: CAUSES_STUCK,
+      link: 'insights?tab=patterns',
+      linkLabel: 'Open the patterns',
+      externalLink: null,
+      headline:
+        'Spotlight can’t read some send-backs, because a pattern stored for them is inconsistent.',
+      points: [],
+      autoResolve: true,
+      cameBackAt: null,
+    });
+  }
+
+  causesUnstuck(teamId: TeamId): Promise<void> {
+    return this.notices.resolve({
+      teamId,
+      form: 'advice',
+      subject: CAUSES_STUCK,
       endedAt: null,
     });
   }

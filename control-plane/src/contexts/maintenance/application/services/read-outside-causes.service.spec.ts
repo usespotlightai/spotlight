@@ -141,6 +141,7 @@ const reading = (
     due?: readonly Correction[];
     stopAnswered?: 'infrastructure' | 'work' | null;
     patternsUnreadable?: boolean;
+    linePatterns?: () => Promise<readonly Pattern[]>;
   } = {},
 ) => {
   const unread = new Map<string, OutsideCause | null>(
@@ -153,6 +154,7 @@ const reading = (
   const asked = { count: 0, startedAt: [] as (Date | null)[] };
   const putOff = new Map<string, Date>();
   const notices: string[] = [];
+  const stuckNotices: string[] = [];
   let now = NOW;
   const grouping = TaskGrouping.decided({
     taskId: TASK,
@@ -198,7 +200,9 @@ const reading = (
             'is about process, and its detector finds patterns about codebase',
           );
         }
-        return [...patterns];
+        return over.linePatterns
+          ? [...(await over.linePatterns())]
+          : [...patterns];
       },
       save: async (pattern) => {
         savedPatterns.push(pattern);
@@ -231,6 +235,12 @@ const reading = (
       causesReadable: async (teamId) => {
         notices.push(`readable:${teamId.value}`);
       },
+      causesStuck: async ({ teamId }) => {
+        stuckNotices.push(`stuck:${teamId.value}`);
+      },
+      causesUnstuck: async (teamId) => {
+        stuckNotices.push(`unstuck:${teamId.value}`);
+      },
     },
     { now: () => now, sleep: async () => {} },
     { inTransaction: (work) => work() },
@@ -250,6 +260,7 @@ const reading = (
     later,
     putOff,
     notices,
+    stuckNotices,
   };
 };
 
@@ -331,6 +342,59 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unread.get(conflict.id.value)).toBe('base-moved');
   });
 
+  it('reads the rest of the queue past a send-back whose stored patterns cannot be read, and tries that one again later', async () => {
+    const other = conflictOf('corr_2', TaskId.of('task_2'));
+    let broken = true;
+    const { job, unread, saved, putOff, stuckNotices, later } = reading({
+      due: [conflict, other],
+      linePatterns: async () => {
+        if (broken) {
+          broken = false;
+          throw new InconsistentStateError(
+            'pattern',
+            'is about process, and its detector finds patterns about codebase',
+          );
+        }
+        return [];
+      },
+    });
+
+    await job.processDue();
+
+    expect(saved.map((each) => each.id)).toEqual([other.id]);
+    expect(unread.get(conflict.id.value)).toBe('base-moved');
+    expect(putOff.get(conflict.id.value)).toEqual(
+      new Date(NOW.getTime() + 10 * 60_000),
+    );
+    expect(stuckNotices).toEqual(['stuck:team_1']);
+
+    later(11 * 60_000);
+    await job.processDue();
+
+    expect(saved.map((each) => each.id)).toEqual([other.id, conflict.id]);
+    expect(unread.size).toBe(0);
+    expect(stuckNotices).toEqual(['stuck:team_1', 'unstuck:team_1']);
+  });
+
+  it('resolves the notice on the first pass that reads the team’s send-backs with none stuck, even after a restart', async () => {
+    const { job, stuckNotices } = reading({ patterns: [] });
+
+    await job.processDue();
+
+    expect(stuckNotices).toEqual(['unstuck:team_1']);
+  });
+
+  it('still stops on a fault other than an inconsistent stored pattern', async () => {
+    const { job, putOff } = reading({
+      linePatterns: async () => {
+        throw new Error('connection reset');
+      },
+    });
+
+    await expect(job.processDue()).rejects.toThrow('connection reset');
+    expect(putOff.size).toBe(0);
+  });
+
   it('reads at most a page a pass', async () => {
     const due = Array.from({ length: 25 }, (_, at) =>
       conflictOf(`corr_${String(at).padStart(2, '0')}`),
@@ -396,10 +460,13 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
   });
 
   it('keeps what GitHub said when recording it fails, so the next pass does not ask GitHub again', async () => {
-    const { job, asked, unread } = reading({ patternsUnreadable: true });
+    const { job, asked, unread, later } = reading({
+      patternsUnreadable: true,
+    });
 
-    await expect(job.processDue()).rejects.toThrow(/stored pattern/);
-    await expect(job.processDue()).rejects.toThrow(/stored pattern/);
+    await job.processDue();
+    later(11 * 60_000);
+    await job.processDue();
 
     expect(asked.count).toBe(1);
     expect(unread.get(conflict.id.value)).not.toBeNull();

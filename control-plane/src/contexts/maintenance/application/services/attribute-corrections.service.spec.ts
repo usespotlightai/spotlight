@@ -17,6 +17,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -30,12 +31,12 @@ import { describe, expect, it } from 'vitest';
 const AT = new Date('2026-12-03T03:00:00.000Z');
 const IMPLEMENTATION = StationId.of('station_implementation');
 
-const commented = (id: string): Correction =>
+const commentedOn = (id: string, lineId: string): Correction =>
   Correction.noted({
     id: CorrectionId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
-    lineId: LineId.of('line_1'),
+    lineId: LineId.of(lineId),
     stationId: StationId.of('station_build'),
     taskId: TaskId.of('task_1'),
     runId: RunId.of('run_review'),
@@ -49,6 +50,8 @@ const commented = (id: string): Correction =>
     author: null,
     at: AT,
   });
+
+const commented = (id: string): Correction => commentedOn(id, 'line_1');
 
 const BUILT: ProducingRun = {
   runId: RunId.of('run_build'),
@@ -126,6 +129,61 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
     expect(done).toEqual([]);
     expect(logged).toEqual([
       { attributed: 0, held: 3, heldBy: { 'key-of-p (filed)': 3 } },
+    ]);
+  });
+
+  it('attributes the corrections of the other lines past a line whose stored patterns cannot be read, and tries that line again later', async () => {
+    const queue = [
+      ...['p_1', 'p_2'].map(commented),
+      commentedOn('q_1', 'line_2'),
+    ];
+    const done: string[] = [];
+    const errors: unknown[] = [];
+    const logged: unknown[] = [];
+    const service = new AttributeCorrections(
+      partial<CorrectionRepository>({
+        unattributed: async () =>
+          queue.filter((each) => !done.includes(each.id.value)),
+        save: async () => {},
+        attributed: async (ids) => {
+          done.push(...ids.map((each) => each.value));
+        },
+      }),
+      partial<PatternRepository>({
+        ofLineLocked: async (lineId) => {
+          if (lineId.value === 'line_1') {
+            throw new InconsistentStateError(
+              'pattern',
+              'is about process, and its detector finds patterns about codebase',
+            );
+          }
+          return [];
+        },
+      }),
+      partial<WorkPort>({ producingRuns: async () => [BUILT] }),
+      partial<LinesPort>({ line: async () => null }),
+      { now: () => AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      partial<LoggerPort>({
+        info: (fields) => {
+          logged.push(fields);
+        },
+        error: (fields) => {
+          errors.push(fields);
+        },
+      }),
+    );
+
+    await service.processDue();
+
+    expect(done).toEqual(['q_1']);
+    expect(errors).toEqual([expect.objectContaining({ lineId: 'line_1' })]);
+    expect(logged).toEqual([
+      {
+        attributed: 1,
+        held: 2,
+        heldBy: { 'a pattern stored inconsistently': 2 },
+      },
     ]);
   });
 
