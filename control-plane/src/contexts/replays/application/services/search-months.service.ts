@@ -18,7 +18,7 @@ import {
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
+import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

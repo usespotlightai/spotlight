@@ -1,4 +1,4 @@
-import { compileLine } from '@lines/infrastructure/lines/line.compile';
+import { compileLine } from '@lines/infrastructure/lines/line.compile.fake-spec';
 import { dottedOf } from '@shared-kernel/domain/value-objects/field-path.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { describe, expect, it } from 'vitest';
@@ -42,6 +42,28 @@ const problemsOf = (input: unknown) => {
 };
 
 describe('compileLine', () => {
+  it('checks a written canary against the terms replays publishes', () => {
+    expect(
+      problemsOf({ ...DELIVERY, maintenance: { canary: { share: 0.6 } } }),
+    ).toEqual([
+      expect.objectContaining({
+        reason: 'Maintenance canary share must be from 0.2 to 0.5.',
+      }),
+    ]);
+    expect(
+      problemsOf({
+        ...DELIVERY,
+        maintenance: { canary: { onPass: 'deploy' } },
+      }).map((each) => dottedOf(each.field)),
+    ).toEqual(['maintenance.canary']);
+    expect(
+      compileLine({
+        ...DELIVERY,
+        maintenance: { canary: { share: 0.5, onPass: 'merge' } },
+      }).ok,
+    ).toBe(true);
+  });
+
   it('compiles every station, in the order the line lists them', () => {
     const compiled = compileLine(DELIVERY);
 
@@ -531,7 +553,7 @@ describe('compileLine', () => {
     expect(at({ agent: { harness: 'claude-code', effort: 'huge' } })).toBe(
       'stations.1.search.agent.effort',
     );
-    expect(at({ ceiling: 160 })).toBe('stations.1.search.ceiling');
+    expect(at({ ceiling: 1_001 })).toBe('stations.1.search.ceiling');
     expect(at({ period: '1d' })).toBe('stations.1.search.cooldown');
   });
 

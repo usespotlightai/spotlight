@@ -1,3 +1,4 @@
+import type { CanaryTermsPort } from '@lines/application/ports/canary-terms.port';
 import type { LinesPort } from '@lines/application/ports/lines.port';
 import type {
   StationVariantOpened,
@@ -21,6 +22,7 @@ export class StationVariants implements StationVariantsPort {
     private readonly variants: StationVariantRepository,
     private readonly lines: LinesPort,
     private readonly clock: ClockPort,
+    private readonly canaryTerms: CanaryTermsPort,
   ) {}
 
   async at(stationId: StationId): Promise<StationVariantView | null> {
@@ -59,9 +61,10 @@ export class StationVariants implements StationVariantsPort {
     }
 
     const now = this.clock.now();
+    const { share } = this.canaryTerms.terms();
 
     if (
-      !StationVariant.takesShare(opening.share) ||
+      !StationVariant.takesShare(opening.share, share) ||
       opening.endsAt.getTime() <= now.getTime()
     ) {
       return refused('invalid-terms');
@@ -98,16 +101,19 @@ export class StationVariants implements StationVariantsPort {
       };
     }
     const added = await this.variants.add(
-      StationVariant.open({
-        id: opening.id,
-        workspaceId: opening.workspaceId,
-        lineId: opening.lineId,
-        stationId: opening.stationId,
-        block: opening.block,
-        share: opening.share,
-        openedAt: now,
-        endsAt: opening.endsAt,
-      }),
+      StationVariant.open(
+        {
+          id: opening.id,
+          workspaceId: opening.workspaceId,
+          lineId: opening.lineId,
+          stationId: opening.stationId,
+          block: opening.block,
+          share: opening.share,
+          openedAt: now,
+          endsAt: opening.endsAt,
+        },
+        share,
+      ),
     );
 
     return added ? { outcome: 'opened' } : refused('station-has-variant');

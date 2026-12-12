@@ -328,14 +328,8 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: [],
-    names: ['monthCeilingsOf', 'sizedSearchCeiling'],
-    rederivedIn: [
-      {
-        at: 'contexts/lines/domain/value-objects/search-policy.vo.ts',
-        how: 'Lines checks a written search ceiling against the least sized month (150) when monthly_ceiling is left out, not the month replays sizes from live spend.',
-        tracked: 'fix queue',
-      },
-    ],
+    names: ['monthCeilingsOf', 'sizedSearchCeiling', 'SIZED_SEARCH_MONTH'],
+    rederivedIn: [],
   },
   pattern: {
     question:
@@ -441,17 +435,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
         kind: 'integration-event',
         at: `${EVENTS}/config-pull-request-settled.integration-event.ts`,
       },
-    ],
-    consumers: ['maintenance'],
-    names: ['canaryReadingOf', 'CANARY_PASSES'],
-    rederivedIn: [
       {
-        at: 'contexts/lines/domain/value-objects/canary-policy.vo.ts',
-        name: 'CANARY_PASSES',
-        how: "Lines declares the canary's passes and share range again (CANARY_SHARE) instead of one side publishing them.",
-        tracked: 'fix queue',
+        kind: 'inverted-port',
+        at: 'contexts/lines/application/ports/canary-terms.port.ts',
       },
     ],
+    consumers: ['maintenance', 'lines'],
+    names: ['canaryReadingOf', 'CANARY_PASSES', 'CANARY_SHARE_RANGE'],
+    rederivedIn: [],
   },
   run: {
     question: 'What did a run do, and how did it end?',

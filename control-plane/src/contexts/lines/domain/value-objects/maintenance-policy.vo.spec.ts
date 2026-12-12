@@ -1,3 +1,4 @@
+import { CANARY_TERMS_FOR_SPECS } from '@lines/application/ports/canary-terms.fake-spec';
 import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
 import { CanaryPolicy } from '@lines/domain/value-objects/canary-policy.vo';
 import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
@@ -91,21 +92,60 @@ describe('the canary of a line', () => {
     ).toMatchObject({ enabled: false, share: 0.5, onPass: 'merge' });
   });
 
-  it('refuses a share outside 20% to 50%, a margin outside (0, 0.25], a harm margin under the margin or over 0.25, a window it cannot read and an unknown pass', () => {
+  it('refuses a share that is not a share of tasks, a margin outside (0, 0.25], a harm margin under the margin or over 0.25 and a window it cannot read', () => {
     for (const canary of [
-      { share: 0.1 },
-      { share: 0.6 },
+      { share: 0 },
+      { share: 1 },
       { margin: 0 },
       { margin: 0.3 },
       { harmMargin: 0.04 },
       { harmMargin: 0.3 },
       { window: 'a fortnight' },
-      { onPass: 'deploy' },
     ]) {
       expect(() => MaintenancePolicy.withDefaults({ canary })).toThrow(
         InvalidMaintenancePolicyError,
       );
     }
+  });
+
+  it('reads a stored pass back as written: only compiling a line checks it against the terms', () => {
+    expect(
+      MaintenancePolicy.withDefaults({ canary: { onPass: 'deploy' } }).canary
+        .onPass,
+    ).toBe('deploy');
+  });
+
+  it('checks the share and pass against the canary terms replays publishes, not its own copy', () => {
+    for (const canary of [
+      { share: 0.1 },
+      { share: 0.6 },
+      { onPass: 'deploy' },
+    ]) {
+      expect(() =>
+        CanaryPolicy.withDefaults(canary).checkedUnder(CANARY_TERMS_FOR_SPECS),
+      ).toThrow(InvalidMaintenancePolicyError);
+    }
+    expect(() =>
+      CanaryPolicy.withDefaults({ share: 0.6 }).checkedUnder(
+        CANARY_TERMS_FOR_SPECS,
+      ),
+    ).toThrow('Maintenance canary share must be from 0.2 to 0.5.');
+    expect(() =>
+      CanaryPolicy.withDefaults({ onPass: 'deploy' }).checkedUnder(
+        CANARY_TERMS_FOR_SPECS,
+      ),
+    ).toThrow('Maintenance canary onPass must be one of suggest, merge.');
+
+    const wider = {
+      passes: ['suggest', 'merge', 'deploy'],
+      share: { least: 0.1, most: 0.6 },
+    };
+
+    expect(
+      CanaryPolicy.withDefaults({ share: 0.6, onPass: 'deploy' })
+        .checkedUnder(wider)
+        .toPrimitives(),
+    ).toMatchObject({ share: 0.6, onPass: 'deploy' });
   });
 
   it('differs from a line that tries configs otherwise', () => {

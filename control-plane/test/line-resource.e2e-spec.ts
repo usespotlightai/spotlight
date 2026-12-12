@@ -689,7 +689,7 @@ describe('a line, created through the resource API (e2e)', () => {
         'stations[1].search.agent.harness',
       ],
       [{ ...DELIVERY, search: { period: '2d' } }, 'search.cooldown'],
-      [atStation({ ceiling: 160 }), 'stations[1].search.ceiling'],
+      [atStation({ ceiling: 1_001 }), 'stations[1].search.ceiling'],
       [atStation({ period: '1d' }), 'stations[1].search.cooldown'],
       [atStation({ enabled: false }, 0), 'stations[0].search'],
     ] as const) {

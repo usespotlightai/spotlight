@@ -216,20 +216,16 @@ describe('LineSearchPolicy', () => {
     ).toBeNull();
   });
 
-  it('keeps a search ceiling within the least monthly ceiling Spotlight sizes, and leaves the canary month to sizing', () => {
+  it('leaves a search ceiling to the month replays sizes when monthly_ceiling is left out', () => {
     expect(
       LineSearchPolicy.DEFAULT.overrideProblem(
         StationSearchOverride.of({ ceiling: 151 }),
       ),
-    ).toEqual({
-      field: 'ceiling',
-      reason: expect.stringContaining(
-        '150 USD, the least monthly_ceiling Spotlight sizes',
-      ) as unknown,
+    ).toBeNull();
+    expect(LineSearchPolicy.of({ ceiling: 500 }).toPrimitives()).toMatchObject({
+      ceiling: 500,
+      monthlyCeiling: null,
     });
-    expect(() => LineSearchPolicy.of({ ceiling: 151 })).toThrow(
-      'Search ceiling must be at most 150 USD, the least monthly_ceiling Spotlight sizes.',
-    );
     expect(
       LineSearchPolicy.of({ ceiling: 60 }).resolvedFor({
         kind: 'work',

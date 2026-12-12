@@ -17,13 +17,13 @@ import { HASH, type HashPort } from '@replays/application/ports/hash.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 import { and, eq, isNull } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
