@@ -1,4 +1,5 @@
 import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
+import { CorrectionFaultChanged } from '@maintenance/domain/events/correction-fault-changed.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
@@ -165,23 +166,56 @@ export class Correction extends EventRecorder {
   static noted(input: Noted): Correction {
     const outside = input.outside ?? null;
 
-    return new Correction(
-      checked({
-        ...input,
-        reviewedHead:
-          input.reviewedHead === null
-            ? null
-            : commitOf(input.reviewedHead, 'reviewed commit'),
-        text: textOf(input.text),
-        outside,
-        retraction: null,
-        restoration: null,
-        // One the cause explains whole is no pattern of the station, so it is never grouped.
-        classification:
-          outside !== null && explainsAll(outside) ? NOT_A_PATTERN : null,
-        version: 0,
-      }),
+    return Correction.faultFrom(
+      null,
+      new Correction(
+        checked({
+          ...input,
+          reviewedHead:
+            input.reviewedHead === null
+              ? null
+              : commitOf(input.reviewedHead, 'reviewed commit'),
+          text: textOf(input.text),
+          outside,
+          retraction: null,
+          restoration: null,
+          // One the cause explains whole is no pattern of the station, so it is never grouped.
+          classification:
+            outside !== null && explainsAll(outside) ? NOT_A_PATTERN : null,
+          version: 0,
+        }),
+      ),
     );
+  }
+
+  // Records which runs the change from one to the other faults or stops faulting, so Insights judges their station success again.
+  private static faultFrom(
+    before: Correction | null,
+    after: Correction,
+  ): Correction {
+    const was = before?.faultsItsRun === true ? before.s : null;
+    const is = after.faultsItsRun ? after.s : null;
+    const sameRun = was !== null && is !== null && was.runId.equals(is.runId);
+
+    if (before !== null) {
+      after.inheritEvents(before);
+    }
+
+    for (const each of sameRun ? [] : [was, is]) {
+      if (each !== null) {
+        after.record(
+          new CorrectionFaultChanged(
+            each.id,
+            each.workspaceId,
+            each.lineId,
+            each.stationId,
+            each.runId,
+          ),
+        );
+      }
+    }
+
+    return after;
   }
 
   static rehydrate(fields: CorrectionFields): Correction {
@@ -345,7 +379,7 @@ export class Correction extends EventRecorder {
       );
     }
 
-    return new Correction({ ...this.s, source });
+    return Correction.faultFrom(this, new Correction({ ...this.s, source }));
   }
 
   // The agent pushed after the review comment: the commit the comment was on and the pushed head pair into the mistake and its fix.
@@ -374,11 +408,14 @@ export class Correction extends EventRecorder {
   }): Correction {
     return this.s.runId.equals(run.runId)
       ? this
-      : new Correction({
-          ...this.s,
-          runId: run.runId,
-          stationId: run.stationId,
-        });
+      : Correction.faultFrom(
+          this,
+          new Correction({
+            ...this.s,
+            runId: run.runId,
+            stationId: run.stationId,
+          }),
+        );
   }
 
   // A cause outside the station found after it was recorded: it is classified again with the cause known. A retraction is made only by retractedBy, which records who and when.
@@ -467,7 +504,10 @@ export class Correction extends EventRecorder {
       throw new InvalidCorrectionError('is classified only once');
     }
 
-    return new Correction({ ...this.s, classification });
+    return Correction.faultFrom(
+      this,
+      new Correction({ ...this.s, classification }),
+    );
   }
 }
 

@@ -38,7 +38,6 @@ import {
   patternNoiseOf,
   replayPairsOf,
   sentBackLackOf,
-  sentBackSideOf,
   sidesReadOf,
   wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
@@ -1162,16 +1161,5 @@ describe('calibrationOrderOf (R10-22)', () => {
       'task_of_back_2',
     ]);
     expect(tasksOf({ uncorrected: [], sentBack: [] })).toEqual([]);
-  });
-});
-
-describe('sentBackSideOf (R11-P3-23, R11-P3-34)', () => {
-  it('puts a run whose work came back by the station-success rule on the sent-back side, and every run a correction faults', () => {
-    expect([
-      ...sentBackSideOf(
-        new Set(['run_came_back', 'run_both']),
-        new Set(['run_faulted', 'run_both']),
-      ),
-    ]).toEqual(['run_came_back', 'run_both', 'run_faulted']);
   });
 });

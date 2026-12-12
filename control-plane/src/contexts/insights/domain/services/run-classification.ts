@@ -18,6 +18,8 @@ export const effectiveEndingOf = (
 export interface ClassifiedRun extends LabelEvidence {
   // The send-back that brought its work back had a cause outside the run (R11-P3-34).
   readonly sentBackOutside: boolean;
+  // A correction faults the run's own work, by maintenance's correction rule: a person's push over it, a revert, a review comment or an agent's review count, as a send-back does.
+  readonly corrected: boolean;
   readonly asked: boolean;
   readonly answered: boolean;
   readonly approvalAnswered: boolean;
@@ -46,8 +48,12 @@ export const resolutionOf = (run: ClassifiedRun): RunResolution => {
   return movesOn(run) ? 'moved-on' : 'other';
 };
 
-// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed, unless that send-back had a cause outside the run; else null.
+// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed, unless that send-back had a cause outside the run; a run a correction faults failed; else null.
 export const stationVerdictOf = (run: ClassifiedRun): boolean | null => {
+  if (run.corrected) {
+    return false;
+  }
+
   const label = HumanLabel.of(run);
 
   if (label) {

@@ -53,6 +53,8 @@ const runAt = (
     beganAt: new Date(at),
     passed: null,
     sentBackAt: null,
+    // Insights' station-success rule finds the handed-on work came back.
+    cameBack: true,
     ...change,
   };
 };
@@ -174,6 +176,21 @@ describe('a hand-off bounce', () => {
         relayed: false,
       },
     ]);
+  });
+
+  it('is not a send-back whose work Insights finds did not come back, as when the base moved under it', () => {
+    const [handedOn, ...rest] = bounceOn('task_1', hoursAgo(10));
+    const excused = [{ ...handedOn, cameBack: false }, ...rest];
+
+    expect(bouncesIn(excused)).toEqual([]);
+    expect(bouncesIn(passedBackOn('task_2', hoursAgo(10)))).toHaveLength(1);
+    expect(
+      bouncesIn(
+        passedBackOn('task_2', hoursAgo(10)).map((each, index) =>
+          index === 0 ? { ...each, cameBack: false } : each,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('is not a send-back that runs the same station again', () => {

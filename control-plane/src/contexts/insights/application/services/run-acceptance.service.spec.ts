@@ -2,6 +2,7 @@ import { RunAcceptance } from '@insights/application/services/run-acceptance.ser
 import type { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import type { RunEnding } from '@insights/domain/value-objects/run-ending';
+import { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import { ownedRecordOf } from '@insights/insights.fake-spec';
 import { PullRequestRecordsInMemory } from '@insights/pull-requests.fake-spec';
 import {
@@ -9,6 +10,7 @@ import {
   RunRecordsInMemory,
   StationFactsInMemory,
 } from '@insights/runs.fake-spec';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -98,6 +100,34 @@ describe('RunAcceptance', () => {
           ),
       ),
     ).toEqual({ accepted: 'run_1', disposition: 'accepted' });
+  });
+
+  it('counts a run that handed its work on and was kept as accepted, by the station-success rule', async () => {
+    expect(
+      await acceptanceOf(
+        endedRecord('run_1').passTo(
+          StationPass.of(StationId.of('station_review'), AT),
+        ),
+      ),
+    ).toEqual({ accepted: 'run_1', disposition: 'other' });
+  });
+
+  it('never counts a run whose handed-on work came back to its station as accepted', async () => {
+    const records = new RunRecordsInMemory();
+    await records.add(
+      endedRecord('run_1').passTo(
+        StationPass.of(StationId.of('station_review'), AT),
+      ),
+    );
+    await records.add(
+      endedRecord('run_2', { endedAt: new Date('2026-09-30T12:00:00.000Z') }),
+    );
+    const acceptance = new RunAcceptance(
+      new StationFactsInMemory(records),
+      SETTLED,
+    );
+
+    expect(await acceptance.acceptedRuns(['run_1'])).toEqual(new Map());
   });
 
   it('names the latest accepted run of the same task at the same station as a run’s accepted change', async () => {

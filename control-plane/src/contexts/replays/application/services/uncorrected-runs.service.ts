@@ -4,7 +4,6 @@ import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   type CalibrationOriginals,
   calibrationOriginalsOf,
-  sentBackSideOf,
 } from '@replays/domain/services/replay-calibration';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -24,12 +23,13 @@ export class UncorrectedRuns {
       };
     }
 
-    const { faulted, awaiting } = await this.corrections.correctedAmong(runs);
+    const { awaiting } = await this.corrections.correctedAmong(runs);
 
+    // Both sides are Insights' station-success answer: a task its station kept the work of, and the runs whose work came back or a correction faults.
     return calibrationOriginalsOf(
       runs,
       new Set((await this.insights.acceptedChangesOf(runs)).keys()),
-      sentBackSideOf(await this.insights.cameBackOf(runs), faulted),
+      await this.insights.cameBackOf(runs),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       awaiting,
     );

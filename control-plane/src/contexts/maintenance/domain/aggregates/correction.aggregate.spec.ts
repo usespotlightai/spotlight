@@ -52,6 +52,52 @@ const noted = (over: Partial<Parameters<typeof Correction.noted>[0]> = {}) =>
 const REPOSITORY = Repository.of('acme/api');
 
 describe('a correction', () => {
+  describe('says when whether it faults a run’s own work changed, so Insights judges that run’s station success again', () => {
+    const faultChanges = (correction: Correction) =>
+      correction
+        .pullEvents()
+        .filter((each) => each.kind === 'correction.fault-changed')
+        .map((each) => ('runId' in each ? each.runId : null));
+
+    it('for a hold as soon as it is recorded, and for a message only once classified as a mistake', () => {
+      const message = noted();
+
+      expect(faultChanges(noted({ source: 'held', key: 'note:9' }))).toEqual([
+        RunId.of('run_1'),
+      ]);
+      expect(faultChanges(message)).toEqual([]);
+      expect(
+        faultChanges(
+          message.classifiedAs(
+            patternClassification({
+              key: 'missing-failing-test',
+              summary: 'The agent added a feature without a failing test.',
+              type: 'codebase',
+            }),
+          ),
+        ),
+      ).toEqual([RunId.of('run_1')]);
+      expect(faultChanges(noted().classifiedAs(NOT_A_PATTERN))).toEqual([]);
+      expect(faultChanges(noted().as('sent-back'))).toEqual([
+        RunId.of('run_1'),
+      ]);
+    });
+
+    it('for both runs once it moves from one to another', () => {
+      const pushed = noted({ source: 'held', key: 'note:9' });
+      pushed.pullEvents();
+
+      expect(
+        faultChanges(
+          pushed.attributedTo({
+            runId: RunId.of('run_2'),
+            stationId: StationId.of('station_build'),
+          }),
+        ),
+      ).toEqual([RunId.of('run_1'), RunId.of('run_2')]);
+    });
+  });
+
   it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
     const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
     const reverted = (

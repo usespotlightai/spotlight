@@ -12,6 +12,8 @@ export interface LineHandOffRun {
   readonly beganAt: Date;
   readonly passed: LineRunPass | null;
   readonly sentBackAt: Date | null;
+  // Whether its work came back to its station, by the station-success rule: false once the send-back had a cause outside the run, or while no verdict is kept.
+  readonly cameBack: boolean;
 }
 
 export interface LineRunsPlace {

@@ -167,6 +167,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       { kind: 'port', at: `${INSIGHTS_PORTS}/run-acceptance.port.ts` },
       { kind: 'port', at: `${INSIGHTS_PORTS}/settled-runs.port.ts` },
       { kind: 'port', at: `${INSIGHTS_PORTS}/station-run-usage.port.ts` },
+      { kind: 'port', at: `${INSIGHTS_PORTS}/line-hand-offs.port.ts` },
       {
         kind: 'read-model',
         at: 'contexts/insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts',
@@ -174,24 +175,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: ['replays', 'maintenance'],
     names: ['stationVerdictOf', 'followedAtOf', 'sentBackOf'],
-    rederivedIn: [
-      {
-        at: 'contexts/replays/application/services/uncorrected-runs.service.ts',
-        how: "Calibration's accepted side: a task's labelled 'accepted' disposition, so a run handed on and kept never counts.",
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/maintenance/domain/services/usage-detectors/hand-off-bounce.ts',
-        name: 'sentBackOf',
-        how: 'Hand-off bounces: "handed on, then came back" from raw passes, with no outside-cause exclusion.',
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/insights/domain/services/settled-run.ts',
-        how: "Inside the owner: the canary's settled run counts a failed run as sent back; measured runs (change outcomes) leave it out.",
-        tracked: 'fix queue',
-      },
-    ],
+    rederivedIn: [],
   },
   'outside-cause': {
     question: "Was a send-back or stop not the agent's fault?",
@@ -202,6 +186,10 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     },
     publishedAs: [
       { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
+      {
+        kind: 'inverted-port',
+        at: `${INSIGHTS_PORTS}/send-back-causes.port.ts`,
+      },
     ],
     consumers: ['replays', 'insights'],
     names: ['outsideCauseOf', 'STOPS_OUTSIDE'],
@@ -251,16 +239,14 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     },
     publishedAs: [
       { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
+      {
+        kind: 'inverted-port',
+        at: `${INSIGHTS_PORTS}/send-back-causes.port.ts`,
+      },
     ],
     consumers: ['replays', 'insights'],
     names: ['faultsItsRun'],
-    rederivedIn: [
-      {
-        at: 'contexts/insights/domain/value-objects/human-label.vo.ts',
-        how: "HumanLabel decides sent back or held from work's person actions only; pushes over the agent's work, reverts, review comments and agent reviews fault a run in maintenance but not here.",
-        tracked: 'fix queue',
-      },
-    ],
+    rederivedIn: [],
   },
   calibration: {
     question: 'Is the station calibrated?',

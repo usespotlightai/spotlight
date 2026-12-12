@@ -9,6 +9,7 @@ import type { LearnLessons } from '@maintenance/application/services/learn-lesso
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
+import type { CorrectionFaultChanged } from '@maintenance/domain/events/correction-fault-changed.event';
 import type { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import type { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
@@ -176,6 +177,12 @@ export const maintenanceSubscribers = (
       'correction.restored',
       'correction.caused-outside',
     ],
+    (event) => retractions.runJudgedAgain(event.runId),
+  ),
+  // A correction that faults the run's own work fails it at its station, so Insights judges it again once that changes.
+  subscribing<CorrectionFaultChanged>(
+    'maintenance.judge-run-again-after-correction-fault-changed',
+    ['correction.fault-changed'],
     (event) => retractions.runJudgedAgain(event.runId),
   ),
   // A reading judges its sides afresh, so it need not wait for the run to be judged again above (R11-P3-34).

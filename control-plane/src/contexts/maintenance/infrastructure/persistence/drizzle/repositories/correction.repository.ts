@@ -374,6 +374,8 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     if (written.length === 0) {
       throw new CorrectionVersionConflictError();
     }
+
+    await this.events.dispatch(added.pullEvents());
   }
 
   async save(saved: Correction): Promise<void> {

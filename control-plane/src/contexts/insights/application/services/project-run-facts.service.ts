@@ -168,7 +168,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     return runIds.length;
   }
 
-  // Projects again those of the runs whose fact has no station outcome yet, or was judged on a send-back cause maintenance no longer reads, so a reader never takes a stale fact for a success or a failure, whether or not maintenance's ask to judge the run again came first.
+  // Projects again those of the runs whose fact has no station outcome yet, or was judged on a send-back cause or correction maintenance no longer reads, so a reader never takes a stale fact for a success or a failure, whether or not maintenance's ask to judge the run again came first.
   async projectUnsettledAmong(runIds: readonly RunId[]): Promise<void> {
     const stored = await this.facts.storedCausesAmong(runIds);
 
@@ -176,16 +176,18 @@ export class ProjectRunFacts implements RunFactsMaintenance {
       return;
     }
 
-    const causes = await this.sendBacks.outsideAmong(
-      [...stored.keys()].map((each) => RunId.of(each)),
-    );
+    const runs = [...stored.keys()].map((each) => RunId.of(each));
+    const causes = await this.sendBacks.outsideAmong(runs);
+    const faulted = await this.sendBacks.faultedAmong(runs);
 
     await this.ofRuns(
       [...stored]
         .filter(
           ([runId, each]) =>
             !each.outcomeStored ||
-            each.sendBackCause !== (causes.get(runId) ?? null),
+            each.sendBackCause !== (causes.get(runId) ?? null) ||
+            (each.correctedAt?.getTime() ?? null) !==
+              (faulted.get(runId)?.getTime() ?? null),
         )
         .map(([runId]) => RunId.of(runId)),
     );
@@ -298,6 +300,9 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     const outside = await this.sendBacks.outsideAmong(
       ended.map((each) => each.runId),
     );
+    const faulted = await this.sendBacks.faultedAmong(
+      ended.map((each) => each.runId),
+    );
 
     for (const each of await this.pullRequests.ownedBy(tasks)) {
       if (each.owner) {
@@ -321,6 +326,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
         ),
         record.end ? this.endings.outsideCauseOf(record.end) : null,
         outside.get(record.runId.value) ?? null,
+        faulted.get(record.runId.value) ?? null,
       );
 
       return fact ? [fact] : [];
