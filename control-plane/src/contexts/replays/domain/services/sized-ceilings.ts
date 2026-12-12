@@ -109,7 +109,6 @@ export interface SearchMonthLeft {
 
 export type SizedSearch =
   | { readonly kind: 'fits'; readonly budget: SearchBudget }
-  // Even its smallest meaningful plan, this budget, needs more than the month has left.
   | {
       readonly kind: 'over-month';
       readonly budget: SearchBudget;
@@ -145,20 +144,24 @@ export const searchBudgetOf = (
   );
   const cap = share.isWithin(month.left) ? share : month.left;
 
+  let smallest = largest;
+
   for (
     let iterations = input.budget.iterations;
     iterations >= 1;
     iterations--
   ) {
-    const sized =
-      iterations === input.budget.iterations ? largest : needOf(iterations);
+    smallest =
+      iterations === input.budget.iterations
+        ? largest
+        : (needOf(iterations) ?? smallest);
 
-    if (sized?.ceiling.isWithin(cap)) {
-      return { kind: 'fits', budget: sized };
+    if (smallest.ceiling.isWithin(cap)) {
+      return { kind: 'fits', budget: smallest };
     }
   }
 
-  return fittingIn(needOf(1) ?? largest, month);
+  return fittingIn(smallest, month);
 };
 
 /**
