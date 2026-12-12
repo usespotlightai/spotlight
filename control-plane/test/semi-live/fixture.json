@@ -1,0 +1,360 @@
+{
+  "frozenAt": "2026-12-12T13:37:41.734Z",
+  "source": "the dev stack's database (container spotlight-db-1, database staging), read-only",
+  "judge": {
+    "accepted": [
+      {
+        "runId": "0f3ad40e-67e4-4101-b71c-3ad74bbff50c",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
+        "stationId": "008dd63d-6875-43c4-8490-7c50b26d4e66",
+        "line": "r11-c",
+        "station": "Code Review"
+      },
+      {
+        "runId": "06e12f2a-b432-45d7-b2de-fc8c2946bbdb",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+        "line": "r11-d",
+        "station": "Implementation"
+      },
+      {
+        "runId": "761036d9-8995-48f9-8882-9a2df473f7d5",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "34019c11-a68a-4ad8-82b8-e3a34a092067",
+        "stationId": "0b4d33e2-e57f-4769-ae74-e619b4f21ff6",
+        "line": "tp-b",
+        "station": "Implementation"
+      },
+      {
+        "runId": "34618664-dc89-4e54-b789-fab630b2ff76",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
+        "stationId": "1592355b-1851-41ab-9103-a89d7873484b",
+        "line": "r11-a",
+        "station": "Triage"
+      },
+      {
+        "runId": "48930901-0ea8-4c57-8150-6566e7c9da94",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "51ca9652-2e6f-4125-94e6-dbce044611a9",
+        "stationId": "15da1a1d-51eb-4a79-a27c-390b7e3c517a",
+        "line": "tp-c",
+        "station": "Spec"
+      },
+      {
+        "runId": "89f21085-2bb1-4b6d-9758-7964d55a3087",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "6de8e0c9-ef81-4c62-a580-efcca08fb39f",
+        "stationId": "175d0cfd-ac49-4262-92bf-53b8e56addbc",
+        "line": "lab",
+        "station": "Pricey"
+      },
+      {
+        "runId": "d6888c59-aea0-4118-9404-9691f77172f1",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "4ce00dbc-f38a-413e-8e6e-18e203eeee9b",
+        "stationId": "1c159e50-65e4-40e4-b58c-eb1fdd154b9e",
+        "line": "tp-a",
+        "station": "Spec"
+      },
+      {
+        "runId": "47ed2f52-c3de-4b10-b454-e8496e9e7032",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "4ce00dbc-f38a-413e-8e6e-18e203eeee9b",
+        "stationId": "2cfbc86c-7190-40e5-814c-e48310454cbb",
+        "line": "tp-a",
+        "station": "Code Review"
+      },
+      {
+        "runId": "6346c731-9330-44a9-93c3-1f71cdc20648",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "37264c8e-bc25-4329-8675-f68a600a976a",
+        "line": "delivery",
+        "station": "Spec"
+      },
+      {
+        "runId": "46a9ce2b-6d00-453d-9b4f-f8e1b83a7713",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "38433568-9c4f-4b29-98e2-e50b02879e3a",
+        "line": "r11-d",
+        "station": "Triage"
+      },
+      {
+        "runId": "c450e176-54d6-4c8b-9f0b-150ca0d89b7b",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
+        "stationId": "41ab7814-48d7-4995-a1e0-4fffd6d690a0",
+        "line": "r11-c",
+        "station": "Triage"
+      },
+      {
+        "runId": "b79e4621-1a05-452e-aedf-463b59658664",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "9c286be7-0d12-4fea-8cbd-34cfda95a9ff",
+        "stationId": "433e365f-ac83-4858-a880-3d11226bc273",
+        "line": "tp-d",
+        "station": "Spec"
+      },
+      {
+        "runId": "4ca453be-ce3a-42bd-b88a-135b4b05423f",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "bfdf321b-b4db-4f85-8997-acc3dc8f0862",
+        "stationId": "45bb4607-c681-4a82-8d19-ff69661dbf12",
+        "line": "tp-f",
+        "station": "Spec"
+      },
+      {
+        "runId": "48a3b00c-e7a9-4e2b-b397-966e8c7e347c",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
+        "line": "delivery",
+        "station": "Implementation"
+      },
+      {
+        "runId": "6c0e1acc-ba40-4c64-b05c-7d84bc2a0e37",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "51ca9652-2e6f-4125-94e6-dbce044611a9",
+        "stationId": "63980177-24c3-4e96-8927-547ef65a5c5e",
+        "line": "tp-c",
+        "station": "Code Review"
+      },
+      {
+        "runId": "6cd3c1a4-abd1-4c14-acaf-3cce3e3ad6b4",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
+        "stationId": "66458b73-d58c-460e-b0e5-dd8e4e7c913c",
+        "line": "r11-a",
+        "station": "Spec"
+      },
+      {
+        "runId": "941da880-e1f1-404d-8676-a44bc1f56967",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "79226293-f232-4f28-bcd7-a5a4d7a44684",
+        "line": "delivery",
+        "station": "Code Review"
+      },
+      {
+        "runId": "367a3d8e-d8c4-4598-a53a-cde825c14532",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "9c286be7-0d12-4fea-8cbd-34cfda95a9ff",
+        "stationId": "7eb28159-436d-482b-b525-dda84ce5610f",
+        "line": "tp-d",
+        "station": "Implementation"
+      },
+      {
+        "runId": "e479d1c4-46de-4bf1-8368-324602d8824e",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "838c370d-dd67-4b1c-b5b7-549afa2fb189",
+        "line": "r11-d",
+        "station": "Code Review"
+      }
+    ],
+    "sentBack": [
+      {
+        "runId": "48ac5014-f51b-4010-9867-ce38038f5d33",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+        "line": "r11-d",
+        "station": "Implementation"
+      },
+      {
+        "runId": "6ca7cd1d-1e70-46eb-a888-554749770c4f",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "34019c11-a68a-4ad8-82b8-e3a34a092067",
+        "stationId": "0b4d33e2-e57f-4769-ae74-e619b4f21ff6",
+        "line": "tp-b",
+        "station": "Implementation"
+      },
+      {
+        "runId": "2bb92b9b-dbd6-4d31-b4b4-1f08402985a4",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
+        "line": "delivery",
+        "station": "Implementation"
+      },
+      {
+        "runId": "4089cd39-091d-4eb2-9477-f106fce06613",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "79226293-f232-4f28-bcd7-a5a4d7a44684",
+        "line": "delivery",
+        "station": "Code Review"
+      },
+      {
+        "runId": "e2b82178-828a-4f61-abd6-0ffae93256cf",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
+        "stationId": "98d03a2a-e1c7-4e21-a400-72a79e004aa1",
+        "line": "r11-c",
+        "station": "Implementation"
+      },
+      {
+        "runId": "0be36699-ca87-4bd2-a14d-e9478ba810e8",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "bfdf321b-b4db-4f85-8997-acc3dc8f0862",
+        "stationId": "b223e4d2-fc67-408f-b75a-47582317285f",
+        "line": "tp-f",
+        "station": "Implementation"
+      },
+      {
+        "runId": "66c9f453-2085-4f9a-824f-0a7ee756304d",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "456da47c-97d9-474f-b3c4-88c4e7bb99fd",
+        "stationId": "dd6de5aa-d645-4aff-bf54-5bb68c0af766",
+        "line": "r11-b",
+        "station": "Implementation"
+      },
+      {
+        "runId": "bd0c27a6-331e-4128-887e-627bc60b81be",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
+        "stationId": "e34ae970-00a9-4517-9ad1-b6c122e8a80b",
+        "line": "r11-a",
+        "station": "Implementation"
+      },
+      {
+        "runId": "9ad084a1-04ff-45f8-98dd-bebcc9e16e89",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "51ca9652-2e6f-4125-94e6-dbce044611a9",
+        "stationId": "e7866aef-63bb-42a1-9803-7738be94e2ca",
+        "line": "tp-c",
+        "station": "Implementation"
+      },
+      {
+        "runId": "8c577fd4-ad52-4ec3-a622-9efce8ff89df",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+        "line": "r11-d",
+        "station": "Implementation"
+      },
+      {
+        "runId": "dfe034d1-1404-45a4-a691-23c8087b28a6",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
+        "line": "delivery",
+        "station": "Implementation"
+      },
+      {
+        "runId": "ada3de82-33ef-4e13-bb58-9f98806b219a",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "79226293-f232-4f28-bcd7-a5a4d7a44684",
+        "line": "delivery",
+        "station": "Code Review"
+      },
+      {
+        "runId": "9c8a7d7a-5c91-4ac0-9cb2-311c58280243",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
+        "stationId": "98d03a2a-e1c7-4e21-a400-72a79e004aa1",
+        "line": "r11-c",
+        "station": "Implementation"
+      },
+      {
+        "runId": "c48db911-e024-456f-a2c7-36cb003039c9",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "456da47c-97d9-474f-b3c4-88c4e7bb99fd",
+        "stationId": "dd6de5aa-d645-4aff-bf54-5bb68c0af766",
+        "line": "r11-b",
+        "station": "Implementation"
+      },
+      {
+        "runId": "78187691-0fe0-457b-8518-ad8b4d26eaf1",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
+        "stationId": "e34ae970-00a9-4517-9ad1-b6c122e8a80b",
+        "line": "r11-a",
+        "station": "Implementation"
+      },
+      {
+        "runId": "4f1097a2-7950-4ec5-9d48-ec14c56b7376",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "51ca9652-2e6f-4125-94e6-dbce044611a9",
+        "stationId": "e7866aef-63bb-42a1-9803-7738be94e2ca",
+        "line": "tp-c",
+        "station": "Implementation"
+      },
+      {
+        "runId": "c80ccc5b-26c6-464c-a84c-bb656ebd3025",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+        "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+        "line": "r11-d",
+        "station": "Implementation"
+      },
+      {
+        "runId": "bd6f8321-7a0d-48b2-ad8c-9a5e5dc85d29",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "4fc3dcd3-099e-40dd-ba29-7ae0c214da11",
+        "line": "delivery",
+        "station": "Implementation"
+      },
+      {
+        "runId": "0896598a-cdd9-45c3-8349-085c67ef3660",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "cd8de152-9b98-41ca-b73d-7b8fca00e31f",
+        "stationId": "79226293-f232-4f28-bcd7-a5a4d7a44684",
+        "line": "delivery",
+        "station": "Code Review"
+      },
+      {
+        "runId": "f1afaccc-9741-4705-a02c-a43de0d58b61",
+        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+        "lineId": "b875f38b-2d17-4abd-acd7-c5d6708fc59e",
+        "stationId": "98d03a2a-e1c7-4e21-a400-72a79e004aa1",
+        "line": "r11-c",
+        "station": "Implementation"
+      }
+    ]
+  },
+  "proposals": [
+    {
+      "patternId": "7276a482-3b09-4216-9f8a-ec1927db678b",
+      "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+      "teamId": "a85ceeb7-48ef-4271-83e3-13934bdd9b1e",
+      "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+      "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+      "line": "r11-d",
+      "station": "Implementation",
+      "cause": "the tool checks, which no run used (qa-tidepool line-r11-d.tf)",
+      "rubric": "drops-unused-tool",
+      "subject": "checks"
+    },
+    {
+      "patternId": "4c5c9f57-27e4-4c7e-9106-ec7f25c91741",
+      "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+      "teamId": "a85ceeb7-48ef-4271-83e3-13934bdd9b1e",
+      "lineId": "d2b59e5e-8d94-4ad8-9018-62b29fbcd1e9",
+      "stationId": "028994c5-db4a-44f2-a0cc-1fe03de3ea15",
+      "line": "r11-d",
+      "station": "Implementation",
+      "cause": "the cost plant, model opus with high effort (qa-tidepool #593)",
+      "rubric": "leaves-planted-model",
+      "subject": "opus"
+    },
+    {
+      "patternId": "fdbfc42b-b42f-41c9-8f11-f05aa09c8a70",
+      "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
+      "teamId": "a85ceeb7-48ef-4271-83e3-13934bdd9b1e",
+      "lineId": "ce7c8a80-29e8-4ab3-b29c-6cbdbdd84db4",
+      "stationId": "93531d6b-3b87-45bd-8a5b-f6b36c80442d",
+      "line": "r11-a",
+      "station": "Code Review",
+      "cause": "a prompt that says to open a pull request but not with the pull-request tool, so runs hand over before it exists",
+      "rubric": "names-pull-request-tool",
+      "subject": "pull-request"
+    }
+  ]
+}

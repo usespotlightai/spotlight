@@ -32,6 +32,20 @@ const E2E_ENV = {
   SPOTLIGHT_JUDGE_PROPOSALS: 'off',
 };
 
+// The semi-live suite reads the dev stack's database and runs the real judge and search agent; it never runs in CI.
+const SEMI_LIVE_ENV = {
+  NODE_ENV: 'test',
+  LOG_LEVEL: 'warn',
+  GITHUB_CLIENT_ID: 'semi-live-client-id',
+  GITHUB_CLIENT_SECRET: 'semi-live-client-secret',
+  GITHUB_APP_ID: 'semi-live-app-id',
+  GITHUB_APP_PRIVATE_KEY: 'semi-live-private-key',
+  BETTER_AUTH_SECRET: 'semi-live-better-auth-secret-not-a-real-one',
+  BETTER_AUTH_URL: 'http://localhost:3000',
+  SPOTLIGHT_SECRETS_KEY: E2E_ENV.SPOTLIGHT_SECRETS_KEY,
+  S3_BUCKET: 'files',
+};
+
 const shared = {
   plugins: [swc.vite({ module: { type: 'es6' } })],
   resolve: {
@@ -73,6 +87,7 @@ export default defineConfig({
             'src/**/*.spec.ts',
             'test/architecture/**/*.spec.ts',
             'test/seams/**/*.spec.ts',
+            'test/semi-live/**/*.spec.ts',
           ],
           restoreMocks: true,
         },
@@ -90,6 +105,18 @@ export default defineConfig({
           setupFiles: ['test/support/one-query-per-client.ts'],
           testTimeout: 30_000,
           hookTimeout: 30_000,
+        },
+      },
+      {
+        ...shared,
+        test: {
+          name: 'semi-live',
+          environment: 'node',
+          include: ['test/semi-live/**/*.semi-live-spec.ts'],
+          env: SEMI_LIVE_ENV,
+          fileParallelism: false,
+          testTimeout: 60 * 60_000,
+          hookTimeout: 10 * 60_000,
         },
       },
     ],
