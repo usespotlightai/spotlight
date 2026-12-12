@@ -815,6 +815,8 @@ describe('recording a person’s send-back as a correction (DOP-31)', () => {
 
     expect(first.added.map((each) => each.key)).toEqual(['note:3']);
     expect(first.saved.map((each) => each.source)).toEqual(['sent-back']);
+    // A message that became a send-back is read for its cause by commit order too (R11-P3-30).
+    expect(first.readLater).toEqual(first.saved.map((each) => each.id.value));
 
     const second = recording({ note: said, said });
 

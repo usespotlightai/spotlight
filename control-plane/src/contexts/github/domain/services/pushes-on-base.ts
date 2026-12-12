@@ -12,7 +12,7 @@ export interface HeadAgainstBase {
   readonly baseTip: string;
   // The base's tip by the branch's next push or `until`, whichever came first.
   readonly baseThen: string;
-  // The base's tip when the run started, never past the push of its head; null when the listed pushes or the start do not say.
+  // The base's tip at the run's start, bounded by the head's push; null when unknown.
   readonly baseAtStart: string | null;
 }
 

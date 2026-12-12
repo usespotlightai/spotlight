@@ -471,7 +471,10 @@ describe('a send-back the team made by mistake (R11-P3-23)', () => {
       retractedBy: team.owner.value,
       restoredBy: team.owner.value,
     });
-    expect(await queuedFor(recorded.id)).toEqual([]);
+    // Counting again, a person's review is read once more for whether the base moved under it (R11-P3-30).
+    expect(await queuedFor(recorded.id)).toEqual([
+      expect.objectContaining({ found: null }),
+    ]);
   });
 
   it('is retracted when its review was dismissed before Spotlight recorded the review', async () => {

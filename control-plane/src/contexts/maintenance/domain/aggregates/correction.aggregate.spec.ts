@@ -416,6 +416,7 @@ describe('a correction', () => {
       expect(of('agent-review')).toBe(true);
       expect(of('review-comment')).toBe(true);
       expect(of('sent-back')).toBe(true);
+      expect(of('held')).toBe(true);
       expect(sentBack().causeReadAfterRecording).toBe(true);
       expect(of('message')).toBe(false);
     });

@@ -33,7 +33,11 @@ export class BaseMovedCauses {
     const run = (await this.work.producingRuns(task.id)).find((each) =>
       each.runId.equals(runId),
     );
-    const heads = run?.heads.map((each) => each.ended) ?? [];
+    // Only heads the run moved: one it left as it found it was pushed before it started.
+    const heads =
+      run?.heads
+        .filter((each) => each.ended !== each.started)
+        .map((each) => each.ended) ?? [];
 
     try {
       const pushes = await this.pushes.of(

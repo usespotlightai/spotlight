@@ -1,2 +1,2 @@
--- R11-P3-30: a person's review or send-back is read by commit order too, and the base when a run started stops at its own push; every stored send-back with no cause is read again.
-INSERT INTO "cause_unread_correction" ("correction_id") SELECT "id" FROM "correction" WHERE "source" IN ('agent-review', 'review-comment', 'sent-back') AND "outside_cause" IS NULL ON CONFLICT ("correction_id") DO UPDATE SET "due_at" = NULL;
+-- R11-P3-30: send-backs of the last 30 days with no cause are read again by commit order.
+INSERT INTO "cause_unread_correction" ("correction_id") SELECT "id" FROM "correction" WHERE "source" IN ('agent-review', 'review-comment', 'sent-back', 'held') AND "outside_cause" IS NULL AND "at" > now() - interval '30 days' ON CONFLICT ("correction_id") DO NOTHING;
