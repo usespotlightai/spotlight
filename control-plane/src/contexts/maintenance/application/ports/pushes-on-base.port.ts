@@ -3,14 +3,17 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const PUSHES_ON_BASE = Symbol('MAINTENANCE_PUSHES_ON_BASE');
 
-// What commit order says of these heads, pushed to the branches of the task's pull requests, up to `until`. Null when GitHub's activity does not reach their pushes.
+// When a correction was made: a time GitHub stamped, or how long after its run started by Spotlight's own clock, so the two clocks need not agree.
+export type CorrectedAt =
+  | { readonly onGitHub: Date }
+  | { readonly afterRunStartMs: number | null };
+
+// What commit order says of these heads, pushed to the branches of the task's pull requests, up to the correction. Null when GitHub's activity does not reach their pushes.
 export interface PushesOnBasePort {
   of(
     workspaceId: WorkspaceId,
     pullRequests: readonly string[],
     heads: readonly string[],
-    until: Date,
-    // When the run that pushed the heads started.
-    startedAt: Date | null,
+    correctedAt: CorrectedAt,
   ): Promise<readonly PushOnBase[] | null>;
 }

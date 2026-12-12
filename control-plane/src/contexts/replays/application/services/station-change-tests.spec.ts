@@ -22,6 +22,7 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -45,6 +46,7 @@ import {
   searchRunIds,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -95,6 +97,14 @@ let drift: SourceDrift;
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
+const NO_SPENDING = {
+  searches: [],
+  judged: new Map(),
+  canaryExtra: Money.none('USD'),
+  judgeProposals: Money.none('USD'),
+  calibrationJudging: Money.none('USD'),
+};
+
 const policyOf = (over: Partial<Parameters<typeof SearchPolicy.of>[0]> = {}) =>
   SearchPolicy.of({
     enabled: true,
@@ -143,6 +153,8 @@ const tests = () => {
       healths,
       suppliers.dispatch,
       calibrationsFor(memory, suppliers),
+      memory.months(),
+      memory.budgetRepository,
       { sha256: (text: string) => text },
       IDS,
       clock,
@@ -605,6 +617,129 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({ code: 'no-replay-set' });
   });
 
+  it('sizes a search down to what the month has left, and refuses only its smallest plan, naming what it needs (R11-P3-28)', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      JUDGE,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of('replay_pricey'),
+          set: aSet(10).snapshot,
+          candidate: live.asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at: NOW,
+          by: BY,
+        }),
+        (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+        3,
+      ),
+    );
+
+    policy = policyOf({
+      ceilingSized: true,
+      monthlyCeiling: 20,
+      iterations: 3,
+    });
+
+    const refused = await asked();
+    const reason = refused.outcome === 'refused' ? refused.reason : '';
+    const needs = Number(
+      /^This search needs (\d+\.\d\d) USD/.exec(reason)?.[1],
+    );
+
+    expect(refused).toMatchObject({ code: 'monthly-ceiling' });
+    // It names its own smallest plan, which the month cannot hold, not the line's 10 USD search setting.
+    expect(needs).toBeGreaterThan(20);
+    expect(reason).toContain(
+      `of 20.00 USD monthly_ceiling left until 2026-11-01; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
+    );
+
+    policy = policyOf({
+      ceilingSized: true,
+      monthlyCeiling: needs,
+      iterations: 3,
+    });
+    // A search admitted but not started yet holds a dollar of the month, as admission counts it.
+    await memory.budgetRepository.add(
+      LineSearchBudget.open({
+        lineId: STATION.lineId,
+        workspaceId: STATION.workspaceId,
+        teamId: STATION.teamId,
+        at: now,
+      }).admit(
+        {
+          searchId: SearchId.of('search_admitted'),
+          ceiling: Money.of(1, 'USD'),
+          pool: 'search',
+          admittedAt: now,
+        },
+        STATION.stationId,
+        monthCeilingsOf(policy, Money.none('USD')),
+        NO_SPENDING,
+      ),
+    );
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringContaining(
+        `This search needs ${needs.toFixed(2)} USD, but the line's searches have ${(needs - 1).toFixed(2)} USD`,
+      ) as unknown,
+    });
+
+    memory.budgets.clear();
+
+    // With the month spent, the refusal still names the smallest plan, not the line's 10 USD setting.
+    await memory.searchRepository.add(
+      finished('search_spent', needs).picked({
+        outcome: 'declined',
+        reason: 'no-candidate',
+      }),
+    );
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringContaining(
+        `This search needs ${needs.toFixed(2)} USD, but the line's searches have 0.00 USD`,
+      ) as unknown,
+    });
+
+    // Refused for something else too, it still names its plan, not the line's 10 USD setting.
+    suppliers.dispatch.invalidAgent = {
+      field: 'harness',
+      reason: 'is unknown',
+    };
+
+    const withoutAgent = await asked({ mode: 'search' });
+
+    expect(withoutAgent).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringMatching(
+        /^This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD/,
+      ) as unknown,
+    });
+    expect(withoutAgent).not.toMatchObject({
+      reason: expect.stringContaining('needs 10.00 USD') as unknown,
+    });
+
+    suppliers.dispatch.invalidAgent = null;
+
+    policy = policyOf({
+      ceilingSized: true,
+      monthlyCeiling: 2 * needs,
+      iterations: 3,
+    });
+
+    expect(await asked()).toMatchObject({ outcome: 'started', iterations: 1 });
+  });
+
   it('refuses a test the ceiling cannot answer at what the live config costs a run, naming the ceiling it needs', async () => {
     const live = candidateOf(
       'live',
@@ -657,7 +792,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /A search here needs a search ceiling of about \d+\.\d\d USD, more than the 10\.00 USD planned, so it needs a monthly ceiling of at least \d+\.\d\d USD, and the search ceiling raised too\./,
+        /^This search needs (\d+\.\d\d) USD, but the line's searches have 5\.00 USD of 10\.00 USD monthly_ceiling left until \d{4}-\d\d-01; raise monthly_ceiling to at least \d+\.\d\d USD and the search ceiling to \1 USD\.$/,
       ) as unknown,
     });
   });
@@ -1016,7 +1151,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringContaining(
-        'raise monthly_ceiling in the search block of the line',
+        '; raise monthly_ceiling to at least',
       ) as unknown,
     });
 
@@ -1025,7 +1160,7 @@ describe('StationChangeTests', () => {
     expect(await forCanary(5)).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringContaining(
-        'reached their canary_monthly_ceiling',
+        'raise canary_monthly_ceiling to at least',
       ) as unknown,
     });
     expect(await forCanary()).toMatchObject({ outcome: 'started' });

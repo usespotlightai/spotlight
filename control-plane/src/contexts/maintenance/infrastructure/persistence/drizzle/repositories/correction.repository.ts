@@ -47,6 +47,7 @@ import {
   lte,
   ne,
   or,
+  sql,
 } from 'drizzle-orm';
 
 type Row = typeof correction.$inferSelect;
@@ -450,6 +451,7 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       )
       .where(
         and(
+          isNull(causeUnreadCorrection.unknownSince),
           or(
             isNull(causeUnreadCorrection.dueAt),
             lte(causeUnreadCorrection.dueAt, now),
@@ -471,6 +473,7 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     return rows.map((row) => ({
       correction: toCorrection(row.correction),
       found: row.cause_unread_correction.found,
+      unknownReads: row.cause_unread_correction.unknownReads,
     }));
   }
 
@@ -498,10 +501,67 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
             ids.map((each) => each.value),
           ),
           isNull(causeUnreadCorrection.dueAt),
+          isNull(causeUnreadCorrection.unknownSince),
         ),
       );
 
     return new Set(rows.map((row) => row.id));
+  }
+
+  async causeUnknownOf(
+    ids: readonly CorrectionId[],
+  ): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+
+    const rows = await this.context.db
+      .select({ id: causeUnreadCorrection.correctionId })
+      .from(causeUnreadCorrection)
+      .where(
+        and(
+          inArray(
+            causeUnreadCorrection.correctionId,
+            ids.map((each) => each.value),
+          ),
+          isNotNull(causeUnreadCorrection.unknownSince),
+        ),
+      );
+
+    return new Set(rows.map((row) => row.id));
+  }
+
+  async causeUnknownUntil(id: CorrectionId, at: Date): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({
+        dueAt: at,
+        unknownReads: sql`${causeUnreadCorrection.unknownReads} + 1`,
+      })
+      // A cause found meanwhile, as a retraction, is kept to be recorded.
+      .where(
+        and(
+          eq(causeUnreadCorrection.correctionId, id.value),
+          isNull(causeUnreadCorrection.found),
+        ),
+      );
+  }
+
+  async causeUnknown(id: CorrectionId, at: Date): Promise<void> {
+    await this.context.db
+      .update(causeUnreadCorrection)
+      .set({
+        dueAt: null,
+        unknownReads: sql`${causeUnreadCorrection.unknownReads} + 1`,
+        unknownSince: at,
+      })
+      // A cause found meanwhile, as a retraction, is kept to be recorded.
+      .where(
+        and(
+          eq(causeUnreadCorrection.correctionId, id.value),
+          isNull(causeUnreadCorrection.found),
+        ),
+      );
   }
 
   async causeUnreadUntil(id: CorrectionId, at: Date): Promise<void> {
@@ -524,7 +584,7 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .values({ correctionId: id.value, found: cause })
       .onConflictDoUpdate({
         target: causeUnreadCorrection.correctionId,
-        set: { found: cause, dueAt: null },
+        set: { found: cause, dueAt: null, unknownReads: 0, unknownSince: null },
       });
   }
 

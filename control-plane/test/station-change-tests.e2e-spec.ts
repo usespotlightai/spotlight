@@ -1130,7 +1130,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /^The searches of the line reached their monthly ceiling: \d+\.\d{2} USD committed of 60\.00 USD, and the next one plans up to 60\.00 USD\. It needs a monthly ceiling of at least \d+\.\d{2} USD\. Next month starts: \d{4}-\d{2}-01\. To allow more, raise monthly_ceiling in the search block of the line in Terraform\.$/,
+        /^This search needs 60\.00 USD, but the line's searches have \d+\.\d{2} USD of 60\.00 USD monthly_ceiling left until \d{4}-\d{2}-01; raise monthly_ceiling to at least \d+\.\d{2} USD\.$/,
       ) as unknown,
     });
   });

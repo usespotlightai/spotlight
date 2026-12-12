@@ -507,6 +507,8 @@ export class InMemoryReplays {
   readonly budgetRepository: LineSearchBudgetRepository = {
     locked: async (lineId, month) =>
       this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
+    of: async (lineId, month) =>
+      this.budgets.get(this.budgetKey({ lineId, month })) ?? null,
     ofTeam: async (teamId) =>
       [...this.budgets.values()].filter((each) => each.teamId.equals(teamId)),
     add: async (budget) => {

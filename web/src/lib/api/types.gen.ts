@@ -6444,6 +6444,10 @@ export type TaskCorrectionResponseDto = {
    * Who last retracted it and when, kept after an undo; null when it was never retracted
    */
   retraction: CorrectionRetractionResponseDto | null;
+  /**
+   * GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run
+   */
+  causeUnknown: boolean;
 };
 
 export type CheckLinesResponseDto = {

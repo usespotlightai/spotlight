@@ -8,7 +8,10 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-export const taskCorrectionOf = (each: Correction): TaskCorrectionDto => ({
+export const taskCorrectionOf = (
+  each: Correction,
+  causeUnknown: ReadonlySet<string>,
+): TaskCorrectionDto => ({
   id: each.id.value,
   source: each.source,
   text: each.text,
@@ -18,6 +21,7 @@ export const taskCorrectionOf = (each: Correction): TaskCorrectionDto => ({
     by: each.retraction.by?.value ?? null,
     at: each.retraction.at.toISOString(),
   },
+  causeUnknown: causeUnknown.has(each.id.value),
 });
 
 // A correction of a team a member of it may see.

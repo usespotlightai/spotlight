@@ -5,6 +5,7 @@ import {
   useTaskCorrections,
 } from '@/hooks/api/useMaintenance';
 import {
+  CAUSE_UNKNOWN,
   correctedOn,
   RETRACT,
   RETRACTED,
@@ -61,6 +62,9 @@ export function TaskCorrections({ teamId, taskId }: TaskCorrectionsProps) {
               >
                 {correction.text}
               </p>
+            )}
+            {correction.causeUnknown && !correction.retracted && (
+              <p className="text-muted-foreground">{CAUSE_UNKNOWN}</p>
             )}
             {correction.retracted ? (
               <span className="flex items-center justify-between gap-3 text-muted-foreground">

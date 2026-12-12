@@ -182,6 +182,18 @@ describe('dueVerdict', () => {
       checkAfter: new Date('2026-11-01T00:00:00.000Z'),
     });
   });
+
+  it('looks again the next day at a sized search the month has no room for, as a running search may end below its ceiling (R11-P3-28)', () => {
+    expect(
+      dueVerdict(
+        due({ fitsMonth: false, policy: policyOf({ ceilingSized: true }) }),
+      ),
+    ).toEqual({
+      kind: 'skip',
+      reason: 'monthly-ceiling',
+      checkAfter: ahead(DAY),
+    });
+  });
 });
 
 describe('setVerdict', () => {

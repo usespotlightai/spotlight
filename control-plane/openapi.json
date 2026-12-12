@@ -43326,6 +43326,10 @@
                 "$ref": "#/components/schemas/CorrectionRetractionResponseDto"
               }
             ]
+          },
+          "causeUnknown": {
+            "type": "boolean",
+            "description": "GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run"
           }
         },
         "required": [
@@ -43334,7 +43338,8 @@
           "text",
           "at",
           "retracted",
-          "retraction"
+          "retraction",
+          "causeUnknown"
         ]
       },
       "CheckLinesResponseDto": {

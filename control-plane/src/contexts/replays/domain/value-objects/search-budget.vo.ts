@@ -124,6 +124,19 @@ export class SearchBudget {
     });
   }
 
+  // Fewer iterations, at most the current, propose fewer candidates at the same ceiling.
+  withIterations(iterations: number): SearchBudget {
+    return new SearchBudget(
+      counted(iterations, this.iterations, 'iterations'),
+      this.perIteration,
+      this.ceiling,
+      this.concurrency,
+      this.repeats,
+      this.agentRuns,
+      this.judgingPart,
+    );
+  }
+
   // A raised ceiling keeps the same share of it for judging.
   withCeiling(ceiling: Money): SearchBudget {
     const raised = Money.ceiling(ceiling.amount, ceiling.currency);

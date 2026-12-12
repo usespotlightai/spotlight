@@ -39,7 +39,6 @@ import {
 } from '@replays/domain/value-objects/money.vo';
 import type { SetHolder } from '@replays/domain/value-objects/set-holder';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 interface RequestLimit {
   readonly perDay: number;
@@ -433,42 +432,33 @@ const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
   return `${said} ${found} ${asked}`;
 };
 
-const sizing = (sizedFrom: Money): string => {
-  const { share, least, most, overDays } = SIZED_SEARCH_MONTH;
-
-  return `Spotlight sized it at ${percent(share)} of the ${money(sizedFrom)} the line's task runs cost over the last ${overDays} days, at least ${least.toLocaleString('en-US')} and at most ${most.toLocaleString('en-US')}.`;
-};
-
 const monthlyCeiling = (
   room: MonthRoom | undefined,
   nextMonthStart: Date,
 ): string => {
-  const next = `Next month starts: ${day(nextMonthStart)}.`;
+  const until = day(nextMonthStart);
 
   if (!room) {
-    return `The searches of the line reached their monthly ceiling. ${next}`;
+    return `The searches of the line reached their monthly ceiling until ${until}.`;
   }
 
-  const plans = `${money(room.committed)} committed of ${money(room.ceiling)}, and the next one plans up to ${money(room.planned)}.`;
   const planned =
     room.needs && !room.needs.isWithin(room.planned)
       ? room.needs
       : room.planned;
-  const least = room.committed.plus(planned);
-  const raise =
+  const alsoCeiling =
     planned === room.planned
-      ? ` It needs a monthly ceiling of at least ${money(least)}.`
-      : ` A search here needs a search ceiling of about ${money(planned)}, more than the ${money(room.planned)} planned, so it needs a monthly ceiling of at least ${money(least)}, and the search ceiling raised too.`;
+      ? ''
+      : ` and the search ceiling to ${money(planned)}`;
+  const setting = settingOf(room);
+  const spenders =
+    room.pool === 'canary'
+      ? "the line's canary proposals and canaries"
+      : "the line's searches";
+  const verb =
+    room.sizedFrom && setting === 'monthly_ceiling' ? 'set' : 'raise';
 
-  if (room.pool === 'canary') {
-    return room.canaryMonth === 'sized'
-      ? `The line's change proposals for a canary and its canaries reached their canary month, which Spotlight sizes up to the line's monthly ceiling: ${plans}${raise}${room.sizedFrom ? ` ${sizing(room.sizedFrom)}` : ''} ${next} To allow more, ${room.sizedFrom ? 'set' : 'raise'} monthly_ceiling in the search block of the line in Terraform.`
-      : `The line's change proposals for a canary and its canaries reached their canary_monthly_ceiling: ${plans}${raise} ${next} To allow more, raise it in the search block of the line in Terraform.`;
-  }
-
-  return room.sizedFrom
-    ? `The searches of the line reached their monthly ceiling: ${plans}${raise} ${sizing(room.sizedFrom)} ${next} To allow more, set monthly_ceiling in the search block of the line in Terraform.`
-    : `The searches of the line reached their monthly ceiling: ${plans}${raise} ${next} To allow more, raise monthly_ceiling in the search block of the line in Terraform.`;
+  return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}${alsoCeiling}.`;
 };
 
 const REASONS: Readonly<

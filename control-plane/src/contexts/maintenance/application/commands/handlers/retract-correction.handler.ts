@@ -5,6 +5,7 @@ import {
   type TeamCorrections,
   taskCorrectionOf,
 } from '@maintenance/application/services/team-corrections.service';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -16,6 +17,7 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
   constructor(
     private readonly seen: TeamCorrections,
     private readonly retractions: CorrectionRetractions,
+    private readonly corrections: Pick<CorrectionRepository, 'causeUnknownOf'>,
   ) {}
 
   async execute(command: RetractCorrectionCommand): Promise<TaskCorrectionDto> {
@@ -23,10 +25,13 @@ export class RetractCorrectionHandler implements CommandHandlerPort<
       const correction = await this.seen.seen(command);
       const by = UserId.of(command.viewerId);
 
+      const changed = command.retracted
+        ? await this.retractions.retract(correction, by)
+        : await this.retractions.restore(correction, by);
+
       return taskCorrectionOf(
-        command.retracted
-          ? await this.retractions.retract(correction, by)
-          : await this.retractions.restore(correction, by),
+        changed,
+        await this.corrections.causeUnknownOf([changed.id]),
       );
     } catch (error) {
       rethrowAsApplicationError(error);

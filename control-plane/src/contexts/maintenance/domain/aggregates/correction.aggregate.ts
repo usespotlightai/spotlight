@@ -145,6 +145,14 @@ const checked = (fields: CorrectionFields): CorrectionFields => {
   return fields;
 };
 
+// The corrections a conflict from the base's later work may explain.
+const SENT_BACK_PUSHES: ReadonlySet<CorrectionSource> = new Set([
+  'agent-review',
+  'review-comment',
+  'sent-back',
+  'held',
+]);
+
 export class Correction {
   private constructor(private readonly s: CorrectionFields) {}
 
@@ -390,9 +398,9 @@ export class Correction {
     return this.s.outside === 'retracted';
   }
 
-  // Whether its outside cause is read by commit order once recorded: an agent review's, since the base may have moved under the run it reviewed.
+  // Whether commit order is read for its cause once recorded.
   get causeReadAfterRecording(): boolean {
-    return this.s.source === 'agent-review';
+    return SENT_BACK_PUSHES.has(this.s.source);
   }
 
   get retraction(): CorrectionRetraction | null {

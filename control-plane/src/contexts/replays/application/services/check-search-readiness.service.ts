@@ -2,9 +2,11 @@ import type { HashPort } from '@replays/application/ports/hash.port';
 import type {
   ControlShortfall,
   LiveRunsAwaited,
+  MonthRoom,
   SplitTasks,
 } from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type {
   LiveStandard,
@@ -12,6 +14,7 @@ import type {
 } from '@replays/application/services/set-healths.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
@@ -32,11 +35,14 @@ import {
   gatedTasksOf,
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
+import { poolOf } from '@replays/domain/services/search-month';
 import { objectiveFor } from '@replays/domain/services/search-objective';
 import { controlDrawOf } from '@replays/domain/services/search-proofs';
 import {
   type HealthRefusal,
   healthRefusalsOf,
+  monthRecheckAfter,
+  monthStartOf,
   refusedRecheckAfter,
   type SetSkipReason,
   setVerdict,
@@ -46,7 +52,10 @@ import {
   searchWarningsOf,
 } from '@replays/domain/services/search-warnings';
 import type { SetHealth } from '@replays/domain/services/set-health';
-import { searchBudgetOf } from '@replays/domain/services/sized-ceilings';
+import {
+  type SearchMonthLeft,
+  searchBudgetOf,
+} from '@replays/domain/services/sized-ceilings';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import {
   type ControlDraw,
@@ -69,7 +78,7 @@ type SplitReading = SplitRefusal | HeldOutSplit;
 export type SearchReadiness =
   | {
       readonly kind: 'skip';
-      readonly reason: SetSkipReason;
+      readonly reason: SetSkipReason | 'monthly-ceiling';
       readonly checkAfter: Date;
       readonly warning: SearchWarning | null;
       readonly claimFlips: readonly ClaimFlips[];
@@ -77,6 +86,8 @@ export type SearchReadiness =
       readonly setTasks: SplitTasks | null;
       readonly liveRuns: LiveRunsAwaited | null;
       readonly control: ControlShortfall | null;
+      // What the month has left against the smallest search here, when it has too little.
+      readonly month: MonthRoom | null;
     }
   | {
       readonly kind: 'go';
@@ -122,6 +133,8 @@ export class CheckSearchReadiness {
     private readonly healths: SetHealths,
     private readonly searchRuns: SearchRunDispatching,
     private readonly calibrations: ReplayCalibrations,
+    private readonly months: SearchMonths,
+    private readonly budgets: LineSearchBudgetRepository,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -192,18 +205,28 @@ export class CheckSearchReadiness {
       aim && !aim.provesOnCanary
         ? set.entries.filter((each) => aim.isPatternTask(each.taskId)).length
         : 0;
-    const ceilinged =
-      typeof split === 'string'
-        ? asked
-        : searchBudgetOf(policy, {
-            budget: asked,
-            split,
-            calibrates,
-            price: priced,
-            calibrationTasks,
-            patternTasks,
-            provesOnCanary: aim?.provesOnCanary ?? false,
-          });
+    const month =
+      typeof split === 'string' ? null : await this.monthOf(set, policy, aim);
+    const sizedSearch =
+      typeof split === 'string' || !month
+        ? null
+        : {
+            room: month.room,
+            sized: searchBudgetOf(policy, {
+              budget: asked,
+              split,
+              calibrates,
+              price: priced,
+              calibrationTasks,
+              patternTasks,
+              month: month.left,
+            }),
+          };
+    const ceilinged = sizedSearch?.sized.budget ?? asked;
+    const overMonth =
+      sizedSearch?.sized.kind === 'over-month'
+        ? { ...sizedSearch.room, planned: sizedSearch.sized.least }
+        : null;
     // The ceiling pays for the runs and for judging them (R10-21).
     const budget =
       typeof split === 'string'
@@ -261,6 +284,7 @@ export class CheckSearchReadiness {
         shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
         liveRuns: verdict.reason === 'awaiting-live-runs' ? awaited : null,
         control: null,
+        month: overMonth,
         setTasks:
           verdict.reason === 'set-too-small'
             ? this.splitTasksOf(set, aim)
@@ -280,6 +304,7 @@ export class CheckSearchReadiness {
         setTasks: split === 'too-small' ? this.splitTasksOf(set, aim) : null,
         liveRuns: null,
         control: null,
+        month: null,
       };
     }
 
@@ -296,6 +321,22 @@ export class CheckSearchReadiness {
         setTasks: null,
         liveRuns: null,
         control: underpowered,
+        month: overMonth,
+      };
+    }
+
+    if (overMonth) {
+      return {
+        kind: 'skip',
+        reason: 'monthly-ceiling',
+        checkAfter: monthRecheckAfter(this.clock.now(), policy),
+        warning: null,
+        claimFlips: [],
+        shortfall: null,
+        setTasks: null,
+        liveRuns: null,
+        control: null,
+        month: overMonth,
       };
     }
 
@@ -310,6 +351,44 @@ export class CheckSearchReadiness {
       objective,
       split,
       control,
+    };
+  }
+
+  // The month the search draws from, by the pool its aim spends from.
+  private async monthOf(
+    set: ReplaySet,
+    policy: SearchPolicy,
+    aim: PatternAim | null,
+  ): Promise<{
+    readonly room: Omit<MonthRoom, 'planned'>;
+    readonly left: SearchMonthLeft;
+  }> {
+    const pool = poolOf(aim);
+    const now = this.clock.now();
+    const { lineId } = set.station;
+    const {
+      ceilings,
+      spending,
+      tally: started,
+    } = await this.months.of(lineId, policy, now);
+    // Admission counts searches admitted but not started yet, so sizing does too.
+    const budget = await this.budgets.of(lineId, monthStartOf(now));
+    const tally = budget
+      ? budget.committedAt(spending, now, policy.currency)
+      : started;
+
+    return {
+      room: {
+        pool,
+        committed: tally[pool],
+        ceiling: ceilings[pool],
+        sizedFrom: ceilings.sizedFrom,
+        canaryMonth: ceilings.canaryMonth,
+      },
+      left: {
+        ceiling: ceilings[pool],
+        left: tally[pool].leftUnder(ceilings[pool]),
+      },
     };
   }
 

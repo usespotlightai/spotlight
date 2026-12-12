@@ -57,7 +57,7 @@ import {
 } from '@replays/domain/services/comparable-sample';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import {
-  fitsMonth,
+  roomForSearch,
   poolOf,
   type SpendPool,
 } from '@replays/domain/services/search-month';
@@ -392,7 +392,16 @@ export class StationChangeTests {
       );
 
       if (!canaryRoom.fits) {
-        return this.refused('monthly-ceiling', { month: canaryRoom.month });
+        return this.refused('monthly-ceiling', {
+          month: await this.roomNeeded(canaryRoom.month, {
+            set,
+            schedule,
+            policy,
+            live,
+            request,
+            aim: canary,
+          }),
+        });
       }
 
       aim = canary;
@@ -481,6 +490,7 @@ export class StationChangeTests {
           ...month,
           committed: error.committed,
           ceiling: error.ceiling,
+          planned: error.planned,
         },
       });
     }
@@ -831,7 +841,7 @@ export class StationChangeTests {
     });
   }
 
-  // Whether a search at the policy's ceiling fits what is left of the pool it spends from this month.
+  // Whether the pool it spends from has room this month for a search at the ceiling the line writes, or, sized, for any.
   private async roomOf(
     lineId: LineId,
     policy: SearchPolicy,
@@ -844,7 +854,7 @@ export class StationChangeTests {
     );
 
     return {
-      fits: fitsMonth(ceilings, tally, pool, policy.ceiling),
+      fits: roomForSearch(ceilings, tally, pool, policy),
       month: {
         pool,
         committed: tally[pool],
@@ -909,11 +919,15 @@ export class StationChangeTests {
   ): Promise<MonthRoom> {
     const ready = await this.readinessOf(input);
 
-    return ready.kind === 'skip' &&
-      ready.reason === 'ceiling-too-low' &&
-      ready.shortfall
-      ? { ...month, needs: ready.shortfall.needed }
-      : month;
+    if (ready.kind !== 'skip') {
+      return month;
+    }
+
+    const room = ready.month ?? month;
+
+    return ready.reason === 'ceiling-too-low' && ready.shortfall
+      ? { ...room, needs: ready.shortfall.needed }
+      : room;
   }
 
   // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.
@@ -931,7 +945,10 @@ export class StationChangeTests {
 
     if (ready.kind === 'skip') {
       return {
-        outcome: this.refused(ready.reason, { ...ready, month: input.month }),
+        outcome: this.refused(ready.reason, {
+          ...ready,
+          month: ready.month ?? input.month,
+        }),
       };
     }
 

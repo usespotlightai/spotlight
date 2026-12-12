@@ -4,6 +4,7 @@ import {
   fitsMonth,
   type MonthCeilings,
   type MonthSpending,
+  type MonthTally,
   monthTallyOf,
   nearlySpent,
   type SpendingSearch,
@@ -120,8 +121,42 @@ export class LineSearchBudget extends EventRecorder {
     return this.state.version;
   }
 
+  private countedAt(
+    spending: MonthSpending,
+    at: Date,
+  ): {
+    readonly kept: readonly SearchAdmission[];
+    readonly searches: readonly SpendingSearch[];
+  } {
+    const started = spending.searches;
+    const isStarted = (each: SearchAdmission): boolean =>
+      started.some((search) => search.id.equals(each.searchId));
+    const kept = this.state.admissions.filter(
+      (each) => isStarted(each) || holdsLease(each, at),
+    );
+    const notStartedYet = kept
+      .filter((each) => !isStarted(each))
+      .map((each): SpendingSearch => ({
+        id: each.searchId,
+        holdsStation: true,
+        spent: Money.none(each.ceiling.currency),
+        budget: { ceiling: each.ceiling },
+        spendPool: each.pool,
+      }));
+
+    return { kept, searches: [...started, ...notStartedYet] };
+  }
+
   admits(searchId: SearchId): boolean {
     return this.state.admissions.some((each) => each.searchId.equals(searchId));
+  }
+
+  // What the month committed at a time, counting admitted searches not started yet at their ceilings.
+  committedAt(spending: MonthSpending, at: Date, currency: string): MonthTally {
+    return monthTallyOf(
+      { ...spending, searches: this.countedAt(spending, at).searches },
+      currency,
+    );
   }
 
   // Admits a search whose ceiling fits what is left of its pool this month, counting admitted searches not started yet at their ceilings.
@@ -135,23 +170,13 @@ export class LineSearchBudget extends EventRecorder {
       return this;
     }
 
-    const started = spending.searches;
-    const isStarted = (each: SearchAdmission): boolean =>
-      started.some((search) => search.id.equals(each.searchId));
-    const kept = this.state.admissions.filter(
-      (each) => isStarted(each) || holdsLease(each, admission.admittedAt),
+    const { kept, searches: counted } = this.countedAt(
+      spending,
+      admission.admittedAt,
     );
-    const notStartedYet = kept
-      .filter((each) => !isStarted(each))
-      .map((each): SpendingSearch => ({
-        id: each.searchId,
-        holdsStation: true,
-        spent: Money.none(each.ceiling.currency),
-        budget: { ceiling: each.ceiling },
-        spendPool: each.pool,
-      }));
-    const before = monthTallyOf(
-      { ...spending, searches: [...started, ...notStartedYet] },
+    const before = this.committedAt(
+      spending,
+      admission.admittedAt,
       ceilings.search.currency,
     );
 
@@ -161,6 +186,7 @@ export class LineSearchBudget extends EventRecorder {
         admission.pool,
         before[admission.pool],
         ceilings[admission.pool],
+        admission.ceiling,
       );
     }
 
@@ -168,8 +194,7 @@ export class LineSearchBudget extends EventRecorder {
       {
         ...spending,
         searches: [
-          ...started,
-          ...notStartedYet,
+          ...counted,
           {
             id: admission.searchId,
             holdsStation: true,

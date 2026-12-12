@@ -200,6 +200,8 @@ const readiness = () =>
     ),
     suppliers.dispatch,
     calibrationsFor(memory, suppliers, standard),
+    memory.months(),
+    memory.budgetRepository,
     { sha256 },
     IDS,
     clock,
@@ -680,6 +682,136 @@ describe('AutoSearches', () => {
       expect(search.calibrates).toBe(true);
       expect(Number.isInteger(ceiling)).toBe(true);
       expect(ceiling).toBeGreaterThan(45.76);
+    });
+
+    it('sizes a search to fewer candidates within half its month, and skips for a day only when its smallest does not fit (R11-P3-28)', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          Replay.start({
+            id: ReplayId.of('replay_priced'),
+            set: aSet(10).snapshot,
+            candidate: live.asReplayed,
+            baseline: true,
+            ceiling: Money.ceiling(100, 'USD'),
+            at: NOW,
+            by: BY,
+          }),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      // Its plan needs 188 USD with both iterations, and 139 USD with one.
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 100 });
+      await auto().processDue();
+
+      expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+      expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + DAY));
+      expect(searches()).toEqual([]);
+
+      // Half of 400 USD holds both iterations, but a search admitted and not started yet holds 250 USD of it.
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
+      now = new Date(NOW.getTime() + DAY);
+      await memory.budgetRepository.add(
+        LineSearchBudget.open({
+          lineId: STATION.lineId,
+          workspaceId: STATION.workspaceId,
+          teamId: STATION.teamId,
+          at: now,
+        }).admit(
+          {
+            searchId: SearchId.of('search_admitted'),
+            ceiling: Money.of(250, 'USD'),
+            pool: 'search',
+            admittedAt: now,
+          },
+          STATION.stationId,
+          monthCeilingsOf(policy, Money.none('USD')),
+          {
+            searches: [],
+            judged: new Map(),
+            canaryExtra: Money.none('USD'),
+            judgeProposals: Money.none('USD'),
+            calibrationJudging: Money.none('USD'),
+          },
+        ),
+      );
+      await auto().processDue();
+
+      const [search] = searches();
+
+      expect(search.budget.iterations).toBe(1);
+      expect(search.budget.ceiling).toEqual(Money.of(139, 'USD'));
+    });
+
+    it('looks again the next day, not next month, at a sized search another admission took the room of after it was sized (R11-P3-28)', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          Replay.start({
+            id: ReplayId.of('replay_priced'),
+            set: aSet(10).snapshot,
+            candidate: live.asReplayed,
+            baseline: true,
+            ceiling: Money.ceiling(100, 'USD'),
+            at: NOW,
+            by: BY,
+          }),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
+      await memory.budgetRepository.add(
+        LineSearchBudget.open({
+          lineId: STATION.lineId,
+          workspaceId: STATION.workspaceId,
+          teamId: STATION.teamId,
+          at: now,
+        }).admit(
+          {
+            searchId: SearchId.of('search_meanwhile'),
+            ceiling: Money.of(250, 'USD'),
+            pool: 'search',
+            admittedAt: now,
+          },
+          STATION.stationId,
+          monthCeilingsOf(policy, Money.none('USD')),
+          {
+            searches: [],
+            judged: new Map(),
+            canaryExtra: Money.none('USD'),
+            judgeProposals: Money.none('USD'),
+            calibrationJudging: Money.none('USD'),
+          },
+        ),
+      );
+      // Readiness sized it before the other search was admitted.
+      memory.budgetRepository.of = () => Promise.resolve(null);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+      expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + DAY));
     });
 
     it('waits an hour, without seeding, while a live config that replaced another has too few live runs of its own to price its calibration (DOP-43)', async () => {

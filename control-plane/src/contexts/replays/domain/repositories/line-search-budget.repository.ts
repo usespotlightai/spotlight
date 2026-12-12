@@ -5,6 +5,8 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export interface LineSearchBudgetRepository {
   locked(lineId: LineId, month: Date): Promise<LineSearchBudget | null>;
 
+  of(lineId: LineId, month: Date): Promise<LineSearchBudget | null>;
+
   ofTeam(teamId: TeamId): Promise<readonly LineSearchBudget[]>;
 
   add(budget: LineSearchBudget): Promise<void>;

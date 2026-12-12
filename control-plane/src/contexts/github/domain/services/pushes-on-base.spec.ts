@@ -1,7 +1,4 @@
-import {
-  baseTipAt,
-  headsAgainstBase,
-} from '@github/domain/services/pushes-on-base';
+import { headsAgainstBase } from '@github/domain/services/pushes-on-base';
 import { describe, expect, it } from 'vitest';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 10, 10, minute));
@@ -25,11 +22,19 @@ describe('headsAgainstBase', () => {
           { id: 50, after: 'head_3', at: at(5) },
         ],
         base,
-        LATER,
+        { onGitHub: LATER },
       ),
     ).toEqual([
-      { head: 'head_1', baseTip: 'base_1', baseThen: 'base_2' },
-      { head: 'head_2', baseTip: 'base_2', baseThen: 'base_3' },
+      {
+        head: 'head_1',
+        baseTip: 'base_1',
+        baseThen: 'base_2',
+      },
+      {
+        head: 'head_2',
+        baseTip: 'base_2',
+        baseThen: 'base_3',
+      },
     ]);
   });
 
@@ -39,9 +44,15 @@ describe('headsAgainstBase', () => {
         ['head_1'],
         [{ id: 15, after: 'head_1', at: at(1) }],
         base,
-        at(3),
+        { onGitHub: at(3) },
       ),
-    ).toEqual([{ head: 'head_1', baseTip: 'base_1', baseThen: 'base_2' }]);
+    ).toEqual([
+      {
+        head: 'head_1',
+        baseTip: 'base_1',
+        baseThen: 'base_2',
+      },
+    ]);
   });
 
   it('says the base stood still when the branch pushed again first', () => {
@@ -53,9 +64,15 @@ describe('headsAgainstBase', () => {
           { id: 25, after: 'head_2', at: at(3) },
         ],
         base,
-        LATER,
+        { onGitHub: LATER },
       ),
-    ).toEqual([{ head: 'head_1', baseTip: 'base_2', baseThen: 'base_2' }]);
+    ).toEqual([
+      {
+        head: 'head_1',
+        baseTip: 'base_2',
+        baseThen: 'base_2',
+      },
+    ]);
   });
 
   it('reads nothing of a head GitHub never took a push of, or one older than the base pushes it knows', () => {
@@ -64,22 +81,45 @@ describe('headsAgainstBase', () => {
         ['gone', 'early'],
         [{ id: 5, after: 'early', at: at(0) }],
         base,
-        LATER,
+        { onGitHub: LATER },
       ),
     ).toEqual([]);
   });
 });
 
-describe('baseTipAt', () => {
+describe('the send-back on Spotlight’s clock (R11-P3-30)', () => {
   const base = [
-    { id: 40, after: 'base_3', at: at(4) },
     { id: 20, after: 'base_2', at: at(2) },
+    { id: 40, after: 'base_3', at: at(10) },
+    { id: 60, after: 'base_4', at: at(40) },
   ];
+  const thenAfter = (afterRunStartMs: number | null) =>
+    headsAgainstBase(
+      ['head_1'],
+      [{ id: 30, after: 'head_1', at: at(5) }],
+      base,
+      { afterRunStartMs },
+    )[0]?.baseThen;
 
-  it('reads the base’s tip when a run started, and nothing when the listed pushes or the start do not say (DDD audit)', () => {
-    expect(baseTipAt(base, at(3))).toBe('base_2');
-    expect(baseTipAt(base, at(4))).toBe('base_3');
-    expect(baseTipAt(base, at(1))).toBeNull();
-    expect(baseTipAt(base, null)).toBeNull();
+  it('reads the base by how long after the run started it was sent back, counted from the head’s push on GitHub’s clock', () => {
+    expect(thenAfter(10 * 60_000)).toBe('base_3');
+    expect(thenAfter(60_000)).toBe('base_2');
+  });
+
+  it('gives the same answer however far Spotlight’s clock runs from GitHub’s, since only lengths of time on one clock are compared', () => {
+    const skewed = (skewMs: number) => {
+      const started = new Date(at(4).getTime() + skewMs);
+      const sentBack = new Date(at(15).getTime() + skewMs);
+
+      return thenAfter(sentBack.getTime() - started.getTime());
+    };
+
+    expect(skewed(0)).toBe('base_3');
+    expect(skewed(28 * 24 * 60 * 60_000)).toBe('base_3');
+    expect(skewed(-28 * 24 * 60 * 60_000)).toBe('base_3');
+  });
+
+  it('is bounded by the branch’s next push alone when the run’s start is unknown', () => {
+    expect(thenAfter(null)).toBe('base_4');
   });
 });

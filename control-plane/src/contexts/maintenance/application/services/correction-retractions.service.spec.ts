@@ -175,7 +175,8 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
       restoration: { by: LEAD, at: NOW },
     });
     expect(saved.map((each) => each.retracted)).toEqual([true, false]);
-    expect(queued.size).toBe(0);
+    // A person's review counts again only for what commit order leaves its run (R11-P3-30).
+    expect([...queued]).toEqual([['corr_1', null]]);
     expect(groupings).toHaveLength(1);
   });
 

@@ -11,11 +11,10 @@ describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => 
   const held = {
     head: 'abc1234',
     changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
-    baseChangedSince: ['CHANGELOG.md', 'api/src/routes/oncall.ts'],
-    baseChangedSinceStart: null,
+    baseChangedAfterPush: ['CHANGELOG.md', 'api/src/routes/oncall.ts'],
   };
 
-  it('is a send-back of a head the run pushed, once the base’s work after the commit the head was built on touched a file it changed', () => {
+  it('is a send-back of a head the run pushed, once the base’s work after that push touched a file it changed', () => {
     expect(outsideCauseOf(['abc1234'], [held])).toBe('base-moved');
   });
 
@@ -23,27 +22,12 @@ describe('a correction caused outside the station (R11-P3-6, R11-P3-13)', () => 
     expect(
       outsideCauseOf(
         ['abc1234'],
-        [{ ...held, baseChangedSince: ['docs/a.md'] }],
+        [{ ...held, baseChangedAfterPush: ['docs/a.md'] }],
       ),
     ).toBeNull();
     expect(
-      outsideCauseOf(['abc1234'], [{ ...held, baseChangedSince: [] }]),
+      outsideCauseOf(['abc1234'], [{ ...held, baseChangedAfterPush: [] }]),
     ).toBeNull();
-  });
-
-  it('is the run’s own when the base took the work it touched before the run started, as on an older branch the run kept to (DDD audit)', () => {
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ ...held, baseChangedSinceStart: ['api/src/routes/oncall.ts'] }],
-      ),
-    ).toBeNull();
-    expect(
-      outsideCauseOf(
-        ['abc1234'],
-        [{ ...held, baseChangedSinceStart: ['CHANGELOG.md'] }],
-      ),
-    ).toBe('base-moved');
   });
 
   it('is the run’s own when the head that held its base is another run’s', () => {
