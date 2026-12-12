@@ -1,6 +1,8 @@
 // oxlint-disable no-console -- a command-line tool reports on the terminal
 // Finds SQL written as text, tagged or not, that names a table another context owns.
 // The table-ownership architecture test covers `sql` tags and Drizzle schemas; this also reads plain strings and templates handed to a query.
+// Limit: it reads each literal on its own, so SQL concatenated from pieces, or a table name in a `${}` placeholder, is not seen.
+// A clean run is no proof that such SQL does not exist.
 // Known ones stay in arch/raw-sql.known.json, each with a finding or reason; a new one or a stale entry fails.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

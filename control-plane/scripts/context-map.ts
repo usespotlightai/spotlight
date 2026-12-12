@@ -22,6 +22,7 @@ import {
   CONTEXTS as CONTEXT_FOLDERS,
   descendants,
   SOURCE_ROOT,
+  sourceFile,
   sourceFiles,
 } from '../test/architecture/source-index';
 
@@ -64,9 +65,7 @@ const mapProblems = (): string[] => {
       .filter((path) => !exists(path))
       .map((path) => `${id}: ${path} does not exist`),
     ...(exists(concept.rule.at) &&
-    !new RegExp(`\\b${concept.rule.symbol}\\b`).test(
-      readFileSync(join(SOURCE_ROOT, concept.rule.at), 'utf8'),
-    )
+    !declares(concept.rule.at, concept.rule.symbol)
       ? [`${id}: ${concept.rule.at} declares no ${concept.rule.symbol}`]
       : []),
     ...(contextOf(concept.rule.at) === concept.owner
@@ -100,6 +99,13 @@ const nameOf = (node: ts.Node): string | null => {
 
   return null;
 };
+
+// Whether the file declares the name (a function, class, method, accessor or variable), not only mentions it.
+const declares = (path: string, name: string): boolean =>
+  descendants(
+    sourceFile(path).tree,
+    (node): node is ts.Node => nameOf(node) === name,
+  ).length > 0;
 
 // Every declaration of a concept's name outside its owner, as `path#name`.
 const declaredOutsideOwners = (): Declared[] => {
@@ -244,6 +250,8 @@ const conceptRules = (): Rule[] =>
           name: `concept-${id}-${index + 1}`,
           comment: `${concept.question} is ${concept.owner}'s to answer; ${published.at} is for ${allowed.join(', ')}. Add a consumer to src/context-map.ts first.`,
           severity: 'error',
+          // Only contexts: platform-knows-no-context keeps src/platform and src/shared-kernel off every context,
+          // and the composition roots in src/*.ts may import only context modules (oxlint's no-restricted-imports).
           from: {
             path: '^src/contexts/',
             pathNot: `^src/contexts/(${allowed.join('|')})/`,
