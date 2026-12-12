@@ -235,14 +235,16 @@ const removedSkill = (
     route: {
       kind: 'search',
       taskId: null,
-      memoryId: null,
-      upkeepId: null,
-      by: null,
+      proposalId: null,
+      revisionId: null,
+      retirementId: null,
+      pullRequest: null,
     },
     verdictWait: over.verdictWait,
     changeVerdict: over.changeVerdict,
     finding: {
       proposal: null,
+      prose: null,
       facts: [
         { label: 'Skill', value: over.skill },
         { label: 'Runs that read it', value: '0 of 30' },
