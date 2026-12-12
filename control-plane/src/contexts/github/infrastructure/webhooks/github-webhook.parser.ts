@@ -776,15 +776,27 @@ const repositoryVisibility = (payload: Payload): WebhookEvent[] => {
     : [];
 };
 
-const defaultBranchPushed = (payload: Payload): WebhookEvent[] => {
+const HEADS = 'refs/heads/';
+
+// A push to any branch: it may be the base of a pull request, a stacked one's too.
+const branchPushed = (payload: Payload): WebhookEvent[] => {
   const repository = text(payload.repository?.full_name);
-  const branch = text(payload.repository?.default_branch);
+  const ref = text(payload.ref);
+  const defaultBranch = text(payload.repository?.default_branch);
 
   return nonEmpty(repository) &&
-    nonEmpty(branch) &&
-    payload.ref === `refs/heads/${branch}` &&
+    nonEmpty(ref) &&
+    ref.startsWith(HEADS) &&
+    ref.length > HEADS.length &&
     payload.deleted !== true
-    ? [{ kind: 'default-branch-pushed', repository, branch }]
+    ? [
+        {
+          kind: 'branch-pushed',
+          repository,
+          branch: ref.slice(HEADS.length),
+          defaultBranch,
+        },
+      ]
     : [];
 };
 
@@ -810,7 +822,7 @@ const eventsIn = (
     ...(event === 'pull_request' ? pullRequestPushed(payload) : []),
     ...(event === 'pull_request_review' ? pullRequestReviewed(payload) : []),
     ...(event === 'pull_request_review' ? reviewDismissed(payload) : []),
-    ...(event === 'push' ? defaultBranchPushed(payload) : []),
+    ...(event === 'push' ? branchPushed(payload) : []),
     ...(event === 'check_suite' ? checkSuiteCompleted(payload) : []),
     ...pullRequestActivity(event, payload),
   ];

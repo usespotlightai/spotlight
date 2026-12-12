@@ -1,6 +1,7 @@
 import type { BranchActivityPort } from '@github/application/ports/branch-activity.port';
 import { BranchPushes } from '@github/application/services/branch-pushes.service';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -16,12 +17,14 @@ const mergeability = {
     mergeable: false,
     branch: 'feat/team-filter',
     base: 'main',
+    head: 'h1',
   }),
 };
 
 const FILES: Readonly<Record<string, readonly string[]>> = {
   'm1...h1': ['CHANGELOG.md', 'api/src/a.ts'],
   'm1...m2': ['CHANGELOG.md'],
+  'm1...m3': ['CHANGELOG.md', 'api/src/b.ts'],
   'm2...h0': ['CHANGELOG.md', 'api/src/a.ts'],
   'm2...m3': ['api/src/b.ts'],
 };
@@ -57,13 +60,7 @@ describe('BranchPushes', () => {
         ['h1'],
         { onGitHub: at(5) },
       ),
-    ).toEqual([
-      {
-        head: 'h1',
-        changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedAfterPush: ['CHANGELOG.md'],
-      },
-    ]);
+    ).toEqual([{ head: 'h1', baseMoved: true }]);
     expect(asked).toEqual(['m1...h1', 'm1...m2']);
   });
 
@@ -93,8 +90,8 @@ describe('BranchPushes', () => {
         ['h1'],
         { onGitHub: at(2) },
       ),
-    ).toMatchObject([{ head: 'h1', baseChangedAfterPush: [] }]);
-    expect(asked).toEqual(['m1...h1']);
+    ).toEqual([{ head: 'h1', baseMoved: false }]);
+    expect(asked).toEqual([]);
   });
 
   it('leaves out the base’s work before a head was pushed, which its run could have taken however long it ran (R11-P3-30)', async () => {
@@ -109,13 +106,7 @@ describe('BranchPushes', () => {
             ? known.pushesTo(workspace, repository, branch, before)
             : [{ id: 40, after: 'h0', at: at(4) }],
       }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], { onGitHub: at(10) }),
-    ).toEqual([
-      {
-        head: 'h0',
-        changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedAfterPush: ['api/src/b.ts'],
-      },
-    ]);
+    ).toEqual([{ head: 'h0', baseMoved: false }]);
     expect(asked).toEqual(['m2...h0', 'm2...m3']);
   });
 
@@ -136,13 +127,7 @@ describe('BranchPushes', () => {
       }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], {
         afterRunStartMs: 3 * 60_000,
       }),
-    ).toEqual([
-      {
-        head: 'h1',
-        changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedAfterPush: ['CHANGELOG.md'],
-      },
-    ]);
+    ).toEqual([{ head: 'h1', baseMoved: true }]);
   });
 
   it('says it does not know when GitHub names no branch or base for the pull request (R11-P3-30)', async () => {
@@ -154,10 +139,43 @@ describe('BranchPushes', () => {
             mergeable: null,
             branch: null,
             base: 'main',
+            head: null,
           }),
         },
         activity([]),
       ).onBase(WORKSPACE, PULL_REQUEST, ['h1'], { onGitHub: at(5) }),
     ).toBeNull();
+  });
+
+  describe('movedUnder', () => {
+    const on = {
+      workspaceId: WORKSPACE,
+      repository: Repository.of('acme/api'),
+      branch: 'feat/team-filter',
+      base: 'main',
+    };
+
+    it('reads the base’s work since the head was pushed, up to now, by commit order', async () => {
+      expect(
+        await new BranchPushes(mergeability, activity([])).movedUnder(on, 'h1'),
+      ).toBe(true);
+    });
+
+    it('is false when the base took no work under the head, and null when GitHub’s activity does not reach its push', async () => {
+      const known = activity([]);
+
+      expect(
+        await new BranchPushes(mergeability, {
+          ...known,
+          compared: async () => ({ mergeBase: null, changed: [] }),
+        }).movedUnder(on, 'h1'),
+      ).toBe(false);
+      expect(
+        await new BranchPushes(mergeability, {
+          ...known,
+          pushesTo: async () => null,
+        }).movedUnder(on, 'h1'),
+      ).toBeNull();
+    });
   });
 });

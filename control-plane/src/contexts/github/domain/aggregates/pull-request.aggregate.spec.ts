@@ -117,6 +117,7 @@ const stored = (pullRequest: PullRequest) =>
     revertedBy: pullRequest.revertedBy,
     revertedBecause: pullRequest.revertedBecause,
     mergeable: pullRequest.mergeable,
+    base: pullRequest.base,
     mergeabilityDue: pullRequest.mergeabilityDue,
     headChecks: pullRequest.headChecks,
     version: pullRequest.isStored
@@ -1290,7 +1291,7 @@ describe('PullRequest', () => {
       ]);
     });
 
-    it('says a conflict came of its base moving only when its head as pushed was read merging', () => {
+    it('says a conflict came of its base moving as commit order says, whatever was read before (#1366)', () => {
       const conflicted = (pullRequest: PullRequest) =>
         pullRequest
           .pullEvents()
@@ -1299,6 +1300,7 @@ describe('PullRequest', () => {
               each instanceof PullRequestConflicted,
           )
           .map((each) => each.baseMoved);
+      const MOVED = MergeabilityRead.of({ ...CONFLICTS, baseMoved: true });
       const pushedAndMerging = () =>
         stored(stored(opened()).recordPush(pushing)).readMergeability(
           MERGES,
@@ -1308,44 +1310,50 @@ describe('PullRequest', () => {
       expect(
         conflicted(
           stored(stored(pushedAndMerging()).baseMoved(LATER)).readMergeability(
-            CONFLICTS,
+            MOVED,
             LATER,
           ),
         ),
       ).toEqual([true]);
-      // Pushed, and the base moved before GitHub answered: the head may have conflicted as pushed, so the cause is unknown, and the run's.
+      // Read merging before, but commit order says the base took no work under the head.
+      expect(
+        conflicted(
+          stored(stored(pushedAndMerging()).baseMoved(LATER)).readMergeability(
+            CONFLICTS,
+            LATER,
+          ),
+        ),
+      ).toEqual([false]);
+      // Never read merging since the push, but the base took work under the head.
       expect(
         conflicted(
           stored(
             stored(opened()).recordPush(pushing).baseMoved(LATER),
-          ).readMergeability(CONFLICTS, LATER),
-        ),
-      ).toEqual([false]);
-      // Read merging, then pushed again: the new head was never read merging.
-      expect(
-        conflicted(
-          stored(
-            stored(stored(pushedAndMerging()).baseMoved(LATER)).recordPush(
-              pushing,
-            ),
-          ).readMergeability(CONFLICTS, LATER),
-        ),
-      ).toEqual([false]);
-      // Still known merging through an unknown read and a held read.
-      expect(
-        conflicted(
-          stored(
-            stored(
-              stored(
-                stored(pushedAndMerging()).baseMoved(LATER),
-              ).readMergeability(
-                MergeabilityRead.of({ ...CONFLICTS, mergeable: null }),
-                LATER,
-              ),
-            ).mergeabilityHeldUntil(LATER),
-          ).readMergeability(CONFLICTS, LATER),
+          ).readMergeability(MOVED, LATER),
         ),
       ).toEqual([true]);
+    });
+
+    it('keeps the base GitHub names, so a push to that branch reads it again', () => {
+      const read = stored(
+        opened().readMergeability(
+          MergeabilityRead.of({ ...MERGES, base: 'feat/a' }),
+          LATER,
+        ),
+      );
+
+      expect(read.base).toBe('feat/a');
+      expect(read.mergesInto('feat/a', 'main')).toBe(true);
+      expect(read.mergesInto('main', 'main')).toBe(false);
+      expect(opened().mergesInto('main', 'main')).toBe(true);
+      expect(
+        stored(
+          read.readMergeability(
+            MergeabilityRead.of({ ...UNKNOWN, base: null }),
+            LATER,
+          ),
+        ).base,
+      ).toBe('feat/a');
     });
 
     it('says it conflicts when it starts to conflict', () => {
