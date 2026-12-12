@@ -17,6 +17,7 @@ import type {
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -351,6 +352,37 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
     expect(asked.count).toBe(1);
     expect(unread.size).toBe(2);
+  });
+
+  it('stops the pass while GitHub’s allowance is kept for live work, and reads on once it resets, not before', async () => {
+    const resetsAt = new Date(NOW.getTime() + 45 * 60_000);
+    let kept = true;
+    const { job, unread, asked, later } = reading({
+      due: [conflict, conflictOf('corr_9')],
+      pushes: async () => {
+        if (kept) {
+          throw new UpstreamLimitError(
+            'GET /repos/acme/api/activity',
+            resetsAt,
+          );
+        }
+        return MOVED;
+      },
+    });
+
+    await job.processDue();
+    later(30 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(1);
+    expect(unread.size).toBe(2);
+
+    kept = false;
+    later(15 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(3);
+    expect(unread.size).toBe(0);
   });
 
   it('tries it again later when GitHub does not answer, and leaves it the run’s when GitHub refuses', async () => {

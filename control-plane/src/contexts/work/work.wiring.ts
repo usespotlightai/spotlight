@@ -397,6 +397,10 @@ import {
   type PullRequestChecksPort,
 } from '@work/application/ports/pull-request-checks.port';
 import {
+  PULL_REQUEST_OPENING_HOLDS,
+  type PullRequestOpeningHoldsPort,
+} from '@work/application/ports/pull-request-opening-holds.port';
+import {
   PULL_REQUEST_REVIEW_LOCKS,
   type PullRequestReviewLocksPort,
 } from '@work/application/ports/pull-request-review-locks.port';
@@ -660,6 +664,7 @@ import { MessageSending } from '@work/application/services/message-sending.servi
 import { NoteFiles } from '@work/application/services/note-files.service';
 import { NoticeLoader } from '@work/application/services/notice-loader.service';
 import { Notices } from '@work/application/services/notices.service';
+import { OpenHeldPullRequests } from '@work/application/services/open-held-pull-requests.service';
 import { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import { OpenTasksToolUse } from '@work/application/services/open-tasks.tool-use';
 import { OutsideTaskNotices } from '@work/application/services/outside-task-notices.service';
@@ -750,6 +755,7 @@ import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
 import { DrizzleProcessedEvents } from '@work/infrastructure/persistence/drizzle/ledgers/processed-events.ledger';
+import { DrizzlePullRequestOpeningHolds } from '@work/infrastructure/persistence/drizzle/ledgers/pull-request-opening-holds.ledger';
 import { DrizzleTeamWelcomes } from '@work/infrastructure/persistence/drizzle/ledgers/team-welcomes.ledger';
 import { DrizzleToolUses } from '@work/infrastructure/persistence/drizzle/ledgers/tool-uses.ledger';
 import { DrizzleTurnRetakes } from '@work/infrastructure/persistence/drizzle/ledgers/turn-retakes.ledger';
@@ -806,6 +812,7 @@ import { ServerForwardController } from '@work/presentation/http/controllers/ser
 import { ServerStartController } from '@work/presentation/http/controllers/server-start.controller';
 import { TaskController } from '@work/presentation/http/controllers/task.controller';
 import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices';
+import { OpenHeldPullRequestsWorker } from '@work/presentation/workers/open-held-pull-requests.worker';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
 import { ReconcileTaskPullRequestsWorker } from '@work/presentation/workers/reconcile-task-pull-requests.worker';
 import { ToolUsesWorker } from '@work/presentation/workers/tool-uses.worker';
@@ -1283,6 +1290,10 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
   { provide: TEAM_WELCOMES, useClass: DrizzleTeamWelcomes },
   { provide: TURN_RETAKES, useClass: DrizzleTurnRetakes },
+  {
+    provide: PULL_REQUEST_OPENING_HOLDS,
+    useClass: DrizzlePullRequestOpeningHolds,
+  },
   { provide: CHAT_READER, useClass: DrizzleChatReader },
 
   { provide: CHAT_MARKS, useClass: DrizzleChatMarks },
@@ -1465,6 +1476,27 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       leadership: Leadership,
       logger: LoggerPort,
     ) => new ReconcileTaskPullRequestsWorker(reconciling, leadership, logger),
+  },
+
+  {
+    provide: OpenHeldPullRequests,
+    inject: [PULL_REQUEST_OPENING_HOLDS, OpenPullRequest, CLOCK, LOGGER],
+    useFactory: (
+      holds: PullRequestOpeningHoldsPort,
+      opening: OpenPullRequest,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new OpenHeldPullRequests(holds, opening, clock, logger),
+  },
+
+  {
+    provide: OpenHeldPullRequestsWorker,
+    inject: [OpenHeldPullRequests, Leadership, LOGGER],
+    useFactory: (
+      opening: OpenHeldPullRequests,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new OpenHeldPullRequestsWorker(opening, leadership, logger),
   },
 
   {
@@ -2791,6 +2823,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       PullRequestOpeningHook,
       CLOCK,
+      PULL_REQUEST_OPENING_HOLDS,
+      LOGGER,
     ],
     useFactory: (
       tasks: TaskRepository,
@@ -2799,6 +2833,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       openingHook: PullRequestOpeningHook,
       clock: ClockPort,
+      holds: PullRequestOpeningHoldsPort,
+      logger: LoggerPort,
     ) =>
       new OpenPullRequest(
         tasks,
@@ -2807,6 +2843,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         transaction,
         openingHook,
         clock,
+        holds,
+        logger,
       ),
   },
 

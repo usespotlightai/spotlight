@@ -1253,6 +1253,28 @@ export class Task extends EventRecorder {
     return this.ownedPullRequest(url, at, line);
   }
 
+  /** Whether Spotlight still opens the pull request GitHub's API limit kept a run from opening in the repository: not once the task finished, reviews another's, or has one there. */
+  takesHeldPullRequestIn(repository: Repository): boolean {
+    return (
+      !this.finished &&
+      !this.reviewing &&
+      this.pullRequestIn(repository) === null
+    );
+  }
+
+  /** Spotlight opened the pull request a run asked for once GitHub's API limit reset; the run may have ended since. */
+  heldPullRequestOpened(url: PullRequestUrl, at: Date, line: LineMap): Task {
+    const repository = url.repository;
+
+    if (!repository || !this.takesHeldPullRequestIn(repository)) {
+      throw new InvalidTaskTransitionError(
+        `Task ${this.id.value} takes no held pull request in ${repository?.value ?? url.value}.`,
+      );
+    }
+
+    return this.ownedPullRequest(url, at, line);
+  }
+
   heldFor(chat: ChatId): boolean {
     return this.openHold?.chat?.equals(chat) ?? false;
   }

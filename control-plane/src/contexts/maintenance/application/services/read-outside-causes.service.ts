@@ -18,6 +18,7 @@ import {
   type OutsideCause,
   outsideCauseOfMessage,
 } from '@maintenance/domain/services/outside-cause';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -34,7 +35,13 @@ const UNKNOWN_AGAIN_MS = 24 * 60 * 60_000;
 
 const UNPERMITTED_AGAIN_MS = 60 * 60_000;
 
-type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'unanswered' | 'put-off';
+type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'put-off';
+
+// GitHub did not answer, or its allowance is kept for live work until it resets: the pass stops and reads on then.
+interface Unanswered {
+  readonly kind: 'unanswered';
+  readonly until: Date | null;
+}
 
 // Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
 export class ReadOutsideCauses implements PendingJobsPort {
@@ -75,10 +82,10 @@ export class ReadOutsideCauses implements PendingJobsPort {
     for (const each of due) {
       const outcome = await this.outcomeOf(each, now, told);
 
-      if (outcome === 'unanswered') {
-        this.#restsUntil = new Date(now.getTime() + RETRY_MS);
+      if (typeof outcome !== 'string') {
+        this.#restsUntil = outcome.until ?? new Date(now.getTime() + RETRY_MS);
         this.logger.info(
-          { read: outcomes.length },
+          { read: outcomes.length, until: this.#restsUntil.toISOString() },
           'GitHub did not say whether agent-review feedback came of its base moving; reading again later',
         );
         return;
@@ -118,15 +125,15 @@ export class ReadOutsideCauses implements PendingJobsPort {
     unread: UnreadCause,
     now: Date,
     told: Set<string>,
-  ): Promise<Outcome> {
+  ): Promise<Outcome | Unanswered> {
     const { correction } = unread;
-    const read: CauseRead | 'unanswered' =
+    const read: CauseRead | Unanswered =
       unread.found === null
         ? await this.read(correction)
         : { kind: 'read', cause: unread.found };
 
-    if (read === 'unanswered') {
-      return 'unanswered';
+    if (read.kind === 'unanswered') {
+      return read;
     }
 
     const team = correction.teamId.value;
@@ -192,9 +199,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
   }
 
-  private async read(
-    correction: Correction,
-  ): Promise<CauseRead | 'unanswered'> {
+  private async read(correction: Correction): Promise<CauseRead | Unanswered> {
     if (correction.source === 'message') {
       const position = correction.notePosition;
 
@@ -218,6 +223,10 @@ export class ReadOutsideCauses implements PendingJobsPort {
     try {
       return await this.causes.of(task, correction.runId, correction.at);
     } catch (error) {
+      if (error instanceof UpstreamLimitError) {
+        return { kind: 'unanswered', until: error.resetsAt };
+      }
+
       const about = { err: error, correctionId: correction.id.value };
 
       // GitHub failing to answer is expected now and then; anything else is a fault to look into, read again after the same rest.
@@ -232,7 +241,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
           'Reading whether agent-review feedback came of its base moving failed',
         );
       }
-      return 'unanswered';
+      return { kind: 'unanswered', until: null };
     }
   }
 
