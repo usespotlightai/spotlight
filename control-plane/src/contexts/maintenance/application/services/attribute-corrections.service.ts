@@ -18,6 +18,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -25,6 +26,9 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 const MAX_AT_ONCE = 200;
 
 const HELD_RETRY_MS = 10 * 60_000;
+
+// What holds the corrections of a line whose stored patterns cannot be read, for the log.
+const UNREADABLE = 'a pattern stored inconsistently';
 
 interface Attribution {
   readonly correction: Correction;
@@ -177,12 +181,20 @@ export class AttributeCorrections implements PendingJobsPort {
       const nameOf = (stationId: StationId): string =>
         line?.stations.find((each) => each.id.equals(stationId))?.name ??
         'another station';
-      const patterns = (await this.patterns.ofLineLocked(lineId)).filter(
-        (each) => each.source === 'corrections',
-      );
       const onLine = found.filter((each) =>
         each.correction.lineId.equals(lineId),
       );
+      const stored = await this.storedOn(lineId);
+
+      // One line whose patterns cannot be read must not hold up the other lines: its corrections are tried again later.
+      if (stored === null) {
+        onLine.forEach((each) =>
+          kept.set(each.correction.id.value, [UNREADABLE]),
+        );
+        continue;
+      }
+
+      const patterns = stored.filter((each) => each.source === 'corrections');
 
       for (const each of onLine) {
         const counted = countedOf(each, patterns);
@@ -231,5 +243,21 @@ export class AttributeCorrections implements PendingJobsPort {
     }
 
     return kept;
+  }
+
+  private async storedOn(lineId: LineId): Promise<Pattern[] | null> {
+    try {
+      return await this.patterns.ofLineLocked(lineId);
+    } catch (error) {
+      if (!(error instanceof InconsistentStateError)) {
+        throw error;
+      }
+
+      this.logger.error(
+        { err: error, lineId: lineId.value },
+        'A stored pattern of a line is inconsistent; attributing its corrections again later',
+      );
+      return null;
+    }
   }
 }

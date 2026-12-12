@@ -24,6 +24,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
 const AT_ONCE = 20;
@@ -35,7 +36,7 @@ const UNKNOWN_AGAIN_MS = 24 * 60 * 60_000;
 
 const UNPERMITTED_AGAIN_MS = 60 * 60_000;
 
-type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'put-off';
+type Outcome = 'own' | 'moved' | 'held' | 'unread' | 'put-off' | 'stuck';
 
 // GitHub did not answer, or its allowance is kept for live work until it resets: the pass stops and reads on then.
 interface Unanswered {
@@ -55,7 +56,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     private readonly causes: BaseMovedCauses,
     private readonly notices: Pick<
       GroupingNoticesPort,
-      'causesUnreadable' | 'causesReadable'
+      'causesUnreadable' | 'causesReadable' | 'causesStuck' | 'causesUnstuck'
     >,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -67,6 +68,11 @@ export class ReadOutsideCauses implements PendingJobsPort {
   #leftThisPass = 0;
 
   #restsUntil: Date | null = null;
+
+  // By team, over one pass through the queue: whose send-backs were read, and whose stayed stuck. A team read with none stuck has its notice resolved, so a notice raised before a restart still ends.
+  readonly #seen = new Map<string, Correction['teamId']>();
+
+  readonly #stuck = new Set<string>();
 
   async processDue(): Promise<void> {
     const now = this.clock.now();
@@ -81,6 +87,16 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
     for (const each of due) {
       const outcome = await this.outcomeOf(each, now, told);
+      const team = each.correction.teamId;
+
+      this.#seen.set(team.value, team);
+      if (outcome === 'stuck' && !this.#stuck.has(team.value)) {
+        this.#stuck.add(team.value);
+        await this.notices.causesStuck({
+          workspaceId: each.correction.workspaceId,
+          teamId: team,
+        });
+      }
 
       if (typeof outcome !== 'string') {
         this.#restsUntil = outcome.until ?? new Date(now.getTime() + RETRY_MS);
@@ -95,7 +111,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     const left = outcomes.filter(
-      (each) => each === 'held' || each === 'unread',
+      (each) => each === 'held' || each === 'unread' || each === 'stuck',
     ).length;
 
     this.#leftThisPass += left;
@@ -105,6 +121,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
         this.#leftThisPass > 0 ? new Date(now.getTime() + RETRY_MS) : null;
       this.#after = null;
       this.#leftThisPass = 0;
+      await this.unstuck();
     } else {
       this.#after = itemAt(due, due.length - 1)?.correction ?? null;
     }
@@ -194,8 +211,32 @@ export class ReadOutsideCauses implements PendingJobsPort {
       ) {
         return 'unread';
       }
-      throw error;
+
+      if (!(error instanceof InconsistentStateError)) {
+        throw error;
+      }
+
+      // One correction whose patterns cannot be read must not hold up the rest: it is read again later.
+      this.logger.error(
+        { err: error, correctionId: correction.id.value },
+        'A stored pattern of a send-back is inconsistent; reading the send-back again later',
+      );
+      await this.corrections.causeUnreadUntil(
+        correction.id,
+        new Date(now.getTime() + RETRY_MS),
+      );
+      return 'stuck';
     }
+  }
+
+  private async unstuck(): Promise<void> {
+    for (const [value, team] of this.#seen) {
+      if (!this.#stuck.has(value)) {
+        await this.notices.causesUnstuck(team);
+      }
+    }
+    this.#seen.clear();
+    this.#stuck.clear();
   }
 
   private async read(correction: Correction): Promise<CauseRead | Unanswered> {

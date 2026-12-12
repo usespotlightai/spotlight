@@ -25,4 +25,7 @@ export interface GroupingNoticesPort {
   // One notice a team, resolved once GitHub answers again.
   causesUnreadable(notice: CausesUnreadableNotice): Promise<void>;
   causesReadable(teamId: TeamId): Promise<void>;
+  // One notice a team while send-backs stay unread because something stored for them cannot be read, resolved once they read.
+  causesStuck(notice: CausesUnreadableNotice): Promise<void>;
+  causesUnstuck(teamId: TeamId): Promise<void>;
 }

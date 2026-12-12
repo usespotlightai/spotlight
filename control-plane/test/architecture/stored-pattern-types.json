@@ -1,0 +1,72 @@
+{
+  "cost-outlier": [
+    {
+      "type": "station",
+      "migration": null
+    }
+  ],
+  "unused-skill": [
+    {
+      "type": "station",
+      "migration": null
+    }
+  ],
+  "context-pressure": [
+    {
+      "type": "station",
+      "migration": null
+    }
+  ],
+  "hand-off-bounce": [
+    {
+      "type": "process",
+      "migration": null
+    }
+  ],
+  "checks-after-hand-over": [
+    {
+      "type": "codebase",
+      "migration": null
+    }
+  ],
+  "failing-tool-call": [
+    {
+      "type": "codebase",
+      "migration": null
+    }
+  ],
+  "ineffective-memory": [
+    {
+      "type": "memory",
+      "migration": null
+    }
+  ],
+  "retry-loop": [
+    {
+      "type": "codebase",
+      "migration": null
+    }
+  ],
+  "slow-setup": [
+    {
+      "type": "process",
+      "migration": null
+    },
+    {
+      "type": "codebase",
+      "migration": "20261212031500_r11_slow_setup_pattern_type"
+    }
+  ],
+  "rediscovery": [
+    {
+      "type": "memory",
+      "migration": null
+    }
+  ],
+  "wasted-order": [
+    {
+      "type": "station",
+      "migration": null
+    }
+  ]
+}
