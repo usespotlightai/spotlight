@@ -200,10 +200,13 @@ describe('StationVariants', () => {
     ).toMatchObject({ reason: 'invalid-block' });
   });
 
-  it('refuses a share outside 20% to 50%, or an end that already passed', async () => {
+  it('refuses a share that is not a share of tasks, or an end that already passed', async () => {
     const { variants } = variantsWith();
 
-    expect(await variants.open({ ...opening(), share: 0.6 })).toMatchObject({
+    expect(await variants.open({ ...opening(), share: 1 })).toMatchObject({
+      reason: 'invalid-terms',
+    });
+    expect(await variants.open({ ...opening(), share: 0 })).toMatchObject({
       reason: 'invalid-terms',
     });
     expect(await variants.open({ ...opening(), endsAt: NOW })).toMatchObject({

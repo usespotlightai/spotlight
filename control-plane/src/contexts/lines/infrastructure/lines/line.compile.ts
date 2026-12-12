@@ -1,3 +1,4 @@
+import type { CanaryTermsPort } from '@lines/application/ports/canary-terms.port';
 import type {
   LineCompilerPort,
   ParsedLine,
@@ -15,6 +16,7 @@ import { InvalidStationAlertError } from '@lines/domain/exceptions/invalid-stati
 import { InvalidStationJudgeError } from '@lines/domain/exceptions/invalid-station-judge.error';
 import { agentFeaturesOf } from '@lines/domain/services/station-features';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
+import type { CanaryTerms } from '@lines/domain/value-objects/canary-policy.vo';
 import { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
 import { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import {
@@ -406,7 +408,10 @@ const placed = (definition: LineFields, flaw: PlanFlaw): FieldPath => {
   }
 };
 
-export const compileLine = (input: unknown): ParsedLine => {
+export const compileLine = (
+  input: unknown,
+  canaryTerms: CanaryTerms,
+): ParsedLine => {
   const read = lineSchema.safeParse(input);
 
   if (!read.success) {
@@ -592,6 +597,7 @@ export const compileLine = (input: unknown): ParsedLine => {
     maintenance = definition.maintenance
       ? MaintenancePolicy.withDefaults(definition.maintenance)
       : null;
+    maintenance?.canary.checkedUnder(canaryTerms);
   } catch (error) {
     problems.push(
       ConfigurationProblem.of({
@@ -666,7 +672,9 @@ export const compileLine = (input: unknown): ParsedLine => {
 };
 
 export class LineCompiler implements LineCompilerPort {
+  constructor(private readonly canaryTerms: CanaryTermsPort) {}
+
   compile(input: unknown): ParsedLine {
-    return compileLine(input);
+    return compileLine(input, this.canaryTerms.terms());
   }
 }

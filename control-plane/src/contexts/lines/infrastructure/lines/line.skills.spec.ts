@@ -1,4 +1,4 @@
-import { compileLine } from '@lines/infrastructure/lines/line.compile';
+import { compileLine } from '@lines/infrastructure/lines/line.compile.fake-spec';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { describe, expect, it } from 'vitest';
 

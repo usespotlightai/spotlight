@@ -1,4 +1,4 @@
-import { CANARY_SHARE } from '@lines/domain/value-objects/canary-policy.vo';
+import { isTaskShare } from '@lines/domain/value-objects/canary-policy.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -18,14 +18,12 @@ export interface StationVariantState {
   readonly version: number;
 }
 
-const takesShare = (share: number): boolean =>
-  Number.isFinite(share) &&
-  share >= CANARY_SHARE.least &&
-  share <= CANARY_SHARE.most;
+// The canary that opens a variant sizes its share within the range replays sets; a variant only needs a share of the station's tasks.
+const takesShare = isTaskShare;
 
 const problemOf = (state: StationVariantState): string | null => {
   if (!takesShare(state.share)) {
-    return `runs on a share outside ${CANARY_SHARE.least} to ${CANARY_SHARE.most}`;
+    return 'runs on a share not above 0 and below 1';
   }
 
   return state.endsAt.getTime() <= state.openedAt.getTime()

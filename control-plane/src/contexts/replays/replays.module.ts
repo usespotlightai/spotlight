@@ -5,6 +5,7 @@ import { IdentityModule } from '@identity/identity.module';
 import { JUDGE_CHANGES } from '@insights/application/ports/judge-changes.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import { InsightsModule } from '@insights/insights.module';
+import { CANARY_TERMS } from '@lines/application/ports/canary-terms.port';
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
@@ -26,6 +27,7 @@ import { TRIAL_PLANNED_MEMORIES } from '@work/application/ports/trial-planned-me
 import { WorkModule } from '@work/work.module';
 
 const BINDINGS = contextBindings([
+  CANARY_TERMS,
   STATION_CONFIG_PULL_REQUESTS,
   TRIAL_PLANNED_MEMORIES,
   JUDGE_CHANGES,
