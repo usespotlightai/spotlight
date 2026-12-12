@@ -432,13 +432,22 @@ describe('maintenance from usage', () => {
   it('measures a station that hands its work on by the runs it handed on, and finds its cost tripling (R11-P3-24)', async () => {
     const handsOn = randomUUID();
     const review = randomUUID();
+    await db
+      .update(schema.station)
+      .set({ position: 3 })
+      .where(
+        and(
+          eq(schema.station.lineId, lineId),
+          eq(schema.station.kind, 'completed'),
+        ),
+      );
     await insertStations(db, {
       id: handsOn,
       workspaceId: team.workspaceId.value,
       lineId,
       key: 'implement',
       name: 'Hand-on Implementation',
-      position: 1,
+      position: 2,
       kind: 'work',
     });
     const now = clock.now().getTime();
