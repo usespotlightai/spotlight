@@ -31,12 +31,7 @@ export type AnsweredStop =
   | 'infrastructure'
   | 'cancelled';
 
-// The stops no change to the station's config prevents, so they never count against the station:
-// - refused: Spotlight refused to start the run, such as for a line with no repository, so its agent never ran;
-// - setup: the run's working copy could not be prepared;
-// - infrastructure: a usage limit, a rejected credential, a fetch that failed, or a lost runner;
-// - cancelled: a person, or Spotlight, cancelled the run while it waited on the queue, before its agent ran again.
-// A run its own agent ended, such as one that exited, timed out or was stopped while it ran, stopped in its work.
+// The stops no change to the station's config prevents, so they never count against the station.
 export const STOPS_OUTSIDE = [
   'refused',
   'setup',
