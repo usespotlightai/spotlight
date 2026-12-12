@@ -733,6 +733,7 @@ export class PullRequest extends EventRecorder {
   }
 
   // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict. An answer to an earlier ask is stale once a push, base move or reopening asked anew, so it changes nothing: the new ask is read.
+  // It came of the base moving only when the head as pushed was read merging: then the base's work after the push made it conflict (#1366). Unread since the push, the head may have conflicted as pushed, and an unknown cause is the run's.
   readMergeability(
     read: MergeabilityRead,
     now: Date,
@@ -767,6 +768,8 @@ export class PullRequest extends EventRecorder {
             this.repository,
             read.branch ?? this.props.branch,
             read.base,
+            this.props.mergeable === true,
+            now,
           ),
         );
   }

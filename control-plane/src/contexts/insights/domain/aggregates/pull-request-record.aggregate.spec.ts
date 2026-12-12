@@ -48,6 +48,39 @@ describe('PullRequestRecord', () => {
     expect(owned.assignOwner(OWNER)).toBe(owned);
   });
 
+  it('remembers once each time its base moving made it conflict, only while a task owns it', () => {
+    const owned = noted().assignOwner(OWNER);
+    owned.pullEvents();
+    const conflicted = owned
+      .conflicted({ baseMoved: true, at: LATER })
+      .conflicted({ baseMoved: true, at: SEEN_AT })
+      .conflicted({ baseMoved: true, at: LATER });
+
+    expect(conflicted.baseMovedConflicts).toEqual([SEEN_AT, LATER]);
+    expect(kinds(conflicted)).toEqual([
+      'pull-request-record.base-moved-conflict',
+      'pull-request-record.base-moved-conflict',
+    ]);
+    expect(PullRequestRecord.baseMovedConflictsOf([conflicted])).toEqual([
+      SEEN_AT,
+      LATER,
+    ]);
+    expect(
+      noted().conflicted({ baseMoved: true, at: LATER }).baseMovedConflicts,
+    ).toEqual([]);
+    expect(
+      owned.conflicted({ baseMoved: false, at: LATER }).baseMovedConflicts,
+    ).toEqual([]);
+    expect(
+      noted()
+        .seenAs(seenOf())
+        .assignOwner(OWNER)
+        .conflicted({ baseMoved: true, at: LATER })
+        .erasing(DeletionScope.ofTask(WorkspaceId.of('ws_1'), OWNER.taskId))
+        ?.baseMovedConflicts,
+    ).toEqual([]);
+  });
+
   it('remembers each review task that ran on it once', () => {
     const reviewed = noted().recordReview(REVIEW).recordReview(REVIEW);
 

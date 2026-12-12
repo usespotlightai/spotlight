@@ -7,4 +7,6 @@ export type PullRequestConflictedIntegrationEvent = {
   readonly repository: string;
   readonly branch: string | null;
   readonly base: string;
+  readonly baseMoved: boolean;
+  readonly at: string;
 };

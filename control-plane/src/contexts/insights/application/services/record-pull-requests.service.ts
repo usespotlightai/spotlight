@@ -29,6 +29,13 @@ export interface PullRequestPurgedByGitHub {
   readonly updatedAt: Date;
 }
 
+export interface PullRequestConflicted {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: PullRequestUrl;
+  readonly baseMoved: boolean;
+  readonly at: Date;
+}
+
 export interface PullRequestOwned {
   readonly workspaceId: WorkspaceId;
   readonly pullRequest: PullRequestUrl;
@@ -60,6 +67,12 @@ export class RecordPullRequests {
   purgedByGitHub(purged: PullRequestPurgedByGitHub): Promise<void> {
     return this.changing(purged, null, (record) =>
       record.purgedByGitHub(purged.updatedAt),
+    );
+  }
+
+  conflicted(conflicted: PullRequestConflicted): Promise<void> {
+    return this.changing(conflicted, null, (record) =>
+      record.conflicted(conflicted),
     );
   }
 

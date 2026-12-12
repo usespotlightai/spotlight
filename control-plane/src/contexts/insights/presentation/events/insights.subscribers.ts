@@ -58,6 +58,10 @@ import {
   type MemoriesUsedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/memories-used.integration-event';
 import {
+  PULL_REQUEST_CONFLICTED,
+  type PullRequestConflictedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-conflicted.integration-event';
+import {
   PULL_REQUEST_OPENED,
   type PullRequestOpenedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-opened.integration-event';
@@ -426,6 +430,17 @@ export const insightsSubscribers = (
         workspaceId: WorkspaceId.of(event.workspaceId),
         pullRequest: PullRequestUrl.of(event.pullRequest),
         observed: observedPullRequestOf(event),
+      }),
+  ),
+  subscribing<PullRequestConflictedIntegrationEvent>(
+    'insights.record-base-moved-conflict',
+    [PULL_REQUEST_CONFLICTED],
+    (event) =>
+      handlers.recording.conflicted({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: PullRequestUrl.of(event.pullRequest),
+        baseMoved: event.baseMoved,
+        at: new Date(event.at),
       }),
   ),
   subscribing<PullRequestPurgedIntegrationEvent>(

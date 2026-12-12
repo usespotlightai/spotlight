@@ -1,0 +1,1 @@
+ALTER TABLE "pull_request_record" ADD COLUMN "base_moved_conflicts" jsonb DEFAULT '[]'::jsonb NOT NULL;

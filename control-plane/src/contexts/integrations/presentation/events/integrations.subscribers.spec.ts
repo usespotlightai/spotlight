@@ -188,6 +188,8 @@ describe('integrationsSubscribers', () => {
       repository: 'acme/api',
       branch: 'spotlight/fix-the-queue',
       base: 'main',
+      baseMoved: false,
+      at: '2026-11-20T00:00:00.000Z',
     };
 
     await subscriber?.handle(event, anOutboxRecord('evt_1'));

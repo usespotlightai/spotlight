@@ -23,9 +23,11 @@ const endsAfter = (
   );
 };
 
+// When the run's work came back to its station: the end of the first later run there, unless Spotlight sent it back for a base-moved conflict (#1351), and no run's own send-back followed that conflict.
 export const followedAtOf = (
   record: RunRecord,
   records: readonly RunRecord[],
+  baseMovedConflicts: readonly Date[] = [],
 ): Date | null => {
   const { end } = record;
 
@@ -43,9 +45,36 @@ export const followedAtOf = (
     return otherEnd &&
       atSamePlace(end, otherEnd) &&
       endsAfter({ record: other, end: otherEnd }, { record, end })
-      ? [otherEnd.endedAt.getTime()]
+      ? [otherEnd]
       : [];
   });
+  const next = later.reduce<RunEnd | null>(
+    (first, each) =>
+      first === null || each.endedAt.getTime() < first.endedAt.getTime()
+        ? each
+        : first,
+    null,
+  );
 
-  return later.length > 0 ? new Date(Math.min(...later)) : null;
+  if (!next) {
+    return null;
+  }
+
+  const cameBackAt = next.queuedAt ?? next.startedAt ?? next.endedAt;
+  const between = (at: Date, from: Date): boolean =>
+    at.getTime() > from.getTime() && at.getTime() <= cameBackAt.getTime();
+  // A run elsewhere that sent the work back after the conflict may have sent it for findings of its own: a send-back is never all the base's doing (#1366).
+  const sentBackAfter = (conflict: Date): boolean =>
+    records.some(
+      (other) =>
+        other.workspaceId.equals(record.workspaceId) &&
+        other.passed !== null &&
+        other.passed.to.equals(end.location.stationId) &&
+        between(other.passed.at, conflict),
+    );
+  const baseMoved = baseMovedConflicts.some(
+    (at) => between(at, end.endedAt) && !sentBackAfter(at),
+  );
+
+  return baseMoved ? null : next.endedAt;
 };

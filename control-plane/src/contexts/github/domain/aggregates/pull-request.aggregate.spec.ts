@@ -1272,7 +1272,7 @@ describe('PullRequest', () => {
       ).toBeNull();
     });
 
-    it('says a pull request born conflicting conflicts', () => {
+    it('says a pull request born conflicting conflicts as pushed, not because its base moved', () => {
       const conflicting = opened().readMergeability(CONFLICTS, LATER);
 
       expect(conflicting.mergeable).toBe(false);
@@ -1284,8 +1284,68 @@ describe('PullRequest', () => {
           Repository.of('acme/api'),
           'fix/uploads',
           'main',
+          false,
+          LATER,
         ),
       ]);
+    });
+
+    it('says a conflict came of its base moving only when its head as pushed was read merging', () => {
+      const conflicted = (pullRequest: PullRequest) =>
+        pullRequest
+          .pullEvents()
+          .filter(
+            (each): each is PullRequestConflicted =>
+              each instanceof PullRequestConflicted,
+          )
+          .map((each) => each.baseMoved);
+      const pushedAndMerging = () =>
+        stored(stored(opened()).recordPush(pushing)).readMergeability(
+          MERGES,
+          LATER,
+        );
+
+      expect(
+        conflicted(
+          stored(stored(pushedAndMerging()).baseMoved(LATER)).readMergeability(
+            CONFLICTS,
+            LATER,
+          ),
+        ),
+      ).toEqual([true]);
+      // Pushed, and the base moved before GitHub answered: the head may have conflicted as pushed, so the cause is unknown, and the run's.
+      expect(
+        conflicted(
+          stored(
+            stored(opened()).recordPush(pushing).baseMoved(LATER),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([false]);
+      // Read merging, then pushed again: the new head was never read merging.
+      expect(
+        conflicted(
+          stored(
+            stored(stored(pushedAndMerging()).baseMoved(LATER)).recordPush(
+              pushing,
+            ),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([false]);
+      // Still known merging through an unknown read and a held read.
+      expect(
+        conflicted(
+          stored(
+            stored(
+              stored(
+                stored(pushedAndMerging()).baseMoved(LATER),
+              ).readMergeability(
+                MergeabilityRead.of({ ...CONFLICTS, mergeable: null }),
+                LATER,
+              ),
+            ).mergeabilityHeldUntil(LATER),
+          ).readMergeability(CONFLICTS, LATER),
+        ),
+      ).toEqual([true]);
     });
 
     it('says it conflicts when it starts to conflict', () => {
