@@ -826,6 +826,9 @@ const PAUSE_MS = 200;
 // The steps that drive tens of live runs, with room for a loaded machine.
 const LIVE_RUNS_MS = 420_000;
 
+// A gate that drains a replay of tens of fake runs: a seed takes 40 to 90 s on a loaded runner.
+const REPLAY_RUNS_MS = 240_000;
+
 const gate = async <T>(
   line: GoldenLine,
   name: string,
@@ -1054,13 +1057,14 @@ const improvementLoop = (variant: Variant): void => {
                 ),
             ),
           () => drainedFor(variant),
+          REPLAY_RUNS_MS,
         );
 
         const reading = await calibrationOf(line);
 
         expect(reading.status, JSON.stringify(reading)).toBe('tracks-live');
       },
-      180_000,
+      LIVE_RUNS_MS,
     );
 
     step(
@@ -1097,6 +1101,7 @@ const improvementLoop = (variant: Variant): void => {
           'the first iteration',
           async () => (await searchRow(searchId))?.state === 'searching',
           () => drainedFor(variant),
+          REPLAY_RUNS_MS,
         );
 
         const agent = await leasedSearchRun(searchId, 1);
@@ -1118,6 +1123,7 @@ const improvementLoop = (variant: Variant): void => {
             await drainedFor(variant);
             await judged();
           },
+          REPLAY_RUNS_MS,
         );
 
         const read = await searchOf(searchId);
@@ -1127,7 +1133,7 @@ const improvementLoop = (variant: Variant): void => {
           name: variant.fix.name,
         });
       },
-      180_000,
+      LIVE_RUNS_MS,
     );
 
     step(

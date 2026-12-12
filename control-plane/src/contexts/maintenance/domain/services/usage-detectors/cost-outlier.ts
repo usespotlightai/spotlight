@@ -349,11 +349,16 @@ const findingOf = (input: {
   const recent = measured.runs;
   const money = (amount: number) => moneyOf(amount, baseline.currency);
   const ratio = timesOf(measured.value / baseline.amount);
+  // One run a task, so the pattern names as many of its tasks as it can: a search classes it on them.
   const costliest = [...recent]
     .sort(
       (a, b) =>
         b.cost.amount - a.cost.amount ||
         a.runId.value.localeCompare(b.runId.value),
+    )
+    .filter(
+      (each, place, sorted) =>
+        sorted.findIndex((other) => other.taskId.equals(each.taskId)) === place,
     )
     .slice(0, MAX_FINDING_EXAMPLES);
   const succeeded = succeededOf(recent);
