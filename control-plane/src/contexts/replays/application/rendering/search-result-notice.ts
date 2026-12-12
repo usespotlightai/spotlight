@@ -27,6 +27,7 @@ import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import type { SearchPlan } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 import type {
@@ -223,6 +224,11 @@ export interface SearchSummary {
     readonly name: string;
     readonly proof: CandidateProof;
   }[];
+  // The plan it ran, when the line's search month sized it down from the one its policy asked for (R11-P3-31).
+  readonly sized?: {
+    readonly ran: SearchPlan;
+    readonly from: SearchPlan;
+  } | null;
 }
 
 const counted = (count: number, one: string, many: string): string =>
@@ -402,6 +408,16 @@ const ceilingOf = (
   ];
 };
 
+const planOf = (plan: SearchPlan): string =>
+  `${counted(plan.iterations, 'iteration', 'iterations')} of ${counted(plan.perIteration, 'candidate', 'candidates')}`;
+
+const sizedOf = (summary: SearchSummary): readonly string[] =>
+  summary.sized
+    ? [
+        `To fit the line's search month, it ran ${planOf(summary.sized.ran)}, not the ${planOf(summary.sized.from)} its policy asks for.`,
+      ]
+    : [];
+
 const resultsOf = (
   summary: SearchSummary,
   results: readonly RequestedResult[],
@@ -410,6 +426,7 @@ const resultsOf = (
   ...results.map(requestedResultOf(summary)),
   ...checksOf(summary),
   ...ceilingOf(summary, results),
+  ...sizedOf(summary),
 ];
 
 const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;

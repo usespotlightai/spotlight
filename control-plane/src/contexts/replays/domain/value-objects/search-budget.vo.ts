@@ -39,6 +39,12 @@ export interface SearchCeilingSplit {
   readonly iteration: Money;
 }
 
+// What a search plans: its iterations, and the candidates each proposes.
+export interface SearchPlan {
+  readonly iterations: number;
+  readonly perIteration: number;
+}
+
 const counted = (value: number, max: number, what: string, min = 1): number => {
   if (!Number.isInteger(value) || value < min || value > max) {
     throw new InvalidSearchError(`${what} must be from ${min} to ${max}`);
@@ -57,7 +63,20 @@ export class SearchBudget {
     readonly repeats: number,
     readonly agentRuns: boolean,
     readonly judgingPart: Money,
+    // The larger plan its policy asked for, when its month sized it down to this one (R11-P3-31).
+    readonly sizedFrom: SearchPlan | null = null,
   ) {
+    if (
+      sizedFrom &&
+      (sizedFrom.iterations < iterations ||
+        sizedFrom.perIteration < perIteration ||
+        (sizedFrom.iterations === iterations &&
+          sizedFrom.perIteration === perIteration))
+    ) {
+      throw new InvalidSearchError(
+        'a search is sized down only from a larger plan',
+      );
+    }
     if (
       !judgingPart.sameCurrencyAs(ceiling) ||
       !judgingPart.isWithin(ceiling)
@@ -76,8 +95,10 @@ export class SearchBudget {
     repeats?: number;
     agentRuns?: boolean;
     judgingPart?: Money;
+    sizedFrom?: SearchPlan | null;
   }): SearchBudget {
     const ceiling = Money.ceiling(input.ceiling.amount, input.ceiling.currency);
+    const { sizedFrom } = input;
 
     return new SearchBudget(
       counted(input.iterations, MAX_ITERATIONS, 'iterations'),
@@ -95,6 +116,20 @@ export class SearchBudget {
       counted(input.repeats ?? 1, MAX_REPEATS, 'repeats'),
       input.agentRuns ?? true,
       input.judgingPart ?? Money.none(ceiling.currency),
+      sizedFrom
+        ? {
+            iterations: counted(
+              sizedFrom.iterations,
+              MAX_ITERATIONS,
+              'iterations sized down from',
+            ),
+            perIteration: counted(
+              sizedFrom.perIteration,
+              MAX_PER_ITERATION,
+              'candidates per iteration sized down from',
+            ),
+          }
+        : null,
     );
   }
 
@@ -126,27 +161,43 @@ export class SearchBudget {
 
   // Fewer candidates per iteration, at most the current, at the same ceiling.
   withPerIteration(perIteration: number): SearchBudget {
-    return new SearchBudget(
-      this.iterations,
-      counted(perIteration, this.perIteration, 'candidates per iteration'),
-      this.ceiling,
-      this.concurrency,
-      this.repeats,
-      this.agentRuns,
-      this.judgingPart,
-    );
+    return this.sizedTo({
+      iterations: this.iterations,
+      perIteration: counted(
+        perIteration,
+        this.perIteration,
+        'candidates per iteration',
+      ),
+    });
   }
 
   // Fewer iterations, at most the current, at the same ceiling.
   withIterations(iterations: number): SearchBudget {
+    return this.sizedTo({
+      iterations: counted(iterations, this.iterations, 'iterations'),
+      perIteration: this.perIteration,
+    });
+  }
+
+  // A smaller plan remembers the one first asked for.
+  private sizedTo(plan: SearchPlan): SearchBudget {
+    const from = this.sizedFrom ?? {
+      iterations: this.iterations,
+      perIteration: this.perIteration,
+    };
+    const smaller =
+      plan.iterations < from.iterations ||
+      plan.perIteration < from.perIteration;
+
     return new SearchBudget(
-      counted(iterations, this.iterations, 'iterations'),
-      this.perIteration,
+      plan.iterations,
+      plan.perIteration,
       this.ceiling,
       this.concurrency,
       this.repeats,
       this.agentRuns,
       this.judgingPart,
+      smaller ? from : null,
     );
   }
 
@@ -162,6 +213,7 @@ export class SearchBudget {
       this.repeats,
       this.agentRuns,
       Money.of(raised.amount * this.judgingShare, raised.currency),
+      this.sizedFrom,
     );
   }
 
@@ -175,6 +227,7 @@ export class SearchBudget {
       this.repeats,
       this.agentRuns,
       judgingPart,
+      this.sizedFrom,
     );
   }
 

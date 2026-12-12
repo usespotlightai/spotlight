@@ -436,6 +436,10 @@ export class NoticeSearchResults {
       },
       checks: replayChecksOf(replays.map((each) => each.outcome())),
       flagged: flaggedOf(scored),
+      sized: search.budget.sizedFrom && {
+        ran: search.budget,
+        from: search.budget.sizedFrom,
+      },
       proofs: search.proposals.flatMap((proposal) => {
         const proof = proofFor(search.pick?.proofs, proposal.candidateId);
 

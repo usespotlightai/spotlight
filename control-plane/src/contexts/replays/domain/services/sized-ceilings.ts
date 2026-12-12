@@ -176,12 +176,16 @@ export const searchBudgetOf = (
       return { kind: 'fits', budget: smallest };
     }
 
-    if (!largestLeft && smallest.ceiling.isWithin(month.left)) {
+    if (
+      !largestLeft &&
+      plan.iterations === 1 &&
+      smallest.ceiling.isWithin(month.left)
+    ) {
       largestLeft = smallest;
     }
   }
 
-  // Past half the month, the largest plan what is left holds, not one candidate (R11-P3-31).
+  // Past half the month, one iteration with as many candidates as what is left holds, not more iterations (#1364) nor fewer candidates (R11-P3-31).
   return largestLeft
     ? { kind: 'fits', budget: largestLeft }
     : fittingIn(smallest, month);

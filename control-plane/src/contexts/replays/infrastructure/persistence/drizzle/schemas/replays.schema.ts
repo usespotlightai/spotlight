@@ -309,6 +309,11 @@ export interface StoredSplitEntry {
   readonly taskId: string;
 }
 
+export interface StoredSearchPlan {
+  readonly iterations: number;
+  readonly perIteration: number;
+}
+
 export interface StoredSplit {
   readonly searched: readonly StoredSplitEntry[];
   readonly heldOut: readonly StoredSplitEntry[];
@@ -811,6 +816,8 @@ export const replaySearch = pgTable(
     effort: text('effort'),
     iterations: integer('iterations').notNull(),
     perIteration: integer('per_iteration').notNull(),
+    // The larger plan its policy asked for, when its month sized it down (R11-P3-31).
+    sizedFrom: jsonb('sized_from').$type<StoredSearchPlan>(),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
     // The part of the ceiling kept for judging its runs, in its currency (R10-21).

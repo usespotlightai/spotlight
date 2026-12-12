@@ -16,6 +16,7 @@ import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
+import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -202,6 +203,17 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
     ).toEqual({ kind: 'fits', budget: planOf(1).withCeiling(oneIteration) });
   });
 
+  it('past half the month, plans one iteration even when what is left holds more (#1364)', () => {
+    // Half of it holds not even one candidate, and what is left holds two iterations.
+    const month = least.amount * 2 - 2;
+
+    expect(needAt(2).amount).toBeLessThanOrEqual(month);
+    expect(sizing({ ceiling: month, left: month })).toEqual({
+      kind: 'fits',
+      budget: planOf(1).withCeiling(oneIteration),
+    });
+  });
+
   it('refuses, naming its smallest plan, when even that does not fit what is left', () => {
     expect(sizing({ ceiling: 1_000, left: least.amount - 1 })).toEqual({
       kind: 'over-month',
@@ -245,6 +257,22 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
     expect(() => ASKED.withPerIteration(ASKED.perIteration + 1)).toThrow(
       'candidates per iteration',
     );
+  });
+
+  it('remembers the plan it was asked with once sized down, and only then (R11-P3-31)', () => {
+    expect(ASKED.withIterations(ASKED.iterations).sizedFrom).toBeNull();
+    expect(planOf(1, 1).withCeiling(usd(5)).sizedFrom).toEqual({
+      iterations: ASKED.iterations,
+      perIteration: ASKED.perIteration,
+    });
+    expect(() =>
+      SearchBudget.of({
+        iterations: 2,
+        perIteration: 2,
+        ceiling: usd(5),
+        sizedFrom: { iterations: 2, perIteration: 2 },
+      }),
+    ).toThrow('sized down only from a larger plan');
   });
 
   it('keeps the ceiling it was asked with until a run is priced', () => {

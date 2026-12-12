@@ -207,6 +207,20 @@ describe('SearchResultWording', () => {
     ]);
   });
 
+  it('says when the line\'s search month sized the search down from the plan its policy asks for (R11-P3-31)', () => {
+    expect(
+      SearchResultWording.declined('Build', 'no-candidate', [], {
+        ...SUMMARY,
+        sized: {
+          ran: { iterations: 1, perIteration: 1 },
+          from: { iterations: 3, perIteration: 2 },
+        },
+      }).points.at(-1),
+    ).toBe(
+      "To fit the line's search month, it ran 1 iteration of 1 candidate, not the 3 iterations of 2 candidates its policy asks for.",
+    );
+  });
+
   it('tells why the search ended before the asked candidate finished, and how it did until then', () => {
     expect(
       SearchResultWording.stopped(
