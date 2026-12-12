@@ -651,15 +651,14 @@ describe('StationChangeTests', () => {
 
     const refused = await asked();
     const reason = refused.outcome === 'refused' ? refused.reason : '';
-    const needs = Number(
-      /^This search needs (\d+\.\d\d) USD/.exec(reason)?.[1],
-    );
+    const needs = Number(/smallest plan of (\d+\.\d\d) USD/.exec(reason)?.[1]);
 
     expect(refused).toMatchObject({ code: 'monthly-ceiling' });
     // It names its own smallest plan, which the month cannot hold, not the line's 10 USD search setting.
     expect(needs).toBeGreaterThan(20);
-    expect(reason).toContain(
-      `of 20.00 USD monthly_ceiling left until 2026-11-01; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
+    // No month at 20 USD holds it, so no reset is offered (R11-P3-31).
+    expect(reason).toBe(
+      `No month at 20.00 USD monthly_ceiling holds this search's smallest plan of ${needs.toFixed(2)} USD; raise monthly_ceiling to at least ${needs.toFixed(2)} USD.`,
     );
 
     policy = policyOf({
@@ -722,7 +721,7 @@ describe('StationChangeTests', () => {
     expect(withoutAgent).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /^This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD/,
+        /^(This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD|No month at \d+\.\d\d USD monthly_ceiling holds this search's smallest plan)/,
       ) as unknown,
     });
     expect(withoutAgent).not.toMatchObject({
@@ -792,7 +791,7 @@ describe('StationChangeTests', () => {
     expect(await asked()).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /^This search needs (\d+\.\d\d) USD, but the line's searches have 5\.00 USD of 10\.00 USD monthly_ceiling left until \d{4}-\d\d-01; raise monthly_ceiling to at least \d+\.\d\d USD and the search ceiling to \1 USD\.$/,
+        /^No month at 10\.00 USD monthly_ceiling holds this search's smallest plan of (\d+\.\d\d) USD; raise monthly_ceiling to at least \1 USD and the search ceiling to \1 USD\.$/,
       ) as unknown,
     });
   });

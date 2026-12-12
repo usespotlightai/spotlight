@@ -458,6 +458,11 @@ const monthlyCeiling = (
   const verb =
     room.sizedFrom && setting === 'monthly_ceiling' ? 'set' : 'raise';
 
+  // No month's reset helps a search whose smallest plan is more than the whole month (R11-P3-31).
+  if (!planned.isWithin(room.ceiling)) {
+    return `No month at ${money(room.ceiling)} ${setting} holds this search's smallest plan of ${money(planned)}; ${verb} ${setting} to at least ${money(planned)}${alsoCeiling}.`;
+  }
+
   return `This search needs ${money(planned)}, but ${spenders} have ${money(room.committed.leftUnder(room.ceiling))} of ${money(room.ceiling)} ${setting} left until ${until}; ${verb} ${setting} to at least ${money(room.committed.plus(planned))}${alsoCeiling}.`;
 };
 

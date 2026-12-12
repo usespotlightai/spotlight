@@ -142,6 +142,15 @@ describe('ReplaySet', () => {
       ]);
     });
 
+    it('counts as a change of its runs, so a reading from before it is not reused (R11-P3-31)', () => {
+      const set = aSet(2);
+
+      expect(set.changedAt.getTime()).toBeLessThan(LATER.getTime());
+      expect(
+        set.drop(RunId.of('original_0'), LATER, SetUsers.none()).changedAt,
+      ).toEqual(LATER);
+    });
+
     it('forgets runs it dropped longer ago than any refresh would take them back', () => {
       const later = new Date(NOW.getTime() + 91 * 24 * 60 * 60 * 1_000);
       const dropped = aSet(2)

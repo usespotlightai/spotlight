@@ -5,6 +5,7 @@ import {
   refusedRecheckAfter,
   schedulesCrowded,
   monthStartOf,
+  monthRecheckAfter,
   nextMonthStartOf,
   requestRefusalOf,
   type SetInput,
@@ -398,6 +399,18 @@ describe('month starts', () => {
   it('starts each UTC month on its first day', () => {
     expect(monthStartOf(NOW)).toEqual(new Date('2026-10-01T00:00:00.000Z'));
     expect(nextMonthStartOf(new Date('2026-12-31T23:59:59.000Z'))).toEqual(
+      new Date('2027-01-01T00:00:00.000Z'),
+    );
+  });
+
+  it('looks at a sized search the month refused again daily, but at one no whole month holds only next month (R11-P3-31)', () => {
+    const sized = { ceilingSized: true, periodMilliseconds: 7 * 86_400_000 };
+    const at = new Date('2026-12-12T09:00:00.000Z');
+
+    expect(monthRecheckAfter(at, sized)).toEqual(
+      new Date('2026-12-13T09:00:00.000Z'),
+    );
+    expect(monthRecheckAfter(at, sized, 'beyond-month')).toEqual(
       new Date('2027-01-01T00:00:00.000Z'),
     );
   });
