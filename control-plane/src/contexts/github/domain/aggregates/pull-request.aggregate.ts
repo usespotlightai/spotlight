@@ -732,8 +732,16 @@ export class PullRequest extends EventRecorder {
       : this;
   }
 
-  // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict.
-  readMergeability(read: MergeabilityRead, now: Date): PullRequest {
+  // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict. An answer to an earlier ask is stale once a push, base move or reopening asked anew, so it changes nothing: the new ask is read.
+  readMergeability(
+    read: MergeabilityRead,
+    now: Date,
+    asked: MergeabilityDue | null = this.props.mergeabilityDue,
+  ): PullRequest {
+    if (asked !== null && !asked.sameAs(this.props.mergeabilityDue)) {
+      return this;
+    }
+
     if (this.state !== 'open' || read.state !== 'open') {
       return this.props.mergeabilityDue === null
         ? this
@@ -763,11 +771,14 @@ export class PullRequest extends EventRecorder {
         );
   }
 
-  // GitHub gave no answer: it is asked again after a longer wait, and no more once the reads ran out.
-  mergeabilityUnread(now: Date): PullRequest {
+  // GitHub gave no answer: it is asked again after a longer wait, and no more once the reads ran out, until its head or base moves.
+  mergeabilityUnread(
+    now: Date,
+    asked: MergeabilityDue | null = this.props.mergeabilityDue,
+  ): PullRequest {
     const due = this.props.mergeabilityDue;
 
-    return due === null
+    return due === null || (asked !== null && !asked.sameAs(due))
       ? this
       : this.withoutEvent({
           ...this.props,

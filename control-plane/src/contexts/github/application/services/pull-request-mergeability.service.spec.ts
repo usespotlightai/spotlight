@@ -29,12 +29,15 @@ const urlOf = (number: number) =>
 const recorded = (
   number: number,
   state: 'open' | 'merged' = 'open',
+  repository: Repository = REPOSITORY,
 ): PullRequest => {
   const first = PullRequest.fromWebhook(
     WORKSPACE,
     {
-      url: urlOf(number),
-      repository: REPOSITORY,
+      url: PullRequestUrl.of(
+        `https://github.com/${repository.value}/pull/${number}`,
+      ),
+      repository,
       number,
       title: `Change ${number}`,
       body: null,
@@ -132,6 +135,7 @@ const mergeabilityOver = (
     ),
     dispatched,
     github,
+    logger,
     rows,
     at: (when: Date) => {
       now = when;
@@ -216,7 +220,7 @@ describe('PullRequestMergeability', () => {
       ]);
     });
 
-    it('waits for the reset when GitHub’s allowance for background work is spent', async () => {
+    it('holds the pull requests of an installation whose allowance for background work is spent until it resets, asking GitHub no more', async () => {
       const { service, github, rows, at } = mergeabilityOver(
         [recorded(17), recorded(18)],
         [new UpstreamLimitError('mergeability', RESET), MERGES],
@@ -226,11 +230,87 @@ describe('PullRequestMergeability', () => {
 
       expect(github.mergeabilityOf).toHaveBeenCalledTimes(1);
       expect(rows.get(urlOf(17).value)?.mergeabilityDue?.at).toEqual(RESET);
+      expect(rows.get(urlOf(18).value)?.mergeabilityDue?.at).toEqual(RESET);
 
       at(LATER);
       await service.readDue();
-      expect(rows.get(urlOf(17).value)?.mergeabilityDue?.at).toEqual(RESET);
+      expect(github.mergeabilityOf).toHaveBeenCalledTimes(1);
+
+      at(RESET);
+      await service.readDue();
+      expect(rows.get(urlOf(17).value)?.mergeable).toBe(true);
       expect(rows.get(urlOf(18).value)?.mergeable).toBe(true);
+    });
+
+    it('reads another installation’s pull requests in the same pass while one installation’s allowance is spent', async () => {
+      const other = recorded(5, 'open', Repository.of('globex/web'));
+      const { service, github, rows } = mergeabilityOver(
+        [recorded(17), recorded(18), other],
+        [new UpstreamLimitError('mergeability', RESET), MERGES],
+      );
+
+      await service.readDue();
+
+      expect(github.mergeabilityOf).toHaveBeenCalledTimes(2);
+      expect(rows.get(other.url.value)?.mergeable).toBe(true);
+      expect(rows.get(urlOf(18).value)?.mergeabilityDue?.at).toEqual(RESET);
+    });
+
+    it('reads every due pull request a busy base marked within one pass, beyond a single batch', async () => {
+      const many = Array.from({ length: 45 }, (_, at) => recorded(100 + at));
+      const { service, github, rows } = mergeabilityOver(many);
+
+      expect(await service.readDue()).toBe(45);
+
+      expect(github.mergeabilityOf).toHaveBeenCalledTimes(45);
+      expect(
+        [...rows.values()].every((each) => each.mergeabilityDue === null),
+      ).toBe(true);
+    });
+
+    it('drops an answer to an ask a push made stale, and reads the push', async () => {
+      const { service, dispatched, github, rows } = mergeabilityOver(
+        [recorded(18)],
+        [{ ...MERGES, mergeable: false }, MERGES],
+      );
+      github.mergeabilityOf.mockImplementationOnce(async () => {
+        const pushed = rows.get(urlOf(18).value);
+
+        if (pushed) {
+          rows.set(pushed.url.value, pushed.baseMoved(LATER));
+        }
+
+        return { ...MERGES, mergeable: false };
+      });
+
+      await service.readDue();
+
+      expect(dispatched).toEqual([]);
+      expect(rows.get(urlOf(18).value)?.mergeable).toBeNull();
+      expect(rows.get(urlOf(18).value)?.mergeabilityDue?.at).toEqual(LATER);
+    });
+
+    it('says so when GitHub never answered within the reads, and reads it again when its base moves', async () => {
+      const { service, logger, rows, at } = mergeabilityOver(
+        [recorded(18)],
+        [{ ...MERGES, mergeable: null }],
+      );
+      let when = NOW;
+
+      for (let read = 0; read < 8; read += 1) {
+        at(when);
+        await service.readDue();
+        when = new Date(when.getTime() + 60 * 60_000);
+      }
+
+      expect(rows.get(urlOf(18).value)?.mergeabilityDue).toBeNull();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ pullRequest: urlOf(18).value, reads: 8 }),
+        expect.stringContaining('read again when its head or base moves'),
+      );
+
+      await service.baseMoved(FROM, REPOSITORY);
+      expect(rows.get(urlOf(18).value)?.mergeabilityDue?.unknownReads).toBe(0);
     });
 
     it('reads the rest when reading one fails, and reads that one again later', async () => {

@@ -38,6 +38,15 @@ export class MergeabilityDue {
     return new MergeabilityDue(resetsAt, this.unknownReads);
   }
 
+  // The same ask: a push, a base move or a reopening since asks anew, so an answer to this one is stale.
+  sameAs(other: MergeabilityDue | null): boolean {
+    return (
+      other !== null &&
+      other.at.getTime() === this.at.getTime() &&
+      other.unknownReads === this.unknownReads
+    );
+  }
+
   isDueBy(now: Date): boolean {
     return this.at.getTime() <= now.getTime();
   }
