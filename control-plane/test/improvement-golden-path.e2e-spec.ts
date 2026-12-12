@@ -24,7 +24,7 @@ import {
 } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { TEST_USER_HEADER, usageDetectionLooked } from './support/app';
@@ -366,15 +366,34 @@ const applied = async (
 interface LiveTask {
   readonly cost: number;
   readonly sentBack: boolean;
+  // Left open, the task's runs read as succeeded only because Implementation handed them on.
+  readonly merged?: boolean;
 }
 
 interface LiveRun {
   readonly taskId: string;
   readonly runId: string;
   readonly sentBack: boolean;
+  readonly pullRequest: number;
+  readonly merged: boolean;
 }
 
 const sandboxes = new Map<string, string>();
+
+const outboxDelivered = async (): Promise<boolean> =>
+  (
+    await db
+      .select({ eventId: schema.eventDelivery.eventId })
+      .from(schema.eventDelivery)
+      .where(
+        and(
+          isNull(schema.eventDelivery.deliveredAt),
+          isNull(schema.eventDelivery.deadLetteredAt),
+          eq(schema.eventDelivery.attempts, 0),
+        ),
+      )
+      .limit(1)
+  ).length === 0;
 
 const CLAIM_PAUSE_MS = 25;
 
@@ -601,9 +620,19 @@ const liveTask = async (line: GoldenLine, task: LiveTask): Promise<LiveRun> => {
     next: 'done',
     note: 'Approved.',
   });
-  await pullRequestMerged(added.id, pullRequest);
+  const merged = task.merged ?? true;
 
-  return { taskId: added.id, runId: first.runId, sentBack: task.sentBack };
+  if (merged) {
+    await pullRequestMerged(added.id, pullRequest);
+  }
+
+  return {
+    taskId: added.id,
+    runId: first.runId,
+    sentBack: task.sentBack,
+    pullRequest,
+    merged,
+  };
 };
 
 // Replays pass, as the merged tasks they replay did, so the judge tracks live.
@@ -952,6 +981,7 @@ const improvementLoop = (variant: Variant): void => {
           const run = await liveTask(line, {
             cost: variant.planted.cost,
             sentBack: each % 4 === 1,
+            merged: false,
           });
 
           ranked(run.taskId, true, each);
@@ -982,6 +1012,15 @@ const improvementLoop = (variant: Variant): void => {
         );
 
         expect(pattern.state).not.toBe('dismissed');
+
+        // The team merges the planted tasks' pull requests once the pattern formed.
+        for (const each of live.filter((run) => !run.merged)) {
+          await pullRequestMerged(each.taskId, each.pullRequest);
+        }
+
+        await eventually(outboxDelivered, WITHIN);
+        // Asked before they merged, the station refused the search for want of a replayable task; it asks again after an hour.
+        clock.shifted(61 * MINUTE_MS);
       },
       120_000,
     );
@@ -1175,7 +1214,10 @@ const improvementLoop = (variant: Variant): void => {
         if (variant.verdict === 'not-worse') {
           expect(cost?.verdict, JSON.stringify(outcome)).not.toBeNull();
           expect(
-            outcome.measures.filter((each) => each.verdict === 'worse'),
+            outcome.measures.filter(
+              // A run's time is how long the fake host took on this machine, which the test does not set.
+              (each) => each.verdict === 'worse' && each.measure !== 'run-time',
+            ),
             JSON.stringify(outcome),
           ).toEqual([]);
         } else {
