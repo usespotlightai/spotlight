@@ -1,7 +1,6 @@
 import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
-import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import type { StartSearch } from '@replays/application/services/start-search.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -15,7 +14,6 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
-import { roomForSearch } from '@replays/domain/services/search-month';
 import {
   BUSY_RECHECK_MS,
   dueVerdict,
@@ -36,7 +34,6 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const DUE_PER_TICK = 20;
@@ -55,7 +52,6 @@ export class AutoSearches implements PendingJobsPort {
     private readonly readiness: CheckSearchReadiness,
     private readonly starting: StartSearch,
     private readonly configs: StationConfigs,
-    private readonly months: SearchMonths,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -116,8 +112,6 @@ export class AutoSearches implements PendingJobsPort {
       busy: await this.busy(stationId),
       crowded: schedulesCrowded(await this.searches.activeOfTeam(set.teamId)),
       pullRequestOpen: await this.pullRequests.openAtStation(stationId),
-      fitsMonth:
-        policy?.enabled === true && (await this.fitsMonth(lineId, policy, now)),
     });
 
     if (verdict.kind === 'wait') {
@@ -277,16 +271,6 @@ export class AutoSearches implements PendingJobsPort {
       },
     );
     return true;
-  }
-
-  private async fitsMonth(
-    lineId: LineId,
-    policy: SearchPolicy,
-    now: Date,
-  ): Promise<boolean> {
-    const { ceilings, tally } = await this.months.of(lineId, policy, now);
-
-    return roomForSearch(ceilings, tally, 'search', policy);
   }
 
   private skipped(

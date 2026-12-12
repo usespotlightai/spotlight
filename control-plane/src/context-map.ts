@@ -291,19 +291,10 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       'calibrationStatusOf',
       'isEnoughToCalibrate',
       'measuresCalibration',
+      'decidesFor',
+      'uncalibratedCauseOf',
     ],
-    rederivedIn: [
-      {
-        at: 'contexts/replays/application/rendering/not-searchable.text.ts',
-        how: 'Inside the owner: the searchability panel and the refusal a pattern shows (station-change-refusals.ts) each re-test the paired tasks and pick their own reason.',
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/replays/domain/aggregates/station-calibration.aggregate.ts',
-        how: 'Inside the owner: the reading kept is the one that reads either side, ignoring the handover question, so a reading of one side can replace the deciding one.',
-        tracked: 'fix queue',
-      },
-    ],
+    rederivedIn: [],
   },
   'search-plan': {
     question:
@@ -321,13 +312,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: [],
     names: ['searchPlanOf', 'searchBudgetOf', 'calibrationPlanOf'],
-    rederivedIn: [
-      {
-        at: 'contexts/replays/domain/services/search-month.ts',
-        how: "Inside the owner: roomForSearch asks for any room left, not the smallest plan, and a person's ask quotes the line's per-search ceiling.",
-        tracked: 'fix queue',
-      },
-    ],
+    rederivedIn: [],
   },
   'monthly-budget': {
     question: "How much may a line's searches spend this month?",

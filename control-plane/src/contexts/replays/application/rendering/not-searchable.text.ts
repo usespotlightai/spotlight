@@ -21,7 +21,7 @@ import type { CalibrationRetry } from '@replays/domain/services/calibration-stop
 import {
   type CalibrationShortfall,
   sentBackLackOf,
-  setLackOf,
+  uncalibratedCauseOf,
 } from '@replays/domain/services/replay-calibration';
 import {
   blocksSearch,
@@ -129,12 +129,7 @@ const uncalibratedWords = (
     question,
   } = reason;
 
-  const lack = setLackOf(
-    question,
-    tasks,
-    { uncorrectedTasks, sentBackTasks },
-    reason,
-  );
+  const lack = uncalibratedCauseOf(reason, reason);
 
   if (lack === 'tasks') {
     const sentBack = sentBackLackOf(question, sentBackTasks, reason);
@@ -176,15 +171,15 @@ const uncalibratedWords = (
       }`,
     };
   }
-  if (retry && (!measured || pairedTasks < minTasks)) {
-    return retryWords(retry);
-  }
-  if (measured && pairedTasks >= minTasks) {
+  if (lack === 'reading-sides') {
     return {
       reason:
         'The last calibration read too few first runs on either side, accepted as they were or sent back.',
       todo: `The replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back. Please start a calibration of the station.`,
     };
+  }
+  if (retry) {
+    return retryWords(retry);
   }
 
   return {
