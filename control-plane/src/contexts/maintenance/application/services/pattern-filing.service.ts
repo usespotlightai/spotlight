@@ -285,10 +285,16 @@ export class PatternFiling {
 
   // A search of the workspace came to its result, or its config pull request settled: what made a station refuse a search (a result still pending, a pull request still open) may have stopped holding. Each refusal is asked again, so the station says afresh whether, and why, it still refuses.
   async searchesSettled(workspaceId: WorkspaceId): Promise<void> {
-    for (const line of await this.lines.all()) {
-      if (line.workspaceId.equals(workspaceId)) {
-        await this.refusalsLifted(line.id, () => true);
-      }
+    const refused = (await this.patterns.ofWorkspace(workspaceId)).filter(
+      (each) => each.searchRefusal !== null,
+    );
+
+    const lines = new Map(
+      refused.map((each) => [each.lineId.value, each.lineId]),
+    );
+
+    for (const lineId of lines.values()) {
+      await this.refusalsLifted(lineId, () => true);
     }
   }
 
