@@ -54,16 +54,16 @@ describe('Insights’ outcome of a merged change, as maintenance reads it (R11-P
       (
         await outcomeOf({
           state: 'measured',
-          worseOn: ['run-time'],
-          runsBefore: 30,
-          runsAfter: 10,
+          measures: [
+            { measure: 'run-time', worse: true, runsBefore: 30, runsAfter: 10 },
+          ],
         })
       ).outcome,
     ).toEqual({
       kind: 'measured',
-      worseOn: ['run-time'],
-      runsBefore: 30,
-      runsAfter: 10,
+      measures: [
+        { measure: 'run-time', worse: true, runsBefore: 30, runsAfter: 10 },
+      ],
     });
   });
 });

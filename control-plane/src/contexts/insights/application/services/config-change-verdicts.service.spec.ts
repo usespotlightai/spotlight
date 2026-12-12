@@ -69,7 +69,7 @@ describe('Insights’ verdict on a merged config pull request at a station (R11-
     ).toEqual({ state: 'superseded' });
   });
 
-  it('names each measure the closed outcome found worse, and none when it was no worse', async () => {
+  it('gives each measure the closed outcome compared, whether it got worse, and its runs', async () => {
     const closed = (measures: readonly MeasureOutcome[]) =>
       verdictOf([
         outcomeAt('station_build', {
@@ -83,43 +83,28 @@ describe('Insights’ verdict on a merged config pull request at a station (R11-
     expect(
       await closed([
         measure('follow-ups-per-run', 'no-clear-difference'),
-        measure('sent-back-or-held-rate', 'worse'),
-        measure('cost-per-successful-run', null),
+        measure('sent-back-or-held-rate', 'worse', 12),
+        measure('run-time', 'better'),
+        measure('cost-per-successful-run', null, 0),
       ]),
     ).toEqual({
       state: 'measured',
-      worseOn: ['sent-back-or-held-rate'],
-      runsBefore: 30,
-      runsAfter: 10,
+      measures: [
+        {
+          measure: 'follow-ups-per-run',
+          worse: false,
+          runsBefore: 30,
+          runsAfter: 10,
+        },
+        {
+          measure: 'sent-back-or-held-rate',
+          worse: true,
+          runsBefore: 12,
+          runsAfter: 10,
+        },
+        { measure: 'run-time', worse: false, runsBefore: 30, runsAfter: 10 },
+      ],
     });
-    expect(
-      await closed([measure('follow-ups-per-run', 'better')]),
-    ).toMatchObject({ state: 'measured', worseOn: [] });
-  });
-
-  it('counts the runs of the measures it names: the worse ones, else the compared ones', async () => {
-    const closed = (measures: readonly MeasureOutcome[]) =>
-      verdictOf([
-        outcomeAt('station_build', {
-          kind: 'closed',
-          at: AT,
-          baseline: 'previous-config',
-          measures,
-        }),
-      ]);
-
-    expect(
-      await closed([
-        measure('follow-ups-per-run', 'no-clear-difference', 30),
-        measure('cost-per-successful-run', 'worse', 12),
-      ]),
-    ).toMatchObject({ runsBefore: 12, runsAfter: 10 });
-    expect(
-      await closed([
-        measure('follow-ups-per-run', 'no-clear-difference', 30),
-        measure('cost-per-successful-run', null, 0),
-      ]),
-    ).toMatchObject({ worseOn: [], runsBefore: 30 });
   });
 
   it('is uncompared when the closed outcome could compare no measure', async () => {

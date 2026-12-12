@@ -351,14 +351,34 @@ export const changeVerdictOf = (
     : verdict('inconclusive', 'low', fewer);
 };
 
-/** Insights' outcome of a merged change at the station (change-outcome): still measuring, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured. */
+/** One measure Insights compared for a merged change at the station: whether it got worse, over how many runs before and after. */
+interface ComparedMeasure {
+  readonly measure: string;
+  readonly worse: boolean;
+  readonly runsBefore: number;
+  readonly runsAfter: number;
+}
+
+/** Insights' outcome of a merged change at the station (change-outcome): still measuring, ended without a comparison (another change replaced it, or no measure could be compared; Insights measures it no further), or measured, with each measure it compared. */
 export type StationOutcome =
   | { readonly kind: 'measuring' | 'uncompared' }
-  | ({ readonly kind: 'measured' } & StationMeasured);
+  | {
+      readonly kind: 'measured';
+      readonly measures: readonly ComparedMeasure[];
+    };
+
+/**
+ * The measures of Insights' outcome that mean harm for a revert: a person had to follow the run up, or sent it back or held it, as a correction faults a run.
+ * Run time, cost and asking a person move with load and with the work itself, so a worse verdict on them alone suggests no revert.
+ */
+const HARM_MEASURES: readonly string[] = [
+  'follow-ups-per-run',
+  'sent-back-or-held-rate',
+];
 
 /**
  * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched for harm on Insights' outcome of the change at the station.
- * Spotlight judges no harm of its own: worse when Insights measured the station worse on any measure, inconclusive when it measured it no worse (it names what it measured) or ended without a comparison, as nothing more will come.
+ * Spotlight judges no harm of its own: worse when Insights measured the station worse on a harm measure, inconclusive when it measured them no worse (it names what it measured) or compared none, or ended without a comparison, as nothing more will come.
  * While Insights still measures, null until the watch ends: then not exercised when no run at the station took the change, else inconclusive.
  * Only worse says something: no harm is no evidence the change helped.
  */
@@ -383,12 +403,22 @@ export const harmVerdictOf = (
 
   switch (outcome.kind) {
     case 'measured': {
-      const { worseOn, runsBefore, runsAfter } = outcome;
+      const compared = outcome.measures.filter((each) =>
+        HARM_MEASURES.includes(each.measure),
+      );
 
-      return verdict(worseOn.length > 0 ? 'worse' : 'inconclusive', {
-        worseOn: [...worseOn],
-        runsBefore,
-        runsAfter,
+      if (compared.length === 0) {
+        return verdict('inconclusive');
+      }
+
+      const worse = compared.filter((each) => each.worse);
+      // The runs of the measures it names: the worse ones, else every harm measure compared.
+      const read = worse.length > 0 ? worse : compared;
+
+      return verdict(worse.length > 0 ? 'worse' : 'inconclusive', {
+        worseOn: worse.map((each) => each.measure),
+        runsBefore: Math.min(...read.map((each) => each.runsBefore)),
+        runsAfter: Math.min(...read.map((each) => each.runsAfter)),
       });
     }
     case 'uncompared':

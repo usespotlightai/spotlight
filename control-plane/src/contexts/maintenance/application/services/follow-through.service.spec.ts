@@ -2080,9 +2080,20 @@ describe('following maintenance through', () => {
             now: NOW,
             outcome: {
               kind: 'measured',
-              worseOn: [],
-              runsBefore: 30,
-              runsAfter: 10,
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+                {
+                  measure: 'sent-back-or-held-rate',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
             },
           });
 
@@ -2149,9 +2160,20 @@ describe('following maintenance through', () => {
             now: NOW,
             outcome: {
               kind: 'measured',
-              worseOn: ['sent-back-or-held-rate'],
-              runsBefore: 30,
-              runsAfter: 10,
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+                {
+                  measure: 'sent-back-or-held-rate',
+                  worse: true,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
             },
           });
 
@@ -2210,9 +2232,20 @@ describe('following maintenance through', () => {
             now: NOW,
             outcome: {
               kind: 'measured',
-              worseOn: [],
-              runsBefore: 30,
-              runsAfter: 10,
+              measures: [
+                {
+                  measure: 'follow-ups-per-run',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+                {
+                  measure: 'sent-back-or-held-rate',
+                  worse: false,
+                  runsBefore: 30,
+                  runsAfter: 10,
+                },
+              ],
             },
           });
 
@@ -2294,9 +2327,20 @@ describe('following maintenance through', () => {
         now: due,
         outcome: {
           kind: 'measured',
-          worseOn: ['follow-ups-per-run'],
-          runsBefore: 30,
-          runsAfter: 10,
+          measures: [
+            {
+              measure: 'follow-ups-per-run',
+              worse: true,
+              runsBefore: 30,
+              runsAfter: 10,
+            },
+            {
+              measure: 'sent-back-or-held-rate',
+              worse: false,
+              runsBefore: 30,
+              runsAfter: 10,
+            },
+          ],
         },
       });
 

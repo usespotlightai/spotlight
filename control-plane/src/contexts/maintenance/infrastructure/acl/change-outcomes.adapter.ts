@@ -25,9 +25,7 @@ export class ChangeOutcomes implements ChangeOutcomesPort {
       case 'measured':
         return {
           kind: 'measured',
-          worseOn: [...verdict.worseOn],
-          runsBefore: verdict.runsBefore,
-          runsAfter: verdict.runsAfter,
+          measures: verdict.measures.map((each) => ({ ...each })),
         };
     }
   }
