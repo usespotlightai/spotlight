@@ -56,6 +56,22 @@ export class RunAcceptance implements RunAcceptancePort {
     );
   }
 
+  async cameBack(runIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (runIds.length === 0) {
+      return new Set();
+    }
+
+    const facts = await this.facts.ofRuns(
+      [...new Set(runIds)].map((each) => RunId.of(each)),
+    );
+
+    return new Set(
+      facts
+        .filter((fact) => fact.stationOutcome === 'came-back')
+        .map((fact) => fact.runId.value),
+    );
+  }
+
   async runNumbers(
     runIds: readonly string[],
   ): Promise<ReadonlyMap<string, number>> {

@@ -23,16 +23,15 @@ const endsAfter = (
   );
 };
 
-// When the run's work came back to its station: the end of the first later run there, unless the send-back that brought it back had an outside cause (R11-P3-34), or Spotlight's own conflict reaction sent it back with no run's send-back after the conflict (#1351).
+// When the run's work came back to its station: the end of the first later run there, unless Spotlight sent it back for a base-moved conflict (#1351), and no run's own send-back followed that conflict.
 export const followedAtOf = (
   record: RunRecord,
   records: readonly RunRecord[],
   baseMovedConflicts: readonly Date[] = [],
-  sentBackOutside = false,
 ): Date | null => {
   const { end } = record;
 
-  if (!end || sentBackOutside) {
+  if (!end) {
     return null;
   }
 
@@ -64,7 +63,7 @@ export const followedAtOf = (
   const cameBackAt = next.queuedAt ?? next.startedAt ?? next.endedAt;
   const between = (at: Date, from: Date): boolean =>
     at.getTime() > from.getTime() && at.getTime() <= cameBackAt.getTime();
-  // A run elsewhere that sent the work back after the conflict judged it: its correction's cause decides, as above.
+  // A run elsewhere that sent the work back after the conflict may have sent it for findings of its own: a send-back is never all the base's doing (#1366).
   const sentBackAfter = (conflict: Date): boolean =>
     records.some(
       (other) =>

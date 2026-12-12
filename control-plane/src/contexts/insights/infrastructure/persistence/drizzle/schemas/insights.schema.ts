@@ -21,6 +21,7 @@ import { PULL_REQUEST_TYPES } from '@insights/domain/value-objects/pull-request-
 import { RUN_ENDINGS } from '@insights/domain/value-objects/run-ending';
 import { RUN_RESOLUTIONS } from '@insights/domain/value-objects/run-resolution';
 import type { BotActivity } from '@insights/domain/value-objects/seen-pull-request.vo';
+import { SEND_BACK_CAUSES } from '@insights/domain/value-objects/send-back-cause';
 import { STATION_OUTCOMES } from '@insights/domain/value-objects/station-outcome';
 import {
   amount,
@@ -115,6 +116,7 @@ export const runStationOutcome = pgEnum(
   'run_station_outcome',
   STATION_OUTCOMES,
 );
+export const runSendBackCause = pgEnum('run_send_back_cause', SEND_BACK_CAUSES);
 export const runLeftOut = pgEnum('run_left_out', LEFT_OUT_CAUSES);
 export const decidingActionKind = pgEnum('deciding_action', DECIDING_ACTIONS);
 export const pullRequestState = pgEnum(
@@ -256,6 +258,8 @@ export const runFact = pgTable(
     ending: runRecordEnding('ending').notNull(),
     resolution: runResolution('resolution').notNull(),
     // Null until the fact is projected again after the column came.
+    // Why the send-back that brought its work back was no failure of the run, as maintenance read it.
+    sendBackCause: runSendBackCause('send_back_cause'),
     stationOutcome: runStationOutcome('station_outcome'),
     ran: boolean('ran').notNull(),
     leftOut: runLeftOut('left_out'),

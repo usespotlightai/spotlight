@@ -61,23 +61,6 @@ describe('followedAtOf', () => {
       ).toBeNull();
     });
 
-    it('is not followed when the send-back that brought the work back had an outside cause, whenever the conflict was recorded (R11-P3-34)', () => {
-      const review = endedRecord('run_review', {
-        stationId: 'station_review',
-        endedAt: new Date('2026-09-30T10:30:30.000Z'),
-      }).passTo(
-        StationPass.of(
-          StationId.of('station_1'),
-          new Date('2026-09-30T10:30:30.000Z'),
-        ),
-      );
-
-      expect(followedAtOf(first, [first, review, back], [], true)).toBeNull();
-      expect(followedAtOf(first, [first, review, back], [], false)).toEqual(
-        SECOND,
-      );
-    });
-
     it('is still followed when the base moved only before the run ended, or after its work came back', () => {
       expect(
         followedAtOf(

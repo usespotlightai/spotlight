@@ -1,5 +1,5 @@
 {
-  "id": "0d275323-25aa-4015-b8e8-c84a31216cf4",
+  "id": "af3f9797-38a2-4aab-9a63-a313bd74f95a",
   "prevId": "2192bf12-dbe2-4b3c-b4bb-6725826d792a",
   "version": "7",
   "dialect": "postgresql",
@@ -6797,6 +6797,13 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "send_back_cause": {
+          "name": "send_back_cause",
+          "type": "run_send_back_cause",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
         },
         "station_outcome": {
           "name": "station_outcome",
@@ -26469,6 +26476,15 @@
         "moved-on",
         "failed",
         "other"
+      ]
+    },
+    "public.run_send_back_cause": {
+      "name": "run_send_back_cause",
+      "schema": "public",
+      "values": [
+        "base-moved",
+        "retracted",
+        "infrastructure-stop"
       ]
     },
     "public.run_size": {

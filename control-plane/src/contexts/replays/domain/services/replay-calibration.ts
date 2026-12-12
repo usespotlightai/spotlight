@@ -281,16 +281,11 @@ export interface CalibrationOriginals {
 }
 
 // The first runs of tasks people accepted at the station: sent back when people sent them back or a correction faults their own work, accepted otherwise. One with a correction grouping has yet to classify is on neither side until it does.
-// The runs on the sent-back side: those people sent back, unless the team retracted the send-back as no fault of the agent's, and those a correction faults.
+// The runs on the sent-back side: those whose work came back to their station by the station-success rule (#1360, R11-P3-34), which leaves out a send-back with an outside cause, and those a correction faults.
 export const sentBackOf = (
-  sentBackByPeople: readonly string[],
+  cameBack: ReadonlySet<string>,
   faulted: ReadonlySet<string>,
-  retracted: ReadonlySet<string>,
-): ReadonlySet<string> =>
-  new Set([
-    ...sentBackByPeople.filter((each) => !retracted.has(each)),
-    ...faulted,
-  ]);
+): ReadonlySet<string> => new Set([...cameBack, ...faulted]);
 
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],

@@ -23,6 +23,7 @@ import type { RunMemories } from '@insights/domain/value-objects/run-memories.vo
 import type { RunResolution } from '@insights/domain/value-objects/run-resolution';
 import type { RunTools } from '@insights/domain/value-objects/run-tools.vo';
 import type { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
+import type { SendBackCause } from '@insights/domain/value-objects/send-back-cause';
 import {
   type StationOutcome,
   stationOutcomeOf,
@@ -66,6 +67,7 @@ export interface RunFactParts {
   readonly endedOutside: LeftOutCause | null;
   readonly supersededAt: Date | null;
   readonly followedAt: Date | null;
+  readonly sendBackCause: SendBackCause | null;
   readonly asked: boolean;
   readonly checks: CheckVerdict | null;
   readonly checkedAt: Date | null;
@@ -114,6 +116,7 @@ export class RunFact implements RunFactParts {
   readonly endedOutside!: LeftOutCause | null;
   readonly supersededAt!: Date | null;
   readonly followedAt!: Date | null;
+  readonly sendBackCause!: SendBackCause | null;
   readonly asked!: boolean;
   readonly checks!: CheckVerdict | null;
   readonly checkedAt!: Date | null;
@@ -196,6 +199,7 @@ export class RunFact implements RunFactParts {
       decidingAction: this.actions.decidingAction,
       taskMerged: this.taskMerged,
       followed: this.followedAt !== null,
+      sentBackOutside: this.sendBackCause !== null,
       asked: this.asked,
       answered: this.actions.answer !== null,
       approvalAnswered: this.approvalAnsweredAt !== null,

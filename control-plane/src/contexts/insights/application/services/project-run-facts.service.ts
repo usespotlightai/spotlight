@@ -293,9 +293,9 @@ export class ProjectRunFacts implements RunFactsMaintenance {
           record,
           taskRecords.get(key) ?? [],
           PullRequestRecord.baseMovedConflictsOf(owned.get(key) ?? []),
-          outside.has(record.runId.value),
         ),
         record.end ? this.endings.outsideCauseOf(record.end) : null,
+        outside.get(record.runId.value) ?? null,
       );
 
       return fact ? [fact] : [];

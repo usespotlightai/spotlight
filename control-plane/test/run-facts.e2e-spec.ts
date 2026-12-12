@@ -926,7 +926,12 @@ describe('run facts', () => {
     await facts.ofRuns([RunId.of('run_moved'), RunId.of('run_own')]);
 
     expect((await factOf('run_moved'))?.stationOutcome).toBe('succeeded');
-    expect((await factOf('run_moved'))?.followedAt).toBeNull();
+    // Its work still came back; the send-back's cause is stored beside it.
+    const moved = await factOf('run_moved');
+
+    expect(moved?.followedAt).toBeInstanceOf(Date);
+    expect(moved?.sendBackCause).toBe('base-moved');
+    expect((await factOf('run_own'))?.sendBackCause).toBeNull();
     expect((await factOf('run_own'))?.stationOutcome).toBe('came-back');
   });
 

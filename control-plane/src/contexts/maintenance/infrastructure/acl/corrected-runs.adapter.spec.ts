@@ -37,7 +37,7 @@ const sentBack = (id: string, run: string) =>
   });
 
 describe('CorrectedRuns (R11-P3-23)', () => {
-  it('names the runs whose correction the team retracted, unless another correction faults them', async () => {
+  it('leaves a run whose only correction the team retracted unfaulted; station success excuses its send-back (R11-P3-34)', async () => {
     const corrections = [
       sentBack('c1', 'run_retracted').retractedBy(LEAD, AT),
       sentBack('c2', 'run_both').retractedBy(LEAD, AT),
@@ -60,7 +60,6 @@ describe('CorrectedRuns (R11-P3-23)', () => {
       ),
     );
 
-    expect([...read.retracted]).toEqual(['run_retracted']);
     expect([...read.faulted].sort()).toEqual(['run_both', 'run_faulted']);
   });
 });
