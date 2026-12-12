@@ -925,6 +925,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-conflict-only-send-back-1",
+      "comment": "Was a run faulted only because its branch conflicts with its base, which no replay meets? is maintenance's to answer; contexts/replays/application/ports/corrected-runs.port.ts is for maintenance, replays. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(maintenance|replays)/"
+      },
+      "to": {
+        "path": "^src/contexts/replays/application/ports/corrected-runs\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-base-moved-1",
       "comment": "Did the base branch take work under the run's pushed head? is github's to answer; contexts/github/application/ports/branch-pushes.port.ts is for github, maintenance. Add a consumer to src/context-map.ts first.",
       "severity": "error",

@@ -11,9 +11,13 @@ const RUNS = [
   'run_faulted',
   'run_awaiting',
   'run_never_kept',
+  'run_conflict_only',
 ];
 
-const sidesOf = (cameBack: readonly string[]) =>
+const sidesOf = (
+  cameBack: readonly string[],
+  conflictOnly: readonly string[] = [],
+) =>
   new UncorrectedRuns(
     {
       // Every task's work was kept at its station in the end, by Insights' rule, but run_never_kept's.
@@ -31,8 +35,9 @@ const sidesOf = (cameBack: readonly string[]) =>
     } satisfies InsightsPort,
     {
       correctedAmong: async () => ({
-        faulted: new Set(['run_faulted']),
+        faulted: new Set(['run_faulted', ...conflictOnly]),
         awaiting: new Set(['run_awaiting']),
+        conflictOnly: new Set(conflictOnly),
       }),
       correctingRepliesAmong: async () => new Map(),
     } satisfies CorrectedRunsPort,
@@ -46,7 +51,11 @@ describe('the sides a calibration reads (R11-P3-34)', () => {
       'run_faulted',
     ]);
 
-    expect([...uncorrected].sort()).toEqual(['run_clean', 'run_excused']);
+    expect([...uncorrected].sort()).toEqual([
+      'run_clean',
+      'run_conflict_only',
+      'run_excused',
+    ]);
     expect([...sentBack].sort()).toEqual(['run_came_back', 'run_faulted']);
   });
 
@@ -55,5 +64,17 @@ describe('the sides a calibration reads (R11-P3-34)', () => {
 
     expect([...uncorrected, ...sentBack]).not.toContain('run_awaiting');
     expect([...uncorrected, ...sentBack]).not.toContain('run_never_kept');
+  });
+
+  it('leaves a first run sent back only for a conflict with its base off both sides, though its work came back (R11-P3-47)', async () => {
+    // Insights fails run_conflict_only at its station: a conflict with the base is still the run's to rebase.
+    const { uncorrected, sentBack, conflictOnly } = await sidesOf(
+      ['run_came_back', 'run_faulted', 'run_conflict_only'],
+      ['run_conflict_only'],
+    );
+
+    expect([...uncorrected].sort()).toEqual(['run_clean', 'run_excused']);
+    expect([...sentBack].sort()).toEqual(['run_came_back', 'run_faulted']);
+    expect([...(conflictOnly ?? [])]).toEqual(['run_conflict_only']);
   });
 });

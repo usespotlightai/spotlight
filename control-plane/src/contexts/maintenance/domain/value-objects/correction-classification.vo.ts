@@ -79,3 +79,19 @@ export const patternClassification = (
 
   return { verdict: 'pattern', patterns };
 };
+
+// The classification with each pattern's copy carrying what the pattern itself is about: a known pattern keeps the concerns it has, whatever the grouper said of it this time (R11-P3-47).
+export const concernedAs = (
+  classification: CorrectionClassification,
+  concernOf: (key: string) => PatternConcern | undefined,
+): CorrectionClassification =>
+  classification.verdict === 'pattern'
+    ? {
+        verdict: 'pattern',
+        patterns: classification.patterns.map((each) => {
+          const concerns = concernOf(each.key) ?? each.concerns;
+
+          return concerns ? { ...each, concerns } : each;
+        }),
+      }
+    : classification;

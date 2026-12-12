@@ -202,6 +202,21 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
   },
+  'conflict-only-send-back': {
+    question:
+      'Was a run faulted only because its branch conflicts with its base, which no replay meets?',
+    owner: 'maintenance',
+    rule: {
+      at: 'contexts/maintenance/domain/services/conflict-only.ts',
+      symbol: 'conflictOnlyRunsOf',
+    },
+    publishedAs: [
+      { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
+    ],
+    consumers: ['replays'],
+    names: ['conflictsOnlyWithBase', 'conflictOnlyRunsOf'],
+    rederivedIn: [],
+  },
   'base-moved': {
     question: "Did the base branch take work under the run's pushed head?",
     owner: 'github',

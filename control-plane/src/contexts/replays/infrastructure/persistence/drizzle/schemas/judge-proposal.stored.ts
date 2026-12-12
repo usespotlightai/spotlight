@@ -80,6 +80,8 @@ export interface StoredCalibrationFigures {
   readonly referenceMisses?: number;
   // Absent on figures stored before R11-P3-14 counted runs that never reached the agent.
   readonly unreachedRuns?: number;
+  // Absent on figures stored before R11-P3-47 left out runs sent back only for a conflict with their base.
+  readonly conflictOnlyRuns?: number;
 }
 
 export interface StoredClaimEffect {

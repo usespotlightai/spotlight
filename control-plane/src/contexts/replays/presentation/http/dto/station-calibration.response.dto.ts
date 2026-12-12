@@ -215,6 +215,12 @@ export class CalibrationReadingResponseDto {
 
   @ApiProperty({
     description:
+      'First runs people sent back only because their branch conflicts with its base. A replay starts from a fixed base and the judge reads the run’s own change, so neither meets the conflict. The reading leaves them out',
+  })
+  readonly conflictOnlyRuns: number;
+
+  @ApiProperty({
+    description:
       'A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together',
   })
   readonly pairedTasks: number;
@@ -265,6 +271,7 @@ export class CalibrationReadingResponseDto {
     );
     this.referenceMisses = reading.referenceMisses;
     this.unreachedRuns = reading.unreachedRuns;
+    this.conflictOnlyRuns = reading.conflictOnlyRuns;
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;

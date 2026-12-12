@@ -1416,6 +1416,8 @@ export const stationCalibration = pgTable(
     referenceMisses: integer('reference_misses').notNull().default(0),
     // Readings kept before R11-P3-14 counted none.
     unreachedRuns: integer('unreached_runs').notNull().default(0),
+    // Readings kept before R11-P3-47 left none out.
+    conflictOnlyRuns: integer('conflict_only_runs').notNull().default(0),
     passRule: jsonb('pass_rule').$type<StoredPassRule>(),
     measuredAt: timestamptz('measured_at').notNull(),
     version: integer('version').notNull().default(0),

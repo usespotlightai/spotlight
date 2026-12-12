@@ -92,6 +92,7 @@ export class StationCalibration extends EventRecorder {
         figures.sentBackTasks,
         figures.referenceMisses,
         figures.unreachedRuns,
+        figures.conflictOnlyRuns,
         ...figures.missedClaims.map((each) => each.failed),
       ].every(isCount) ||
       figures.succeeded > figures.runs ||
@@ -258,6 +259,7 @@ const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.sentBackMeasure === other.sentBackMeasure &&
   one.referenceMisses === other.referenceMisses &&
   one.unreachedRuns === other.unreachedRuns &&
+  one.conflictOnlyRuns === other.conflictOnlyRuns &&
   one.missedClaims.length === other.missedClaims.length &&
   one.missedClaims.every(
     (each, at) =>

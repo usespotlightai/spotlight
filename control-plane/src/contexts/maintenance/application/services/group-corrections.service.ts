@@ -31,6 +31,7 @@ import {
 } from '@maintenance/domain/services/producing-run';
 import {
   type CorrectionClassification,
+  concernedAs,
   NOT_A_PATTERN,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { makerOf } from '@maintenance/domain/value-objects/correction-source';
@@ -378,7 +379,14 @@ export class GroupCorrections implements PendingJobsPort {
           ? correction.attributedTo(counted)
           : correction;
 
-        await this.corrections.save(attributed.classifiedAs(classification));
+        // The correction's copy of each pattern says what the pattern itself is about, which calibration reads (R11-P3-47).
+        await this.corrections.save(
+          attributed.classifiedAs(
+            concernedAs(classification, (key) =>
+              concerns.get(keptKeyOf(absorbedInto, key)),
+            ),
+          ),
+        );
         await this.joined(
           attributed,
           classification,

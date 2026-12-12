@@ -23,7 +23,9 @@ export class UncorrectedRuns {
       };
     }
 
-    const { awaiting } = await this.corrections.correctedAmong(runs);
+    // Runs sent back only for a conflict with their base fail at their station, but neither a replay nor a judge meets the conflict, so they stay off both sides (R11-P3-47).
+    const { awaiting, conflictOnly } =
+      await this.corrections.correctedAmong(runs);
 
     // Both sides are Insights' station-success answer: a task its station kept the work of, and the runs whose work came back or a correction faults.
     return calibrationOriginalsOf(
@@ -32,6 +34,7 @@ export class UncorrectedRuns {
       await this.insights.cameBackOf(runs),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       awaiting,
+      conflictOnly,
     );
   }
 }

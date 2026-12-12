@@ -1,6 +1,6 @@
 {
-  "id": "ef84bdcf-91c8-4f80-a046-9b723b21338f",
-  "prevId": "ff229f07-c6ff-4aeb-8410-a12fbc5055ea",
+  "id": "8036a764-f496-4510-b196-c7aad966907a",
+  "prevId": "ef84bdcf-91c8-4f80-a046-9b723b21338f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -18439,6 +18439,13 @@
           "notNull": true,
           "default": 0
         },
+        "conflict_only_runs": {
+          "name": "conflict_only_runs",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "pass_rule": {
           "name": "pass_rule",
           "type": "jsonb",
@@ -26693,7 +26700,8 @@
       "schema": "public",
       "values": [
         "change",
-        "pull-request"
+        "pull-request",
+        "base-conflict"
       ]
     },
     "public.pattern_route": {
