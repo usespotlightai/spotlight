@@ -8,6 +8,7 @@ import type { GroupCorrections } from '@maintenance/application/services/group-c
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
+import type { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import type { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
@@ -161,9 +162,9 @@ export const maintenanceSubscribers = (
   detecting: UsageDetectionSchedules,
   retractions: CorrectionRetractions,
 ): readonly DomainEventSubscriber[] => [
-  subscribing<CorrectionRetracted>(
+  subscribing<CorrectionRetracted | CorrectionRestored>(
     'maintenance.reread-calibrations-after-correction-retracted',
-    ['correction.retracted'],
+    ['correction.retracted', 'correction.restored'],
     (event) => retractions.calibrationsReread(event.stationId),
   ),
   subscribing<ReviewDismissedIntegrationEvent>(

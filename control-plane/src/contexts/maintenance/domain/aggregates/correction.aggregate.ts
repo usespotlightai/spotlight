@@ -1,3 +1,4 @@
+import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
 import {
@@ -418,7 +419,7 @@ export class Correction extends EventRecorder {
       outside: 'retracted',
       classification: NOT_A_PATTERN,
       retraction: { by, at },
-    }).retractionChanged(true);
+    }).recorded(CorrectionRetracted);
   }
 
   // A team member undid its retraction: it counts against its run again, and is grouped afresh. One never retracted stays as it is. A cause found before the retraction is read again, as when it was recorded.
@@ -429,19 +430,20 @@ export class Correction extends EventRecorder {
           outside: null,
           classification: null,
           restoration: { by, at },
-        }).retractionChanged(false)
+        }).recorded(CorrectionRestored)
       : this;
   }
 
-  private retractionChanged(retracted: boolean): Correction {
+  private recorded(
+    event: typeof CorrectionRetracted | typeof CorrectionRestored,
+  ): Correction {
     this.record(
-      new CorrectionRetracted(
+      new event(
         this.s.id,
         this.s.workspaceId,
         this.s.lineId,
         this.s.stationId,
         this.s.runId,
-        retracted,
       ),
     );
 

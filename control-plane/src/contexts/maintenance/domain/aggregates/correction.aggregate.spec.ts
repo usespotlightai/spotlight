@@ -356,13 +356,12 @@ describe('a correction', () => {
           kind: 'correction.retracted',
           stationId: StationId.of('station_build'),
           runId: RunId.of('run_1'),
-          retracted: true,
         }),
       ]);
       expect(restored.pullEvents()).toEqual([
         expect.objectContaining({
-          kind: 'correction.retracted',
-          retracted: false,
+          kind: 'correction.restored',
+          runId: RunId.of('run_1'),
         }),
       ]);
       expect(sentBack().causedOutside('base-moved').hasEvents).toBe(false);

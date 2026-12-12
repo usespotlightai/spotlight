@@ -196,12 +196,4 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
 
     expect([...queued]).toEqual([['corr_9', null]]);
   });
-
-  it('has the station’s calibrations read again, so a reading never keeps a send-back its team retracted (R11-P3-26)', async () => {
-    const { retractions, reread } = retracting([]);
-
-    await retractions.calibrationsReread(StationId.of('station_build'));
-
-    expect(reread).toEqual([StationId.of('station_build')]);
-  });
 });

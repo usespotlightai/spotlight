@@ -286,6 +286,10 @@ const checksFiling = (input: {
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
+    ofWorkspace: async (workspaceId) =>
+      [...stored.values()].filter((each) =>
+        each.workspaceId.equals(workspaceId),
+      ),
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
     },
@@ -1034,6 +1038,10 @@ const searchFiling = (input: {
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
+    ofWorkspace: async (workspaceId) =>
+      [...stored.values()].filter((each) =>
+        each.workspaceId.equals(workspaceId),
+      ),
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
     },
