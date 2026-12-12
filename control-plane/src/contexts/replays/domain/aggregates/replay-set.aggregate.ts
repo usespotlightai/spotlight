@@ -33,8 +33,7 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 export const REPLAY_SET_SIZE = 30;
 
 // A refresh that fails waits a minute, then twice as long each time it fails again, up to an hour.
-const REFRESH_RETRY = Retry.backoff({
-  maxAttempts: Number.MAX_SAFE_INTEGER,
+const REFRESH_RETRY = Retry.unlimited({
   initialDelayMs: 60_000,
   maxDelayMs: 60 * 60_000,
 });
@@ -379,7 +378,7 @@ export class ReplaySet extends EventRecorder {
     return this.with({
       failedRefreshes: {
         count,
-        retryAt: REFRESH_RETRY.nextAttemptAt(count, at) ?? at,
+        retryAt: REFRESH_RETRY.nextUnlimitedAttemptAt(count, at),
       },
     });
   }

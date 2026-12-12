@@ -23,14 +23,35 @@ export class Retry {
       );
     }
 
+    Retry.guardDelays(input);
+
+    return new Retry(input.maxAttempts, input.initialDelayMs, input.maxDelayMs);
+  }
+
+  // It retries for as long as the work keeps failing.
+  static unlimited(input: {
+    initialDelayMs: number;
+    maxDelayMs: number;
+  }): Retry {
+    Retry.guardDelays(input);
+
+    return new Retry(
+      Number.POSITIVE_INFINITY,
+      input.initialDelayMs,
+      input.maxDelayMs,
+    );
+  }
+
+  private static guardDelays(input: {
+    initialDelayMs: number;
+    maxDelayMs: number;
+  }): void {
     if (input.initialDelayMs < 0 || input.maxDelayMs < input.initialDelayMs) {
       throw new InconsistentStateError(
         'retry',
         `cannot wait from ${input.initialDelayMs}ms up to ${input.maxDelayMs}ms`,
       );
     }
-
-    return new Retry(input.maxAttempts, input.initialDelayMs, input.maxDelayMs);
   }
 
   get allowsRetry(): boolean {
@@ -42,10 +63,22 @@ export class Retry {
   }
 
   nextAttemptAt(attempts: number, now: Date): Date | null {
-    if (this.exhaustedAfter(attempts)) {
-      return null;
+    return this.exhaustedAfter(attempts) ? null : this.waitedOut(attempts, now);
+  }
+
+  // When an unlimited retry tries again: it is never exhausted.
+  nextUnlimitedAttemptAt(attempts: number, now: Date): Date {
+    if (this.maxAttempts !== Number.POSITIVE_INFINITY) {
+      throw new InconsistentStateError(
+        'retry',
+        `is exhausted after ${this.maxAttempts} attempts, so it may not try again`,
+      );
     }
 
+    return this.waitedOut(attempts, now);
+  }
+
+  private waitedOut(attempts: number, now: Date): Date {
     const wait = Math.min(
       this.initialDelayMs * 2 ** (Math.max(attempts, 1) - 1),
       this.maxDelayMs,

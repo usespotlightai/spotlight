@@ -59,7 +59,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       try {
         await this.refresh(set.id, cutoff);
       } catch (error) {
-        const retryAt = await this.refreshFailed(set.id);
+        const retryAt = await this.refreshFailed(set.id, cutoff.at);
 
         this.logger.warn(
           { setId: set.id.value, retryAt, error },
@@ -70,7 +70,10 @@ export class RefreshReplaySets implements PendingJobsPort {
   }
 
   // Records the failure so the set waits longer before each retry; null when the set is gone or could not be saved.
-  private async refreshFailed(setId: ReplaySetId): Promise<Date | null> {
+  private async refreshFailed(
+    setId: ReplaySetId,
+    at: Date,
+  ): Promise<Date | null> {
     try {
       return await this.transaction.inTransaction(async () => {
         const set = await this.sets.locked(setId);
@@ -79,7 +82,7 @@ export class RefreshReplaySets implements PendingJobsPort {
           return null;
         }
 
-        const failed = set.refreshFailed(this.clock.now());
+        const failed = set.refreshFailed(at);
         await this.sets.save(failed);
 
         return failed.failedRefreshes?.retryAt ?? null;
