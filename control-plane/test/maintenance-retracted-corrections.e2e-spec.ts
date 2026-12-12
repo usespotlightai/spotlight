@@ -377,7 +377,6 @@ const REPLAYS = [
   '20261212052535_r11_replay_dismissals_as_integration_events.sql',
 ];
 
-// Runs the replays in order, with between run after the first.
 const replayed = async (between: () => Promise<unknown>): Promise<void> => {
   for (const [at, file] of REPLAYS.entries()) {
     if (at === 1) {
