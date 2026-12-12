@@ -961,7 +961,7 @@ describe('GitHubWebhookParser', () => {
     });
   });
 
-  describe('reading a push to the default branch', () => {
+  describe('reading a push to a branch', () => {
     const pushedTo = (body: Record<string, unknown> = {}) =>
       eventsOf('push', {
         ref: 'refs/heads/main',
@@ -969,22 +969,30 @@ describe('GitHubWebhookParser', () => {
         ...body,
       });
 
-    it('reads which default branch of which repository moved', () => {
+    it('reads which branch of which repository moved, and its default branch', () => {
       expect(pushedTo()).toEqual([
         {
-          kind: 'default-branch-pushed',
+          kind: 'branch-pushed',
           repository: 'acme/api',
           branch: 'main',
+          defaultBranch: 'main',
         },
       ]);
     });
 
-    it('reads nothing from a push to another branch, or a tag', () => {
-      expect(pushedTo({ ref: 'refs/heads/spotlight/task_1' })).toEqual([]);
-      expect(pushedTo({ ref: 'refs/tags/main' })).toEqual([]);
+    it('reads a push to another branch too, as the base of a stacked pull request may move', () => {
+      expect(pushedTo({ ref: 'refs/heads/spotlight/task_1' })).toEqual([
+        {
+          kind: 'branch-pushed',
+          repository: 'acme/api',
+          branch: 'spotlight/task_1',
+          defaultBranch: 'main',
+        },
+      ]);
     });
 
-    it('reads nothing when the push deleted the branch', () => {
+    it('reads nothing from a tag, or when the push deleted the branch', () => {
+      expect(pushedTo({ ref: 'refs/tags/main' })).toEqual([]);
       expect(pushedTo({ deleted: true })).toEqual([]);
     });
   });

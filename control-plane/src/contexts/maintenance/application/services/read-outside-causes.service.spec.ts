@@ -121,8 +121,7 @@ const REVIEWED: ProducingRun = {
 const MOVED: readonly PushOnBase[] = [
   {
     head: 'abc1234',
-    changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
-    baseChangedAfterPush: ['CHANGELOG.md'],
+    baseMoved: true,
   },
 ];
 
@@ -309,9 +308,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
   it('leaves a send-back as it was when the base’s work after its head was pushed touched none of its files', async () => {
     const elsewhere = reading({
-      pushes: async () => [
-        { ...MOVED[0], baseChangedAfterPush: ['docs/a.md'] },
-      ],
+      pushes: async () => [{ ...MOVED[0], baseMoved: false }],
     });
 
     await elsewhere.job.processDue();
@@ -422,7 +419,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     );
     const { job, unread } = reading({
       due,
-      pushes: async () => [{ ...MOVED[0], baseChangedAfterPush: [] }],
+      pushes: async () => [{ ...MOVED[0], baseMoved: false }],
     });
 
     await job.processDue();
@@ -570,7 +567,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
         if (refusing) {
           throw new UpstreamError('GitHub', 'Bad credentials', 401, false);
         }
-        return [{ ...MOVED[0], baseChangedAfterPush: [] }];
+        return [{ ...MOVED[0], baseMoved: false }];
       },
     });
 

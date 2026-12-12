@@ -65,3 +65,13 @@ export const headsAgainstBase = (
 
     return [{ head, baseTip: tip.after, baseThen: then?.after ?? tip.after }];
   });
+
+// What GitHub compared of a head against its base: the files the head changed from the base commit it was built on, and those the base changed after the head was pushed.
+export interface HeadChanges {
+  readonly changed: readonly string[];
+  readonly baseChangedAfterPush: readonly string[];
+}
+
+// The base took work under the head: after the head was pushed, it changed a file the head changed. Work the base held before the push is the head's to have taken, so it never counts.
+export const baseMovedUnder = (head: HeadChanges): boolean =>
+  head.baseChangedAfterPush.some((file) => head.changed.includes(file));
