@@ -17,3 +17,19 @@ docker compose exec -T -e SPOTLIGHT_E2E_POOLER_URL=postgres://postgres:postgres@
 docker compose exec -T control-plane npm run check       # oxfmt and type-aware oxlint
 docker compose exec -T control-plane npm run openapi:generate   # writes openapi.json (web) and openapi.<audience>.json per audience
 ```
+
+## Semi-live check of the improvement loop (before a release, by hand)
+
+`npm run test:semi-live` runs the product's real judge and search agent on stored runs and patterns of the dev stack
+(`test/semi-live/`). It needs the dev stack's database (opened read-only), the Claude Code token its runners use, Go and a
+Claude Code binary on this machine, so it runs outside the container and never in CI. It stops at a hard cost cap ($5 by
+default) and writes a JSON report.
+
+```bash
+SPOTLIGHT_SEMI_LIVE_ENV_FILE=../.env \
+SPOTLIGHT_SEMI_LIVE_REPOSITORY=<a clone of the team's repository> \
+npm run test:semi-live
+```
+
+The stored runs and patterns are frozen by id in `test/semi-live/fixture.json`; the suite's header lists its other
+settings, and how to freeze them again.

@@ -348,6 +348,39 @@ describe('a correction', () => {
     const at = new Date('2026-12-12T02:19:00Z');
     const later = new Date('2026-12-12T03:00:00Z');
 
+    it('says its run is read on another side once retracted, and again once restored, so calibrations read it again (R11-P3-26)', () => {
+      const retracted = sentBack().retractedBy(lead, at);
+      const restored = retracted.restoredBy(lead, later);
+
+      expect(retracted.pullEvents()).toEqual([
+        expect.objectContaining({
+          kind: 'correction.retracted',
+          stationId: StationId.of('station_build'),
+          runId: RunId.of('run_1'),
+        }),
+      ]);
+      expect(restored.pullEvents()).toEqual([
+        expect.objectContaining({
+          kind: 'correction.restored',
+          runId: RunId.of('run_1'),
+        }),
+      ]);
+      expect(retracted.retractedBy(lead, later).hasEvents).toBe(false);
+    });
+
+    it('says a cause outside the run was found, so Insights and calibrations read its send-back again (R11-P3-34)', () => {
+      const caused = sentBack().causedOutside('base-moved');
+
+      expect(caused.pullEvents()).toEqual([
+        expect.objectContaining({
+          kind: 'correction.caused-outside',
+          stationId: StationId.of('station_build'),
+          runId: RunId.of('run_1'),
+        }),
+      ]);
+      expect(caused.causedOutside('base-moved').hasEvents).toBe(false);
+    });
+
     it('no longer counts against its run, or waits to be grouped, and its team still sees it to undo', () => {
       const retracted = sentBack().retractedBy(lead, at);
 

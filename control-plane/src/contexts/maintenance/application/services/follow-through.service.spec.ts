@@ -1252,6 +1252,7 @@ describe('following maintenance through', () => {
         ],
       }),
       partial<PatternFiling>({
+        refusalsAskedAgain: async () => {},
         fillSlots: async (lineId) => {
           if (lineId.value === 'line_broken') {
             throw new Error('the line could not be read');
@@ -1277,6 +1278,49 @@ describe('following maintenance through', () => {
     expect(warned).toHaveLength(1);
   });
 
+  it('asks again on its first sweep after Spotlight starts for the searches each line’s stations refused, since its rules may decide otherwise now (R11-P3-27)', async () => {
+    const asked: unknown[] = [];
+    let now = LATER;
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
+        fixing: async () => [],
+        afterEndedSearches: async () => [],
+        filedToTasks: async () => [],
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      partial<LinesPort>({
+        all: async () => [
+          lineFiling('line_asks', false),
+          lineFiling('line_lab', true),
+        ],
+      }),
+      partial<PatternFiling>({
+        refusalsAskedAgain: async (at) => {
+          asked.push(at);
+        },
+        fillSlots: async () => {},
+      }),
+      partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
+      { now: () => now, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    await following.processDue();
+    now = new Date(LATER.getTime() + 2 * 60 * 60 * 1000);
+    await following.processDue();
+
+    expect(asked).toEqual([{ lineId: LineId.of('line_lab'), stationId: null }]);
+  });
+
   it('fills the slots on its sweep even when following the fixing patterns through failed', async () => {
     const filled: string[] = [];
     const following = new FollowThrough(
@@ -1295,6 +1339,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       partial<LinesPort>({ all: async () => [lineFiling('line_lab', true)] }),
       partial<PatternFiling>({
+        refusalsAskedAgain: async () => {},
         fillSlots: async (lineId) => {
           filled.push(lineId.value);
         },
@@ -1891,6 +1936,33 @@ describe('following maintenance through', () => {
             before: { count: 5, runs: 100 },
             after: { count: 5, runs: 100 },
           });
+        });
+
+        it('reopens it and suggests a revert at the window end when its share of runs rose to every run (R11-P3-35)', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: due,
+            recurrences: [
+              { count: 13, runs: 28 },
+              { count: 18, runs: 18 },
+            ],
+          });
+
+          await service.processDue();
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged?.searchFix?.verdict?.kind).toBe('worse');
+          expect(judged?.state).toBe('surfaced');
+          expect(judged?.pullEvents()).toContainEqual(
+            expect.objectContaining({
+              kind: 'pattern.change-worse',
+              before: '13 in 28 runs',
+              after: '18 in 18 runs',
+            }),
+          );
         });
 
         it('keeps the window before as read on the most runs, as run digests are purged after 30 days', async () => {

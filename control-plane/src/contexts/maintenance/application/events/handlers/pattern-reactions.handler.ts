@@ -3,7 +3,10 @@ import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
-import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type {
+  PatternFiling,
+  RefusalsAt,
+} from '@maintenance/application/services/pattern-filing.service';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
@@ -93,6 +96,11 @@ export class PatternReactions {
   // A replay let go of a station's replay set, so the station may now take a search it refused while the set was in use.
   onReplayLetGoOfSet(lineId: LineId, stationId: StationId): Promise<void> {
     return this.filing.stationReleased(lineId, stationId);
+  }
+
+  // What a station's refusal was decided on changed: a search or its config pull request settled, a calibration was read, or a month was committed or freed.
+  onSearchTermsChanged(at: RefusalsAt): Promise<void> {
+    return this.filing.refusalsAskedAgain(at);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {

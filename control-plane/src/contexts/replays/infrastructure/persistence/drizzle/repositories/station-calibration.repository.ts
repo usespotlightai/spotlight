@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationCalibrationVersionConflictError } from '@replays/domain/exceptions/station-calibration-version-conflict.error';
@@ -9,6 +9,10 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { stationCalibration } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
+import {
+  DOMAIN_EVENT_DISPATCHER,
+  type DomainEventDispatcher,
+} from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -82,7 +86,11 @@ const configIs = (
 
 @Injectable()
 export class DrizzleStationCalibrationRepository implements StationCalibrationRepository {
-  constructor(private readonly context: DrizzleContext) {}
+  constructor(
+    private readonly context: DrizzleContext,
+    @Inject(DOMAIN_EVENT_DISPATCHER)
+    private readonly events: DomainEventDispatcher,
+  ) {}
 
   async forConfig(
     stationId: StationId,
@@ -141,6 +149,8 @@ export class DrizzleStationCalibrationRepository implements StationCalibrationRe
     if (written.length === 0) {
       throw new StationCalibrationVersionConflictError(station.stationId);
     }
+
+    await this.events.dispatch(added.pullEvents());
   }
 
   async save(saved: StationCalibration): Promise<void> {
@@ -162,5 +172,7 @@ export class DrizzleStationCalibrationRepository implements StationCalibrationRe
     if (written.length === 0) {
       throw new StationCalibrationVersionConflictError(saved.station.stationId);
     }
+
+    await this.events.dispatch(saved.pullEvents());
   }
 }

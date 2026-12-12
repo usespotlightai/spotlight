@@ -25,6 +25,7 @@ import {
 import {
   CHANGE_VERDICT_WINDOW_MS,
   type ChangeVerdict,
+  type RecurrenceBasis,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
@@ -312,6 +313,8 @@ interface WaitingForTheTeam {
   readonly searchClaimedAt: Date | null;
   readonly searchEnd: PatternSearchEnd | null;
   readonly searchRefusal: PatternSearchRefusal | null;
+  // When Spotlight last failed to start the search it asked for by itself, by an error rather than the station's refusal.
+  readonly searchFailedAt: Date | null;
   readonly configFix: UnappliedConfigFix | null;
   readonly fixRevert: PatternFixRevert | null;
   readonly handBack: PatternHandBack | null;
@@ -372,6 +375,7 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   searchClaimedAt: null,
   searchEnd: null,
   searchRefusal: null,
+  searchFailedAt: null,
   configFix: null,
   fixRevert: null,
   handBack: null,
@@ -1003,6 +1007,13 @@ export class Pattern extends EventRecorder {
     );
   }
 
+  // What its change's windows count: runs that showed it, at most one a run, for a usage pattern or a station-harm watch; else its corrections, several of which one run may add.
+  get recurrenceBasis(): RecurrenceBasis {
+    return this.watchesStationHarm || this.s.evidence.source === 'usage'
+      ? 'runs'
+      : 'recurrences';
+  }
+
   // Its search's change merged, and Spotlight cannot count the pattern on each run after it, as a removed skill no run can miss: the change is watched for harm on the station's corrected runs instead.
   get watchesStationHarm(): boolean {
     return (
@@ -1071,6 +1082,10 @@ export class Pattern extends EventRecorder {
 
   get searchRefusal(): PatternSearchRefusal | null {
     return this.waitingForTheTeam?.searchRefusal ?? null;
+  }
+
+  get searchFailedAt(): Date | null {
+    return this.waitingForTheTeam?.searchFailedAt ?? null;
   }
 
   // Its inbox notice stays open while it waits for the team, or while it settles by how the team works.
@@ -1640,7 +1655,21 @@ export class Pattern extends EventRecorder {
         ...waiting,
         searchClaimedAt: null,
         searchRefusal: { at: now, reason },
+        searchFailedAt: null,
       },
+    });
+  }
+
+  // Spotlight could not start the search it asked for by itself, by an error: the claim is let go, and the pattern keeps when, so the team sees it while Spotlight asks again at its next sweep.
+  searchFailed(claimedAt: Date, now: Date): Pattern {
+    const waiting = this.claimHeldAt(claimedAt);
+
+    if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
+      return this.claimReleased(claimedAt);
+    }
+
+    return this.with({
+      stage: { ...waiting, searchClaimedAt: null, searchFailedAt: now },
     });
   }
 

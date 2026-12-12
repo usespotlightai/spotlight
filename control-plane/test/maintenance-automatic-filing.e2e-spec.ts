@@ -6,6 +6,10 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  ROUTES,
+  type RoutesPort,
+} from '@maintenance/application/ports/routes.port';
+import {
   type FiledMaintenanceTask,
   WORK,
   type WorkPort,
@@ -16,12 +20,26 @@ import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
+import { waitingReasonOf } from '@maintenance/domain/services/pattern-waiting-reason';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
+import {
+  PROPOSED_MEMORIES,
+  type ProposedMemoriesPort,
+} from '@memory/application/ports/proposed-memories.port';
+import {
+  RETIREMENT_PROPOSALS,
+  type RetirementProposalsPort,
+} from '@memory/application/ports/retirement-proposals.port';
 import type { INestApplication } from '@nestjs/common';
 import { EventOutbox } from '@platform/events/event-outbox';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SystemClock } from '@platform/time/system-clock';
+import {
+  STATION_SEARCH_REQUESTS,
+  type StationSearchRequestsPort,
+} from '@replays/application/ports/station-search-requests.port';
 import {
   CLOCK,
   type ClockPort,
@@ -87,6 +105,17 @@ const STATION = {
 };
 
 let maintained: MaintainedLine | null = null;
+
+// The error a station search throws while set, as reading a run stored before #1344 did (R11-P3-37).
+let searchFailure: Error | null = null;
+
+class FailingRoutes extends Routes {
+  override search(
+    route: Parameters<RoutesPort['search']>[0],
+  ): ReturnType<RoutesPort['search']> {
+    return searchFailure ? Promise.reject(searchFailure) : super.search(route);
+  }
+}
 
 const lines: LinesPort = {
   line: async (lineId) =>
@@ -156,7 +185,22 @@ beforeAll(async () => {
       .overrideProvider(LINES)
       .useValue(lines)
       .overrideProvider(CLOCK)
-      .useValue(clock),
+      .useValue(clock)
+      .overrideProvider(ROUTES)
+      .useFactory({
+        inject: [
+          STATION_SEARCH_REQUESTS,
+          PROPOSED_MEMORIES,
+          RETIREMENT_PROPOSALS,
+        ],
+        factory: (
+          searches: StationSearchRequestsPort,
+          memories: ProposedMemoriesPort,
+          retirements: RetirementProposalsPort,
+        ): RoutesPort => {
+          return new FailingRoutes(searches, memories, retirements);
+        },
+      }),
   );
   patterns = app.get<PatternRepository>(PATTERNS);
   team = await createTeam(
@@ -369,5 +413,67 @@ describe('a line whose maintenance tasks and station searches fill their own slo
     expect(await stateOf(next)).toBe('fixing');
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(await stateOf(held.id)).toBe('surfaced');
+  }, 60_000);
+});
+
+describe('a line whose station search cannot start (R11-P3-37)', () => {
+  beforeAll(async () => {
+    team = await createTeam(
+      app.get(DRIZZLE),
+      app.get(DrizzleTaskRepository),
+      `search-fails-${randomUUID().slice(0, 8)}`,
+    );
+    maintained = maintained && {
+      ...maintained,
+      id: team.line.id,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      files: true,
+      searches: true,
+      maxOpen: 10,
+      searchMaxOpen: 1,
+    };
+  });
+
+  it('says on the pattern that Spotlight could not start the search, and asks again at its next sweep', async () => {
+    searchFailure = new TypeError(
+      "Cannot read properties of undefined (reading 'trim')",
+    );
+
+    const missing = await surfaced(4, 'No such tool available: bash.');
+
+    await eventually(
+      async () =>
+        ((await patterns.find(missing))?.searchFailedAt ?? null) !== null,
+    );
+
+    const failed = await patterns.find(missing);
+
+    expect(failed).toMatchObject({
+      state: 'surfaced',
+      searchClaimedAt: null,
+      searchRefusal: null,
+    });
+    expect(
+      failed &&
+        waitingReasonOf(
+          failed,
+          'search',
+          { files: true, searches: true, takesTasks: true },
+          clock.now(),
+        ),
+    ).toBe("Spotlight couldn't start the search; it tries again later.");
+
+    searchFailure = null;
+    await app.get(FollowThrough).processDue();
+
+    await eventually(
+      async () => (await patterns.find(missing))?.searchRefusal !== null,
+    );
+    expect(await patterns.find(missing)).toMatchObject({
+      state: 'surfaced',
+      searchFailedAt: null,
+      searchRefusal: { reason: 'The station is no longer on the line.' },
+    });
   }, 60_000);
 });

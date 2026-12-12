@@ -35,6 +35,11 @@ import {
   type PeoplePort,
 } from '@insights/application/ports/people.port';
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
+import { RUN_FACTS_REFRESH } from '@insights/application/ports/run-facts-refresh.port';
+import {
+  SEND_BACK_CAUSES,
+  type SendBackCausesPort,
+} from '@insights/application/ports/send-back-causes.port';
 import { SETTLED_RUNS } from '@insights/application/ports/settled-runs.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import { STATION_CONFIG_RUNS } from '@insights/application/ports/station-config-runs.port';
@@ -415,8 +420,9 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
   { provide: LINE_HAND_OFFS, useClass: DrizzleLineHandOffs },
   {
     provide: RUN_ACCEPTANCE,
-    inject: [STATION_FACTS],
-    useFactory: (facts: StationFactsPort) => new RunAcceptance(facts),
+    inject: [STATION_FACTS, ProjectRunFacts],
+    useFactory: (facts: StationFactsPort, projection: ProjectRunFacts) =>
+      new RunAcceptance(facts, projection),
   },
   {
     provide: SETTLED_RUNS,
@@ -440,6 +446,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       DrizzleTaskActionsRepository,
       DrizzlePullRequestRecordRepository,
       DrizzleRunFacts,
+      SEND_BACK_CAUSES,
       TRANSACTION,
     ],
     useFactory: (
@@ -447,6 +454,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       taskActions: DrizzleTaskActionsRepository,
       pullRequests: DrizzlePullRequestRecordRepository,
       facts: DrizzleRunFacts,
+      sendBacks: SendBackCausesPort,
       transaction: TransactionPort,
     ) =>
       new ProjectRunFacts(
@@ -455,9 +463,11 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
         pullRequests,
         facts,
         new RunEndings(),
+        sendBacks,
         transaction,
       ),
   },
+  { provide: RUN_FACTS_REFRESH, useExisting: ProjectRunFacts },
   {
     provide: ProjectPullRequestFacts,
     inject: [

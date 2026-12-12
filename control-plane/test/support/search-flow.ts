@@ -692,7 +692,7 @@ interface Claimed {
   readonly runId: string;
 }
 
-const reportedIn = async (): Promise<void> => {
+const reportedIn = async (sandboxes: readonly string[] = []): Promise<void> => {
   await http()
     .put(`/api/hosts/${HOST}`)
     .set('Authorization', `Bearer ${POOL_TOKEN}`)
@@ -703,6 +703,9 @@ const reportedIn = async (): Promise<void> => {
       containerRuntime: 'docker',
       capacity: 64,
       running: [],
+      ...(sandboxes.length > 0
+        ? { sandboxes: sandboxes.map((id) => ({ id })) }
+        : {}),
       images: [
         {
           image: IMAGE,
@@ -715,12 +718,25 @@ const reportedIn = async (): Promise<void> => {
 };
 
 export const claimed = async (): Promise<Claimed | null> => {
-  await reportedIn();
+  const assignment = await claimedIn();
+
+  return assignment && { token: assignment.token, runId: assignment.runId };
+};
+
+// A claim, into a live sandbox of the host when one is named: the next run of a task's working copy goes into the sandbox that keeps it.
+export const claimedIn = async (
+  sandbox?: string,
+): Promise<(Claimed & { readonly sandboxId: string | null }) | null> => {
+  await reportedIn(sandbox === undefined ? [] : [sandbox]);
 
   const answer = await http()
     .post('/api/hosts/claim')
     .set('Authorization', `Bearer ${POOL_TOKEN}`)
-    .send({ host: HOST, image: IMAGE });
+    .send({
+      host: HOST,
+      image: IMAGE,
+      ...(sandbox === undefined ? {} : { sandbox }),
+    });
 
   if (answer.status === 204) {
     return null;
@@ -730,10 +746,15 @@ export const claimed = async (): Promise<Claimed | null> => {
 
   const assignment = bodyOf<{
     token: string;
+    sandboxId?: string | null;
     work: { run: { id: string } };
   }>(answer);
 
-  return { token: assignment.token, runId: assignment.work.run.id };
+  return {
+    token: assignment.token,
+    runId: assignment.work.run.id,
+    sandboxId: assignment.sandboxId ?? null,
+  };
 };
 
 export const judged = async (): Promise<void> => {

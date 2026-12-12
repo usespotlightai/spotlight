@@ -70,7 +70,7 @@ beforeAll(async () => {
   const context = new DrizzleContext(database.db);
   const dispatcher = { dispatch: async () => {} };
 
-  calibrations = new DrizzleStationCalibrationRepository(context);
+  calibrations = new DrizzleStationCalibrationRepository(context, dispatcher);
   searches = new DrizzleSearchRepository(
     context,
     dispatcher,

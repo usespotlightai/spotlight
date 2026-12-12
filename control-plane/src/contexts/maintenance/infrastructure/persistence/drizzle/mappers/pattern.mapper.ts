@@ -357,6 +357,7 @@ const stageOf = (row: Row): PatternStage => {
         searchClaimedAt: row.searchClaimedAt,
         searchEnd,
         searchRefusal,
+        searchFailedAt: row.searchFailedAt,
         configFix:
           mergedAt === null || unappliedAt === null
             ? null

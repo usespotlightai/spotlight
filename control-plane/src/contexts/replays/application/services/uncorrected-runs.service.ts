@@ -24,18 +24,12 @@ export class UncorrectedRuns {
       };
     }
 
-    const outcomes = await this.insights.originalOutcomes(runs);
-    const sentBackByPeople = runs
-      .filter((each) => outcomes.get(each.value) === 'sent-back')
-      .map((each) => each.value);
-
-    const { faulted, awaiting, retracted } =
-      await this.corrections.correctedAmong(runs);
+    const { faulted, awaiting } = await this.corrections.correctedAmong(runs);
 
     return calibrationOriginalsOf(
       runs,
       new Set((await this.insights.acceptedChangesOf(runs)).keys()),
-      sentBackOf(sentBackByPeople, faulted, retracted),
+      sentBackOf(await this.insights.cameBackOf(runs), faulted),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       awaiting,
     );

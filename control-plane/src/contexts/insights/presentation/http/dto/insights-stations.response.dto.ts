@@ -98,6 +98,14 @@ export class TallyDeltasResponseDto {
   @ApiProperty({
     type: DeltaResponseDto,
     nullable: true,
+    description:
+      'The success rate against the period before, in points; none where either had no verdict',
+  })
+  readonly successRate: DeltaResponseDto | null;
+
+  @ApiProperty({
+    type: DeltaResponseDto,
+    nullable: true,
     description: 'Merged tasks against the period before',
   })
   readonly merged: DeltaResponseDto | null;
@@ -122,6 +130,7 @@ export class TallyDeltasResponseDto {
     this.runs = deltaResponseOf(changes.runs);
     this.failed = deltaResponseOf(changes.failed);
     this.resolutions = new ResolutionDeltasResponseDto(changes.resolutions);
+    this.successRate = deltaResponseOf(changes.successRate);
     this.merged = deltaResponseOf(changes.merged);
     this.cost = deltaResponseOf(changes.cost);
     this.median = deltaResponseOf(changes.median);

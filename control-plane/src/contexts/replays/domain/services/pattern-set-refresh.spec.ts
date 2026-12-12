@@ -45,6 +45,7 @@ const setOf = (count: number): ReplaySet =>
     createdAt: daysAgo(60),
     refreshedAt: null,
     lastRefresh: null,
+    failedRefreshes: null,
     stationGoneAt: null,
     dropped: [],
     version: 0,

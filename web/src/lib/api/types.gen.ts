@@ -7107,6 +7107,21 @@ export type ResolutionSharesResponseDto = {
   other: number | null;
 };
 
+export type StationOutcomeCountsResponseDto = {
+  /**
+   * Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back through their own fault
+   */
+  succeeded: number;
+  /**
+   * Runs whose work came back through their own fault: a person sent them back or held them, or the work they handed on came back to their station, with no cause outside the run
+   */
+  cameBack: number;
+  /**
+   * Runs with no station verdict yet
+   */
+  noVerdict: number;
+};
+
 export type MoneyResponseDto = {
   amount: number;
   currency: string;
@@ -7143,6 +7158,14 @@ export type RunTallyResponseDto = {
    * Each resolution as a fraction of the runs
    */
   resolutionShares: ResolutionSharesResponseDto;
+  /**
+   * Runs by station success, the rule maintenance, change outcomes and cost patterns judge a station by
+   */
+  stationOutcomes: StationOutcomeCountsResponseDto;
+  /**
+   * Succeeded runs as a fraction of the runs with a station verdict; none where none has one
+   */
+  successRate: number | null;
   /**
    * Runs that passed their task to another station
    */
@@ -7786,6 +7809,10 @@ export type TallyDeltasResponseDto = {
    * Runs by resolution against the period before
    */
   resolutions: ResolutionDeltasResponseDto;
+  /**
+   * The success rate against the period before, in points; none where either had no verdict
+   */
+  successRate: DeltaResponseDto | null;
   /**
    * Merged tasks against the period before
    */
@@ -11078,6 +11105,10 @@ export type ReplaySetResponseDto = {
    */
   dropped: Array<DroppedRunResponseDto>;
   stationGone: boolean;
+  /**
+   * While its refreshes fail, when Spotlight tries again; null while they succeed
+   */
+  refreshRetryAt: string | null;
 };
 
 export type RunningSearchResponseDto = {

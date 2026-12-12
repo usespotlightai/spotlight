@@ -62,11 +62,13 @@ export interface RepositoryContentsPort {
     ref: string,
   ): Promise<readonly RepositoryFolderFile[]>;
 
+  /** The regular files under a folder at a commit, with their text; with a limit, a folder holding more files throws RepositoryFolderTooLargeError before any is read. */
   filesUnder(
     workspaceId: WorkspaceId,
     repository: Repository,
     directory: string,
     ref: string,
+    limit?: number,
   ): Promise<readonly RepositoryFileContent[]>;
 
   pathsAt(

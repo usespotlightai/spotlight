@@ -9,7 +9,7 @@
     "drizzle.config.ts"
   ],
   "ignoreDependencies": ["pino-pretty"],
-  "ignoreBinaries": ["terraform"],
+  "ignoreBinaries": ["terraform", "go"],
   "ignoreIssues": {
     "src/**/persistence/drizzle/schemas/*.schema.ts": ["exports", "types"]
   }

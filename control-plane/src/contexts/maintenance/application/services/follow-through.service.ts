@@ -210,13 +210,15 @@ export class FollowThrough implements PendingJobsPort {
       return;
     }
 
+    const started = this.#sweptAt === null;
+
     this.#sweptAt = now;
 
     // Slots are filled even when following a pattern through failed, since a missed event waits for the next sweep.
     try {
       await this.followedThrough(now);
     } finally {
-      await this.slotsFilled();
+      await this.slotsFilled(started);
     }
   }
 
@@ -285,10 +287,25 @@ export class FollowThrough implements PendingJobsPort {
     return new Date(this.clock.now().getTime() - CHANGE_FOLLOWED_FOR_MS);
   }
 
-  private async slotsFilled(): Promise<void> {
+  // Spotlight may have started with rules that decide a refusal otherwise, so its first sweep asks each again (R11-P3-27).
+  private async slotsFilled(started: boolean): Promise<void> {
     for (const line of await this.lines.all()) {
       if (!line.files) {
         continue;
+      }
+
+      if (started) {
+        try {
+          await this.filing.refusalsAskedAgain({
+            lineId: line.id,
+            stationId: null,
+          });
+        } catch (error) {
+          this.logger.warn(
+            { err: error, lineId: line.id.value },
+            'Not asking again for the searches a line refused at start',
+          );
+        }
       }
 
       try {
@@ -296,7 +313,7 @@ export class FollowThrough implements PendingJobsPort {
       } catch (error) {
         this.logger.warn(
           { err: error, lineId: line.id.value },
-          'Not filing the waiting patterns of a line that files them itself',
+          'Could not file the waiting patterns of a line; Spotlight tries again at its next sweep',
         );
       }
     }
@@ -512,7 +529,12 @@ export class FollowThrough implements PendingJobsPort {
       const read = await this.usageRecurrences(pattern, mergedAt, ends);
 
       return (read?.pattern ?? pattern).changeJudged(
-        changeVerdictOf(read?.before ?? null, read?.after ?? null, now),
+        changeVerdictOf(
+          read?.before ?? null,
+          read?.after ?? null,
+          now,
+          pattern.recurrenceBasis,
+        ),
       );
     }
     const counts = windows.map((each) =>
@@ -526,7 +548,12 @@ export class FollowThrough implements PendingJobsPort {
     );
 
     return pattern.changeJudged(
-      changeVerdictOf(recurrences[0] ?? null, recurrences[1] ?? null, now),
+      changeVerdictOf(
+        recurrences[0] ?? null,
+        recurrences[1] ?? null,
+        now,
+        pattern.recurrenceBasis,
+      ),
     );
   }
 

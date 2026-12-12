@@ -513,7 +513,7 @@ describe('TeamInsights', () => {
       within(station).getByRole('link', { name: 'Ask the agent' }),
     ).toHaveAttribute('href', '/w/acme/team/team_1/agent');
     const signal = within(station).getByRole('img', {
-      name: 'Sent back 30% (was 10%, all stations 15%)',
+      name: 'Sent back by a person 30% (was 10%, all stations 15%)',
     });
     expect(signal.closest('li')).not.toHaveAttribute('role');
     expect(

@@ -2303,6 +2303,7 @@ describe('a hand-off bounce pattern', () => {
         searchClaimedAt: null,
         searchEnd: null,
         searchRefusal: null,
+        searchFailedAt: null,
         configFix: null,
         fixRevert: null,
         handBack: null,
@@ -3734,6 +3735,18 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(vouched.watchesStationHarm).toBe(true);
     expect(searching().watchesStationHarm).toBe(false);
     expect(merged().watchesStationHarm).toBe(false);
+    // What its change's windows count picks the verdict's test (R11-P3-35).
+    expect(vouched.recurrenceBasis).toBe('runs');
+    expect(merged().recurrenceBasis).toBe('recurrences');
+    expect(
+      aToolCallPattern({
+        id: 'pattern_usage',
+        detector: 'failing-tool-call',
+        command: 'Skill',
+        tasks: ['task_a', 'task_b', 'task_c', 'task_d'],
+        at: at(0),
+      }).recurrenceBasis,
+    ).toBe('runs');
     expect(vouched.canaryVerdict).toMatchObject({
       kind: 'helped',
       confidence: 'medium',

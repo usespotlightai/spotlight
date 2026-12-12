@@ -19,6 +19,8 @@ export interface ReplaySetViewDto {
   readonly entries: readonly ReplaySetEntryViewDto[];
   readonly dropped: readonly DroppedRunViewDto[];
   readonly stationGone: boolean;
+  // While its refreshes fail, when Spotlight tries again; null while they succeed.
+  readonly refreshRetryAt: string | null;
 }
 
 export type ReplaySetEntryDropped =

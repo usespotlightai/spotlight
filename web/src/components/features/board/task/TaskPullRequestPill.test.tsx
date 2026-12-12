@@ -47,6 +47,23 @@ describe('TaskPullRequestPill', () => {
     ).toHaveAttribute('data-checks', 'failing');
   });
 
+  it('shows the failed-checks icon in place of the state icon', () => {
+    const { container } = render(
+      <TaskPullRequestPill
+        pullRequest={{
+          ...PULL_REQUEST,
+          state: 'open',
+          checks: { state: 'failing', failed: ['api / test'] },
+        }}
+      />,
+    );
+
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
+    expect(
+      container.querySelector('[data-slot="pull-request-checks-failing"]'),
+    ).toBeInTheDocument();
+  });
+
   it('shows the pull request card while you hover the pill', async () => {
     const user = userEvent.setup();
     render(<TaskPullRequestPill pullRequest={PULL_REQUEST} />);

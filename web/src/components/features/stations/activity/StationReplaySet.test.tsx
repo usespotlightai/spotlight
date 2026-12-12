@@ -51,6 +51,7 @@ const SET: ReplaySetResponseDto = {
   ],
   dropped: [],
   stationGone: false,
+  refreshRetryAt: null,
 };
 
 const shown = () =>
@@ -69,6 +70,27 @@ describe('StationReplaySet', () => {
     expect(
       screen.getByRole('link', { name: 'Split the lab bundle' }),
     ).toHaveProperty('pathname', '/w/acme/team/team_1/runs/run_bundle');
+  });
+
+  it('says so while the set cannot refresh, and not once it does (R11-P3-41)', () => {
+    replaySet.mockReturnValue(
+      loaded({ ...SET, refreshRetryAt: '2026-12-12T15:00:00.000Z' }),
+    );
+
+    const { rerender } = shown();
+
+    expect(screen.getByRole('status').textContent).toBe(
+      "Spotlight couldn't refresh the replay set; it tries again later.",
+    );
+
+    replaySet.mockReturnValue(loaded(SET));
+    rerender(
+      <MemoryRouter>
+        <StationReplaySet slug="acme" teamId="team_1" stationId="station_1" />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('drops a run only once a person confirms', async () => {

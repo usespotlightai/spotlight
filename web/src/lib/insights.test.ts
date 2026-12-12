@@ -430,7 +430,7 @@ describe('what to show for failures and signals', () => {
         flaggedAbove: 0.15,
         currency: null,
       }),
-    ).toBe('Sent back 30% (was 10%, all stations 15%)');
+    ).toBe('Sent back by a person 30% (was 10%, all stations 15%)');
     expect(
       formatSignal({
         signal: 'cost',
@@ -601,6 +601,9 @@ const teamTally = (
     failed: 0.2,
     other: 0.4,
   },
+  stationOutcomes: { succeeded: 4, cameBack: 0, noVerdict: 6 },
+  successRate: 1,
+
   passed: 0,
   merged: 0,
   cost: { amount: 5, currency: 'USD' },
@@ -627,6 +630,7 @@ describe('tallyTiles', () => {
           failed: change(0),
           other: change(0),
         },
+        successRate: null,
         merged: change(0),
         cost: change(0),
         median: change(0),
@@ -637,6 +641,7 @@ describe('tallyTiles', () => {
     expect(tiles.map((tile) => tile.label)).toEqual([
       'Runs',
       'Failed',
+      'Station success',
       'Accepted',
       'Cost',
       'Median run',
@@ -646,7 +651,8 @@ describe('tallyTiles', () => {
       detail: '20% of runs',
       delta: { tone: 'good' },
     });
-    expect(tiles[2]?.drill).toEqual({
+    expect(tiles[2]).toMatchObject({ value: '100%', detail: '0 came back' });
+    expect(tiles[3]?.drill).toEqual({
       tab: 'traces',
       filter: { resolution: 'accepted' },
     });
@@ -669,6 +675,7 @@ describe('tallyTiles with no runs before', () => {
           failed: null,
           other: null,
         },
+        successRate: null,
         merged: null,
         cost: null,
         median: null,
@@ -697,6 +704,7 @@ describe('tallyTiles with no runs before', () => {
           failed: null,
           other: null,
         },
+        successRate: null,
         merged: null,
         cost: null,
         median: null,
@@ -719,6 +727,7 @@ describe('tallyTiles with no runs before', () => {
         failed: null,
         other: null,
       },
+      successRate: null,
       merged: null,
       cost: null,
       median: null,

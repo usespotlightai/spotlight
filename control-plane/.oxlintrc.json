@@ -6724,7 +6724,8 @@
       "files": [
         "src/platform/config/**",
         "src/instrument.ts",
-        "test/support/**"
+        "test/support/**",
+        "test/semi-live/support/settings.ts"
       ],
       "rules": {
         "node/no-process-env": "off"

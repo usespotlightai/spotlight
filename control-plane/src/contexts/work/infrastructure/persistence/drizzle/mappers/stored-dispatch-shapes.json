@@ -1,0 +1,169 @@
+{
+  "briefedMemories": [
+    {
+      "briefed": [
+        {
+          "id": "c1ba4dac-22a5-4093-9c34-c0043d2cdd17",
+          "key": "M-2"
+        },
+        {
+          "id": "b9106254-0447-4f28-8191-7b103f7ea5fd",
+          "key": "M-3"
+        },
+        {
+          "id": "084930ae-3620-471b-878a-4a0c850f8763",
+          "key": "M-13"
+        },
+        {
+          "id": "54e88ac1-86df-4cbf-b3a8-ab1f50c60d8a",
+          "key": "M-21"
+        },
+        {
+          "id": "30b6794a-2ebf-49f7-89c7-8bcd0ad8f87e",
+          "key": "M-22"
+        },
+        {
+          "id": "72f8418c-abb8-457e-9394-77599a0fbfac",
+          "key": "M-19"
+        },
+        {
+          "id": "62177a73-03a9-4417-97c7-639eb2456168",
+          "key": "M-11"
+        },
+        {
+          "id": "ac641fe6-66eb-4db7-aa52-1ba5818309c4",
+          "key": "M-10"
+        }
+      ],
+      "omitted": [
+        {
+          "id": "6bd15a06-3bc5-4dc4-b518-e831c1519c80",
+          "key": "M-16"
+        },
+        {
+          "id": "29cb75da-1694-4196-a7bc-d892e6ed9798",
+          "key": "M-23"
+        },
+        {
+          "id": "7b8edbb3-8aaf-4ee0-8cc7-2e1c9a031519",
+          "key": "M-18"
+        },
+        {
+          "id": "2ebca95f-20bf-41f0-b5ec-0c3bc1bfbcec",
+          "key": "M-14"
+        }
+      ]
+    },
+    {
+      "briefed": [],
+      "omitted": []
+    }
+  ],
+  "briefedTask": [
+    {
+      "notes": [
+        {
+          "body": "**Request:** make the api exit at startup with a clear…",
+          "station": "Triage",
+          "attachments": []
+        },
+        {
+          "body": "## Plan: api refuses to start on an invalid PORT\n\n**Where…",
+          "station": "Spec",
+          "attachments": []
+        }
+      ],
+      "title": "api: refuse to start when PORT is not a valid port",
+      "decisions": [
+        {
+          "why": "PORT= used to give port 0 (random); stated rule rejects it,…",
+          "kind": "trade-off",
+          "paths": ["qa-tidepool/api/src/port.ts"],
+          "title": "Empty PORT now rejected",
+          "disputes": []
+        },
+        {
+          "why": "index.ts has top-level side effects and cannot be imported…",
+          "kind": "rejected-approach",
+          "paths": ["qa-tidepool/api/src/index.ts"],
+          "title": "Inline check in index.ts",
+          "disputes": []
+        }
+      ],
+      "reviewing": null,
+      "stationId": "dd6de5aa-d645-4aff-bf54-5bb68c0af766",
+      "attachments": [],
+      "description": "PORT=abc or PORT=70000 starts the API on a random or…",
+      "reviewsAgain": false,
+      "openReviewComments": []
+    },
+    {
+      "notes": [
+        {
+          "body": "**Request:** make the api exit at startup with a clear…",
+          "station": "Triage",
+          "attachments": []
+        }
+      ],
+      "title": "api: refuse to start when PORT is not a valid port",
+      "decisions": [],
+      "reviewing": null,
+      "stationId": "d46b62db-8c6f-4b2e-bf10-9baa4ee97643",
+      "attachments": [],
+      "description": "PORT=abc or PORT=70000 starts the API on a random or…",
+      "reviewsAgain": false,
+      "openReviewComments": []
+    }
+  ],
+  "stationConfig": [
+    {
+      "parts": {
+        "image": "tidepool-runner:dev",
+        "judge": {
+          "rubricHash": "7fd4a747331611457b947e2ae9167a32c613794af5a42ad20c4afa0fd3615ab9"
+        },
+        "model": null,
+        "tools": ["checks"],
+        "effort": null,
+        "prompt": "## Implementation\n\nTool names are case-sensitive. To run…",
+        "skills": [],
+        "harness": "claude-code",
+        "profile": null,
+        "memories": true,
+        "decisions": true,
+        "memoryFiles": [],
+        "repositories": [
+          {
+            "name": "qa-tidepool",
+            "setup": "npm ci --ignore-scripts || npm install --ignore-scripts"
+          }
+        ]
+      },
+      "fingerprint": "ec8cc2bd7a1afbb7fe05b173f1ae201478334a964425c8fd05163b6e5a7bae8f"
+    },
+    {
+      "parts": {
+        "image": "tidepool-runner:dev",
+        "judge": {
+          "rubricHash": "c7b77a643c6a6f82c343fcd641bfab938d40f6c29035663087c93791568236f0"
+        },
+        "model": "claude-haiku-4-5",
+        "tools": ["pull-request"],
+        "effort": null,
+        "prompt": "## Code review\n\nReview the change against what the task…",
+        "skills": [],
+        "harness": "claude-code",
+        "profile": null,
+        "memories": true,
+        "decisions": true,
+        "repositories": [
+          {
+            "name": "qa-tidepool",
+            "setup": "npm ci --ignore-scripts || npm install --ignore-scripts"
+          }
+        ]
+      },
+      "fingerprint": "05429f0db98e3d3df6867dc2e242926d503ba8381f489b689fbd7d6b57aa1b96"
+    }
+  ]
+}

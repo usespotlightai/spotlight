@@ -18,6 +18,7 @@
     "test:watch": "vitest --project unit",
     "test:cov": "vitest run --project unit --coverage",
     "test:e2e": "vitest run --project e2e",
+    "test:semi-live": "SPOTLIGHT_SEMI_LIVE=1 vitest run --project semi-live",
     "check": "oxfmt && oxlint --fix",
     "knip": "knip",
     "arch": "ts-node -r tsconfig-paths/register scripts/context-map.ts && depcruise src --config .dependency-cruiser.cjs --ignore-known arch/known-violations.json --output-type err && ts-node -r tsconfig-paths/register scripts/check-raw-sql.ts",
@@ -28,7 +29,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "migrations:check": "node scripts/check-migrations.mjs",
-    "facts:rebuild": "ts-node -r tsconfig-paths/register src/contexts/insights/presentation/cli/rebuild-run-facts.ts",
+    "facts:rebuild": "ts-node -r tsconfig-paths/register scripts/rebuild-run-facts.ts",
     "replay-outcomes:rebuild": "ts-node -r tsconfig-paths/register src/contexts/replays/presentation/cli/rebuild-replay-outcomes.ts",
     "openapi:generate": "ts-node -r tsconfig-paths/register scripts/generate-openapi.ts",
     "auth:generate": "auth generate --config scripts/auth-config.ts --output src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts -y && node scripts/auth-schema-timestamptz.mjs src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts"

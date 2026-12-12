@@ -67,6 +67,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface SearchClaim {
   readonly pattern: Pattern;
@@ -101,6 +102,11 @@ export interface TaskDraft {
 type Filing =
   | { readonly kind: 'filed'; readonly pattern: Pattern }
   | { readonly kind: 'claimed'; readonly claim: SearchClaim };
+
+// Where a station's refusal may no longer hold: one station, a line (stationId null), or a workspace.
+export type RefusalsAt =
+  | { readonly lineId: LineId; readonly stationId: StationId | null }
+  | { readonly workspaceId: WorkspaceId };
 
 export class PatternFiling {
   constructor(
@@ -262,39 +268,68 @@ export class PatternFiling {
 
   // A line whose settings changed (a raised request limit or ceiling, say) asks again at once for the searches its stations refused, then fills its slots.
   async lineChanged(lineId: LineId): Promise<void> {
-    await this.transaction.inTransaction(async () => {
-      for (const each of await this.patterns.ofLineLocked(lineId)) {
-        const lifted = each.searchRefusalLifted();
-
-        if (lifted !== each) {
-          await this.patterns.save(lifted);
-        }
-      }
-    });
-
+    await this.refusalsLifted(lineId, () => true);
     await this.fillSlots(lineId);
   }
 
   // The same, for the station patterns of one station, once a replay let go of the station's replay set.
   async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
-    const refusedAt = (each: Pattern) =>
-      each.type === 'station' &&
-      each.searchRefusal !== null &&
-      each.searchedStation.equals(stationId);
+    await this.refusalsAskedAgain({ lineId, stationId });
+  }
 
-    if (!(await this.patterns.ofLine(lineId)).some(refusedAt)) {
-      return;
+  // What a station's refusal was decided on may have changed: a search settled, a calibration was read, a month was committed or freed, or Spotlight started with rules that may decide otherwise. Each refusal it may touch is asked again at once, so the station says afresh whether, and why, it still refuses; a refusal never outlives what it was decided on (R11-P3-27).
+  async refusalsAskedAgain(at: RefusalsAt): Promise<void> {
+    for (const lineId of await this.linesOf(at)) {
+      if (
+        await this.refusalsLifted(
+          lineId,
+          (each) =>
+            !('lineId' in at) ||
+            at.stationId === null ||
+            each.searchedStation.equals(at.stationId),
+        )
+      ) {
+        await this.fillSlots(lineId);
+      }
+    }
+  }
+
+  private async linesOf(at: RefusalsAt): Promise<readonly LineId[]> {
+    if ('lineId' in at) {
+      return [at.lineId];
+    }
+
+    const refused = (
+      await this.patterns.ofWorkspace(at.workspaceId, 'skip')
+    ).filter((each) => each.searchRefusal !== null);
+
+    return [
+      ...new Map(
+        refused.map((each) => [each.lineId.value, each.lineId]),
+      ).values(),
+    ];
+  }
+
+  // Whether any refusal was lifted. A stored pattern that does not load is left out, so that it does not hold up the other refusals of the line.
+  private async refusalsLifted(
+    lineId: LineId,
+    at: (pattern: Pattern) => boolean,
+  ): Promise<boolean> {
+    const lifted = (each: Pattern) => each.searchRefusal !== null && at(each);
+
+    if (!(await this.patterns.ofLine(lineId, 'skip')).some(lifted)) {
+      return false;
     }
 
     await this.transaction.inTransaction(async () => {
-      for (const each of await this.patterns.ofLineLocked(lineId)) {
-        if (refusedAt(each)) {
+      for (const each of await this.patterns.ofLineLocked(lineId, 'skip')) {
+        if (lifted(each)) {
           await this.patterns.save(each.searchRefusalLifted());
         }
       }
     });
 
-    await this.fillSlots(lineId);
+    return true;
   }
 
   // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
@@ -673,7 +708,14 @@ export class PatternFiling {
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
-    const outcome = await this.asked(claim);
+    let outcome: RouteOutcome;
+
+    try {
+      outcome = await this.asked(claim);
+    } catch (error) {
+      await this.released(claim);
+      throw error;
+    }
 
     if (outcome.outcome === 'refused') {
       await this.released(claim);
@@ -683,9 +725,16 @@ export class PatternFiling {
     return this.filedToSearch(claim);
   }
 
-  // A station that refuses the search Spotlight asked for by itself leaves the pattern waiting, with why.
+  // A station that refuses the search Spotlight asked for by itself leaves the pattern waiting, with why; one Spotlight could not start leaves it waiting, saying so.
   private async searchedAutomatically(claim: SearchClaim): Promise<boolean> {
-    const outcome = await this.asked(claim);
+    let outcome: RouteOutcome;
+
+    try {
+      outcome = await this.asked(claim);
+    } catch (error) {
+      await this.searchFailed(claim);
+      throw error;
+    }
 
     if (outcome.outcome === 'refused') {
       await this.transaction.inTransaction(async () => {
@@ -707,28 +756,34 @@ export class PatternFiling {
     return true;
   }
 
+  private async searchFailed(claim: SearchClaim): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const locked = await this.locked(claim.pattern.id);
+      const failed = locked?.pattern.searchFailed(claim.at, this.clock.now());
+
+      if (failed && failed !== locked?.pattern) {
+        await this.patterns.save(failed);
+      }
+    });
+  }
+
   private async asked(claim: SearchClaim): Promise<RouteOutcome> {
     const { pattern, by, source } = claim;
 
-    try {
-      return await this.routes.search({
-        patternId: pattern.id,
-        workspaceId: pattern.workspaceId,
-        teamId: pattern.teamId,
-        lineId: pattern.lineId,
-        stationId: pattern.searchedStation,
-        requester: by,
-        hypothesis: searchHypothesisOf(pattern, source, claim.linked),
-        evidence: searchEvidenceOf(
-          pattern,
-          this.clock.now(),
-          await this.correctedRunsOf(pattern),
-        ),
-      });
-    } catch (error) {
-      await this.released(claim);
-      throw error;
-    }
+    return this.routes.search({
+      patternId: pattern.id,
+      workspaceId: pattern.workspaceId,
+      teamId: pattern.teamId,
+      lineId: pattern.lineId,
+      stationId: pattern.searchedStation,
+      requester: by,
+      hypothesis: searchHypothesisOf(pattern, source, claim.linked),
+      evidence: searchEvidenceOf(
+        pattern,
+        this.clock.now(),
+        await this.correctedRunsOf(pattern),
+      ),
+    });
   }
 
   // The runs a pattern's corrections fault, which a search shows its agents.

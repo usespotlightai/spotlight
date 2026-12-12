@@ -42,11 +42,16 @@ export function TaskPullRequestPill({
         data-checks={pullRequest.checks?.state}
         aria-label={`Pull request ${number} in ${repository}${nonEmpty(named) ? `, ${named.toLowerCase()}` : ''}${red ? ', checks failing' : ''}`}
       >
-        <TaskPullRequestStateIcon state={state} />
-        <span className="truncate">#{number}</span>
-        {red && (
-          <CircleX aria-hidden className="size-3.5 shrink-0 text-destructive" />
+        {red ? (
+          <CircleX
+            aria-hidden
+            data-slot="pull-request-checks-failing"
+            className="size-3.5 shrink-0 text-destructive"
+          />
+        ) : (
+          <TaskPullRequestStateIcon state={state} />
         )}
+        <span className="truncate">#{number}</span>
       </HoverCardTrigger>
       <HoverCardContent className="w-72 p-3">
         <TaskPullRequestCard pullRequest={pullRequest} />

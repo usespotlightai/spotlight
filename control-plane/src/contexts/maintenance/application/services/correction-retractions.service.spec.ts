@@ -54,6 +54,8 @@ const retracting = (
   const saved: Correction[] = [];
   const queued = new Map<string, OutsideCause | null>();
   const groupings: TaskGrouping[] = [];
+  const judgedAgain: string[] = [];
+  const reread: StationId[] = [];
   const grouping = TaskGrouping.decided({
     taskId: TASK,
     workspaceId: WORKSPACE,
@@ -92,15 +94,42 @@ const retracting = (
         pullRequest === PULL_REQUEST &&
         dismissedOnGitHub.includes(reviewId),
     },
+    {
+      sendBackCauseChanged: async (runIds) => {
+        judgedAgain.push(...runIds.map((each) => each.value));
+      },
+    },
+    {
+      sidesChanged: async (stationId) => {
+        reread.push(stationId);
+      },
+    },
     { inTransaction: (work) => work() },
     partial<ClockPort>({ now: () => NOW }),
     partial<LoggerPort>({ info: () => undefined }),
   );
 
-  return { retractions, saved, queued, groupings };
+  return {
+    retractions,
+    saved,
+    queued,
+    groupings,
+    judgedAgain,
+    reread,
+  };
 };
 
 describe('CorrectionRetractions (R11-P3-23)', () => {
+  it('has Insights judge the run again, and the station’s calibrations read their sides again, once a cause changes (R11-P3-34)', async () => {
+    const { retractions, judgedAgain, reread } = retracting([]);
+
+    await retractions.runJudgedAgain(RunId.of('run_1'));
+    await retractions.calibrationsReread(StationId.of('station_1'));
+
+    expect(judgedAgain).toEqual(['run_1']);
+    expect(reread).toEqual([StationId.of('station_1')]);
+  });
+
   it('retracts the correction a dismissed review recorded, and queues its patterns to let it go', async () => {
     const dismissed = reviewed('corr_1', 'review:6306287818');
     const other = reviewed('corr_2', 'review:6306448650');

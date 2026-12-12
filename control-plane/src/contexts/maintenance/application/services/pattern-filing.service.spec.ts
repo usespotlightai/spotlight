@@ -29,6 +29,7 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { MergedPullRequest } from '@maintenance/domain/services/addressed-corrections';
+import { waitingReasonOf } from '@maintenance/domain/services/pattern-waiting-reason';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -286,6 +287,10 @@ const checksFiling = (input: {
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
+    ofWorkspace: async (workspaceId) =>
+      [...stored.values()].filter((each) =>
+        each.workspaceId.equals(workspaceId),
+      ),
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
     },
@@ -1018,6 +1023,7 @@ const searchFiling = (input: {
   patterns: Pattern[];
   line?: Partial<MaintainedLine>;
   refusal?: string;
+  failure?: Error;
   progress?: SearchProgress['state'];
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
@@ -1034,6 +1040,10 @@ const searchFiling = (input: {
     find: async (id) => stored.get(id.value) ?? null,
     ofLine: async () => [...stored.values()],
     ofLineLocked: async () => [...stored.values()],
+    ofWorkspace: async (workspaceId) =>
+      [...stored.values()].filter((each) =>
+        each.workspaceId.equals(workspaceId),
+      ),
     save: async (pattern) => {
       stored.set(pattern.id.value, pattern);
     },
@@ -1041,6 +1051,9 @@ const searchFiling = (input: {
   const routes = partial<RoutesPort>({
     search: async (route) => {
       asked.push(route);
+      if (input.failure) {
+        throw input.failure;
+      }
       return input.refusal === undefined
         ? { outcome: 'requested' }
         : { outcome: 'refused', reason: input.refusal };
@@ -1186,6 +1199,39 @@ describe('filing station patterns to searches by itself', () => {
 
     clock.at = new Date(NOW.getTime() + 60 * 60_000);
     await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('says so on the pattern when Spotlight cannot start its search, and asks again at its next sweep (R11-P3-37)', async () => {
+    const pattern = missingBash();
+    const failure = new TypeError(
+      "Cannot read properties of undefined (reading 'trim')",
+    );
+    const { service, asked, stored } = searchFiling({
+      patterns: [pattern],
+      failure,
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toBe(failure);
+
+    const failed = present(stored.get(pattern.id.value));
+
+    expect(failed).toMatchObject({
+      state: 'surfaced',
+      searchClaimedAt: null,
+      searchRefusal: null,
+      searchFailedAt: NOW,
+    });
+    expect(
+      waitingReasonOf(
+        failed,
+        'search',
+        { files: true, searches: true, takesTasks: true },
+        NOW,
+      ),
+    ).toBe("Spotlight couldn't start the search; it tries again later.");
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toBe(failure);
     expect(asked).toHaveLength(2);
   });
 
@@ -1447,6 +1493,79 @@ describe('filing station patterns to searches by itself', () => {
     await service.stationReleased(CHECKS_LINE.id, pattern.searchedStation);
     expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
+  it('asks again at once for a search a station refused while its last search had no result, once a search of the workspace settles (R11 row 4)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The last search of the station has not given its result yet.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.refusalsAskedAgain({
+      workspaceId: WorkspaceId.of('ws_other'),
+    });
+    expect(asked).toEqual([]);
+
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
+  it('keeps a refusal that still holds, with the station’s fresh reason and time, when it is asked again after a search settles', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The last search of the station has not given its result yet.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, stored, clock } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+      refusal: 'The station took the most requested tests for today.',
+    });
+    clock.at = new Date(NOW.getTime() + 60_000);
+
+    await service.refusalsAskedAgain({ workspaceId: CHECKS_LINE.workspaceId });
+
+    expect(stored.get(pattern.id.value)?.searchRefusal).toEqual({
+      at: clock.at,
+      reason: 'The station took the most requested tests for today.',
+    });
+  });
+
+  it('asks again at once for a search refused by sizing once what it is decided on changes at its station or line, not at another station (R11-P3-27)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal:
+        "This search needs 171.00 USD, but the line's searches have 103.26 USD of 150.00 USD monthly_ceiling left until 2027-02-01; set monthly_ceiling to at least 217.74 USD.",
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.refusalsAskedAgain({
+      lineId: CHECKS_LINE.id,
+      stationId: StationId.of('station_other'),
+    });
+    expect(asked).toEqual([]);
+
+    await service.refusalsAskedAgain({
+      lineId: CHECKS_LINE.id,
+      stationId: pattern.searchedStation,
+    });
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
   });
 
   it('leaves a pattern whose search ended without a change to the team', async () => {

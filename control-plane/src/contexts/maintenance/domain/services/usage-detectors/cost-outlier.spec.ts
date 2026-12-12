@@ -93,7 +93,7 @@ describe('the cost outlier detector', () => {
     expect([prose?.share, prose?.proposal, prose?.examplesLead]).toEqual([
       null,
       null,
-      'Most expensive runs',
+      'Most expensive runs, one a task',
     ]);
   });
 
@@ -314,6 +314,25 @@ describe('the cost outlier detector', () => {
       output: null,
       steps: [],
     });
+  });
+
+  it('quotes the costliest run of each task, so the pattern names three of its tasks when two runs of one task cost most (R11-P3-36)', () => {
+    const sentBack = TaskId.of('task_sent_back');
+    const twice = [
+      run(2, 3, { taskId: sentBack }),
+      run(2, 2, { taskId: sentBack }),
+    ];
+    const finding = found([...baseline(), ...recent(8, 0.84), ...twice]);
+
+    expect(finding?.examples.map((each) => each.taskId.value)).toEqual([
+      sentBack.value,
+      expect.any(String),
+      expect.any(String),
+    ]);
+    expect(
+      new Set(finding?.examples.map((each) => each.taskId.value)).size,
+    ).toBe(3);
+    expect(finding?.examples[0]?.runId).toEqual(twice[0]?.runId);
   });
 
   it('reports nothing just under twice the baseline', () => {

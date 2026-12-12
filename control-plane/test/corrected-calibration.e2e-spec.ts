@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
+import { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
+import {
+  CORRECTIONS,
+  type CorrectionRepository,
+} from '@maintenance/domain/repositories/correction.repository';
 import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { ReplaySetViews } from '@replays/application/services/replay-set-views.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
@@ -17,14 +25,16 @@ import { DrizzleOwnWorkJudgmentRepository } from '@replays/infrastructure/persis
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { decidedByAPerson, journaledChange } from './support/accepted-runs';
@@ -47,6 +57,7 @@ const NEWEST_BACK = randomUUID();
 const MOSTLY_BACK = randomUUID();
 const REPLIED = randomUUID();
 const REBASED = randomUUID();
+const BEFORE_KEYS = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -426,6 +437,7 @@ beforeAll(async () => {
       { id: MOSTLY_BACK, key: 'mostly-back', name: 'Mostly back' },
       { id: REPLIED, key: 'replied', name: 'Replied' },
       { id: REBASED, key: 'rebased', name: 'Rebased' },
+      { id: BEFORE_KEYS, key: 'before-keys', name: 'Before keys' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -443,7 +455,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 10,
+      position: 11,
       kind: 'completed',
     },
   ]);
@@ -561,6 +573,65 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
       .where(eq(schema.stationCalibration.stationId, BUILD));
 
     expect(stored).toEqual([{ distinct: 16 }]);
+  }, 180_000);
+
+  it('reads its reading again from the verdicts it has once the team retracts a correction it counted, and once they undo that (R11-P3-26)', async () => {
+    const corrections = app.get<CorrectionRepository>(CORRECTIONS);
+    const retractions = app.get(CorrectionRetractions);
+    const [faulting] = (
+      await corrections.ofTask(
+        TaskId.of(present(taskOf.get(present(uncorrected[0])))),
+      )
+    ).filter((each) => each.faultsItsRun);
+    // The reading kept for the station, as its panel shows it once no replay has ended since.
+    const reading = async () =>
+      firstOf(
+        await db
+          .select({
+            uncorrectedTasks: schema.stationCalibration.uncorrectedTasks,
+            sentBackTasks: schema.stationCalibration.sentBackTasks,
+          })
+          .from(schema.stationCalibration)
+          .where(eq(schema.stationCalibration.stationId, BUILD)),
+      );
+
+    // Verdicts and replay ends delivered in the background read it too; none is left to, so only the retraction reads it again.
+    const calibrationsRecorded = async () =>
+      (
+        await db
+          .select({ id: schema.eventDelivery.eventId })
+          .from(schema.eventDelivery)
+          .where(
+            and(
+              inArray(schema.eventDelivery.subscriber, [
+                'replays.record-replay-calibration',
+                'replays.record-calibration-after-own-work-judged',
+              ]),
+              isNull(schema.eventDelivery.deliveredAt),
+            ),
+          )
+      ).length;
+
+    await expect.poll(calibrationsRecorded, { timeout: 30_000 }).toBe(0);
+    expect(await reading()).toEqual({ uncorrectedTasks: 9, sentBackTasks: 3 });
+
+    await retractions.retract(present(faulting), team.owner);
+
+    // Delivered in the background, the retraction reads the reading again: the task is back on the side people
+    // accepted. Nothing was replayed or judged again, so the sent-back side's verdicts stand (R11-P3-18).
+    await expect
+      .poll(reading, { timeout: 30_000 })
+      .toMatchObject({ uncorrectedTasks: 10, sentBackTasks: 3 });
+
+    const retracted = (await corrections.ofTask(present(faulting).taskId)).find(
+      (each) => each.id.equals(present(faulting).id),
+    );
+
+    await retractions.restore(present(retracted), team.owner);
+
+    await expect
+      .poll(reading, { timeout: 30_000 })
+      .toMatchObject({ uncorrectedTasks: 9, sentBackTasks: 3 });
   }, 180_000);
 });
 
@@ -1060,4 +1131,77 @@ describe('a calibration both ways: replays should pass what people accepted and 
       todo: 'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds a test.” (failed in 12) may be stricter than the team. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
     });
   }, 180_000);
+});
+
+describe('a replay set of runs dispatched before briefed memories were named by key (R11-P3-37)', () => {
+  const MIGRATION = readFileSync(
+    join(__dirname, '../drizzle/20261212140242_r11_briefed_memories_keyed.sql'),
+    'utf8',
+  );
+  const accepted: string[] = [];
+
+  it('fails to refresh, then waits longer before each retry rather than trying again at once', async () => {
+    for (let at = 0; at < 3; at += 1) {
+      accepted.push(
+        await aRun(await aTask(BEFORE_KEYS), true, new Date(), {
+          stationId: BEFORE_KEYS,
+        }),
+      );
+    }
+    await runEnded(app, {
+      workspaceId: team.workspaceId.value,
+      stationId: BEFORE_KEYS,
+    });
+    // As #1344 left them: a briefed memory named by `handle`.
+    await db.execute(sql`
+      update ${schema.dispatch}
+      set briefed_memories = ${JSON.stringify({
+        briefed: [{ id: randomUUID(), handle: 'M-2' }],
+        omitted: [],
+      })}::jsonb
+      where ${schema.dispatch.id} in (${sql.join(
+        accepted.map((each) => sql`${each}`),
+        sql`, `,
+      )})
+    `);
+    const sets = app.get(DrizzleReplaySetRepository);
+    const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));
+
+    await expect(
+      app.get(RefreshReplaySets).refreshBefore(set.id),
+    ).rejects.toThrow(/reading 'trim'/);
+
+    await app.get(RefreshReplaySets).processDue();
+    const failed = present(await sets.find(set.id)).failedRefreshes;
+
+    expect(failed?.count).toBe(1);
+    expect(present(failed).retryAt.getTime()).toBeGreaterThan(Date.now());
+    // The station's replay set says it is not refreshing, so a failure that lasts is never hidden.
+    expect(
+      (await app.get(ReplaySetViews).of(present(await sets.find(set.id))))
+        .refreshRetryAt,
+    ).toBe(present(failed).retryAt.toISOString());
+
+    await app.get(RefreshReplaySets).processDue();
+
+    expect(present(await sets.find(set.id)).failedRefreshes).toEqual(failed);
+  }, 120_000);
+
+  it('refreshes once its runs are named by key, and forgets its failures', async () => {
+    await db.execute(sql.raw(MIGRATION));
+    const sets = app.get(DrizzleReplaySetRepository);
+    const set = present(await sets.ofStation(StationId.of(BEFORE_KEYS)));
+
+    expect(await app.get(RefreshReplaySets).refreshBefore(set.id)).toBe(true);
+
+    const refreshed = present(await sets.find(set.id));
+
+    expect(refreshed.runs.map((each) => each.value).sort()).toEqual(
+      [...accepted].sort(),
+    );
+    expect(refreshed.failedRefreshes).toBeNull();
+    expect((await app.get(ReplaySetViews).of(refreshed)).refreshRetryAt).toBe(
+      null,
+    );
+  }, 120_000);
 });
