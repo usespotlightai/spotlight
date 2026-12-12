@@ -1,4 +1,8 @@
-import type { PullRequestPort } from '@github/application/ports/pull-request.port';
+import type {
+  PullRequestMergeabilityDto,
+  PullRequestPort,
+} from '@github/application/ports/pull-request.port';
+import type { BranchPushes } from '@github/application/services/branch-pushes.service';
 import type { DeliveryOrigin } from '@github/application/services/pull-request-sync.service';
 import type { PullRequest } from '@github/domain/aggregates/pull-request.aggregate';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
@@ -10,6 +14,7 @@ import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-l
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -29,13 +34,19 @@ export class PullRequestMergeability {
     private readonly pullRequests: PullRequestRepository,
     private readonly connections: GitHubConnectionRepository,
     private readonly github: Pick<PullRequestPort, 'mergeabilityOf'>,
+    private readonly pushes: Pick<BranchPushes, 'movedUnder'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
 
-  // Calls no GitHub API: the next pass reads each open pull request of the repository.
-  async baseMoved(from: DeliveryOrigin, repository: Repository): Promise<void> {
+  // A push to the branch moves the base of each open pull request that merges into it, stacked ones too. Calls no GitHub API: the next pass reads each of them.
+  async baseMoved(
+    from: DeliveryOrigin,
+    repository: Repository,
+    branch: string,
+    defaultBranch: string | null,
+  ): Promise<void> {
     const connected = await this.connections.connectedWorkspaceOf(
       from.installation,
     );
@@ -46,9 +57,11 @@ export class PullRequestMergeability {
 
     const now = this.clock.now();
 
-    for (const each of await this.pullRequests.openIn(
+    for (const each of await this.pullRequests.openInto(
       from.workspaceId,
       repository,
+      branch,
+      defaultBranch,
     )) {
       await this.changing(from.workspaceId, each.url, (known) =>
         known.baseMoved(now),
@@ -138,18 +151,60 @@ export class PullRequestMergeability {
       number: due.number,
     });
 
-    const read = MergeabilityRead.of({
+    const said = {
       state: answered.state,
       mergeable: answered.mergeable,
       branch: answered.branch,
-      base: answered.base ?? 'its base branch',
-    });
+      base: answered.base,
+    };
+    const moved = due.raisesConflict(MergeabilityRead.of(said))
+      ? await this.movedUnderHead(due, answered)
+      : false;
+    const waiting = moved === null && asked?.waitsForActivity() === true;
+    const read = MergeabilityRead.of({ ...said, baseMoved: moved === true });
 
     await this.changing(due.workspaceId, due.url, (known) =>
-      read.pending
+      read.pending || waiting
         ? this.unread(known, now, asked)
         : known.readMergeability(read, now, asked),
     );
+  }
+
+  // Whether the base took work under the head after its push, by commit order. Asked only when the read may raise a conflict. Null when GitHub's activity does not say yet; in the end an unknown answer is no, so the conflict counts as the head's own (#1366).
+  private async movedUnderHead(
+    due: PullRequest,
+    answered: PullRequestMergeabilityDto,
+  ): Promise<boolean | null> {
+    const { branch, base, head } = answered;
+
+    if (!nonEmpty(branch) || !nonEmpty(base) || !nonEmpty(head)) {
+      return false;
+    }
+
+    try {
+      return await this.pushes.movedUnder(
+        {
+          workspaceId: due.workspaceId,
+          repository: due.repository,
+          branch,
+          base,
+        },
+        head,
+      );
+    } catch (error) {
+      if (error instanceof UpstreamLimitError) {
+        throw error;
+      }
+
+      this.logger.warn(
+        {
+          pullRequest: due.url.value,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'Reading whether the base moved under the head failed; it is read again',
+      );
+      return null;
+    }
   }
 
   // Says when GitHub never answered within the reads: the pull request is read again on its next push or base move.

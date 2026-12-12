@@ -1,6 +1,10 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
 import {
+  BRANCH_ACTIVITY,
+  type BranchActivityPort,
+} from '@github/application/ports/branch-activity.port';
+import {
   GITHUB_WEBHOOKS,
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
@@ -79,10 +83,22 @@ let answer: PullRequestMergeabilityDto = {
   mergeable: null,
   branch: 'spotlight/theme-selector',
   base: 'main',
+  head: 'h1',
 };
 const mergeabilityOf = vi.fn<PullRequestPort['mergeabilityOf']>(
   async () => answer,
 );
+
+// GitHub's order of pushes: the branch took h1 after main's m1. A test that moves main adds m2, which changes the head's file.
+const MAIN = [{ id: 10, after: 'm1', at: new Date(NOW - 4 * HOUR) }];
+let mainPushes = MAIN;
+const activity: BranchActivityPort = {
+  pushesTo: async (_workspace, _repository, branch) =>
+    branch === 'main'
+      ? mainPushes
+      : [{ id: 20, after: 'h1', at: new Date(NOW - 3 * HOUR) }],
+  compared: async () => ({ mergeBase: null, changed: ['src/theme.ts'] }),
+};
 
 const delivered = (event: string, body: Record<string, unknown>) => ({
   headers: { 'x-github-event': event },
@@ -143,7 +159,11 @@ const found = async (id: TaskId): Promise<Task> => {
 
 beforeAll(async () => {
   app = await openApp((module) =>
-    module.overrideProvider(PULL_REQUESTS).useValue({ mergeabilityOf }),
+    module
+      .overrideProvider(PULL_REQUESTS)
+      .useValue({ mergeabilityOf })
+      .overrideProvider(BRANCH_ACTIVITY)
+      .useValue(activity),
   );
   db = app.get(DRIZZLE);
   tasks = app.get(DrizzleTaskRepository);
@@ -248,7 +268,7 @@ describe('a pull request born conflicting with its base (e2e)', () => {
     await mergeability.readDue();
     expect(mergeabilityOf).toHaveBeenCalledTimes(2);
     expect(await conflictsSaid()).toBe(1);
-    // The head conflicted as pushed: the run's own, so Insights keeps no outside cause for it.
+    // Main took no work after the head was pushed, so it conflicted as pushed: the run's own, and Insights keeps no outside cause for it.
     expect(await baseMovedConflictsOf(urlOf())).toEqual([]);
   });
 
@@ -282,6 +302,10 @@ describe('a pull request born conflicting with its base (e2e)', () => {
     );
     await mergeability.readDue();
 
+    mainPushes = [
+      ...MAIN,
+      { id: 30, after: 'm2', at: new Date(NOW - 2 * HOUR) },
+    ];
     await github.receive(
       delivered('push', {
         ref: 'refs/heads/main',

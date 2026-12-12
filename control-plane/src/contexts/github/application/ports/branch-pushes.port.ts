@@ -4,10 +4,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export interface PushOnBaseDto {
   readonly head: string;
-  // The files the head changed from the base commit it was built on.
-  readonly changed: readonly string[];
-  // The files the base changed after the head was pushed, by the branch's next push or the send-back. Work the base held before the push is left out: the run could have taken it.
-  readonly baseChangedAfterPush: readonly string[];
+  // The base took work under the head: after the push, by the branch's next push or the send-back, it changed a file the head changed. Work the base held before the push is left out: the run could have taken it.
+  readonly baseMoved: boolean;
 }
 
 export const BRANCH_PUSHES = Symbol('BRANCH_PUSHES');

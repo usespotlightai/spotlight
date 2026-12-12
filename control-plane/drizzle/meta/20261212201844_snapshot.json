@@ -1,5 +1,5 @@
 {
-  "id": "0b3a6caf-0400-4164-b346-f3312399158f",
+  "id": "ff229f07-c6ff-4aeb-8410-a12fbc5055ea",
   "prevId": "7ce843b3-cbeb-4320-b805-0d7b4323d3f8",
   "version": "7",
   "dialect": "postgresql",
@@ -3340,6 +3340,12 @@
         "mergeable": {
           "name": "mergeable",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "base": {
+          "name": "base",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -11749,12 +11755,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_refusal_retry_at": {
-          "name": "search_refusal_retry_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "search_failed_at": {
           "name": "search_failed_at",
           "type": "timestamp (3) with time zone",
@@ -12095,7 +12095,7 @@
         },
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
-          "value": "(\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_reason\" is null) and (\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_retry_at\" is null) and (\"pattern\".\"search_refused_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+          "value": "(\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_reason\" is null) and (\"pattern\".\"search_refused_at\" is null or \"pattern\".\"state\" = 'surfaced')"
         },
         "pattern_search_failed_while_surfaced": {
           "name": "pattern_search_failed_while_surfaced",

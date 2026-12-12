@@ -1,4 +1,7 @@
-import { headsAgainstBase } from '@github/domain/services/pushes-on-base';
+import {
+  baseMovedUnder,
+  headsAgainstBase,
+} from '@github/domain/services/pushes-on-base';
 import { describe, expect, it } from 'vitest';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 10, 10, minute));
@@ -121,5 +124,28 @@ describe('the send-back on Spotlight’s clock (R11-P3-30)', () => {
 
   it('is bounded by the branch’s next push alone when the run’s start is unknown', () => {
     expect(thenAfter(null)).toBe('base_4');
+  });
+});
+
+describe('baseMovedUnder', () => {
+  it('is true once the base’s work after the push changed a file the head changed', () => {
+    expect(
+      baseMovedUnder({
+        changed: ['CHANGELOG.md', 'api/src/a.ts'],
+        baseChangedAfterPush: ['docs/b.md', 'CHANGELOG.md'],
+      }),
+    ).toBe(true);
+  });
+
+  it('is false when the base’s later work touched none of the head’s files, or there was none', () => {
+    expect(
+      baseMovedUnder({
+        changed: ['api/src/a.ts'],
+        baseChangedAfterPush: ['docs/b.md'],
+      }),
+    ).toBe(false);
+    expect(
+      baseMovedUnder({ changed: ['api/src/a.ts'], baseChangedAfterPush: [] }),
+    ).toBe(false);
   });
 });
