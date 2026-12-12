@@ -711,6 +711,26 @@ describe('StationChangeTests', () => {
       ) as unknown,
     });
 
+    // Refused for something else too, it still names its plan, not the line's 10 USD setting.
+    suppliers.dispatch.invalidAgent = {
+      field: 'harness',
+      reason: 'is unknown',
+    };
+
+    const withoutAgent = await asked({ mode: 'search' });
+
+    expect(withoutAgent).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringMatching(
+        /^This search needs \d+\.\d\d USD, but the line's searches have 0\.00 USD/,
+      ) as unknown,
+    });
+    expect(withoutAgent).not.toMatchObject({
+      reason: expect.stringContaining('needs 10.00 USD') as unknown,
+    });
+
+    suppliers.dispatch.invalidAgent = null;
+
     policy = policyOf({
       ceilingSized: true,
       monthlyCeiling: 2 * needs,

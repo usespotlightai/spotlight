@@ -74,6 +74,15 @@ export const monthStartOf = (at: Date): Date =>
 export const nextMonthStartOf = (at: Date): Date =>
   new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
 
+// A sized search the month refused is looked at again daily, as room frees when a running search ends below its ceiling; one at a written ceiling waits for the next month.
+export const monthRecheckAfter = (
+  now: Date,
+  policy: Pick<SearchPolicy, 'ceilingSized' | 'periodMilliseconds'>,
+): Date =>
+  policy.ceilingSized
+    ? refusedRecheckAfter(now, policy.periodMilliseconds)
+    : nextMonthStartOf(now);
+
 export type RequestRefusal =
   | 'result-pending'
   | 'pull-request-open'
@@ -152,7 +161,7 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
     return {
       kind: 'skip',
       reason: 'monthly-ceiling',
-      checkAfter: nextMonthStartOf(now),
+      checkAfter: monthRecheckAfter(now, policy),
     };
   }
 

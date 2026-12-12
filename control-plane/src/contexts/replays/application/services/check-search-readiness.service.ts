@@ -41,8 +41,8 @@ import { controlDrawOf } from '@replays/domain/services/search-proofs';
 import {
   type HealthRefusal,
   healthRefusalsOf,
+  monthRecheckAfter,
   monthStartOf,
-  nextMonthStartOf,
   refusedRecheckAfter,
   type SetSkipReason,
   setVerdict,
@@ -223,6 +223,11 @@ export class CheckSearchReadiness {
             }),
           };
     const ceilinged = sizedSearch?.sized.budget ?? asked;
+    // Whatever else refuses it, a refusal on the month names this plan, not the line's search setting.
+    const overMonth =
+      sizedSearch?.sized.kind === 'over-month'
+        ? { ...sizedSearch.room, planned: sizedSearch.sized.least }
+        : null;
     // The ceiling pays for the runs and for judging them (R10-21).
     const budget =
       typeof split === 'string'
@@ -280,7 +285,7 @@ export class CheckSearchReadiness {
         shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
         liveRuns: verdict.reason === 'awaiting-live-runs' ? awaited : null,
         control: null,
-        month: null,
+        month: overMonth,
         setTasks:
           verdict.reason === 'set-too-small'
             ? this.splitTasksOf(set, aim)
@@ -317,25 +322,22 @@ export class CheckSearchReadiness {
         setTasks: null,
         liveRuns: null,
         control: underpowered,
-        month: null,
+        month: overMonth,
       };
     }
 
-    if (sizedSearch?.sized.kind === 'over-month') {
+    if (overMonth) {
       return {
         kind: 'skip',
         reason: 'monthly-ceiling',
-        // A sized plan may fit once a running search ends at less than its ceiling, or the sized month grows.
-        checkAfter: policy.ceilingSized
-          ? recheckAfter
-          : nextMonthStartOf(this.clock.now()),
+        checkAfter: monthRecheckAfter(this.clock.now(), policy),
         warning: null,
         claimFlips: [],
         shortfall: null,
         setTasks: null,
         liveRuns: null,
         control: null,
-        month: { ...sizedSearch.room, planned: sizedSearch.sized.least },
+        month: overMonth,
       };
     }
 

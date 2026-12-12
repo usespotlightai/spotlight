@@ -20,7 +20,7 @@ import {
   BUSY_RECHECK_MS,
   dueVerdict,
   isHealthSkip,
-  nextMonthStartOf,
+  monthRecheckAfter,
   refusedRecheckAfter,
   schedulesCrowded,
   SET_RECHECK_MS,
@@ -228,7 +228,7 @@ export class AutoSearches implements PendingJobsPort {
         await this.skipped(
           due,
           'monthly-ceiling',
-          nextMonthStartOf(this.clock.now()),
+          monthRecheckAfter(this.clock.now(), policy),
         );
         return;
       }

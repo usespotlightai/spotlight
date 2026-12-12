@@ -922,13 +922,12 @@ export class StationChangeTests {
     if (ready.kind !== 'skip') {
       return month;
     }
-    if (ready.month) {
-      return ready.month;
-    }
+
+    const room = ready.month ?? month;
 
     return ready.reason === 'ceiling-too-low' && ready.shortfall
-      ? { ...month, needs: ready.shortfall.needed }
-      : month;
+      ? { ...room, needs: ready.shortfall.needed }
+      : room;
   }
 
   // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.
