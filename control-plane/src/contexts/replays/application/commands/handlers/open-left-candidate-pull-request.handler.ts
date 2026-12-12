@@ -1,5 +1,6 @@
 import type { OpenLeftCandidatePullRequestCommand } from '@replays/application/commands/open-left-candidate-pull-request.command';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import type { SetHealths } from '@replays/application/services/set-healths.service';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import { UnknownSearchError } from '@replays/domain/exceptions/unknown-search.error';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
@@ -22,6 +23,7 @@ export class OpenLeftCandidatePullRequestHandler implements CommandHandlerPort<
     private readonly access: ReplaysAccess,
     private readonly searches: SearchRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
+    private readonly healths: SetHealths,
     private readonly transaction: TransactionPort,
   ) {}
 
@@ -45,6 +47,8 @@ export class OpenLeftCandidatePullRequestHandler implements CommandHandlerPort<
         throw new PullRequestOpenAtStationError(stationId);
       }
 
+      const { fingerprint } = await this.healths.standardAt(search.station);
+
       await this.transaction.inTransaction(async () => {
         const locked = await this.searches.locked(search.id);
 
@@ -55,6 +59,7 @@ export class OpenLeftCandidatePullRequestHandler implements CommandHandlerPort<
         await this.searches.save(
           locked.leftCandidateTaken(
             ChangeActor.of(command.actor, locked.workspaceId),
+            fingerprint,
           ),
         );
       });

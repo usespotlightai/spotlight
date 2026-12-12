@@ -387,6 +387,8 @@ export interface StoredPatternAim {
   readonly proof?: 'replay' | 'canary';
   // Absent on aims kept before DOP-16.
   readonly unused?: readonly UnusedPart[];
+  // Only on aims written by code from before R11-P3-25 during its deploy, after the migration rewrote the rest.
+  readonly unusedSkills?: readonly string[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly countsToolErrors?: boolean;
   // Absent on aims kept before a pattern of corrections could be searched for.

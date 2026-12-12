@@ -6,18 +6,22 @@ import {
   STATION_VIEW,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
+import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { TeamAccess } from '@replays/application/services/team-access';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
+import { LiveConfigChangedError } from '@replays/domain/exceptions/live-config-changed.error';
 import { SEARCH_ID, STATION } from '@replays/domain/replays.fake-spec';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { describe, expect, it } from 'vitest';
 
 const LEFT = CandidateId.of('candidate_one');
+const LIVE = StationFingerprint.of('a'.repeat(64));
 
 // The aggregate spec proves the rule; here the search only records whom it was taken by.
 const leftToAPersonSearch = (): Search => {
@@ -25,7 +29,11 @@ const leftToAPersonSearch = (): Search => {
     id: SEARCH_ID,
     workspaceId: STATION.workspaceId,
     station: STATION,
-    leftCandidateTaken: (by) => {
+    leftCandidateTaken: (by, live) => {
+      if (!live?.equals(LIVE)) {
+        throw new LiveConfigChangedError();
+      }
+
       const events = [
         new SearchCandidatePicked(SEARCH_ID, STATION.workspaceId, LEFT, by),
       ];
@@ -43,7 +51,7 @@ const leftToAPersonSearch = (): Search => {
 
 const opening = async (
   search: Search,
-  { mayPlan = true, openAtStation = false } = {},
+  { mayPlan = true, openAtStation = false, live = LIVE } = {},
 ) => {
   const saved: Search[] = [];
   const outcome = await new OpenLeftCandidatePullRequestHandler(
@@ -59,6 +67,13 @@ const opening = async (
     }),
     partial<ConfigPullRequestRepository>({
       openAtStation: async () => openAtStation,
+    }),
+    partial<SetHealths>({
+      standardAt: async () => ({
+        minGain: 0,
+        threshold: null,
+        fingerprint: live,
+      }),
     }),
     TRANSACTION,
   ).execute(
@@ -100,5 +115,13 @@ describe('opening the config pull request of a candidate a search left to a pers
 
     expect(forbidden.outcome).toEqual({ outcome: 'forbidden', act: 'plan' });
     expect(forbidden.saved).toEqual([]);
+  });
+
+  it('takes nothing once the station config moved on from the search’s seed, as a pull request from it would close as stale', async () => {
+    await expect(
+      opening(leftToAPersonSearch(), {
+        live: StationFingerprint.of('b'.repeat(64)),
+      }),
+    ).rejects.toThrow('The station config changed since this search');
   });
 });

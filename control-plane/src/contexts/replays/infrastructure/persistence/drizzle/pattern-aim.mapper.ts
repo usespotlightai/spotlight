@@ -3,6 +3,11 @@ import type { StoredPatternAim } from '@replays/infrastructure/persistence/drizz
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
+// An aim written by code from before R11-P3-25 while it still ran beside the migration names only its unused skills.
+const unusedOf = (stored: StoredPatternAim) =>
+  stored.unused ??
+  (stored.unusedSkills ?? []).map((name) => ({ part: 'skill' as const, name }));
+
 export const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
   stored &&
   PatternAim.of({
@@ -18,7 +23,7 @@ export const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     proof: stored.proof ?? 'replay',
     recent: stored.recent ?? null,
     countsToolErrors: stored.countsToolErrors ?? false,
-    unused: stored.unused ?? [],
+    unused: unusedOf(stored),
     claim: stored.claim ?? null,
     quiet: stored.quiet ?? false,
   });

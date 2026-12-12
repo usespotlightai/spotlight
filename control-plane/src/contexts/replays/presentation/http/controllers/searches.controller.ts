@@ -101,7 +101,7 @@ export class SearchesController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The search left no candidate to a person, or the station has an open config pull request',
+    'The search left no candidate to a person, the station has an open config pull request, or its config changed since the search',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
