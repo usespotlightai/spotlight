@@ -3,6 +3,7 @@ import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
+import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import {
@@ -27,7 +28,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, gt, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, lt, lte, ne, or, sql } from 'drizzle-orm';
 
 type PullRequestRow = typeof githubPullRequest.$inferSelect;
 
@@ -80,6 +81,12 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
       : null,
     revertedBecause: row.revertedBecause,
     mergeable: row.mergeable,
+    mergeabilityDue: row.mergeabilityDueAt
+      ? MergeabilityDue.rehydrate({
+          at: row.mergeabilityDueAt,
+          unknownReads: row.mergeabilityUnknownReads,
+        })
+      : null,
     headChecks: headChecksOf(row.headChecks),
     version: row.version,
   });
@@ -133,6 +140,8 @@ const columnsOf = (pullRequest: PullRequest) => ({
   revertedBy: pullRequest.revertedBy?.value ?? null,
   revertedBecause: pullRequest.revertedBecause,
   mergeable: pullRequest.mergeable,
+  mergeabilityDueAt: pullRequest.mergeabilityDue?.at ?? null,
+  mergeabilityUnknownReads: pullRequest.mergeabilityDue?.unknownReads ?? 0,
   headChecks: storedHeadChecksOf(pullRequest.headChecks),
 });
 
@@ -219,6 +228,25 @@ export class DrizzlePullRequests implements PullRequestRepository {
           eq(githubPullRequest.state, 'open'),
         ),
       );
+
+    return rows.map(toPullRequest);
+  }
+
+  async withMergeabilityDueBy(
+    now: Date,
+    max: number,
+  ): Promise<readonly PullRequest[]> {
+    const rows = await this.context.db
+      .select()
+      .from(githubPullRequest)
+      .where(
+        and(
+          eq(githubPullRequest.state, 'open'),
+          lte(githubPullRequest.mergeabilityDueAt, now),
+        ),
+      )
+      .orderBy(asc(githubPullRequest.mergeabilityDueAt))
+      .limit(max);
 
     return rows.map(toPullRequest);
   }

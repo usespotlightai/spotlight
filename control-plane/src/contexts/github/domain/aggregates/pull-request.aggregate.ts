@@ -1,5 +1,4 @@
 import { ChecksRerunRefused } from '@github/domain/events/checks-rerun-refused.event';
-import { PullRequestBaseMoved } from '@github/domain/events/pull-request-base-moved.event';
 import { PullRequestClosed } from '@github/domain/events/pull-request-closed.event';
 import { PullRequestConflicted } from '@github/domain/events/pull-request-conflicted.event';
 import { PullRequestPurged } from '@github/domain/events/pull-request-purged.event';
@@ -38,6 +37,7 @@ import {
   HeadCheckSuites,
   type SuiteRerun,
 } from '@github/domain/value-objects/head-check-suites.vo';
+import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
 import {
   type PullRequestMerge,
@@ -189,6 +189,8 @@ interface Props {
   // Why it was reverted, as the description of the revert says.
   readonly revertedBecause: string | null;
   readonly mergeable: boolean | null;
+  // When Spotlight next asks GitHub whether it merges: when it opens, when its head or its base moves. Null while nothing is to ask.
+  readonly mergeabilityDue: MergeabilityDue | null;
   readonly headChecks: HeadCheckSuites | null;
 }
 
@@ -281,6 +283,8 @@ export class PullRequest extends EventRecorder {
         revertedBy: null,
         revertedBecause: null,
         mergeable: null,
+        mergeabilityDue:
+          snapshot.state === 'open' ? MergeabilityDue.at(now) : null,
         headChecks: null,
       },
       0,
@@ -352,7 +356,8 @@ export class PullRequest extends EventRecorder {
       number: number;
       version: number;
       headChecks?: HeadCheckSuites | null;
-    } & Omit<Props, 'headChecks'>,
+      mergeabilityDue?: MergeabilityDue | null;
+    } & Omit<Props, 'headChecks' | 'mergeabilityDue'>,
   ): PullRequest {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
@@ -389,6 +394,7 @@ export class PullRequest extends EventRecorder {
         revertedBy: input.revertedBy,
         revertedBecause: input.revertedBecause,
         mergeable: input.mergeable,
+        mergeabilityDue: input.mergeabilityDue ?? null,
         headChecks: input.headChecks ?? null,
       },
       input.version,
@@ -499,6 +505,10 @@ export class PullRequest extends EventRecorder {
 
   get headChecks(): HeadCheckSuites | null {
     return this.props.headChecks;
+  }
+
+  get mergeabilityDue(): MergeabilityDue | null {
+    return this.props.mergeabilityDue;
   }
 
   get merged(): boolean {
@@ -672,8 +682,15 @@ export class PullRequest extends EventRecorder {
     return this.closing(closing, true);
   }
 
+  // Its base may have moved while it was closed, so whether it merges is read again.
   reopenedBy(reopening: PullRequestReopening): PullRequest {
-    return this.noticed(
+    return this.withoutEvent({
+      ...this.props,
+      mergeable: null,
+      mergeabilityDue: MergeabilityDue.at(
+        reopening.reopenedAt ?? this.props.updatedAt,
+      ),
+    }).noticed(
       new PullRequestReopened(
         this.workspaceId,
         this.url,
@@ -688,6 +705,8 @@ export class PullRequest extends EventRecorder {
     return this.withoutEvent({
       ...this.props,
       mergeable: null,
+      mergeabilityDue:
+        this.state === 'open' ? MergeabilityDue.at(pushing.pushedAt) : null,
       headChecks: HeadCheckSuites.pushedTo(pushing.head),
     }).noticed(
       new PullRequestPushed(
@@ -703,37 +722,38 @@ export class PullRequest extends EventRecorder {
     );
   }
 
-  baseMoved(base: string): PullRequest {
+  // The base took work: whether it still merges is asked again, while what is known stays, so the same conflict is not raised again.
+  baseMoved(now: Date): PullRequest {
     return this.state === 'open'
-      ? this.noticed(
-          new PullRequestBaseMoved(
-            this.workspaceId,
-            this.url,
-            this.repository,
-            this.number,
-            base,
-          ),
-        )
+      ? this.withoutEvent({
+          ...this.props,
+          mergeabilityDue: MergeabilityDue.at(now),
+        })
       : this;
   }
 
-  // Raises a conflict only when the pull request starts to conflict, so the same conflict is not raised again on each later push to its base.
-  readMergeability(read: MergeabilityRead): PullRequest {
-    if (
-      this.state !== 'open' ||
-      read.state !== 'open' ||
-      read.mergeable === null ||
-      this.props.mergeable === read.mergeable
-    ) {
-      return this;
+  // A conflict is raised once while the pull request conflicts: when it is first read conflicting after it opened, after its head moved, or when its base moving made it conflict.
+  readMergeability(read: MergeabilityRead, now: Date): PullRequest {
+    if (this.state !== 'open' || read.state !== 'open') {
+      return this.props.mergeabilityDue === null
+        ? this
+        : this.withoutEvent({ ...this.props, mergeabilityDue: null });
+    }
+
+    if (read.mergeable === null) {
+      return this.withoutEvent({
+        ...this.props,
+        mergeabilityDue: this.props.mergeabilityDue?.unknownAt(now) ?? null,
+      });
     }
 
     const next = this.withoutEvent({
       ...this.props,
       mergeable: read.mergeable,
+      mergeabilityDue: null,
     });
 
-    return read.mergeable
+    return read.mergeable || this.props.mergeable === false
       ? next
       : next.noticed(
           new PullRequestConflicted(
@@ -744,6 +764,18 @@ export class PullRequest extends EventRecorder {
             read.base,
           ),
         );
+  }
+
+  // GitHub's allowance for background work is spent: the read waits for its reset.
+  mergeabilityHeldUntil(resetsAt: Date): PullRequest {
+    const due = this.props.mergeabilityDue;
+
+    return due === null
+      ? this
+      : this.withoutEvent({
+          ...this.props,
+          mergeabilityDue: due.heldUntil(resetsAt),
+        });
   }
 
   // Keeps what GitHub reported of the checks on the head while the pull request is open, so nobody has to ask GitHub to show it.
@@ -1040,6 +1072,7 @@ export class PullRequest extends EventRecorder {
       ...this.props,
       stage: { kind: state, closedAt },
       updatedAt: laterOf(this.props.updatedAt, closedAt),
+      mergeabilityDue: null,
     });
 
     if (state === 'merged') {
