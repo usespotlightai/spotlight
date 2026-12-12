@@ -1,4 +1,5 @@
 import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
+import type { RunSuccessPort } from '@maintenance/application/ports/run-success.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type {
   BaseMovedCauses,
@@ -60,6 +61,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
       GroupingNoticesPort,
       'causesUnreadable' | 'causesReadable' | 'causesStuck' | 'causesUnstuck'
     >,
+    private readonly success: RunSuccessPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -328,6 +330,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
     if (caused !== correction) {
       await this.corrections.save(caused);
+      await this.success.sendBackCauseChanged([caused.runId]);
     }
     await this.corrections.causeRead([correction.id]);
 

@@ -9,6 +9,7 @@ const factsOf = (workspaces: readonly string[]) => {
   const rebuilt: string[] = [];
   const facts: RunFactsMaintenance = {
     repairEndedSince: async () => ({ checked: 0, repaired: [] }),
+    projectWithoutStationOutcome: async () => 0,
     rebuild: async (owner) => {
       rebuilt.push(
         owner.kind === 'team'

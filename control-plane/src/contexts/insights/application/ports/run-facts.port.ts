@@ -27,6 +27,8 @@ export interface RunFactsPort {
 
   runsEndedSince(since: Date): Promise<readonly RunId[]>;
 
+  withoutStationOutcome(max: number): Promise<readonly RunId[]>;
+
   differing(facts: readonly RunFact[]): Promise<readonly RunId[]>;
 
   workspaces(): Promise<readonly WorkspaceId[]>;

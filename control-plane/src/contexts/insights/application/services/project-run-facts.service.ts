@@ -3,6 +3,7 @@ import type {
   RunFactOwner,
   RunFactsPort,
 } from '@insights/application/ports/run-facts.port';
+import type { SendBackCausesPort } from '@insights/application/ports/send-back-causes.port';
 import { PullRequestRecord } from '@insights/domain/aggregates/pull-request-record.aggregate';
 import type { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import type { PullRequestRecordRepository } from '@insights/domain/repositories/pull-request-record.repository';
@@ -25,6 +26,8 @@ export interface RunFactsDrift {
 
 export interface RunFactsMaintenance {
   repairEndedSince(since: Date): Promise<RunFactsDrift>;
+
+  projectWithoutStationOutcome(): Promise<number>;
 
   rebuild(owner: RunFactOwner): Promise<number>;
 
@@ -69,6 +72,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     private readonly pullRequests: PullRequestRecordRepository,
     private readonly facts: RunFactsPort,
     private readonly endings: RunEndingsPort,
+    private readonly sendBacks: SendBackCausesPort,
     private readonly transaction: TransactionPort,
   ) {}
 
@@ -149,6 +153,17 @@ export class ProjectRunFacts implements RunFactsMaintenance {
     }
 
     return rebuilt;
+  }
+
+  // Projects again, a batch at a time, the facts stored before they kept their station outcome.
+  async projectWithoutStationOutcome(): Promise<number> {
+    const runIds = await this.facts.withoutStationOutcome(AT_ONCE);
+
+    if (runIds.length > 0) {
+      await this.ofRuns(runIds);
+    }
+
+    return runIds.length;
   }
 
   async repairEndedSince(since: Date): Promise<RunFactsDrift> {
@@ -255,6 +270,10 @@ export class ProjectRunFacts implements RunFactsMaintenance {
       }
     }
 
+    const outside = await this.sendBacks.outsideAmong(
+      ended.map((each) => each.runId),
+    );
+
     for (const each of await this.pullRequests.ownedBy(tasks)) {
       if (each.owner) {
         const key = placeKey(each.workspaceId.value, each.owner.taskId.value);
@@ -274,6 +293,7 @@ export class ProjectRunFacts implements RunFactsMaintenance {
           record,
           taskRecords.get(key) ?? [],
           PullRequestRecord.baseMovedConflictsOf(owned.get(key) ?? []),
+          outside.has(record.runId.value),
         ),
         record.end ? this.endings.outsideCauseOf(record.end) : null,
       );

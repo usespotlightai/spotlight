@@ -679,7 +679,7 @@ const formatRepository = (repository: string | null): string =>
 export const dayOf = (at: string): string => at.slice(0, 10);
 
 const SIGNALS: Record<SignalReading['signal'], string> = {
-  'sent-back': 'Sent back',
+  'sent-back': 'Sent back by a person',
   'checks-failed': 'Checks failed',
   'run-failures': 'Run failures',
   'task-failures': 'Task failures per run',
@@ -1115,7 +1115,7 @@ export const humanActionLabelOf = (action: RunHumanAction): string =>
 
 const RESOLUTIONS: Record<RunResolution, string> = {
   accepted: 'Accepted',
-  'sent-back': 'Sent back',
+  'sent-back': 'Sent back by a person',
   'moved-on': 'Moved on',
   failed: 'Failed',
   other: 'Other',
@@ -1181,6 +1181,32 @@ const counted = (
       ]
     : [];
 
+export const SUCCESS_LABEL = 'Station success';
+
+const SUCCESS_NOTE =
+  'A run succeeded when a person accepted it or it handed its work on and the work did not come back.';
+
+type SuccessTally = Pick<
+  RunTallyResponseDto,
+  'successRate' | 'stationOutcomes'
+>;
+
+export const formatSuccess = ({ successRate }: SuccessTally): string =>
+  successRate === null ? '–' : formatShare(successRate);
+
+export const successTile = (
+  now: SuccessTally,
+  change: ShownDelta | null = null,
+): TallyTile => ({
+  id: 'success',
+  label: SUCCESS_LABEL,
+  value: formatSuccess(now),
+  detail: `${formatCount(now.stationOutcomes.cameBack)} came back`,
+  tooltip: `${SUCCESS_NOTE} Succeeded: ${formatCount(now.stationOutcomes.succeeded)}. Work came back: ${formatCount(now.stationOutcomes.cameBack)}. No verdict yet: ${formatCount(now.stationOutcomes.noVerdict)}.`,
+  delta: change,
+  drill: undefined,
+});
+
 export const tallyTiles = (
   now: RunTallyResponseDto,
   seen: TallySeenResponseDto,
@@ -1211,6 +1237,7 @@ export const tallyTiles = (
       drill: { tab: 'traces', filter: { ...filter, outcome: 'failed' } },
       trend: trend.map((day) => day.failed),
     },
+    successTile(now, comparedDeltaOf(changes, changes.successRate)),
     ...counted(
       'accepted',
       'Accepted',
@@ -1221,7 +1248,7 @@ export const tallyTiles = (
     ),
     ...counted(
       'sent-back',
-      'Sent back',
+      resolutionLabelOf('sent-back'),
       now.resolutions.sentBack,
       seen.sentBack,
       outcomes.sentBack,

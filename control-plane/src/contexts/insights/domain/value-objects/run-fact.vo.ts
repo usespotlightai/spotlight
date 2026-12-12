@@ -23,6 +23,10 @@ import type { RunMemories } from '@insights/domain/value-objects/run-memories.vo
 import type { RunResolution } from '@insights/domain/value-objects/run-resolution';
 import type { RunTools } from '@insights/domain/value-objects/run-tools.vo';
 import type { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
+import {
+  type StationOutcome,
+  stationOutcomeOf,
+} from '@insights/domain/value-objects/station-outcome';
 import type { StationPass } from '@insights/domain/value-objects/station-pass.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
@@ -209,6 +213,10 @@ export class RunFact implements RunFactParts {
 
   get stationVerdict(): boolean | null {
     return stationVerdictOf(this.classified);
+  }
+
+  get stationOutcome(): StationOutcome {
+    return stationOutcomeOf(this.stationVerdict);
   }
 
   get leftWork(): boolean {

@@ -1,6 +1,7 @@
 import { ChangeReviewModule } from '@change-review/change-review.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
+import { SEND_BACK_CAUSES } from '@insights/application/ports/send-back-causes.port';
 import { InsightsModule } from '@insights/insights.module';
 import { LinesModule } from '@lines/lines.module';
 import {
@@ -28,6 +29,7 @@ const BINDINGS = contextBindings([
   STATION_THEMES,
   SEARCH_ASK_TITLES,
   PATTERN_AIMS,
+  SEND_BACK_CAUSES,
 ]);
 
 @Module({

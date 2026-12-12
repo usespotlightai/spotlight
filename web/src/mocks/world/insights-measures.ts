@@ -155,7 +155,10 @@ type Resolution = StationRunOutcomeResponseDto['resolution'];
 
 export const resolutionTallyOf = (
   runs: readonly { readonly resolution: Resolution }[],
-): Pick<RunTallyResponseDto, 'resolutions' | 'resolutionShares'> => {
+): Pick<
+  RunTallyResponseDto,
+  'resolutions' | 'resolutionShares' | 'stationOutcomes' | 'successRate'
+> => {
   const countOf = (resolution: Resolution) =>
     runs.filter((run) => run.resolution === resolution).length;
   const resolutions = {
@@ -175,6 +178,15 @@ export const resolutionTallyOf = (
       failed: shareOf(resolutions.failed, runs.length),
       other: shareOf(resolutions.other, runs.length),
     },
+    stationOutcomes: {
+      succeeded: resolutions.accepted + resolutions.movedOn,
+      cameBack: resolutions.sentBack,
+      noVerdict: resolutions.failed + resolutions.other,
+    },
+    successRate: shareOf(
+      resolutions.accepted + resolutions.movedOn,
+      resolutions.accepted + resolutions.movedOn + resolutions.sentBack,
+    ),
   };
 };
 

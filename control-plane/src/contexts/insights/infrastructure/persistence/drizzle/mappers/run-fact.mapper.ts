@@ -52,6 +52,7 @@ export const rowOfFact = (fact: RunFact): RunFactRow => {
     endedAs: fact.end.ending,
     ending: fact.ending,
     resolution: fact.resolution,
+    stationOutcome: fact.stationOutcome,
     ran: fact.ran,
     leftOut: fact.leftOut,
     ranAConfig: fact.end.ranAConfig,

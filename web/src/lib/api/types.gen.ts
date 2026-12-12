@@ -2304,52 +2304,6 @@ export type SetSecretValueRequestDto = {
   value: string;
 };
 
-export type HostSandboxRequestDto = {
-  /**
-   * The sandbox Spotlight named when it assigned the run
-   */
-  id: string;
-};
-
-export type RegisteredHarnessRequestDto = {
-  id: string;
-  /**
-   * The models this harness reported it can answer with, discovered by the runner from the CLI. Empty where the CLI could not enumerate them.
-   */
-  models?: Array<string>;
-  /**
-   * The release of this harness the runner found installed, as the Runners page shows it
-   */
-  version?: string;
-};
-
-export type HostImageRequestDto = {
-  /**
-   * The image as Spotlight told the host to run it
-   */
-  image: string;
-  /**
-   * The digest it pulled last, which its sandboxes start from
-   */
-  digest?: string;
-  /**
-   * Whether this is the host’s default, which runs lines that name no image
-   */
-  isDefault: boolean;
-  /**
-   * The release of the runner inside the image
-   */
-  release?: string;
-  /**
-   * The harnesses the image contains, each with the models found
-   */
-  harnesses?: Array<Array<RegisteredHarnessRequestDto>>;
-  /**
-   * Why the host will not run it, when it will not
-   */
-  unavailableReason?: string;
-};
-
 export type HostHeartbeatRequestDto = {
   /**
    * New each time the host starts, so a restart shows as one
@@ -2378,11 +2332,11 @@ export type HostHeartbeatRequestDto = {
   /**
    * The sandboxes whose containers it has now
    */
-  sandboxes?: Array<Array<HostSandboxRequestDto>>;
+  sandboxes?: Array<Array<unknown>>;
   /**
    * The runner images it supports or cannot use, each with what it found inside
    */
-  images?: Array<Array<HostImageRequestDto>>;
+  images?: Array<Array<unknown>>;
   /**
    * True when the host stopped claiming to update or restart. Spotlight then drains each of its sandboxes when no run holds it
    */
@@ -2548,7 +2502,7 @@ export type RegisterRunnerRequestDto = {
   /**
    * The harnesses the runner found installed, each with the models it discovered. What is on a machine is a fact about that machine, so the machine is what says it.
    */
-  harnesses?: Array<Array<RegisteredHarnessRequestDto>>;
+  harnesses?: Array<Array<unknown>>;
 };
 
 export type RegisteredRunnerResponseDto = {
@@ -7107,6 +7061,21 @@ export type ResolutionSharesResponseDto = {
   other: number | null;
 };
 
+export type StationOutcomeCountsResponseDto = {
+  /**
+   * Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back
+   */
+  succeeded: number;
+  /**
+   * Runs whose work came back: a person sent them back or held them, or the work they handed on came back to their station
+   */
+  cameBack: number;
+  /**
+   * Runs with no station verdict yet
+   */
+  noVerdict: number;
+};
+
 export type MoneyResponseDto = {
   amount: number;
   currency: string;
@@ -7143,6 +7112,14 @@ export type RunTallyResponseDto = {
    * Each resolution as a fraction of the runs
    */
   resolutionShares: ResolutionSharesResponseDto;
+  /**
+   * Runs by station success, the rule maintenance, change outcomes and cost patterns judge a station by
+   */
+  stationOutcomes: StationOutcomeCountsResponseDto;
+  /**
+   * Succeeded runs as a fraction of the runs with a station verdict; none where none has one
+   */
+  successRate: number | null;
   /**
    * Runs that passed their task to another station
    */
@@ -7786,6 +7763,10 @@ export type TallyDeltasResponseDto = {
    * Runs by resolution against the period before
    */
   resolutions: ResolutionDeltasResponseDto;
+  /**
+   * The success rate against the period before, in points; none where either had no verdict
+   */
+  successRate: DeltaResponseDto | null;
   /**
    * Merged tasks against the period before
    */

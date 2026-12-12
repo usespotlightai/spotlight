@@ -1,3 +1,4 @@
+import type { SendBackCausesPort } from '@insights/application/ports/send-back-causes.port';
 import { ProjectRunFacts } from '@insights/application/services/project-run-facts.service';
 import { RebuildRunFacts } from '@insights/application/services/rebuild-run-facts.service';
 import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
@@ -25,7 +26,10 @@ const READ_ONLY: DomainEventDispatcher = {
   },
 };
 
-export const openRunFactsRebuild = (): RunFactsRebuild => {
+// Maintenance owns why a send-back was no failure of its run, so the caller hands that in.
+export const openRunFactsRebuild = (
+  sendBacksIn: (context: DrizzleContext) => SendBackCausesPort,
+): RunFactsRebuild => {
   const env = parseDatabaseEnv();
   const pool = openPool(env, env.DATABASE_URL, logPoolErrorToStderr);
   const context = new DrizzleContext(createDatabase(pool));
@@ -38,6 +42,7 @@ export const openRunFactsRebuild = (): RunFactsRebuild => {
         new DrizzlePullRequestRecordRepository(context, READ_ONLY),
         new DrizzleRunFacts(context),
         new RunEndings(),
+        sendBacksIn(context),
         context,
       ),
     ),

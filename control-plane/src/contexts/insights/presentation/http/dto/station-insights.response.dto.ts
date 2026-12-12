@@ -3,6 +3,7 @@ import type {
   TallyRatesDto,
   ResolutionCountsDto,
   ResolutionSharesDto,
+  StationOutcomeCountsDto,
 } from '@insights/application/dto/read-model.dto';
 import type {
   RunOutcomeDto,
@@ -270,6 +271,34 @@ export class ResolutionSharesResponseDto {
   }
 }
 
+export class StationOutcomeCountsResponseDto {
+  @ApiProperty({
+    example: 48,
+    description:
+      'Runs that succeeded at their station: a person accepted them, or they handed their work on and it did not come back',
+  })
+  readonly succeeded: number;
+
+  @ApiProperty({
+    example: 113,
+    description:
+      'Runs whose work came back: a person sent them back or held them, or the work they handed on came back to their station',
+  })
+  readonly cameBack: number;
+
+  @ApiProperty({
+    example: 3,
+    description: 'Runs with no station verdict yet',
+  })
+  readonly noVerdict: number;
+
+  constructor(counts: StationOutcomeCountsDto) {
+    this.succeeded = counts.succeeded;
+    this.cameBack = counts.cameBack;
+    this.noVerdict = counts.noVerdict;
+  }
+}
+
 export class RunTallyResponseDto {
   @ApiProperty({
     example: 12,
@@ -317,6 +346,22 @@ export class RunTallyResponseDto {
     description: 'Each resolution as a fraction of the runs',
   })
   readonly resolutionShares: ResolutionSharesResponseDto;
+
+  @ApiProperty({
+    type: StationOutcomeCountsResponseDto,
+    description:
+      'Runs by station success, the rule maintenance, change outcomes and cost patterns judge a station by',
+  })
+  readonly stationOutcomes: StationOutcomeCountsResponseDto;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.3,
+    description:
+      'Succeeded runs as a fraction of the runs with a station verdict; none where none has one',
+  })
+  readonly successRate: number | null;
 
   @ApiProperty({
     example: 2,
@@ -378,6 +423,10 @@ export class RunTallyResponseDto {
     this.resolutionShares = new ResolutionSharesResponseDto(
       tally.resolutionShares,
     );
+    this.stationOutcomes = new StationOutcomeCountsResponseDto(
+      tally.stationOutcomes,
+    );
+    this.successRate = tally.successRate;
     this.passed = tally.passed;
     this.merged = tally.merged;
     this.cost = tally.cost ? new MoneyResponseDto(tally.cost) : null;

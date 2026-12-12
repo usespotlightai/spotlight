@@ -21,6 +21,8 @@ export class CheckRunFacts implements PendingJobsPort {
   ) {}
 
   async processDue(): Promise<void> {
+    await this.facts.projectWithoutStationOutcome();
+
     const now = this.clock.now().getTime();
 
     if (this.#checkedAt !== null && now - this.#checkedAt < EVERY_MS) {

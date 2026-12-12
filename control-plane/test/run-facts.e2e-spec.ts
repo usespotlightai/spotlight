@@ -32,6 +32,10 @@ import {
   taskAction,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { seenOf } from '@insights/pull-requests.fake-spec';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
+import { correction } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import type { Env } from '@platform/config/env.schema';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { DrizzleReading } from '@platform/persistence/drizzle/drizzle.reading';
@@ -867,6 +871,113 @@ describe('run facts', () => {
 
     expect(await typeOf(PULL)).toBe('fix');
     expect(await typeOf(web)).toBe('feature');
+  });
+
+  it('excuses a run whose work came back only when every send-back of it had an outside cause, as maintenance read it (R11-P3-34)', async () => {
+    await database.db.delete(correction);
+    const corrections = new DrizzleCorrectionRepository(
+      new DrizzleContext(database.db),
+    );
+    const sentBack = (runId: string, taskId: string, key: string) =>
+      Correction.noted({
+        id: CorrectionId.of(`corr_${runId}_${key}`),
+        workspaceId: WORKSPACE,
+        teamId: TEAM,
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_1'),
+        taskId: TaskId.of(taskId),
+        runId: RunId.of(runId),
+        source: 'agent-review',
+        key,
+        text: 'Resolve the conflict with main.',
+        place: null,
+        pair: null,
+        reviewedHead: null,
+        notePosition: null,
+        author: null,
+        at: at(2.5),
+      });
+
+    for (const [runId, taskId] of [
+      ['run_moved', 'task_moved'],
+      ['run_own', 'task_own'],
+    ] as const) {
+      await records.add(
+        ended(runId, taskId, { endedHoursAgo: 3 }).passTo(
+          StationPass.of(StationId.of('station_2'), at(3)),
+        ),
+      );
+      await records.add(ended(`${runId}_again`, taskId, { endedHoursAgo: 1 }));
+    }
+    await corrections.add(
+      sentBack(
+        'run_moved',
+        'task_moved',
+        'agent-review:run_cr_1',
+      ).causedOutside('base-moved'),
+    );
+    await corrections.add(
+      sentBack('run_own', 'task_own', 'agent-review:run_cr_2').causedOutside(
+        'base-moved',
+      ),
+    );
+    await corrections.add(sentBack('run_own', 'task_own', 'comment:9'));
+
+    await facts.ofRuns([RunId.of('run_moved'), RunId.of('run_own')]);
+
+    expect((await factOf('run_moved'))?.stationOutcome).toBe('succeeded');
+    expect((await factOf('run_moved'))?.followedAt).toBeNull();
+    expect((await factOf('run_own'))?.stationOutcome).toBe('came-back');
+  });
+
+  it('stores each run’s station outcome by the station-success rule, projects again facts stored without one, and counts them per station', async () => {
+    await records.add(
+      ended('run_1', 'task_1', { endedHoursAgo: 3 }).passTo(
+        StationPass.of(StationId.of('station_2'), at(3)),
+      ),
+    );
+    await records.add(
+      ended('run_2', 'task_1', { endedHoursAgo: 1 }).passTo(
+        StationPass.of(StationId.of('station_2'), at(1)),
+      ),
+    );
+    await records.add(
+      ended('run_3', 'task_2').recordAction(
+        PersonAction.of('sent-back', at(0.4), UserId.of('user_actor')),
+      ),
+    );
+    const outcomes = async () =>
+      Promise.all(
+        ['run_1', 'run_2', 'run_3'].map(
+          async (runId) => (await factOf(runId))?.stationOutcome,
+        ),
+      );
+
+    expect(await outcomes()).toEqual(['came-back', 'succeeded', 'came-back']);
+
+    await database.db.update(runFact).set({ stationOutcome: null });
+
+    expect(await facts.projectWithoutStationOutcome()).toBe(3);
+    expect(await outcomes()).toEqual(['came-back', 'succeeded', 'came-back']);
+    expect(await facts.projectWithoutStationOutcome()).toBe(0);
+
+    const counts = await new DrizzleInsightsReader(
+      new DrizzleReading(
+        database.db,
+        partial<Env>({ DATABASE_READ_TIMEOUT_MS: 15_000 }),
+      ),
+    ).stationCounts({
+      workspaceId: WORKSPACE,
+      teamId: TEAM,
+      period: InsightsPeriod.of('7d', new Date(NOW)),
+    });
+
+    expect(counts.team.current.stationOutcomes).toEqual({
+      succeeded: 1,
+      cameBack: 2,
+      noVerdict: 0,
+    });
+    expect(counts.team.current.resolutions.sentBack).toBe(1);
   });
 
   it('marks a run followed once the station’s next run on its task completes', async () => {

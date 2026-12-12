@@ -1,4 +1,5 @@
 import type { ReviewDismissalsPort } from '@maintenance/application/ports/review-dismissals.port';
+import type { RunSuccessPort } from '@maintenance/application/ports/run-success.port';
 import type { StationCalibrationsPort } from '@maintenance/application/ports/station-calibrations.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -17,6 +18,7 @@ export class CorrectionRetractions {
     private readonly corrections: CorrectionRepository,
     private readonly groupings: Pick<TaskGroupingRepository, 'ofTask' | 'save'>,
     private readonly dismissals: ReviewDismissalsPort,
+    private readonly success: RunSuccessPort,
     private readonly calibrations: StationCalibrationsPort,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
@@ -42,6 +44,7 @@ export class CorrectionRetractions {
     await this.transaction.inTransaction(async () => {
       await this.corrections.save(retracted);
       await this.corrections.causeKnown(retracted.id, 'retracted');
+      await this.success.sendBackCauseChanged([retracted.runId]);
     });
 
     this.logger.info(
@@ -78,6 +81,7 @@ export class CorrectionRetractions {
       if (grouping && again && again !== grouping) {
         await this.groupings.save(again);
       }
+      await this.success.sendBackCauseChanged([restored.runId]);
     });
 
     this.logger.info(

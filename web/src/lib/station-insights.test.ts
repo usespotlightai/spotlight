@@ -96,6 +96,8 @@ describe('countedColumnsOf', () => {
     expect(labels).toEqual([
       'Runs',
       'Failed',
+      'Success',
+      'Work came back',
       'Accepted',
       'Cost',
       'Median',
@@ -121,8 +123,10 @@ describe('stationTableColumns', () => {
     ).toEqual([
       'Runs',
       'Failed',
+      'Success',
+      'Work came back',
       'Accepted',
-      'Sent back',
+      'Sent back by a person',
       'Merged',
       'Cost',
       'Median',
@@ -218,7 +222,7 @@ describe('outcomePartsOf', () => {
     ).toEqual([
       ['Accepted', 'done', 2, 0.25],
       ['Moved on', 'movedOn', 3, 0.375],
-      ['Sent back', 'sentBack', 1, 0.125],
+      ['Sent back by a person', 'sentBack', 1, 0.125],
       ['Failed', 'failed', 1, 0.125],
       ['Other', 'quiet', 1, 0.125],
     ]);

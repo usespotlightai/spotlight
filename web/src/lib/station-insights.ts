@@ -7,7 +7,11 @@ import type {
   TallyCountedResponseDto,
 } from '@/lib/api';
 import { formatShortDuration, spentIn } from '@/lib/inbox';
-import { humanActionLabelOf, resolutionLabelOf } from '@/lib/insights';
+import {
+  formatSuccess,
+  humanActionLabelOf,
+  resolutionLabelOf,
+} from '@/lib/insights';
 import { type NestedHeading, SPREAD } from '@/lib/nested-table';
 import { rangeOf } from '@/lib/range';
 import { type ActivityPeriod, LIVE_CONFIG } from '@/lib/station';
@@ -125,8 +129,13 @@ const TALLY_COLUMNS: readonly TallyColumn[] = [
   countColumn('Stopped', 'stopped'),
   countColumn('Checks passed', 'checksPassed'),
   countColumn('Checks failed', 'checksFailed'),
+  { label: 'Success', render: formatSuccess },
+  {
+    label: 'Work came back',
+    render: (tally) => `${tally.stationOutcomes.cameBack}`,
+  },
   countColumn('Accepted', 'accepted'),
-  countColumn('Sent back', 'sentBack'),
+  countColumn(resolutionLabelOf('sent-back'), 'sentBack'),
   countColumn('Passed on', 'passed'),
   countColumn('Merged', 'merged'),
   countColumn('Cancelled', 'cancelled'),
