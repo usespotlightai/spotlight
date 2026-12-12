@@ -82,6 +82,27 @@ describe('a judge change that loosens, read on no work people sent back (R11-P3-
     expect(BlindLooseningHold.holds([], blind)).toBe(false);
   });
 
+  it('never holds a change read on work people sent back, even one that passes more accepted work', () => {
+    const ADD: ClaimRef = { claim: 'Keeps a changelog.', change: 'add' };
+    const passingMore = figuresOf({
+      runs: 33,
+      succeeded: 27,
+      uncorrectedTasks: 17,
+      pairedTasks: 16,
+      discordantTasks: 2,
+      sentBackRuns: 11,
+      sentBackSucceeded: 0,
+      sentBackTasks: 11,
+    });
+
+    expect(
+      BlindLooseningHold.holds([ADD], {
+        before: WITH_SENT_BACK,
+        after: passingMore,
+      }),
+    ).toBe(false);
+  });
+
   it('is released by a later reading of work people sent back, and only by one', () => {
     expect(BlindLooseningHold.releasedBy(WITH_SENT_BACK)).toBe(true);
     expect(BlindLooseningHold.releasedBy(ACCEPTED_ONLY)).toBe(false);

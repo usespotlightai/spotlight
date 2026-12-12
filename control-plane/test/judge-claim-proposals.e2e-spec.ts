@@ -735,6 +735,7 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     expect(await proposalsAt(SENT_BACK)).toHaveLength(1);
 
     // Once merged and applied, its re-judging shows as its result among the team's config changes (R11-P3-10).
+    // The version moves on, as a save does, so an opening already under way conflicts rather than writing over the merge.
     const applied = new Date();
     await db
       .update(schema.configPullRequest)
@@ -744,6 +745,7 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         dueAt: null,
         mergedAt: applied,
         appliedAt: applied,
+        version: sql`${schema.configPullRequest.version} + 1`,
       })
       .where(eq(schema.configPullRequest.id, present(pullRequest).id));
 
@@ -778,7 +780,14 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     const { state, open, dueAt, mergedAt, appliedAt } = present(pullRequest);
     await db
       .update(schema.configPullRequest)
-      .set({ state, open, dueAt, mergedAt, appliedAt })
+      .set({
+        state,
+        open,
+        dueAt,
+        mergedAt,
+        appliedAt,
+        version: sql`${schema.configPullRequest.version} + 1`,
+      })
       .where(eq(schema.configPullRequest.id, present(pullRequest).id));
   }, 180_000);
 
