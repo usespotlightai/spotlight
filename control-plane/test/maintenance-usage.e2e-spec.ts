@@ -455,20 +455,21 @@ describe('maintenance from usage', () => {
       count: number,
       cost: number,
       hoursAgo: (index: number) => number,
+      config: string,
     ) => {
       for (let index = 0; index < count; index += 1) {
         await ranAt({
           cost,
           beganAt: new Date(now - hoursAgo(index) * HOUR_MS),
           taskId: `handed_${index % 5}`,
-          config: FOUND_CONFIG,
+          config,
           at: handsOn,
           handedOnTo: review,
         });
       }
     };
-    await handedOn(56, 0.166, (index) => 300 - index);
-    await handedOn(34, 0.499, (index) => 40 - index);
+    await handedOn(56, 0.166, (index) => 300 - index, FOUND_CONFIG);
+    await handedOn(34, 0.499, (index) => 40 - index, NEW_CONFIG);
 
     await detection.sweep();
 
