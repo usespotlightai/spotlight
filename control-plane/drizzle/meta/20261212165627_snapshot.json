@@ -1,6 +1,6 @@
 {
-  "id": "68c41019-7289-42bb-be4f-40c115a84f23",
-  "prevId": "b438840f-e9af-415f-b64c-c4093deb956d",
+  "id": "a9a2fe8f-708d-4e0b-b2ab-0203f374038e",
+  "prevId": "4696583d-c9a8-4d1c-9a01-cdbc7ece5769",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11749,6 +11749,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "search_failed_at": {
+          "name": "search_failed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "config_fix_merged_at": {
           "name": "config_fix_merged_at",
           "type": "timestamp (3) with time zone",
@@ -12084,6 +12090,10 @@
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
           "value": "(\"pattern\".\"search_refused_at\" is null) = (\"pattern\".\"search_refusal_reason\" is null) and (\"pattern\".\"search_refused_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+        },
+        "pattern_search_failed_while_surfaced": {
+          "name": "pattern_search_failed_while_surfaced",
+          "value": "\"pattern\".\"search_failed_at\" is null or \"pattern\".\"state\" = 'surfaced'"
         },
         "pattern_config_fix_while_fixing": {
           "name": "pattern_config_fix_while_fixing",
@@ -17788,6 +17798,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "failed_refreshes": {
+          "name": "failed_refreshes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "refresh_retry_at": {
+          "name": "refresh_retry_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "station_gone_at": {
           "name": "station_gone_at",
           "type": "timestamp (3) with time zone",
@@ -17875,7 +17898,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "replay_set_failed_refreshes_whole": {
+          "name": "replay_set_failed_refreshes_whole",
+          "value": "(\"replay_set\".\"failed_refreshes\" = 0) = (\"replay_set\".\"refresh_retry_at\" is null) and \"replay_set\".\"failed_refreshes\" >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.replay_set_entry": {

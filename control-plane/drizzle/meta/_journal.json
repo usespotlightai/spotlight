@@ -1244,22 +1244,8 @@
     {
       "idx": 177,
       "version": "7",
-      "when": 1797076227523,
-      "tag": "20261212115027_r11_station_outcome",
-      "breakpoints": true
-    },
-    {
-      "idx": 177,
-      "version": "7",
-      "when": 1797079363211,
-      "tag": "20261212124243_r11_station_outcome",
-      "breakpoints": true
-    },
-    {
-      "idx": 177,
-      "version": "7",
-      "when": 1797083684892,
-      "tag": "20261212135444_r11_station_outcome",
+      "when": 1797094587907,
+      "tag": "20261212165627_r11_station_outcome",
       "breakpoints": true
     }
   ]
