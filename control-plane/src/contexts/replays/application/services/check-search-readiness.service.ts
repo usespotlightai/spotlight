@@ -223,7 +223,6 @@ export class CheckSearchReadiness {
             }),
           };
     const ceilinged = sizedSearch?.sized.budget ?? asked;
-    // Whatever else refuses it, a refusal on the month names this plan, not the line's search setting.
     const overMonth =
       sizedSearch?.sized.kind === 'over-month'
         ? { ...sizedSearch.room, planned: sizedSearch.sized.least }
