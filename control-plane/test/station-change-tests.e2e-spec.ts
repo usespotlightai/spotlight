@@ -1124,6 +1124,7 @@ describe('the improve-station chat testing its change', () => {
       { monthlyCeiling: 60 },
     );
 
+    // The 60 USD plan fits a whole 60 USD month, so the refusal names the reset, not a raise (R11-P3-31).
     expect(
       await tested(await improving(POLISH), await polishChange('over-month')),
     ).toMatchObject({

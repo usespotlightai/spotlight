@@ -432,6 +432,19 @@ describe('AutoSearches', () => {
       expect(schedule().lastSkip?.reason).toBe('replay-off-live');
     });
 
+    it('reuses a reading that tracks live, so the seed does not buy the calibration again (R11-P3-31)', async () => {
+      await calibrated(18);
+
+      await auto().processDue();
+
+      const [search] = searches();
+
+      expect(search.calibrates).toBe(false);
+      expect(
+        memory.replays.get(search.seed.replay.replayId.value)?.calibration,
+      ).toBe(false);
+    });
+
     it('starts once it tracks live, and starts a station never measured, whose seed measures it', async () => {
       await auto().processDue();
 
@@ -684,7 +697,7 @@ describe('AutoSearches', () => {
       expect(ceiling).toBeGreaterThan(45.76);
     });
 
-    it('sizes a search to fewer candidates within half its month, and skips for a day only when its smallest does not fit (R11-P3-28)', async () => {
+    it('sizes a search to fewer candidates within half its month, and skips until next month when its smallest outgrows the month (R11-P3-28, R11-P3-31)', async () => {
       const live = candidateOf(
         'live',
         'candidate_live',
@@ -715,12 +728,15 @@ describe('AutoSearches', () => {
       await auto().processDue();
 
       expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
-      expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + DAY));
+      // Its smallest plan is more than the whole 100 USD month, so it waits for next month, not a day (R11-P3-31).
+      expect(schedule().checkAfter).toEqual(
+        new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1)),
+      );
       expect(searches()).toEqual([]);
 
       // Half of 400 USD holds both iterations, but a search admitted and not started yet holds 250 USD of it.
       policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
-      now = new Date(NOW.getTime() + DAY);
+      now = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 1, 1));
       await memory.budgetRepository.add(
         LineSearchBudget.open({
           lineId: STATION.lineId,
@@ -751,6 +767,52 @@ describe('AutoSearches', () => {
 
       expect(search.budget.iterations).toBe(1);
       expect(search.budget.ceiling).toEqual(Money.of(139, 'USD'));
+      // It keeps the plan its policy asked for, so its end can say it was sized down.
+      expect(search.budget.sizedFrom).toEqual({
+        iterations: 2,
+        perIteration: 2,
+      });
+    });
+
+    it('looks again at once, not next month, when the line raises the monthly_ceiling a refusal named (R11-P3-31)', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        replayedAs(
+          Replay.start({
+            id: ReplayId.of('replay_priced'),
+            set: aSet(10).snapshot,
+            candidate: live.asReplayed,
+            baseline: true,
+            ceiling: Money.ceiling(100, 'USD'),
+            at: NOW,
+            by: BY,
+          }),
+          () => 'completed',
+          2.08,
+        ),
+      );
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 100 });
+      await auto().processDue();
+
+      expect(schedule().checkAfter.getTime()).toBeGreaterThan(NOW.getTime());
+
+      // The team sets monthly_ceiling in Terraform: the line changes, and its schedules are due again.
+      policy = policyOf({ ceilingSized: true, monthlyCeiling: 400 });
+      await schedules().lineChanged(STATION.lineId);
+
+      expect(schedule().checkAfter).toEqual(NOW);
+
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(1);
     });
 
     it('looks again the next day, not next month, at a sized search another admission took the room of after it was sized (R11-P3-28)', async () => {

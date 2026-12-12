@@ -16,6 +16,7 @@ import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
+import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -141,10 +142,12 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
       patternTasks: 0,
       month: { ceiling: usd(month.ceiling), left: usd(month.left) },
     });
-  const needAt = (iterations: number) =>
+  const planOf = (iterations: number, perIteration = ASKED.perIteration) =>
+    ASKED.withIterations(iterations).withPerIteration(perIteration);
+  const needAt = (iterations: number, perIteration = ASKED.perIteration) =>
     wholeCeilingOf(
       searchNeedOf({
-        budget: ASKED.withIterations(iterations),
+        budget: planOf(iterations, perIteration),
         split: SPLIT,
         calibrates: false,
         price: PRICE,
@@ -153,7 +156,8 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
       }) ?? usd(0),
     );
   const full = needAt(3);
-  const least = needAt(1);
+  const oneIteration = needAt(1);
+  const least = needAt(1, 1);
 
   it('takes its whole plan’s need when that is within half the month and what is left', () => {
     expect(sizing({ ceiling: full.amount * 2, left: full.amount * 2 })).toEqual(
@@ -172,23 +176,58 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
   });
 
   it('sizes down to what is left of the month, to one iteration at the least', () => {
+    expect(sizing({ ceiling: 1_000, left: oneIteration.amount })).toEqual({
+      kind: 'fits',
+      budget: planOf(1).withCeiling(oneIteration),
+    });
+  });
+
+  it('then proposes one candidate fewer at a time, down to one, as its smallest plan (R11-P3-31)', () => {
+    expect(least.amount).toBeLessThan(oneIteration.amount);
     expect(sizing({ ceiling: 1_000, left: least.amount })).toEqual({
       kind: 'fits',
-      budget: ASKED.withIterations(1).withCeiling(least),
+      budget: planOf(1, 1).withCeiling(least),
     });
   });
 
   it('starts its smallest plan above half the month while the month has room for it', () => {
     expect(sizing({ ceiling: least.amount, left: least.amount })).toEqual({
       kind: 'fits',
-      budget: ASKED.withIterations(1).withCeiling(least),
+      budget: planOf(1, 1).withCeiling(least),
     });
   });
 
-  it('refuses, naming its smallest plan, only when even that does not fit what is left', () => {
+  it('past half the month, takes the largest plan what is left holds, not one candidate (R11-P3-31)', () => {
+    expect(
+      sizing({ ceiling: oneIteration.amount, left: oneIteration.amount }),
+    ).toEqual({ kind: 'fits', budget: planOf(1).withCeiling(oneIteration) });
+  });
+
+  it('past half the month, plans one iteration even when what is left holds more (#1364)', () => {
+    // Half of it holds not even one candidate, and what is left holds two iterations.
+    const month = least.amount * 2 - 2;
+
+    expect(needAt(2).amount).toBeLessThanOrEqual(month);
+    expect(sizing({ ceiling: month, left: month })).toEqual({
+      kind: 'fits',
+      budget: planOf(1).withCeiling(oneIteration),
+    });
+  });
+
+  it('refuses, naming its smallest plan, when even that does not fit what is left', () => {
     expect(sizing({ ceiling: 1_000, left: least.amount - 1 })).toEqual({
       kind: 'over-month',
-      budget: ASKED.withIterations(1).withCeiling(least),
+      budget: planOf(1, 1).withCeiling(least),
+      least,
+    });
+  });
+
+  it('says no month holds a smallest plan dearer than the whole month, so no reset helps (R11-P3-31)', () => {
+    expect(
+      sizing({ ceiling: least.amount - 1, left: least.amount - 1 }),
+    ).toEqual({
+      kind: 'beyond-month',
+      budget: planOf(1, 1).withCeiling(least),
       least,
     });
   });
@@ -203,6 +242,11 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
       budget: ASKED,
       least: usd(10),
     });
+    expect(sizing({ ceiling: 9, left: 9 }, false)).toEqual({
+      kind: 'beyond-month',
+      budget: ASKED,
+      least: usd(10),
+    });
   });
 
   it('plans fewer iterations only, never more than it was asked with', () => {
@@ -210,6 +254,25 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
     expect(() => ASKED.withIterations(ASKED.iterations + 1)).toThrow(
       'iterations',
     );
+    expect(() => ASKED.withPerIteration(ASKED.perIteration + 1)).toThrow(
+      'candidates per iteration',
+    );
+  });
+
+  it('remembers the plan it was asked with once sized down, and only then (R11-P3-31)', () => {
+    expect(ASKED.withIterations(ASKED.iterations).sizedFrom).toBeNull();
+    expect(planOf(1, 1).withCeiling(usd(5)).sizedFrom).toEqual({
+      iterations: ASKED.iterations,
+      perIteration: ASKED.perIteration,
+    });
+    expect(() =>
+      SearchBudget.of({
+        iterations: 2,
+        perIteration: 2,
+        ceiling: usd(5),
+        sizedFrom: { iterations: 2, perIteration: 2 },
+      }),
+    ).toThrow('sized down only from a larger plan');
   });
 
   it('keeps the ceiling it was asked with until a run is priced', () => {

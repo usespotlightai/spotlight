@@ -109,8 +109,15 @@ export interface SearchMonthLeft {
 
 export type SizedSearch =
   | { readonly kind: 'fits'; readonly budget: SearchBudget }
+  // Its smallest plan fits the month, once the month has that much left.
   | {
       readonly kind: 'over-month';
+      readonly budget: SearchBudget;
+      readonly least: Money;
+    }
+  // Its smallest plan needs more than the whole month.
+  | {
+      readonly kind: 'beyond-month';
       readonly budget: SearchBudget;
       readonly least: Money;
     };
@@ -118,21 +125,36 @@ export type SizedSearch =
 const fittingIn = (budget: SearchBudget, month: SearchMonthLeft): SizedSearch =>
   budget.ceiling.isWithin(month.left)
     ? { kind: 'fits', budget }
-    : { kind: 'over-month', budget, least: budget.ceiling };
+    : {
+        kind: budget.ceiling.isWithin(month.ceiling)
+          ? 'over-month'
+          : 'beyond-month',
+        budget,
+        least: budget.ceiling,
+      };
 
-// The written ceiling, or, left out, the plan's need, with fewer iterations to fit half the month and what is left.
+// The plans a search may shrink to, largest first: fewer iterations, then at one iteration one candidate fewer at a time.
+const smallerPlansOf = (budget: SearchBudget): readonly SearchBudget[] => [
+  ...Array.from({ length: budget.iterations }, (_, index) =>
+    budget.withIterations(budget.iterations - index),
+  ),
+  ...Array.from({ length: budget.perIteration - 1 }, (_, index) =>
+    budget.withIterations(1).withPerIteration(budget.perIteration - 1 - index),
+  ),
+];
+
+// The written ceiling, or, left out, the plan's need, with fewer iterations, then fewer candidates, to fit half the month and what is left.
 export const searchBudgetOf = (
   policy: Pick<SearchPolicy, 'ceilingSized'>,
   input: SearchNeedInput & { readonly month: SearchMonthLeft },
 ): SizedSearch => {
   const { month } = input;
-  const needOf = (iterations: number): SearchBudget | null => {
-    const budget = input.budget.withIterations(iterations);
+  const needOf = (budget: SearchBudget): SearchBudget | null => {
     const need = searchNeedOf({ ...input, budget });
 
     return need && budget.withCeiling(wholeCeilingOf(need));
   };
-  const largest = policy.ceilingSized ? needOf(input.budget.iterations) : null;
+  const largest = policy.ceilingSized ? needOf(input.budget) : null;
 
   if (!largest) {
     return fittingIn(input.budget, month);
@@ -145,23 +167,28 @@ export const searchBudgetOf = (
   const cap = share.isWithin(month.left) ? share : month.left;
 
   let smallest = largest;
+  let largestLeft: SearchBudget | null = null;
 
-  for (
-    let iterations = input.budget.iterations;
-    iterations >= 1;
-    iterations--
-  ) {
-    smallest =
-      iterations === input.budget.iterations
-        ? largest
-        : (needOf(iterations) ?? smallest);
+  for (const plan of smallerPlansOf(input.budget)) {
+    smallest = needOf(plan) ?? smallest;
 
     if (smallest.ceiling.isWithin(cap)) {
       return { kind: 'fits', budget: smallest };
     }
+
+    if (
+      !largestLeft &&
+      plan.iterations === 1 &&
+      smallest.ceiling.isWithin(month.left)
+    ) {
+      largestLeft = smallest;
+    }
   }
 
-  return fittingIn(smallest, month);
+  // Past half the month, one iteration with as many candidates as what is left holds, not more iterations (#1364) nor fewer candidates (R11-P3-31).
+  return largestLeft
+    ? { kind: 'fits', budget: largestLeft }
+    : fittingIn(smallest, month);
 };
 
 /**

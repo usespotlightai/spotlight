@@ -13,6 +13,7 @@ import {
   patternNoiseGateOf,
   searchabilityCaveatOf,
   searchCaveatOf,
+  seedCalibrates,
   settledReadingOf,
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
@@ -201,6 +202,38 @@ describe('a reading that misses its bar within sampling error (DOP-49)', () => {
 
   it('lets a seed whose reading is borderline go on with its search', () => {
     expect(stopsSearch(TP_A, REFUSING, 'change')).toBe(false);
+  });
+});
+
+describe('whether a search’s seed calibrates (R11-P3-31)', () => {
+  const SET = { id: ReplaySetId.of('set_1'), changedAt: NOW };
+  const tracking = statusOf(measured(14, 2));
+
+  it('reuses a deciding reading of the set, read since its runs last changed, rather than buying it again', () => {
+    expect(seedCalibrates(true, tracking, SET)).toBe(false);
+  });
+
+  it('calibrates once the set changed after the reading, or the reading is of another set', () => {
+    expect(
+      seedCalibrates(true, tracking, {
+        ...SET,
+        changedAt: new Date(NOW.getTime() + 1),
+      }),
+    ).toBe(true);
+    expect(
+      seedCalibrates(true, tracking, { ...SET, id: ReplaySetId.of('set_2') }),
+    ).toBe(true);
+  });
+
+  it('calibrates when no reading decides yet, and never when none is wanted', () => {
+    expect(seedCalibrates(true, statusOf(null, null), SET)).toBe(true);
+    expect(seedCalibrates(true, statusOf(null, measured(20, 0)), SET)).toBe(
+      true,
+    );
+    expect(seedCalibrates(true, statusOf(measured(9, 0, 9)), SET)).toBe(true);
+    expect(seedCalibrates(true, statusOf(measured(6, 2)), SET)).toBe(true);
+    expect(seedCalibrates(true, null, SET)).toBe(true);
+    expect(seedCalibrates(false, statusOf(null, null), SET)).toBe(false);
   });
 });
 
