@@ -9,6 +9,10 @@ import type { LearnLessons } from '@maintenance/application/services/learn-lesso
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
+import {
+  CONFIG_PULL_REQUEST_SETTLED,
+  type ConfigPullRequestSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/config-pull-request-settled.integration-event';
 import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
 import {
   REPLAY_LET_GO_OF_SET,
@@ -19,6 +23,10 @@ import type { ReviewDismissedIntegrationEvent } from '@shared-kernel/application
 import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import {
+  SEARCH_SETTLED,
+  type SearchSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/search-settled.integration-event';
 import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -321,6 +329,58 @@ describe('maintenance at a station whose replay set a replay let go of (DOP-46)'
       LineId.of('line_1'),
       StationId.of('station_1'),
     );
+  });
+});
+
+describe('maintenance after a search or its config pull request settles (R11 row 4)', () => {
+  const reacting = () => {
+    const onSearchesSettled = vi.fn(async () => {});
+    const subscribers = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({ onSearchesSettled }),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
+    );
+
+    return { subscribers, onSearchesSettled };
+  };
+
+  it('asks again for the searches stations of the workspace refused', async () => {
+    const { subscribers, onSearchesSettled } = reacting();
+    const settled: SearchSettledIntegrationEvent = {
+      kind: SEARCH_SETTLED,
+      searchId: 'search_1',
+      workspaceId: 'ws_1',
+    };
+    const pullRequest: ConfigPullRequestSettledIntegrationEvent = {
+      kind: CONFIG_PULL_REQUEST_SETTLED,
+      pullRequestId: 'cpr_1',
+      workspaceId: 'ws_1',
+    };
+
+    await subscribers
+      .find(
+        (each) => each.name === 'maintenance.ask-again-after-settled-search',
+      )
+      ?.handle(settled, anOutboxRecord());
+    await subscribers
+      .find(
+        (each) =>
+          each.name ===
+          'maintenance.ask-again-after-settled-config-pull-request',
+      )
+      ?.handle(pullRequest, anOutboxRecord());
+
+    expect(onSearchesSettled.mock.calls).toEqual([
+      [WorkspaceId.of('ws_1')],
+      [WorkspaceId.of('ws_1')],
+    ]);
   });
 });
 

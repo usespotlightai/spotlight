@@ -1,3 +1,4 @@
+import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
@@ -28,6 +29,7 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternSearchEnded,
   PatternSearchedAgain,
   PatternSettled,
+  CorrectionRetracted,
   PatternSlotFreed,
   PatternSurfaced,
   CorrectedRuns,

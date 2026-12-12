@@ -67,6 +67,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface SearchClaim {
   readonly pattern: Pattern;
@@ -277,18 +278,33 @@ export class PatternFiling {
 
   // The same, for the station patterns of one station, once a replay let go of the station's replay set.
   async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
-    const refusedAt = (each: Pattern) =>
-      each.type === 'station' &&
-      each.searchRefusal !== null &&
-      each.searchedStation.equals(stationId);
+    await this.refusalsLifted(lineId, (each) =>
+      each.searchedStation.equals(stationId),
+    );
+  }
 
-    if (!(await this.patterns.ofLine(lineId)).some(refusedAt)) {
+  // A search of the workspace came to its result, or its config pull request settled: what made a station refuse a search (a result still pending, a pull request still open) may have stopped holding. Each refusal is asked again, so the station says afresh whether, and why, it still refuses.
+  async searchesSettled(workspaceId: WorkspaceId): Promise<void> {
+    for (const line of await this.lines.all()) {
+      if (line.workspaceId.equals(workspaceId)) {
+        await this.refusalsLifted(line.id, () => true);
+      }
+    }
+  }
+
+  private async refusalsLifted(
+    lineId: LineId,
+    at: (pattern: Pattern) => boolean,
+  ): Promise<void> {
+    const lifted = (each: Pattern) => each.searchRefusal !== null && at(each);
+
+    if (!(await this.patterns.ofLine(lineId)).some(lifted)) {
       return;
     }
 
     await this.transaction.inTransaction(async () => {
       for (const each of await this.patterns.ofLineLocked(lineId)) {
-        if (refusedAt(each)) {
+        if (lifted(each)) {
           await this.patterns.save(each.searchRefusalLifted());
         }
       }
