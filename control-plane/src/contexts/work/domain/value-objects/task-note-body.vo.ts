@@ -1,5 +1,6 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.error';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -113,6 +114,16 @@ export class TaskNoteBody {
   static branchPullRequest(pullRequest: PullRequestUrl): TaskNoteBody {
     return TaskNoteBody.of(
       `Pull request ${pullRequest.value} is open from the branch of this task. It is now the pull request of the task.`,
+    );
+  }
+
+  /** Spotlight stopped trying to open the pull request GitHub's API limit held, so a person knows none is coming. */
+  static heldPullRequestNotOpened(
+    repository: Repository,
+    reason: string,
+  ): TaskNoteBody {
+    return TaskNoteBody.of(
+      `Spotlight did not open the held pull request in ${repository.value}: ${reason.trim().replace(/\.$/, '')}.`,
     );
   }
 

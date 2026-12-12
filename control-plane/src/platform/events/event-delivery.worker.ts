@@ -13,6 +13,7 @@ import {
 } from '@platform/events/event-subscribers';
 import { LiveWrites } from '@platform/live/live-writes';
 import { detached } from '@platform/telemetry/detached';
+import { BackgroundWork } from '@platform/workers/background-work';
 import {
   LOGGER,
   type LoggerPort,
@@ -43,9 +44,14 @@ export class EventDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    // An event a background job recorded starts a delivery that carries every context's events, live ones too, so it does not run as background work.
     this.#unsubscribe = this.outbox.onRecorded(() => {
       setImmediate(() =>
-        detached(() => LiveWrites.outside(() => void this.tick())),
+        detached(() =>
+          LiveWrites.outside(() =>
+            BackgroundWork.outside(() => void this.tick()),
+          ),
+        ),
       );
     });
   }

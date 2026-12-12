@@ -3,6 +3,7 @@ import type {
   OpenedPullRequestDto,
   PullRequestPort,
 } from '@github/application/ports/pull-request.port';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -40,6 +41,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { LineRepositories } from '@work/domain/value-objects/line-repositories.vo';
+import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import type { RepositoryName } from '@work/domain/value-objects/repository-name.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
@@ -112,6 +114,7 @@ const lineWorking = (repositories: readonly string[]): LineMap => {
 
   return partial<LineMap>({
     opening: (name: RepositoryName | null) => repositoriesOfLine.opening(name),
+    stationAt: () => null,
   });
 };
 
@@ -133,8 +136,12 @@ const opening = (
     decision?: HookDecision;
     viewed?: boolean;
     listening?: boolean;
+    limitedUntil?: Date;
   } = {},
 ) => {
+  const holds = new Map<string, PullRequestOpeningHold>();
+  const warned: string[] = [];
+  const stations: string[] = [];
   const saved: Task[] = [];
   const hookCalls: BeforeHookEvent[] = [];
   const compared: unknown[][] = [];
@@ -147,6 +154,13 @@ const opening = (
     open: async (request: Parameters<PullRequestPort['open']>[0]) => {
       if (over.connected === false) {
         throw new NoGitHubInstallationError();
+      }
+      if (over.limitedUntil) {
+        throw new UpstreamLimitError(
+          'GitHub would not open the pull request',
+          over.limitedUntil,
+          403,
+        );
       }
       opened.push(request);
       if (stored && over.meanwhile) {
@@ -178,7 +192,12 @@ const opening = (
   const line = lineWorking(over.repositories ?? ['acme/widgets']);
   const service = new OpenPullRequest(
     tasks,
-    partial<LineMapsPort>({ findByStation: async () => line }),
+    partial<LineMapsPort>({
+      findByStation: async (station: StationId) => {
+        stations.push(station.value);
+        return line;
+      },
+    }),
     pullRequests,
     { inTransaction: (work) => work() } satisfies TransactionPort,
     new PullRequestOpeningHook(
@@ -208,16 +227,50 @@ const opening = (
       pullRequests,
     ),
     { now: () => NOW, sleep: async () => {} },
+    {
+      hold: async (hold) => {
+        holds.set(`${hold.taskId.value}:${hold.repository.value}`, hold);
+      },
+      due: async () => [...holds.values()],
+      release: async (taskId, repository) => {
+        holds.delete(`${taskId.value}:${repository.value}`);
+      },
+    },
+    {
+      debug: () => {},
+      info: () => {},
+      warn: (_fields, message) => {
+        warned.push(message);
+      },
+      error: () => {},
+    },
   );
+  const attempt = (task: Task, input = requested(), runId = RUN) => {
+    stored = task;
+    return service.open(
+      { runId, taskId: task.id, stationId: task.stationId },
+      input,
+    );
+  };
 
   return {
-    open: (task: Task, input = requested(), runId = RUN) => {
-      stored = task;
-      return service.open(
-        { runId, taskId: task.id, stationId: task.stationId },
-        input,
-      );
+    open: async (task: Task, input = requested(), runId = RUN) => {
+      const answered = await attempt(task, input, runId);
+
+      if ('heldUntil' in answered) {
+        throw new Error('GitHub’s API limit held the pull request');
+      }
+      return answered;
     },
+    attempt,
+    openHeld: (task: Task | null, hold: PullRequestOpeningHold) => {
+      stored = task;
+      return service.openHeld(hold);
+    },
+    stored: () => stored,
+    holds,
+    warned,
+    stations,
     opened,
     edited,
     saved,
@@ -610,5 +663,113 @@ describe('OpenPullRequest', () => {
       expect(hookCalls).toEqual([]);
       expect(opened).toHaveLength(1);
     });
+  });
+});
+
+describe('a pull request GitHub’s API limit kept from opening', () => {
+  const RESET = new Date('2026-08-31T09:40:00.000Z');
+  const WIDGETS = Repository.of('acme/widgets');
+  const heldFor = (runId = RUN, resetsAt = NOW, station = 'station_1') =>
+    PullRequestOpeningHold.placed({
+      taskId: task().id,
+      repository: WIDGETS,
+      runId,
+      stationId: StationId.of(station),
+      title: PullRequestTitle.of('Fix the queue'),
+      body: 'why',
+      resetsAt,
+      now: new Date(NOW.getTime() - 60 * 60_000),
+    });
+
+  it('is held until the limit resets, for Spotlight to open then, rather than failing the run', async () => {
+    const { attempt, holds, opened, saved } = opening({ limitedUntil: RESET });
+
+    expect(await attempt(task())).toEqual({ heldUntil: RESET });
+    expect([...holds.values()].map((each) => each.until)).toEqual([RESET]);
+    expect(opened).toEqual([]);
+    expect(saved).toEqual([]);
+  });
+
+  it('opens once due and lands on the task, though the run that asked for it has ended', async () => {
+    const { openHeld, holds, opened, saved, stations } = opening();
+    // The task has moved on from the station its run asked at.
+    const hold = heldFor(RunId.of('run_ended'), NOW, 'station_asked');
+    holds.set('task_1:acme/widgets', hold);
+
+    await openHeld(task(), hold);
+
+    expect(stations).toEqual(['station_asked']);
+
+    expect(opened.map((each) => each.body)).toEqual(['why']);
+    expect(saved[0]?.pullRequests[0]?.value).toBe(
+      'https://github.com/acme/widgets/pull/7',
+    );
+    expect(holds.size).toBe(0);
+  });
+
+  it('is let go when the task has one there by then, or is gone', async () => {
+    const already = task().recordPullRequest(
+      RUN,
+      PullRequestUrl.of('https://github.com/acme/widgets/pull/1'),
+      NOW,
+      delivery(),
+    );
+    const { openHeld, holds, opened } = opening();
+
+    holds.set('task_1:acme/widgets', heldFor());
+    await openHeld(already, heldFor());
+    holds.set('task_1:acme/widgets', heldFor());
+    await openHeld(null, heldFor());
+
+    expect(opened).toEqual([]);
+    expect(holds.size).toBe(0);
+  });
+
+  it('is held to the next reset when GitHub refuses it again', async () => {
+    const { openHeld, holds, saved } = opening({ limitedUntil: RESET });
+
+    await openHeld(task(), heldFor());
+
+    expect([...holds.values()]).toMatchObject([{ until: RESET, tries: 1 }]);
+    expect(saved).toEqual([]);
+  });
+
+  it('is let go, and said on the task, when GitHub refuses it for another reason', async () => {
+    const { openHeld, holds, warned, saved } = opening({ connected: false });
+    holds.set('task_1:acme/widgets', heldFor());
+
+    await openHeld(task(), heldFor());
+
+    expect(holds.size).toBe(0);
+    expect(warned).toHaveLength(1);
+    expect(saved[saved.length - 1]?.notes.slice(-1)[0]?.body.value).toMatch(
+      /^Spotlight did not open the held pull request in acme\/widgets: .+\.$/,
+    );
+  });
+
+  it('is let go, and said on the task, once GitHub refused it six times', async () => {
+    const { openHeld, holds, saved } = opening({ limitedUntil: RESET });
+    let hold = heldFor();
+
+    for (let tries = 0; tries < 6; tries += 1) {
+      holds.set('task_1:acme/widgets', hold);
+      await openHeld(task(), hold);
+      hold = holds.get('task_1:acme/widgets') ?? hold;
+    }
+
+    expect(holds.size).toBe(0);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.notes.slice(-1)[0]?.body.value).toBe(
+      'Spotlight did not open the held pull request in acme/widgets: GitHub would not open the pull request: the API limit resets at 09:40 UTC.',
+    );
+  });
+
+  it('ends the hold once the run opens the pull request itself', async () => {
+    const { open, holds } = opening();
+    holds.set('task_1:acme/widgets', heldFor());
+
+    await open(task());
+
+    expect(holds.size).toBe(0);
   });
 });

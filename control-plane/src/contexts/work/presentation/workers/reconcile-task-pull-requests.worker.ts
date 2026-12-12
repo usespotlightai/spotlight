@@ -1,6 +1,7 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import type { Leadership } from '@platform/redis/leadership';
+import { BackgroundWork } from '@platform/workers/background-work';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import {
   RECONCILE_EVERY_MS,
@@ -29,8 +30,7 @@ export class ReconcileTaskPullRequestsWorker implements OnModuleDestroy {
       return;
     }
 
-    this.#ticking = this.reconciling
-      .reconcile()
+    this.#ticking = BackgroundWork.run(() => this.reconciling.reconcile())
       .then(() => undefined)
       .catch((error: unknown) => {
         this.logger.error(

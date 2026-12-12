@@ -1,3 +1,4 @@
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -198,6 +199,33 @@ describe('ReconcileTaskPullRequests', () => {
   it('stops asking for this tick once GitHub rate-limits it', async () => {
     const reconcile = vi.fn(async () => {
       throw new UpstreamError('GitHub would not return', 'rate limit', 403);
+    });
+    const pushedWithoutPullRequestBetween = vi.fn(async () => []);
+    const logger = partial<LoggerPort>({ warn: vi.fn() });
+
+    const applied = await new ReconcileTaskPullRequests(
+      partial<TaskRepository>({
+        waitingOnPullRequestsOpenedBefore: async () => [
+          waitingOn('task_1', 'review', 65, 66),
+        ],
+        pushedWithoutPullRequestBetween,
+      }),
+      linesOf('review').lines,
+      { reconcile, newestFromBranch: vi.fn() },
+      INLINE,
+      partial<ClockPort>({ now: () => NOW }),
+      logger,
+    ).reconcile();
+
+    expect(applied).toBe(0);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(pushedWithoutPullRequestBetween).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops asking for this tick once the allowance left is kept for live work', async () => {
+    const reconcile = vi.fn(async () => {
+      throw new UpstreamLimitError('GET /repos/o/r/pulls/65', NOW);
     });
     const pushedWithoutPullRequestBetween = vi.fn(async () => []);
     const logger = partial<LoggerPort>({ warn: vi.fn() });

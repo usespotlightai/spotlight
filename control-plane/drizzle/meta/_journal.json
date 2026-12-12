@@ -1104,15 +1104,22 @@
     {
       "idx": 157,
       "version": "7",
-      "when": 1797032464392,
-      "tag": "20261211234104_memory_sets_replace_memories_and_proposals",
+      "when": 1797036655546,
+      "tag": "20261212005055_r11_pull_request_opening_hold",
       "breakpoints": true
     },
     {
       "idx": 158,
       "version": "7",
-      "when": 1797032469811,
-      "tag": "20261211234109_memory_proposals_open_pull_requests",
+      "when": 1797040982623,
+      "tag": "20261212020302_memory_sets_replace_memories_and_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797040987952,
+      "tag": "20261212020307_memory_proposals_open_pull_requests",
       "breakpoints": true
     }
   ]

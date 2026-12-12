@@ -11,6 +11,7 @@ import { PullRequestUpdated } from '@github/domain/events/pull-request-updated.e
 import { ReviewCommentReceived } from '@github/domain/events/review-comment-received.event';
 import { WorkspaceConnected } from '@github/domain/events/workspace-connected.event';
 import { WorkspaceDisconnected } from '@github/domain/events/workspace-disconnected.event';
+import { ApiQuota } from '@github/domain/value-objects/api-quota.vo';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
@@ -22,6 +23,7 @@ import { PullRequestReview } from '@github/domain/value-objects/pull-request-rev
 import { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 
 export const GITHUB_PAYLOAD_TYPES = [
+  ApiQuota,
   AuthorAssociation,
   BotComment,
   DraftPeriod,

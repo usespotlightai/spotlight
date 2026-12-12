@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
+import { BackgroundWork } from '@platform/workers/background-work';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 
@@ -36,11 +37,9 @@ export class PendingJobWorker implements OnModuleDestroy {
 
   private async processDue(): Promise<void> {
     for (const source of this.jobs) {
-      await source
-        .processDue()
-        .catch((error: unknown) =>
-          this.logger.error({ err: error }, source.name),
-        );
+      await BackgroundWork.run(() => source.processDue()).catch(
+        (error: unknown) => this.logger.error({ err: error }, source.name),
+      );
     }
   }
 }

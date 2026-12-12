@@ -2,6 +2,7 @@ import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
 import type { TaskToolContext } from '@work/application/ports/integration-tools.port';
+import { pullRequestHeld } from '@work/application/rendering/pull-request-held';
 import type { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import type { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
@@ -29,6 +30,15 @@ export class PullRequestToolUse implements BuiltInToolUse<TaskToolContext> {
         repository: inputs.text('repository')?.trim() ?? null,
       },
     );
+
+    if ('heldUntil' in opened) {
+      return {
+        held: pullRequestHeld(opened.heldUntil),
+        ...(restTitle && {
+          rest: { notProposed: 'The pull request is not open yet.' },
+        }),
+      };
+    }
 
     if (!restTitle) {
       return { url: opened.url };
