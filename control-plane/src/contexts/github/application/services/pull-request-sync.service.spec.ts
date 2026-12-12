@@ -71,7 +71,7 @@ class PullRequestsInMemory implements PullRequestRepository {
     return [...this.rows.values()].filter((each) => each.title === title);
   }
 
-  async openIn() {
+  async openInto() {
     return [...this.rows.values()].filter((each) => each.state === 'open');
   }
 
