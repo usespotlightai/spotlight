@@ -1046,14 +1046,26 @@ module.exports = {
     },
     {
       "name": "concept-canary-1",
-      "comment": "Did a candidate config pass its canary on live work? is replays's to answer; shared-kernel/application/integration-events/config-pull-request-settled.integration-event.ts is for replays, maintenance. Add a consumer to src/context-map.ts first.",
+      "comment": "Did a candidate config pass its canary on live work? is replays's to answer; shared-kernel/application/integration-events/config-pull-request-settled.integration-event.ts is for replays, maintenance, lines. Add a consumer to src/context-map.ts first.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/",
-        "pathNot": "^src/contexts/(replays|maintenance)/"
+        "pathNot": "^src/contexts/(replays|maintenance|lines)/"
       },
       "to": {
         "path": "^src/shared-kernel/application/integration-events/config-pull-request-settled\\.integration-event\\.ts$"
+      }
+    },
+    {
+      "name": "concept-canary-2",
+      "comment": "Did a candidate config pass its canary on live work? is replays's to answer; contexts/lines/application/ports/canary-terms.port.ts is for replays, maintenance, lines. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(replays|maintenance|lines)/"
+      },
+      "to": {
+        "path": "^src/contexts/lines/application/ports/canary-terms\\.port\\.ts$"
       }
     },
     {

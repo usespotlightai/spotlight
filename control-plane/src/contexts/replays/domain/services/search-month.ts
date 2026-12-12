@@ -6,7 +6,7 @@ import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
+import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 
 // Replay searches spend from the line's monthly search ceiling; a change proposed for a canary, and what the line's canaries cost over live, from its canary ceiling.
 export type SpendPool = 'search' | 'canary';

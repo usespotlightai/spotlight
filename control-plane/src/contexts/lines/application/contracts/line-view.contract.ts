@@ -127,7 +127,7 @@ interface CanaryView {
   readonly windowMilliseconds: number;
   readonly margin: number;
   readonly harmMargin: number;
-  readonly onPass: 'suggest' | 'merge';
+  readonly onPass: string;
 }
 
 interface MaintenanceView {

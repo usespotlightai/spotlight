@@ -2,6 +2,7 @@ import type {
   LineView,
   StationView,
 } from '@lines/application/contracts/line-view.contract';
+import { canaryTermsFor } from '@lines/application/ports/canary-terms.fake-spec';
 import type {
   LinesPort,
   StationPreview,
@@ -78,10 +79,15 @@ const variantsWith = (
   });
 
   return {
-    variants: new StationVariants(repository, lines, {
-      now: () => now,
-      sleep: async () => {},
-    }),
+    variants: new StationVariants(
+      repository,
+      lines,
+      {
+        now: () => now,
+        sleep: async () => {},
+      },
+      canaryTermsFor(),
+    ),
     repository,
     passTo: (at: Date) => {
       now = at;
@@ -175,6 +181,7 @@ describe('StationVariants', () => {
       on.repository,
       partial<LinesPort>({ findByStation: async () => lineView(false) }),
       { now: () => NOW, sleep: async () => {} },
+      canaryTermsFor(),
     );
 
     expect(await turnedOff.at(STATION)).toBeNull();
@@ -200,12 +207,14 @@ describe('StationVariants', () => {
     ).toMatchObject({ reason: 'invalid-block' });
   });
 
-  it('refuses a share outside 20% to 50%, or an end that already passed', async () => {
+  it('refuses a share outside the range replays publishes for a canary, or an end that already passed', async () => {
     const { variants } = variantsWith();
 
-    expect(await variants.open({ ...opening(), share: 0.6 })).toMatchObject({
-      reason: 'invalid-terms',
-    });
+    for (const share of [0, 0.1, 0.6, 0.99, 1]) {
+      expect(await variants.open({ ...opening(), share })).toMatchObject({
+        reason: 'invalid-terms',
+      });
+    }
     expect(await variants.open({ ...opening(), endsAt: NOW })).toMatchObject({
       reason: 'invalid-terms',
     });

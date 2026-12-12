@@ -2,11 +2,15 @@ import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-
 import { InvalidSearchIntervalError } from '@lines/domain/exceptions/invalid-search-interval.error';
 import { SearchInterval } from '@lines/domain/value-objects/search-interval.vo';
 
-const CANARY_PASSES = ['suggest', 'merge'] as const;
+// The passes and share range a canary takes. Replays owns them and publishes them through the canary terms port.
+export interface CanaryTerms {
+  readonly passes: readonly string[];
+  readonly share: { readonly least: number; readonly most: number };
+}
 
-export type CanaryPass = (typeof CANARY_PASSES)[number];
-
-export const CANARY_SHARE = { least: 0.2, most: 0.5 } as const;
+// A share of a station's live tasks: above 0 and below 1.
+export const isTaskShare = (share: number): boolean =>
+  Number.isFinite(share) && share > 0 && share < 1;
 
 const MOST_MARGIN = 0.25;
 
@@ -51,7 +55,7 @@ export class CanaryPolicy {
     readonly window: SearchInterval,
     readonly margin: number,
     readonly harmMargin: number,
-    readonly onPass: CanaryPass,
+    readonly onPass: string,
   ) {}
 
   static readonly DEFAULT = CanaryPolicy.withDefaults({});
@@ -70,15 +74,8 @@ export class CanaryPolicy {
   }
 
   static of(input: CanarySettings): CanaryPolicy {
-    if (
-      !Number.isFinite(input.share) ||
-      input.share < CANARY_SHARE.least ||
-      input.share > CANARY_SHARE.most
-    ) {
-      throw invalid(
-        'share',
-        `must be from ${CANARY_SHARE.least} to ${CANARY_SHARE.most}`,
-      );
+    if (!isTaskShare(input.share)) {
+      throw invalid('share', 'must be above 0 and below 1');
     }
     if (
       !Number.isFinite(input.margin) ||
@@ -98,20 +95,29 @@ export class CanaryPolicy {
       );
     }
 
-    const onPass = CANARY_PASSES.find((each) => each === input.onPass);
-
-    if (!onPass) {
-      throw invalid('onPass', `must be one of ${CANARY_PASSES.join(', ')}`);
-    }
-
     return new CanaryPolicy(
       input.enabled,
       input.share,
       windowOf(input.window),
       input.margin,
       input.harmMargin,
-      onPass,
+      input.onPass,
     );
+  }
+
+  // The policy, once its share and pass fit the terms replays publishes for a canary.
+  checkedUnder(terms: CanaryTerms): CanaryPolicy {
+    if (this.share < terms.share.least || this.share > terms.share.most) {
+      throw invalid(
+        'share',
+        `must be from ${terms.share.least} to ${terms.share.most}`,
+      );
+    }
+    if (!terms.passes.includes(this.onPass)) {
+      throw invalid('onPass', `must be one of ${terms.passes.join(', ')}`);
+    }
+
+    return this;
   }
 
   toPrimitives(): CanarySettings {

@@ -34,8 +34,8 @@ import type {
   SearchCutShort,
   SearchStopReason,
 } from '@replays/domain/value-objects/search-stop-reason';
+import { SIZED_SEARCH_MONTH } from '@replays/domain/value-objects/sized-search-month';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 const percent = (value: number): number => Math.round(value * 100);
 

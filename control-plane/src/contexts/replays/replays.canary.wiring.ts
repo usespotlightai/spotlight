@@ -2,6 +2,7 @@ import {
   SETTLED_RUNS,
   type SettledRunsPort,
 } from '@insights/application/ports/settled-runs.port';
+import { CANARY_TERMS } from '@lines/application/ports/canary-terms.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import {
   STATION_VARIANTS,
@@ -59,6 +60,7 @@ import { StationConfigs } from '@replays/application/services/station-configs.se
 import { CanaryNotices } from '@replays/infrastructure/acl/canary-notices.adapter';
 import { WorkCanaryRuns } from '@replays/infrastructure/acl/canary-runs.adapter';
 import { LinesCanaryStations } from '@replays/infrastructure/acl/canary-stations.adapter';
+import { ReplaysCanaryTerms } from '@replays/infrastructure/acl/canary-terms.adapter';
 import { InsightsRunSettlements } from '@replays/infrastructure/acl/run-settlements.adapter';
 import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
@@ -97,6 +99,7 @@ export const CANARY_CONTROLLERS: readonly Type[] = [CanariesController];
 
 export const CANARY_PROVIDERS: readonly Provider[] = [
   DrizzleCanaryRepository,
+  { provide: CANARY_TERMS, useClass: ReplaysCanaryTerms },
   {
     provide: CANARY_STATIONS,
     inject: [LINES, STATION_VARIANTS],
