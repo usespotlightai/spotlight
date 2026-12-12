@@ -48,7 +48,6 @@ import {
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import { CHANGE_OUTCOMES } from '@maintenance/domain/services/config-change-verdict';
-import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
 import {
   FILING_BLOCKS,
   type FilingBlock,
@@ -101,17 +100,9 @@ export class CorrectionRateChangeResponseDto {
   })
   readonly after: number | null;
 
-  @ApiProperty({
-    enum: RATE_VERDICTS,
-    enumName: 'CorrectionRateVerdict',
-    description: 'insufficient while either side has fewer than 5 runs',
-  })
-  readonly verdict: RateChangeDto['verdict'];
-
   constructor(change: RateChangeDto) {
     this.before = change.before;
     this.after = change.after;
-    this.verdict = change.verdict;
   }
 }
 
@@ -365,9 +356,9 @@ class PatternChangeVerdictResponseDto {
   readonly confidence: PatternChangeVerdictDto['confidence'];
 
   @ApiProperty({
-    enum: ['pattern', 'station-corrections'],
+    enum: ['pattern', 'station-corrections', 'station-outcome'],
     description:
-      'What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch',
+      'What the verdict reads: the pattern’s recurrences, Insights’ outcome of the change at the station for a harm watch, or the station’s corrected runs for an older harm watch',
   })
   readonly counts: PatternChangeVerdictDto['counts'];
 

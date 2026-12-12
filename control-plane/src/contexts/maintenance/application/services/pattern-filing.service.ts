@@ -741,7 +741,7 @@ export class PatternFiling {
         const locked = await this.locked(claim.pattern.id);
         const refused = locked?.pattern.searchRefused(
           claim.at,
-          outcome.reason,
+          outcome,
           this.clock.now(),
         );
 

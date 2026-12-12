@@ -462,7 +462,7 @@ const seed = (): Record<string, PatternRecord> => ({
         tooWide: 0,
         notCheckable: 1,
       },
-      fix: { before: 0.31, after: 0.12, verdict: 'better' },
+      fix: { before: 0.31, after: 0.12 },
       fixProofs: [
         {
           pullRequest: 'https://github.com/acme/api/pull/418',
@@ -1361,7 +1361,7 @@ const seed = (): Record<string, PatternRecord> => ({
         pullRequest: 'https://github.com/acme/delivery-config/pull/384',
         mergedAt: daysAgo(8),
         verdictBy: daysAgo(-20),
-        says: "Spotlight cannot count this pattern on each run, so it watches how often the station's runs are corrected after the change, for up to 28 days, to catch harm.",
+        says: "Spotlight cannot count this pattern on each run, so it waits up to 28 days for Insights to measure the station's runs after the change, to catch harm.",
       },
       changeVerdict: null,
     }),
@@ -1380,9 +1380,9 @@ const seed = (): Record<string, PatternRecord> => ({
         endedAt: daysAgo(2),
         outcome: 'not-exercised',
         confidence: 'low',
-        counts: 'station-corrections',
-        before: { count: 1, runs: 206 },
-        after: { count: 0, runs: 0 },
+        counts: 'station-outcome',
+        before: null,
+        after: null,
         afterDays: 28,
         says: 'Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing.',
       },
@@ -1424,8 +1424,8 @@ export const lineMaintenanceOf = (
     stationDelivers: needsStation ? null : 'passing-on',
     stationWarning: needsStation ? null : passingOn('Implementation'),
     correctionRate: noRunsBefore
-      ? { before: null, after: 0.02, verdict: 'insufficient' }
-      : { before: 0.31, after: 0.18, verdict: 'better' },
+      ? { before: null, after: 0.02 }
+      : { before: 0.31, after: 0.18 },
     withoutRun: 0,
     measures: {
       filed: patterns.filter((each) => each.route !== null).length,

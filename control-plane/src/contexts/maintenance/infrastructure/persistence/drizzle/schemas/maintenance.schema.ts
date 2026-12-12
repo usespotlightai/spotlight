@@ -81,8 +81,13 @@ export interface ChangeVerdictColumn {
   readonly after: { readonly count: number; readonly runs: number } | null;
   readonly pValue: number | null;
   readonly at: string;
-  readonly counts?: 'station-corrections';
+  readonly counts?: 'station-corrections' | 'station-outcome';
   readonly afterDays?: number;
+  readonly measured?: {
+    readonly worseOn: readonly string[];
+    readonly runsBefore: number;
+    readonly runsAfter: number;
+  };
 }
 
 export interface CanaryVerdictColumn {
@@ -342,9 +347,10 @@ export const pattern = pgTable(
     searchEndHandOver: jsonb(
       'search_end_hand_over',
     ).$type<StoredSearchHandOver>(),
-    // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
+    // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team, and when the station said it may take it again.
     searchRefusedAt: timestamptz('search_refused_at'),
     searchRefusalReason: text('search_refusal_reason'),
+    searchRefusalRetryAt: timestamptz('search_refusal_retry_at'),
     searchFailedAt: timestamptz('search_failed_at'),
     // A merged fix that changed files of the line's station config: when it merged, the files it changed (by their path in the folder of the line's Terraform; null for a fix merged before they were kept), when Spotlight found that the runs of the station still used the config from before it, and which parts of the config they still used.
     configFixMergedAt: timestamptz('config_fix_merged_at'),
@@ -439,7 +445,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_search_refusal_while_surfaced',
-      sql`(${table.searchRefusedAt} is null) = (${table.searchRefusalReason} is null) and (${table.searchRefusedAt} is null or ${table.state} = 'surfaced')`,
+      sql`(${table.searchRefusedAt} is null) = (${table.searchRefusalReason} is null) and (${table.searchRefusedAt} is null) = (${table.searchRefusalRetryAt} is null) and (${table.searchRefusedAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_search_failed_while_surfaced',

@@ -135,7 +135,11 @@ describe('searching a pattern again after its search ended with a verdict (DOP-3
     const claimed = pattern.claimedForSearch(after(30));
     const refused = claimed.searchRefused(
       after(30),
-      'A search of the station is running and takes no more candidates.',
+      {
+        reason:
+          'A search of the station is running and takes no more candidates.',
+        retryAt: after(31),
+      },
       after(30),
     );
 

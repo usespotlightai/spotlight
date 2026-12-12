@@ -379,13 +379,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     ],
     consumers: [],
     names: ['waitingReasonOf'],
-    rederivedIn: [
-      {
-        at: 'contexts/maintenance/domain/aggregates/pattern.aggregate.ts',
-        how: "refusalWaitedOut re-derives when the station takes a request again (replays' daily reset) and adds its own one-hour retry.",
-        tracked: 'R11-P3-27 (#1363, partly: it keeps the timer)',
-      },
-    ],
+    rederivedIn: [],
   },
   'change-outcome': {
     question: 'Did a merged config change make the station better or worse?',
@@ -395,26 +389,15 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       symbol: 'measureOutcomesOf',
     },
     publishedAs: [
+      { kind: 'port', at: `${INSIGHTS_PORTS}/config-change-verdicts.port.ts` },
       {
         kind: 'read-model',
         at: 'contexts/insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts',
       },
     ],
-    consumers: [],
+    consumers: ['maintenance'],
     names: ['measureOutcomesOf', 'MIN_MEASURED_RUNS'],
-    rederivedIn: [
-      {
-        at: 'contexts/maintenance/domain/services/correction-rate.ts',
-        name: 'MIN_MEASURED_RUNS',
-        how: 'A second before/after rate verdict (better, worse, unchanged, insufficient) on corrections per run, shown on the pattern.',
-        tracked: 'fix queue',
-      },
-      {
-        at: 'contexts/maintenance/domain/services/config-change-verdict.ts',
-        how: "stationHarmOf judges whether the station got worse from maintenance's own corrections over insights' run counts, with other windows and another test.",
-        tracked: 'R11-P3-35 (#1371 aligns the test only)',
-      },
-    ],
+    rederivedIn: [],
   },
   mergeability: {
     question: 'Does a pull request conflict with its base?',

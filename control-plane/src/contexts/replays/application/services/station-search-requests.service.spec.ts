@@ -549,3 +549,48 @@ describe('withdrawing station search requests', () => {
     expect(saved).toEqual([]);
   });
 });
+
+describe('a refused station search request (R11-P3-27)', () => {
+  const refusedBy = (code: 'request-limit' | 'search-running') =>
+    new StationSearchRequests(
+      partial<StationChangeTests>({
+        request: async () => ({
+          outcome: 'refused',
+          code,
+          reason: 'Refused.',
+        }),
+      }),
+      partial<SearchRepository>({}),
+      partial<ConfigPullRequestRepository>({}),
+      partial<CanaryRepository>({}),
+      partial<CandidateRepository>({}),
+      partial<ClockPort>({
+        now: () => new Date('2026-10-01T23:30:00.000Z'),
+      }),
+      partial<TransactionPort>({}),
+    ).request({
+      workspaceId: 'ws_1',
+      teamId: 'team_1',
+      lineId: 'line_1',
+      stationId: 'station_1',
+      requester: null,
+      name: NAME,
+      hypothesis: 'The agents skip the CHANGELOG.',
+    });
+
+  it('says the station takes it again once its request count resets', async () => {
+    expect(await refusedBy('request-limit')).toEqual({
+      outcome: 'refused',
+      reason: 'Refused.',
+      retryAt: new Date('2026-10-02T00:00:00.000Z'),
+    });
+  });
+
+  it('says a busy station is looked at again within the hour', async () => {
+    expect(await refusedBy('search-running')).toEqual({
+      outcome: 'refused',
+      reason: 'Refused.',
+      retryAt: new Date('2026-10-02T00:30:00.000Z'),
+    });
+  });
+});

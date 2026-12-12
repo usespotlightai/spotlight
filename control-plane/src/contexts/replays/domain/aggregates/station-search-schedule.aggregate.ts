@@ -5,6 +5,7 @@ import {
 } from '@replays/domain/events/station-search-skipped.event';
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchInCooldownError } from '@replays/domain/exceptions/search-in-cooldown.error';
+import { requestsResetAfter } from '@replays/domain/services/search-schedule';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -28,11 +29,6 @@ export interface RequestTally {
 }
 
 const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
-
-const nextDayOf = (at: Date): Date =>
-  new Date(
-    Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1),
-  );
 
 export interface SearchSkip {
   readonly reason: SearchSkipReason;
@@ -281,9 +277,9 @@ export class StationSearchSchedule extends EventRecorder {
     );
   }
 
-  /** When the station counts its requests afresh after `at`: the start of the next UTC day. */
+  /** When the station counts its requests afresh after `at`. */
   requestsResetAfter(at: Date): Date {
-    return nextDayOf(at);
+    return requestsResetAfter(at);
   }
 
   get pendingSteps(): readonly PendingSearchStep[] {

@@ -5533,9 +5533,9 @@ export type PatternChangeVerdictResponseDto = {
   outcome: PatternChangeOutcome;
   confidence: 'low' | 'medium';
   /**
-   * What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch
+   * What the verdict reads: the pattern’s recurrences, Insights’ outcome of the change at the station for a harm watch, or the station’s corrected runs for an older harm watch
    */
-  counts: 'pattern' | 'station-corrections';
+  counts: 'pattern' | 'station-corrections' | 'station-outcome';
   /**
    * The window before the merge; null when unmeasured
    */
@@ -5637,11 +5637,6 @@ export type HistoryCheckResponseDto = {
   notCheckable: number;
 };
 
-/**
- * insufficient while either side has fewer than 5 runs
- */
-export type CorrectionRateVerdict = 'better' | 'worse' | 'unchanged' | 'insufficient';
-
 export type CorrectionRateChangeResponseDto = {
   /**
    * Corrections per run before
@@ -5651,10 +5646,6 @@ export type CorrectionRateChangeResponseDto = {
    * Corrections per run after
    */
   after: number | null;
-  /**
-   * insufficient while either side has fewer than 5 runs
-   */
-  verdict: CorrectionRateVerdict;
 };
 
 export type CorrectionThresholdResponseDto = {

@@ -175,9 +175,11 @@ export class PatternNotices implements PatternNoticesPort {
         : null,
       headline: `The config change${number === null ? '' : ` in #${number}`} looks worse: consider reverting it`,
       points: [
-        notice.counts === 'station-corrections'
-          ? `Corrected runs at the station: ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.`
-          : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it.`,
+        notice.counts === 'station-outcome'
+          ? `Insights measured the station worse after the merge: ${notice.after}, against ${notice.before} before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it used Insights' outcome of the change instead.`
+          : notice.counts === 'station-corrections'
+            ? `Corrected runs at the station: ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.`
+            : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it.`,
         'Spotlight opens a pull request that reverts a change it proposed, and never merges it by itself.',
         'Once reverted, the station does not try this config again against the same live config.',
       ],

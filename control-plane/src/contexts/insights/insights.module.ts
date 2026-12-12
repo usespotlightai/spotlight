@@ -1,6 +1,7 @@
 import { ConfigurationModule } from '@configuration/configuration.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
+import { CONFIG_CHANGE_VERDICTS } from '@insights/application/ports/config-change-verdicts.port';
 import { LINE_HAND_OFFS } from '@insights/application/ports/line-hand-offs.port';
 import { LINE_RUN_SPEND } from '@insights/application/ports/line-run-spend.port';
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
@@ -45,6 +46,7 @@ const BINDINGS = contextBindings([RUN_RESULTS]);
     ...BINDINGS.exposed,
   ],
   exports: [
+    CONFIG_CHANGE_VERDICTS,
     RUN_ACCEPTANCE,
     SETTLED_RUNS,
     STATION_RUN_COUNTS,

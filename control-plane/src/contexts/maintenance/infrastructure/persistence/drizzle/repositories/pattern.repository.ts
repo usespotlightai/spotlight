@@ -133,6 +133,7 @@ const columnsOf = (written: Pattern) => {
       : null,
     searchRefusedAt: written.searchRefusal?.at ?? null,
     searchRefusalReason: written.searchRefusal?.reason ?? null,
+    searchRefusalRetryAt: written.searchRefusal?.retryAt ?? null,
     searchFailedAt: written.searchFailedAt,
     configFixMergedAt: written.configFix?.mergedAt ?? null,
     configFixFiles: written.configFix?.files

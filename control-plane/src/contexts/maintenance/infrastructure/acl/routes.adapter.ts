@@ -118,7 +118,7 @@ export class Routes implements RoutesPort {
     });
 
     return outcome.outcome === 'refused'
-      ? { outcome: 'refused', reason: outcome.reason }
+      ? { outcome: 'refused', reason: outcome.reason, retryAt: outcome.retryAt }
       : { outcome: 'requested' };
   }
 

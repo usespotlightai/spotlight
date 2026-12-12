@@ -997,6 +997,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-change-outcome-1",
+      "comment": "Did a merged config change make the station better or worse? is insights's to answer; contexts/insights/application/ports/config-change-verdicts.port.ts is for insights, maintenance. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(insights|maintenance)/"
+      },
+      "to": {
+        "path": "^src/contexts/insights/application/ports/config-change-verdicts\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-mergeability-1",
       "comment": "Does a pull request conflict with its base? is github's to answer; shared-kernel/application/integration-events/pull-request-conflicted.integration-event.ts is for github, integrations, insights. Add a consumer to src/context-map.ts first.",
       "severity": "error",

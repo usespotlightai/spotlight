@@ -1,40 +1,22 @@
-import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
+import { correctionRatesOf } from '@maintenance/domain/services/correction-rate';
 import { describe, expect, it } from 'vitest';
 
-describe('a correction rate change', () => {
-  it('needs 5 runs on each side', () => {
+describe('the corrections per run of two windows', () => {
+  it('gives each rate and no verdict, which is Insights’ to give', () => {
     expect(
-      correctionRateChange(
-        { corrections: 4, runs: 4 },
-        { corrections: 0, runs: 20 },
-      ).verdict,
-    ).toBe('insufficient');
-  });
-
-  it('is better when corrections per run clearly fell', () => {
-    expect(
-      correctionRateChange(
+      correctionRatesOf(
         { corrections: 30, runs: 40 },
         { corrections: 1, runs: 40 },
       ),
-    ).toEqual({ before: 0.75, after: 0.025, verdict: 'better' });
+    ).toEqual({ before: 0.75, after: 0.025 });
   });
 
-  it('is worse when they clearly rose', () => {
+  it('has no rate for a window without runs', () => {
     expect(
-      correctionRateChange(
-        { corrections: 1, runs: 40 },
-        { corrections: 30, runs: 40 },
-      ).verdict,
-    ).toBe('worse');
-  });
-
-  it('is unchanged within the noise', () => {
-    expect(
-      correctionRateChange(
-        { corrections: 5, runs: 20 },
-        { corrections: 4, runs: 20 },
-      ).verdict,
-    ).toBe('unchanged');
+      correctionRatesOf(
+        { corrections: 0, runs: 0 },
+        { corrections: 2, runs: 4 },
+      ),
+    ).toEqual({ before: null, after: 0.5 });
   });
 });

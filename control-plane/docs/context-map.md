@@ -41,7 +41,7 @@ Each concept has one owner. Others consume its published answer and never re-der
 | monthly-budget | How much may a line's searches spend this month? | replays | `replays/domain/services/search-month.ts` monthCeilingsOf | http `replays/application/queries/handlers` | — |
 | pattern | What recurring fault does a station show, and where does it stand? | maintenance | `maintenance/domain/aggregates/pattern.aggregate.ts` Pattern | inverted-port `replays/application/ports/pattern-signals.port.ts`<br>inverted-port `replays/application/ports/pattern-aims.port.ts`<br>inverted-port `replays/application/ports/canary-patterns.port.ts`<br>inverted-port `replays/application/ports/station-themes.port.ts`<br>inverted-port `replays/application/ports/search-ask-titles.port.ts` | replays |
 | waiting-reason | Why is a pattern waiting, and on whom? | maintenance | `maintenance/domain/services/pattern-waiting-reason.ts` waitingReasonOf | http `maintenance/presentation/http/dto/maintenance.response.dto.ts` | — |
-| change-outcome | Did a merged config change make the station better or worse? | insights | `insights/domain/services/change-outcome-verdicts.ts` measureOutcomesOf | read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | — |
+| change-outcome | Did a merged config change make the station better or worse? | insights | `insights/domain/services/change-outcome-verdicts.ts` measureOutcomesOf | port `insights/application/ports/config-change-verdicts.port.ts`<br>read-model `insights/infrastructure/persistence/drizzle/schemas/insights.schema.ts` | maintenance |
 | mergeability | Does a pull request conflict with its base? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | integration-event `shared-kernel/application/integration-events/pull-request-conflicted.integration-event.ts` | integrations, insights |
 | pick | Which of a search's candidates goes forward, or why none does? | replays | `replays/domain/services/pending-pick.ts` pendingPickOf | integration-event `shared-kernel/application/integration-events/search-settled.integration-event.ts`<br>port `replays/application/ports/station-search-requests.port.ts` | maintenance |
 | canary | Did a candidate config pass its canary on live work? | replays | `replays/domain/services/canary-reading.ts` canaryReadingOf | integration-event `shared-kernel/application/integration-events/config-pull-request-settled.integration-event.ts` | maintenance |
@@ -113,10 +113,10 @@ end
 A-->3
 A-->7
 B-->E
+B-->8
 B-->A
 B-->6
 B-->I
-B-->8
 B-->4
 B-->7
 B-->C
