@@ -1,4 +1,5 @@
 import type {
+  TaskCorrectionDto,
   LinkedPatternDto,
   PatternLinkDto,
   PatternMergeDto,
@@ -1531,6 +1532,34 @@ export const PATTERN_DETAIL_SCHEMA = {
   PatternFromCorrectionsDetailResponseDto,
   PatternFromUsageDetailResponseDto,
 )
+export class TaskCorrectionResponseDto {
+  @ApiProperty({ example: 'corr_1' })
+  readonly id: string;
+
+  @ApiProperty({ enum: CORRECTION_SOURCES, enumName: 'CorrectionSource' })
+  readonly source: TaskCorrectionDto['source'];
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly text: string | null;
+
+  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    description:
+      'The team took it back as no fault of the agent’s: it no longer counts against the run, its patterns or readings',
+  })
+  readonly retracted: boolean;
+
+  constructor(correction: TaskCorrectionDto) {
+    this.id = correction.id;
+    this.source = correction.source;
+    this.text = correction.text;
+    this.at = correction.at;
+    this.retracted = correction.retracted;
+  }
+}
+
 export class TaskMaintenanceResponseDto {
   @ApiProperty({
     oneOf: PATTERN_DETAIL_SCHEMA.oneOf,

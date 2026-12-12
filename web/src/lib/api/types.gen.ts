@@ -6362,6 +6362,17 @@ export type TaskMaintenanceResponseDto = {
   fixes: PatternFromCorrectionsDetailResponseDto | PatternFromUsageDetailResponseDto | null;
 };
 
+export type TaskCorrectionResponseDto = {
+  id: string;
+  source: CorrectionSource;
+  text: string | null;
+  at: string;
+  /**
+   * The team took it back as no fault of the agent’s: it no longer counts against the run, its patterns or readings
+   */
+  retracted: boolean;
+};
+
 export type CheckLinesResponseDto = {
   start: number;
   end: number;
@@ -22348,6 +22359,95 @@ export type ReadTaskMaintenanceResponses = {
 };
 
 export type ReadTaskMaintenanceResponse = ReadTaskMaintenanceResponses[keyof ReadTaskMaintenanceResponses];
+
+export type ListTaskCorrectionsData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/corrections';
+};
+
+export type ListTaskCorrectionsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ListTaskCorrectionsResponses = {
+  200: Array<TaskCorrectionResponseDto>;
+};
+
+export type ListTaskCorrectionsResponse = ListTaskCorrectionsResponses[keyof ListTaskCorrectionsResponses];
+
+export type RestoreCorrectionData = {
+  body?: never;
+  path: {
+    teamId: string;
+    correctionId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/corrections/{correctionId}/retraction';
+};
+
+export type RestoreCorrectionErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such correction on this team
+   */
+  404: unknown;
+  /**
+   * The correction changed meanwhile
+   */
+  409: unknown;
+};
+
+export type RestoreCorrectionResponses = {
+  200: TaskCorrectionResponseDto;
+};
+
+export type RestoreCorrectionResponse = RestoreCorrectionResponses[keyof RestoreCorrectionResponses];
+
+export type RetractCorrectionData = {
+  body?: never;
+  path: {
+    teamId: string;
+    correctionId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/corrections/{correctionId}/retraction';
+};
+
+export type RetractCorrectionErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such correction on this team
+   */
+  404: unknown;
+  /**
+   * The correction changed meanwhile
+   */
+  409: unknown;
+};
+
+export type RetractCorrectionResponses = {
+  200: TaskCorrectionResponseDto;
+};
+
+export type RetractCorrectionResponse = RetractCorrectionResponses[keyof RetractCorrectionResponses];
 
 export type ReadMaintenanceCorrectionsData = {
   body?: never;

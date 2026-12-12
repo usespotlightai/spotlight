@@ -1,0 +1,37 @@
+import type { RetractCorrectionCommand } from '@maintenance/application/commands/retract-correction.command';
+import type { TaskCorrectionDto } from '@maintenance/application/dto/maintenance.dto';
+import type { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
+import {
+  type TeamCorrections,
+  taskCorrectionOf,
+} from '@maintenance/application/services/team-corrections.service';
+import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+
+export class RetractCorrectionHandler implements CommandHandlerPort<
+  RetractCorrectionCommand,
+  TaskCorrectionDto
+> {
+  constructor(
+    private readonly seen: TeamCorrections,
+    private readonly retractions: CorrectionRetractions,
+  ) {}
+
+  async execute(command: RetractCorrectionCommand): Promise<TaskCorrectionDto> {
+    try {
+      const correction = await this.seen.seen(command);
+
+      if (correction.retracted === command.retracted) {
+        return taskCorrectionOf(correction);
+      }
+
+      return taskCorrectionOf(
+        command.retracted
+          ? await this.retractions.retract(correction)
+          : await this.retractions.restore(correction),
+      );
+    } catch (error) {
+      rethrowAsApplicationError(error);
+    }
+  }
+}

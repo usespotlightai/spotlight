@@ -347,6 +347,28 @@ describe('PullRequest', () => {
     it('says nothing new when a review it does not know is dismissed', () => {
       expect(opened().dismissReview(1).hasEvents).toBe(false);
     });
+
+    it('announces the dismissal of a review it recorded, so what the review recorded is retracted (R11-P3-23)', () => {
+      const dismissed = stored(
+        opened().recordReview(review(1, 'changes-requested', 9)),
+      ).dismissReview(1);
+
+      expect(kinds(dismissed)).toContain('pull-request.review-dismissed');
+      expect(kinds(stored(dismissed).dismissReview(1))).toEqual([]);
+    });
+
+    it('announces a dismissal that came before its review right after the review (R11-P3-23)', () => {
+      const late = stored(opened().dismissReview(1)).recordReview(
+        review(1, 'changes-requested', 9),
+        { body: 'Add a test.', outside: false, commitId: null },
+      );
+
+      expect(kinds(late)).toEqual([
+        'pull-request.updated',
+        'pull-request.review-submitted',
+        'pull-request.review-dismissed',
+      ]);
+    });
   });
 
   describe('review comments', () => {

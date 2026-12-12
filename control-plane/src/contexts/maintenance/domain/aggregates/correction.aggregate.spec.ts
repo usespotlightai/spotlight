@@ -327,4 +327,61 @@ describe('a correction', () => {
       expect(answer.faultsItsRun).toBe(false);
     });
   });
+
+  describe('retracted by its team (R11-P3-23)', () => {
+    const sentBack = () =>
+      noted({
+        source: 'review-comment',
+        key: 'review:6306287818',
+        text: 'Add a test that fails without this change.',
+        author: null,
+      }).classifiedAs(
+        patternClassification({
+          key: 'missing-failing-test',
+          summary: 'The agent added a feature without a failing test.',
+          type: 'codebase',
+        }),
+      );
+
+    it('no longer counts against its run, or waits to be grouped, and its team still sees it to undo', () => {
+      const retracted = sentBack().causedOutside('retracted');
+
+      expect(retracted).toMatchObject({
+        retracted: true,
+        faultsItsRun: false,
+        awaitsClassification: false,
+        shownToTeam: true,
+        classification: NOT_A_PATTERN,
+      });
+      expect(retracted.causedOutside('retracted')).toBe(retracted);
+      expect(retracted.causedOutside('base-moved')).toBe(retracted);
+    });
+
+    it('outweighs a cause found before', () => {
+      const moved = sentBack().causedOutside('base-moved');
+
+      expect(moved.causedOutside('retracted')).toMatchObject({
+        outside: 'retracted',
+        faultsItsRun: false,
+      });
+    });
+
+    it('counts against its run again once undone, and is grouped afresh', () => {
+      const restored = sentBack().causedOutside('retracted').restored();
+
+      expect(restored).toMatchObject({
+        retracted: false,
+        outside: null,
+        classified: false,
+        faultsItsRun: true,
+      });
+      expect(() => sentBack().restored()).toThrow(InvalidCorrectionError);
+    });
+
+    it('is not shown to the team when it never counted, as a thanks', () => {
+      const thanks = noted({ text: 'Thanks!' }).classifiedAs(NOT_A_PATTERN);
+
+      expect(thanks.shownToTeam).toBe(false);
+    });
+  });
 });

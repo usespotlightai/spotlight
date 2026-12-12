@@ -344,9 +344,12 @@ export class Correction {
         });
   }
 
-  // A cause outside the station found after it was recorded: it is classified again with the cause known.
+  // A cause outside the station found after it was recorded: it is classified again with the cause known. The team retracting it outweighs any cause found before.
   causedOutside(outside: OutsideCause): Correction {
-    if (this.s.outside !== null) {
+    if (
+      this.s.outside === outside ||
+      (this.s.outside !== null && outside !== 'retracted')
+    ) {
       return this;
     }
 
@@ -355,6 +358,25 @@ export class Correction {
       outside,
       classification: explainsAll(outside) ? NOT_A_PATTERN : null,
     });
+  }
+
+  // Whether its team sees it among the task's corrections: it counts against its run, or the team retracted it and may undo that.
+  get shownToTeam(): boolean {
+    return this.faultsItsRun || this.retracted;
+  }
+
+  // Whether the team took it back as no fault of the agent's, as by dismissing the review it came of.
+  get retracted(): boolean {
+    return this.s.outside === 'retracted';
+  }
+
+  // The team undid its retraction: it counts against its run again, and is grouped afresh.
+  restored(): Correction {
+    if (!this.retracted) {
+      throw new InvalidCorrectionError('was not retracted');
+    }
+
+    return new Correction({ ...this.s, outside: null, classification: null });
   }
 
   classifiedAs(classification: CorrectionClassification): Correction {

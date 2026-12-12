@@ -229,6 +229,23 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     return row ? toCorrection(row) : null;
   }
 
+  async withKeyIn(
+    workspaceId: WorkspaceId,
+    key: string,
+  ): Promise<Correction[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .where(
+        and(
+          eq(correction.workspaceId, workspaceId.value),
+          eq(correction.key, key),
+        ),
+      );
+
+    return rows.map(toCorrection);
+  }
+
   async find(ids: readonly CorrectionId[]): Promise<Correction[]> {
     if (ids.length === 0) {
       return [];
@@ -484,6 +501,16 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .insert(causeUnreadCorrection)
       .values({ correctionId: id.value })
       .onConflictDoNothing();
+  }
+
+  async causeKnown(id: CorrectionId, cause: OutsideCause): Promise<void> {
+    await this.context.db
+      .insert(causeUnreadCorrection)
+      .values({ correctionId: id.value, found: cause })
+      .onConflictDoUpdate({
+        target: causeUnreadCorrection.correctionId,
+        set: { found: cause, dueAt: null },
+      });
   }
 
   async causeRead(ids: readonly CorrectionId[]): Promise<void> {

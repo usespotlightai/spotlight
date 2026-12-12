@@ -34,7 +34,10 @@ import {
   revertKeyOf,
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
-import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import {
+  type CorrectionSource,
+  reviewKeyOf,
+} from '@maintenance/domain/value-objects/correction-source';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -230,7 +233,7 @@ export class RecordCorrections {
   }
 
   async reviewed(review: SubmittedReview): Promise<void> {
-    const key = `review:${review.reviewId}`;
+    const key = reviewKeyOf(review.reviewId);
 
     if (review.approves) {
       this.skipped(review, key, 'approval');

@@ -13,6 +13,7 @@ import type {
   PatternTaskDraftResponseDto,
   UsageDetector,
   UsageFindingResponseDto,
+  TaskCorrectionResponseDto,
 } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
 import {
@@ -408,7 +409,7 @@ const SOURCES: Record<Correction['source'], string> = {
   'agent-review': 'Agent review',
 };
 
-export const sourceOf = (correction: Correction): string =>
+export const sourceOf = (correction: Pick<Correction, 'source'>): string =>
   SOURCES[correction.source];
 
 const linesOf = (correction: Correction): string => {
@@ -658,3 +659,10 @@ export const refusalOf = (message: string): string => {
 
   return end ? reason.slice(0, end.index + 1) : reason;
 };
+
+export type TaskCorrection = TaskCorrectionResponseDto;
+
+// What a retracted correction says, in place of counting against the agent.
+export const RETRACTED = 'Not counted against the agent.';
+
+export const RETRACT = 'Not the agent’s fault';

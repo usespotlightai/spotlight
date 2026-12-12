@@ -2,9 +2,10 @@ export const OUTSIDE_CAUSES = [
   'base-moved',
   'infrastructure-stop',
   'retry',
+  'retracted',
 ] as const;
 
-// Why a correction is no mistake of the run it corrects: the base branch's later work touched what the run pushed, the person answered a run that stopped for a reason outside its station, or the person only asked it to try again.
+// Why a correction is no mistake of the run it corrects: the base branch's later work touched what the run pushed, the person answered a run that stopped for a reason outside its station, the person only asked it to try again, or the team took it back as no fault of the agent's.
 export type OutsideCause = (typeof OUTSIDE_CAUSES)[number];
 
 // What commit order says of a head pushed to the task's branch: the files it changed from the base commit it was built on, those the base changed after that commit, by the send-back, and those it changed after the run started, when that is a later commit.

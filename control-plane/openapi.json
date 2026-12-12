@@ -17464,6 +17464,148 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/corrections": {
+      "get": {
+        "operationId": "listTaskCorrections",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskCorrectionResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "The corrections of a task that count against its runs, and those the team retracted",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/teams/{teamId}/corrections/{correctionId}/retraction": {
+      "put": {
+        "operationId": "retractCorrection",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "correctionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCorrectionResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such correction on this team"
+          },
+          "409": {
+            "description": "The correction changed meanwhile"
+          }
+        },
+        "summary": "Take a correction back as no fault of the agent’s: it stops counting against its run, its patterns and readings",
+        "tags": [
+          "maintenance"
+        ]
+      },
+      "delete": {
+        "operationId": "restoreCorrection",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "correctionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCorrectionResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such correction on this team"
+          },
+          "409": {
+            "description": "The correction changed meanwhile"
+          }
+        },
+        "summary": "Undo a retraction: the correction counts against its run again and is grouped afresh",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/runs/{runId}/maintenance/corrections": {
       "get": {
         "operationId": "readMaintenanceCorrections",
@@ -42366,6 +42508,41 @@
         },
         "required": [
           "fixes"
+        ]
+      },
+      "TaskCorrectionResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "corr_1"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionSource"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-11-20T10:00:00.000Z"
+          },
+          "retracted": {
+            "type": "boolean",
+            "description": "The team took it back as no fault of the agent’s: it no longer counts against the run, its patterns or readings"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "text",
+          "at",
+          "retracted"
         ]
       },
       "CheckLinesResponseDto": {

@@ -1,4 +1,5 @@
 import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import type { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
@@ -14,6 +15,7 @@ import {
   type ReplayLetGoOfSetIntegrationEvent,
 } from '@shared-kernel/application/integration-events/replay-let-go-of-set.integration-event';
 import type { ReviewCommentReceivedIntegrationEvent } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import type { ReviewDismissedIntegrationEvent } from '@shared-kernel/application/integration-events/review-dismissed.integration-event';
 import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
@@ -22,6 +24,7 @@ import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-su
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const COMMENT: ReviewCommentReceivedIntegrationEvent = {
@@ -54,6 +57,7 @@ const recordingComments = () => {
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
     partial<UsageDetectionSchedules>({}),
+    partial<CorrectionRetractions>({}),
   ).find(
     (each) => each.name === 'maintenance.record-correction-from-review-comment',
   );
@@ -114,6 +118,7 @@ const recordingReviews = () => {
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
     partial<UsageDetectionSchedules>({}),
+    partial<CorrectionRetractions>({}),
   ).find((each) => each.name === 'maintenance.record-correction-from-review');
 
   if (!subscriber) {
@@ -194,6 +199,7 @@ const erasingLines = () => {
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
     partial<UsageDetectionSchedules>({}),
+    partial<CorrectionRetractions>({}),
   ).find(
     (each) => each.name === 'maintenance.erase-maintenance-of-deleted-line',
   );
@@ -239,6 +245,7 @@ const fillingLines = () => {
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
     partial<UsageDetectionSchedules>({}),
+    partial<CorrectionRetractions>({}),
   ).find((each) => each.name === 'maintenance.fill-slots-of-changed-line');
 
   if (!subscriber) {
@@ -283,6 +290,7 @@ describe('maintenance at a station whose replay set a replay let go of (DOP-46)'
       partial<FixProofs>({}),
       partial<LearnLessons>({}),
       partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
     ).find((each) => each.name === 'maintenance.ask-again-at-released-station');
     const released: ReplayLetGoOfSetIntegrationEvent = {
       kind: REPLAY_LET_GO_OF_SET,
@@ -329,6 +337,7 @@ describe('maintenance digesting runs', () => {
       partial<FixProofs>({}),
       partial<LearnLessons>({}),
       partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
     ).find((each) => each.name === 'maintenance.digest-run-of-recorded-usage');
 
     if (!subscriber) {
@@ -361,6 +370,7 @@ const subscriberOf = (
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
     partial<UsageDetectionSchedules>(over.detecting ?? {}),
+    partial<CorrectionRetractions>({}),
   ).find((each) => each.name === name);
 
   if (!subscriber) {
@@ -515,11 +525,47 @@ describe('maintenance following a closed pull request', () => {
       partial<FixProofs>({}),
       partial<LearnLessons>({}),
       partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({}),
     ).find(
       (each) =>
         each.name === 'maintenance.follow-through-on-closed-pull-request',
     );
 
     expect(following?.callsOut).toBe(true);
+  });
+});
+
+describe('maintenance retracting the correction of a dismissed review (R11-P3-23)', () => {
+  it('retracts the correction the review recorded, in the review’s workspace', async () => {
+    const reviewDismissed = vi.fn(async () => {});
+    const subscriber = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({}),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+      partial<CorrectionRetractions>({ reviewDismissed }),
+    ).find(
+      (each) =>
+        each.name === 'maintenance.retract-correction-of-dismissed-review',
+    );
+
+    const dismissal: ReviewDismissedIntegrationEvent = {
+      kind: 'github.review-dismissed.v1',
+      workspaceId: 'ws_1',
+      pullRequest: 'https://github.com/acme/api/pull/720',
+      reviewId: 6306287818,
+    };
+
+    await subscriber?.handle(dismissal, anOutboxRecord());
+
+    expect(reviewDismissed).toHaveBeenCalledWith(
+      WorkspaceId.of('ws_1'),
+      6306287818,
+    );
   });
 });

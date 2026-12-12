@@ -293,6 +293,15 @@ export interface CorrectionDto {
   readonly checked: CheckOutcome | null;
 }
 
+// A correction of a task as its team sees it: counted against its run, or retracted as no fault of the agent's.
+export interface TaskCorrectionDto {
+  readonly id: string;
+  readonly source: CorrectionSource;
+  readonly text: string | null;
+  readonly at: string;
+  readonly retracted: boolean;
+}
+
 export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;

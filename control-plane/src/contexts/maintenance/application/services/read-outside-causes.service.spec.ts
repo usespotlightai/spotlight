@@ -592,6 +592,27 @@ describe('reading the outside cause of a message recorded earlier (R11-P3-18)', 
     expect(notices).toEqual([]);
   });
 
+  it('takes a correction its team retracted out of its live pattern without asking GitHub (R11-P3-23)', async () => {
+    const retracted = conflict.causedOutside('retracted');
+    const other = conflictOf('corr_2', TaskId.of('task_2'));
+    const { job, unread, savedPatterns, groupings, asked } = reading({
+      due: [retracted],
+      patterns: [patternOf(retracted, other)],
+    });
+    unread.set(retracted.id.value, 'retracted');
+
+    await job.processDue();
+
+    expect(
+      savedPatterns.flatMap((each) =>
+        each.members.map((member) => member.correctionId),
+      ),
+    ).toEqual([other.id]);
+    expect(unread.size).toBe(0);
+    expect(groupings).toHaveLength(1);
+    expect(asked.count).toBe(0);
+  });
+
   it('reads an answer to a run that stopped outside its station as one', async () => {
     const answer = messageOf('corr_m2', 'Go ahead.');
     const { job, saved } = reading({

@@ -15,3 +15,6 @@ export type CorrectionMaker = 'person' | 'agent';
 
 export const makerOf = (source: CorrectionSource): CorrectionMaker =>
   source === 'agent-review' ? 'agent' : 'person';
+
+// The key of the correction a GitHub review's body records on its task.
+export const reviewKeyOf = (reviewId: number): string => `review:${reviewId}`;
