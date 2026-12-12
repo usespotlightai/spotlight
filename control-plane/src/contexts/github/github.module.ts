@@ -16,6 +16,7 @@ import { REPOSITORY_GIT } from '@github/application/ports/repository-git.port';
 import { REPOSITORY_SETTINGS } from '@github/application/ports/repository-settings.port';
 import { REPOSITORY_VISIBILITY } from '@github/application/ports/repository-visibility.port';
 import { REVIEW_COMMENTS } from '@github/application/ports/review-comments.port';
+import { REVIEW_DISMISSALS } from '@github/application/ports/review-dismissals.port';
 import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import { GITHUB_CONTROLLERS, GITHUB_PROVIDERS } from '@github/github.wiring';
 import { IdentityModule } from '@identity/identity.module';
@@ -42,6 +43,7 @@ import { Module } from '@nestjs/common';
     PULL_REQUEST_RECONCILIATION,
     MISSED_HOOK_DELIVERIES,
     REVIEW_COMMENTS,
+    REVIEW_DISMISSALS,
     CHECK_RUNS,
     GITHUB_APP,
     GITHUB_WEBHOOKS,

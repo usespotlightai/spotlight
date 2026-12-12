@@ -17,7 +17,10 @@ import {
   readGroupingSpend,
   readPattern,
   readPatternTaskDraft,
+  listTaskCorrections,
   readTaskMaintenance,
+  restoreCorrection,
+  retractCorrection,
   searchTeamPatterns,
   type TaskMaintenanceResponseDto,
   unlinkPattern,
@@ -29,6 +32,7 @@ import type {
   PatternDecision,
   PatternTaskDraft,
   PatternTaskEdit,
+  TaskCorrection,
 } from '@/lib/maintenance';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
@@ -51,6 +55,14 @@ const maintenanceKeys = {
     ] as const,
   task: (teamId?: string, taskId?: string) =>
     ['maintenance', teamId ?? null, 'task', taskId ?? null] as const,
+  corrections: (teamId?: string, taskId?: string) =>
+    [
+      'maintenance',
+      teamId ?? null,
+      'task',
+      taskId ?? null,
+      'corrections',
+    ] as const,
   searched: (teamId: string, search: string) =>
     ['maintenance', teamId, 'search', search] as const,
 };
@@ -160,6 +172,67 @@ export function useTaskMaintenance(
         throwOnError: true,
       });
       return data;
+    },
+  });
+}
+
+// The task's corrections that count against its runs, and those its team retracted.
+export function useTaskCorrections(
+  teamId?: string,
+  taskId?: string,
+): UseQueryResult<TaskCorrection[]> {
+  return useQuery({
+    queryKey: maintenanceKeys.corrections(teamId, taskId),
+    enabled: nonEmpty(teamId) && nonEmpty(taskId),
+    queryFn: async () => {
+      const { data } = await listTaskCorrections({
+        path: { teamId: required(teamId), taskId: required(taskId) },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+type RetractCorrectionInput = {
+  teamId: string;
+  taskId: string;
+  correctionId: string;
+  retracted: boolean;
+};
+
+// A person retracts a correction as no fault of the agent's, or undoes that.
+export function useRetractCorrection(): UseMutationResult<
+  TaskCorrection,
+  Error,
+  RetractCorrectionInput
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      teamId,
+      correctionId,
+      retracted,
+    }: RetractCorrectionInput) => {
+      const path = { teamId, correctionId };
+      const { data } = retracted
+        ? await retractCorrection({ path, throwOnError: true })
+        : await restoreCorrection({ path, throwOnError: true });
+      return data;
+    },
+
+    onSuccess: (correction, { teamId, taskId }) => {
+      queryClient.setQueryData<TaskCorrection[]>(
+        maintenanceKeys.corrections(teamId, taskId),
+        (listed) =>
+          listed?.map((each) =>
+            each.id === correction.id ? correction : each,
+          ),
+      );
+      void queryClient.invalidateQueries({
+        queryKey: maintenanceKeys.all(teamId),
+      });
     },
   });
 }

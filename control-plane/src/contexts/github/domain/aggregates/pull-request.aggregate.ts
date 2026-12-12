@@ -6,6 +6,7 @@ import { PullRequestPurged } from '@github/domain/events/pull-request-purged.eve
 import { PullRequestPushed } from '@github/domain/events/pull-request-pushed.event';
 import { PullRequestReopened } from '@github/domain/events/pull-request-reopened.event';
 import { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
+import { PullRequestReviewDismissed } from '@github/domain/events/pull-request-review-dismissed.event';
 import {
   type ReviewSaid,
   PullRequestReviewSubmitted,
@@ -463,6 +464,11 @@ export class PullRequest extends EventRecorder {
     return this.props.dismissedReviews;
   }
 
+  // Whether a person dismissed the review, though it may not be recorded yet.
+  dismissed(reviewId: number): boolean {
+    return this.props.dismissedReviews.includes(reviewId);
+  }
+
   get comments(): readonly number[] {
     return this.props.comments;
   }
@@ -631,20 +637,29 @@ export class PullRequest extends EventRecorder {
       reviews: [...this.props.reviews, review],
     });
 
-    return said && nonEmpty(said.body.trim())
-      ? recorded.noticed(
-          new PullRequestReviewSubmitted(this.workspaceId, this.url, {
-            id: review.id,
-            state: review.state,
-            body: said.body,
-            login: review.login,
-            byBot: review.byBot,
-            outside: said.outside,
-            submittedAt: review.at,
-            commitId: said.commitId,
-          }),
+    const submitted =
+      said && nonEmpty(said.body.trim())
+        ? recorded.noticed(
+            new PullRequestReviewSubmitted(this.workspaceId, this.url, {
+              id: review.id,
+              state: review.state,
+              body: said.body,
+              login: review.login,
+              byBot: review.byBot,
+              outside: said.outside,
+              submittedAt: review.at,
+              commitId: said.commitId,
+            }),
+          )
+        : recorded;
+
+    // Its dismissal arrived first: it is announced after the review, so what the review recorded is retracted.
+    return submitted !== recorded &&
+      this.props.dismissedReviews.includes(review.id)
+      ? submitted.noticed(
+          new PullRequestReviewDismissed(this.workspaceId, this.url, review.id),
         )
-      : recorded;
+      : submitted;
   }
 
   // GitHub reported the close with its webhook. A pull request that is already closed or merged stays as it is, so each close is announced once, whichever way Spotlight learned of it first.
@@ -810,7 +825,9 @@ export class PullRequest extends EventRecorder {
     };
 
     return this.props.reviews.some((each) => each.id === id)
-      ? this.withEvent(next)
+      ? this.withEvent(next).noticed(
+          new PullRequestReviewDismissed(this.workspaceId, this.url, id),
+        )
       : this.withoutEvent(next);
   }
 

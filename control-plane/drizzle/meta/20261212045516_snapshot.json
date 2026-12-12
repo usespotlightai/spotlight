@@ -1,6 +1,6 @@
 {
-  "id": "470674a6-7fef-4569-bed5-c4284649b02c",
-  "prevId": "14873006-dd61-4af0-a407-214ae9561937",
+  "id": "c583d25c-85e4-45ef-905a-120c46861198",
+  "prevId": "dec4706d-06d9-4930-aacb-793f2edb3115",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10882,6 +10882,30 @@
           "name": "outside_cause",
           "type": "outside_cause",
           "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retracted_by": {
+          "name": "retracted_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retracted_at": {
+          "name": "retracted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "restored_by": {
+          "name": "restored_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "restored_at": {
+          "name": "restored_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -26490,7 +26514,8 @@
       "values": [
         "base-moved",
         "infrastructure-stop",
-        "retry"
+        "retry",
+        "retracted"
       ]
     },
     "public.pattern_concern": {

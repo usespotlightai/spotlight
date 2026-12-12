@@ -120,6 +120,17 @@ const toCorrection = (row: Row): Correction =>
     at: row.at,
     classification: classificationOf(row),
     outside: row.outsideCause,
+    retraction:
+      row.retractedAt === null
+        ? null
+        : {
+            by: nonEmpty(row.retractedBy) ? UserId.of(row.retractedBy) : null,
+            at: row.retractedAt,
+          },
+    restoration:
+      row.restoredAt !== null && nonEmpty(row.restoredBy)
+        ? { by: UserId.of(row.restoredBy), at: row.restoredAt }
+        : null,
     version: row.version,
   });
 
@@ -148,6 +159,10 @@ const columnsOf = (each: Correction) => {
     authorId: each.author?.value ?? null,
     at: each.at,
     outsideCause: each.outside,
+    retractedBy: each.retraction?.by?.value ?? null,
+    retractedAt: each.retraction?.at ?? null,
+    restoredBy: each.restoration?.by.value ?? null,
+    restoredAt: each.restoration?.at ?? null,
     verdict: classification?.verdict ?? null,
     patterns:
       classification?.verdict === 'pattern'
@@ -227,6 +242,23 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     );
 
     return row ? toCorrection(row) : null;
+  }
+
+  async withKeyIn(
+    workspaceId: WorkspaceId,
+    key: string,
+  ): Promise<Correction[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .where(
+        and(
+          eq(correction.workspaceId, workspaceId.value),
+          eq(correction.key, key),
+        ),
+      );
+
+    return rows.map(toCorrection);
   }
 
   async find(ids: readonly CorrectionId[]): Promise<Correction[]> {
@@ -484,6 +516,16 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .insert(causeUnreadCorrection)
       .values({ correctionId: id.value })
       .onConflictDoNothing();
+  }
+
+  async causeKnown(id: CorrectionId, cause: OutsideCause): Promise<void> {
+    await this.context.db
+      .insert(causeUnreadCorrection)
+      .values({ correctionId: id.value, found: cause })
+      .onConflictDoUpdate({
+        target: causeUnreadCorrection.correctionId,
+        set: { found: cause, dueAt: null },
+      });
   }
 
   async causeRead(ids: readonly CorrectionId[]): Promise<void> {

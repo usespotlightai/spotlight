@@ -17,6 +17,29 @@ import {
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
   patternDetailOf(record, Object.values(patternRecords()));
 
+// Corrections the team retracted in this session of the mock, with when.
+const retracted = new Map<string, string>();
+
+const taskCorrectionsOf = (taskId: string) =>
+  Object.values(patternRecords())
+    .flatMap((record) => record.corrections)
+    .filter((each) => each.taskId === taskId)
+    .map((each) => ({
+      id: each.id,
+      source: each.source,
+      text: each.text,
+      at: each.at,
+      retracted: retracted.has(each.id),
+      retraction: retracted.has(each.id)
+        ? { by: 'user_1', at: retracted.get(each.id) ?? '' }
+        : null,
+    }));
+
+const correctionNamed = (correctionId: string) =>
+  Object.values(patternRecords())
+    .flatMap((record) => record.corrections)
+    .find((each) => each.id === correctionId);
+
 const PROPOSED_MEMORY = 'memory_build_map';
 
 const filed = (pattern: Pattern): Pattern => {
@@ -189,4 +212,31 @@ export const maintenanceHandlers: RequestHandler[] = [
 
     return json({ fixes: fixes ? detailOf(fixes) : null });
   }),
+
+  api.get('/teams/:teamId/tasks/:taskId/corrections', ({ params }) =>
+    json(taskCorrectionsOf(String(params.taskId))),
+  ),
+
+  ...(['put', 'delete'] as const).map((method) =>
+    api[method](
+      '/teams/:teamId/corrections/:correctionId/retraction',
+      ({ params }) => {
+        const found = correctionNamed(String(params.correctionId));
+
+        if (!found) {
+          return notFound();
+        }
+
+        if (method === 'put') {
+          retracted.set(found.id, new Date().toISOString());
+        } else {
+          retracted.delete(found.id);
+        }
+
+        return json(
+          taskCorrectionsOf(found.taskId).find((each) => each.id === found.id),
+        );
+      },
+    ),
+  ),
 ];

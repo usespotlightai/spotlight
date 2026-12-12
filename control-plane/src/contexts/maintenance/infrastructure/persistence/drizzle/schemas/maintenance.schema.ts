@@ -209,6 +209,12 @@ export const correction = pgTable(
     at: timestamptz('at').notNull(),
     // Why it is no mistake of its run, as when the base moved after the run pushed.
     outsideCause: outsideCause('outside_cause'),
+    // Who retracted it as no fault of the agent's, and when, kept after an undo; null by when a person dismissed its review on GitHub.
+    retractedBy: text('retracted_by'),
+    retractedAt: timestamptz('retracted_at'),
+    // Who undid the last retraction, and when.
+    restoredBy: text('restored_by'),
+    restoredAt: timestamptz('restored_at'),
     verdict: classificationVerdict('verdict'),
     patterns: jsonb('patterns').$type<PatternNamingColumn[]>(),
     version: integer('version').notNull().default(0),

@@ -327,4 +327,99 @@ describe('a correction', () => {
       expect(answer.faultsItsRun).toBe(false);
     });
   });
+
+  describe('retracted by its team (R11-P3-23)', () => {
+    const sentBack = () =>
+      noted({
+        source: 'review-comment',
+        key: 'review:6306287818',
+        text: 'Add a test that fails without this change.',
+        author: null,
+      }).classifiedAs(
+        patternClassification({
+          key: 'missing-failing-test',
+          summary: 'The agent added a feature without a failing test.',
+          type: 'codebase',
+        }),
+      );
+
+    const lead = UserId.of('user_lead');
+    const at = new Date('2026-12-12T02:19:00Z');
+    const later = new Date('2026-12-12T03:00:00Z');
+
+    it('no longer counts against its run, or waits to be grouped, and its team still sees it to undo', () => {
+      const retracted = sentBack().retractedBy(lead, at);
+
+      expect(retracted).toMatchObject({
+        retracted: true,
+        faultsItsRun: false,
+        awaitsClassification: false,
+        shownToTeam: true,
+        classification: NOT_A_PATTERN,
+        retraction: { by: lead, at },
+      });
+      expect(retracted.retractedBy(lead, later)).toBe(retracted);
+      expect(retracted.retractedBy(null, later)).toBe(retracted);
+      expect(retracted.causedOutside('base-moved')).toBe(retracted);
+    });
+
+    it('is made only with who and when, never as a cause found', () => {
+      const counted = sentBack();
+
+      expect(counted.causedOutside('retracted')).toBe(counted);
+    });
+
+    it('records a dismissal on GitHub as by nobody in Spotlight', () => {
+      expect(sentBack().retractedBy(null, at).retraction).toEqual({
+        by: null,
+        at,
+      });
+    });
+
+    it('outweighs a cause found before', () => {
+      const moved = sentBack().causedOutside('base-moved');
+
+      expect(moved.retractedBy(lead, at)).toMatchObject({
+        outside: 'retracted',
+        faultsItsRun: false,
+      });
+    });
+
+    it('counts against its run again once undone, is grouped afresh, and keeps who retracted and who undid it', () => {
+      const restored = sentBack().retractedBy(null, at).restoredBy(lead, later);
+
+      expect(restored).toMatchObject({
+        retracted: false,
+        outside: null,
+        classified: false,
+        faultsItsRun: true,
+        retraction: { by: null, at },
+        restoration: { by: lead, at: later },
+      });
+      const counted = sentBack();
+
+      expect(counted.restoredBy(lead, later)).toBe(counted);
+    });
+
+    it('stays counted when a dismissal on GitHub comes again after a team member undid its retraction, though a member may retract it again', () => {
+      const restored = sentBack().retractedBy(null, at).restoredBy(lead, later);
+
+      expect(restored.retractedBy(null, later)).toBe(restored);
+      expect(restored.retractedBy(lead, later).retracted).toBe(true);
+    });
+
+    it('has its outside cause read again once undone only when it is an agent review’s', () => {
+      expect(
+        noted({ source: 'agent-review', key: 'agent-review:run_1' })
+          .causeReadAfterRecording,
+      ).toBe(true);
+      expect(sentBack().causeReadAfterRecording).toBe(false);
+    });
+
+    it('is not shown to the team when it never counted, as a thanks', () => {
+      const thanks = noted({ text: 'Thanks!' }).classifiedAs(NOT_A_PATTERN);
+
+      expect(thanks.shownToTeam).toBe(false);
+    });
+  });
 });

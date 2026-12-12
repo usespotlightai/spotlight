@@ -11,7 +11,7 @@ export class CorrectedRuns implements CorrectedRunsPort {
 
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
     if (runs.length === 0) {
-      return { faulted: new Set(), awaiting: new Set() };
+      return { faulted: new Set(), awaiting: new Set(), retracted: new Set() };
     }
 
     const corrections = await this.corrections.ofRuns(runs);
@@ -26,6 +26,12 @@ export class CorrectedRuns implements CorrectedRunsPort {
       awaiting: new Set(
         corrections
           .filter((each) => each.awaitsClassification)
+          .map((each) => each.runId.value)
+          .filter((each) => !faulted.has(each)),
+      ),
+      retracted: new Set(
+        corrections
+          .filter((each) => each.retracted)
           .map((each) => each.runId.value)
           .filter((each) => !faulted.has(each)),
       ),

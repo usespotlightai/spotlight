@@ -1,4 +1,5 @@
 import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import type { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import type { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
@@ -54,6 +55,10 @@ import {
   REVIEW_COMMENT_RECEIVED,
   type ReviewCommentReceivedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
+import {
+  REVIEW_DISMISSED,
+  type ReviewDismissedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-dismissed.integration-event';
 import {
   REVIEW_SUBMITTED,
   type ReviewSubmittedIntegrationEvent,
@@ -153,7 +158,17 @@ export const maintenanceSubscribers = (
   proofs: FixProofs,
   learning: LearnLessons,
   detecting: UsageDetectionSchedules,
+  retractions: CorrectionRetractions,
 ): readonly DomainEventSubscriber[] => [
+  subscribing<ReviewDismissedIntegrationEvent>(
+    'maintenance.retract-correction-of-dismissed-review',
+    [REVIEW_DISMISSED],
+    (event) =>
+      retractions.reviewDismissed(
+        WorkspaceId.of(event.workspaceId),
+        event.reviewId,
+      ),
+  ),
   subscribing<TaskNotedIntegrationEvent>(
     'maintenance.record-correction-from-message',
     [TASK_NOTED],
@@ -285,6 +300,11 @@ export const maintenanceSubscribers = (
           ? new Date(event.submittedAt)
           : record.recordedAt,
       });
+      await retractions.reviewRecorded(
+        WorkspaceId.of(event.workspaceId),
+        event.pullRequest,
+        event.reviewId,
+      );
     },
   ),
   subscribing<PullRequestPushedIntegrationEvent>(
