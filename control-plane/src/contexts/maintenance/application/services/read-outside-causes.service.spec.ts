@@ -2,6 +2,7 @@ import type {
   CorrectedTask,
   ProducingRun,
 } from '@maintenance/application/ports/work.port';
+import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
 import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -121,8 +122,7 @@ const MOVED: readonly PushOnBase[] = [
   {
     head: 'abc1234',
     changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
-    baseChangedSince: ['CHANGELOG.md'],
-    baseChangedSinceStart: null,
+    baseChangedAfterPush: ['CHANGELOG.md'],
   },
 ];
 
@@ -151,7 +151,7 @@ const reading = (
   const saved: Correction[] = [];
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
-  const asked = { count: 0, startedAt: [] as (Date | null)[] };
+  const asked = { count: 0, at: [] as CorrectedAt[] };
   const putOff = new Map<string, Date>();
   const notices: string[] = [];
   const stuckNotices: string[] = [];
@@ -221,9 +221,9 @@ const reading = (
     new BaseMovedCauses(
       { producingRuns: async () => [REVIEWED] },
       {
-        of: async (_workspace, _pullRequests, _heads, _until, startedAt) => {
+        of: async (_workspace, _pullRequests, _heads, at) => {
           asked.count += 1;
-          asked.startedAt.push(startedAt);
+          asked.at.push(at);
           return (over.pushes ?? (async () => MOVED))();
         },
       },
@@ -273,8 +273,10 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
     await job.processDue();
 
-    // The base's work before the reviewed run started was there for it to take.
-    expect(asked.startedAt).toEqual([REVIEWED.orderedAt]);
+    // Read as a length of time after the reviewed run started, so Spotlight's clock need not agree with GitHub's.
+    expect(asked.at).toEqual([
+      { afterRunStartMs: conflict.at.getTime() - REVIEWED.orderedAt.getTime() },
+    ]);
 
     expect(saved).toMatchObject([
       { outside: 'base-moved', classified: false, faultsItsRun: false },
@@ -288,9 +290,9 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unread.size).toBe(0);
   });
 
-  it('leaves a send-back as it was when the base’s work after the commit its head was built on touched none of its files', async () => {
+  it('leaves a send-back as it was when the base’s work after its head was pushed touched none of its files', async () => {
     const elsewhere = reading({
-      pushes: async () => [{ ...MOVED[0], baseChangedSince: ['docs/a.md'] }],
+      pushes: async () => [{ ...MOVED[0], baseChangedAfterPush: ['docs/a.md'] }],
     });
 
     await elsewhere.job.processDue();

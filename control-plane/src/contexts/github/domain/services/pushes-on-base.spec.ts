@@ -22,21 +22,18 @@ describe('headsAgainstBase', () => {
           { id: 50, after: 'head_3', at: at(5) },
         ],
         base,
-        LATER,
-        null,
+        { onGitHub: LATER },
       ),
     ).toEqual([
       {
         head: 'head_1',
         baseTip: 'base_1',
         baseThen: 'base_2',
-        baseAtStart: null,
       },
       {
         head: 'head_2',
         baseTip: 'base_2',
         baseThen: 'base_3',
-        baseAtStart: null,
       },
     ]);
   });
@@ -47,15 +44,13 @@ describe('headsAgainstBase', () => {
         ['head_1'],
         [{ id: 15, after: 'head_1', at: at(1) }],
         base,
-        at(3),
-        null,
+        { onGitHub: at(3) },
       ),
     ).toEqual([
       {
         head: 'head_1',
         baseTip: 'base_1',
         baseThen: 'base_2',
-        baseAtStart: null,
       },
     ]);
   });
@@ -69,15 +64,13 @@ describe('headsAgainstBase', () => {
           { id: 25, after: 'head_2', at: at(3) },
         ],
         base,
-        LATER,
-        null,
+        { onGitHub: LATER },
       ),
     ).toEqual([
       {
         head: 'head_1',
         baseTip: 'base_2',
         baseThen: 'base_2',
-        baseAtStart: null,
       },
     ]);
   });
@@ -88,39 +81,45 @@ describe('headsAgainstBase', () => {
         ['gone', 'early'],
         [{ id: 5, after: 'early', at: at(0) }],
         base,
-        LATER,
-        null,
+        { onGitHub: LATER },
       ),
     ).toEqual([]);
   });
 });
 
-describe('the base when the run that pushed a head started', () => {
+describe('the send-back on Spotlight’s clock (R11-P3-30)', () => {
   const base = [
     { id: 20, after: 'base_2', at: at(2) },
-    { id: 40, after: 'base_3', at: at(4) },
-    { id: 60, after: 'merged', at: at(6) },
+    { id: 40, after: 'base_3', at: at(10) },
+    { id: 60, after: 'base_4', at: at(40) },
   ];
-  const startingAt = (startedAt: Date | null) =>
+  const thenAfter = (afterRunStartMs: number | null) =>
     headsAgainstBase(
       ['head_1'],
-      [
-        { id: 30, after: 'head_1', at: at(3) },
-        { id: 70, after: 'forced', at: at(7) },
-      ],
+      [{ id: 30, after: 'head_1', at: at(5) }],
       base,
-      LATER,
-      startedAt,
-    )[0]?.baseAtStart;
+      { afterRunStartMs },
+    )[0]?.baseThen;
 
-  it('is the base’s tip at the start, and nothing when the listed pushes or the start do not say', () => {
-    expect(startingAt(at(2))).toBe('base_2');
-    expect(startingAt(at(1))).toBeNull();
-    expect(startingAt(null)).toBeNull();
+  it('reads the base by how long after the run started it was sent back, counted from the head’s push on GitHub’s clock', () => {
+    expect(thenAfter(10 * 60_000)).toBe('base_3');
+    expect(thenAfter(60_000)).toBe('base_2');
   });
 
-  it('never reads base work after the head’s own push, however late the start reads, so a later merge or force-push changes nothing (R11-P3-30)', () => {
-    expect(startingAt(at(5))).toBe('base_2');
-    expect(startingAt(new Date(Date.UTC(2027, 0, 10)))).toBe('base_2');
+  it('gives the same answer however far Spotlight’s clock runs from GitHub’s, since only lengths of time on one clock are compared', () => {
+    const skewed = (skewMs: number) => {
+      const started = new Date(at(4).getTime() + skewMs);
+      const sentBack = new Date(at(15).getTime() + skewMs);
+
+      return thenAfter(sentBack.getTime() - started.getTime());
+    };
+
+    expect(skewed(0)).toBe('base_3');
+    expect(skewed(28 * 24 * 60 * 60_000)).toBe('base_3');
+    expect(skewed(-28 * 24 * 60 * 60_000)).toBe('base_3');
+  });
+
+  it('is bounded by the branch’s next push alone when the run’s start is unknown', () => {
+    expect(thenAfter(null)).toBe('base_4');
   });
 });

@@ -23,12 +23,8 @@ const FILES: Readonly<Record<string, readonly string[]>> = {
   'm1...h1': ['CHANGELOG.md', 'api/src/a.ts'],
   'm1...m2': ['CHANGELOG.md'],
   'm2...h0': ['CHANGELOG.md', 'api/src/a.ts'],
-  'm0...m3': ['CHANGELOG.md', 'api/src/b.ts'],
   'm2...m3': ['api/src/b.ts'],
 };
-
-// The commit each head was built on: h0 started from m0 and was pushed after main took m1 and m2.
-const BUILT_ON: Readonly<Record<string, string>> = { h1: 'm1', h0: 'm0' };
 
 // The branch took h1 after main's m1; main took m2 at minute 3 and m3 at minute 9.
 const activity = (asked: string[]): BranchActivityPort => ({
@@ -44,7 +40,7 @@ const activity = (asked: string[]): BranchActivityPort => ({
     asked.push(`${base}...${head}`);
 
     return {
-      mergeBase: BUILT_ON[head] ?? null,
+      mergeBase: null,
       changed: FILES[`${base}...${head}`] ?? [],
     };
   },
@@ -59,15 +55,13 @@ describe('BranchPushes', () => {
         WORKSPACE,
         PULL_REQUEST,
         ['h1'],
-        at(5),
-        null,
+        { onGitHub: at(5) },
       ),
     ).toEqual([
       {
         head: 'h1',
         changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedSince: ['CHANGELOG.md'],
-        baseChangedSinceStart: null,
+        baseChangedAfterPush: ['CHANGELOG.md'],
       },
     ]);
     expect(asked).toEqual(['m1...h1', 'm1...m2']);
@@ -84,7 +78,7 @@ describe('BranchPushes', () => {
           branch === 'main'
             ? null
             : known.pushesTo(workspace, repository, branch, before),
-      }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], at(5), null),
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], { onGitHub: at(5) }),
     ).toBeNull();
     expect(asked).toEqual([]);
   });
@@ -97,14 +91,13 @@ describe('BranchPushes', () => {
         WORKSPACE,
         PULL_REQUEST,
         ['h1'],
-        at(2),
-        null,
+        { onGitHub: at(2) },
       ),
-    ).toMatchObject([{ head: 'h1', baseChangedSince: [] }]);
+    ).toMatchObject([{ head: 'h1', baseChangedAfterPush: [] }]);
     expect(asked).toEqual(['m1...h1']);
   });
 
-  it('reads the base’s work from the commit a head was built on, when the base moved while its run went on (R11-P3-18)', async () => {
+  it('leaves out the base’s work before a head was pushed, which its run could have taken however long it ran (R11-P3-30)', async () => {
     const asked: string[] = [];
     const known = activity(asked);
 
@@ -115,42 +108,18 @@ describe('BranchPushes', () => {
           branch === 'main'
             ? known.pushesTo(workspace, repository, branch, before)
             : [{ id: 40, after: 'h0', at: at(4) }],
-      }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], at(10), at(0)),
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], { onGitHub: at(10) }),
     ).toEqual([
       {
         head: 'h0',
         changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedSince: ['CHANGELOG.md', 'api/src/b.ts'],
-        baseChangedSinceStart: null,
+        baseChangedAfterPush: ['api/src/b.ts'],
       },
     ]);
-    expect(asked).toEqual(['m2...h0', 'm0...m3']);
+    expect(asked).toEqual(['m2...h0', 'm2...m3']);
   });
 
-  it('also reads the base’s work from the base’s tip when the run started, when that is later than the commit its head was built on (DDD audit)', async () => {
-    const asked: string[] = [];
-    const known = activity(asked);
-
-    expect(
-      await new BranchPushes(mergeability, {
-        ...known,
-        pushesTo: async (workspace, repository, branch, before) =>
-          branch === 'main'
-            ? known.pushesTo(workspace, repository, branch, before)
-            : [{ id: 40, after: 'h0', at: at(4) }],
-      }).onBase(WORKSPACE, PULL_REQUEST, ['h0'], at(10), at(3)),
-    ).toEqual([
-      {
-        head: 'h0',
-        changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedSince: ['CHANGELOG.md', 'api/src/b.ts'],
-        baseChangedSinceStart: ['api/src/b.ts'],
-      },
-    ]);
-    expect(asked).toEqual(['m2...h0', 'm0...m3', 'm2...m3']);
-  });
-
-  it('reads the send-back the same after a later force-push and merge, however late the run’s start reads (R11-P3-30)', async () => {
+  it('reads the send-back the same after a later force-push and merge, by how long after its run started it came (R11-P3-30)', async () => {
     const asked: string[] = [];
     const known = activity(asked);
 
@@ -168,15 +137,13 @@ describe('BranchPushes', () => {
         WORKSPACE,
         PULL_REQUEST,
         ['h1'],
-        at(5),
-        new Date(Date.UTC(2027, 0, 10)),
+        { afterRunStartMs: 3 * 60_000 },
       ),
     ).toEqual([
       {
         head: 'h1',
         changed: ['CHANGELOG.md', 'api/src/a.ts'],
-        baseChangedSince: ['CHANGELOG.md'],
-        baseChangedSinceStart: null,
+        baseChangedAfterPush: ['CHANGELOG.md'],
       },
     ]);
   });
@@ -193,7 +160,7 @@ describe('BranchPushes', () => {
           }),
         },
         activity([]),
-      ).onBase(WORKSPACE, PULL_REQUEST, ['h1'], at(5), null),
+      ).onBase(WORKSPACE, PULL_REQUEST, ['h1'], { onGitHub: at(5) }),
     ).toBeNull();
   });
 });

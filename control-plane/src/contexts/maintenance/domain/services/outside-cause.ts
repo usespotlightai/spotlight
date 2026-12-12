@@ -8,15 +8,14 @@ export const OUTSIDE_CAUSES = [
 // Why a correction is no mistake of the run it corrects: the base branch's later work touched what the run pushed, the person answered a run that stopped for a reason outside its station, the person only asked it to try again, or the team took it back as no fault of the agent's.
 export type OutsideCause = (typeof OUTSIDE_CAUSES)[number];
 
-// What commit order says of a head pushed to the task's branch: the files it changed from the base commit it was built on, those the base changed after that commit, by the send-back, and those it changed after the run started, when that is a later commit.
+// What commit order says of a head pushed to the task's branch: the files it changed from the base commit it was built on, and those the base changed after the head was pushed, by the send-back.
 export interface PushOnBase {
   readonly head: string;
   readonly changed: readonly string[];
-  readonly baseChangedSince: readonly string[];
-  readonly baseChangedSinceStart: readonly string[] | null;
+  readonly baseChangedAfterPush: readonly string[];
 }
 
-// A send-back of a head the reviewed run pushed, once the base's work after the commit the head was built on touched a file the head changed: a conflict it names came from those merges, which a replay from the run's own base never meets (R11-P3-18). Work the base took while the run was still going counts too, but not work it held when the run started: a run that kept to an older commit, as one continuing its branch, could have taken that.
+// A send-back of a head the reviewed run pushed, once the base's work after that push touched a file the head changed: a conflict it names came from those merges, which a replay from the run's own base never meets (R11-P3-18). Work the base held before the push is the run's to have taken, however long the run took, so it never counts.
 export const outsideCauseOf = (
   pushed: readonly string[],
   pushes: readonly PushOnBase[],
@@ -24,11 +23,7 @@ export const outsideCauseOf = (
   pushes.some(
     (each) =>
       pushed.includes(each.head) &&
-      each.baseChangedSince.some(
-        (file) =>
-          each.changed.includes(file) &&
-          (each.baseChangedSinceStart?.includes(file) ?? true),
-      ),
+      each.baseChangedAfterPush.some((file) => each.changed.includes(file)),
   )
     ? 'base-moved'
     : null;

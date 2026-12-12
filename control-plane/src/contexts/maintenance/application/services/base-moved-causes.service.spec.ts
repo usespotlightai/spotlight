@@ -1,4 +1,6 @@
+import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
+import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -20,7 +22,56 @@ const TASK = {
   ],
 };
 
+const STARTED = new Date(Date.UTC(2026, 11, 12, 1, 5));
+
+const SENT_BACK = new Date(Date.UTC(2026, 11, 12, 8, 23));
+
+const asking = (heads: { started: string | null; ended: string }[]) => {
+  const asked: { heads: readonly string[]; at: CorrectedAt }[] = [];
+  const causes = new BaseMovedCauses(
+    {
+      producingRuns: async () => [
+        {
+          runId: RUN,
+          lineId: TASK.lineId,
+          stationId: StationId.of('station_1'),
+          orderedAt: STARTED,
+          heads: heads.map((each) => ({ folder: 'api', ...each })),
+          changed: [],
+          pullRequestWrites: [],
+        },
+      ],
+    },
+    {
+      of: async (_workspace, _pullRequests, asking, at) => {
+        asked.push({ heads: asking, at });
+        return [];
+      },
+    },
+  );
+
+  return {
+    asked,
+    of: (source: CorrectionSource) =>
+      causes.of(TASK, { runId: RUN, at: SENT_BACK, source }),
+  };
+};
+
 describe('BaseMovedCauses', () => {
+  it('reads a send-back made on Spotlight’s clock as a length of time after its run started, so a clock that differs from GitHub’s changes nothing (R11-P3-30)', async () => {
+    const reading = asking([{ started: 'abc1234', ended: 'def5678' }]);
+
+    await reading.of('sent-back');
+    await reading.of('agent-review');
+    await reading.of('review-comment');
+
+    expect(reading.asked.map((each) => each.at)).toEqual([
+      { afterRunStartMs: SENT_BACK.getTime() - STARTED.getTime() },
+      { afterRunStartMs: SENT_BACK.getTime() - STARTED.getTime() },
+      { onGitHub: SENT_BACK },
+    ]);
+  });
+
   it('asks commit order only of the heads the run moved, since one it left as found was pushed before it started (R11-P3-30)', async () => {
     const asked: (readonly string[])[] = [];
 
@@ -47,7 +98,7 @@ describe('BaseMovedCauses', () => {
           return [];
         },
       },
-    ).of(TASK, RUN, new Date(Date.UTC(2026, 11, 12, 8, 23)));
+    ).of(TASK, { runId: RUN, at: SENT_BACK, source: 'sent-back' });
 
     expect(asked).toEqual([['def5678']]);
   });

@@ -261,7 +261,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     try {
-      return await this.causes.of(task, correction.runId, correction.at);
+      return await this.causes.of(task, correction);
     } catch (error) {
       if (error instanceof UpstreamLimitError) {
         return { kind: 'unanswered', until: error.resetsAt };

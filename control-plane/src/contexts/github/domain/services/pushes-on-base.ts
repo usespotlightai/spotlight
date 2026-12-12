@@ -5,15 +5,18 @@ export interface BranchPush {
   readonly at: Date;
 }
 
+// When a head was sent back, in a form that holds however Spotlight's clock stands against GitHub's: a time GitHub stamped, or how long after its run started by Spotlight's own clock. The latter is read from the head's push on GitHub's clock, which came after the run started, so it may reach a little past the send-back but never falls short of it.
+export type SentBack =
+  | { readonly onGitHub: Date }
+  | { readonly afterRunStartMs: number | null };
+
 // Where a head stood against its base branch, by the order GitHub took the pushes in.
 export interface HeadAgainstBase {
   readonly head: string;
   // The base's tip as of the push that left the branch at the head.
   readonly baseTip: string;
-  // The base's tip by the branch's next push or `until`, whichever came first.
+  // The base's tip by the branch's next push or the send-back, whichever came first.
   readonly baseThen: string;
-  // The base's tip at the run's start, bounded by the head's push; null when unknown.
-  readonly baseAtStart: string | null;
 }
 
 const latest = (pushes: readonly BranchPush[]): BranchPush | null =>
@@ -22,12 +25,22 @@ const latest = (pushes: readonly BranchPush[]): BranchPush | null =>
     null,
   );
 
+// The latest time on GitHub's clock a base push may have and still come before the send-back; null when nothing bounds it but the branch's next push.
+const boundOf = (pushed: BranchPush, sentBack: SentBack): number | null => {
+  if ('onGitHub' in sentBack) {
+    return sentBack.onGitHub.getTime();
+  }
+
+  return sentBack.afterRunStartMs === null
+    ? null
+    : pushed.at.getTime() + Math.max(0, sentBack.afterRunStartMs);
+};
+
 export const headsAgainstBase = (
   heads: readonly string[],
   branch: readonly BranchPush[],
   base: readonly BranchPush[],
-  until: Date,
-  startedAt: Date | null,
+  sentBack: SentBack,
 ): readonly HeadAgainstBase[] =>
   heads.flatMap((head) => {
     const pushed = latest(branch.filter((each) => each.after === head));
@@ -40,34 +53,15 @@ export const headsAgainstBase = (
     const next = branch
       .filter((each) => each.id > pushed.id)
       .reduce((least, each) => Math.min(least, each.id), Infinity);
+    const bound = boundOf(pushed, sentBack);
     const then = latest(
       base.filter(
         (each) =>
           each.id > pushed.id &&
           each.id < next &&
-          each.at.getTime() <= until.getTime(),
+          (bound === null || each.at.getTime() <= bound),
       ),
     );
 
-    return [
-      {
-        head,
-        baseTip: tip.after,
-        baseThen: then?.after ?? tip.after,
-        baseAtStart: baseTipAt(
-          base.filter((each) => each.id < pushed.id),
-          startedAt,
-        ),
-      },
-    ];
+    return [{ head, baseTip: tip.after, baseThen: then?.after ?? tip.after }];
   });
-
-// The base's tip at a time, by the pushes GitHub listed: null when they do not reach back that far, or the time is unknown.
-const baseTipAt = (
-  base: readonly BranchPush[],
-  at: Date | null,
-): string | null =>
-  at === null
-    ? null
-    : (latest(base.filter((each) => each.at.getTime() <= at.getTime()))
-        ?.after ?? null);

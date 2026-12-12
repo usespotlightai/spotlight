@@ -1,5 +1,8 @@
 import type { BranchPushesPort } from '@github/application/ports/branch-pushes.port';
-import type { PushesOnBasePort } from '@maintenance/application/ports/pushes-on-base.port';
+import type {
+  CorrectedAt,
+  PushesOnBasePort,
+} from '@maintenance/application/ports/pushes-on-base.port';
 import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -11,8 +14,7 @@ export class PushesOnBase implements PushesOnBasePort {
     workspaceId: WorkspaceId,
     pullRequests: readonly string[],
     heads: readonly string[],
-    until: Date,
-    startedAt: Date | null,
+    correctedAt: CorrectedAt,
   ): Promise<readonly PushOnBase[] | null> {
     if (heads.length === 0) {
       return [];
@@ -24,8 +26,7 @@ export class PushesOnBase implements PushesOnBasePort {
           workspaceId,
           PullRequestUrl.of(each),
           heads,
-          until,
-          startedAt,
+          correctedAt,
         ),
       ),
     );
