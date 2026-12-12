@@ -6,6 +6,7 @@ import {
   patternSignalOf,
   signalCodeOf,
 } from '@maintenance/domain/services/pattern-signal';
+import type { ConfigPart } from '@maintenance/domain/value-objects/config-part';
 import {
   FAILURE_MODES,
   failsOnlyLive,
@@ -21,8 +22,8 @@ export interface SearchEvidence {
   readonly gate: 'yes' | 'conditional' | 'no';
   // replay: the search's seed replays the pattern's tasks to see whether replay can prove a fix. canary: no replay can, so the search proposes one change for a canary on live tasks.
   readonly proof: 'replay' | 'canary';
-  // The skills the pattern proved no run used, which its fix removes.
-  readonly unusedSkills: readonly string[];
+  // The skills and tools the pattern proved no run used, which its fix may remove.
+  readonly unused: readonly ConfigPart[];
   readonly tasks: readonly TaskId[];
   readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
   // How often it came: the tasks it was found on over the days since it was first seen, which tells the search whether new gate tasks will come in time.
@@ -56,10 +57,12 @@ const recentOf = (pattern: Pattern, now: Date | null): PatternRecent | null => {
     : null;
 };
 
-const unusedSkillsOf = (finding: UsageFinding): readonly string[] => {
+const unusedOf = (finding: UsageFinding): readonly ConfigPart[] => {
   const about = finding.detector === 'unused-skill' ? finding.about : null;
 
-  return about?.kind === 'skill' ? [about.name] : [];
+  return about?.kind === 'skill' || about?.kind === 'tool'
+    ? [{ kind: about.kind, name: about.name }]
+    : [];
 };
 
 const tasksOf = (pattern: Pattern): readonly TaskId[] => {
@@ -146,7 +149,7 @@ const correctionEvidenceOf = (
     shows: defined.shows,
     gate: 'conditional',
     proof: forCanary || tasks.length === 0 ? 'canary' : 'replay',
-    unusedSkills: [],
+    unused: [],
     tasks,
     runs: corrected.filter((run) =>
       tasks.some((task) => task.equals(run.taskId)),
@@ -206,7 +209,7 @@ export const searchEvidenceOf = (
       shows: pattern.summary,
       gate: 'no',
       proof: 'canary',
-      unusedSkills: unusedSkillsOf(evidence.finding),
+      unused: unusedOf(evidence.finding),
       tasks,
       runs: runsOf(pattern),
       recent: null,
@@ -223,7 +226,7 @@ export const searchEvidenceOf = (
     shows: defined.shows,
     gate: defined.gate,
     proof: forCanary || replayCannotShow(pattern) ? 'canary' : 'replay',
-    unusedSkills: [],
+    unused: [],
     tasks,
     runs: runsOf(pattern),
     recent: recentOf(pattern, now),

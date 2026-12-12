@@ -12,6 +12,7 @@ import { inboxKeys } from '@/hooks/api/useInbox';
 import {
   dismissPattern,
   filePattern,
+  openLeftCandidatePullRequest,
   listLinePatterns,
   type PatternMatchResponseDto,
   readGroupingSpend,
@@ -315,6 +316,35 @@ export function useUnlinkPattern(): UseMutationResult<
         maintenanceKeys.pattern(teamId, patternId),
         detail,
       );
+      void queryClient.invalidateQueries({
+        queryKey: maintenanceKeys.all(teamId),
+      });
+    },
+  });
+}
+
+type OpenLeftCandidateInput = {
+  teamId: string;
+  searchId: string;
+};
+
+// A person opens the config pull request of the candidate a search left to them.
+export function useOpenLeftCandidatePullRequest(): UseMutationResult<
+  unknown,
+  Error,
+  OpenLeftCandidateInput
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ teamId, searchId }: OpenLeftCandidateInput) => {
+      await openLeftCandidatePullRequest({
+        path: { teamId, searchId },
+        throwOnError: true,
+      });
+    },
+
+    onSuccess: (_, { teamId }) => {
       void queryClient.invalidateQueries({
         queryKey: maintenanceKeys.all(teamId),
       });

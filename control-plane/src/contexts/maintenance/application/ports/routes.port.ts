@@ -1,6 +1,7 @@
 import type {
   PatternCanaryVerdict,
   SearchEndWaitsFor,
+  SearchHandOver,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { SearchEvidence } from '@maintenance/domain/services/search-evidence';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -84,6 +85,7 @@ export type SearchProgress =
       readonly waitsFor: SearchEndWaitsFor;
       // The signal code of the pattern the search compared on, or null for the station's success.
       readonly comparedOn: string | null;
+      readonly handOver: SearchHandOver | null;
     };
 
 type MemoryCitation =

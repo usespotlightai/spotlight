@@ -22,8 +22,11 @@ export interface SearchedPattern {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // replay: a seed replay of its tasks decides whether replay can prove a fix; canary: none can, so the search proposes one change for a canary.
   readonly proof?: 'replay' | 'canary';
-  // The skills it proved no run used, which its fix removes.
-  readonly unusedSkills?: readonly string[];
+  // The skills and tools it proved no run used, which its fix may remove.
+  readonly unused?: readonly {
+    readonly part: 'skill' | 'tool';
+    readonly name: string;
+  }[];
   // How often it came lately: the tasks it was found on, over how many days.
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   // Its signal is a failing tool call, so a fix shows as fewer tool errors.
@@ -100,7 +103,22 @@ export type StationSearchProgress =
       readonly waitsFor: 'team' | 'canary' | 'retry';
       // The signal code of the pattern the search compared on, or null for the station's success.
       readonly comparedOn: string | null;
+      readonly handOver: StationSearchHandOver | null;
     };
+
+// The best candidate a search left to a person: what it changes, and why, for the team to open as a config pull request.
+export interface StationSearchHandOver {
+  readonly searchId: string;
+  readonly candidate: string;
+  readonly evidence: string;
+  readonly changes: readonly {
+    readonly part: string;
+    readonly name: string | null;
+    readonly kind: 'added' | 'removed' | 'changed';
+    readonly was: string | null;
+    readonly now: string | null;
+  }[];
+}
 
 // Candidates asked for by name at a station whose asker no longer waits for them.
 export interface StationSearchWithdrawal {

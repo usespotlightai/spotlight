@@ -319,6 +319,7 @@ describe('maintenance from an unused skill', () => {
       reason: ENDED_BECAUSE,
       waitsFor: 'team',
       comparedOn: null,
+      handOver: null,
     });
     await following.searchSettled(team.workspaceId);
     expect(await usagePattern()).toMatchObject({

@@ -44,6 +44,9 @@ export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
         outcome: 'declined',
         reason: stored.reason,
         ...(stored.compared === undefined ? {} : { compared: stored.compared }),
+        ...(stored.leftToAPerson === undefined
+          ? {}
+          : { leftToAPerson: CandidateId.of(stored.leftToAPerson) }),
         ...proofsOf(stored.proofs),
       });
 
@@ -61,5 +64,8 @@ export const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
         outcome: 'declined',
         reason: pick.reason,
         ...(pick.compared === undefined ? {} : { compared: pick.compared }),
+        ...(pick.leftToAPerson === undefined
+          ? {}
+          : { leftToAPerson: pick.leftToAPerson.value }),
         ...storedProofsOf(pick.proofs),
       });

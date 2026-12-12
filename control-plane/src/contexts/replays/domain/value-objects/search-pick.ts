@@ -35,5 +35,17 @@ export type SearchPick = (
       readonly reason: SearchPickDecline;
       // Inconclusive only: the most tasks a candidate was compared with the live config on.
       readonly compared?: number;
+      // Needs-a-person only: the best candidate, which passed every other check, for a person to open.
+      readonly leftToAPerson?: CandidateId;
     }
 ) & { readonly proofs?: readonly CandidateProof[] };
+
+// A candidate whose config a person closed before, while the live config stays the same, is not handed back to them.
+export const declinedWith = (
+  reason: SearchPickDecline,
+  top: CandidateId,
+  rejected: readonly CandidateId[],
+): SearchPick =>
+  reason === 'needs-a-person' && !rejected.some((each) => each.equals(top))
+    ? { outcome: 'declined', reason, leftToAPerson: top }
+    : { outcome: 'declined', reason };

@@ -121,6 +121,10 @@ export class Routes implements RoutesPort {
           reason: progress.reason,
           waitsFor: progress.waitsFor,
           comparedOn: progress.comparedOn,
+          handOver: progress.handOver && {
+            ...progress.handOver,
+            changes: progress.handOver.changes.map((each) => ({ ...each })),
+          },
         };
       case 'proposed':
         return {

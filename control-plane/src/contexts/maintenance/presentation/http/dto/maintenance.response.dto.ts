@@ -15,6 +15,7 @@ import type {
   HistoryCheckDto,
   LineMaintenanceDto,
   PatternDetailDto,
+  SearchHandOverDto,
   PatternDto,
   PatternFromCorrectionsDetailDto,
   PatternFromCorrectionsDto,
@@ -109,6 +110,65 @@ export class CorrectionRateChangeResponseDto {
   }
 }
 
+class SearchHandOverChangeResponseDto {
+  @ApiProperty({
+    example: 'tool',
+    description:
+      'What part of the station config it changes: prompt, harness, model, effort, profile, image, repository, skill, tool, decisions, memories or judge',
+  })
+  readonly part: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'checks',
+    description: 'Which one of the part it changes',
+  })
+  readonly name: string | null;
+
+  @ApiProperty({ enum: ['added', 'removed', 'changed'] })
+  readonly kind: 'added' | 'removed' | 'changed';
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly was: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  readonly now: string | null;
+
+  constructor(change: SearchHandOverDto['changes'][number]) {
+    this.part = change.part;
+    this.name = change.name;
+    this.kind = change.kind;
+    this.was = change.was;
+    this.now = change.now;
+  }
+}
+
+class SearchHandOverResponseDto {
+  @ApiProperty({ example: 'f2b6a1c0-5d4e-4b3a-9c8d-7e6f5a4b3c2d' })
+  readonly searchId: string;
+
+  @ApiProperty({ example: 'no-checks-tool' })
+  readonly candidate: string;
+
+  @ApiProperty({
+    example: 'Its best candidate, no-checks-tool, passed every other check.',
+  })
+  readonly evidence: string;
+
+  @ApiProperty({ type: [SearchHandOverChangeResponseDto] })
+  readonly changes: readonly SearchHandOverChangeResponseDto[];
+
+  constructor(handOver: SearchHandOverDto) {
+    this.searchId = handOver.searchId;
+    this.candidate = handOver.candidate;
+    this.evidence = handOver.evidence;
+    this.changes = handOver.changes.map(
+      (each) => new SearchHandOverChangeResponseDto(each),
+    );
+  }
+}
+
 class PatternSearchEndResponseDto {
   @ApiProperty({ example: '2026-11-30T01:24:54.668Z' })
   readonly at: string;
@@ -126,10 +186,19 @@ class PatternSearchEndResponseDto {
   })
   readonly waitsFor: 'team' | 'canary' | 'retry';
 
+  @ApiProperty({
+    type: SearchHandOverResponseDto,
+    nullable: true,
+    description:
+      'The best candidate the search left to a person, as it may hide the failure, which the team may open as a config pull request',
+  })
+  readonly handOver: SearchHandOverResponseDto | null;
+
   constructor(end: PatternSearchEndedDto) {
     this.at = end.at;
     this.reason = end.reason;
     this.waitsFor = end.waitsFor;
+    this.handOver = end.handOver && new SearchHandOverResponseDto(end.handOver);
   }
 }
 

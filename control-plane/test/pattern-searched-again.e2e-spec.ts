@@ -199,6 +199,7 @@ describe('a pattern whose search ended with a verdict under the station’s succ
       reason: ENDED_BECAUSE,
       waitsFor: 'team',
       comparedOn: null,
+      handOver: null,
     });
     await app.get(FollowThrough).searchSettled(team.workspaceId);
 
@@ -238,6 +239,7 @@ describe('a pattern whose search ended with a verdict under the station’s succ
       reason: ENDED_BECAUSE,
       waitsFor: 'team',
       comparedOn: claim?.code ?? null,
+      handOver: null,
     });
     await app.get(FollowThrough).searchSettled(team.workspaceId);
     progresses.set({ state: 'searching' });

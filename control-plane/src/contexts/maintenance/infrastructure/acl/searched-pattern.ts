@@ -9,7 +9,10 @@ export const searchedPatternOf = (
   shows: evidence.shows,
   gate: evidence.gate,
   proof: evidence.proof,
-  unusedSkills: evidence.unusedSkills,
+  unused: evidence.unused.map((each) => ({
+    part: each.kind,
+    name: each.name,
+  })),
   tasks: evidence.tasks.map((each) => each.value),
   runs: evidence.runs.map((each) => ({
     runId: each.runId.value,

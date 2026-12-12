@@ -177,7 +177,7 @@ describe('the routes of a pattern', () => {
         shows: 'The run uses 60% or more of its context window',
         gate: 'yes',
         proof: 'canary',
-        unusedSkills: [],
+        unused: [],
         tasks: [TaskId.of('task_1')],
         runs: [{ runId: RunId.of('run_1'), taskId: TaskId.of('task_1') }],
         recent: { tasks: 3, days: 14 },
@@ -193,7 +193,7 @@ describe('the routes of a pattern', () => {
         shows: 'The run uses 60% or more of its context window',
         gate: 'yes',
         proof: 'canary',
-        unusedSkills: [],
+        unused: [],
         tasks: ['task_1'],
         runs: [{ runId: 'run_1', taskId: 'task_1' }],
         recent: { tasks: 3, days: 14 },
@@ -214,6 +214,7 @@ describe('the routes of a pattern', () => {
             reason: 'The station is no longer on the line.',
             waitsFor: 'team',
             comparedOn: null,
+            handOver: null,
           };
         },
       }),
@@ -232,6 +233,7 @@ describe('the routes of a pattern', () => {
       reason: 'The station is no longer on the line.',
       waitsFor: 'team',
       comparedOn: null,
+      handOver: null,
     });
     expect(asked).toEqual([
       {

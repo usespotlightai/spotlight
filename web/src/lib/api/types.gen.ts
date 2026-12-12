@@ -5335,6 +5335,27 @@ export type PatternType = 'codebase' | 'station' | 'process' | 'memory';
 
 export type PatternState = 'watching' | 'surfaced' | 'filed' | 'fixing' | 'resolved' | 'dismissed';
 
+export type SearchHandOverChangeResponseDto = {
+  /**
+   * What part of the station config it changes: prompt, harness, model, effort, profile, image, repository, skill, tool, decisions, memories or judge
+   */
+  part: string;
+  /**
+   * Which one of the part it changes
+   */
+  name: string | null;
+  kind: 'added' | 'removed' | 'changed';
+  was: string | null;
+  now: string | null;
+};
+
+export type SearchHandOverResponseDto = {
+  searchId: string;
+  candidate: string;
+  evidence: string;
+  changes: Array<SearchHandOverChangeResponseDto>;
+};
+
 export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
@@ -5342,6 +5363,10 @@ export type PatternSearchEndResponseDto = {
    * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day.
    */
   waitsFor: 'team' | 'canary' | 'retry';
+  /**
+   * The best candidate the search left to a person, as it may hide the failure, which the team may open as a config pull request
+   */
+  handOver: SearchHandOverResponseDto | null;
 };
 
 export type PatternSearchRefusalResponseDto = {
@@ -25268,6 +25293,60 @@ export type StopSearchResponses = {
 };
 
 export type StopSearchResponse = StopSearchResponses[keyof StopSearchResponses];
+
+export type OpenLeftCandidatePullRequestData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    searchId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/searches/{searchId}/left-candidate/pull-request';
+};
+
+export type OpenLeftCandidatePullRequestErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or search for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The search left no candidate to a person, the station has an open config pull request, or its config changed since the search
+   */
+  409: ProblemResponseDto;
+};
+
+export type OpenLeftCandidatePullRequestError = OpenLeftCandidatePullRequestErrors[keyof OpenLeftCandidatePullRequestErrors];
+
+export type OpenLeftCandidatePullRequestResponses = {
+  /**
+   * The search picked the candidate; its config pull request opens like any other pick’s
+   */
+  204: void;
+};
+
+export type OpenLeftCandidatePullRequestResponse = OpenLeftCandidatePullRequestResponses[keyof OpenLeftCandidatePullRequestResponses];
 
 export type ReadStationCalibrationData = {
   body?: never;

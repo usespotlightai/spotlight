@@ -386,7 +386,14 @@ export class PickSearchCandidates implements PendingJobsPort {
       return;
     }
 
-    if (await this.opened(search, proposal, station)) {
+    if (
+      await this.opened(
+        search,
+        proposal,
+        station,
+        event.by ?? ChangeActor.spotlight(search.workspaceId),
+      )
+    ) {
       return;
     }
 
@@ -403,6 +410,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     search: Search,
     proposal: SearchProposal,
     station: StationView,
+    by: ChangeActor,
   ): Promise<boolean> {
     const { stationId } = search.station;
 
@@ -423,7 +431,7 @@ export class PickSearchCandidates implements PendingJobsPort {
             lineKey: station.lineKey,
             source: station.source,
             at: this.clock.now(),
-            by: ChangeActor.spotlight(search.workspaceId),
+            by,
           }),
         ),
       );

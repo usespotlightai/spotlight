@@ -51,6 +51,7 @@ import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-r
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 import { SENT_BACK_MEASURES } from '@replays/domain/value-objects/sent-back-measure';
 import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable-reason';
+import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import type {
   StoredAddedClaim,
   StoredCalibrationFigures,
@@ -180,6 +181,8 @@ export type StoredSearchPick = (
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
       readonly compared?: number;
+      // Absent on picks kept before R11-P3-25.
+      readonly leftToAPerson?: string;
     }
 ) & { readonly proofs?: readonly StoredCandidateProof[] };
 
@@ -382,7 +385,9 @@ export interface StoredPatternAim {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // Absent on aims kept before a search could propose for a canary.
   readonly proof?: 'replay' | 'canary';
-  // Absent on aims kept before DOP-16, whose removesSkills named no skill.
+  // Absent on aims kept before DOP-16.
+  readonly unused?: readonly UnusedPart[];
+  // Only on aims written by code from before R11-P3-25 during its deploy, after the migration rewrote the rest.
   readonly unusedSkills?: readonly string[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly countsToolErrors?: boolean;

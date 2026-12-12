@@ -153,6 +153,23 @@ export interface PatternSearchEnd {
   readonly comparedOn: string | null;
   // The tasks a usage pattern was found on when the search ended.
   readonly seenTasks: number | null;
+  readonly handOver: SearchHandOver | null;
+}
+
+export interface SearchHandOverChange {
+  readonly part: string;
+  readonly name: string | null;
+  readonly kind: 'added' | 'removed' | 'changed';
+  readonly was: string | null;
+  readonly now: string | null;
+}
+
+// The best candidate the search left to a person: what it changes and why, which the team may open as a config pull request.
+export interface SearchHandOver {
+  readonly searchId: string;
+  readonly candidate: string;
+  readonly evidence: string;
+  readonly changes: readonly SearchHandOverChange[];
 }
 
 // Spotlight asked for a station search for the pattern by itself, and the station refused it: when, and why. Kept while the pattern waits for the team.
@@ -1781,6 +1798,7 @@ export class Pattern extends EventRecorder {
     now: Date,
     waitsFor: SearchEndWaitsFor = 'team',
     comparedOn: string | null = null,
+    handOver: SearchHandOver | null = null,
   ): Pattern {
     if (!this.awaitsConfigChange) {
       return this;
@@ -1789,6 +1807,19 @@ export class Pattern extends EventRecorder {
     if (!nonEmpty(reason.trim())) {
       throw new InvalidPatternError(
         'goes back to the team after its search only with the reason the search ended',
+      );
+    }
+    if (
+      handOver !== null &&
+      !(
+        nonEmpty(handOver.searchId.trim()) &&
+        nonEmpty(handOver.candidate.trim()) &&
+        nonEmpty(handOver.evidence.trim()) &&
+        handOver.changes.length > 0
+      )
+    ) {
+      throw new InvalidPatternError(
+        'hands a candidate over only with its search, name, evidence and changes',
       );
     }
 
@@ -1801,6 +1832,7 @@ export class Pattern extends EventRecorder {
         waitsFor,
         comparedOn,
         seenTasks: this.usageTasks,
+        handOver: waitsFor === 'team' ? handOver : null,
       },
     });
     waiting.record(

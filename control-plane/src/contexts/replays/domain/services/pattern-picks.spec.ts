@@ -312,7 +312,11 @@ describe('picking a change to propose for a canary', () => {
           },
         ],
       }),
-    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    ).toEqual({
+      outcome: 'declined',
+      reason: 'needs-a-person',
+      leftToAPerson: CandidateId.of('fix'),
+    });
     expect(canaryPickOf(scoresOf(), null, NO_CONSTRAINTS)).toEqual({
       outcome: 'declined',
       reason: 'no-candidate',
