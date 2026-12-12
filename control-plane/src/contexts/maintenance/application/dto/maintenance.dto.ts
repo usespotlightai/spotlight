@@ -1,4 +1,5 @@
 import type { StationIcon } from '@maintenance/application/ports/station-icons.port';
+import type { SearchHandOverChange } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type {
   ChangeOutcome,
@@ -95,6 +96,14 @@ export interface PatternSearchEndDto {
 
 export interface PatternSearchEndedDto extends PatternSearchEndDto {
   readonly waitsFor: 'team' | 'canary' | 'retry';
+  readonly handOver: SearchHandOverDto | null;
+}
+
+export interface SearchHandOverDto {
+  readonly searchId: string;
+  readonly candidate: string;
+  readonly evidence: string;
+  readonly changes: readonly SearchHandOverChange[];
 }
 
 export interface ConfigFixPartDto {

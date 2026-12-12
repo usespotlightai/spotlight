@@ -1,10 +1,12 @@
 import type { StationSearchAsk } from '@replays/application/ports/station-search-requests.port';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import { StationSearchRequests } from '@replays/application/services/station-search-requests.service';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -16,8 +18,10 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
+import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
+import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -55,6 +59,7 @@ interface Shape {
   readonly dropped?: boolean;
   readonly asking?: { readonly briefed: boolean };
   readonly aim?: PatternAim | null;
+  readonly proposals?: readonly SearchProposal[];
 }
 
 const aSearch = (shape: Shape): Search => {
@@ -83,6 +88,8 @@ const aSearch = (shape: Shape): Search => {
         ]
       : [],
     aim: shape.aim ?? null,
+    id: SearchId.of('search_1'),
+    proposals: shape.proposals ?? [],
     briefed: () => shape.asking?.briefed ?? false,
     agentProposedFor: () => false,
   });
@@ -91,6 +98,7 @@ const aSearch = (shape: Shape): Search => {
 const progressOf = (
   searches: readonly Search[],
   pullRequest: ConfigPullRequest | null = null,
+  candidates: readonly Candidate[] = [],
 ) =>
   new StationSearchRequests(
     partial<StationChangeTests>({}),
@@ -99,6 +107,9 @@ const progressOf = (
       forCandidate: async () => pullRequest,
     }),
     partial<CanaryRepository>({ ofPullRequest: async () => [] }),
+    partial<CandidateRepository>({
+      find: async (id) => candidates.find((each) => each.id.equals(id)) ?? null,
+    }),
     partial<ClockPort>({}),
     partial<TransactionPort>({}),
   ).progress(ASK);
@@ -279,6 +290,7 @@ describe('where a station search request is', () => {
       reason:
         'Spotlight did not replay the candidate: the search reached its ceiling first.',
       waitsFor: 'team',
+      handOver: null,
     });
   });
 
@@ -296,6 +308,7 @@ describe('where a station search request is', () => {
       reason:
         'No candidate did better than the live config on the held-out tasks.',
       waitsFor: 'team',
+      handOver: null,
     });
     expect(await progressOf([aSearch({ stopReason: 'seed-failed' })])).toEqual({
       state: 'ended',
@@ -303,10 +316,66 @@ describe('where a station search request is', () => {
       reason:
         'The replay of the live config failed. That is no verdict on what it was asked to fix, so Spotlight asks for another search after a day.',
       waitsFor: 'retry',
+      handOver: null,
     });
     expect(
       await progressOf([aSearch({ stopReason: 'station-gone' })]),
     ).toMatchObject({ waitsFor: 'team' });
+  });
+
+  it('hands the best candidate a pick left to a person over to the team, with what it changes and why (R11-P3-25)', async () => {
+    const left = CandidateId.of('cand_left');
+    const removed = {
+      part: 'tool',
+      name: 'checks',
+      kind: 'removed' as const,
+      was: null,
+      now: null,
+    };
+    const ended = await progressOf(
+      [
+        aSearch({
+          pick: {
+            outcome: 'declined',
+            reason: 'needs-a-person',
+            leftToAPerson: left,
+          },
+          proposals: [
+            partial<SearchProposal>({
+              candidateId: left,
+              name: CandidateName.searched('no-checks-tool'),
+            }),
+          ],
+        }),
+      ],
+      null,
+      [
+        partial<Candidate>({
+          id: left,
+          changedFrom: StationChanges.of(
+            StationFingerprint.of('a'.repeat(64)),
+            [removed],
+          ),
+        }),
+      ],
+    );
+
+    expect(ended).toMatchObject({
+      state: 'ended',
+      waitsFor: 'team',
+      handOver: {
+        searchId: 'search_1',
+        candidate: 'no-checks-tool',
+        evidence:
+          'Its best candidate, no-checks-tool, passed every other check but may hide the failure.',
+        changes: [removed],
+      },
+    });
+    expect(
+      await progressOf([
+        aSearch({ pick: { outcome: 'declined', reason: 'needs-a-person' } }),
+      ]),
+    ).toMatchObject({ state: 'ended', handOver: null });
   });
 
   it('sends a pattern on to a canary, with what the seed’s replays showed, when replay cannot prove a fix for it', async () => {
@@ -332,6 +401,7 @@ describe('where a station search request is', () => {
       reason:
         'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 2 of 40 replays of the other tasks. It showed in fewer than half the replays of its own tasks, so it does not recur on them, and a replay cannot tell a fix from chance. It waits for a canary on live tasks.',
       waitsFor: 'canary',
+      handOver: null,
     });
   });
 
@@ -358,6 +428,7 @@ describe('where a station search request is', () => {
       reason:
         'The search could not tell whether a replay can prove a fix for this pattern. No replay of the live config on the pattern’s tasks could be scored on its signal; it scored 12 replays of other tasks. Spotlight asks for another search after a day.',
       waitsFor: 'retry',
+      handOver: null,
     });
     expect(
       await progressOf([aSearch({ stopReason: 'requested', aim })]),
@@ -378,6 +449,7 @@ describe('where a station search request is', () => {
       reason:
         'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.',
       waitsFor: 'team',
+      handOver: null,
     });
     expect(
       await progressOf([aSearch({ ...declined, asking: { briefed: false } })]),
@@ -387,6 +459,7 @@ describe('where a station search request is', () => {
       reason:
         'The search agent never took it up: the search reached its ceiling first.',
       waitsFor: 'team',
+      handOver: null,
     });
   });
 
@@ -431,6 +504,7 @@ describe('withdrawing station search requests', () => {
       }),
       partial<ConfigPullRequestRepository>({}),
       partial<CanaryRepository>({}),
+      partial<CandidateRepository>({}),
       {
         now: () => new Date('2026-12-03T05:00:00.000Z'),
         sleep: async () => {},

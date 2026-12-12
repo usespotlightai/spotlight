@@ -9,6 +9,8 @@ import { SearchStarted } from '@replays/domain/events/search-started.event';
 import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidFailureCauseError } from '@replays/domain/exceptions/invalid-failure-cause.error';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import { LiveConfigChangedError } from '@replays/domain/exceptions/live-config-changed.error';
+import { NoLeftCandidateError } from '@replays/domain/exceptions/no-left-candidate.error';
 import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set-station-gone.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
@@ -57,6 +59,7 @@ import { ATTEMPTS_PER_PROPOSAL } from '@replays/domain/value-objects/search-iter
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { isWithoutAVerdict } from '@replays/domain/value-objects/search-stop-reason';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -1891,6 +1894,67 @@ describe('Search', () => {
       ]);
       expect(() => withdrawn.pickWithdrawn('pull-request-open')).toThrow(
         InvalidSearchError,
+      );
+    });
+
+    it('lets a person take the best candidate it left to a person, and no other decline (R11-P3-25)', () => {
+      const finished = holdingOutFinished();
+      const left = finished.picked({
+        outcome: 'declined',
+        reason: 'needs-a-person',
+        leftToAPerson: CandidateId.of('candidate_one'),
+      });
+
+      left.pullEvents();
+
+      const taken = left.leftCandidateTaken(BY, finished.seed.fingerprint);
+
+      expect(taken.pick).toEqual({
+        outcome: 'picked',
+        candidateId: CandidateId.of('candidate_one'),
+      });
+      expect(taken.pullEvents()).toEqual([
+        new SearchCandidatePicked(
+          SEARCH_ID,
+          taken.workspaceId,
+          CandidateId.of('candidate_one'),
+          BY,
+        ),
+      ]);
+      expect(() =>
+        taken.leftCandidateTaken(BY, finished.seed.fingerprint),
+      ).toThrow(NoLeftCandidateError);
+      expect(() =>
+        finished
+          .picked({ outcome: 'declined', reason: 'needs-a-person' })
+          .leftCandidateTaken(BY, finished.seed.fingerprint),
+      ).toThrow(NoLeftCandidateError);
+      expect(() =>
+        finished
+          .picked({ outcome: 'declined', reason: 'no-candidate' })
+          .leftCandidateTaken(BY, finished.seed.fingerprint),
+      ).toThrow(NoLeftCandidateError);
+      expect(() =>
+        finished.picked({
+          outcome: 'declined',
+          reason: 'needs-a-person',
+          leftToAPerson: CandidateId.of('candidate_none'),
+        }),
+      ).toThrow(InvalidSearchError);
+    });
+
+    it('refuses a take once the station config moved on from the seed the candidate was measured against (R11-P3-25)', () => {
+      const left = holdingOutFinished().picked({
+        outcome: 'declined',
+        reason: 'needs-a-person',
+        leftToAPerson: CandidateId.of('candidate_one'),
+      });
+
+      expect(() =>
+        left.leftCandidateTaken(BY, StationFingerprint.of('f'.repeat(64))),
+      ).toThrow(LiveConfigChangedError);
+      expect(() => left.leftCandidateTaken(BY, null)).toThrow(
+        LiveConfigChangedError,
       );
     });
   });

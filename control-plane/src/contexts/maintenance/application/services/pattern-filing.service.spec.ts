@@ -1053,6 +1053,7 @@ const searchFiling = (input: {
             reason: 'nothing better',
             waitsFor: 'team',
             comparedOn: null,
+            handOver: null,
           };
         case 'proposed':
           return {

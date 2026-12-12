@@ -75,6 +75,14 @@ const unlink = vi.hoisted(() => ({
   error: null,
 }));
 
+const openLeft = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  isPending: false,
+  isSuccess: false,
+  isError: false,
+  error: null,
+}));
+
 const runningAt = vi.hoisted(() => ({
   data: undefined as unknown,
 }));
@@ -88,6 +96,7 @@ vi.mock('@/hooks/api/useMaintenance', () => ({
   usePatternTaskDraft: () => draft,
   useDecidePattern: () => decide,
   useUnlinkPattern: () => unlink,
+  useOpenLeftCandidatePullRequest: () => openLeft,
 }));
 
 const FILES_TO = {
@@ -1259,6 +1268,7 @@ describe('PatternReview', () => {
     reason:
       'Spotlight did not replay the candidate: the search reached its ceiling first.',
     waitsFor: 'team' as const,
+    handOver: null,
   };
 
   it('says why the last search ended and what to do instead', () => {
@@ -1272,6 +1282,55 @@ describe('PatternReview', () => {
     expect(
       screen.getByRole('button', { name: 'Search the station again' }),
     ).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it('hands the best candidate a search left to the team over with why, its diff, and its config pull request to open (R11-P3-25)', async () => {
+    const user = userEvent.setup();
+
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: {
+          ...SEARCH_END,
+          reason:
+            'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
+          handOver: {
+            searchId: 'search_1',
+            candidate: 'no-checks-tool',
+            evidence:
+              'Its best candidate, no-checks-tool, passed every other check but may hide the failure.',
+            changes: [
+              {
+                part: 'tool',
+                name: 'checks',
+                kind: 'removed',
+                was: null,
+                now: null,
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        'Its best candidate, no-checks-tool, passed every other check but may hide the failure.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/checks/, { selector: 'span' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Change the station config by hand/)).toBeNull();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Open config pull request' }),
+    );
+
+    expect(openLeft.mutate).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      searchId: 'search_1',
+    });
   });
 
   it('names the step a calibration that stopped the search asks for, not a change by hand (R10-23)', () => {

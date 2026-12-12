@@ -82,7 +82,7 @@ export function PatternDecision({
 
   return (
     <div className="flex flex-col gap-3">
-      <PatternFailedFix pattern={pattern} />
+      <PatternFailedFix teamId={teamId} pattern={pattern} />
       {searchRoute !== null && (
         <p className="text-muted-foreground text-sm">{searchRoute}</p>
       )}

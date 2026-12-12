@@ -1,6 +1,7 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { SignTally } from '@replays/domain/value-objects/candidate-proof';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -69,6 +70,14 @@ const gateShortOf = (
   return short ? { gateShort: short } : {};
 };
 
+// The best candidate a pick left to a person, with how it did on gate (a).
+export interface LeftCandidate {
+  readonly searchId: SearchId;
+  readonly candidateId: CandidateId;
+  readonly name: string;
+  readonly gate: SignTally | null;
+}
+
 export type SearchAskProgress =
   | { readonly state: 'searching' | 'gone' }
   | ({ readonly state: 'waiting' } & GateWait)
@@ -82,6 +91,7 @@ export type SearchAskProgress =
       readonly end: SearchEndWithoutChange;
       // The signal code of the pattern the search compared on, or null for the station's success.
       readonly comparedOn: string | null;
+      readonly left?: LeftCandidate;
     };
 
 // What the asker of a search that ended without a change waits for: a canary, when replay cannot prove a fix; another search later, when the search stopped without a verdict on what it was asked; else the team.
@@ -100,10 +110,14 @@ export const waitsForOf = (end: SearchEndWithoutChange): SearchEndWaitsFor => {
 
 const progressOf = (search: Search, name: string): SearchAskProgress => {
   const { gate } = search;
-  const ended = (end: SearchEndWithoutChange): SearchAskProgress => ({
+  const ended = (
+    end: SearchEndWithoutChange,
+    left?: LeftCandidate,
+  ): SearchAskProgress => ({
     state: 'ended',
     end,
     comparedOn: search.aim?.code ?? null,
+    ...(left ? { left } : {}),
   });
   const until = gate?.until ?? null;
 
@@ -159,7 +173,23 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
     });
   }
 
-  return ended({ kind: 'declined', reason: pick.reason, stopReason, replayed });
+  const left = pick.leftToAPerson;
+  const proposal = left
+    ? search.proposals.find((each) => each.candidateId.equals(left))
+    : undefined;
+
+  return ended(
+    { kind: 'declined', reason: pick.reason, stopReason, replayed },
+    proposal && {
+      searchId: search.id,
+      candidateId: proposal.candidateId,
+      name: proposal.name.value,
+      gate:
+        pick.proofs?.find((each) =>
+          each.candidateId.equals(proposal.candidateId),
+        )?.pattern ?? null,
+    },
+  );
 };
 
 export const searchAskProgressOf = (

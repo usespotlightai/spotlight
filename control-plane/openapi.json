@@ -23857,6 +23857,116 @@
         ]
       }
     },
+    "/teams/{teamId}/searches/{searchId}/left-candidate/pull-request": {
+      "post": {
+        "operationId": "openLeftCandidatePullRequest",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The search picked the candidate; its config pull request opens like any other pick’s"
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The search left no candidate to a person, the station has an open config pull request, or its config changed since the search",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open the config pull request of the best candidate a search left to a person, as it may hide the failure, for the team to review",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/stations/{stationId}/calibration": {
       "get": {
         "description": "Every task of the replay set was accepted live. The reading compares how often replays of the live config succeed on them, and how often two repeats of a task disagree (the A/A), with the standard. It is kept per config and judge rubric, and measured again by each replay of the whole set that repeats every run.",
@@ -40521,6 +40631,74 @@
           "dismissed"
         ]
       },
+      "SearchHandOverChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "tool",
+            "description": "What part of the station config it changes: prompt, harness, model, effort, profile, image, repository, skill, tool, decisions, memories or judge"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "checks",
+            "description": "Which one of the part it changes"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ]
+          },
+          "was": {
+            "type": "string",
+            "nullable": true
+          },
+          "now": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "part",
+          "name",
+          "kind",
+          "was",
+          "now"
+        ]
+      },
+      "SearchHandOverResponseDto": {
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string",
+            "example": "f2b6a1c0-5d4e-4b3a-9c8d-7e6f5a4b3c2d"
+          },
+          "candidate": {
+            "type": "string",
+            "example": "no-checks-tool"
+          },
+          "evidence": {
+            "type": "string",
+            "example": "Its best candidate, no-checks-tool, passed every other check."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHandOverChangeResponseDto"
+            }
+          }
+        },
+        "required": [
+          "searchId",
+          "candidate",
+          "evidence",
+          "changes"
+        ]
+      },
       "PatternSearchEndResponseDto": {
         "type": "object",
         "properties": {
@@ -40540,12 +40718,23 @@
               "retry"
             ],
             "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
+          },
+          "handOver": {
+            "nullable": true,
+            "description": "The best candidate the search left to a person, as it may hide the failure, which the team may open as a config pull request",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchHandOverResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "at",
           "reason",
-          "waitsFor"
+          "waitsFor",
+          "handOver"
         ]
       },
       "PatternSearchRefusalResponseDto": {

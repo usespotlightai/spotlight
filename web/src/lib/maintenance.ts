@@ -332,6 +332,14 @@ export const searchEndedOf = (pattern: Pattern): string | null => {
     : said;
 };
 
+export type SearchHandOver = NonNullable<
+  NonNullable<Pattern['searchEnd']>['handOver']
+>;
+
+// The best candidate the last search left to the team, which they may open as a config pull request, or null.
+export const searchHandOverOf = (pattern: Pattern): SearchHandOver | null =>
+  pattern.state === 'surfaced' ? (pattern.searchEnd?.handOver ?? null) : null;
+
 type ConfigFixPart = NonNullable<
   NonNullable<Pattern['configFix']>['unappliedParts']
 >[number];

@@ -15360,6 +15360,74 @@
           "dismissed"
         ]
       },
+      "SearchHandOverChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "tool",
+            "description": "What part of the station config it changes: prompt, harness, model, effort, profile, image, repository, skill, tool, decisions, memories or judge"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "checks",
+            "description": "Which one of the part it changes"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ]
+          },
+          "was": {
+            "type": "string",
+            "nullable": true
+          },
+          "now": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "part",
+          "name",
+          "kind",
+          "was",
+          "now"
+        ]
+      },
+      "SearchHandOverResponseDto": {
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string",
+            "example": "f2b6a1c0-5d4e-4b3a-9c8d-7e6f5a4b3c2d"
+          },
+          "candidate": {
+            "type": "string",
+            "example": "no-checks-tool"
+          },
+          "evidence": {
+            "type": "string",
+            "example": "Its best candidate, no-checks-tool, passed every other check."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHandOverChangeResponseDto"
+            }
+          }
+        },
+        "required": [
+          "searchId",
+          "candidate",
+          "evidence",
+          "changes"
+        ]
+      },
       "PatternSearchEndResponseDto": {
         "type": "object",
         "properties": {
@@ -15379,12 +15447,23 @@
               "retry"
             ],
             "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
+          },
+          "handOver": {
+            "nullable": true,
+            "description": "The best candidate the search left to a person, as it may hide the failure, which the team may open as a config pull request",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchHandOverResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "at",
           "reason",
-          "waitsFor"
+          "waitsFor",
+          "handOver"
         ]
       },
       "PatternSearchRefusalResponseDto": {

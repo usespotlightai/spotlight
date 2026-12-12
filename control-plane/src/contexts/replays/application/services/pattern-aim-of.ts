@@ -15,7 +15,7 @@ export const patternAimOf = (pattern: SearchedPattern): PatternAim =>
       taskId: TaskId.of(each.taskId),
     })),
     proof: pattern.proof ?? 'replay',
-    unusedSkills: pattern.unusedSkills ?? [],
+    unused: pattern.unused ?? [],
     recent: pattern.recent ?? null,
     countsToolErrors: pattern.countsToolErrors ?? false,
     claim: pattern.claim ?? null,

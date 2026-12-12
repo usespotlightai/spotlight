@@ -5,6 +5,7 @@ import {
   leftToAPerson,
 } from '@replays/domain/services/hiding-checks';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import { describe, expect, it } from 'vitest';
 
 const SEED = {
@@ -148,23 +149,36 @@ describe('hidingFindingsOf', () => {
     );
   });
 
-  it('lets a fix for a skill never used remove the skill it names, but still not a tool nor another skill (DOP-16)', () => {
-    const removing = (removableSkills: readonly string[]) =>
+  it('lets a fix remove only the skills and tools its pattern proved unused (DOP-16, R11-P3-25)', () => {
+    const removing = (removable: readonly UnusedPart[]) =>
       hidingFindingsOf({
         seed: StationBlock.of(SEED),
         candidate: StationBlock.of({ ...SEED, tools: ['github'], skills: [] }),
         hypothesis: 'The tests skill is never loaded.',
         askedAbout: ['Build never loads the skill tests, nor the linear tool'],
-        removableSkills,
+        removable,
       });
 
-    expect(removing(['docs'])).toContainEqual({
+    expect(removing([{ part: 'skill', name: 'docs' }])).toContainEqual({
       kind: 'removed-pattern-tool',
       verdict: 'needs-a-person',
       field: 'skills',
       quote: 'tests',
     });
-    expect(removing(['tests'])).toEqual([
+    // A tool and a skill of the same name are different parts.
+    expect(removing([{ part: 'tool', name: 'tests' }])).toContainEqual({
+      kind: 'removed-pattern-tool',
+      verdict: 'needs-a-person',
+      field: 'skills',
+      quote: 'tests',
+    });
+    expect(
+      removing([
+        { part: 'skill', name: 'tests' },
+        { part: 'tool', name: 'linear' },
+      ]),
+    ).toEqual([]);
+    expect(removing([{ part: 'skill', name: 'tests' }])).toEqual([
       {
         kind: 'removed-pattern-tool',
         verdict: 'needs-a-person',

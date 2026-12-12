@@ -72,7 +72,7 @@ const asked = (
     shows: 'The run calls bash, and the call fails with: No such tool',
     gate: 'yes',
     proof: 'replay',
-    unusedSkills: [],
+    unused: [],
     tasks: patternTasks.map((each) => each.taskId),
     runs: patternTasks.map((each) => ({
       runId: each.runId,

@@ -73,6 +73,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { DropReplaySetEntryCommand } from '@replays/application/commands/drop-replay-set-entry.command';
 import { DropReplaySetEntryHandler } from '@replays/application/commands/handlers/drop-replay-set-entry.handler';
+import { OpenLeftCandidatePullRequestHandler } from '@replays/application/commands/handlers/open-left-candidate-pull-request.handler';
 import { ProposeCeilingRaiseHandler } from '@replays/application/commands/handlers/propose-ceiling-raise.handler';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
@@ -81,6 +82,7 @@ import { StartStationCalibrationHandler } from '@replays/application/commands/ha
 import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
 import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { StopStationCalibrationHandler } from '@replays/application/commands/handlers/stop-station-calibration.handler';
+import { OpenLeftCandidatePullRequestCommand } from '@replays/application/commands/open-left-candidate-pull-request.command';
 import { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
@@ -1434,6 +1436,17 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     CLOCK,
     TRANSACTION,
   ]),
+  ...bindCommandHandler(
+    OpenLeftCandidatePullRequestCommand,
+    OpenLeftCandidatePullRequestHandler,
+    [
+      ReplaysAccess,
+      DrizzleSearchRepository,
+      DrizzleConfigPullRequestRepository,
+      SetHealths,
+      TRANSACTION,
+    ],
+  ),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,
     REPLAYS_TRIALABLE_RUNS,
@@ -2245,6 +2258,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchRepository,
       DrizzleConfigPullRequestRepository,
       DrizzleCanaryRepository,
+      DrizzleCandidateRepository,
       CLOCK,
       TRANSACTION,
     ],
@@ -2253,6 +2267,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       searches: DrizzleSearchRepository,
       pullRequests: DrizzleConfigPullRequestRepository,
       canaries: DrizzleCanaryRepository,
+      candidates: DrizzleCandidateRepository,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -2261,6 +2276,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         searches,
         pullRequests,
         canaries,
+        candidates,
         clock,
         transaction,
       ),

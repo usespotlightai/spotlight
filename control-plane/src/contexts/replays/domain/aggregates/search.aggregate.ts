@@ -10,6 +10,8 @@ import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-plan
 import { SearchStarted } from '@replays/domain/events/search-started.event';
 import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import { LiveConfigChangedError } from '@replays/domain/exceptions/live-config-changed.error';
+import { NoLeftCandidateError } from '@replays/domain/exceptions/no-left-candidate.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
 import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
 import { SearchIterationClosedError } from '@replays/domain/exceptions/search-iteration-closed.error';
@@ -2222,6 +2224,13 @@ export class Search extends EventRecorder {
     ) {
       throw new InvalidSearchError('picks only a candidate it proposed');
     }
+    const left = pick.outcome === 'declined' ? pick.leftToAPerson : undefined;
+
+    if (left && !this.proposals.some((each) => each.candidateId.equals(left))) {
+      throw new InvalidSearchError(
+        'leaves to a person only a candidate it proposed',
+      );
+    }
     if (
       pick.proofs?.some(
         (proof) =>
@@ -2247,6 +2256,46 @@ export class Search extends EventRecorder {
     );
 
     return recorded;
+  }
+
+  // A person takes the best candidate the pick left to a person, so its config pull request opens. Its proof holds only on the seed it was measured against, so the station's live config must still be that seed.
+  leftCandidateTaken(by: ChangeActor, live: StationFingerprint | null): Search {
+    const { stage } = this.state;
+    const pick = stage.kind === 'finished' ? stage.pick : null;
+    const candidateId =
+      pick?.outcome === 'declined' ? pick.leftToAPerson : undefined;
+
+    if (
+      stage.kind !== 'finished' ||
+      pick?.outcome !== 'declined' ||
+      !candidateId ||
+      !this.proposals.some((each) => each.candidateId.equals(candidateId))
+    ) {
+      throw new NoLeftCandidateError();
+    }
+    if (!live?.equals(this.state.seed.fingerprint)) {
+      throw new LiveConfigChangedError();
+    }
+
+    const taken = this.with({
+      stage: {
+        ...stage,
+        pick: routedPickOf(
+          {
+            outcome: 'picked',
+            candidateId,
+            ...(pick.proofs ? { proofs: pick.proofs } : {}),
+          },
+          this.state.aim?.provesOnCanary === true,
+        ),
+      },
+    });
+
+    taken.record(
+      new SearchCandidatePicked(this.id, this.workspaceId, candidateId, by),
+    );
+
+    return taken;
   }
 
   pickWithdrawn(reason: SearchPickDecline): Search {

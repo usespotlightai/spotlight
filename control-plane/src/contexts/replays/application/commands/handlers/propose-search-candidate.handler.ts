@@ -105,7 +105,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         seed,
         proposed: validated,
         askedAbout: seen.asks.map((each) => each.hypothesis.value),
-        removableSkills: seen.aim?.unusedSkills ?? [],
+        removable: seen.aim?.unused ?? [],
       });
 
       if (!proposal.ok || !validated.ok) {

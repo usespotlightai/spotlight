@@ -1,6 +1,6 @@
 {
-  "id": "c3f50225-a4d2-4be2-9f45-62846a7a77cb",
-  "prevId": "b7d213eb-bb94-46fd-b2d7-06e81752497d",
+  "id": "1260523f-5a5a-4972-913a-22c42a08324e",
+  "prevId": "000b4b05-576e-479d-8389-848130175f0b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11649,6 +11649,12 @@
         "search_end_seen_tasks": {
           "name": "search_end_seen_tasks",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_end_hand_over": {
+          "name": "search_end_hand_over",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
