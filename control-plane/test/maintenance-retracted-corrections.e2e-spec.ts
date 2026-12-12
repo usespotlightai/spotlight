@@ -1,4 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import {
   GITHUB_WEBHOOKS,
@@ -30,7 +32,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -334,7 +336,11 @@ interface TaskCorrectionBody {
   readonly retracted: boolean;
 }
 
-const taskOf = () => itemAt([...work.tasks.keys()], 0) ?? '';
+// The task of this test's team, set up last.
+const taskOf = () => {
+  const tasks = [...work.tasks.keys()];
+  return itemAt(tasks, tasks.length - 1) ?? '';
+};
 
 const listed = async (): Promise<readonly TaskCorrectionBody[]> =>
   bodyOf<TaskCorrectionBody[]>(
@@ -365,7 +371,59 @@ const recordedFor = async (reviewId: number) => {
   );
 };
 
+// The migrations that replay the dismissals stored before R11-P3-23, in their order.
+const REPLAYS = [
+  '20261212031929_r11_replay_dismissed_reviews.sql',
+  '20261212052535_r11_replay_dismissals_as_integration_events.sql',
+];
+
+const replayed = async (between: () => Promise<unknown>): Promise<void> => {
+  for (const [at, file] of REPLAYS.entries()) {
+    if (at === 1) {
+      await between();
+    }
+    await db.execute(
+      sql.raw(await readFile(join(__dirname, '..', 'drizzle', file), 'utf8')),
+    );
+  }
+};
+
+// As retention does a week on: the first replay's events, which nobody hears, are gone.
+const sweptFirstReplay = () =>
+  db
+    .delete(schema.eventOutbox)
+    .where(eq(schema.eventOutbox.kind, 'pull-request.review-dismissed'));
+
 describe('a send-back the team made by mistake (R11-P3-23)', () => {
+  it.each([
+    ['at once', async () => undefined],
+    ['after retention swept the first replay', sweptFirstReplay],
+  ])(
+    'is retracted by the replay of a dismissal stored before its rule shipped, run %s',
+    async (_, between) => {
+      const reviewId = randomInt(1, 1_000_000_000);
+      const recorded = await recordedFor(reviewId);
+
+      // As on a deployment before R11-P3-23: the pull request kept the dismissal, and nothing retracted the correction.
+      await db
+        .update(schema.githubPullRequest)
+        .set({ dismissedReviews: [reviewId] })
+        .where(
+          and(
+            eq(schema.githubPullRequest.workspaceId, team.workspaceId.value),
+            eq(schema.githubPullRequest.url, urlOf(PULL_REQUEST_NUMBER)),
+          ),
+        );
+      await replayed(between);
+
+      const [retracted] = await drained(async () => {
+        const found = await correctionsOf(recorded.key);
+        return found[0]?.outsideCause === 'retracted' && found;
+      });
+      expect(retracted).toMatchObject({ verdict: 'none', retractedBy: null });
+    },
+  );
+
   it('is retracted when its review is dismissed on GitHub', async () => {
     const reviewId = randomInt(1, 1_000_000_000);
     const recorded = await recordedFor(reviewId);
