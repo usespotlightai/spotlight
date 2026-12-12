@@ -4,7 +4,10 @@ import {
 } from '@insights/domain/value-objects/human-label.vo';
 import type { RunDisposition } from '@insights/domain/value-objects/run-disposition';
 import type { RunEnd } from '@insights/domain/value-objects/run-end.vo';
-import type { RunEnding } from '@insights/domain/value-objects/run-ending';
+import {
+  leftWork,
+  type RunEnding,
+} from '@insights/domain/value-objects/run-ending';
 import type { RunResolution } from '@insights/domain/value-objects/run-resolution';
 
 export const effectiveEndingOf = (
@@ -48,9 +51,10 @@ export const resolutionOf = (run: ClassifiedRun): RunResolution => {
   return movesOn(run) ? 'moved-on' : 'other';
 };
 
-// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed, unless that send-back had a cause outside the run; a run a correction faults failed; else null.
+// Accepted or handed on succeeded; sent back, held, or handed on and then back to its station failed, unless that send-back had a cause outside the run; a run that left work a correction faults failed; else null.
 export const stationVerdictOf = (run: ClassifiedRun): boolean | null => {
-  if (run.corrected) {
+  // A run that left no work, as one that failed, keeps no verdict, as measured runs and the canary read it.
+  if (run.corrected && leftWork(run.ending)) {
     return false;
   }
 

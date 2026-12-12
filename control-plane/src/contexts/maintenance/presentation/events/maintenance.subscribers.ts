@@ -185,6 +185,12 @@ export const maintenanceSubscribers = (
     ['correction.fault-changed'],
     (event) => retractions.runJudgedAgain(event.runId),
   ),
+  // Calibration reads its sides from Insights' verdicts, so its readings are read again too.
+  subscribing<CorrectionFaultChanged>(
+    'maintenance.reread-calibrations-after-correction-fault-changed',
+    ['correction.fault-changed'],
+    (event) => retractions.calibrationsReread(event.stationId),
+  ),
   // A reading judges its sides afresh, so it need not wait for the run to be judged again above (R11-P3-34).
   subscribing<
     CorrectionRetracted | CorrectionRestored | CorrectionCausedOutside

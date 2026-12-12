@@ -274,6 +274,11 @@ describe('stationVerdictOf (R11-P3-24)', () => {
       }),
       false,
     ],
+    [
+      'failed, and a correction faults it: it left no work to judge',
+      run({ ending: 'failed', corrected: true }),
+      null,
+    ],
     ['failed without a label', run({ ending: 'failed' }), null],
     ['completed, and nothing since', run(), null],
     [
