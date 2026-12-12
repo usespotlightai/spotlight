@@ -36,6 +36,7 @@ const taskCorrectionsOf = (taskId: string) =>
       retraction: retracted.has(each.id)
         ? { by: 'user_1', at: retracted.get(each.id) ?? '' }
         : null,
+      causeUnknown: false,
     }));
 
 const correctionNamed = (correctionId: string) =>

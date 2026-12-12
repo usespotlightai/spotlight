@@ -1642,6 +1642,12 @@ export class TaskCorrectionResponseDto {
   })
   readonly retraction: CorrectionRetractionResponseDto | null;
 
+  @ApiProperty({
+    description:
+      'GitHub never said whether the base moved under its run, so Spotlight stopped asking; it still counts against the run',
+  })
+  readonly causeUnknown: boolean;
+
   constructor(correction: TaskCorrectionDto) {
     this.id = correction.id;
     this.source = correction.source;
@@ -1651,6 +1657,7 @@ export class TaskCorrectionResponseDto {
     this.retraction =
       correction.retraction &&
       new CorrectionRetractionResponseDto(correction.retraction);
+    this.causeUnknown = correction.causeUnknown;
   }
 }
 

@@ -18,3 +18,7 @@ export const makerOf = (source: CorrectionSource): CorrectionMaker =>
 
 // The key of the correction a GitHub review's body records on its task.
 export const reviewKeyOf = (reviewId: number): string => `review:${reviewId}`;
+
+// Whether GitHub stamped when it was made, as a review's submission: a send-back, a hold or an agent's review takes Spotlight's clock, which need not agree with GitHub's.
+export const stampedByGitHub = (source: CorrectionSource): boolean =>
+  source === 'review-comment';

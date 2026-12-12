@@ -14,6 +14,7 @@ import {
   revertKeyOf,
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
+import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -408,12 +409,16 @@ describe('a correction', () => {
       expect(restored.retractedBy(lead, later).retracted).toBe(true);
     });
 
-    it('has its outside cause read again once undone only when it is an agent review’s', () => {
-      expect(
-        noted({ source: 'agent-review', key: 'agent-review:run_1' })
-          .causeReadAfterRecording,
-      ).toBe(true);
-      expect(sentBack().causeReadAfterRecording).toBe(false);
+    it('has its outside cause read by commit order when it sends pushed work back, by an agent or a person (R11-P3-30)', () => {
+      const of = (source: CorrectionSource) =>
+        noted({ source, key: `${source}:1` }).causeReadAfterRecording;
+
+      expect(of('agent-review')).toBe(true);
+      expect(of('review-comment')).toBe(true);
+      expect(of('sent-back')).toBe(true);
+      expect(of('held')).toBe(true);
+      expect(sentBack().causeReadAfterRecording).toBe(true);
+      expect(of('message')).toBe(false);
     });
 
     it('is not shown to the team when it never counted, as a thanks', () => {

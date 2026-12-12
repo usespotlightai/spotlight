@@ -26,6 +26,7 @@ const sentBack = (over: Partial<TaskCorrection> = {}): TaskCorrection => ({
   at: '2026-12-11T20:46:44.000Z',
   retracted: false,
   retraction: null,
+  causeUnknown: false,
   ...over,
 });
 
@@ -64,6 +65,18 @@ describe('TaskCorrections (R11-P3-23)', () => {
     expect(retract).toHaveBeenCalledWith(
       expect.objectContaining({ correctionId: 'corr_1', retracted: false }),
     );
+  });
+
+  it('says when GitHub never told whether main moved under it, and still lets the team retract it (R11-P3-30)', () => {
+    listed = [sentBack({ causeUnknown: true })];
+    render(<TaskCorrections teamId="team_1" taskId="task_1" />);
+
+    expect(
+      screen.getByText('GitHub never said whether main moved under it.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Not the agent’s fault' }),
+    ).toBeInTheDocument();
   });
 
   it('shows nothing when no correction counts against the task', () => {

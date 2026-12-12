@@ -31,8 +31,10 @@ const AT_ONCE = 20;
 
 const RETRY_MS = 10 * 60_000;
 
-// GitHub's activity that does not reach a run's pushes may yet be read another day; access a person restores, within the hour.
+// GitHub's activity that does not reach a run's pushes may yet be read another day, for a week: activity that has aged out never comes back, so asking stops and the cause is shown as unknown. Access a person restores, within the hour.
 const UNKNOWN_AGAIN_MS = 24 * 60 * 60_000;
+
+const UNKNOWN_READS = 7;
 
 const UNPERMITTED_AGAIN_MS = 60 * 60_000;
 
@@ -44,7 +46,7 @@ interface Unanswered {
   readonly until: Date | null;
 }
 
-// Reads by commit order whether agent-review feedback recorded earlier came of its base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
+// Reads by commit order whether corrections recorded earlier came of their base moving, and whether a person's message recorded earlier only answered an outside stop or asked for a retry; groups one that did again with the cause known.
 export class ReadOutsideCauses implements PendingJobsPort {
   readonly name = 'Outside cause reading';
 
@@ -102,7 +104,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
         this.#restsUntil = outcome.until ?? new Date(now.getTime() + RETRY_MS);
         this.logger.info(
           { read: outcomes.length, until: this.#restsUntil.toISOString() },
-          'GitHub did not say whether agent-review feedback came of its base moving; reading again later',
+          'GitHub did not say whether a correction came of its base moving; reading again later',
         );
         return;
       }
@@ -133,7 +135,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
           moved: outcomes.filter((each) => each === 'moved').length,
           left,
         },
-        'Read whether agent-review feedback recorded earlier came of its base moving',
+        'Read whether corrections recorded earlier came of their base moving',
       );
     }
   }
@@ -165,12 +167,27 @@ export class ReadOutsideCauses implements PendingJobsPort {
           teamId: correction.teamId,
         });
       }
-      await this.corrections.causeUnreadUntil(
+      if (unpermitted) {
+        await this.corrections.causeUnreadUntil(
+          correction.id,
+          new Date(now.getTime() + UNPERMITTED_AGAIN_MS),
+        );
+        return 'put-off';
+      }
+
+      // It still counts against its run, as any send-back without a known cause does; the team sees the cause is unknown and may retract it.
+      if (unread.unknownReads + 1 >= UNKNOWN_READS) {
+        await this.corrections.causeUnknown(correction.id, now);
+        this.logger.warn(
+          { correctionId: correction.id.value, reads: unread.unknownReads + 1 },
+          'GitHub never said whether a correction came of its base moving; its cause is shown as unknown',
+        );
+        return 'own';
+      }
+
+      await this.corrections.causeUnknownUntil(
         correction.id,
-        new Date(
-          now.getTime() +
-            (unpermitted ? UNPERMITTED_AGAIN_MS : UNKNOWN_AGAIN_MS),
-        ),
+        new Date(now.getTime() + UNKNOWN_AGAIN_MS),
       );
       return 'put-off';
     }
@@ -261,7 +278,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     try {
-      return await this.causes.of(task, correction.runId, correction.at);
+      return await this.causes.of(task, correction);
     } catch (error) {
       if (error instanceof UpstreamLimitError) {
         return { kind: 'unanswered', until: error.resetsAt };
@@ -273,12 +290,12 @@ export class ReadOutsideCauses implements PendingJobsPort {
       if (error instanceof UpstreamError) {
         this.logger.warn(
           about,
-          'Could not read whether agent-review feedback came of its base moving',
+          'Could not read whether a correction came of its base moving',
         );
       } else {
         this.logger.error(
           about,
-          'Reading whether agent-review feedback came of its base moving failed',
+          'Reading whether a correction came of its base moving failed',
         );
       }
       return { kind: 'unanswered', until: null };

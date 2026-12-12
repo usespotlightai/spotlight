@@ -1,3 +1,4 @@
+import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
 import type {
   CorrectedTask,
   ProducingRun,
@@ -121,8 +122,7 @@ const MOVED: readonly PushOnBase[] = [
   {
     head: 'abc1234',
     changed: ['CHANGELOG.md', 'api/src/routes/items.ts'],
-    baseChangedSince: ['CHANGELOG.md'],
-    baseChangedSinceStart: null,
+    baseChangedAfterPush: ['CHANGELOG.md'],
   },
 ];
 
@@ -151,8 +151,10 @@ const reading = (
   const saved: Correction[] = [];
   const savedPatterns: Pattern[] = [];
   const groupings: TaskGrouping[] = [];
-  const asked = { count: 0, startedAt: [] as (Date | null)[] };
+  const asked = { count: 0, at: [] as CorrectedAt[] };
   const putOff = new Map<string, Date>();
+  const unknownReads = new Map<string, number>();
+  const unknown = new Set<string>();
   const notices: string[] = [];
   const stuckNotices: string[] = [];
   let now = NOW;
@@ -169,6 +171,7 @@ const reading = (
       causeUnread: async (limit, after, at) =>
         due
           .filter((each) => unread.has(each.id.value))
+          .filter((each) => !unknown.has(each.id.value))
           .filter(
             (each) =>
               (putOff.get(each.id.value)?.getTime() ?? 0) <= at.getTime(),
@@ -178,12 +181,20 @@ const reading = (
           .map((correction) => ({
             correction,
             found: unread.get(correction.id.value) ?? null,
+            unknownReads: unknownReads.get(correction.id.value) ?? 0,
           })),
       causeFound: async (id, cause) => {
         unread.set(id.value, cause);
       },
       causeUnreadUntil: async (id, at) => {
         putOff.set(id.value, at);
+      },
+      causeUnknownUntil: async (id, at) => {
+        putOff.set(id.value, at);
+        unknownReads.set(id.value, (unknownReads.get(id.value) ?? 0) + 1);
+      },
+      causeUnknown: async (id) => {
+        unknown.add(id.value);
       },
       causeRead: async (ids) => {
         ids.forEach((each) => unread.delete(each.value));
@@ -221,9 +232,9 @@ const reading = (
     new BaseMovedCauses(
       { producingRuns: async () => [REVIEWED] },
       {
-        of: async (_workspace, _pullRequests, _heads, _until, startedAt) => {
+        of: async (_workspace, _pullRequests, _heads, at) => {
           asked.count += 1;
-          asked.startedAt.push(startedAt);
+          asked.at.push(at);
           return (over.pushes ?? (async () => MOVED))();
         },
       },
@@ -259,6 +270,7 @@ const reading = (
     asked,
     later,
     putOff,
+    unknown,
     notices,
     stuckNotices,
   };
@@ -273,8 +285,10 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
 
     await job.processDue();
 
-    // The base's work before the reviewed run started was there for it to take.
-    expect(asked.startedAt).toEqual([REVIEWED.orderedAt]);
+    // Read as a length of time after the reviewed run started, so Spotlight's clock need not agree with GitHub's.
+    expect(asked.at).toEqual([
+      { afterRunStartMs: conflict.at.getTime() - REVIEWED.orderedAt.getTime() },
+    ]);
 
     expect(saved).toMatchObject([
       { outside: 'base-moved', classified: false, faultsItsRun: false },
@@ -288,9 +302,11 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(unread.size).toBe(0);
   });
 
-  it('leaves a send-back as it was when the base’s work after the commit its head was built on touched none of its files', async () => {
+  it('leaves a send-back as it was when the base’s work after its head was pushed touched none of its files', async () => {
     const elsewhere = reading({
-      pushes: async () => [{ ...MOVED[0], baseChangedSince: ['docs/a.md'] }],
+      pushes: async () => [
+        { ...MOVED[0], baseChangedAfterPush: ['docs/a.md'] },
+      ],
     });
 
     await elsewhere.job.processDue();
@@ -401,7 +417,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     );
     const { job, unread } = reading({
       due,
-      pushes: async () => [{ ...MOVED[0], baseChangedSince: [] }],
+      pushes: async () => [{ ...MOVED[0], baseChangedAfterPush: [] }],
     });
 
     await job.processDue();
@@ -515,6 +531,32 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     expect(asked.count).toBe(4);
   });
 
+  it('stops asking after a week of days GitHub could not say, and shows the cause as unknown while it still counts against its run', async () => {
+    const { job, unread, unknown, saved, asked, later } = reading({
+      pushes: async () => null,
+    });
+
+    for (let day = 0; day < 6; day += 1) {
+      await job.processDue();
+      later(24 * 60 * 60_000 + 1);
+    }
+
+    expect(asked.count).toBe(6);
+    expect(unknown.size).toBe(0);
+
+    await job.processDue();
+
+    expect(asked.count).toBe(7);
+    expect([...unknown]).toEqual([conflict.id.value]);
+    expect(unread.size).toBe(1);
+    expect(saved).toEqual([]);
+
+    later(30 * 24 * 60 * 60_000);
+    await job.processDue();
+
+    expect(asked.count).toBe(7);
+  });
+
   it('stops asking when GitHub refuses Spotlight the repository, tells the team once, and resolves that once GitHub answers', async () => {
     let refusing = true;
     const { job, unread, asked, later, notices } = reading({
@@ -523,7 +565,7 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
         if (refusing) {
           throw new UpstreamError('GitHub', 'Bad credentials', 401, false);
         }
-        return [{ ...MOVED[0], baseChangedSince: [] }];
+        return [{ ...MOVED[0], baseChangedAfterPush: [] }];
       },
     });
 

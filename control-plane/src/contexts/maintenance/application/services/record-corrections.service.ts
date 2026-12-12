@@ -393,33 +393,26 @@ export class RecordCorrections {
       return;
     }
 
-    // Whether the base moved under it is read by commit order on GitHub afterwards, so recording never waits on GitHub.
-    await this.transaction.inTransaction(async () => {
-      const added = await this.recordedOn(
-        task,
-        {
-          runId: reviewed.runId,
-          lineId: line.id,
-          stationId: reviewed.stationId,
-        },
-        {
-          outside: null,
-          source: 'agent-review',
-          key: `agent-review:${pass.runId.value}`,
-          text: note.text,
-          place: null,
-          pair: null,
-          reviewedHead: null,
-          notePosition: note.position,
-          author: null,
-          at: note.at,
-        },
-      );
-
-      if (added?.causeReadAfterRecording) {
-        await this.corrections.readCauseLater(added.id);
-      }
-    });
+    await this.recordedOn(
+      task,
+      {
+        runId: reviewed.runId,
+        lineId: line.id,
+        stationId: reviewed.stationId,
+      },
+      {
+        outside: null,
+        source: 'agent-review',
+        key: `agent-review:${pass.runId.value}`,
+        text: note.text,
+        place: null,
+        pair: null,
+        reviewedHead: null,
+        notePosition: note.position,
+        author: null,
+        at: note.at,
+      },
+    );
   }
 
   // A person's words that the station passed on back up the line correct the work of the station it passed them to, as a send-back does.
@@ -512,7 +505,13 @@ export class RecordCorrections {
       const acted = found.as(source);
 
       if (acted !== found) {
-        await this.corrections.save(acted);
+        await this.transaction.inTransaction(async () => {
+          await this.corrections.save(acted);
+
+          if (acted.causeReadAfterRecording && !found.causeReadAfterRecording) {
+            await this.corrections.readCauseLater(acted.id);
+          }
+        });
       }
       return;
     }
@@ -576,35 +575,42 @@ export class RecordCorrections {
     run: CorrectedRun,
     recorded: Recorded,
   ): Promise<Correction | null> {
-    if (await this.corrections.withKey(task.id, recorded.key)) {
-      return null;
-    }
+    return this.transaction.inTransaction(async () => {
+      if (await this.corrections.withKey(task.id, recorded.key)) {
+        return null;
+      }
 
-    const added = Correction.noted({
-      id: CorrectionId.of(this.ids.generate()),
-      workspaceId: task.workspaceId,
-      teamId: task.teamId,
-      lineId: run.lineId,
-      stationId: run.stationId,
-      taskId: task.id,
-      runId: run.runId,
-      ...recorded,
+      const added = Correction.noted({
+        id: CorrectionId.of(this.ids.generate()),
+        workspaceId: task.workspaceId,
+        teamId: task.teamId,
+        lineId: run.lineId,
+        stationId: run.stationId,
+        taskId: task.id,
+        runId: run.runId,
+        ...recorded,
+      });
+
+      await this.corrections.add(added);
+
+      // Whether the base moved under the run's push is read by commit order on GitHub afterwards, so recording never waits on GitHub.
+      if (added.causeReadAfterRecording) {
+        await this.corrections.readCauseLater(added.id);
+      }
+
+      await this.withoutRun.remove({
+        taskId: task.id,
+        key: recorded.key,
+      });
+
+      const grouping = await this.groupings.ofTask(task.id);
+
+      if (grouping && !grouping.pending) {
+        await this.groupings.save(grouping.decidedAgain());
+      }
+
+      return added;
     });
-
-    await this.corrections.add(added);
-
-    await this.withoutRun.remove({
-      taskId: task.id,
-      key: recorded.key,
-    });
-
-    const grouping = await this.groupings.ofTask(task.id);
-
-    if (grouping && !grouping.pending) {
-      await this.groupings.save(grouping.decidedAgain());
-    }
-
-    return added;
   }
 
   // A send-back with a move corrects the last run of the station the task was moved to.

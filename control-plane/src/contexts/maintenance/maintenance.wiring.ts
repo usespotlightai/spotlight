@@ -1239,6 +1239,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(RetractCorrectionCommand, RetractCorrectionHandler, [
     TeamCorrections,
     CorrectionRetractions,
+    CORRECTIONS,
   ]),
   ...bindCommandHandler(SweepLineUsageCommand, SweepLineUsageHandler, [
     MaintenanceAccess,

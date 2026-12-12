@@ -1,3 +1,4 @@
+import type { SentBack } from '@github/domain/services/pushes-on-base';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -5,10 +6,8 @@ export interface PushOnBaseDto {
   readonly head: string;
   // The files the head changed from the base commit it was built on.
   readonly changed: readonly string[];
-  // The files the base changed after that commit, by the branch's next push or `until`: while the run went on, and after it pushed.
-  readonly baseChangedSince: readonly string[];
-  // The files the base changed after the run started, by the same push; null when its start is unknown or it started on the commit the head was built on.
-  readonly baseChangedSinceStart: readonly string[] | null;
+  // The files the base changed after the head was pushed, by the branch's next push or the send-back. Work the base held before the push is left out: the run could have taken it.
+  readonly baseChangedAfterPush: readonly string[];
 }
 
 export const BRANCH_PUSHES = Symbol('BRANCH_PUSHES');
@@ -19,8 +18,6 @@ export interface BranchPushesPort {
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
     heads: readonly string[],
-    until: Date,
-    // When the run that pushed the heads started.
-    startedAt: Date | null,
+    sentBack: SentBack,
   ): Promise<readonly PushOnBaseDto[] | null>;
 }

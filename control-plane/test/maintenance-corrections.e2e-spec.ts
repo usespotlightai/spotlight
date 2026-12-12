@@ -292,7 +292,7 @@ let behaviour: 'groups' | 'waits' | 'fails' | 'throws' = 'groups';
 
 let classifiedAs = 'missing-null-check';
 
-let pushes: readonly PushOnBase[] = [];
+let pushes: readonly PushOnBase[] | null = [];
 
 // While set, a read of commit order waits for it, as one GitHub has not answered yet.
 let pushesAnswered: Promise<void> | null = null;
@@ -1719,8 +1719,7 @@ describe('maintenance from corrections', () => {
         {
           head: 'abc1234',
           changed: ['CHANGELOG.md'],
-          baseChangedSince: ['CHANGELOG.md'],
-          baseChangedSinceStart: null,
+          baseChangedAfterPush: ['CHANGELOG.md'],
         },
       ];
       seenRequests.length = 0;
@@ -1751,8 +1750,7 @@ describe('maintenance from corrections', () => {
         {
           head: 'abc1234',
           changed: ['CHANGELOG.md'],
-          baseChangedSince: ['CHANGELOG.md'],
-          baseChangedSinceStart: null,
+          baseChangedAfterPush: ['CHANGELOG.md'],
         },
       ];
 
@@ -1778,8 +1776,7 @@ describe('maintenance from corrections', () => {
         {
           head: 'abc1234',
           changed: ['CHANGELOG.md'],
-          baseChangedSince: [],
-          baseChangedSinceStart: null,
+          baseChangedAfterPush: [],
         },
       ];
 
@@ -1794,8 +1791,7 @@ describe('maintenance from corrections', () => {
         {
           head: 'abc1234',
           changed: ['CHANGELOG.md'],
-          baseChangedSince: ['CHANGELOG.md'],
-          baseChangedSinceStart: null,
+          baseChangedAfterPush: ['CHANGELOG.md'],
         },
       ];
 
@@ -1825,14 +1821,71 @@ describe('maintenance from corrections', () => {
       ).toEqual([]);
     });
 
+    it('stops asking after a week GitHub could not say, shows the cause as unknown, and never overwrites a retraction found meanwhile (R11-P3-30)', async () => {
+      const taskId = withPullRequest();
+
+      await reviewOf(taskId);
+
+      const [recorded] = await corrections.ofTask(taskId);
+      await db
+        .insert(schema.causeUnreadCorrection)
+        .values({ correctionId: recorded.id.value, unknownReads: 6 })
+        .onConflictDoUpdate({
+          target: schema.causeUnreadCorrection.correctionId,
+          set: { unknownReads: 6, dueAt: null, found: null },
+        });
+      pushes = null;
+
+      try {
+        await app.get(ReadOutsideCauses).processDue();
+      } finally {
+        pushes = [];
+      }
+
+      const [row] = await db
+        .select()
+        .from(schema.causeUnreadCorrection)
+        .where(
+          eq(schema.causeUnreadCorrection.correctionId, recorded.id.value),
+        );
+      expect(row).toMatchObject({ unknownReads: 7, found: null });
+      expect(row.unknownSince).toBeInstanceOf(Date);
+      expect([...(await corrections.causeUnknownOf([recorded.id]))]).toEqual([
+        recorded.id.value,
+      ]);
+      expect(
+        (
+          await corrections.causeUnread(100, null, new Date(Date.now() + 1e10))
+        ).map((each) => each.correction.id.value),
+      ).not.toContain(recorded.id.value);
+      const [unknown] = await corrections.ofTask(taskId);
+      expect(unknown).toMatchObject({ outside: null, faultsItsRun: true });
+
+      // A retraction meanwhile is kept for the reader, not marked unknown.
+      await corrections.causeKnown(recorded.id, 'retracted');
+      await corrections.causeUnknown(recorded.id, new Date());
+      await corrections.causeUnknownUntil(recorded.id, new Date());
+      const [retracted] = await db
+        .select()
+        .from(schema.causeUnreadCorrection)
+        .where(
+          eq(schema.causeUnreadCorrection.correctionId, recorded.id.value),
+        );
+      expect(retracted).toMatchObject({
+        found: 'retracted',
+        dueAt: null,
+        unknownReads: 0,
+        unknownSince: null,
+      });
+    });
+
     it('groups agent-review feedback only once it read on GitHub whether the base moved under it (R11-P3-13)', async () => {
       const taskId = withPullRequest();
       const moved = [
         {
           head: 'abc1234',
           changed: ['CHANGELOG.md'],
-          baseChangedSince: ['CHANGELOG.md'],
-          baseChangedSinceStart: null,
+          baseChangedAfterPush: ['CHANGELOG.md'],
         },
       ];
       let answer = (): void => {};
@@ -1878,8 +1931,7 @@ describe('maintenance from corrections', () => {
         {
           head: 'abc1234',
           changed: ['CHANGELOG.md'],
-          baseChangedSince: [],
-          baseChangedSinceStart: null,
+          baseChangedAfterPush: [],
         },
       ];
 
