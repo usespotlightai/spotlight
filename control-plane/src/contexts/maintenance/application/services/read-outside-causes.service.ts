@@ -31,8 +31,10 @@ const AT_ONCE = 20;
 
 const RETRY_MS = 10 * 60_000;
 
-// GitHub's activity that does not reach a run's pushes may yet be read another day; access a person restores, within the hour.
+// GitHub's activity that does not reach a run's pushes may yet be read another day, for a week: activity that has aged out never comes back, so asking stops and the cause is shown as unknown. Access a person restores, within the hour.
 const UNKNOWN_AGAIN_MS = 24 * 60 * 60_000;
+
+const UNKNOWN_READS = 7;
 
 const UNPERMITTED_AGAIN_MS = 60 * 60_000;
 
@@ -165,12 +167,27 @@ export class ReadOutsideCauses implements PendingJobsPort {
           teamId: correction.teamId,
         });
       }
-      await this.corrections.causeUnreadUntil(
+      if (unpermitted) {
+        await this.corrections.causeUnreadUntil(
+          correction.id,
+          new Date(now.getTime() + UNPERMITTED_AGAIN_MS),
+        );
+        return 'put-off';
+      }
+
+      // It still counts against its run, as any send-back without a known cause does; the team sees the cause is unknown and may retract it.
+      if (unread.unknownReads + 1 >= UNKNOWN_READS) {
+        await this.corrections.causeUnknown(correction.id, now);
+        this.logger.warn(
+          { correctionId: correction.id.value, reads: unread.unknownReads + 1 },
+          'GitHub never said whether a correction came of its base moving; its cause is shown as unknown',
+        );
+        return 'own';
+      }
+
+      await this.corrections.causeUnknownUntil(
         correction.id,
-        new Date(
-          now.getTime() +
-            (unpermitted ? UNPERMITTED_AGAIN_MS : UNKNOWN_AGAIN_MS),
-        ),
+        new Date(now.getTime() + UNKNOWN_AGAIN_MS),
       );
       return 'put-off';
     }

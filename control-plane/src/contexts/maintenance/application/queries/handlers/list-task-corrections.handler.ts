@@ -18,7 +18,10 @@ export class ListTaskCorrectionsHandler implements QueryHandlerPort<
   constructor(
     private readonly access: MaintenanceAccess,
     private readonly work: Pick<WorkPort, 'task'>,
-    private readonly corrections: Pick<CorrectionRepository, 'ofTask'>,
+    private readonly corrections: Pick<
+      CorrectionRepository,
+      'ofTask' | 'causeUnknownOf'
+    >,
   ) {}
 
   async execute(
@@ -39,9 +42,14 @@ export class ListTaskCorrectionsHandler implements QueryHandlerPort<
         throw new NotOnTeamError(query.teamId);
       }
 
-      return (await this.corrections.ofTask(task.id))
-        .filter((each) => each.shownToTeam)
-        .map(taskCorrectionOf);
+      const shown = (await this.corrections.ofTask(task.id)).filter(
+        (each) => each.shownToTeam,
+      );
+      const unknown = await this.corrections.causeUnknownOf(
+        shown.map((each) => each.id),
+      );
+
+      return shown.map((each) => taskCorrectionOf(each, unknown));
     } catch (error) {
       rethrowAsApplicationError(error);
     }

@@ -133,12 +133,9 @@ describe('BranchPushes', () => {
                 { id: 60, after: 'forced', at: at(10) },
                 { id: 20, after: 'h1', at: at(2) },
               ],
-      }).onBase(
-        WORKSPACE,
-        PULL_REQUEST,
-        ['h1'],
-        { afterRunStartMs: 3 * 60_000 },
-      ),
+      }).onBase(WORKSPACE, PULL_REQUEST, ['h1'], {
+        afterRunStartMs: 3 * 60_000,
+      }),
     ).toEqual([
       {
         head: 'h1',

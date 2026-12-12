@@ -247,13 +247,15 @@ export const unattributedCorrection = pgTable('unattributed_correction', {
     .references(() => correction.id, { onDelete: 'cascade' }),
 });
 
-// A correction whose outside cause Spotlight has not read by commit order yet, with the cause found while a pattern holds it, and when to read again one GitHub could not say for.
+// A correction whose outside cause Spotlight has not read by commit order yet, with the cause found while a pattern holds it, and when to read again one GitHub could not say for. How many times GitHub could not say, and when Spotlight stopped asking: its cause is then unknown, and shown so.
 export const causeUnreadCorrection = pgTable('cause_unread_correction', {
   correctionId: text('correction_id')
     .primaryKey()
     .references(() => correction.id, { onDelete: 'cascade' }),
   found: outsideCause('found'),
   dueAt: timestamptz('due_at'),
+  unknownReads: integer('unknown_reads').notNull().default(0),
+  unknownSince: timestamptz('unknown_since'),
 });
 
 export const correctionWithoutRunReason = pgEnum(

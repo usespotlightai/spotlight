@@ -314,6 +314,8 @@ export interface TaskCorrectionDto {
     readonly by: string | null;
     readonly at: string;
   } | null;
+  // GitHub never said whether the base moved under its run, so Spotlight stopped asking.
+  readonly causeUnknown: boolean;
 }
 
 export interface PatternFromCorrectionsDetailDto {

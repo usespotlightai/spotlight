@@ -683,3 +683,6 @@ export type TaskCorrection = TaskCorrectionResponseDto;
 export const RETRACTED = 'Not counted against the agent.';
 
 export const RETRACT = 'Not the agent’s fault';
+
+// What a correction says when GitHub never told whether its base moved under the run.
+export const CAUSE_UNKNOWN = 'GitHub never said whether main moved under it.';

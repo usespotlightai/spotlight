@@ -59,6 +59,7 @@ const handling = (stored: Correction) => {
       { find: async () => [stored] },
     ),
     partial<CorrectionRetractions>({ retract, restore }),
+    { causeUnknownOf: async () => new Set(['corr_1']) },
   );
 
   return { handler, retract, restore };
@@ -76,6 +77,7 @@ describe('RetractCorrectionHandler (R11-P3-23)', () => {
       id: 'corr_1',
       retracted: true,
       retraction: { by: 'u', at: AT.toISOString() },
+      causeUnknown: true,
     });
     expect(retract).toHaveBeenCalledWith(expect.anything(), UserId.of('u'));
 
