@@ -11,7 +11,7 @@ import type { SearchCandidatePicked } from '@replays/domain/events/search-candid
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
-import type { StationCalibrated } from '@replays/domain/events/station-calibrated.event';
+import type { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import {
   CONFIG_PULL_REQUEST_SETTLED,
   type ConfigPullRequestSettledIntegrationEvent,
@@ -65,11 +65,11 @@ const termsChanged = (
 });
 
 export const REPLAYS_EVENT_MAPPERS = [
-  mapping<StationCalibrated>('station-calibration.changed', (event) =>
+  mapping<StationCalibrationChanged>('station-calibration.changed', (event) =>
     termsChanged(event.workspaceId, event.lineId, event.stationId),
   ),
   mapping<SearchReplaysPlanned>('search.replays-planned', (event) =>
-    termsChanged(event.workspaceId, null, null),
+    termsChanged(event.workspaceId, event.lineId ?? null, null),
   ),
   mapping<CanaryStarted>('canary.started', (event) =>
     termsChanged(event.workspaceId, event.lineId, null),

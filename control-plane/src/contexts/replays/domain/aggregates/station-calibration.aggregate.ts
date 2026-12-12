@@ -1,5 +1,5 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
-import { StationCalibrated } from '@replays/domain/events/station-calibrated.event';
+import { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import type { PassRule } from '@replays/domain/services/accepted-pass-rule';
 import {
   type CalibrationFigures,
@@ -208,7 +208,7 @@ export class StationCalibration extends EventRecorder {
 
   private changed(): StationCalibration {
     this.record(
-      new StationCalibrated(
+      new StationCalibrationChanged(
         this.state.station.workspaceId,
         this.state.station.lineId,
         this.state.station.stationId,

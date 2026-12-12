@@ -220,7 +220,12 @@ describe('Search', () => {
             detail,
           ),
         ),
-        new SearchReplaysPlanned(SEARCH_ID, set.workspaceId, [SEED]),
+        new SearchReplaysPlanned(
+          SEARCH_ID,
+          set.workspaceId,
+          [SEED],
+          set.station.lineId,
+        ),
       ]);
     });
 
@@ -655,9 +660,12 @@ describe('Search', () => {
         'terse',
       ]);
       expect(accepted.pullEvents()).toEqual([
-        new SearchReplaysPlanned(SEARCH_ID, accepted.workspaceId, [
-          ReplayId.of('replay_terse'),
-        ]),
+        new SearchReplaysPlanned(
+          SEARCH_ID,
+          accepted.workspaceId,
+          [ReplayId.of('replay_terse')],
+          accepted.station.lineId,
+        ),
       ]);
     });
 
@@ -1073,9 +1081,12 @@ describe('Search', () => {
       expect(search.stopReason).toBe('iterations-spent');
       expect(search.endedAt).toBeNull();
       expect(search.pullEvents()).toEqual([
-        new SearchReplaysPlanned(SEARCH_ID, search.workspaceId, [
-          ReplayId.of('replay_three'),
-        ]),
+        new SearchReplaysPlanned(
+          SEARCH_ID,
+          search.workspaceId,
+          [ReplayId.of('replay_three')],
+          search.station.lineId,
+        ),
         new SearchHoldingOutRequested(SEARCH_ID, search.workspaceId),
       ]);
     });
@@ -1612,9 +1623,12 @@ describe('Search', () => {
       expect(finished.stopReason).toBe('iterations-spent');
       expect(finished.endedAt).toEqual(later(3));
       expect(finished.pullEvents()).toEqual([
-        new SearchReplaysPlanned(SEARCH_ID, finished.workspaceId, [
-          ReplayId.of('held_out_1'),
-        ]),
+        new SearchReplaysPlanned(
+          SEARCH_ID,
+          finished.workspaceId,
+          [ReplayId.of('held_out_1')],
+          finished.station.lineId,
+        ),
         new SearchEnded(
           SEARCH_ID,
           finished.workspaceId,

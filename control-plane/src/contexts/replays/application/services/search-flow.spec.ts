@@ -1591,9 +1591,12 @@ describe('AdvanceSearches', () => {
       CLOCK,
       TRANSACTION,
     ).planned(
-      new SearchReplaysPlanned(theSearch().id, theSearch().workspaceId, [
-        ReplayId.of(proposed.replayId),
-      ]),
+      new SearchReplaysPlanned(
+        theSearch().id,
+        theSearch().workspaceId,
+        [ReplayId.of(proposed.replayId)],
+        theSearch().station.lineId,
+      ),
     );
     await advancing().processDue();
 

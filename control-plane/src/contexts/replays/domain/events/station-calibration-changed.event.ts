@@ -4,7 +4,7 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 // A station's calibration was read, read again or let go: what a search of the station is gated on changed.
-export class StationCalibrated implements DomainEvent {
+export class StationCalibrationChanged implements DomainEvent {
   readonly kind = 'station-calibration.changed';
 
   constructor(

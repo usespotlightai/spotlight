@@ -294,13 +294,21 @@ export class FollowThrough implements PendingJobsPort {
         continue;
       }
 
-      try {
-        if (started) {
+      if (started) {
+        try {
           await this.filing.refusalsAskedAgain({
             lineId: line.id,
             stationId: null,
           });
+        } catch (error) {
+          this.logger.warn(
+            { err: error, lineId: line.id.value },
+            'Not asking again for the searches a line refused at start',
+          );
         }
+      }
+
+      try {
         await this.filing.fillSlots(line.id);
       } catch (error) {
         this.logger.warn(

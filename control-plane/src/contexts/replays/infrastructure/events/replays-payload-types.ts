@@ -46,7 +46,7 @@ import { SearchStarted } from '@replays/domain/events/search-started.event';
 import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
-import { StationCalibrated } from '@replays/domain/events/station-calibrated.event';
+import { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -225,7 +225,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchCandidatePicked,
   SearchPickDeclined,
   SearchReplaysPlanned,
-  StationCalibrated,
+  StationCalibrationChanged,
   StationSearchSkipped,
   SearchMonthNearlySpent,
   ReplayCheckId,

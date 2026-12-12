@@ -10,7 +10,7 @@ import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-p
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
-import { StationCalibrated } from '@replays/domain/events/station-calibrated.event';
+import { StationCalibrationChanged } from '@replays/domain/events/station-calibration-changed.event';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -202,12 +202,13 @@ describe('what replays tells other contexts', () => {
   it('publishes that what a station’s search is decided on changed, once a calibration is read or a search plans its replays (R11-P3-27)', () => {
     expect(
       [
-        new StationCalibrated(
+        new StationCalibrationChanged(
           WORKSPACE,
           LineId.of('line_1'),
           StationId.of('station_1'),
         ),
-        new SearchReplaysPlanned(SEARCH, WORKSPACE, []),
+        new SearchReplaysPlanned(SEARCH, WORKSPACE, [], LineId.of('line_1')),
+        new SearchReplaysPlanned(SEARCH, WORKSPACE, [], null),
       ].flatMap(published),
     ).toEqual([
       {
@@ -215,6 +216,12 @@ describe('what replays tells other contexts', () => {
         workspaceId: 'ws_1',
         lineId: 'line_1',
         stationId: 'station_1',
+      },
+      {
+        kind: 'replays.search-terms-changed.v1',
+        workspaceId: 'ws_1',
+        lineId: 'line_1',
+        stationId: null,
       },
       {
         kind: 'replays.search-terms-changed.v1',
