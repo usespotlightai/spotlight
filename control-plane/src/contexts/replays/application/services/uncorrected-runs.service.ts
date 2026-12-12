@@ -24,7 +24,8 @@ export class UncorrectedRuns {
       };
     }
 
-    const { faulted, awaiting } = await this.corrections.correctedAmong(runs);
+    const { faulted, awaiting, conflictOnly } =
+      await this.corrections.correctedAmong(runs);
 
     return calibrationOriginalsOf(
       runs,
@@ -32,6 +33,7 @@ export class UncorrectedRuns {
       sentBackSideOf(await this.insights.cameBackOf(runs), faulted),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       awaiting,
+      conflictOnly,
     );
   }
 }

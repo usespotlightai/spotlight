@@ -91,6 +91,7 @@ const NONE_SENT_BACK = {
   missedClaims: [],
   referenceMisses: 0,
   unreachedRuns: 0,
+  conflictOnlyRuns: 0,
 };
 
 // The judge's verdict on the own work of these first runs, passing those named, at positions after any replay's.
@@ -149,6 +150,26 @@ describe('calibrationFiguresOf', () => {
     expect(figures.unreachedRuns).toBe(1);
     expect(figures.runs).toBe(3);
     expect(figures.succeeded).toBe(3);
+  });
+
+  it('counts the first runs it left out as sent back only for a conflict with their base, and reads neither side of them (R11-P3-47)', () => {
+    const outcome = liveReplay(3, 2, []).outcome();
+    const figures = calibrationFiguresOf(
+      outcome,
+      {
+        firstRuns: new Set(['original_0', 'original_1', 'original_2']),
+        uncorrected: new Set(['original_0', 'original_1']),
+        sentBack: new Set(),
+        conflictOnly: new Set(['original_2']),
+      },
+      ownWorkOf(['original_2'], ['original_2']),
+    );
+
+    expect(figures).toMatchObject({
+      runs: 4,
+      sentBackRuns: 0,
+      conflictOnlyRuns: 1,
+    });
   });
 
   it('measures success over every scored run and discordance over the tasks scored twice', () => {
@@ -521,6 +542,29 @@ describe('calibrationOriginalsOf', () => {
       firstRuns: new Set(['first']),
       uncorrected: new Set(['first']),
       sentBack: new Set(),
+      conflictOnly: new Set(),
+    });
+  });
+
+  it('leaves a first run sent back only for a conflict with its base off both sides, and keeps one sent back for its change too (R11-P3-47)', () => {
+    const run = (id: string) => RunId.of(id);
+    const runs = [run('clean'), run('conflict'), run('defect')];
+    const all = new Set(runs.map((each) => each.value));
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        all,
+        new Set(['conflict', 'defect']),
+        all,
+        new Set(),
+        new Set(['conflict']),
+      ),
+    ).toEqual({
+      firstRuns: all,
+      uncorrected: new Set(['clean']),
+      sentBack: new Set(['defect']),
+      conflictOnly: new Set(['conflict']),
     });
   });
 });

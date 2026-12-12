@@ -336,6 +336,12 @@ export const unreachedText = (unreachedRuns = 0): string | null =>
     ? null
     : `${unreachedRuns} of its replays never reached the agent, so the reading leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
 
+// First runs a reading left out because people sent them back only for a conflict with their base, which no replay meets (R11-P3-47).
+export const conflictOnlyText = (conflictOnlyRuns = 0): string | null =>
+  conflictOnlyRuns === 0
+    ? null
+    : `${conflictOnlyRuns === 1 ? '1 run was' : `${conflictOnlyRuns} runs were`} sent back only for a conflict with the base, which no replay meets, so the reading leaves ${conflictOnlyRuns === 1 ? 'it' : 'them'} out.`;
+
 // A reading that misses a bar by less than its own sampling error, on every task the set could give it, or on the more a calibration reads now.
 export const calibratedWithCaveat = (
   warning: Borderline,
@@ -350,6 +356,7 @@ export const calibratedWithCaveat = (
         ', and ',
       )}. ${BORDERLINE_NEXT[progress ?? 'settled']}; its replay scores may track live runs less closely than the standard asks.`,
     unreachedText(warning.unreachedRuns),
+    conflictOnlyText(warning.conflictOnlyRuns),
   ]
     .filter((each) => each !== null)
     .join(' ');

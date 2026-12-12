@@ -62,4 +62,36 @@ describe('CorrectedRuns (R11-P3-23)', () => {
 
     expect([...read.faulted].sort()).toEqual(['run_both', 'run_faulted']);
   });
+
+  it('publishes the runs faulted only for a conflict with the base apart, among the faulted (R11-P3-47)', async () => {
+    const conflict = {
+      key: 'branch-conflicts-with-base',
+      summary: 'The agent hands off a branch that conflicts with its base.',
+      type: 'station',
+      concerns: 'base-conflict',
+    } as const;
+    const corrections = [
+      sentBack('c1', 'run_conflict').classifiedAs(
+        patternClassification(conflict),
+      ),
+      sentBack('c2', 'run_both').classifiedAs(patternClassification(conflict)),
+      sentBack('c3', 'run_both').classifiedAs(
+        patternClassification({
+          key: 'wrong-file',
+          summary: 'The agent edited the wrong file.',
+          type: 'codebase',
+        }),
+      ),
+    ];
+    const adapter = new CorrectedRuns(
+      partial<CorrectionRepository>({ ofRuns: async () => corrections }),
+    );
+
+    const read = await adapter.correctedAmong(
+      ['run_conflict', 'run_both'].map((each) => RunId.of(each)),
+    );
+
+    expect([...read.faulted].sort()).toEqual(['run_both', 'run_conflict']);
+    expect([...read.conflictOnly]).toEqual(['run_conflict']);
+  });
 });

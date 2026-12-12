@@ -1,4 +1,5 @@
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import { conflictOnlyRunsOf } from '@maintenance/domain/services/conflict-only';
 import { correctingRepliesOf } from '@maintenance/domain/services/correcting-replies';
 import type {
   CorrectedRunsDto,
@@ -11,7 +12,11 @@ export class CorrectedRuns implements CorrectedRunsPort {
 
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
     if (runs.length === 0) {
-      return { faulted: new Set(), awaiting: new Set() };
+      return {
+        faulted: new Set(),
+        awaiting: new Set(),
+        conflictOnly: new Set(),
+      };
     }
 
     const corrections = await this.corrections.ofRuns(runs);
@@ -29,6 +34,7 @@ export class CorrectedRuns implements CorrectedRunsPort {
           .map((each) => each.runId.value)
           .filter((each) => !faulted.has(each)),
       ),
+      conflictOnly: conflictOnlyRunsOf(corrections),
     };
   }
 

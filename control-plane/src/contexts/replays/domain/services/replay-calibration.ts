@@ -56,6 +56,8 @@ export interface CalibrationFigures {
   readonly referenceMisses: number;
   // Replays of the set's first runs that failed before their agent took a turn, such as on a rejected credential: the reading leaves them out (R11-P3-14).
   readonly unreachedRuns: number;
+  // The set's first runs people sent back only because their branch conflicts with its base, which no replay or judge of the run's own change meets: the reading leaves them out (R11-P3-47).
+  readonly conflictOnlyRuns: number;
 }
 
 export const CALIBRATION_SHORTFALLS = [
@@ -83,6 +85,7 @@ type SentBackCounts = Pick<
   | 'sentBackTasks'
   | 'referenceMisses'
   | 'unreachedRuns'
+  | 'conflictOnlyRuns'
   | 'sentBackMeasure'
 > & {
   // Misses read before claims could be must-hold have no flag.
@@ -99,6 +102,8 @@ const NONE_SENT_BACK: SentBackCounts = {
   // Readings kept before Spotlight counted them have none.
   referenceMisses: 0,
   unreachedRuns: 0,
+  // Readings kept before R11-P3-47 left none out.
+  conflictOnlyRuns: 0,
   // Readings kept before R11-P3-18 read replays.
   sentBackMeasure: 'replays',
 };
@@ -138,6 +143,7 @@ export const figuresOf = (
     })),
     referenceMisses: counts.referenceMisses,
     unreachedRuns: counts.unreachedRuns,
+    conflictOnlyRuns: counts.conflictOnlyRuns,
   };
 };
 
@@ -278,6 +284,8 @@ export interface CalibrationOriginals {
   readonly firstRuns: ReadonlySet<string>;
   readonly uncorrected: ReadonlySet<string>;
   readonly sentBack: ReadonlySet<string>;
+  // First runs of accepted tasks sent back only because their branch conflicts with its base: a replay starts from a fixed base and the judge reads the run's own change, so neither meets the conflict, and the reading leaves them out (R11-P3-47).
+  readonly conflictOnly?: ReadonlySet<string>;
 }
 
 // The first runs of tasks people accepted at the station: sent back when their work came back or a correction faults their own work, accepted otherwise. One with a correction grouping has yet to classify is on neither side until it does.
@@ -293,6 +301,7 @@ export const calibrationOriginalsOf = (
   faulted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
   awaiting: ReadonlySet<string>,
+  conflictOnly: ReadonlySet<string> = new Set(),
 ): CalibrationOriginals => {
   const known = originals
     .map((each) => each.value)
@@ -302,11 +311,13 @@ export const calibrationOriginalsOf = (
         accepted.has(each) &&
         (faulted.has(each) || !awaiting.has(each)),
     );
+  const read = known.filter((each) => !conflictOnly.has(each));
 
   return {
     firstRuns,
-    uncorrected: new Set(known.filter((each) => !faulted.has(each))),
-    sentBack: new Set(known.filter((each) => faulted.has(each))),
+    uncorrected: new Set(read.filter((each) => !faulted.has(each))),
+    sentBack: new Set(read.filter((each) => faulted.has(each))),
+    conflictOnly: new Set(known.filter((each) => conflictOnly.has(each))),
   };
 };
 
@@ -444,7 +455,7 @@ const tasksPairedOf = (pairs: readonly ReplayPair[]): number =>
 // Success on replays of accepted first runs, the judge's verdict on the own work of those people sent back, and A/A discordance on replays of either.
 export const calibrationFiguresOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
-  { firstRuns, uncorrected, sentBack }: CalibrationOriginals,
+  { firstRuns, uncorrected, sentBack, conflictOnly }: CalibrationOriginals,
   ownWork: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null = () => null,
 ): CalibrationFigures => {
@@ -473,6 +484,11 @@ export const calibrationFiguresOf = (
           sentBack.has(each.original.value)) &&
         neverReachedTheAgent(each),
     ).length,
+    conflictOnlyRuns: new Set(
+      replay.entries
+        .map((each) => each.original.value)
+        .filter((each) => conflictOnly?.has(each) ?? false),
+    ).size,
   });
 };
 
