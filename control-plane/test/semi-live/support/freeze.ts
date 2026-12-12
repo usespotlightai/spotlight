@@ -58,6 +58,14 @@ const AGENTS_FAULT = `
       )
     )`;
 
+// The accepted runs people took as they were: accepted, or moved on to the next station. The product also reads a
+// parked first run of a task accepted later as uncorrected, but nobody accepted that run.
+const TAKEN_AS_THEY_WERE = `
+  select rf.run_id
+  from run_fact rf
+  where rf.run_id = any($1)
+    and rf.resolution in ('accepted', 'moved-on')`;
+
 const orderOf = (run: string): string =>
   createHash('sha256').update(run).digest('hex');
 
@@ -133,13 +141,22 @@ export const freezeJudgedRuns = async (
       ).rows.map((row) => row.run_id),
     );
 
+    const taken = new Set(
+      (
+        await pool.query<{ run_id: string }>(TAKEN_AS_THEY_WERE, [
+          [...read.uncorrected],
+        ])
+      ).rows.map((row) => row.run_id),
+    );
+
     return {
       accepted: spread(
         referenced
           .filter(
             (row) =>
               read.uncorrected.has(row.run_id) &&
-              !read.sentBack.has(row.run_id),
+              !read.sentBack.has(row.run_id) &&
+              taken.has(row.run_id),
           )
           .map(fixtureOf),
         perSide,

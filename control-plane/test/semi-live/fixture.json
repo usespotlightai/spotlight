@@ -116,14 +116,6 @@
         "station": "Implementation"
       },
       {
-        "runId": "eeabfa2a-eb63-44ef-aaf3-2b309acc184b",
-        "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
-        "lineId": "6de8e0c9-ef81-4c62-a580-efcca08fb39f",
-        "stationId": "51a66cf8-61e0-47e7-bedc-ae07fd655d51",
-        "line": "lab",
-        "station": "Fixes"
-      },
-      {
         "runId": "6c0e1acc-ba40-4c64-b05c-7d84bc2a0e37",
         "workspaceId": "20439c79-cbd4-489c-830a-ead732695e61",
         "lineId": "51ca9652-2e6f-4125-94e6-dbce044611a9",
