@@ -133,7 +133,7 @@ const run = (
     runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
     taskId: TaskId.of(`task_${made % 4}`),
     beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
-    accepted: true,
+    succeeded: true,
     cost: { amount: cost, currency: 'USD' },
     tokens: { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0 },
     context: null,
@@ -551,11 +551,11 @@ describe('detecting usage patterns', () => {
       ]),
     ).toEqual([
       ['ws_1', 'team_1', 'station_build', 'any', 1],
-      ['ws_1', 'team_1', 'station_build', 'priced', 40],
+      ['ws_1', 'team_1', 'station_build', 'priced', 130],
       ['ws_1', 'team_1', 'station_build', 'reads-known', 60],
       ['ws_1', 'team_1', 'station_build', 'context-known', 10],
       ['ws_1', 'team_1', 'station_review', 'any', 1],
-      ['ws_1', 'team_1', 'station_review', 'priced', 40],
+      ['ws_1', 'team_1', 'station_review', 'priced', 130],
       ['ws_1', 'team_1', 'station_review', 'reads-known', 60],
       ['ws_1', 'team_1', 'station_review', 'context-known', 10],
       ['ws_1', 'team_1', 'station_build', 'any', 60],
@@ -1939,12 +1939,12 @@ const MEMORY_KEY = 'usage:ineffective-memory:station_build:memory_pnpm';
 
 const withMemory = (
   each: UsageRun,
-  accepted: boolean,
+  succeeded: boolean,
   reached: boolean,
 ): UsageRun => ({
   ...each,
   cost: null,
-  accepted,
+  succeeded,
   memories: { briefed: reached ? [MEMORY.id] : [], duringRun: [] },
 });
 
@@ -2092,7 +2092,7 @@ describe('detecting memories with no effect', () => {
         ? pattern.evidence.finding.facts[1]
         : null,
     ).toEqual({
-      label: 'Accepted with no correction when briefed with it',
+      label: 'Succeeded with no correction when briefed with it',
       value: '4 of 20 runs (20%)',
     });
   });
@@ -2143,7 +2143,7 @@ describe('detecting memories with no effect', () => {
         ? pattern.evidence.finding.facts[2]
         : null,
     ).toEqual({
-      label: 'Accepted with no correction without it',
+      label: 'Succeeded with no correction without it',
       value:
         '32 of 32 runs (100%): 2 since it was approved, 30 before it on the same agent setup',
     });

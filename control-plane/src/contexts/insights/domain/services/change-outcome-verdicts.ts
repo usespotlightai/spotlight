@@ -25,7 +25,7 @@ export interface MeasuredRun {
   readonly size: RunSize | null;
   readonly followUps: number;
   readonly sentBackOrHeld: boolean;
-  readonly accepted: boolean;
+  readonly succeeded: boolean;
   readonly cost: Money | null;
   readonly asked: boolean;
   readonly runTimeMs: number;
@@ -67,9 +67,9 @@ const READERS: Readonly<Record<ChangeMeasure, Reader>> = {
     numerator: run.sentBackOrHeld ? 1 : 0,
     denominator: 1,
   }),
-  'cost-per-accepted-run': (run) => ({
+  'cost-per-successful-run': (run) => ({
     numerator: run.cost?.amount ?? 0,
-    denominator: run.accepted ? 1 : 0,
+    denominator: run.succeeded ? 1 : 0,
   }),
   'asked-a-person-rate': (run) => ({
     numerator: run.asked ? 1 : 0,
@@ -179,7 +179,7 @@ const causeOfNoComparison = (counts: ComparedCounts): UncomparedCause => {
 
   return counts.runsAfter < OUTCOME_WINDOW_RUNS
     ? 'few-runs-after'
-    : 'no-accepted-run';
+    : 'no-successful-run';
 };
 
 export const causeOfOlderOutcome = (
@@ -196,7 +196,7 @@ export const causeOfOlderOutcome = (
 
   const cause = causeOfNoComparison({ ...measure, mixedCurrencies: false });
 
-  return cause === 'no-accepted-run' ? null : cause;
+  return cause === 'no-successful-run' ? null : cause;
 };
 
 const currenciesOf = (runs: readonly MeasuredRun[]): ReadonlySet<string> =>
@@ -206,7 +206,7 @@ const measuredFor = (
   measure: ChangeMeasure,
   runs: readonly MeasuredRun[],
 ): readonly MeasuredRun[] =>
-  measure === 'cost-per-accepted-run'
+  measure === 'cost-per-successful-run'
     ? runs.filter((each) => each.cost !== null)
     : runs;
 
@@ -216,7 +216,7 @@ const outcomeOf = (
   after: readonly MeasuredRun[],
   seed: string,
 ): MeasureOutcome => {
-  const priced = measure === 'cost-per-accepted-run';
+  const priced = measure === 'cost-per-successful-run';
   const currencies = currenciesOf([...before, ...after]);
   const oneCurrency = !priced || currencies.size <= 1;
   const counted = {

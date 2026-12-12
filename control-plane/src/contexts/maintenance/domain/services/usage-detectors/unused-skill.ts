@@ -132,7 +132,7 @@ const proseOf = (input: {
 }): FindingProse => {
   const { station, part, runs } = input;
   const use = PART_USES[part.kind];
-  const accepted = runs.filter((each) => each.accepted === true).length;
+  const succeeded = runs.filter((each) => each.succeeded === true).length;
 
   return {
     headline: `${station.name} runs ${use.unusedInHeadline} the ${part.name} ${part.kind}`,
@@ -160,12 +160,12 @@ const proseOf = (input: {
         value(EVIDENCE.tasks),
         text(` ${plural(EVIDENCE.tasks, 'task', 'tasks')}.`),
       ],
-      accepted === 0
-        ? [text('No run of these has an accepted label.')]
+      succeeded === 0
+        ? [text('No run of these succeeded.')]
         : [
-            value(accepted),
+            value(succeeded),
             text(
-              ` of these ${counted(runs.length, 'run', 'runs')} ${plural(accepted, 'was', 'were')} accepted without it.`,
+              ` of these ${counted(runs.length, 'run', 'runs')} succeeded without it.`,
             ),
           ],
     ],
@@ -222,7 +222,7 @@ const findingOf = (input: {
         runId: each.runId,
         taskId: each.taskId,
         beganAt: each.beganAt,
-        note: `${each.accepted ? 'Accepted' : 'Not accepted'}, ${use.notUsed} ${part.name}`,
+        note: `${each.succeeded ? 'Succeeded' : 'Did not succeed'}, ${use.notUsed} ${part.name}`,
         output: null,
         steps: [],
       })),

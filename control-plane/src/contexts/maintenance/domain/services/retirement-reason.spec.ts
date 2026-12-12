@@ -16,11 +16,15 @@ import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
 
-const run = (index: number, accepted: boolean, reached: boolean): UsageRun => ({
+const run = (
+  index: number,
+  succeeded: boolean,
+  reached: boolean,
+): UsageRun => ({
   runId: RunId.of(`run_${String(index).padStart(2, '0')}`),
   taskId: TaskId.of(`task_${index % 3}`),
   beganAt: new Date(NOW.getTime() - (40 - index) * 60_000),
-  accepted,
+  succeeded,
   cost: null,
   tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
   context: null,

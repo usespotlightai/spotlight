@@ -21,7 +21,7 @@ const usage = (runId: string): StationRunUsage => ({
   runId,
   taskId: 'task_1',
   beganAt: NOW,
-  accepted: true,
+  succeeded: true,
   cost: null,
   tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
   context: null,
@@ -54,7 +54,7 @@ describe('the usage runs of a station, as maintenance reads them', () => {
     const latest = await reads.latest(PLACE, {
       count: 60,
       kept: 'reads-known',
-      unlabelled: 'left-out',
+      undecided: 'left-out',
     });
     const before = await reads.lastBefore(PLACE, {
       count: 60,
@@ -66,7 +66,7 @@ describe('the usage runs of a station, as maintenance reads them', () => {
     const after = await reads.firstAfter(PLACE, {
       count: 60,
       kept: 'reads-known',
-      unlabelled: 'left-out',
+      undecided: 'left-out',
       after: new Date(0),
       otherThan: null,
     });

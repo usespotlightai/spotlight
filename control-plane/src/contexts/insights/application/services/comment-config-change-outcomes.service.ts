@@ -9,6 +9,7 @@ import {
 import type { ConfigChangeOutcomeConcluded } from '@insights/domain/events/config-change-outcome-concluded.event';
 import type { ConfigChangeOutcomeCommentRepository } from '@insights/domain/repositories/config-change-outcome-comment.repository';
 import type { ConfigChangeOutcomeRepository } from '@insights/domain/repositories/config-change-outcome.repository';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -74,6 +75,13 @@ export class CommentConfigChangeOutcomes implements PendingJobsPort {
     try {
       await this.commented(place);
     } catch (error) {
+      if (error instanceof UpstreamLimitError) {
+        await this.settled(place, (latest) =>
+          latest.heldUntil(error.resetsAt, this.clock.now()),
+        );
+        return;
+      }
+
       this.logger.error(
         {
           err: error,

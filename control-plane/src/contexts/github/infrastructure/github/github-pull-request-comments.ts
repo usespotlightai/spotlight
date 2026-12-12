@@ -4,15 +4,19 @@ import type {
   StickyCommentPlace,
 } from '@github/application/ports/pull-request-comments.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
+import { call } from '@github/infrastructure/github/github.rest';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import { z } from 'zod';
 
-const API = 'https://api.github.com';
-
 const MAX_PAGES = 10;
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+// Through the GitHub client, so background work keeps the allowance kept for live work.
+type GitHubCall = (
+  path: string,
+  token: string,
+  init?: RequestInit,
+) => Promise<Response>;
 
 const numbered = (url: string): number => {
   const last = Number(url.trim().split('/').pop());
@@ -24,6 +28,11 @@ const numbered = (url: string): number => {
   return last;
 };
 
+interface StickyFound {
+  readonly id: number;
+  readonly body: string;
+}
+
 const COMMENTS = z.array(
   z.object({ id: z.number(), body: z.string().nullish() }),
 );
@@ -31,7 +40,7 @@ const COMMENTS = z.array(
 export class GitHubPullRequestComments implements PullRequestCommentsPort {
   constructor(
     private readonly access: RepositoryAccessPort,
-    private readonly fetch: Fetch = globalThis.fetch,
+    private readonly fetch: GitHubCall = call,
   ) {}
 
   async upsert(comment: StickyComment): Promise<void> {
@@ -40,7 +49,7 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
     );
     const repo = `${comment.repository.owner}/${comment.repository.name}`;
     const number = numbered(comment.pullRequest.value);
-    const existing = await this.stickyCommentId(
+    const existing = await this.stickyComment(
       repo,
       number,
       comment.marker,
@@ -48,16 +57,20 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
     );
     const body = `${comment.marker}\n${comment.body}`;
 
+    // A comment that already says this is left as it is.
+    if (existing?.body === body) {
+      return;
+    }
+
     const response =
-      existing !== null && existing !== 0
-        ? await this.fetch(`${API}/repos/${repo}/issues/comments/${existing}`, {
-            method: 'PATCH',
-            headers: this.headers(token),
-            body: JSON.stringify({ body }),
-          })
-        : await this.fetch(`${API}/repos/${repo}/issues/${number}/comments`, {
+      existing !== null && existing.id !== 0
+        ? await this.fetch(
+            `/repos/${repo}/issues/comments/${existing.id}`,
+            token,
+            { method: 'PATCH', body: JSON.stringify({ body }) },
+          )
+        : await this.fetch(`/repos/${repo}/issues/${number}/comments`, token, {
             method: 'POST',
-            headers: this.headers(token),
             body: JSON.stringify({ body }),
           });
 
@@ -72,20 +85,21 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
   async delete(place: StickyCommentPlace): Promise<void> {
     const { password: token } = await this.access.credential(place.workspaceId);
     const repo = `${place.repository.owner}/${place.repository.name}`;
-    const existing = await this.stickyCommentId(
+    const existing = await this.stickyComment(
       repo,
       numbered(place.pullRequest.value),
       place.marker,
       token,
     );
 
-    if (existing === null || existing === 0) {
+    if (existing === null || existing.id === 0) {
       return;
     }
 
     const response = await this.fetch(
-      `${API}/repos/${repo}/issues/comments/${existing}`,
-      { method: 'DELETE', headers: this.headers(token) },
+      `/repos/${repo}/issues/comments/${existing.id}`,
+      token,
+      { method: 'DELETE' },
     );
 
     if (!response.ok && response.status !== 404) {
@@ -96,16 +110,16 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
     }
   }
 
-  private async stickyCommentId(
+  private async stickyComment(
     repo: string,
     number: number,
     marker: string,
     token: string,
-  ): Promise<number | null> {
+  ): Promise<StickyFound | null> {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const response = await this.fetch(
-        `${API}/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`,
-        { headers: this.headers(token) },
+        `/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`,
+        token,
       );
 
       if (!response.ok) {
@@ -121,7 +135,7 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
       );
 
       if (found) {
-        return found.id;
+        return { id: found.id, body: found.body ?? '' };
       }
       if (comments.length < 100) {
         return null;
@@ -129,13 +143,5 @@ export class GitHubPullRequestComments implements PullRequestCommentsPort {
     }
 
     return null;
-  }
-
-  private headers(token: string): Record<string, string> {
-    return {
-      accept: 'application/vnd.github+json',
-      authorization: `Bearer ${token}`,
-      'content-type': 'application/json',
-    };
   }
 }

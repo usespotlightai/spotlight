@@ -115,15 +115,18 @@ const ranAt = async (input: {
   beganAt: Date;
   taskId: string;
   config: string;
+  at?: string;
+  handedOnTo?: string;
 }): Promise<void> => {
   const endedAt = new Date(input.beganAt.getTime() + 10 * 60 * 1000);
+  const handedOn = input.handedOnTo !== undefined;
 
   await db.insert(schema.runFact).values({
     runId: `run_${randomUUID()}`,
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
     lineId,
-    stationId,
+    stationId: input.at ?? stationId,
     taskId: input.taskId,
     harness: 'claude-code',
     model: 'claude-sonnet-4-5',
@@ -139,14 +142,16 @@ const ranAt = async (input: {
     runningMs: 10 * 60 * 1000,
     endedAs: 'completed',
     ending: 'completed',
-    resolution: 'other',
+    resolution: handedOn ? 'moved-on' : 'other',
     ran: true,
     ranAConfig: false,
     runNumber: 1,
     asked: false,
-    decidingAction: 'accepted',
-    decidingActionAt: endedAt,
-    decidingActionBy: team.owner.value,
+    decidingAction: handedOn ? null : 'accepted',
+    decidingActionAt: handedOn ? null : endedAt,
+    decidingActionBy: handedOn ? null : team.owner.value,
+    passedTo: input.handedOnTo ?? null,
+    passedAt: handedOn ? endedAt : null,
     usageRecorded: true,
     steps: 40,
     errors: 0,
@@ -284,7 +289,7 @@ describe('maintenance from usage', () => {
       stationId,
       state: 'surfaced',
       summary:
-        'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+        'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
       seen: 10,
       tasks: 4,
       settling: null,
@@ -350,7 +355,7 @@ describe('maintenance from usage', () => {
     expect(searches).toHaveLength(1);
     expect(search.stationId).toEqual(StationId.of(stationId));
     expect(search.hypothesis).toContain(
-      'Find a station config that brings it under 0.64 USD per accepted run.\n\nWhat the runs show:\n- Cost per accepted run: $0.84 over the last 10 runs',
+      'Find a station config that brings it under 0.64 USD per successful run.\n\nWhat the runs show:\n- Cost per successful run: $0.84 over the last 10 runs',
     );
     await eventually(async () =>
       (
@@ -401,7 +406,7 @@ describe('maintenance from usage', () => {
     await detection.sweep();
     const reopened = await usagePattern();
     expect(reopened).toMatchObject({ state: 'surfaced', route: null });
-    expect(reopened.summary).toContain('$1.50 per accepted run');
+    expect(reopened.summary).toContain('$1.50 per successful run');
 
     clock.shifted(HOUR_MS);
     await filedNow(reopened.id);
@@ -422,5 +427,60 @@ describe('maintenance from usage', () => {
     clock.shifted(15 * DAY_MS);
     await detection.sweep();
     expect((await usagePattern()).state).toBe('resolved');
+  }, 120_000);
+
+  it('measures a station that hands its work on by the runs it handed on, and finds its cost tripling (R11-P3-24)', async () => {
+    const handsOn = randomUUID();
+    const review = randomUUID();
+    await db
+      .update(schema.station)
+      .set({ position: 3 })
+      .where(
+        and(
+          eq(schema.station.lineId, lineId),
+          eq(schema.station.kind, 'completed'),
+        ),
+      );
+    await insertStations(db, {
+      id: handsOn,
+      workspaceId: team.workspaceId.value,
+      lineId,
+      key: 'implement',
+      name: 'Hand-on Implementation',
+      position: 2,
+      kind: 'work',
+    });
+    const now = clock.now().getTime();
+    const handedOn = async (
+      count: number,
+      cost: number,
+      hoursAgo: (index: number) => number,
+      config: string,
+    ) => {
+      for (let index = 0; index < count; index += 1) {
+        await ranAt({
+          cost,
+          beganAt: new Date(now - hoursAgo(index) * HOUR_MS),
+          taskId: `handed_${index % 5}`,
+          config,
+          at: handsOn,
+          handedOnTo: review,
+        });
+      }
+    };
+    await handedOn(56, 0.166, (index) => 300 - index, FOUND_CONFIG);
+    await handedOn(34, 0.499, (index) => 40 - index, NEW_CONFIG);
+
+    await detection.sweep();
+
+    const found = (await linePatterns()).patterns.find(
+      (each) => each.source === 'usage' && each.stationId === handsOn,
+    );
+    expect(found).toMatchObject({
+      detector: 'cost-outlier',
+      state: 'surfaced',
+      summary:
+        'Hand-on Implementation costs $0.50 per successful run, 3.0× its baseline of $0.17',
+    });
   }, 120_000);
 });

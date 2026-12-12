@@ -1,8 +1,5 @@
 import type { UsageSettling } from '@maintenance/domain/aggregates/pattern.aggregate';
-import {
-  counted,
-  plural,
-} from '@maintenance/domain/services/usage-detectors/finding-text';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { moneyOf } from '@maintenance/domain/services/usage-detectors/money';
 import { tokensOf } from '@maintenance/domain/services/usage-detectors/tokens';
 import {
@@ -47,6 +44,9 @@ export const COST_OUTLIER_RECENT_WITHIN_MS = 14 * DAY_MS;
 
 const COST_OUTLIER_MIN_BASELINE_RUNS = 10;
 
+// How far back it looks for the runs before the agent setup changed.
+const COST_OUTLIER_SINCE_CHANGE_RUNS = 100;
+
 const RULE = USAGE_DETECTOR_RULES['cost-outlier'];
 
 const COST_OUTLIER_SETTLE_RUNS = RULE.settle.runs;
@@ -75,22 +75,25 @@ const currencyOf = (runs: readonly PricedRun[]): string | null => {
   return currencies.size === 1 ? currency : null;
 };
 
-const acceptedOf = (runs: readonly PricedRun[]): number =>
-  runs.filter((each) => each.accepted).length;
+const succeededOf = (runs: readonly PricedRun[]): number =>
+  runs.filter((each) => each.succeeded).length;
 
 const totalOf = (runs: readonly PricedRun[]): number =>
   runs.reduce((sum, each) => sum + each.cost.amount, 0);
 
 const measuredCostOf = (runs: readonly PricedRun[]): number =>
-  rounded(totalOf(runs) / Math.max(acceptedOf(runs), 1));
+  rounded(totalOf(runs) / Math.max(succeededOf(runs), 1));
 
 const baselineCostOf = (runs: readonly PricedRun[]): number | null => {
-  const accepted = acceptedOf(runs);
+  const succeeded = succeededOf(runs);
 
-  return accepted === 0 ? null : rounded(totalOf(runs) / accepted);
+  return succeeded === 0 ? null : rounded(totalOf(runs) / succeeded);
 };
 
-const unitOf = (currency: string): string => `${currency} per accepted run`;
+const unitOf = (currency: string): string => `${currency} per successful run`;
+
+// A finding stored before handed-on runs counted compares with no newer cost.
+const PER_ACCEPTED_RUN = ' per accepted run';
 
 const timesOf = (ratio: number): string => `${ratio.toFixed(1)}×`;
 
@@ -228,7 +231,46 @@ interface Baseline {
   readonly threshold: number;
   readonly currency: string;
   readonly runs: number;
+  readonly beforeChange: boolean;
 }
+
+const sinceOf = (baseline: Baseline): string =>
+  baseline.beforeChange ? 'before its agent setup changed' : 'before';
+
+// A run with no known setup is no other setup.
+const sharedSetupOf = (runs: readonly PricedRun[]): string | null => {
+  const setups = [
+    ...new Set(
+      runs.flatMap((each) =>
+        each.agentFingerprint === null ? [] : [each.agentFingerprint],
+      ),
+    ),
+  ];
+
+  return setups.length === 1 ? (firstOf(setups) ?? null) : null;
+};
+
+// The runs before the recent runs' setup took over; empty when it did not change.
+const beforeChangeOf = (
+  earlier: readonly PricedRun[],
+  recent: readonly PricedRun[],
+  count: number,
+): readonly PricedRun[] => {
+  const setup = sharedSetupOf(recent);
+  let since = earlier.length;
+
+  while (
+    setup !== null &&
+    since > 0 &&
+    [setup, null].includes(earlier[since - 1]?.agentFingerprint ?? null)
+  ) {
+    since -= 1;
+  }
+
+  return setup === null || since === earlier.length
+    ? []
+    : earlier.slice(0, since).slice(-count);
+};
 
 const costProseOf = (input: {
   station: UsageStation;
@@ -239,11 +281,11 @@ const costProseOf = (input: {
   const { station, baseline, measured, which } = input;
   const recent = measured.runs;
   const money = (amount: number) => moneyOf(amount, baseline.currency);
-  const accepted = acceptedOf(recent);
+  const succeeded = succeededOf(recent);
   const times = (measured.value / baseline.amount).toFixed(1);
   const before =
     baseline.runs > 0
-      ? ` over the ${counted(baseline.runs, 'run', 'runs')} before`
+      ? ` over the ${counted(baseline.runs, 'run', 'runs')} ${sinceOf(baseline)}`
       : ' before the fix';
   const limit: ProsePart[] = [
     text('The baseline is '),
@@ -253,27 +295,25 @@ const costProseOf = (input: {
     text(`, ${COST_OUTLIER_TIMES} times the baseline.`),
   ];
   const first: ProsePart[] =
-    accepted === 0
+    succeeded === 0
       ? [
           text('Runs at '),
           stationPart(station),
           text(' cost '),
           value(money(measured.value)),
-          text(` in all over ${which}, and none of them were accepted. `),
+          text(` in all over ${which}, and none of them succeeded. `),
           ...limit,
         ]
       : [
-          text('An accepted run at '),
+          text('A successful run at '),
           stationPart(station),
           text(' costs '),
           value(money(measured.value)),
           text(` over ${which}. `),
           ...limit,
           text(' '),
-          value(accepted),
-          text(
-            ` of ${counted(recent.length, 'run', 'runs')} ${plural(accepted, 'was', 'were')} accepted.`,
-          ),
+          value(succeeded),
+          text(` of ${counted(recent.length, 'run', 'runs')} succeeded.`),
         ];
   const usage = [tokensProseOf(recent), modelProseOf(recent)].flatMap((each) =>
     each === null ? [] : [each],
@@ -281,8 +321,8 @@ const costProseOf = (input: {
 
   return {
     headline:
-      accepted === 0
-        ? `${station.name} runs cost ${COST_OUTLIER_TIMES} times their baseline or more and none were accepted`
+      succeeded === 0
+        ? `${station.name} runs cost ${COST_OUTLIER_TIMES} times their baseline or more and none succeeded`
         : `${station.name} runs cost ${times} times their baseline`,
     paragraphs: [
       first,
@@ -316,19 +356,19 @@ const findingOf = (input: {
         a.runId.value.localeCompare(b.runId.value),
     )
     .slice(0, MAX_FINDING_EXAMPLES);
-  const accepted = acceptedOf(recent);
+  const succeeded = succeededOf(recent);
   const last = recent[recent.length - 1];
   const which = measured.afterFix
     ? `the ${counted(recent.length, 'run', 'runs')} after the fix`
     : `the last ${counted(recent.length, 'run', 'runs')}`;
   const cost: UsageFact =
-    accepted === 0
+    succeeded === 0
       ? {
-          label: 'Cost with no run accepted',
-          value: `${money(measured.value)} over ${which}, none of them accepted`,
+          label: 'Cost with no successful run',
+          value: `${money(measured.value)} over ${which}, none of them succeeded`,
         }
       : {
-          label: 'Cost per accepted run',
+          label: 'Cost per successful run',
           value: `${money(measured.value)} over ${which}`,
         };
 
@@ -338,9 +378,9 @@ const findingOf = (input: {
     subject: null,
     proposal: null,
     summary:
-      accepted === 0
-        ? `${station.name} costs ${money(measured.value)} over ${counted(recent.length, 'run', 'runs')} with none accepted, ${ratio} its baseline of ${money(baseline.amount)} per accepted run`
-        : `${station.name} costs ${money(measured.value)} per accepted run, ${ratio} its baseline of ${money(baseline.amount)}`,
+      succeeded === 0
+        ? `${station.name} costs ${money(measured.value)} over ${counted(recent.length, 'run', 'runs')} with none succeeding, ${ratio} its baseline of ${money(baseline.amount)} per successful run`
+        : `${station.name} costs ${money(measured.value)} per successful run, ${ratio} its baseline of ${money(baseline.amount)}`,
     measure: {
       value: measured.value,
       threshold: baseline.threshold,
@@ -358,10 +398,10 @@ const findingOf = (input: {
         label: 'Baseline',
         value:
           baseline.runs > 0
-            ? `${money(baseline.amount)} over the ${counted(baseline.runs, 'run', 'runs')} before`
+            ? `${money(baseline.amount)} over the ${counted(baseline.runs, 'run', 'runs')} ${sinceOf(baseline)}`
             : `${money(baseline.amount)} before the fix`,
       },
-      { label: 'Accepted runs', value: `${accepted} of ${recent.length}` },
+      { label: 'Successful runs', value: `${succeeded} of ${recent.length}` },
       tokenFactOf(recent, 'input'),
       tokenFactOf(recent, 'output'),
       tokenFactOf(recent, 'cacheRead'),
@@ -374,7 +414,7 @@ const findingOf = (input: {
       runId: each.runId,
       taskId: each.taskId,
       beganAt: each.beganAt,
-      note: `${money(each.cost.amount)}, ${each.accepted ? 'accepted' : 'not accepted'}`,
+      note: `${money(each.cost.amount)}, ${each.succeeded ? 'succeeded' : 'did not succeed'}`,
       output: null,
       steps: [],
     })),
@@ -383,8 +423,47 @@ const findingOf = (input: {
 };
 
 const costOutlierRunsToRead = (baselineRuns: number): number =>
-  baselineRuns + COST_OUTLIER_RECENT_RUNS;
+  baselineRuns + COST_OUTLIER_SINCE_CHANGE_RUNS;
 
+const againstBaseline = (input: {
+  station: UsageStation;
+  recent: readonly PricedRun[];
+  before: readonly PricedRun[];
+  beforeChange: boolean;
+}): UsageFinding | null => {
+  const { recent, before } = input;
+  const currency = currencyOf(before);
+  const amount = baselineCostOf(before);
+
+  if (
+    currency === null ||
+    before.length < COST_OUTLIER_MIN_BASELINE_RUNS ||
+    currencyOf(recent) !== currency ||
+    amount === null ||
+    amount <= 0
+  ) {
+    return null;
+  }
+
+  const threshold = rounded(amount * COST_OUTLIER_TIMES);
+  const value = measuredCostOf(recent);
+
+  return value < threshold
+    ? null
+    : findingOf({
+        station: input.station,
+        measured: { runs: recent, value, afterFix: false },
+        baseline: {
+          amount,
+          threshold,
+          currency,
+          runs: before.length,
+          beforeChange: input.beforeChange,
+        },
+      });
+};
+
+// Against the runs just before, and those before the agent setup changed.
 export const costOutlierFinding = (input: {
   station: UsageStation;
   runs: readonly UsageRun[];
@@ -396,39 +475,32 @@ export const costOutlierFinding = (input: {
   const recent = runs
     .slice(-COST_OUTLIER_RECENT_RUNS)
     .filter((each) => each.beganAt.getTime() >= since);
-  const before = runs
-    .slice(0, runs.length - recent.length)
-    .slice(-input.baselineRuns);
-  const currency = currencyOf(before);
+  const earlier = runs.slice(0, runs.length - recent.length);
 
-  if (
-    currency === null ||
-    before.length < COST_OUTLIER_MIN_BASELINE_RUNS ||
-    currencyOf(recent) !== currency ||
-    recent.length < EVIDENCE.runs ||
-    tasksOf(recent) < EVIDENCE.tasks
-  ) {
+  if (recent.length < EVIDENCE.runs || tasksOf(recent) < EVIDENCE.tasks) {
     return null;
   }
 
-  const amount = baselineCostOf(before);
+  const found = [
+    againstBaseline({
+      station: input.station,
+      recent,
+      before: earlier.slice(-input.baselineRuns),
+      beforeChange: false,
+    }),
+    againstBaseline({
+      station: input.station,
+      recent,
+      before: beforeChangeOf(earlier, recent, input.baselineRuns),
+      beforeChange: true,
+    }),
+  ].flatMap((each) => (each ? [each] : []));
 
-  if (amount === null || amount <= 0) {
-    return null;
-  }
-
-  const threshold = rounded(amount * COST_OUTLIER_TIMES);
-  const value = measuredCostOf(recent);
-
-  if (value < threshold) {
-    return null;
-  }
-
-  return findingOf({
-    station: input.station,
-    measured: { runs: recent, value, afterFix: false },
-    baseline: { amount, threshold, currency, runs: before.length },
-  });
+  return (
+    firstOf(
+      [...found].sort((a, b) => a.measure.threshold - b.measure.threshold),
+    ) ?? null
+  );
 };
 
 const qualifyingOf = (
@@ -463,6 +535,7 @@ export const costOutlierSettling = (input: {
 
   if (
     measure.currency === null ||
+    measure.unit.endsWith(PER_ACCEPTED_RUN) ||
     window.some((each) => each.cost.currency !== measure.currency)
   ) {
     return { kind: 'incomparable' };
@@ -484,6 +557,7 @@ export const costOutlierSettling = (input: {
         threshold: measure.threshold,
         currency: measure.currency,
         runs: 0,
+        beforeChange: false,
       },
     }),
   };

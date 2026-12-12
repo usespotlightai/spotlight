@@ -93,6 +93,13 @@ export class ConfigChangeOutcomeComment {
     return this.copied({ job: this.parts.job.scheduleRetry(now) });
   }
 
+  // GitHub's allowance held the post: it is posted at the reset, and the hold costs no attempt.
+  heldUntil(resetsAt: Date, now: Date): ConfigChangeOutcomeComment {
+    return this.copied({
+      job: this.parts.job.wait(now).scheduleRetryAt(resetsAt),
+    });
+  }
+
   postedThrough(requests: number): ConfigChangeOutcomeComment {
     return this.parts.requests > requests
       ? this.copied({ job: PendingJob.fresh() })

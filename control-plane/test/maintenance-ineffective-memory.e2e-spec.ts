@@ -395,11 +395,11 @@ describe('maintenance of a memory with no effect', () => {
     expect(surfaced.finding?.facts).toEqual(
       expect.arrayContaining([
         {
-          label: 'Accepted with no correction when briefed with it',
+          label: 'Succeeded with no correction when briefed with it',
           value: '4 of 20 runs (20%)',
         },
         {
-          label: 'Accepted with no correction without it',
+          label: 'Succeeded with no correction without it',
           value: '30 of 40 runs since it was approved (75%)',
         },
         { label: 'At best', value: '28.5 points lower, with 95% confidence' },
@@ -678,11 +678,11 @@ describe('maintenance of a memory with no effect', () => {
     ).toEqual(
       expect.arrayContaining([
         {
-          label: 'Accepted with no correction when briefed with it',
+          label: 'Succeeded with no correction when briefed with it',
           value: '4 of 20 runs (20%)',
         },
         {
-          label: 'Accepted with no correction without it',
+          label: 'Succeeded with no correction without it',
           value:
             '32 of 32 runs (100%): 2 since it was approved, 30 before it on the same agent setup',
         },

@@ -189,7 +189,7 @@ const usage = (
     proposal: null,
     facts: [
       {
-        label: 'Cost per accepted run',
+        label: 'Cost per successful run',
         value: '$0.84 over the last 10 runs',
       },
       { label: 'Baseline', value: '$0.32 over the 30 runs before' },
@@ -623,6 +623,26 @@ describe('PatternReview', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       /^A config pull request for the station is open\.$/,
     );
+  });
+
+  it('says why the station refused the search Spotlight asked for, and offers no search it would refuse (R11-P3-24)', () => {
+    showing(
+      usage({
+        waitingReason:
+          'Search is off for the station in the Terraform of the line.',
+      }),
+      'search-refused',
+    );
+
+    expect(
+      screen.getByText(
+        'Search is off for the station in the Terraform of the line.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Search the station' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
 
   it('says what the station search of a pattern is doing and what it spent, judging included (R10-10)', () => {

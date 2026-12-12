@@ -1065,7 +1065,7 @@ export class DetectUsagePatterns {
         {
           count: INEFFECTIVE_MEMORY_WINDOW_RUNS,
           kept: 'any',
-          unlabelled: 'left-out',
+          undecided: 'left-out',
         },
       );
       reads.push({ station, runs, known: known.get(station.id.value) ?? [] });
@@ -1253,7 +1253,7 @@ export class DetectUsagePatterns {
       await this.runs.latest(place, {
         count: 1,
         kept: 'any',
-        unlabelled: 'left-out',
+        undecided: 'left-out',
       }),
       0,
     );
@@ -1303,7 +1303,7 @@ export class DetectUsagePatterns {
     const runs = await this.runs.latest(place, {
       count: detection.read.latest(baselineRuns),
       kept: detection.read.kept,
-      unlabelled: detection.read.unlabelled ?? 'left-out',
+      undecided: detection.read.undecided ?? 'left-out',
     });
 
     for (const finding of detection.findings({
@@ -1427,7 +1427,7 @@ export class DetectUsagePatterns {
       const afterFix = await this.runs.firstAfter(input.place, {
         count,
         kept: read.kept,
-        unlabelled: read.unlabelled ?? 'left-out',
+        undecided: read.undecided ?? 'left-out',
         after: input.fixingSince,
         otherThan: input.scope.otherThan,
       });

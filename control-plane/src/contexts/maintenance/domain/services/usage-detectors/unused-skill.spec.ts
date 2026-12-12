@@ -34,7 +34,7 @@ const run = (hoursAgo: number, change: Partial<UsageRun> = {}): UsageRun => {
     runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
     taskId: TaskId.of(`task_${made % 4}`),
     beganAt: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
-    accepted: true,
+    succeeded: true,
     cost: { amount: 0.3, currency: 'USD' },
     tokens: { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0 },
     context: null,
@@ -82,7 +82,7 @@ describe('the unused skill detector', () => {
       'The last 34 runs at Implementation had the skill our-migrations, and none of them read it. The limit is 30 runs in a row on 2 tasks.',
     );
     expect(shownOf(prose?.paragraphs[1])).toBe(
-      '34 of these 34 runs were accepted without it.',
+      '34 of these 34 runs succeeded without it.',
     );
     expect(prose?.proposal).toBeNull();
   });
@@ -405,7 +405,7 @@ describe('the unused skill detector on a tool', () => {
       { label: 'Runs with the tool', value: '34' },
       { label: 'Runs where it ran', value: '0 of 34' },
     ]);
-    expect(finding.examples[0]?.note).toBe('Accepted, did not run checks');
+    expect(finding.examples[0]?.note).toBe('Succeeded, did not run checks');
   });
 
   it('finds nothing for a tool that one run in the window called', () => {

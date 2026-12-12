@@ -1019,11 +1019,11 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
     subject: null,
     proposal: null,
     summary:
-      'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+      'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
     measure: {
       value: 0.84,
       threshold: 0.64,
-      unit: 'USD per accepted run',
+      unit: 'USD per successful run',
       currency: 'USD',
     },
     runs: 10,
@@ -1031,7 +1031,7 @@ const findingOf = (change: Partial<UsageFindingParts> = {}): UsageFinding =>
     from: at(-3),
     to: at(-1),
     agentFingerprint: 'config_found',
-    facts: [{ label: 'Cost per accepted run', value: '$0.84' }],
+    facts: [{ label: 'Cost per successful run', value: '$0.84' }],
     examples: [
       {
         runId: RunId.of('run_1'),
@@ -1262,7 +1262,7 @@ describe('a pattern from usage', () => {
       {
         kind: 'pattern.surfaced',
         summary:
-          'Implementation costs $0.84 per accepted run, 2.6× its baseline of $0.32',
+          'Implementation costs $0.84 per successful run, 2.6× its baseline of $0.32',
         evidence: {
           source: 'usage',
           detector: 'cost-outlier',
@@ -1306,7 +1306,7 @@ describe('a pattern from usage', () => {
         measure: {
           value: 0.6,
           threshold: 0.64,
-          unit: 'USD per accepted run',
+          unit: 'USD per successful run',
           currency: 'USD',
         },
       }),
@@ -1384,11 +1384,11 @@ describe('a pattern from usage', () => {
   it('keeps the latest finding while it waits for the team', () => {
     const newer = findingOf({
       summary:
-        'Implementation costs $0.90 per accepted run, 2.8× its baseline of $0.32',
+        'Implementation costs $0.90 per successful run, 2.8× its baseline of $0.32',
       measure: {
         value: 0.9,
         threshold: 0.64,
-        unit: 'USD per accepted run',
+        unit: 'USD per successful run',
         currency: 'USD',
       },
     });
@@ -1674,7 +1674,7 @@ describe('a pattern from usage', () => {
             measure: {
               value: 0.84,
               threshold: 0.64,
-              unit: 'USD per accepted run',
+              unit: 'USD per successful run',
               currency: null,
             },
           }),
@@ -1716,7 +1716,7 @@ describe('a pattern from usage', () => {
         measure: {
           value,
           threshold: 0.64,
-          unit: 'USD per accepted run',
+          unit: 'USD per successful run',
           currency: 'USD',
         },
         from,
@@ -1750,7 +1750,7 @@ describe('a pattern from usage', () => {
             measure: {
               value,
               threshold: 0.64,
-              unit: 'USD per accepted run',
+              unit: 'USD per successful run',
               currency: 'USD',
             },
           });

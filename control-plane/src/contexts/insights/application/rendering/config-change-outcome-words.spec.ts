@@ -74,7 +74,7 @@ const closed = closedWith([
     verdict: 'worse',
   }),
   measured({
-    measure: 'cost-per-accepted-run',
+    measure: 'cost-per-successful-run',
     before: 1.5,
     after: 1.25,
     currency: 'USD',
@@ -99,7 +99,7 @@ describe('config change outcome words', () => {
       '| Sent back or held | 10% | 60% | +20% to +80% | Worse |',
     );
     expect(comment).toContain(
-      '| Cost per accepted run | 1.50 USD | 1.25 USD | -0.50 USD to -0.10 USD | Better |',
+      '| Cost per successful run | 1.50 USD | 1.25 USD | -0.50 USD to -0.10 USD | Better |',
     );
     expect(comment).toContain(
       'Runs are compared by size, small with small and large with large.',
@@ -113,12 +113,12 @@ describe('config change outcome words', () => {
           measured({ measure: 'follow-ups-per-run' }),
           measured({ measure: 'sent-back-or-held-rate' }),
           measured({
-            measure: 'cost-per-accepted-run',
+            measure: 'cost-per-successful-run',
             before: 1.5,
             after: null,
             difference: null,
             verdict: null,
-            uncompared: 'no-accepted-run',
+            uncompared: 'no-successful-run',
           }),
         ]),
         stationName: 'Build',
@@ -126,10 +126,10 @@ describe('config change outcome words', () => {
     ]);
 
     expect(comment).toContain(
-      '| Cost per accepted run | 1.50 | Unknown | Not compared | Not compared |',
+      '| Cost per successful run | 1.50 | Unknown | Not compared | Not compared |',
     );
     expect(comment).toContain(
-      '- Cost per accepted run is not compared: no run on one side was accepted, so there is no cost per accepted run.',
+      '- Cost per successful run is not compared: no run on one side succeeded, so there is no cost per successful run.',
     );
   });
 
@@ -147,14 +147,14 @@ describe('config change outcome words', () => {
         outcome: closedWith([
           tooFew('follow-ups-per-run'),
           tooFew('sent-back-or-held-rate'),
-          tooFew('cost-per-accepted-run'),
+          tooFew('cost-per-successful-run'),
         ]),
         stationName: 'Code Review',
       },
     ]);
 
     expect(comment).toContain(
-      '- Follow-ups per run is not compared: only 8 runs before the change count, and a comparison needs 10. A run counts only when a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
+      '- Follow-ups per run is not compared: only 8 runs before the change count, and a comparison needs 10. A run counts only when it handed its work on, a person accepted it, sent it back or held it, or its pull request merged. Runs before the change count only when they are the same size as runs after it.',
     );
   });
 
@@ -163,7 +163,7 @@ describe('config change outcome words', () => {
       [
         measured({ measure: 'follow-ups-per-run' }),
         measured({ measure: 'sent-back-or-held-rate' }),
-        measured({ measure: 'cost-per-accepted-run' }),
+        measured({ measure: 'cost-per-successful-run' }),
         measured({
           measure: 'asked-a-person-rate',
           before: 0,
@@ -231,7 +231,7 @@ describe('config change outcome words', () => {
       measured({ measure: 'follow-ups-per-run', before: 0, after: 0 }),
       measured({ measure: 'sent-back-or-held-rate', before: 0, after: 0 }),
       measured({
-        measure: 'cost-per-accepted-run',
+        measure: 'cost-per-successful-run',
         before: 0.1,
         after: 0.15,
         currency: 'USD',
@@ -265,7 +265,7 @@ describe('config change outcome words', () => {
       '| Run time | 20s | 4m 24s | +3m 20s to +1h 2m | Worse |',
     );
     expect(worsePointsOf(asking)).toEqual([
-      'Cost per accepted run: 0.10 USD before, 0.15 USD after.',
+      'Cost per successful run: 0.10 USD before, 0.15 USD after.',
       'Asked a person: 0% before, 90% after.',
       'Run time: 20s before, 4m 24s after.',
     ]);

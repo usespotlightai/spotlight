@@ -5,7 +5,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type {
-  UnlabelledUsageRuns,
+  UndecidedUsageRuns,
   UsageRun,
   UsageRunsKept,
   UsageStation,
@@ -24,7 +24,7 @@ interface SettleRead {
 
 interface DetectionRead {
   readonly kept: UsageRunsKept;
-  readonly unlabelled?: UnlabelledUsageRuns;
+  readonly undecided?: UndecidedUsageRuns;
   readonly settle: SettleRead;
 
   latest(baselineRuns: number): number;

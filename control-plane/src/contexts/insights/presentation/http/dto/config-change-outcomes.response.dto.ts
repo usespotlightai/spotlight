@@ -48,7 +48,7 @@ export class ChangeMeasureOutcomeResponseDto {
   @ApiProperty({
     enum: CHANGE_MEASURES,
     description:
-      'Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per accepted run, the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it',
+      'Person messages on the task per run between the run end and the decision on it, the share of runs sent back or held as wrong, the cost per successful run (accepted or handed on), the share of runs that asked a person, or the run time in milliseconds from the start of a run to its end, with any wait for an answer. Lower is better for each. An outcome closed before a measure was added has none for it',
   })
   readonly measure: string;
 
@@ -88,7 +88,7 @@ export class ChangeMeasureOutcomeResponseDto {
   @ApiProperty({
     enum: [...UNCOMPARED_CAUSES, null],
     nullable: true,
-    description: `Why the measure has no verdict: fewer than ${OUTCOME_WINDOW_RUNS} counted runs before or after the change, costs in different currencies, no accepted run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict`,
+    description: `Why the measure has no verdict: fewer than ${OUTCOME_WINDOW_RUNS} counted runs before or after the change, costs in different currencies, no successful run to price on one side, or a newer change that took effect before the window was full. None where it has a verdict`,
   })
   readonly uncompared: string | null;
 

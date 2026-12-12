@@ -53,7 +53,7 @@ const MEMORY: UsageMemory = {
 let made = 0;
 
 interface Described {
-  readonly accepted: boolean;
+  readonly succeeded: boolean;
   readonly via?: 'briefed' | 'during-run' | null;
   readonly task?: string;
   readonly at?: Date;
@@ -68,7 +68,7 @@ const run = (described: Described): UsageRun => {
     runId: RunId.of(`run_${String(made).padStart(4, '0')}`),
     taskId: TaskId.of(described.task ?? `task_${made % 4}`),
     beganAt: described.at ?? new Date(NOW.getTime() - (1000 - made) * 60_000),
-    accepted: described.accepted,
+    succeeded: described.succeeded,
     cost: null,
     tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
     context: null,
@@ -117,11 +117,11 @@ const correctedOf = (all: readonly UsageRun[]): CorrectedRuns =>
 
 const runs = (
   count: number,
-  accepted: number,
+  succeeded: number,
   via: Described['via'],
 ): UsageRun[] =>
   Array.from({ length: count }, (_, index) =>
-    run({ accepted: index < accepted, via }),
+    run({ succeeded: index < succeeded, via }),
   );
 
 const window = (input: {
@@ -167,9 +167,9 @@ const shownOf = (paragraph: ProseParagraph | undefined): string =>
     .map((each) => (each.kind === 'station' ? each.name : each.text))
     .join('');
 
-describe('the accepted share interval', () => {
+describe('the success share interval', () => {
   it('gives the Wilson score interval of one share', () => {
-    const interval = wilsonInterval({ accepted: 81, runs: 263 });
+    const interval = wilsonInterval({ succeeded: 81, runs: 263 });
 
     expect(interval.lower).toBeCloseTo(0.2553, 4);
     expect(interval.upper).toBeCloseTo(0.3662, 4);
@@ -177,16 +177,16 @@ describe('the accepted share interval', () => {
 
   it('gives Newcombe’s hybrid score interval of the difference of two shares', () => {
     const interval = differenceInterval(
-      { accepted: 56, runs: 70 },
-      { accepted: 48, runs: 80 },
+      { succeeded: 56, runs: 70 },
+      { succeeded: 48, runs: 80 },
     );
 
     expect(interval.lower).toBeCloseTo(0.0524, 4);
     expect(interval.upper).toBeCloseTo(0.3339, 4);
 
     const small = differenceInterval(
-      { accepted: 9, runs: 10 },
-      { accepted: 3, runs: 10 },
+      { succeeded: 9, runs: 10 },
+      { succeeded: 3, runs: 10 },
     );
 
     expect(small.lower).toBeCloseTo(0.1705, 4);
@@ -223,17 +223,17 @@ describe('the ineffective memory detector', () => {
     });
   });
 
-  it('reads as the accepted share with and without the memory, against the effect it must have to help', () => {
+  it('reads as the success share with and without the memory, against the effect it must have to help', () => {
     const { prose } = ineffective();
 
     expect(prose?.headline).toBe(
       'Implementation runs do worse with the memory delivery/implementation/pnpm-in-web',
     );
     expect(shownOf(prose?.paragraphs[0])).toBe(
-      'The memory delivery/implementation/pnpm-in-web says “Use pnpm, not npm, in the web folder.” It briefed 20 of the last 60 runs at Implementation. 4 of these runs were accepted with no correction. That is 20%. Without the memory, 30 of 40 runs were accepted with no correction. That is 75%. To help, a memory must raise the accepted share by 10 points or more.',
+      'The memory delivery/implementation/pnpm-in-web says “Use pnpm, not npm, in the web folder.” It briefed 20 of the last 60 runs at Implementation. 4 of these runs succeeded with no correction. That is 20%. Without the memory, 30 of 40 runs succeeded with no correction. That is 75%. To help, a memory must raise the success share by 10 points or more.',
     );
     expect(shownOf(prose?.paragraphs[1])).toBe(
-      'With 95% confidence, the memory lowers the accepted share by 28.5 points or more. The agents read the memory during 0 of the last 60 runs.',
+      'With 95% confidence, the memory lowers the success share by 28.5 points or more. The agents read the memory during 0 of the last 60 runs.',
     );
     expect(prose?.proposal).toBeNull();
   });
@@ -267,11 +267,11 @@ describe('the ineffective memory detector', () => {
           'delivery/implementation/pnpm-in-web: Use pnpm, not npm, in the web folder.',
       },
       {
-        label: 'Accepted with no correction when briefed with it',
+        label: 'Succeeded with no correction when briefed with it',
         value: '4 of 20 runs (20%)',
       },
       {
-        label: 'Accepted with no correction without it',
+        label: 'Succeeded with no correction without it',
         value: '28 of 38 runs since it was approved (74%)',
       },
       { label: 'Difference', value: '54 points lower' },
@@ -296,7 +296,7 @@ describe('the ineffective memory detector', () => {
       notAccepted.map((each) => [
         each.runId,
         each.beganAt,
-        'Not accepted, briefed with it',
+        'Did not succeed, briefed with it',
       ]),
     );
   });
@@ -344,11 +344,11 @@ describe('the ineffective memory detector', () => {
 
     expect(finding?.facts.slice(1, 5)).toEqual([
       {
-        label: 'Accepted with no correction when briefed with it',
+        label: 'Succeeded with no correction when briefed with it',
         value: '0 of 20 runs (0%)',
       },
       {
-        label: 'Accepted with no correction without it',
+        label: 'Succeeded with no correction without it',
         value: '38 of 40 runs since it was approved (95%)',
       },
       { label: 'Difference', value: '95 points lower' },
@@ -374,11 +374,11 @@ describe('the ineffective memory detector', () => {
     ).not.toBeNull();
 
     expect(
-      differenceInterval({ accepted: 3, runs: 10 }, { accepted: 8, runs: 10 })
+      differenceInterval({ succeeded: 3, runs: 10 }, { succeeded: 8, runs: 10 })
         .upper,
     ).toBeLessThan(0);
     expect(
-      exactLowerTail({ accepted: 3, runs: 10 }, { accepted: 8, runs: 10 }),
+      exactLowerTail({ succeeded: 3, runs: 10 }, { succeeded: 8, runs: 10 }),
     ).toBeCloseTo(0.0349, 4);
     expect(
       found(
@@ -413,7 +413,7 @@ describe('the ineffective memory detector', () => {
     });
 
     expect(found([...briefed, ...runs(3, 0, 'during-run')])?.facts[2]).toEqual({
-      label: 'Accepted with no correction without it',
+      label: 'Succeeded with no correction without it',
       value: '28 of 37 runs since it was approved (76%)',
     });
   });
@@ -450,7 +450,7 @@ describe('the ineffective memory detector', () => {
 
     const oneTask = [
       ...Array.from({ length: 20 }, () =>
-        run({ accepted: false, via: 'briefed', task: 'task_only' }),
+        run({ succeeded: false, via: 'briefed', task: 'task_only' }),
       ),
       ...runs(40, 30, null),
     ];
@@ -498,7 +498,7 @@ describe('the ineffective memory detector', () => {
   });
 
   const runOf = fc.record({
-    accepted: fc.boolean(),
+    succeeded: fc.boolean(),
     corrected: fc.boolean(),
     via: fc.constantFrom('briefed' as const, 'during-run' as const, null),
     task: fc.constantFrom('a', 'b', 'c'),
@@ -509,7 +509,7 @@ describe('the ineffective memory detector', () => {
 
   const described = (each: RunOf): UsageRun =>
     run({
-      accepted: each.accepted,
+      succeeded: each.succeeded,
       via: each.via,
       task: each.task,
       at: new Date(NOW.getTime() - each.minutesAgo * 60_000),
@@ -525,11 +525,11 @@ describe('the ineffective memory detector', () => {
     };
   };
 
-  it('reports no memory when every run is accepted with no correction', () => {
+  it('reports no memory when every run is succeeded with no correction', () => {
     fc.assert(
       fc.property(fc.array(runOf, { maxLength: 90 }), (all) => {
         expect(
-          found(all.map((each) => described({ ...each, accepted: true }))),
+          found(all.map((each) => described({ ...each, succeeded: true }))),
         ).toBeNull();
       }),
     );
@@ -552,8 +552,8 @@ describe('the ineffective memory detector', () => {
         const readOnly = (each: UsageRun) =>
           !briefed(each) && each.memories.duringRun.includes(MEMORY.id);
         const share = (of: readonly UsageRun[]) => ({
-          accepted: of.filter(
-            (each) => each.accepted && !corrected.includes(each),
+          succeeded: of.filter(
+            (each) => each.succeeded && !corrected.includes(each),
           ).length,
           runs: of.length,
         });
@@ -569,9 +569,9 @@ describe('the ineffective memory detector', () => {
         const upper = judged ? differenceInterval(withIt, without).upper : 1;
         const reportable =
           judged &&
-          ((without.runs - without.accepted >= 3 && upper < MIN_EFFECT) ||
+          ((without.runs - without.succeeded >= 3 && upper < MIN_EFFECT) ||
             (without.runs >= 10 &&
-              without.accepted >= 3 &&
+              without.succeeded >= 3 &&
               upper < 0 &&
               exactLowerTail(withIt, without) < 0.025));
 
@@ -619,7 +619,7 @@ describe('the ineffective memory detector', () => {
           };
           const before = earlier.map((each) =>
             run({
-              accepted: each.accepted,
+              succeeded: each.succeeded,
               via: null,
               task: each.task,
               at: new Date(
@@ -671,7 +671,7 @@ describe('judging a memory on runs a person corrected', () => {
     readonly setup?: string;
   }) =>
     run({
-      accepted: true,
+      succeeded: true,
       via: input.via === undefined ? 'briefed' : input.via,
       task: input.task,
       at: at(input.time),
@@ -793,11 +793,11 @@ describe('judging a memory on runs a person corrected', () => {
           'glossary/acronyms: Glossary entries for acronyms (SLO, SLA, SMS, MTTR, RCA, MT…',
       },
       {
-        label: 'Accepted with no correction when briefed with it',
+        label: 'Succeeded with no correction when briefed with it',
         value: '3 of 16 runs (19%)',
       },
       {
-        label: 'Accepted with no correction without it',
+        label: 'Succeeded with no correction without it',
         value: '10 of 10 runs since it was approved (100%)',
       },
       { label: 'Difference', value: '81 points lower' },
@@ -806,9 +806,9 @@ describe('judging a memory on runs a person corrected', () => {
       { label: 'Read during the run', value: 'In 1 of the last 28 runs' },
     ]);
     expect(finding?.examples.map((each) => each.note)).toEqual([
-      'Accepted after a correction, briefed with it',
-      'Accepted after a correction, briefed with it',
-      'Accepted after a correction, briefed with it',
+      'Succeeded after a correction, briefed with it',
+      'Succeeded after a correction, briefed with it',
+      'Succeeded after a correction, briefed with it',
     ]);
   });
 
@@ -819,7 +819,7 @@ describe('judging a memory on runs a person corrected', () => {
     );
 
     expect(finding?.facts[1]).toEqual({
-      label: 'Accepted with no correction when briefed with it',
+      label: 'Succeeded with no correction when briefed with it',
       value: '6 of 16 runs (38%)',
     });
   });
@@ -846,7 +846,7 @@ describe('judging a memory briefed to nearly every run', () => {
     new Date(M2.standingSince.getTime() + (index + 1) * 60 * 60 * 1000);
   const before = (index: number, setup = SETUP) =>
     run({
-      accepted: index % 5 !== 0,
+      succeeded: index % 5 !== 0,
       via: null,
       task: `task_before_${index}`,
       at: new Date(M2.standingSince.getTime() - (index + 1) * 60 * 60 * 1000),
@@ -855,7 +855,7 @@ describe('judging a memory briefed to nearly every run', () => {
   const LATEST = [
     ...Array.from({ length: 53 }, (_, index) =>
       run({
-        accepted: index % 3 === 0,
+        succeeded: index % 3 === 0,
         via: 'briefed',
         task: `task_${index}`,
         at: since(index),
@@ -864,7 +864,7 @@ describe('judging a memory briefed to nearly every run', () => {
     ),
     ...Array.from({ length: 7 }, (_, index) =>
       run({
-        accepted: index < 2,
+        succeeded: index < 2,
         via: null,
         task: `task_unbriefed_${index}`,
         at: since(53 + index),
@@ -892,11 +892,11 @@ describe('judging a memory briefed to nearly every run', () => {
 
     expect(finding?.facts.slice(1, 6)).toEqual([
       {
-        label: 'Accepted with no correction when briefed with it',
+        label: 'Succeeded with no correction when briefed with it',
         value: '18 of 53 runs (34%)',
       },
       {
-        label: 'Accepted with no correction without it',
+        label: 'Succeeded with no correction without it',
         value:
           '34 of 47 runs (72%): 7 since it was approved, 40 before it on the same agent setup',
       },
@@ -915,7 +915,7 @@ describe('judging a memory briefed to nearly every run', () => {
     const otherSetup = BEFORE.map((_, index) => before(index, 'setup_other'));
     const older = Array.from({ length: 40 }, (_, index) =>
       run({
-        accepted: true,
+        succeeded: true,
         via: null,
         task: `task_older_${index}`,
         at: new Date(
