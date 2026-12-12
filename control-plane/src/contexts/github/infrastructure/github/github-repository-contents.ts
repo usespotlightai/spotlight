@@ -1,5 +1,6 @@
 import { BranchTakenError } from '@github/application/errors/branch-taken.error';
 import { RepositoryFileUnwritableError } from '@github/application/errors/repository-file-unwritable.error';
+import { RepositoryFolderTooLargeError } from '@github/application/errors/repository-folder-too-large.error';
 import { RepositoryUnreachableError } from '@github/application/errors/repository-unreachable.error';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import type {
@@ -15,6 +16,11 @@ import {
   call,
   sending,
 } from '@github/infrastructure/github/github.rest';
+import {
+  inTurns,
+  RecentReads,
+} from '@github/infrastructure/github/recent-reads';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -29,6 +35,20 @@ const UNPROCESSABLE = 422;
 const FILE_MODE = '100644';
 
 const SYMLINK_MODE = '120000';
+
+// Blob reads in flight at once for one folder: GitHub limits a burst of concurrent calls on top of the hourly allowance.
+const READS_AT_ONCE = 8;
+
+// What the reads kept in memory may hold, in characters of text.
+const KEPT_TEXT = 32 * 1024 * 1024;
+
+// A commit or blob named by its full hash, which no push can move.
+const FIXED = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+interface FileAtCommit {
+  readonly content: string;
+  readonly blobSha: string;
+}
 
 interface TreeEntry {
   readonly path?: string;
@@ -88,7 +108,34 @@ const shaOf = (answer: Sha, operation: string): string => {
 const pathIn = (path: string): string =>
   path.split('/').map(encodeURIComponent).join('/');
 
+// An entry costs its path and hash, plus what a JavaScript object of four fields costs beside them.
+const ENTRY_COST = 160;
+
+const sizeOfTree = (tree: readonly TreeEntry[]): number =>
+  tree.reduce((size, each) => size + (each.path?.length ?? 0) + ENTRY_COST, 0);
+
+// Only the fields a listing uses are kept: GitHub's answer also names each entry's size and API URL.
+const keptOf = ({ path, mode, type, sha }: TreeEntry): TreeEntry => ({
+  path,
+  mode,
+  type,
+  sha,
+});
+
 export class GitHubRepositoryContents implements RepositoryContentsPort {
+  // Keyed by workspace as well, so a read one installation could make never answers another.
+  readonly #blobs = new RecentReads<string>(KEPT_TEXT, (text) => text.length);
+
+  readonly #trees = new RecentReads<readonly TreeEntry[]>(
+    KEPT_TEXT,
+    sizeOfTree,
+  );
+
+  readonly #files = new RecentReads<FileAtCommit | null>(
+    KEPT_TEXT,
+    (file) => file?.content.length ?? 0,
+  );
+
   constructor(private readonly access: RepositoryAccessPort) {}
 
   async fileAt(
@@ -109,6 +156,26 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       ),
       'reading a commit',
     );
+    const key = `${workspaceId.value}:${repository.value}@${commit}:${path}`;
+
+    // Read once into a local: a file too large to keep is not kept, and must not read as missing.
+    let file = this.#files.get(key);
+
+    if (file === undefined) {
+      file = await this.readFile(workspaceId, repository, path, commit, token);
+      this.#files.set(key, file);
+    }
+
+    return file ? { ...file, commit, defaultBranch } : null;
+  }
+
+  private async readFile(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    path: string,
+    commit: string,
+    token: string,
+  ): Promise<FileAtCommit | null> {
     const response = await call(
       `${this.at(repository)}/contents/${pathIn(path)}?ref=${commit}`,
       token,
@@ -136,9 +203,9 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     const content =
       found.encoding === 'base64' && found.content !== undefined
         ? decoded(found.content)
-        : await this.blob(repository, found.sha, token);
+        : await this.blob(repository, found.sha, token, workspaceId);
 
-    return { content, blobSha: found.sha, commit, defaultBranch };
+    return { content, blobSha: found.sha };
   }
 
   async headOf(
@@ -186,20 +253,16 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       return [];
     }
 
-    return Promise.all(
-      found.flatMap(({ type, name, sha }) =>
-        type === 'dir' || !nonEmpty(name)
-          ? []
-          : [
-              (async () => ({
-                name,
-                content:
-                  type === 'file' && nonEmpty(sha)
-                    ? await this.blob(repository, sha, token)
-                    : null,
-              }))(),
-            ],
-      ),
+    return inTurns(
+      found.filter(({ type, name }) => type !== 'dir' && nonEmpty(name)),
+      READS_AT_ONCE,
+      async ({ type, name, sha }) => ({
+        name: name ?? '',
+        content:
+          type === 'file' && nonEmpty(sha)
+            ? await this.blob(repository, sha, token, workspaceId)
+            : null,
+      }),
     );
   }
 
@@ -208,8 +271,46 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     repository: Repository,
     directory: string,
     ref: string,
+    limit?: number,
   ): Promise<readonly RepositoryFileContent[]> {
     const token = await this.tokenFor(workspaceId);
+    const prefix = directory ? `${directory}/` : '';
+    const files = (
+      await this.treeAt(workspaceId, repository, ref, token)
+    ).flatMap(({ type, mode, path, sha }) =>
+      type === 'blob' &&
+      mode === FILE_MODE &&
+      nonEmpty(path) &&
+      path.startsWith(prefix) &&
+      nonEmpty(sha)
+        ? [{ path, sha }]
+        : [],
+    );
+
+    if (limit !== undefined && files.length > limit) {
+      throw new RepositoryFolderTooLargeError(directory, files.length, limit);
+    }
+
+    return inTurns(files, READS_AT_ONCE, async ({ path, sha }) => ({
+      path,
+      content: await this.blob(repository, sha, token, workspaceId),
+    }));
+  }
+
+  // The whole tree at a commit, read once per commit: a tree named by a commit's hash never changes.
+  private async treeAt(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    ref: string,
+    token: string,
+  ): Promise<readonly TreeEntry[]> {
+    const key = `${workspaceId.value}:${repository.value}@${ref}`;
+    const kept = this.#trees.get(key);
+
+    if (kept) {
+      return kept;
+    }
+
     const response = await call(
       `${this.at(repository)}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
       token,
@@ -219,27 +320,19 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
       return [];
     }
 
-    const found = await answered<Tree>(
-      response,
-      `GitHub would not list the files of ${repository.value} at ${ref}`,
-    );
-    const prefix = directory ? `${directory}/` : '';
+    const tree =
+      (
+        await answered<Tree>(
+          response,
+          `GitHub would not list the files of ${repository.value} at ${ref}`,
+        )
+      ).tree ?? [];
 
-    return Promise.all(
-      (found.tree ?? []).flatMap(({ type, mode, path, sha }) =>
-        type === 'blob' &&
-        mode === FILE_MODE &&
-        path?.startsWith(prefix) &&
-        nonEmpty(sha)
-          ? [
-              (async () => ({
-                path,
-                content: await this.blob(repository, sha, token),
-              }))(),
-            ]
-          : [],
-      ),
-    );
+    if (FIXED.test(ref)) {
+      this.#trees.set(key, tree.map(keptOf));
+    }
+
+    return tree;
   }
 
   async pathsAt(
@@ -474,13 +567,27 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     repository: Repository,
     sha: string,
     token: string,
+    workspaceId: WorkspaceId,
   ): Promise<string> {
-    const found = await answered<BlobContents>(
-      await call(`${this.at(repository)}/git/blobs/${sha}`, token),
-      `GitHub would not return blob ${sha}`,
+    const key = `${workspaceId.value}:${repository.value}#${sha}`;
+    const kept = this.#blobs.get(key);
+
+    if (kept !== undefined) {
+      return kept;
+    }
+
+    const found = decoded(
+      (
+        await answered<BlobContents>(
+          await call(`${this.at(repository)}/git/blobs/${sha}`, token),
+          `GitHub would not return blob ${sha}`,
+        )
+      ).content,
     );
 
-    return decoded(found.content);
+    this.#blobs.set(key, found);
+
+    return found;
   }
 
   private async defaultBranch(
@@ -490,6 +597,16 @@ export class GitHubRepositoryContents implements RepositoryContentsPort {
     const response = await call(this.at(repository), token);
 
     if (response.status === NOT_FOUND || response.status === FORBIDDEN) {
+      // A refusal for the rate limit says nothing of access: it is thrown as the limit, to try again once it resets.
+      await answered(
+        response,
+        `GitHub would not return ${repository.value}`,
+      ).catch((error: unknown) => {
+        if (error instanceof UpstreamLimitError) {
+          throw error;
+        }
+      });
+
       throw new RepositoryUnreachableError(repository.value);
     }
 

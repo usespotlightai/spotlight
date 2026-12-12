@@ -370,7 +370,7 @@ export class PatternViews {
   async detail(pattern: Pattern): Promise<PatternDetailDto> {
     const now = this.clock.now();
     const { evidence } = pattern;
-    const onLine = await this.patterns.ofLine(pattern.lineId);
+    const onLine = await this.patterns.ofLine(pattern.lineId, 'skip');
     const route = await this.routeOf(pattern);
     const line = await this.lines.line(pattern.lineId);
     const routing = routingOf(line);
@@ -498,7 +498,7 @@ export class PatternViews {
       await Promise.all(
         lines.map(
           async (lineId) =>
-            [lineId.value, await this.patterns.ofLine(lineId)] as const,
+            [lineId.value, await this.patterns.ofLine(lineId, 'skip')] as const,
         ),
       ),
     );
