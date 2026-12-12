@@ -114,6 +114,7 @@ const lineWorking = (repositories: readonly string[]): LineMap => {
 
   return partial<LineMap>({
     opening: (name: RepositoryName | null) => repositoriesOfLine.opening(name),
+    stationAt: () => null,
   });
 };
 
@@ -733,14 +734,34 @@ describe('a pull request GitHub’s API limit kept from opening', () => {
     expect(saved).toEqual([]);
   });
 
-  it('is let go, and said, when GitHub refuses it for another reason', async () => {
-    const { openHeld, holds, warned } = opening({ connected: false });
+  it('is let go, and said on the task, when GitHub refuses it for another reason', async () => {
+    const { openHeld, holds, warned, saved } = opening({ connected: false });
     holds.set('task_1:acme/widgets', heldFor());
 
     await openHeld(task(), heldFor());
 
     expect(holds.size).toBe(0);
     expect(warned).toHaveLength(1);
+    expect(saved[saved.length - 1]?.notes.slice(-1)[0]?.body.value).toMatch(
+      /^Spotlight did not open the held pull request in acme\/widgets: .+\.$/,
+    );
+  });
+
+  it('is let go, and said on the task, once GitHub refused it six times', async () => {
+    const { openHeld, holds, saved } = opening({ limitedUntil: RESET });
+    let hold = heldFor();
+
+    for (let tries = 0; tries < 6; tries += 1) {
+      holds.set('task_1:acme/widgets', hold);
+      await openHeld(task(), hold);
+      hold = holds.get('task_1:acme/widgets') ?? hold;
+    }
+
+    expect(holds.size).toBe(0);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.notes.slice(-1)[0]?.body.value).toBe(
+      'Spotlight did not open the held pull request in acme/widgets: GitHub would not open the pull request: the API limit resets at 09:40 UTC.',
+    );
   });
 
   it('ends the hold once the run opens the pull request itself', async () => {

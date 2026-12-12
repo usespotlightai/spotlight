@@ -8,6 +8,11 @@ export const BackgroundWork = {
     return background.run(true, work);
   },
 
+  /** Work started from background work that is not its own, such as delivering every context's events: live again. */
+  outside<T>(work: () => T): T {
+    return background.exit(work);
+  },
+
   get running(): boolean {
     return background.getStore() === true;
   },

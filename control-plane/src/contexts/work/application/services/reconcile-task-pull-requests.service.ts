@@ -1,4 +1,5 @@
 import type { PullRequestReconciliationPort } from '@github/application/ports/pull-request-reconciliation.port';
+import { UpstreamLimitError } from '@shared-kernel/application/errors/upstream-limit.error';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -27,10 +28,12 @@ const TOO_MANY = 429;
 
 const FORBIDDEN = 403;
 
+// Spotlight itself refuses a background read once the allowance left is kept for live work, with no status.
 const rateLimited = (error: unknown): boolean =>
-  error instanceof UpstreamError &&
-  error.retryable &&
-  (error.status === TOO_MANY || error.status === FORBIDDEN);
+  error instanceof UpstreamLimitError ||
+  (error instanceof UpstreamError &&
+    error.retryable &&
+    (error.status === TOO_MANY || error.status === FORBIDDEN));
 
 class RateLimited extends Error {}
 

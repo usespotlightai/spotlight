@@ -22,6 +22,8 @@ import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import type { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { RepositoryName } from '@work/domain/value-objects/repository-name.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
 
 interface PullRequestFor {
   readonly runId: RunId;
@@ -187,7 +189,7 @@ export class OpenPullRequest {
     await this.holds.release(hold.taskId, hold.repository);
   }
 
-  // A limit, or GitHub not answering, waits for the next try; anything else ends the hold, said in the log.
+  // A limit, or GitHub not answering, waits for the next try; anything else ends the hold, said on the task, as the run was told Spotlight would open it.
   private async heldAgain(
     hold: PullRequestOpeningHold,
     error: unknown,
@@ -206,7 +208,6 @@ export class OpenPullRequest {
       return;
     }
 
-    await this.holds.release(hold.taskId, hold.repository);
     this.logger.warn(
       {
         err: error,
@@ -215,6 +216,27 @@ export class OpenPullRequest {
       },
       'Spotlight could not open a pull request GitHub’s API limit held',
     );
+    await this.holds.release(hold.taskId, hold.repository);
+    await this.transaction.inTransaction(async () => {
+      const current = await this.tasks.find(hold.taskId);
+      const line = current
+        ? await this.lines.findByStation(current.stationId)
+        : null;
+
+      if (line && current?.takesHeldPullRequestIn(hold.repository)) {
+        await this.tasks.save(
+          current.notedByStation({
+            line,
+            body: TaskNoteBody.heldPullRequestNotOpened(
+              hold.repository,
+              error instanceof Error ? error.message : String(error),
+            ),
+            at: now,
+            voice: Voice.station(),
+          }),
+        );
+      }
+    });
   }
 
   private async found(taskId: TaskId): Promise<Task> {
