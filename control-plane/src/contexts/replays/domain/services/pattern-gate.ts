@@ -15,7 +15,7 @@ import {
   CLASSING_TASKS,
   type PatternAim,
 } from '@replays/domain/value-objects/pattern-aim.vo';
-import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // The tasks a tally counts: the pattern's own, or the gate tasks recorded after its evidence pack was frozen.
 interface TallyTasks {
@@ -280,7 +280,7 @@ export const spentGateTasksOf = (
 export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
   aim !== null && aim !== undefined && !aim.provesOnCanary && !aim.quiet;
 
-// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones; at a quiet station the first few the set holds, enough to class the pattern on tasks its gate does not count.
+// The tasks a split holds out none of: the pattern's, all of them when gate (a) waits for new ones, else the first few the set holds; and for a conditional signal the first few others, so its seed can class it station-wide (R11-P3-36).
 export const gatedTasksOf = (
   aim: PatternAim | null | undefined,
   entries: readonly { readonly taskId: TaskId }[],
@@ -289,11 +289,21 @@ export const gatedTasksOf = (
     return [];
   }
 
-  return aim.quiet
+  const inSet = [...new Set(entries.map((each) => each.taskId.value))];
+  const own = aim.quiet
     ? aim.tasks
-        .filter((task) => entries.some((each) => each.taskId.equals(task)))
-        .slice(0, CLASSING_TASKS)
+        .filter((task) => inSet.includes(task.value))
+        .slice(0, aim.classingTasks)
     : aim.tasks;
+  const others =
+    aim.gate === 'conditional'
+      ? inSet
+          .filter((task) => !aim.isPatternTask(TaskId.of(task)))
+          .slice(0, CLASSING_TASKS)
+          .map((task) => TaskId.of(task))
+      : [];
+
+  return [...own, ...others];
 };
 
 // Decided before the search starts: a pattern that came too rarely to show on enough new tasks within the wait is gated at a quiet station, on held-out tasks once its seed classed it, else by a canary.

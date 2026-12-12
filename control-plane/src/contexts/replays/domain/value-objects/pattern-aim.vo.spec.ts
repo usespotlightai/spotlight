@@ -123,7 +123,7 @@ describe('the pattern a search aims at', () => {
     expect(aim().reproducedAs(seen(1, 4)).rateCause).toBe('rare');
     expect(aim().reproducedAs(seen(0, 4)).rateCause).toBe('rare');
     expect(aim('conditional').reproducedAs(seen(4, 4, 4, 4)).rateCause).toBe(
-      'few-tasks',
+      'too-few',
     );
     expect(aim('conditional').reproducedAs(seen(4, 5, 5, 5)).rateCause).toBe(
       'unbound',
@@ -142,7 +142,14 @@ describe('the pattern a search aims at', () => {
     });
 
     expect(few.failureKind).toBe('rate');
-    expect(few.rateCause).toBe('few-tasks');
+    expect(few.rateCause).toBe('too-few');
+    expect(
+      aim('conditional').reproducedAs({
+        ...seen(6, 6, 4, 4),
+        tasks: 3,
+        otherTasks: 1,
+      }).rateCause,
+    ).toBe('too-few');
   });
 
   it('classes station-wide on the fewest pattern tasks a quiet split keeps searched, on their paired replays (R11-P3-36)', () => {

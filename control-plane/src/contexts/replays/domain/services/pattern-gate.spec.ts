@@ -517,21 +517,42 @@ describe('how a pattern search proves its fix', () => {
     expect(provenAimOf(rare, gate)).toBe(rare);
   });
 
-  it('holds out none of the first three pattern tasks a quiet station’s set holds, enough for its seed to class the pattern station-wide on tasks gate (a) does not count (DOP-59, R11-P3-36)', () => {
+  it('holds out none of the first two pattern tasks a quiet station’s set holds, so its seed classes the pattern on tasks gate (a) does not count (DOP-59)', () => {
     const rare = provenAimOf(at(3, 14), gate);
     const inSet = (...tasks: string[]) =>
       tasks.map((each) => ({ taskId: TaskId.of(each) }));
 
     expect(
-      gatedTasksOf(rare, inSet('a', 'b', 'c', 'd', 'x')).map(
-        (each) => each.value,
-      ),
-    ).toEqual(['a', 'b', 'c']);
+      gatedTasksOf(rare, inSet('a', 'b', 'c', 'x')).map((each) => each.value),
+    ).toEqual(['a', 'b']);
     expect(
       gatedTasksOf(rare, inSet('b', 'd', 'e', 'x')).map((each) => each.value),
-    ).toEqual(['b', 'd', 'e']);
+    ).toEqual(['b', 'd']);
     expect(gatedTasksOf(AIM, inSet('x'))).toEqual(AIM.tasks);
     expect(gatedTasksOf(rare.forCanary(), inSet('a'))).toEqual([]);
+  });
+
+  it('keeps enough of a conditional signal’s own and other tasks searched for its seed to class it station-wide (R11-P3-36)', () => {
+    const conditional = PatternAim.of({
+      code: AIM.code,
+      shows: AIM.shows,
+      gate: 'conditional',
+      tasks: TASKS.map((each) => TaskId.of(each)),
+      runs: [],
+      quiet: true,
+    });
+    const inSet = (...tasks: string[]) =>
+      tasks.map((each) => ({ taskId: TaskId.of(each) }));
+
+    expect(
+      gatedTasksOf(
+        conditional,
+        inSet('a', 'b', 'c', 'd', 'x', 'y', 'z', 'w'),
+      ).map((each) => each.value),
+    ).toEqual(['a', 'b', 'c', 'x', 'y', 'z']);
+    expect(
+      gatedTasksOf(conditional, inSet('a', 'b', 'x')).map((each) => each.value),
+    ).toEqual(['a', 'b', 'x']);
   });
 });
 

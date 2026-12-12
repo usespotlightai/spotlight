@@ -22,7 +22,7 @@ describe('why a pattern waits for a canary', () => {
       'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 0 of 4 replays of the other tasks. It showed in fewer than half the replays of its own tasks, so it does not recur on them, and a replay cannot tell a fix from chance. It waits for a canary on live tasks.',
     );
     expect(notReplayProvable(aimShowing(4, 4))).toBe(
-      'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 4 of 4 replays of 2 of its tasks, and in 4 of 4 replays of the other tasks. It showed on every replay, but on too few of its tasks to tell from chance. It waits for a canary on live tasks.',
+      'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 4 of 4 replays of 2 of its tasks, and in 4 of 4 replays of the other tasks. It showed on every replay, but on too few replays to tell from chance. It waits for a canary on live tasks.',
     );
     expect(notReplayProvable(aimShowing(3, 4))).toContain(
       'It showed no more often on its own tasks than on the other tasks',

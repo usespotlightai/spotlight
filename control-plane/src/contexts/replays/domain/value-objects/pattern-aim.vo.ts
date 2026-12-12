@@ -44,8 +44,8 @@ export type PatternFailureKind =
   | 'rate'
   | 'unmeasured';
 
-// Why a rate failure is one: it showed in fewer than half the replays of its own tasks, no more often on them than on the other tasks, or on every replay of too few tasks to tell from chance.
-export type PatternRateCause = 'rare' | 'unbound' | 'few-tasks';
+// Why a rate failure is one: it showed in fewer than half the replays of its own tasks, no more often on them than on the other tasks, or on every replay of too few to tell from chance.
+export type PatternRateCause = 'rare' | 'unbound' | 'too-few';
 
 // Why the seed could not class the pattern: more of its replays of the pattern's tasks never started than were scored, or none was scored.
 export type PatternUnmeasuredCause = 'unstarted' | 'unscored';
@@ -67,7 +67,7 @@ const LEAST_MOSTLY_RUNS = (() => {
   return runs;
 })();
 
-// The fewest of its tasks a seed searches so that a pattern on every paired replay of them can class station-wide (R11-P3-36).
+// The fewest tasks a side needs searched so that a pattern on every replay of a seed cut after its pairs can class station-wide (R11-P3-36).
 export const CLASSING_TASKS = Math.max(
   LEAST_WIDE_TASKS,
   Math.ceil(LEAST_MOSTLY_RUNS / PAIRED_REPEATS),
@@ -261,6 +261,11 @@ export class PatternAim {
       : entries;
   }
 
+  // The fewest of its tasks a quiet split keeps searched: a conditional signal needs enough to class station-wide, any other is task-bound on fewer.
+  get classingTasks(): number {
+    return this.gate === 'conditional' ? CLASSING_TASKS : LEAST_WIDE_TASKS;
+  }
+
   isPatternTask(taskId: TaskId): boolean {
     return this.tasks.some((each) => each.equals(taskId));
   }
@@ -348,7 +353,7 @@ export class PatternAim {
         found.tasks < LEAST_WIDE_TASKS ||
         found.otherScored < LEAST_MOSTLY_RUNS ||
         (found.otherTasks ?? 0) < LEAST_WIDE_TASKS)
-      ? 'few-tasks'
+      ? 'too-few'
       : 'unbound';
   }
 }
