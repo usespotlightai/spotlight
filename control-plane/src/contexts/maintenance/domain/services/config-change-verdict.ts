@@ -115,15 +115,22 @@ const binomialAtMost = (k: number, n: number, p: number): number => {
   );
 };
 
-// The one-sided tails P(X <= k) and P(X >= k) of the recurrences after the merge, given all of them, when the change did nothing.
-// A pattern seen at most once a run is a share of runs, so Fisher's exact (hypergeometric) test; one seen more often, the conditional binomial test for two Poisson rates (R11-P3-35).
+/** What a window counts: the runs that showed the pattern, at most one a run, or its recurrences, of which a run may add several. */
+export type RecurrenceBasis = 'runs' | 'recurrences';
+
+// The one-sided tails of the count after the merge, given both windows' counts, when the change did nothing: Fisher's exact test on runs, the binomial test for two Poisson rates on recurrences (R11-P3-35).
 const tailsOf = (
   before: Recurrences,
   after: Recurrences,
+  basis: RecurrenceBasis,
 ): { readonly fewer: number; readonly more: number } => {
   const n = before.count + after.count;
 
-  if (before.count > before.runs || after.count > after.runs) {
+  if (
+    basis === 'recurrences' ||
+    before.count > before.runs ||
+    after.count > after.runs
+  ) {
     const share = after.runs / (before.runs + after.runs);
 
     return {
@@ -152,7 +159,10 @@ const tailsOf = (
       logChoose(runs, after.runs)
     );
   });
-  const top = Math.max(...logs);
+  const top = logs.reduce(
+    (most, each) => Math.max(most, each),
+    Number.NEGATIVE_INFINITY,
+  );
   const total = logs.reduce((sum, each) => sum + Math.exp(each - top), 0);
   const tail = (from: number, to: number) =>
     Math.min(
@@ -263,7 +273,7 @@ export const earlyChangeVerdictOf = (
 };
 
 /**
- * At the window end, compares the recurrence rates per run before and after a merged change with an exact test conditional on all recurrences: Fisher's for a pattern seen at most once a run, else the binomial test for two Poisson rates.
+ * At the window end, compares the rates per run before and after a merged change with an exact test conditional on both counts: Fisher's when it counts runs, the binomial test for two Poisson rates when it counts recurrences.
  * Its share of the error rate is what the early looks left.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
@@ -274,7 +284,7 @@ export const changeVerdictOf = (
   before: Recurrences | null,
   after: Recurrences | null,
   at: Date,
-  significant = AT_END,
+  basis: RecurrenceBasis = 'recurrences',
 ): ChangeVerdict => {
   if (!before || !after) {
     return {
@@ -311,17 +321,17 @@ export const changeVerdictOf = (
     };
   }
 
-  const { fewer, more } = tailsOf(before, after);
+  const { fewer, more } = tailsOf(before, after, basis);
   const verdict = (
     kind: ChangeVerdictKind,
     confidence: ChangeVerdictConfidence,
     pValue: number,
   ): ChangeVerdict => ({ kind, confidence, before, after, pValue, at });
 
-  if (fewer < significant) {
+  if (fewer < AT_END) {
     return verdict('helped', 'medium', fewer);
   }
-  if (more < significant) {
+  if (more < AT_END) {
     return verdict('worse', 'medium', more);
   }
 
@@ -340,7 +350,7 @@ export const stationHarmOf = (
   after: Recurrences,
   at: Date,
 ): ChangeVerdict => {
-  const verdict = changeVerdictOf(before, after, at);
+  const verdict = changeVerdictOf(before, after, at, 'runs');
 
   return verdict.kind === 'worse' || verdict.kind === 'not-exercised'
     ? { ...verdict, counts: 'station-corrections' }

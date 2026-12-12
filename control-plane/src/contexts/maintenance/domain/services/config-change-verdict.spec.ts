@@ -17,13 +17,55 @@ const verdictOf = (before: [number, number], after: [number, number]) =>
     AT,
   );
 
+const runsVerdictOf = (before: [number, number], after: [number, number]) =>
+  changeVerdictOf(
+    { count: before[0], runs: before[1] },
+    { count: after[0], runs: after[1] },
+    AT,
+    'runs',
+  );
+
+describe('the verdict on a pattern that counts the runs that showed it (R11-P3-35)', () => {
+  it('says worse when a pattern on about half the runs before is on every run after, as a share of runs', () => {
+    // 13 of 28 runs, then 18 of 18: read as Poisson rates p is 0.0254, over the 2.5% left, and it read no effect.
+    const verdict = runsVerdictOf([13, 28], [18, 18]);
+
+    expect(verdict).toMatchObject({ kind: 'worse', confidence: 'medium' });
+    expect(verdict.pValue).toBeCloseTo(7.316655e-5, 10);
+    expect(verdictOf([13, 28], [18, 18]).kind).toBe('no-effect');
+    expect(runsVerdictOf([18, 18], [13, 28]).kind).toBe('helped');
+  });
+
+  it('takes Fisher’s exact tails, bounded where every run before or after showed it', () => {
+    expect(runsVerdictOf([12, 200], [1, 200]).pValue).toBeCloseTo(
+      0.001480166949589893,
+      12,
+    );
+    expect(runsVerdictOf([2, 100], [0, 100]).pValue).toBeCloseTo(
+      9900 / 39800,
+      12,
+    );
+    // Before 5 of 5 and after 3 of 10: at least 3 of the 8 fall after, so 3 is the fewest it can be.
+    expect(runsVerdictOf([5, 5], [3, 10])).toMatchObject({ kind: 'helped' });
+  });
+
+  it('falls back to Poisson rates when a window counted more than its runs', () => {
+    expect(runsVerdictOf([29, 28], [18, 18])).toEqual(
+      verdictOf([29, 28], [18, 18]),
+    );
+  });
+
+  it('stays finite on large windows', () => {
+    expect(runsVerdictOf([2_000, 60_000], [3_000, 60_000]).kind).toBe('worse');
+  });
+});
+
 describe('the before/after verdict on a merged config change (B2)', () => {
   it('says it helped, at medium confidence, when the pattern came back significantly less often per run', () => {
     const verdict = verdictOf([12, 200], [1, 200]);
 
     expect(verdict).toMatchObject({ kind: 'helped', confidence: 'medium' });
-    // Fisher's exact test: one recurrence or none of 13 among the 200 runs after, of 400 (R11-P3-35).
-    expect(verdict.pValue).toBeCloseTo(0.00148, 5);
+    expect(verdict.pValue).toBeCloseTo(14 / 2 ** 13, 6);
   });
 
   it('compares rates per run, so more runs after the merge do not read as more recurrences', () => {
@@ -40,15 +82,6 @@ describe('the before/after verdict on a merged config change (B2)', () => {
       kind: 'worse',
       confidence: 'medium',
     });
-  });
-
-  it('says worse when a pattern seen on about half the runs before is seen on every run after (R11-P3-35)', () => {
-    // As a share of runs, 13 of 28 before and 18 of 18 after is far beyond chance; read as Poisson rates, p is 0.0254 and it read no effect.
-    const verdict = verdictOf([13, 28], [18, 18]);
-
-    expect(verdict).toMatchObject({ kind: 'worse', confidence: 'medium' });
-    expect(verdict.pValue).toBeLessThan(0.001);
-    expect(verdictOf([18, 18], [13, 28]).kind).toBe('helped');
   });
 
   it('stays right on many recurrences, where the terms of the test would underflow', () => {
@@ -71,11 +104,8 @@ describe('the before/after verdict on a merged config change (B2)', () => {
     expect(verdictOf([2, 100], [0, 100])).toMatchObject({
       kind: 'inconclusive',
       confidence: 'low',
+      pValue: 0.25,
     });
-    expect(verdictOf([2, 100], [0, 100]).pValue).toBeCloseTo(
-      (100 * 99) / (200 * 199),
-      9,
-    );
     expect(verdictOf([0, 100], [0, 100]).kind).toBe('inconclusive');
     expect(verdictOf([1, 100], [1, 100]).kind).toBe('inconclusive');
     expect(verdictOf([3, 0], [0, 100]).kind).toBe('inconclusive');
@@ -355,9 +385,11 @@ describe('an early look at a merged config change while its window runs (DOP-23)
 
 describe('the look at the window end (DOP-23)', () => {
   it('keeps half the error rate for itself, as the early looks spent the rest', () => {
-    // One-sided p of 0.030: significant at 5%, not at the 2.5% left at the window end.
-    expect(verdictOf([5, 100], [0, 100]).kind).toBe('inconclusive');
-    expect(verdictOf([5, 100], [0, 100]).pValue).toBeCloseTo(0.0297, 4);
+    // One-sided p of 0.031: significant at 5%, not at the 2.5% left at the window end.
+    expect(verdictOf([5, 100], [0, 100])).toMatchObject({
+      kind: 'inconclusive',
+      pValue: 0.03125,
+    });
     expect(verdictOf([6, 100], [0, 100]).kind).toBe('helped');
   });
 });

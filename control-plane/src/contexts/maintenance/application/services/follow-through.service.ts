@@ -529,7 +529,7 @@ export class FollowThrough implements PendingJobsPort {
       const read = await this.usageRecurrences(pattern, mergedAt, ends);
 
       return (read?.pattern ?? pattern).changeJudged(
-        changeVerdictOf(read?.before ?? null, read?.after ?? null, now),
+        changeVerdictOf(read?.before ?? null, read?.after ?? null, now, 'runs'),
       );
     }
     const counts = windows.map((each) =>
