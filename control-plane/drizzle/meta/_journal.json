@@ -1111,15 +1111,22 @@
     {
       "idx": 158,
       "version": "7",
-      "when": 1797040982623,
-      "tag": "20261212020302_memory_sets_replace_memories_and_proposals",
+      "when": 1797039655546,
+      "tag": "20261212031500_r11_slow_setup_pattern_type",
       "breakpoints": true
     },
     {
       "idx": 159,
       "version": "7",
-      "when": 1797040987952,
-      "tag": "20261212020307_memory_proposals_open_pull_requests",
+      "when": 1797045612516,
+      "tag": "20261212032012_memory_sets_replace_memories_and_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1797045617829,
+      "tag": "20261212032017_memory_proposals_open_pull_requests",
       "breakpoints": true
     }
   ]

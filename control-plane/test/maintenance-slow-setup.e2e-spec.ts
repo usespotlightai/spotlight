@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   LINES,
@@ -44,7 +46,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -366,6 +368,16 @@ const setupPattern = async (): Promise<PatternBody> => {
   return found;
 };
 
+const SLOW_SETUP_MIGRATION = readFileSync(
+  join(
+    __dirname,
+    '..',
+    'drizzle',
+    '20261212031500_r11_slow_setup_pattern_type.sql',
+  ),
+  'utf8',
+).split('--> statement-breakpoint');
+
 const TASKS = ['task_a', 'task_b', 'task_c'];
 
 const ranMany = async (input: {
@@ -519,6 +531,40 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     );
     expect(surfaced.finding?.examples).toHaveLength(3);
 
+    // Stored before #1339 made it a codebase pattern: about process, or held by the team.
+    const migrated = async (
+      stored: Partial<typeof schema.pattern.$inferInsert>,
+    ) => {
+      await db
+        .update(schema.pattern)
+        .set({ type: 'process', ...stored })
+        .where(eq(schema.pattern.id, surfaced.id));
+      for (const statement of SLOW_SETUP_MIGRATION) {
+        await db.execute(sql.raw(statement));
+      }
+      return setupPattern();
+    };
+    expect(await migrated({})).toMatchObject({
+      type: 'codebase',
+      state: 'surfaced',
+    });
+    expect(
+      await migrated({
+        state: 'fixing',
+        routeKind: 'team',
+        fixingSince: new Date(),
+        settlingRuns: 0,
+        settlingTasks: 0,
+        settlingWaitingFor: 'window-end',
+      }),
+    ).toMatchObject({
+      type: 'codebase',
+      state: 'surfaced',
+      route: null,
+      fixingSince: null,
+      settling: null,
+    });
+
     const filing = bodyOf<{ pattern: PatternBody }>(
       await served(app)
         .post(
@@ -586,6 +632,10 @@ describe('maintenance from runs that spend most of their time in setup', () => {
     clock.shifted(6 * HOUR_MS);
     await detection.sweep();
     expect((await setupPattern()).state).toBe('resolved');
+
+    expect(
+      await migrated({ routeKind: 'team', routeTaskId: null }),
+    ).toMatchObject({ type: 'codebase', state: 'watching', route: null });
   }, 120_000);
 
   it('reads a station as not yet digested while a run has no digest with setup times, while failing tool calls still count that digest', async () => {
