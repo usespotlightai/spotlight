@@ -1,4 +1,7 @@
-import { isTaskShare } from '@lines/domain/value-objects/canary-policy.vo';
+import {
+  type CanaryTerms,
+  isTaskShare,
+} from '@lines/domain/value-objects/canary-policy.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -18,8 +21,14 @@ export interface StationVariantState {
   readonly version: number;
 }
 
+type ShareRange = CanaryTerms['share'];
+
+// A variant runs on the share of a station's tasks a canary takes, within the range replays publishes for it.
+const takesShare = (share: number, range: ShareRange): boolean =>
+  isTaskShare(share) && share >= range.least && share <= range.most;
+
 const problemOf = (state: StationVariantState): string | null => {
-  // The canary that opens a variant sizes its share within the range replays sets; a variant only needs a share of the station's tasks.
+  // A stored variant opened within the range; the station_variant_share_check keeps it there.
   if (!isTaskShare(state.share)) {
     return 'runs on a share not above 0 and below 1';
   }
@@ -33,11 +42,21 @@ const problemOf = (state: StationVariantState): string | null => {
 export class StationVariant {
   private constructor(private readonly state: StationVariantState) {}
 
-  static takesShare(share: number): boolean {
-    return isTaskShare(share);
+  static takesShare(share: number, range: ShareRange): boolean {
+    return takesShare(share, range);
   }
 
-  static open(state: Omit<StationVariantState, 'version'>): StationVariant {
+  static open(
+    state: Omit<StationVariantState, 'version'>,
+    range: ShareRange,
+  ): StationVariant {
+    if (!takesShare(state.share, range)) {
+      throw new InconsistentStateError(
+        'station variant',
+        `runs on a share outside ${range.least} to ${range.most}`,
+      );
+    }
+
     return StationVariant.rehydrate({ ...state, version: 0 });
   }
 

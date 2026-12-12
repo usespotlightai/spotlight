@@ -27,7 +27,7 @@ export const stationVariant = pgTable(
   (table) => [
     check(
       'station_variant_share_check',
-      sql`${table.share} > 0 and ${table.share} < 1`,
+      sql`${table.share} >= 0.2 and ${table.share} <= 0.5`,
     ),
   ],
 );

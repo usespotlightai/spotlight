@@ -238,12 +238,13 @@ export const LINES_PROVIDERS: readonly Provider[] = [
   DrizzleStationVariantRepository,
   {
     provide: STATION_VARIANTS,
-    inject: [DrizzleStationVariantRepository, LINES, CLOCK],
+    inject: [DrizzleStationVariantRepository, LINES, CLOCK, CANARY_TERMS],
     useFactory: (
       variants: DrizzleStationVariantRepository,
       lines: LinesPort,
       clock: ClockPort,
-    ) => new StationVariants(variants, lines, clock),
+      terms: CanaryTermsPort,
+    ) => new StationVariants(variants, lines, clock, terms),
   },
 
   {

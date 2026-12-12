@@ -1,2 +1,0 @@
-ALTER TABLE "station_variant" DROP CONSTRAINT "station_variant_share_check";--> statement-breakpoint
-ALTER TABLE "station_variant" ADD CONSTRAINT "station_variant_share_check" CHECK ("station_variant"."share" > 0 and "station_variant"."share" < 1);
