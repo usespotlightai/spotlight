@@ -58,6 +58,8 @@ export interface CalibrationFigures {
   readonly unreachedRuns: number;
   // The set's first runs people sent back only because their branch conflicts with its base, which no replay or judge of the run's own change meets: the reading leaves them out (R11-P3-47).
   readonly conflictOnlyRuns: number;
+  // The set's first runs whose work came back with nothing faulting the run's own change, such as checks that failed in a GitHub outage: the reading leaves them out (R11-P3-49).
+  readonly unattributedRuns: number;
 }
 
 export const CALIBRATION_SHORTFALLS = [
@@ -86,6 +88,7 @@ type SentBackCounts = Pick<
   | 'referenceMisses'
   | 'unreachedRuns'
   | 'conflictOnlyRuns'
+  | 'unattributedRuns'
   | 'sentBackMeasure'
 > & {
   // Misses read before claims could be must-hold have no flag.
@@ -104,6 +107,8 @@ const NONE_SENT_BACK: SentBackCounts = {
   unreachedRuns: 0,
   // Readings kept before R11-P3-47 left none out.
   conflictOnlyRuns: 0,
+  // Readings kept before R11-P3-49 left none out.
+  unattributedRuns: 0,
   // Readings kept before R11-P3-18 read replays.
   sentBackMeasure: 'replays',
 };
@@ -144,6 +149,7 @@ export const figuresOf = (
     referenceMisses: counts.referenceMisses,
     unreachedRuns: counts.unreachedRuns,
     conflictOnlyRuns: counts.conflictOnlyRuns,
+    unattributedRuns: counts.unattributedRuns,
   };
 };
 
@@ -279,39 +285,64 @@ export const growthRunsOf = (
 
 // What a calibration reads: replays of the station's first run of a task
 // alone, success on those people accepted as they left the work, and failure
-// on those people sent back or corrected.
+// on those whose own change people or agents faulted.
 export interface CalibrationOriginals {
   readonly firstRuns: ReadonlySet<string>;
   readonly uncorrected: ReadonlySet<string>;
   readonly sentBack: ReadonlySet<string>;
   // First runs of accepted tasks sent back only because their branch conflicts with its base: a replay starts from a fixed base and the judge reads the run's own change, so neither meets the conflict, and the reading leaves them out (R11-P3-47).
   readonly conflictOnly?: ReadonlySet<string>;
+  // First runs whose work came back with nothing faulting their own change, such as the line moving it back for checks that failed: there is no fault for the judge to find, so the reading leaves them out (R11-P3-49).
+  readonly unattributed?: ReadonlySet<string>;
 }
 
-// The first runs of tasks whose work their station kept: sent back when Insights' station-success rule fails them (their work came back, or a correction faults it), accepted otherwise. One with a correction grouping has yet to classify is on neither side until it does.
+// Which runs are on which side, by two owners' answers.
+export interface CalibrationVerdicts {
+  // Insights' station-success answer: the runs whose work came back, or that a correction faults.
+  readonly cameBack: ReadonlySet<string>;
+  // Maintenance's correction answer: the runs a correction faults for their own work.
+  readonly faulted: ReadonlySet<string>;
+  // Insights' answer of the runs a person sent back as they received the work: the person's own verdict on it.
+  readonly sentBackByAPerson: ReadonlySet<string>;
+  // Runs no correction faults yet, with one that may once grouping classifies it.
+  readonly awaiting: ReadonlySet<string>;
+  // Runs sent back only for a conflict with their base, by a correction or by the line.
+  readonly conflictOnly: ReadonlySet<string>;
+}
+
+// The first runs of tasks whose work their station kept. A run is sent back only when its station failed it and something faults its own change: a correction, or a person who sent it back, with no cause outside the run. One that came back for a conflict with its base alone is conflict-only, and one that came back with nothing faulting its change, as when the line moved it back for checks that failed, is unattributed: both are off the reading (R11-P3-47, R11-P3-49). The rest are accepted. One with a correction grouping has yet to classify is on neither side until it does.
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],
   accepted: ReadonlySet<string>,
-  faulted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
-  awaiting: ReadonlySet<string>,
-  conflictOnly: ReadonlySet<string> = new Set(),
+  {
+    cameBack,
+    faulted,
+    sentBackByAPerson,
+    awaiting,
+    conflictOnly,
+  }: CalibrationVerdicts,
 ): CalibrationOriginals => {
+  const ownFault = (run: string): boolean =>
+    faulted.has(run) || sentBackByAPerson.has(run);
   const known = originals
     .map((each) => each.value)
     .filter(
       (each) =>
         firstRuns.has(each) &&
         accepted.has(each) &&
-        (faulted.has(each) || !awaiting.has(each)),
+        (cameBack.has(each) || !awaiting.has(each)),
     );
-  const read = known.filter((each) => !conflictOnly.has(each));
+  const failed = known.filter((each) => cameBack.has(each));
+  const conflicted = failed.filter((each) => conflictOnly.has(each));
+  const read = failed.filter((each) => !conflictOnly.has(each));
 
   return {
     firstRuns,
-    uncorrected: new Set(read.filter((each) => !faulted.has(each))),
-    sentBack: new Set(read.filter((each) => faulted.has(each))),
-    conflictOnly: new Set(known.filter((each) => conflictOnly.has(each))),
+    uncorrected: new Set(known.filter((each) => !cameBack.has(each))),
+    sentBack: new Set(read.filter(ownFault)),
+    conflictOnly: new Set(conflicted),
+    unattributed: new Set(read.filter((each) => !ownFault(each))),
   };
 };
 
@@ -449,7 +480,13 @@ const tasksPairedOf = (pairs: readonly ReplayPair[]): number =>
 // Success on replays of accepted first runs, the judge's verdict on the own work of those people sent back, and A/A discordance on replays of either.
 export const calibrationFiguresOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
-  { firstRuns, uncorrected, sentBack, conflictOnly }: CalibrationOriginals,
+  {
+    firstRuns,
+    uncorrected,
+    sentBack,
+    conflictOnly,
+    unattributed,
+  }: CalibrationOriginals,
   ownWork: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null = () => null,
 ): CalibrationFigures => {
@@ -482,6 +519,11 @@ export const calibrationFiguresOf = (
       replay.entries
         .map((each) => each.original.value)
         .filter((each) => conflictOnly?.has(each) ?? false),
+    ).size,
+    unattributedRuns: new Set(
+      replay.entries
+        .map((each) => each.original.value)
+        .filter((each) => unattributed?.has(each) ?? false),
     ).size,
   });
 };

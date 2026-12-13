@@ -12438,6 +12438,10 @@
             "type": "number",
             "description": "First runs people sent back only because their branch conflicts with its base. A replay starts from a fixed base and the judge reads the run’s own change, so neither meets the conflict. The reading leaves them out"
           },
+          "unattributedRuns": {
+            "type": "number",
+            "description": "First runs whose work came back with nothing faulting their own change, such as when the line moved it back for checks that failed. The judge has no fault to find, so the reading leaves them out"
+          },
           "pairedTasks": {
             "type": "number",
             "description": "A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together"
@@ -12485,6 +12489,7 @@
           "referenceMisses",
           "unreachedRuns",
           "conflictOnlyRuns",
+          "unattributedRuns",
           "pairedTasks",
           "discordantTasks",
           "discordance",

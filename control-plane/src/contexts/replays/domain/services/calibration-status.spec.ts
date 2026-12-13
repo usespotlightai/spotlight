@@ -181,6 +181,7 @@ describe('a reading that misses its bar within sampling error (DOP-49)', () => {
       ],
       unreachedRuns: 0,
       conflictOnlyRuns: 0,
+      unattributedRuns: 0,
       minSuccess: 0.7,
       maxSentBackSuccess: 0.3,
       maxDiscordance: 0.2,
@@ -257,6 +258,7 @@ describe('calibrationGateOf', () => {
     referenceMisses: 0,
     unreachedRuns: 0,
     conflictOnlyRuns: 0,
+    unattributedRuns: 0,
     minSuccess: 0.7,
     maxSentBackSuccess: 0.3,
     maxDiscordance: 0.2,
@@ -293,6 +295,8 @@ describe('calibrationGateOf', () => {
         sentBackTasks: 0,
         measured: true,
         question: 'change',
+        conflictOnlyRuns: 0,
+        unattributedRuns: 0,
       },
     });
     expect(calibrationGateOf(statusOf(null, null), REFUSING, 8)).toMatchObject({
@@ -372,6 +376,8 @@ describe('calibrationGateOf', () => {
         sentBackTasks: 2,
         measured: false,
         question: 'change',
+        conflictOnlyRuns: 0,
+        unattributedRuns: 0,
       },
     });
     expect(
@@ -700,6 +706,8 @@ describe('a station judged on the handover question', () => {
         sentBackTasks: 0,
         measured: false,
         question: 'handover',
+        conflictOnlyRuns: 0,
+        unattributedRuns: 0,
       },
     });
     expect(

@@ -72,6 +72,11 @@ type NoteRow = {
   readonly move: NoteMoveRow | null;
 };
 
+type LineReturnRow = {
+  readonly run_id: string;
+  readonly move: NoteMoveRow;
+};
+
 const agentRunOf = (row: {
   readonly runId: string;
   readonly orderedAt: Date;
@@ -402,6 +407,43 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       stationId: StationId.of(row.stationId),
       writtenBy: nonEmpty(row.writtenBy) ? RunId.of(row.writtenBy) : null,
     }));
+  }
+
+  async lineReturnsOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>> {
+    if (runIds.length === 0) {
+      return new Map();
+    }
+
+    // The first move back into the run's station after the note the run handed its work on with.
+    const result = await this.context.db.execute<LineReturnRow>(sql`
+      select handed.run_id, back.move
+      from (
+        select task_id, run_id, station_id, min(position) as position
+        from task_note
+        where run_id = any(${sql.param(runIds.map((each) => each.value))}::text[])
+          and move is not null
+        group by task_id, run_id, station_id
+      ) handed
+      cross join lateral (
+        select later.move
+        from task_note later
+        where later.task_id = handed.task_id
+          and later.position > handed.position
+          and later.move ->> 'to' = handed.station_id
+        order by later.position
+        limit 1
+      ) back
+      where back.move ->> 'by' = 'line'
+    `);
+
+    return new Map(
+      result.rows.map((row) => [
+        row.run_id,
+        nonEmpty(row.move.happening) ? row.move.happening : null,
+      ]),
+    );
   }
 
   async pushedHead(taskId: TaskId, repository: string): Promise<string | null> {

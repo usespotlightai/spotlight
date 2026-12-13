@@ -132,3 +132,40 @@ describe('conflictOnlyRunsOf (R11-P3-47)', () => {
     expect([...conflictOnlyRunsOf(corrections)]).toEqual(['run_conflict']);
   });
 });
+
+describe('conflictOnlyRunsOf, with the line moving work back (R11-P3-49)', () => {
+  it('names a run the line moved back for a conflict with its base when no correction faults it, but not one moved back for failed checks', () => {
+    const returns = new Map([
+      ['run_line_conflict', 'github.pull_request.conflicted'],
+      ['run_checks_failed', 'github.checks.failed'],
+      ['run_unnamed', null],
+    ]);
+
+    expect([...conflictOnlyRunsOf([], returns)]).toEqual(['run_line_conflict']);
+  });
+
+  it('keeps a run whose change a correction faults its own, though the line moved it back for a conflict too', () => {
+    const corrections = [
+      review('run_defect').classifiedAs(patternClassification(DEFECT)),
+    ];
+
+    expect([
+      ...conflictOnlyRunsOf(
+        corrections,
+        new Map([['run_defect', 'github.pull_request.conflicted']]),
+      ),
+    ]).toEqual([]);
+  });
+
+  it('leaves a run whose correction waits to be classified to that correction, not conflict-only', () => {
+    const awaiting = review('run_awaiting');
+
+    expect(awaiting.awaitsClassification).toBe(true);
+    expect([
+      ...conflictOnlyRunsOf(
+        [awaiting],
+        new Map([['run_awaiting', 'github.pull_request.conflicted']]),
+      ),
+    ]).toEqual([]);
+  });
+});

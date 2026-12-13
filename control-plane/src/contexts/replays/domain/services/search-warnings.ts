@@ -58,6 +58,8 @@ export type SearchWarning =
       readonly unreachedRuns?: number;
       // Sent-back runs the reading left out because their only fault was a conflict with the base; absent before R11-P3-47.
       readonly conflictOnlyRuns?: number;
+      // First runs the reading left out because they came back with nothing faulting their own change; absent before R11-P3-49.
+      readonly unattributedRuns?: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;
@@ -71,6 +73,8 @@ export type SearchWarning =
       readonly unreachedRuns?: number;
       // Sent-back runs the reading left out because their only fault was a conflict with the base; absent before R11-P3-47.
       readonly conflictOnlyRuns?: number;
+      // First runs the reading left out because they came back with nothing faulting their own change; absent before R11-P3-49.
+      readonly unattributedRuns?: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;
@@ -106,6 +110,9 @@ export type SearchWarning =
       readonly measured: boolean;
       /** The question the judge asks of the set's replays; absent on warnings written before Spotlight kept it. */
       readonly question?: ReferenceQuestion;
+      // First runs the reading left out: sent back only for a conflict with the base, or came back with nothing faulting their own change; absent before R11-P3-49.
+      readonly conflictOnlyRuns?: number;
+      readonly unattributedRuns?: number;
     }
   | {
       readonly kind: 'no-headroom';

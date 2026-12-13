@@ -3351,6 +3351,53 @@ describe('Task and the happenings received while it has a current run', () => {
     );
   });
 
+  it('names the happening that deferred a move on the line’s move when the run ends (R11-P3-49)', () => {
+    const conflicted = Happening.of('github.pull_request.conflicted');
+    const deferred = assigned().deferMove(LINE, SPEC, world, {
+      why: 'The pull request conflicts with its base branch.',
+      happening: conflicted,
+    });
+    const moved = deferred.moveAsDeferred(
+      RUN,
+      LINE,
+      SPEC,
+      TaskRank.of('m'),
+      ending(ResolvedHandover.review(TaskNoteBody.of('Look.'))),
+    );
+    const failed = deferred.failed(
+      TaskFailure.fromRun('exited'),
+      world,
+      null,
+      LINE,
+      TaskRank.of('m'),
+    );
+
+    for (const task of [moved, failed]) {
+      const move = itemAt(task.notes, 1)?.move;
+
+      expect(task.stationId).toEqual(SPEC);
+      expect(move?.by).toBe('line');
+      expect(move?.why).toBe(
+        'The pull request conflicts with its base branch.',
+      );
+      expect(move?.happening).toEqual(conflicted);
+    }
+    expect(
+      itemAt(
+        assigned()
+          .deferMove(LINE, SPEC, world)
+          .moveAsDeferred(
+            RUN,
+            LINE,
+            SPEC,
+            TaskRank.of('m'),
+            ending(ResolvedHandover.review(TaskNoteBody.of('Look.'))),
+          ).notes,
+        1,
+      )?.move?.happening,
+    ).toBeNull();
+  });
+
   it('keeps the failure of a run that failed when a deferred move takes the task on', () => {
     const failure = TaskFailure.fromRun('exited');
     const moved = assigned()

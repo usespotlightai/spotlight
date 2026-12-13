@@ -110,6 +110,11 @@ export interface TaskHistoryPort {
 
   orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]>;
 
+  // For the runs whose work the line, not a run or a person, moved back to their station after they handed it on: the happening its rule reacted to, or null where the move names none.
+  lineReturnsOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>>;
+
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 
   // The pull requests of these tasks that merged, each with the time it merged.

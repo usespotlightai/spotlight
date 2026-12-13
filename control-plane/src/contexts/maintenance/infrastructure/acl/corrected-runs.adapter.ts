@@ -1,3 +1,4 @@
+import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import { conflictOnlyRunsOf } from '@maintenance/domain/services/conflict-only';
 import { correctingRepliesOf } from '@maintenance/domain/services/correcting-replies';
@@ -8,7 +9,10 @@ import type {
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class CorrectedRuns implements CorrectedRunsPort {
-  constructor(private readonly corrections: CorrectionRepository) {}
+  constructor(
+    private readonly corrections: CorrectionRepository,
+    private readonly work: Pick<WorkPort, 'lineReturnsOf'>,
+  ) {}
 
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
     if (runs.length === 0) {
@@ -34,7 +38,10 @@ export class CorrectedRuns implements CorrectedRunsPort {
           .map((each) => each.runId.value)
           .filter((each) => !faulted.has(each)),
       ),
-      conflictOnly: conflictOnlyRunsOf(corrections),
+      conflictOnly: conflictOnlyRunsOf(
+        corrections,
+        await this.work.lineReturnsOf(runs),
+      ),
     };
   }
 

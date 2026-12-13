@@ -77,6 +77,26 @@ describe('calibrationCaveatText', () => {
     expect(caveat(0)).not.toMatch(/conflict/);
   });
 
+  it('says in one sentence how many runs it left out as coming back with nothing faulting their own change (R11-P3-49)', () => {
+    const caveat = (unattributedRuns: number) =>
+      calibrationCaveatText({
+        kind: 'replay-borderline',
+        borderlines: [{ figure: 'success', count: 13, of: 20 }],
+        unattributedRuns,
+        minSuccess: 0.7,
+        maxSentBackSuccess: 0.5,
+        maxDiscordance: 0.2,
+      });
+
+    expect(caveat(3)).toMatch(
+      / 3 runs came back with nothing faulting their own change, so the reading leaves them out\.$/,
+    );
+    expect(caveat(1)).toMatch(
+      / 1 run came back with nothing faulting its own change, so the reading leaves it out\.$/,
+    );
+    expect(caveat(0)).not.toMatch(/faulting/);
+  });
+
   it('says a calibration is reading the station instead of asking for one (DOP-74)', () => {
     expect(
       calibrationCaveatText({ kind: 'replay-unread' }, 'measuring'),

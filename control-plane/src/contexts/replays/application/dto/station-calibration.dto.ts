@@ -35,6 +35,7 @@ export interface CalibrationReadingDto {
   readonly referenceMisses: number;
   readonly unreachedRuns: number;
   readonly conflictOnlyRuns: number;
+  readonly unattributedRuns: number;
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;

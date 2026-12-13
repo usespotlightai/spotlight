@@ -12,6 +12,7 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AgentCommand } from '@shared-kernel/domain/value-objects/agent-command.vo';
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -178,10 +179,16 @@ const toApprovalRow = (approval: Approval): ApprovalRow => ({
 });
 
 const toDeferredMove = (row: DeferredMoveRow): DeferredMove =>
-  DeferredMove.moveTo(StationId.of(row.to));
+  DeferredMove.moveTo(
+    StationId.of(row.to),
+    row.why ?? null,
+    nonEmpty(row.happening) ? Happening.of(row.happening) : null,
+  );
 
 const toDeferredMoveRow = (move: DeferredMove): DeferredMoveRow => ({
   to: move.to.value,
+  why: move.why,
+  happening: move.happening?.value ?? null,
 });
 
 const toNoteMoveRow = (move: NoteMove): NoteMoveRow => ({
@@ -189,6 +196,7 @@ const toNoteMoveRow = (move: NoteMove): NoteMoveRow => ({
   by: move.by,
   who: move.who?.value ?? null,
   why: move.why,
+  happening: move.happening?.value ?? null,
 });
 
 const toConnectionAsk = (row: ConnectionAskRow): ConnectionAsk =>

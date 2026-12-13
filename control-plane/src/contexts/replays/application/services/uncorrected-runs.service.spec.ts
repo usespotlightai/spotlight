@@ -44,7 +44,7 @@ const sidesOf = (
   ).among(RUNS.map((each) => RunId.of(each)));
 
 describe('the sides a calibration reads (R11-P3-34)', () => {
-  it('reads the sent-back side from Insights alone: a run whose work came back or a correction faults, never one whose send-back had an outside cause', async () => {
+  it('sends back a run its station failed that a correction faults, never one whose send-back had an outside cause', async () => {
     // Insights' station-success rule fails run_faulted for its correction and leaves run_excused out: the base moved under its send-back.
     const { uncorrected, sentBack } = await sidesOf([
       'run_came_back',
@@ -56,7 +56,18 @@ describe('the sides a calibration reads (R11-P3-34)', () => {
       'run_conflict_only',
       'run_excused',
     ]);
-    expect([...sentBack].sort()).toEqual(['run_came_back', 'run_faulted']);
+    expect([...sentBack]).toEqual(['run_faulted']);
+  });
+
+  it('leaves a run whose work came back with nothing faulting its own change off both sides, as unattributed (R11-P3-49)', async () => {
+    // The line moved run_came_back back for checks that failed in an outage: Insights fails it at its station, but no correction faults its change.
+    const { uncorrected, sentBack, unattributed } = await sidesOf([
+      'run_came_back',
+      'run_faulted',
+    ]);
+
+    expect([...uncorrected, ...sentBack]).not.toContain('run_came_back');
+    expect([...(unattributed ?? [])]).toEqual(['run_came_back']);
   });
 
   it('keeps a run off both sides while its correction waits to be classified, and a task whose work its station never kept', async () => {
@@ -74,7 +85,7 @@ describe('the sides a calibration reads (R11-P3-34)', () => {
     );
 
     expect([...uncorrected].sort()).toEqual(['run_clean', 'run_excused']);
-    expect([...sentBack].sort()).toEqual(['run_came_back', 'run_faulted']);
+    expect([...sentBack]).toEqual(['run_faulted']);
     expect([...(conflictOnly ?? [])]).toEqual(['run_conflict_only']);
   });
 });

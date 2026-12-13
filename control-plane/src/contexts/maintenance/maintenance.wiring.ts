@@ -579,9 +579,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CORRECTED_RUNS,
-    inject: [CORRECTIONS],
-    useFactory: (corrections: CorrectionRepository) =>
-      new CorrectedRuns(corrections),
+    inject: [CORRECTIONS, WORK],
+    useFactory: (corrections: CorrectionRepository, work: WorkPort) =>
+      new CorrectedRuns(corrections, work),
   },
   {
     provide: STATION_THEMES,
