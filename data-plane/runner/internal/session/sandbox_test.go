@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/session"
@@ -96,6 +97,8 @@ type sandboxArchives struct {
 	archives *archives
 	restores int
 	grants   int
+	// within is how long the last grant's caller would still wait.
+	within time.Duration
 }
 
 func (s *sandboxArchives) WorkingCopyArchive(context.Context) (*protocol.StoredArchive, error) {
@@ -103,8 +106,11 @@ func (s *sandboxArchives) WorkingCopyArchive(context.Context) (*protocol.StoredA
 	return s.archives.newest(), nil
 }
 
-func (s *sandboxArchives) GrantArchive(_ context.Context, request protocol.ArchiveRequest) (protocol.ArchiveGrant, error) {
+func (s *sandboxArchives) GrantArchive(ctx context.Context, request protocol.ArchiveRequest) (protocol.ArchiveGrant, error) {
 	s.grants++
+	if deadline, ok := ctx.Deadline(); ok {
+		s.within = time.Until(deadline)
+	}
 	return s.archives.grant(request), nil
 }
 
@@ -270,5 +276,47 @@ func TestARunThatOnlyRestoresItsWorkspaceKeepsNoneForALaterRun(t *testing.T) {
 	}
 	if archives.count() != 1 {
 		t.Errorf("%d archives stored, want only the first run's", archives.count())
+	}
+}
+
+func TestASandboxThatDrainsGivesASnapshotOfItsWorkingCopyMoreTimeThanATar(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workingCopy *session.HostWorkingCopy
+		atLeast     time.Duration
+		atMost      time.Duration
+	}{
+		{name: "tar", atLeast: 20 * time.Second, atMost: 25 * time.Second},
+		{
+			name:        "snapshot",
+			workingCopy: &session.HostWorkingCopy{Store: store, Host: &hostSnapshots{}},
+			atLeast:     protocol.SnapshotSettle - 5*time.Second,
+			atMost:      protocol.SnapshotSettle,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			own := &sandboxArchives{archives: newArchives(t)}
+			opts := sandboxOptions(root, own)
+			opts.WorkingCopy = tc.workingCopy
+			sandbox := new(session.Sandbox)
+			if err := sandbox.Open(context.Background(), opts); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "notes.md"), []byte("edited in the editor"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			stopping, stop := context.WithCancel(context.Background())
+			stop()
+			sandbox.Archive(stopping, opts)
+
+			if own.grants != 1 {
+				t.Fatalf("granted %d archives", own.grants)
+			}
+			if own.within < tc.atLeast || own.within > tc.atMost {
+				t.Errorf("the archive had %s left to settle", own.within)
+			}
+		})
 	}
 }

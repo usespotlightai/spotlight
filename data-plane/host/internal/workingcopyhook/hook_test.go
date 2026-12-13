@@ -3,10 +3,12 @@ package workingcopyhook_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"usespotlight.ai/data-plane/host/internal/workingcopyhook"
 	"usespotlight.ai/data-plane/protocol"
@@ -232,6 +234,21 @@ exit 4
 	err := f.hook.RemoveSnapshot(context.Background(), store, "spotlight-archive_1")
 
 	if err == nil || !strings.Contains(err.Error(), "the store is unreachable") {
+		t.Errorf("remove said %v", err)
+	}
+}
+
+func TestSaysTheCallerStoppedWaitingRatherThanTheHookRanOutOfTime(t *testing.T) {
+	f := setUp(t, `#!/bin/sh
+cat > /dev/null
+exec sleep 30
+`)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+
+	err := f.hook.RemoveSnapshot(ctx, store, "spotlight-archive_1")
+
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "within") {
 		t.Errorf("remove said %v", err)
 	}
 }

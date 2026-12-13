@@ -92,6 +92,10 @@ const (
 	BaseBuildWindow = 2 * time.Hour
 )
 
+// Once its sandbox is told to stop, a runner gives a snapshot of a working copy in a host's store up to SnapshotSettle, so
+// the host stops such a sandbox with a longer grace.
+const SnapshotSettle = 2 * time.Minute
+
 const (
 	BaseBuilding = "building"
 	BaseBuilt    = "built"

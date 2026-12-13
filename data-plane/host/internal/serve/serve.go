@@ -52,6 +52,7 @@ const (
 	imageGrace      = 15 * time.Minute
 	leaseEvery      = 20 * time.Second
 	stopGrace       = 30 * time.Second
+	snapshotGrace   = protocol.SnapshotSettle + 30*time.Second
 	mirrorWait      = 15 * time.Second
 	quickAnswer     = 2 * time.Second
 	drainBudget     = 5 * time.Second
@@ -936,7 +937,7 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 	h.placed(holding, id)
 	ended := h.supervise(ctx, claiming, liveSandbox{
 		id: id, sandboxID: assignment.SandboxID, runnerID: assignment.RunnerID, image: image, digest: ready.digest,
-		sidecar: sidecar, started: time.Now(), base: build != nil,
+		sidecar: sidecar, started: time.Now(), base: build != nil, keepsWorkingCopy: workingCopy != nil,
 	}, holding, time.Time{}, log)
 	kept = ended.kept
 	build.warmed(ended, starts)
@@ -1054,9 +1055,10 @@ func (h *Host) supervise(
 	}
 	close(gone)
 
-	stopping, cancelStop := context.WithTimeout(context.WithoutCancel(ctx), stopGrace+10*time.Second)
+	grace := live.stopGrace()
+	stopping, cancelStop := context.WithTimeout(context.WithoutCancel(ctx), grace+10*time.Second)
 	defer cancelStop()
-	if err := h.engine.Stop(stopping, id, stopGrace); err != nil {
+	if err := h.engine.Stop(stopping, id, grace); err != nil {
 		log.Warn("could not stop the sandbox", "error", err)
 	}
 	drain()
@@ -1079,6 +1081,15 @@ type liveSandbox struct {
 	sidecar   *egressSidecar
 	started   time.Time
 	base      bool
+	// keepsWorkingCopy is set when the host keeps the sandbox's workspace in a store of its working copy hook.
+	keepsWorkingCopy bool
+}
+
+func (l liveSandbox) stopGrace() time.Duration {
+	if l.keepsWorkingCopy {
+		return snapshotGrace
+	}
+	return stopGrace
 }
 
 func (h *Host) nextRuns(

@@ -44,6 +44,7 @@ type fakeEngine struct {
 	exits     map[string]chan int
 	destroyed []string
 	stopped   []string
+	graces    map[string]time.Duration
 	left      []string
 	found     []protocol.HarnessReport
 	release   string
@@ -389,11 +390,15 @@ func (e *fakeEngine) Wait(ctx context.Context, id string) (int, error) {
 	}
 }
 
-func (e *fakeEngine) Stop(_ context.Context, id string, _ time.Duration) error {
+func (e *fakeEngine) Stop(_ context.Context, id string, grace time.Duration) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	e.stopped = append(e.stopped, id)
+	if e.graces == nil {
+		e.graces = map[string]time.Duration{}
+	}
+	e.graces[id] = grace
 	select {
 	case e.exits[id] <- 143:
 	default:
