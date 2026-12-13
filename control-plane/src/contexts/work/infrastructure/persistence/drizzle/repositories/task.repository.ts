@@ -189,6 +189,7 @@ const toNoteMoveRow = (move: NoteMove): NoteMoveRow => ({
   by: move.by,
   who: move.who?.value ?? null,
   why: move.why,
+  happening: move.happening?.value ?? null,
 });
 
 const toConnectionAsk = (row: ConnectionAskRow): ConnectionAsk =>

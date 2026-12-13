@@ -2108,7 +2108,7 @@ export class Task extends EventRecorder {
           outcome.to.id,
           Placement.entering('reacted', on.ranksAtDestination),
           newNote,
-          byTheLine(outcome.why),
+          byTheLine(outcome.why, outcome.happening),
         ).movedOnClose(outcome.closed);
 
         return outcome.asks

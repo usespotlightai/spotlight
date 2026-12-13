@@ -2,10 +2,9 @@ import {
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
-  unreachedText,
-  conflictOnlyText,
   judgeUnstableAsked,
   judgeUnstableFigures,
+  leftOutText,
   MORE_DECIDED,
   moreMergedOrAcceptedTasks,
   NEEDS_SENT_BACK,
@@ -78,16 +77,13 @@ const offLiveWords = (reason: OffLive): Words => {
     .filter((each) => reason.shortfalls.includes(each))
     .map((each) => offLiveFigure(reason, each));
   const oneSided = oneSidedReading(reason);
-  const unreached = unreachedText(reason.unreachedRuns);
-  const conflictOnly = conflictOnlyText(reason.conflictOnlyRuns);
 
   return {
     reason: 'Replays of the live config don’t track live runs.',
     todo: [
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),
-      ...(unreached === null ? [] : [unreached]),
-      ...(conflictOnly === null ? [] : [conflictOnly]),
+      ...leftOutText(reason),
       `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
     ].join(' '),
   };
@@ -150,7 +146,10 @@ const uncalibratedWords = (
   if (lack === 'sent-back') {
     return {
       reason: NEEDS_SENT_BACK,
-      todo: sentBackNeeded(sentBackTasks, minSideTasks),
+      todo: [
+        sentBackNeeded(sentBackTasks, minSideTasks),
+        ...leftOutText(reason),
+      ].join(' '),
     };
   }
   if (lack === 'sides') {
@@ -175,7 +174,11 @@ const uncalibratedWords = (
     return {
       reason:
         'The last calibration read too few first runs on either side, accepted as they were or sent back.',
-      todo: `The replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back. Please start a calibration of the station.`,
+      todo: [
+        `The replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back.`,
+        ...leftOutText(reason),
+        'Please start a calibration of the station.',
+      ].join(' '),
     };
   }
   if (retry) {

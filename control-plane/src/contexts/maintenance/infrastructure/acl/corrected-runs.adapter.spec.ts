@@ -36,6 +36,8 @@ const sentBack = (id: string, run: string) =>
     at: AT,
   });
 
+const NO_LINE_RETURNS = { lineReturnsOf: async () => new Map() };
+
 describe('CorrectedRuns (R11-P3-23)', () => {
   it('leaves a run whose only correction the team retracted unfaulted; station success excuses its send-back (R11-P3-34)', async () => {
     const corrections = [
@@ -52,6 +54,7 @@ describe('CorrectedRuns (R11-P3-23)', () => {
     ];
     const adapter = new CorrectedRuns(
       partial<CorrectionRepository>({ ofRuns: async () => corrections }),
+      NO_LINE_RETURNS,
     );
 
     const read = await adapter.correctedAmong(
@@ -85,6 +88,7 @@ describe('CorrectedRuns (R11-P3-23)', () => {
     ];
     const adapter = new CorrectedRuns(
       partial<CorrectionRepository>({ ofRuns: async () => corrections }),
+      NO_LINE_RETURNS,
     );
 
     const read = await adapter.correctedAmong(
@@ -93,5 +97,25 @@ describe('CorrectedRuns (R11-P3-23)', () => {
 
     expect([...read.faulted].sort()).toEqual(['run_both', 'run_conflict']);
     expect([...read.conflictOnly]).toEqual(['run_conflict']);
+  });
+
+  it('publishes a run the line moved back for a conflict with its base, with no correction, as conflict-only and not faulted (R11-P3-49)', async () => {
+    const adapter = new CorrectedRuns(
+      partial<CorrectionRepository>({ ofRuns: async () => [] }),
+      {
+        lineReturnsOf: async () =>
+          new Map([
+            ['run_line_conflict', 'github.pull_request.conflicted'],
+            ['run_checks_failed', 'github.checks.failed'],
+          ]),
+      },
+    );
+
+    const read = await adapter.correctedAmong(
+      ['run_line_conflict', 'run_checks_failed'].map((each) => RunId.of(each)),
+    );
+
+    expect([...read.faulted]).toEqual([]);
+    expect([...read.conflictOnly]).toEqual(['run_line_conflict']);
   });
 });

@@ -1,5 +1,6 @@
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
@@ -50,12 +51,14 @@ export type Outcome =
       readonly closed: PullRequestUrl | null;
       readonly asks: TaskNoteBody | null;
       readonly why: string | null;
+      readonly happening: Happening | null;
     });
 
 interface Moved {
   readonly body: TaskNoteBody;
   readonly asks: TaskNoteBody | null;
   readonly why: string | null;
+  readonly happening: Happening | null;
 }
 
 export interface Opening {
@@ -172,6 +175,7 @@ export const ReactionFor = {
             ? TaskNoteBody.closedUnmergedAndMoved(destination.name, received)
             : null,
           why: input.payload.summary,
+          happening: input.payload.happening,
         });
       }
     }
@@ -213,7 +217,7 @@ export const ReactionFor = {
     to: Station,
     note: OutcomeNote,
     closed: PullRequestUrl | null,
-    moved: Moved = { body: note.body, asks: null, why: null },
+    moved: Moved = { body: note.body, asks: null, why: null, happening: null },
   ): Outcome {
     if (task.blocksMoveTo(note.line, to.id)) {
       return { kind: 'stays', ...note };

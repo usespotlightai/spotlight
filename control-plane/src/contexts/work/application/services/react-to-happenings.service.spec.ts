@@ -1047,6 +1047,8 @@ describe('ReactToHappenings', () => {
       expect(move?.move?.why).toBe(
         'The pull request was closed without being merged.',
       );
+      // The move names the happening it answered (R11-P3-49).
+      expect(move?.move?.happening).toEqual(CLOSED_UNMERGED);
       expect(ask?.voice.isWorld).toBe(true);
       expect(ask?.body.value).toMatch(
         /^The pull request was closed without being merged\.\n\nThe line moved the task to Backlog for this\. To continue, reopen the pull request, move the task to a station, or complete the task\.$/,

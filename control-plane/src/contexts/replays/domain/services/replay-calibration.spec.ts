@@ -93,6 +93,7 @@ const NONE_SENT_BACK = {
   referenceMisses: 0,
   unreachedRuns: 0,
   conflictOnlyRuns: 0,
+  unattributedRuns: 0,
 };
 
 // The judge's verdict on the own work of these first runs, passing those named, at positions after any replay's.
@@ -470,8 +471,25 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
 });
 
 describe('calibrationOriginalsOf', () => {
+  const run = (id: string) => RunId.of(id);
+  const none = new Set<string>();
+  const verdicts = (
+    cameBack: readonly string[],
+    rest: {
+      readonly faulted?: readonly string[];
+      readonly sentBackByAPerson?: readonly string[];
+      readonly awaiting?: readonly string[];
+      readonly conflictOnly?: readonly string[];
+    } = {},
+  ) => ({
+    cameBack: new Set(cameBack),
+    faulted: new Set(rest.faulted ?? cameBack),
+    sentBackByAPerson: new Set(rest.sentBackByAPerson ?? []),
+    awaiting: new Set(rest.awaiting ?? []),
+    conflictOnly: new Set(rest.conflictOnly ?? []),
+  });
+
   it('sends back a run people sent back or a correction faults, and keeps one of a task people accepted otherwise (DOP-56)', () => {
-    const run = (id: string) => RunId.of(id);
     const runs = [
       run('first'),
       run('sent_back'),
@@ -483,9 +501,8 @@ describe('calibrationOriginalsOf', () => {
       calibrationOriginalsOf(
         runs,
         new Set(['first', 'sent_back', 'commented']),
-        new Set(['sent_back', 'commented']),
         new Set(runs.map((each) => each.value)),
-        new Set(),
+        verdicts(['sent_back', 'commented']),
       ),
     ).toMatchObject({
       uncorrected: new Set(['first']),
@@ -494,33 +511,28 @@ describe('calibrationOriginalsOf', () => {
   });
 
   it('keeps a first run on the accepted side when its task only came round again to rebase onto a moved base (R11-P3-13)', () => {
-    const run = (id: string) => RunId.of(id);
-
     expect(
       calibrationOriginalsOf(
         [run('first')],
         new Set(['first']),
-        new Set(),
         new Set(['first']),
-        new Set(),
+        verdicts([]),
       ),
     ).toMatchObject({
       uncorrected: new Set(['first']),
-      sentBack: new Set(),
+      sentBack: none,
     });
   });
 
   it('leaves a first run on neither side while a reply to it waits to be classified, and sends it back once one faults it (R11-P3-13)', () => {
-    const run = (id: string) => RunId.of(id);
     const runs = [run('replied'), run('faulted_too'), run('plain')];
 
     expect(
       calibrationOriginalsOf(
         runs,
         new Set(['replied', 'faulted_too', 'plain']),
-        new Set(['faulted_too']),
         new Set(['replied', 'faulted_too', 'plain']),
-        new Set(['replied', 'faulted_too']),
+        verdicts(['faulted_too'], { awaiting: ['replied', 'faulted_too'] }),
       ),
     ).toMatchObject({
       uncorrected: new Set(['plain']),
@@ -529,26 +541,23 @@ describe('calibrationOriginalsOf', () => {
   });
 
   it('leaves out an accepted run that came after an earlier run of its task at the station (DOP-60)', () => {
-    const run = (id: string) => RunId.of(id);
-
     expect(
       calibrationOriginalsOf(
         [run('first'), run('rebased')],
         new Set(['first', 'rebased']),
-        new Set(),
         new Set(['first']),
-        new Set(),
+        verdicts([]),
       ),
     ).toEqual({
       firstRuns: new Set(['first']),
       uncorrected: new Set(['first']),
-      sentBack: new Set(),
-      conflictOnly: new Set(),
+      sentBack: none,
+      conflictOnly: none,
+      unattributed: none,
     });
   });
 
   it('leaves a first run sent back only for a conflict with its base off both sides, and keeps one sent back for its change too (R11-P3-47)', () => {
-    const run = (id: string) => RunId.of(id);
     const runs = [run('clean'), run('conflict'), run('defect')];
     const all = new Set(runs.map((each) => each.value));
 
@@ -556,16 +565,46 @@ describe('calibrationOriginalsOf', () => {
       calibrationOriginalsOf(
         runs,
         all,
-        new Set(['conflict', 'defect']),
         all,
-        new Set(),
-        new Set(['conflict']),
+        verdicts(['conflict', 'defect'], { conflictOnly: ['conflict'] }),
       ),
     ).toEqual({
       firstRuns: all,
       uncorrected: new Set(['clean']),
       sentBack: new Set(['defect']),
       conflictOnly: new Set(['conflict']),
+      unattributed: none,
+    });
+  });
+
+  it('sends back only a run a correction or a person faults: one the line moved back for a conflict is conflict-only, and one that came back with nothing faulting it is unattributed (R11-P3-49)', () => {
+    const runs = [
+      run('defect'),
+      run('person'),
+      run('line_conflict'),
+      run('checks_failed'),
+      run('base_moved'),
+    ];
+    const all = new Set(runs.map((each) => each.value));
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        all,
+        all,
+        verdicts(['defect', 'person', 'line_conflict', 'checks_failed'], {
+          faulted: ['defect'],
+          sentBackByAPerson: ['person'],
+          // The line moved base_moved back for a conflict too, but its station kept the work: the base moved under it.
+          conflictOnly: ['line_conflict', 'base_moved'],
+        }),
+      ),
+    ).toEqual({
+      firstRuns: all,
+      uncorrected: new Set(['base_moved']),
+      sentBack: new Set(['defect', 'person']),
+      conflictOnly: new Set(['line_conflict']),
+      unattributed: new Set(['checks_failed']),
     });
   });
 });

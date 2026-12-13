@@ -331,16 +331,34 @@ const BORDERLINE_NEXT = {
 } as const;
 
 // Replays a reading left out because they failed before their agent took a turn, such as on a rejected credential (R11-P3-14).
-export const unreachedText = (unreachedRuns = 0): string | null =>
+const unreachedText = (unreachedRuns = 0): string | null =>
   unreachedRuns === 0
     ? null
     : `${unreachedRuns} of its replays never reached the agent, so the reading leaves ${unreachedRuns === 1 ? 'it' : 'them'} out.`;
 
 // First runs a reading left out because people sent them back only for a conflict with their base, which no replay meets (R11-P3-47).
-export const conflictOnlyText = (conflictOnlyRuns = 0): string | null =>
+const conflictOnlyText = (conflictOnlyRuns = 0): string | null =>
   conflictOnlyRuns === 0
     ? null
     : `${conflictOnlyRuns === 1 ? '1 run was' : `${conflictOnlyRuns} runs were`} sent back only for a conflict with the base, which no replay meets, so the reading leaves ${conflictOnlyRuns === 1 ? 'it' : 'them'} out.`;
+
+// First runs a reading left out because their work came back with nothing faulting their own change, such as checks that failed (R11-P3-49).
+const unattributedText = (unattributedRuns = 0): string | null =>
+  unattributedRuns === 0
+    ? null
+    : `${unattributedRuns === 1 ? '1 run came' : `${unattributedRuns} runs came`} back with nothing faulting ${unattributedRuns === 1 ? 'its' : 'their'} own change, so the reading leaves ${unattributedRuns === 1 ? 'it' : 'them'} out.`;
+
+// What a reading left out of its sides, one sentence each.
+export const leftOutText = (reading: {
+  readonly unreachedRuns?: number;
+  readonly conflictOnlyRuns?: number;
+  readonly unattributedRuns?: number;
+}): readonly string[] =>
+  [
+    unreachedText(reading.unreachedRuns),
+    conflictOnlyText(reading.conflictOnlyRuns),
+    unattributedText(reading.unattributedRuns),
+  ].filter((each) => each !== null);
 
 // A reading that misses a bar by less than its own sampling error, on every task the set could give it, or on the more a calibration reads now.
 export const calibratedWithCaveat = (
@@ -355,11 +373,8 @@ export const calibratedWithCaveat = (
       .join(
         ', and ',
       )}. ${BORDERLINE_NEXT[progress ?? 'settled']}; its replay scores may track live runs less closely than the standard asks.`,
-    unreachedText(warning.unreachedRuns),
-    conflictOnlyText(warning.conflictOnlyRuns),
-  ]
-    .filter((each) => each !== null)
-    .join(' ');
+    ...leftOutText(warning),
+  ].join(' ');
 
 // What a search says about the calibration of its station, whenever that is not plainly calibrated.
 export const calibrationCaveatText = (

@@ -82,6 +82,8 @@ export interface StoredCalibrationFigures {
   readonly unreachedRuns?: number;
   // Absent on figures stored before R11-P3-47 left out runs sent back only for a conflict with their base.
   readonly conflictOnlyRuns?: number;
+  // Absent on figures stored before R11-P3-49 left out runs that came back with nothing faulting their own change.
+  readonly unattributedRuns?: number;
 }
 
 export interface StoredClaimEffect {

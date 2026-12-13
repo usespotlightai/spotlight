@@ -15,12 +15,20 @@ export const conflictsOnlyWithBase = (
   );
 };
 
-// The runs corrections fault, and of those, the runs every faulting correction faults only for a conflict with the base: one finding in the change itself makes the run's fault its own work's.
+// The happening a line reacts to when a pull request conflicts with its base branch.
+const BASE_CONFLICT_HAPPENING = 'github.pull_request.conflicted';
+
+// Whether the line moved the run's work back for a conflict with the base, by the happening its rule reacted to (R11-P3-49).
+const returnedForBaseConflict = (happening: string | null): boolean =>
+  happening === BASE_CONFLICT_HAPPENING;
+
+// The runs sent back only for a conflict with the base: every faulting correction of the run names only that conflict, or no correction faults it and the line moved its work back for that conflict. One finding in the change itself makes the run's fault its own work's.
 export const conflictOnlyRunsOf = (
   corrections: readonly Pick<
     Correction,
     'runId' | 'faultsItsRun' | 'classification'
   >[],
+  lineReturns: ReadonlyMap<string, string | null> = new Map(),
 ): ReadonlySet<string> => {
   const faulting = corrections.filter((each) => each.faultsItsRun);
   const inTheChange = new Set(
@@ -28,10 +36,16 @@ export const conflictOnlyRunsOf = (
       .filter((each) => !conflictsOnlyWithBase(each))
       .map((each) => each.runId.value),
   );
+  const faulted = new Set(faulting.map((each) => each.runId.value));
+  const movedBackForConflict = [...lineReturns]
+    .filter(
+      ([run, happening]) =>
+        !faulted.has(run) && returnedForBaseConflict(happening),
+    )
+    .map(([run]) => run);
 
-  return new Set(
-    faulting
-      .map((each) => each.runId.value)
-      .filter((each) => !inTheChange.has(each)),
-  );
+  return new Set([
+    ...[...faulted].filter((each) => !inTheChange.has(each)),
+    ...movedBackForConflict,
+  ]);
 };

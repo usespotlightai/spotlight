@@ -199,7 +199,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
   },
   'conflict-only-send-back': {
     question:
-      'Was a run faulted only because its branch conflicts with its base, which no replay meets?',
+      'Was a run sent back only because its branch conflicts with its base, by a correction or by the line, which no replay meets?',
     owner: 'maintenance',
     rule: {
       at: 'contexts/maintenance/domain/services/conflict-only.ts',
@@ -209,7 +209,11 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       { kind: 'inverted-port', at: `${REPLAYS_PORTS}/corrected-runs.port.ts` },
     ],
     consumers: ['replays'],
-    names: ['conflictsOnlyWithBase', 'conflictOnlyRunsOf'],
+    names: [
+      'conflictsOnlyWithBase',
+      'conflictOnlyRunsOf',
+      'returnedForBaseConflict',
+    ],
     rederivedIn: [],
   },
   'base-moved': {

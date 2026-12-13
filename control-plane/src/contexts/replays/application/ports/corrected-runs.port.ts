@@ -7,7 +7,7 @@ export interface CorrectedRunsDto {
   readonly faulted: ReadonlySet<string>;
   // Runs no correction faults yet, with one that may once grouping classifies it.
   readonly awaiting: ReadonlySet<string>;
-  // Of the faulted, the runs faulted only because the branch conflicts with its base: no replay or judge of the run's own change meets that, so calibration leaves them out.
+  // The runs sent back only because the branch conflicts with its base: every correction faulting them names only that, or none faults them and the line moved their work back for it. No replay or judge of the run's own change meets that, so calibration leaves them out.
   readonly conflictOnly: ReadonlySet<string>;
 }
 

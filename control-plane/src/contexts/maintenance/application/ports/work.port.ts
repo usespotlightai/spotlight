@@ -114,6 +114,11 @@ export interface WorkPort {
 
   handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]>;
 
+  // For the runs whose work the line moved back to their station after they handed it on, with no run or person moving it: the happening the line's rule reacted to, or null where the move names none.
+  lineReturnsOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>>;
+
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 
   file(task: FiledMaintenanceTask): Promise<TaskId>;

@@ -11257,6 +11257,10 @@ export type CalibrationReadingResponseDto = {
    */
   conflictOnlyRuns: number;
   /**
+   * First runs whose work came back with nothing faulting their own change, such as when the line moved it back for checks that failed. The judge has no fault to find, so the reading leaves them out
+   */
+  unattributedRuns: number;
+  /**
    * A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together
    */
   pairedTasks: number;

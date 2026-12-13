@@ -121,6 +121,7 @@ describe('DrizzleStationCalibrationRepository', () => {
       referenceMisses: 12,
       unreachedRuns: 0,
       conflictOnlyRuns: 0,
+      unattributedRuns: 0,
     });
     expect(
       (

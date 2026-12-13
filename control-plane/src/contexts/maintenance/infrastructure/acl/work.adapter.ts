@@ -226,6 +226,12 @@ export class Work implements WorkPort {
     );
   }
 
+  lineReturnsOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>> {
+    return this.history.lineReturnsOf(runIds);
+  }
+
   pushedHead(taskId: TaskId, repository: string): Promise<string | null> {
     return this.history.pushedHead(taskId, repository);
   }

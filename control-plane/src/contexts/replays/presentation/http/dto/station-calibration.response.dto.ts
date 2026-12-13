@@ -221,6 +221,12 @@ export class CalibrationReadingResponseDto {
 
   @ApiProperty({
     description:
+      'First runs whose work came back with nothing faulting their own change, such as when the line moved it back for checks that failed. The judge has no fault to find, so the reading leaves them out',
+  })
+  readonly unattributedRuns: number;
+
+  @ApiProperty({
+    description:
       'A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together',
   })
   readonly pairedTasks: number;
@@ -272,6 +278,7 @@ export class CalibrationReadingResponseDto {
     this.referenceMisses = reading.referenceMisses;
     this.unreachedRuns = reading.unreachedRuns;
     this.conflictOnlyRuns = reading.conflictOnlyRuns;
+    this.unattributedRuns = reading.unattributedRuns;
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;

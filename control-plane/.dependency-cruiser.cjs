@@ -938,7 +938,7 @@ module.exports = {
     },
     {
       "name": "concept-conflict-only-send-back-1",
-      "comment": "Was a run faulted only because its branch conflicts with its base, which no replay meets? is maintenance's to answer; contexts/replays/application/ports/corrected-runs.port.ts is for maintenance, replays. Add a consumer to src/context-map.ts first.",
+      "comment": "Was a run sent back only because its branch conflicts with its base, by a correction or by the line, which no replay meets? is maintenance's to answer; contexts/replays/application/ports/corrected-runs.port.ts is for maintenance, replays. Add a consumer to src/context-map.ts first.",
       "severity": "error",
       "from": {
         "path": "^src/contexts/",

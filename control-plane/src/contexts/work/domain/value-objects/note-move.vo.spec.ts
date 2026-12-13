@@ -1,3 +1,4 @@
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { InvalidTaskNoteError } from '@work/domain/exceptions/invalid-task-note.error';
@@ -36,6 +37,32 @@ describe('NoteMove', () => {
         why: 'Rebase it.',
       }).equals(NoteMove.to(BACKLOG, byAPerson(ADA, 'Rebase it.'))),
     ).toBe(true);
+  });
+
+  it('keeps the happening a move by the line answered, and reads it back (R11-P3-49)', () => {
+    const conflicted = Happening.of('github.pull_request.conflicted');
+    const move = NoteMove.to(
+      BACKLOG,
+      byTheLine('The pull request conflicts with its base branch.', conflicted),
+    );
+
+    expect(move.happening).toEqual(conflicted);
+    expect(
+      NoteMove.rehydrate({
+        to: 'station_0',
+        by: 'line',
+        why: 'The pull request conflicts with its base branch.',
+        happening: 'github.pull_request.conflicted',
+      }).equals(move),
+    ).toBe(true);
+    expect(() =>
+      NoteMove.rehydrate({
+        to: 'station_0',
+        by: 'person',
+        who: 'user_1',
+        happening: 'github.pull_request.conflicted',
+      }),
+    ).toThrow(InvalidTaskNoteError);
   });
 
   it('refuses a mover it does not know, or a person on a move by the line', () => {

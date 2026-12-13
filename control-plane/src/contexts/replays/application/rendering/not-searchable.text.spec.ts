@@ -254,6 +254,26 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     });
   });
 
+  it('says why runs it read are not on the sent-back side when it asks for more (R11-P3-49)', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 16,
+        minTasks: 10,
+        tasks: 24,
+        uncorrectedTasks: 22,
+        sentBackTasks: 2,
+        minSideTasks: 5,
+        measured: true,
+        question: 'handover',
+        conflictOnlyRuns: 2,
+        unattributedRuns: 1,
+      }).todo,
+    ).toBe(
+      'Sent back: 2 of 5 needed. Please send back first runs the station gets wrong. 2 runs were sent back only for a conflict with the base, which no replay meets, so the reading leaves them out. 1 run came back with nothing faulting its own change, so the reading leaves it out.',
+    );
+  });
+
   it('asks for first runs people decided when too few were on either side to read (DOP-56, DOP-61)', () => {
     expect(
       notSearchableText({

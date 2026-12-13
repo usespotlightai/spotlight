@@ -118,6 +118,7 @@ const storedFiguresOf = (
   referenceMisses: figures.referenceMisses,
   unreachedRuns: figures.unreachedRuns,
   conflictOnlyRuns: figures.conflictOnlyRuns,
+  unattributedRuns: figures.unattributedRuns,
 });
 
 const toProposal = (row: ProposalRow): JudgeProposal =>

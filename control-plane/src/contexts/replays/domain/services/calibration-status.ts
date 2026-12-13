@@ -194,6 +194,7 @@ export const caveatOf = (
         borderlines: status.borderlines,
         unreachedRuns: status.calibration.figures.unreachedRuns,
         conflictOnlyRuns: status.calibration.figures.conflictOnlyRuns,
+        unattributedRuns: status.calibration.figures.unattributedRuns,
         minSuccess: standard.minSuccess,
         maxSentBackSuccess: standard.maxSentBackSuccess,
         maxDiscordance: standard.maxDiscordance,
@@ -341,6 +342,7 @@ const warningOf = (
       referenceMisses: figures.referenceMisses,
       unreachedRuns: figures.unreachedRuns,
       conflictOnlyRuns: figures.conflictOnlyRuns,
+      unattributedRuns: figures.unattributedRuns,
       minSuccess: standard.minSuccess,
       maxSentBackSuccess: standard.maxSentBackSuccess,
       maxDiscordance: standard.maxDiscordance,
@@ -366,6 +368,8 @@ const warningOf = (
       sentBackTasks: sides.sentBackTasks,
       measured: measured !== null,
       question,
+      conflictOnlyRuns: measured?.figures.conflictOnlyRuns ?? 0,
+      unattributedRuns: measured?.figures.unattributedRuns ?? 0,
     };
   }
 

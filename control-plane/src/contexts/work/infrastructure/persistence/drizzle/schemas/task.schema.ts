@@ -77,6 +77,8 @@ export interface NoteMoveRow {
   readonly by: string;
   readonly who: string | null;
   readonly why: string | null;
+  // The happening key of a move the line made for one; absent on older rows the backfill could not name.
+  readonly happening?: string | null;
 }
 
 export interface ConnectionAskRow {

@@ -153,6 +153,10 @@ class FakeWork implements WorkPort {
     return [];
   }
 
+  async lineReturnsOf(): Promise<ReadonlyMap<string, string | null>> {
+    return new Map();
+  }
+
   async pushedHead(): Promise<string | null> {
     return null;
   }
