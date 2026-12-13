@@ -1,10 +1,15 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
-import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectedRuns } from '@maintenance/infrastructure/acl/corrected-runs.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -16,7 +21,11 @@ import { describe, expect, it } from 'vitest';
 const LEAD = UserId.of('user_lead');
 const AT = new Date('2026-12-12T02:19:00.000Z');
 
-const sentBack = (id: string, run: string) =>
+const sentBack = (
+  id: string,
+  run: string,
+  fields: Partial<Parameters<typeof Correction.noted>[0]> = {},
+) =>
   Correction.noted({
     id: CorrectionId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -34,9 +43,13 @@ const sentBack = (id: string, run: string) =>
     notePosition: 1,
     author: LEAD,
     at: AT,
+    ...fields,
   });
 
-const NO_LINE_RETURNS = { lineReturnsOf: async () => new Map() };
+const NO_LINE_RETURNS = {
+  lineReturnsOf: async () => new Map(),
+  personNotesAfter: async () => new Map(),
+};
 
 describe('CorrectedRuns (R11-P3-23)', () => {
   it('leaves a run whose only correction the team retracted unfaulted; station success excuses its send-back (R11-P3-34)', async () => {
@@ -103,6 +116,7 @@ describe('CorrectedRuns (R11-P3-23)', () => {
     const adapter = new CorrectedRuns(
       partial<CorrectionRepository>({ ofRuns: async () => [] }),
       {
+        personNotesAfter: async () => new Map(),
         lineReturnsOf: async () =>
           new Map([
             ['run_line_conflict', 'github.pull_request.conflicted'],
@@ -117,5 +131,95 @@ describe('CorrectedRuns (R11-P3-23)', () => {
 
     expect([...read.faulted]).toEqual([]);
     expect([...read.conflictOnly]).toEqual(['run_line_conflict']);
+  });
+
+  // A person's send-back faults its run's work only through what it carries: Insights reads a send-back with nothing as no fault (R11-P3-49 follow-up).
+  it('faults a run by a noted send-back or a push over its work, never by a review comment grouping found no mistake in, as "Thanks."', async () => {
+    const corrections = [
+      sentBack('c1', 'run_noted'),
+      sentBack('c2', 'run_pushed', {
+        source: 'push',
+        text: null,
+        key: 'push:acme/api:bcd2345',
+        pair: CorrectionPair.of({
+          repository: Repository.of('acme/api'),
+          before: 'abc1234',
+          after: 'bcd2345',
+        }),
+      }),
+      sentBack('c3', 'run_thanked', {
+        source: 'review-comment',
+        text: 'Thanks.',
+        key: 'comment:3',
+      }).classifiedAs(NOT_A_PATTERN),
+      sentBack('c4', 'run_named', {
+        source: 'review-comment',
+        text: 'This still caps GET /incidents.',
+        key: 'comment:4',
+      }).classifiedAs(
+        patternClassification({
+          key: 'misses-the-spec',
+          summary: 'The agent leaves part of the spec undone.',
+          type: 'codebase',
+        }),
+      ),
+    ];
+    const adapter = new CorrectedRuns(
+      partial<CorrectionRepository>({ ofRuns: async () => corrections }),
+      NO_LINE_RETURNS,
+    );
+
+    const read = await adapter.correctedAmong(
+      ['run_noted', 'run_pushed', 'run_thanked', 'run_named'].map((each) =>
+        RunId.of(each),
+      ),
+    );
+
+    expect([...read.faulted].sort()).toEqual([
+      'run_named',
+      'run_noted',
+      'run_pushed',
+    ]);
+    expect([...read.awaiting]).toEqual([]);
+  });
+
+  it('faults the run a person sent back with a note, though the note is recorded on the run the work went back to, and not one sent back with none (R11-P3-49 follow-up)', async () => {
+    // Code Review's run_reviewed passed the work; a person sent it back to Implementation with a note, recorded as a correction of Implementation's run_built (R11-P3-6). run_bare was sent back with no note, and run_thanked's next note was a thanks.
+    const task = (run: string) => TaskId.of(`task_${run}`);
+    const corrections = [
+      sentBack('c1', 'run_built', {
+        taskId: task('run_reviewed'),
+        notePosition: 3,
+      }),
+      sentBack('c2', 'run_thanked_built', {
+        source: 'message',
+        text: 'Thanks.',
+        taskId: task('run_thanked'),
+        notePosition: 3,
+      }).classifiedAs(NOT_A_PATTERN),
+    ];
+    const adapter = new CorrectedRuns(
+      partial<CorrectionRepository>({
+        ofRuns: async () => [],
+        ofTasks: async () => corrections,
+      }),
+      {
+        lineReturnsOf: async () => new Map(),
+        personNotesAfter: async () =>
+          new Map([
+            ['run_reviewed', { taskId: task('run_reviewed'), position: 3 }],
+            ['run_bare', { taskId: task('run_bare'), position: 3 }],
+            ['run_thanked', { taskId: task('run_thanked'), position: 3 }],
+          ]),
+      },
+    );
+
+    const read = await adapter.correctedAmong(
+      ['run_reviewed', 'run_bare', 'run_thanked'].map((each) => RunId.of(each)),
+    );
+
+    expect([...read.faulted]).toEqual(['run_reviewed']);
+    expect([...read.awaiting]).toEqual([]);
+    expect([...read.conflictOnly]).toEqual([]);
   });
 });

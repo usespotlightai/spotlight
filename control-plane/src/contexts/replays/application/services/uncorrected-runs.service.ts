@@ -23,7 +23,7 @@ export class UncorrectedRuns {
       };
     }
 
-    // A run is on the sent-back side only when its station failed it and a correction or a person faults its own change; one sent back only for a conflict with its base, by a correction or by the line, or one nothing faults, is on neither side (R11-P3-47, R11-P3-49).
+    // A run is on the sent-back side only when its station failed it and a correction faults its own change; one sent back only for a conflict with its base, by a correction or by the line, or one nothing faults, as a person's send-back with no note, is on neither side (R11-P3-47, R11-P3-49).
     const { faulted, awaiting, conflictOnly } =
       await this.corrections.correctedAmong(runs);
 
@@ -35,11 +35,6 @@ export class UncorrectedRuns {
       {
         cameBack: await this.insights.cameBackOf(runs),
         faulted,
-        sentBackByAPerson: new Set(
-          [...(await this.insights.originalOutcomes(runs))]
-            .filter(([, outcome]) => outcome === 'sent-back')
-            .map(([run]) => run),
-        ),
         awaiting,
         conflictOnly,
       },

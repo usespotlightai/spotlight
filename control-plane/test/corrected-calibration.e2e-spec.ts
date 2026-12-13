@@ -37,7 +37,11 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { decidedByAPerson, journaledChange } from './support/accepted-runs';
+import {
+  decidedByAPerson,
+  journaledChange,
+  sentBackWithANote,
+} from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
@@ -175,20 +179,26 @@ const aRun = async (
   await journaledChange(db, runId);
   taskOf.set(runId, taskId);
 
+  const decided = {
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: DELIVERY,
+    stationId,
+    taskId,
+    runId,
+  };
+
   await decidedByAPerson(
     app,
-    {
-      workspaceId: team.workspaceId,
-      teamId: team.teamId,
-      lineId: DELIVERY,
-      stationId,
-      taskId,
-      runId,
-    },
+    decided,
     accepted === 'passed-on' ? accepted : accepted ? 'accepted' : 'sent-back',
     at,
     runNumber,
   );
+
+  if (accepted === false) {
+    await sentBackWithANote(db, decided, at);
+  }
 
   return runId;
 };

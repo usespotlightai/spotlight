@@ -9,6 +9,7 @@ import type { LearnLessons } from '@maintenance/application/services/learn-lesso
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
+import { CorrectionFoundNoFault } from '@maintenance/domain/events/correction-found-no-fault.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -455,21 +456,27 @@ describe('maintenance after a correction is retracted or restored (R11-P3-26)', 
     );
   };
 
-  it('has the station’s calibrations read again either way, and when a cause outside the run is found (R11-P3-34)', async () => {
-    const calibrationsReread = vi.fn(async (_station: StationId) => {});
-
-    await handledByEach(
-      subscriberNamed(
-        'maintenance.reread-calibrations-after-correction-retracted',
-        { calibrationsReread },
-      ),
+  it('has the station’s calibrations read again either way, when a cause outside the run is found, and when grouping found no mistake (R11-P3-34, R11-P3-49 follow-up)', async () => {
+    const calibrationsReread = vi.fn(
+      async (_station: StationId, _correction: CorrectionId) => {},
+    );
+    const subscriber = subscriberNamed(
+      'maintenance.reread-calibrations-after-correction-retracted',
+      { calibrationsReread },
     );
 
-    expect(calibrationsReread.mock.calls).toEqual([
-      [StationId.of('station_build')],
-      [StationId.of('station_build')],
-      [StationId.of('station_build')],
-    ]);
+    await handledByEach(subscriber);
+    await subscriber?.handle(
+      new CorrectionFoundNoFault(...of),
+      anOutboxRecord(),
+    );
+
+    expect(calibrationsReread.mock.calls).toEqual(
+      Array.from({ length: 4 }, () => [
+        StationId.of('station_build'),
+        CorrectionId.of('corr_1'),
+      ]),
+    );
   });
 
   it('has Insights judge the run again, as its own reaction (R11-P3-34)', async () => {

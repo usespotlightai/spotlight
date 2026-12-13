@@ -98,6 +98,46 @@ describe('a correction', () => {
     });
   });
 
+  // A correction awaiting grouping holds its run off calibration's sides, so calibration reads them again once grouping finds no mistake: no fault changed, so nothing else says so (R11-P3-49 follow-up).
+  it('says when grouping found no mistake in one that awaited it, and only then', () => {
+    const foundNoFault = (correction: Correction) =>
+      correction
+        .pullEvents()
+        .filter((each) => each.kind === 'correction.found-no-fault')
+        .map((each) => ('runId' in each ? each.runId : null));
+    const awaiting = noted();
+    awaiting.pullEvents();
+    const outside = noted({
+      source: 'sent-back',
+      key: 'note:4',
+      outside: 'base-moved',
+    });
+    outside.pullEvents();
+
+    expect(foundNoFault(awaiting.classifiedAs(NOT_A_PATTERN))).toEqual([
+      RunId.of('run_1'),
+    ]);
+    expect(foundNoFault(outside.classifiedAs(NOT_A_PATTERN))).toEqual([
+      RunId.of('run_1'),
+    ]);
+    expect(
+      foundNoFault(
+        noted().classifiedAs(
+          patternClassification({
+            key: 'missing-failing-test',
+            summary: 'The agent added a feature without a failing test.',
+            type: 'codebase',
+          }),
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      foundNoFault(
+        noted({ source: 'held', key: 'note:9' }).classifiedAs(NOT_A_PATTERN),
+      ),
+    ).toEqual([]);
+  });
+
   it('says which pull request reverted the task’s change, and why, when it records a revert', () => {
     const by = PullRequestUrl.of('https://github.com/acme/api/pull/162');
     const reverted = (

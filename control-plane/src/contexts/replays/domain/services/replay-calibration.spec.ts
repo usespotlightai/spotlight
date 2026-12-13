@@ -478,19 +478,17 @@ describe('calibrationOriginalsOf', () => {
     cameBack: readonly string[],
     rest: {
       readonly faulted?: readonly string[];
-      readonly sentBackByAPerson?: readonly string[];
       readonly awaiting?: readonly string[];
       readonly conflictOnly?: readonly string[];
     } = {},
   ) => ({
     cameBack: new Set(cameBack),
     faulted: new Set(rest.faulted ?? cameBack),
-    sentBackByAPerson: new Set(rest.sentBackByAPerson ?? []),
     awaiting: new Set(rest.awaiting ?? []),
     conflictOnly: new Set(rest.conflictOnly ?? []),
   });
 
-  it('sends back a run people sent back or a correction faults, and keeps one of a task people accepted otherwise (DOP-56)', () => {
+  it('sends back a run a correction faults, and keeps one of a task people accepted otherwise (DOP-56)', () => {
     const runs = [
       run('first'),
       run('sent_back'),
@@ -578,10 +576,9 @@ describe('calibrationOriginalsOf', () => {
     });
   });
 
-  it('sends back only a run a correction or a person faults: one the line moved back for a conflict is conflict-only, and one that came back with nothing faulting it is unattributed (R11-P3-49)', () => {
+  it('sends back only a run a correction faults: one the line moved back for a conflict is conflict-only, and one that came back with nothing faulting it is unattributed (R11-P3-49)', () => {
     const runs = [
       run('defect'),
-      run('person'),
       run('line_conflict'),
       run('checks_failed'),
       run('base_moved'),
@@ -593,9 +590,8 @@ describe('calibrationOriginalsOf', () => {
         runs,
         all,
         all,
-        verdicts(['defect', 'person', 'line_conflict', 'checks_failed'], {
+        verdicts(['defect', 'line_conflict', 'checks_failed'], {
           faulted: ['defect'],
-          sentBackByAPerson: ['person'],
           // The line moved base_moved back for a conflict too, but its station kept the work: the base moved under it.
           conflictOnly: ['line_conflict', 'base_moved'],
         }),
@@ -603,9 +599,53 @@ describe('calibrationOriginalsOf', () => {
     ).toEqual({
       firstRuns: all,
       uncorrected: new Set(['base_moved']),
-      sentBack: new Set(['defect', 'person']),
+      sentBack: new Set(['defect']),
       conflictOnly: new Set(['line_conflict']),
       unattributed: new Set(['checks_failed']),
+    });
+  });
+
+  it('leaves a person’s send-back with no note, correction or classified mistake unattributed, and keeps one a correction faults sent back (R11-P3-49 follow-up)', () => {
+    // Both came back by a person’s send-back. noted carried a note, which Maintenance records as a correction faulting the run; bare carried nothing naming a fault in the work.
+    const runs = [run('noted'), run('bare'), run('clean')];
+    const all = new Set(runs.map((each) => each.value));
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        all,
+        all,
+        verdicts(['noted', 'bare'], { faulted: ['noted'] }),
+      ),
+    ).toEqual({
+      firstRuns: all,
+      uncorrected: new Set(['clean']),
+      sentBack: new Set(['noted']),
+      conflictOnly: none,
+      unattributed: new Set(['bare']),
+    });
+  });
+
+  it('leaves a run whose work came back on neither side, and not unattributed, while its only correction waits to be classified (R11-P3-49 follow-up)', () => {
+    const runs = [run('replied'), run('faulted')];
+    const all = new Set(runs.map((each) => each.value));
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        all,
+        all,
+        verdicts(['replied', 'faulted'], {
+          faulted: ['faulted'],
+          awaiting: ['replied'],
+        }),
+      ),
+    ).toEqual({
+      firstRuns: all,
+      uncorrected: none,
+      sentBack: new Set(['faulted']),
+      conflictOnly: none,
+      unattributed: none,
     });
   });
 });

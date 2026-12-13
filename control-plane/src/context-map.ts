@@ -254,7 +254,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: ['replays', 'insights'],
-    names: ['faultsItsRun'],
+    names: ['faultsItsRun', 'sendBackNotesOn', 'sendBackNoteOf'],
     rederivedIn: [],
   },
   calibration: {

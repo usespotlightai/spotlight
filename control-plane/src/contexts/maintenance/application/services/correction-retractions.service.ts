@@ -1,13 +1,17 @@
 import type { ReviewDismissalsPort } from '@maintenance/application/ports/review-dismissals.port';
 import type { RunSuccessPort } from '@maintenance/application/ports/run-success.port';
 import type { StationCalibrationsPort } from '@maintenance/application/ports/station-calibrations.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { sendBackNoteOf } from '@maintenance/domain/services/send-back-notes';
+import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -21,6 +25,7 @@ export class CorrectionRetractions {
     private readonly dismissals: ReviewDismissalsPort,
     private readonly success: RunSuccessPort,
     private readonly calibrations: StationCalibrationsPort,
+    private readonly work: Pick<WorkPort, 'noteStation'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -31,9 +36,22 @@ export class CorrectionRetractions {
     return this.success.sendBackCauseChanged([runId]);
   }
 
-  // The same: the station's calibrations read their sides again from the verdicts they keep, each run judged on its send-back's cause as it is now (R11-P3-26, R11-P3-34).
-  calibrationsReread(stationId: StationId): Promise<void> {
-    return this.calibrations.sidesChanged(stationId);
+  // The same, or grouping found it no mistake: the station's calibrations read their sides again from the verdicts they keep, each run judged on its send-back's cause as it is now (R11-P3-26, R11-P3-34). A person's send-back also bears on the run whose work they sent back, so that run's station reads its sides again too (R11-P3-49 follow-up).
+  async calibrationsReread(
+    stationId: StationId,
+    correctionId: CorrectionId,
+  ): Promise<void> {
+    await this.calibrations.sidesChanged(stationId);
+
+    const correction = firstOf(await this.corrections.find([correctionId]));
+    const note = correction ? sendBackNoteOf(correction) : null;
+    const sentBackAt = note
+      ? await this.work.noteStation(note.taskId, note.position)
+      : null;
+
+    if (sentBackAt && !sentBackAt.equals(stationId)) {
+      await this.calibrations.sidesChanged(sentBackAt);
+    }
   }
 
   // By a team member, or by null when a person dismissed its review on GitHub.

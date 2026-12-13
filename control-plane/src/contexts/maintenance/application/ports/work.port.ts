@@ -45,6 +45,12 @@ export interface PersonNote {
   readonly movedTo: StationId | null;
 }
 
+// Where a note sits: its task and its position there.
+export interface NoteAt {
+  readonly taskId: TaskId;
+  readonly position: number;
+}
+
 export interface HandoverNote {
   readonly runId: RunId;
   readonly position: number;
@@ -118,6 +124,14 @@ export interface WorkPort {
   lineReturnsOf(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, string | null>>;
+
+  // For each run, the note that came next in its task after the run's last one, when a person wrote it or moved the task with it at the run's station, as in sending the run's work back.
+  personNotesAfter(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, NoteAt>>;
+
+  // The station the task was at when the note at this position was written: for a send-back's note, the station of the run whose work was sent back.
+  noteStation(taskId: TaskId, position: number): Promise<StationId | null>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 
