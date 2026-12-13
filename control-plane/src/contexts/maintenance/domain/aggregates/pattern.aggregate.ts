@@ -957,6 +957,15 @@ export class Pattern extends EventRecorder {
     return this.s.searchFix;
   }
 
+  // Its fix is the merged config change of its search: the fix shows only on runs of another station config than the one it was found on, however long ago the change merged (R11-P3-50).
+  get fixedByConfigChange(): boolean {
+    return (
+      this.route?.kind === 'search' &&
+      this.fixingSince !== null &&
+      this.s.searchFix !== null
+    );
+  }
+
   // Its search's merged change that made it worse and nothing undid yet: undone first by a revert pull request, before the pattern is searched again (R11-P3-45).
   get worseChange(): PullRequestUrl | null {
     const fix = this.s.searchFix;
@@ -1492,7 +1501,12 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  settledBy(settling: UsageSettling, now: Date): Pattern {
+  // configTookEffectAt: when the first run since its search's config change merged began on another config than the one it was found on, null while none did.
+  settledBy(
+    settling: UsageSettling,
+    now: Date,
+    configTookEffectAt: Date | null = null,
+  ): Pattern {
     const evidence = this.usageEvidence(
       'settles by its measure only from usage',
     );
@@ -1534,7 +1548,14 @@ export class Pattern extends EventRecorder {
       case 'over':
         ensureMeetsItsRule(settling.finding);
 
-        if (!this.measuresAfterFix(settling.finding)) {
+        if (
+          !this.measuresAfterFix(settling.finding) ||
+          this.measuresBeforeConfigChange(
+            evidence.finding,
+            settling.finding,
+            configTookEffectAt,
+          )
+        ) {
           throw new InvalidPatternError(
             'opens again by its measure only on runs after its fix',
           );
@@ -2702,6 +2723,20 @@ export class Pattern extends EventRecorder {
       this.s.searchFix === null;
 
     return unrouted ? usagePatternTypeOf(finding) : this.s.type;
+  }
+
+  // A run on the config it was found on before its config change took effect never shows that the change failed. One after it does: the change was rolled back.
+  private measuresBeforeConfigChange(
+    found: UsageFinding,
+    finding: UsageFinding,
+    tookEffectAt: Date | null,
+  ): boolean {
+    return (
+      this.fixedByConfigChange &&
+      found.agentFingerprint !== null &&
+      finding.agentFingerprint === found.agentFingerprint &&
+      (tookEffectAt === null || finding.from.getTime() < tookEffectAt.getTime())
+    );
   }
 
   private measuresAfterFix(finding: UsageFinding): boolean {

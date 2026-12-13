@@ -79,6 +79,7 @@ import {
 import {
   type SettleScope,
   settleScopeOf,
+  settledOnLiveConfig,
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
@@ -1288,7 +1289,7 @@ export class DetectUsagePatterns {
 
     for (const pattern of fixing) {
       await this.reported(() =>
-        this.settled({ pattern, station, place, detector }),
+        this.settled({ pattern, station, place, newest, detector }),
       );
     }
 
@@ -1376,9 +1377,10 @@ export class DetectUsagePatterns {
     pattern: Pattern;
     station: UsageStation;
     place: UsageRunsPlace;
+    newest: UsageRun | undefined;
     detector: UsageRunsDetector;
   }): Promise<void> {
-    const { pattern, station, place, detector } = input;
+    const { pattern, station, place, newest, detector } = input;
     const detection = USAGE_DETECTIONS[detector];
     const { evidence, fixingSince } = pattern;
 
@@ -1387,19 +1389,28 @@ export class DetectUsagePatterns {
     }
 
     const now = this.clock.now();
+    const configChange = pattern.fixedByConfigChange
+      ? {
+          tookEffectAt: await this.configTookEffectAt({
+            place,
+            finding: evidence.finding,
+            fixingSince,
+          }),
+        }
+      : null;
     const scope = settleScopeOf({
       window: USAGE_DETECTOR_RULES[detector].settle,
       finding: evidence.finding,
       fixingSince,
       now,
+      configChange,
     });
-    const settling = scope
+    const measured = scope
       ? await this.settlingAfter({
           detection,
           place,
           station,
           finding: evidence.finding,
-          fixingSince,
           scope,
         })
       : detection.settling({
@@ -1408,8 +1419,42 @@ export class DetectUsagePatterns {
           finding: evidence.finding,
           scope,
         });
+    const settling = settledOnLiveConfig({
+      detection,
+      settling: measured,
+      newest,
+    });
 
-    await this.savedWhenChanged(pattern, pattern.settledBy(settling, now));
+    await this.savedWhenChanged(
+      pattern,
+      pattern.settledBy(settling, now, configChange?.tookEffectAt ?? null),
+    );
+  }
+
+  // When the first run since the merge began on another config than the one the pattern was found on.
+  private async configTookEffectAt(input: {
+    place: UsageRunsPlace;
+    finding: UsageFinding;
+    fixingSince: Date;
+  }): Promise<Date | null> {
+    const found = input.finding.agentFingerprint;
+
+    if (found === null) {
+      return null;
+    }
+
+    const first = itemAt(
+      await this.runs.firstAfter(input.place, {
+        count: 1,
+        kept: 'any',
+        undecided: 'left-out',
+        after: input.fixingSince,
+        otherThan: found,
+      }),
+      0,
+    );
+
+    return first?.beganAt ?? null;
   }
 
   private async settlingAfter(input: {
@@ -1417,7 +1462,6 @@ export class DetectUsagePatterns {
     place: UsageRunsPlace;
     station: UsageStation;
     finding: UsageFinding;
-    fixingSince: Date;
     scope: SettleScope;
   }): Promise<UsageSettling> {
     const read = input.detection.read;
@@ -1428,7 +1472,7 @@ export class DetectUsagePatterns {
         count,
         kept: read.kept,
         undecided: read.undecided ?? 'left-out',
-        after: input.fixingSince,
+        after: input.scope.after,
         otherThan: input.scope.otherThan,
       });
       const settling = input.detection.settling({

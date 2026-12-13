@@ -93,7 +93,13 @@ const pressed = (): UsageFinding => {
 const RULE = USAGE_DETECTOR_RULES['context-pressure'];
 
 const scopeAfter = (finding: UsageFinding, fixingSince: Date, now: Date) =>
-  settleScopeOf({ window: RULE.settle, finding, fixingSince, now });
+  settleScopeOf({
+    window: RULE.settle,
+    finding,
+    fixingSince,
+    now,
+    configChange: null,
+  });
 
 const shownOf = (paragraph: ProseParagraph | null | undefined): string =>
   (paragraph ?? [])

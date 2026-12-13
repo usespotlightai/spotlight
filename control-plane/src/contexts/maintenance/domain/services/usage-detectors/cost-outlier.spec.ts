@@ -246,7 +246,7 @@ describe('the cost outlier detector', () => {
         station: STATION,
         afterFix: recent(10, 0.3),
         finding: stored,
-        scope: { onAnyConfig: true, otherThan: null },
+        scope: { onAnyConfig: true, otherThan: null, after: NOW },
       }),
     ).toEqual({ kind: 'incomparable' });
   });
@@ -452,6 +452,7 @@ describe('settling a cost outlier after its fix', () => {
       finding,
       fixingSince: FIXED,
       now,
+      configChange: null,
     });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(outlier())) =>
@@ -500,12 +501,17 @@ describe('settling a cost outlier after its fix', () => {
       new Date(FIXED.getTime() + 14 * 24 * HOUR_MS),
     );
 
-    expect(scope).toEqual({ onAnyConfig: true, otherThan: null });
+    expect(scope).toEqual({
+      onAnyConfig: true,
+      otherThan: null,
+      after: FIXED,
+    });
     expect(
       scopeOf(outlier(), new Date(FIXED.getTime() + 13 * 24 * HOUR_MS)),
     ).toEqual({
       onAnyConfig: false,
       otherThan: 'config_old',
+      after: FIXED,
     });
     expect(settled(recent(10, 0.1), scope)).toEqual({ kind: 'under' });
     expect(settled(recent(9, 0.1), scope)).toEqual({

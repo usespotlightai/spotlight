@@ -1645,7 +1645,11 @@ describe('a pattern from usage', () => {
 
   it('opens again when the runs after its fix are still over the threshold, once its change has a verdict (DOP-25)', () => {
     const awaiting = searchMerged();
-    const after = findingOf({ from: at(1), to: at(2) });
+    const after = findingOf({
+      from: at(1),
+      to: at(2),
+      agentFingerprint: 'config_new',
+    });
 
     expect(awaiting.settledBy({ kind: 'over', finding: after }, at(2))).toBe(
       awaiting,
@@ -1679,9 +1683,57 @@ describe('a pattern from usage', () => {
     );
   });
 
+  it('never opens again on runs of the config it was found on once its search’s config change merged, however long after the merge (R11-P3-50)', () => {
+    expect(searched().fixedByConfigChange).toBe(false);
+    expect(searchMerged().fixedByConfigChange).toBe(true);
+
+    const watching = searchMerged().changeJudged({
+      kind: 'inconclusive',
+      confidence: 'low',
+      before: null,
+      after: null,
+      pValue: null,
+      at: at(1),
+      counts: 'station-outcome',
+    });
+    const onOldConfig = findingOf({
+      from: at(30),
+      to: at(31),
+      agentFingerprint: 'config_found',
+    });
+    const onNewConfig = findingOf({
+      from: at(30),
+      to: at(31),
+      agentFingerprint: 'config_new',
+    });
+
+    expect(() =>
+      watching.settledBy({ kind: 'over', finding: onOldConfig }, at(32)),
+    ).toThrow(InvalidPatternError);
+    expect(
+      watching.settledBy({ kind: 'over', finding: onNewConfig }, at(32)).state,
+    ).toBe('surfaced');
+    expect(() =>
+      watching.settledBy(
+        { kind: 'over', finding: onOldConfig },
+        at(32),
+        at(31),
+      ),
+    ).toThrow(InvalidPatternError);
+    // Runs on the config it was found on after the change took effect: the change was rolled back.
+    expect(
+      watching.settledBy({ kind: 'over', finding: onOldConfig }, at(32), at(29))
+        .state,
+    ).toBe('surfaced');
+  });
+
   it('waits for its change’s verdict once resolved too, then opens again on a finding after its fix (DOP-25)', () => {
     const held = searchMerged().settledBy({ kind: 'under' }, at(1));
-    const after = findingOf({ from: at(1), to: at(2) });
+    const after = findingOf({
+      from: at(1),
+      to: at(2),
+      agentFingerprint: 'config_new',
+    });
 
     expect(held.measured(after, at(2), true)).toBe(held);
     expect(
@@ -1720,7 +1772,14 @@ describe('a pattern from usage', () => {
 
     expect(
       unread(searchMerged()).settledBy(
-        { kind: 'over', finding: findingOf({ from: at(1), to: at(2) }) },
+        {
+          kind: 'over',
+          finding: findingOf({
+            from: at(1),
+            to: at(2),
+            agentFingerprint: 'config_new',
+          }),
+        },
         at(2),
       ).state,
     ).toBe('surfaced');
