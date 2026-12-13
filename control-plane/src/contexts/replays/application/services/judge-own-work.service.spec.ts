@@ -145,6 +145,45 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
     });
   });
 
+  it('reads the station check again when the verdict comes back, so one still running when the judge was asked counts once it failed (R11-P3-50)', async () => {
+    changes.stacks.set('original_1', [
+      {
+        repository: 'repo',
+        state: 'checking',
+        skip: null,
+        failedAt: [],
+        spent: ModelSpent.none(),
+      },
+    ]);
+    await started('replay_live');
+    changes.stacks.set('original_1', [
+      {
+        repository: 'repo',
+        state: 'failed',
+        skip: null,
+        failedAt: ['the whole change'],
+        spent: ModelSpent.none(),
+      },
+    ]);
+
+    await judging.judged(
+      RunId.of('original_1'),
+      JudgeVerdict.of({
+        reference: true,
+        claimResults: [],
+        claims: [],
+        passThreshold: 1,
+        model: 'judge/model',
+        reasons: [],
+        guidance: null,
+      }),
+    );
+
+    const [judged] = [...memory.ownWork.values()];
+    expect(judged.checks?.state).toBe('failed');
+    expect(judged.scoredAt(0).succeeded).toBe(false);
+  });
+
   it('asks nothing of a replay that reads no calibration', async () => {
     await started('replay_once', LIVE.id.value, 1);
 

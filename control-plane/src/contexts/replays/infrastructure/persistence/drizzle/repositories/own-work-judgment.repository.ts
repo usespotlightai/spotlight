@@ -55,6 +55,7 @@ const toJudgment = (row: Row): OwnWorkJudgment => {
 };
 
 const columnsOf = (judgment: OwnWorkJudgment) => ({
+  checks: checksRow(judgment.checks),
   judging: judgingRow(judgment.judging) ?? { verdict: null, unjudged: null },
   pending: judgment.isPending,
 });
@@ -133,7 +134,6 @@ export class DrizzleOwnWorkJudgmentRepository implements OwnWorkJudgmentReposito
           taskId: added.taskId.value,
           referenceRunId: added.reference?.run.value ?? null,
           referenceStacks: [...(added.reference?.stacks ?? [])],
-          checks: checksRow(added.checks),
           requestedAt: added.requestedAt,
           ...columnsOf(added),
           version: added.version,

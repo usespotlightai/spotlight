@@ -116,21 +116,31 @@ export class JudgeOwnWork {
   }
 
   judged(run: RunId, verdict: JudgeVerdict): Promise<void> {
-    return this.settling(run, (judgment) => judgment.judged(verdict));
+    return this.settling(run, (judgment, checks) =>
+      judgment.judged(verdict, checks),
+    );
   }
 
   failed(run: RunId, why: Unjudged): Promise<void> {
-    return this.settling(run, (judgment) => judgment.failed(why));
+    return this.settling(run, (judgment, checks) =>
+      judgment.failed(why, checks),
+    );
   }
 
   // The judging answers the newest judgment asked of the work; an older one was superseded when it was asked.
   private async settling(
     run: RunId,
-    settle: (judgment: OwnWorkJudgment) => OwnWorkJudgment,
+    settle: (
+      judgment: OwnWorkJudgment,
+      checks: ChangeChecks,
+    ) => OwnWorkJudgment,
   ): Promise<void> {
+    // Read again as the verdict comes back: a check still running when the judge was asked may have ended since.
+    const checks = ChangeChecks.of(await this.changes.stacksOf(run));
+
     await this.transaction.inTransaction(async () => {
       const judgment = firstOf(await this.judgments.pendingOf(run));
-      const settled = judgment && settle(judgment);
+      const settled = judgment && settle(judgment, checks);
 
       if (judgment && settled && settled !== judgment) {
         await this.judgments.save(settled);

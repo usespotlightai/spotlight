@@ -151,12 +151,13 @@ export class OwnWorkJudgment extends EventRecorder {
     return this.state.judging.verdict;
   }
 
-  judged(verdict: JudgeVerdict): OwnWorkJudgment {
-    return this.settled(EntryJudging.judged(verdict));
+  // The checks read again as the verdict comes back, so a check that was still running when the judge was asked counts once it ended.
+  judged(verdict: JudgeVerdict, checks?: ChangeChecks): OwnWorkJudgment {
+    return this.settled(EntryJudging.judged(verdict), checks);
   }
 
-  failed(why: Unjudged): OwnWorkJudgment {
-    return this.settled(EntryJudging.failed(why));
+  failed(why: Unjudged, checks?: ChangeChecks): OwnWorkJudgment {
+    return this.settled(EntryJudging.failed(why), checks);
   }
 
   // A later calibration asked the judge about the same work: this one's judging will not come back.
@@ -167,7 +168,7 @@ export class OwnWorkJudgment extends EventRecorder {
   /**
    * How a calibration reads it, at a position of its own, by the rule that scores a replay: the judge's verdict on the
    * note and diff, unless the station's check failed the work, which fails it, or never ran on it (as when its change
-   * stack was not generated), which leaves a pass unscored (R11-P3-50). A check still running when the judge was asked
+   * stack was not generated), which leaves a pass unscored (R11-P3-50). A check still running when the verdict came back
    * is read as none.
    */
   scoredAt(position: number): ScoredRun {
@@ -196,12 +197,15 @@ export class OwnWorkJudgment extends EventRecorder {
     return new OwnWorkJudgment(this.state, true);
   }
 
-  private settled(judging: EntryJudging): OwnWorkJudgment {
+  private settled(
+    judging: EntryJudging,
+    checks = this.state.checks,
+  ): OwnWorkJudgment {
     if (!this.isPending) {
       return this;
     }
 
-    const next = new OwnWorkJudgment({ ...this.state, judging });
+    const next = new OwnWorkJudgment({ ...this.state, judging, checks });
 
     next.inheritEvents(this);
     next.settledEvent();
