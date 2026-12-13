@@ -16,6 +16,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type {
   AgentRun,
   HistoryHandoverNote,
+  HistoryNoteAt,
   HistoryMergedPullRequest,
   HistoryMergedTask,
   HistoryNote,
@@ -70,6 +71,12 @@ type NoteRow = {
   readonly body: string;
   readonly at: Date;
   readonly move: NoteMoveRow | null;
+};
+
+type PersonNoteAfterRow = {
+  readonly run_id: string;
+  readonly task_id: string;
+  readonly position: number;
 };
 
 type LineReturnRow = {
@@ -442,6 +449,42 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       result.rows.map((row) => [
         row.run_id,
         nonEmpty(row.move.happening) ? row.move.happening : null,
+      ]),
+    );
+  }
+
+  async personNotesAfter(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, HistoryNoteAt>> {
+    if (runIds.length === 0) {
+      return new Map();
+    }
+
+    // The note right after the run's last one, kept when a person wrote it or made its move at the run's station.
+    const result = await this.context.db.execute<PersonNoteAfterRow>(sql`
+      select last.run_id, last.task_id, next.position
+      from (
+        select task_id, run_id, station_id, max(position) as position
+        from task_note
+        where run_id = any(${sql.param(runIds.map((each) => each.value))}::text[])
+        group by task_id, run_id, station_id
+      ) last
+      cross join lateral (
+        select later.position, later.station_id, later.voice, later.move
+        from task_note later
+        where later.task_id = last.task_id
+          and later.position > last.position
+        order by later.position
+        limit 1
+      ) next
+      where next.station_id = last.station_id
+        and (next.voice = 'person' or next.move ->> 'by' = 'person')
+    `);
+
+    return new Map(
+      result.rows.map((row) => [
+        row.run_id,
+        { taskId: TaskId.of(row.task_id), position: row.position },
       ]),
     );
   }

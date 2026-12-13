@@ -331,6 +331,82 @@ describe('the history of a task', () => {
     expect(await history.handoverNotes([])).toEqual([]);
   });
 
+  it('names the note a person sent a run’s work back with, by a move or by words at the run’s station, and none for a run the line moved on (R11-P3-49 follow-up)', async () => {
+    const { taskId, implementation, review, run, note } = await taskOnLine();
+    const built = await run(implementation, at(1));
+    await note({
+      stationId: implementation,
+      body: 'Added the search.',
+      at: at(4),
+      voice: 'station',
+      runId: built,
+      kind: 'passed',
+      move: { to: review, by: 'run', who: null, why: null },
+    });
+    const reviewed = await run(review, at(5));
+    await note({
+      stationId: review,
+      body: 'Found nothing.',
+      at: at(9),
+      voice: 'station',
+      runId: reviewed,
+      kind: 'passed',
+    });
+    await note({
+      stationId: review,
+      body: 'Moved to Implementation.',
+      at: at(10),
+      voice: 'station',
+      kind: 'passed',
+      move: {
+        to: implementation,
+        by: 'person',
+        who: 'user_1',
+        why: 'RUNBOOK still describes the old endpoint.',
+      },
+    });
+    const rebuilt = await run(implementation, at(11));
+    await note({
+      stationId: implementation,
+      body: 'Updated the RUNBOOK.',
+      at: at(12),
+      voice: 'station',
+      runId: rebuilt,
+      kind: 'passed',
+      move: { to: review, by: 'run', who: null, why: null },
+    });
+    const reviewedAgain = await run(review, at(13));
+    await note({
+      stationId: review,
+      body: 'Found nothing.',
+      at: at(14),
+      voice: 'station',
+      runId: reviewedAgain,
+      kind: 'passed',
+    });
+    await note({
+      stationId: review,
+      body: 'The README must list the change too.',
+      at: at(15),
+      voice: 'person',
+      authorId: 'user_1',
+      kind: 'message',
+    });
+
+    const notes = await history.personNotesAfter(
+      [built, reviewed, rebuilt, reviewedAgain].map((each) => RunId.of(each)),
+    );
+
+    expect([...notes]).toEqual(
+      expect.arrayContaining([
+        [reviewed, { taskId: TaskId.of(taskId), position: 2 }],
+        [reviewedAgain, { taskId: TaskId.of(taskId), position: 5 }],
+      ]),
+    );
+    expect(notes.size).toBe(2);
+    expect(await history.personNotesAfter([])).toEqual(new Map());
+  });
+
   it('lists the agent runs of a task in the order they were ordered (R8-22)', async () => {
     const {
       taskId,

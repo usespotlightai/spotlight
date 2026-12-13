@@ -27,6 +27,7 @@ import {
   type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
+  type NoteAt,
   type HandoverNote,
   type PersonNote,
   type ProducingRun,
@@ -235,6 +236,10 @@ class FakeWork implements WorkPort {
   head: string | null = null;
 
   async lineReturnsOf(): Promise<ReadonlyMap<string, string | null>> {
+    return new Map();
+  }
+
+  async personNotesAfter(): Promise<ReadonlyMap<string, NoteAt>> {
     return new Map();
   }
 

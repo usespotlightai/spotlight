@@ -89,3 +89,41 @@ describe('the sides a calibration reads (R11-P3-34)', () => {
     expect([...(conflictOnly ?? [])]).toEqual(['run_conflict_only']);
   });
 });
+
+describe('a person’s send-back on calibration’s sides (R11-P3-49 follow-up)', () => {
+  // Insights reads both runs as sent back by a person, and their work came back. run_noted carried a note, which Maintenance records as a correction faulting the run; run_bare carried no note, correction or classified mistake.
+  const RUNS_SENT_BACK = ['run_noted', 'run_bare'];
+  const sides = () =>
+    new UncorrectedRuns(
+      {
+        acceptedChangesOf: async (runs) =>
+          new Map(runs.map((each) => [each.value, each] as const)),
+        originalOutcomes: async () =>
+          new Map(RUNS_SENT_BACK.map((each) => [each, 'sent-back'] as const)),
+        cameBackOf: async () => new Set(RUNS_SENT_BACK),
+        runNumbersOf: async (runs) =>
+          new Map(runs.map((each) => [each.value, 1] as const)),
+      } satisfies InsightsPort,
+      {
+        correctedAmong: async () => ({
+          faulted: new Set(['run_noted']),
+          awaiting: new Set(),
+          conflictOnly: new Set(),
+        }),
+        correctingRepliesAmong: async () => new Map(),
+      } satisfies CorrectedRunsPort,
+    ).among(RUNS_SENT_BACK.map((each) => RunId.of(each)));
+
+  it('reads a no-note send-back as unattributed, off both sides', async () => {
+    const { uncorrected, sentBack, unattributed } = await sides();
+
+    expect([...uncorrected, ...sentBack]).not.toContain('run_bare');
+    expect([...(unattributed ?? [])]).toEqual(['run_bare']);
+  });
+
+  it('keeps a send-back a correction faults on the sent-back side', async () => {
+    const { sentBack } = await sides();
+
+    expect([...sentBack]).toEqual(['run_noted']);
+  });
+});

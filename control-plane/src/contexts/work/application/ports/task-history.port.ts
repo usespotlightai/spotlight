@@ -81,6 +81,12 @@ export interface HistoryMergedPullRequest extends HistoryMergedTask {
   readonly url: string;
 }
 
+// Where a note sits: its task and its position there.
+export interface HistoryNoteAt {
+  readonly taskId: TaskId;
+  readonly position: number;
+}
+
 export interface TaskHistoryPort {
   task(taskId: TaskId): Promise<HistoryTask | null>;
 
@@ -114,6 +120,11 @@ export interface TaskHistoryPort {
   lineReturnsOf(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, string | null>>;
+
+  // For each run, the note that came next in its task after the run's last one, when a person wrote it or moved the task with it at the run's station, as in sending the run's work back: the note's task and position.
+  personNotesAfter(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, HistoryNoteAt>>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 

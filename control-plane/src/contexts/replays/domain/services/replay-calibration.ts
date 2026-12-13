@@ -296,42 +296,34 @@ export interface CalibrationOriginals {
   readonly unattributed?: ReadonlySet<string>;
 }
 
-// Which runs are on which side, by two owners' answers.
+// Which runs are on which side, by two owners' answers. A person's send-back is no verdict of its own: it faults the run only through what it carries, a note, a correction or a classification naming a mistake, which Maintenance answers as `faulted` (R11-P3-49).
 export interface CalibrationVerdicts {
   // Insights' station-success answer: the runs whose work came back, or that a correction faults.
   readonly cameBack: ReadonlySet<string>;
   // Maintenance's correction answer: the runs a correction faults for their own work.
   readonly faulted: ReadonlySet<string>;
-  // Insights' answer of the runs a person sent back as they received the work: the person's own verdict on it.
-  readonly sentBackByAPerson: ReadonlySet<string>;
   // Runs no correction faults yet, with one that may once grouping classifies it.
   readonly awaiting: ReadonlySet<string>;
   // Runs sent back only for a conflict with their base, by a correction or by the line.
   readonly conflictOnly: ReadonlySet<string>;
 }
 
-// The first runs of tasks whose work their station kept. A run is sent back only when its station failed it and something faults its own change: a correction, or a person who sent it back, with no cause outside the run. One that came back for a conflict with its base alone is conflict-only, and one that came back with nothing faulting its change, as when the line moved it back for checks that failed, is unattributed: both are off the reading (R11-P3-47, R11-P3-49). The rest are accepted. One with a correction grouping has yet to classify is on neither side until it does.
+// The first runs of tasks whose work their station kept. A run is sent back only when its station failed it and a correction faults its own change: a person's send-back with a note, a push or revert over the work, or words grouping classified as a mistake, with no cause outside the run. A send-back with none of these, as one with no note, names no fault in the work. One that came back for a conflict with its base alone is conflict-only, and one that came back with nothing faulting its change, as when the line moved it back for checks that failed or a person sent it back with no note, is unattributed: both are off the reading (R11-P3-47, R11-P3-49). The rest are accepted. One with a correction grouping has yet to classify is on neither side until it does.
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],
   accepted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
-  {
-    cameBack,
-    faulted,
-    sentBackByAPerson,
-    awaiting,
-    conflictOnly,
-  }: CalibrationVerdicts,
+  { cameBack, faulted, awaiting, conflictOnly }: CalibrationVerdicts,
 ): CalibrationOriginals => {
-  const ownFault = (run: string): boolean =>
-    faulted.has(run) || sentBackByAPerson.has(run);
+  const ownFault = (run: string): boolean => faulted.has(run);
+  // A run no correction faults yet, with one grouping has to classify, may yet be faulted or not, even when its work came back: it is on no side, and not yet unattributed.
   const known = originals
     .map((each) => each.value)
     .filter(
       (each) =>
         firstRuns.has(each) &&
         accepted.has(each) &&
-        (cameBack.has(each) || !awaiting.has(each)),
+        (ownFault(each) || !awaiting.has(each)),
     );
   const failed = known.filter((each) => cameBack.has(each));
   const conflicted = failed.filter((each) => conflictOnly.has(each));

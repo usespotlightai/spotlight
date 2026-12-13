@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { RunRecord } from '@insights/domain/aggregates/run-record.aggregate';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import { RunAgentConfig } from '@insights/domain/value-objects/run-agent-config.vo';
@@ -20,6 +22,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 import { changing } from './harness-events';
+import * as schema from './schema';
 
 export interface AcceptedRun {
   readonly workspaceId: WorkspaceId;
@@ -100,4 +103,27 @@ export const decidedByAPerson = async (
             PersonAction.of(action, at, UserId.of('user_actor')),
           ),
     );
+};
+
+// The correction a person's send-back with a note records on the run: the note names the fault in the work, so calibration reads the run on its sent-back side. A send-back with no note records none (R11-P3-49 follow-up).
+export const sentBackWithANote = async (
+  db: DrizzleDatabase,
+  run: AcceptedRun,
+  at = new Date(),
+): Promise<void> => {
+  await db.insert(schema.correction).values({
+    id: randomUUID(),
+    workspaceId: run.workspaceId.value,
+    teamId: run.teamId.value,
+    lineId: run.lineId,
+    stationId: run.stationId,
+    taskId: run.taskId,
+    runId: run.runId,
+    source: 'sent-back',
+    key: `note:${randomUUID()}`,
+    text: 'The order breaks on restart; fix it.',
+    notePosition: 1,
+    authorId: 'user_actor',
+    at,
+  });
 };
