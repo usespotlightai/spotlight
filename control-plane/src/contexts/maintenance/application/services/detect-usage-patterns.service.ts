@@ -79,6 +79,7 @@ import {
 import {
   type SettleScope,
   settleScopeOf,
+  settledOnLiveConfig,
   type UsageDetection,
 } from '@maintenance/domain/services/usage-detectors/usage-detection';
 import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
@@ -1288,7 +1289,7 @@ export class DetectUsagePatterns {
 
     for (const pattern of fixing) {
       await this.reported(() =>
-        this.settled({ pattern, station, place, detector }),
+        this.settled({ pattern, station, place, newest, detector }),
       );
     }
 
@@ -1376,9 +1377,10 @@ export class DetectUsagePatterns {
     pattern: Pattern;
     station: UsageStation;
     place: UsageRunsPlace;
+    newest: UsageRun | undefined;
     detector: UsageRunsDetector;
   }): Promise<void> {
-    const { pattern, station, place, detector } = input;
+    const { pattern, station, place, newest, detector } = input;
     const detection = USAGE_DETECTIONS[detector];
     const { evidence, fixingSince } = pattern;
 
@@ -1392,8 +1394,9 @@ export class DetectUsagePatterns {
       finding: evidence.finding,
       fixingSince,
       now,
+      configChange: pattern.fixedByConfigChange,
     });
-    const settling = scope
+    const measured = scope
       ? await this.settlingAfter({
           detection,
           place,
@@ -1408,6 +1411,11 @@ export class DetectUsagePatterns {
           finding: evidence.finding,
           scope,
         });
+    const settling = settledOnLiveConfig({
+      detection,
+      settling: measured,
+      newest,
+    });
 
     await this.savedWhenChanged(pattern, pattern.settledBy(settling, now));
   }

@@ -783,7 +783,7 @@ describe('detecting usage patterns', () => {
     expect(patterns.stored.get(known.key)?.state).toBe('resolved');
   });
 
-  it('settles on the runs of any config once its fix is older than the bound', async () => {
+  it('never settles a config change’s fix on the runs of the config it was found on, however long after the merge (R11-P3-50)', async () => {
     const patterns = new Patterns();
     const known = await surfacedAt(patterns);
     patterns.stored.set(
@@ -793,27 +793,139 @@ describe('detecting usage patterns', () => {
     const onSameConfig = Array.from({ length: 10 }, (_, index) =>
       run(0.3, -index - 1),
     );
+    const afterReads: RunsAfterRead[] = [];
 
-    await detection({
-      patterns,
-      runs: { station_build: costly() },
-      afterFix: onSameConfig,
-      now: new Date(NOW.getTime() + 13 * 24 * HOUR_MS),
-    }).sweep();
-    expect(patterns.stored.get(known.key)?.state).toBe('fixing');
-    expect(progressOf(patterns.stored.get(known.key))).toEqual({
-      runs: 0,
-      tasks: null,
-      waitingFor: 'runs-on-new-config',
+    for (const days of [13, 14, 30]) {
+      await detection({
+        patterns,
+        runs: { station_build: costly() },
+        afterFix: onSameConfig,
+        afterReads,
+        now: new Date(NOW.getTime() + days * DAY_MS),
+      }).sweep();
+      expect(patterns.stored.get(known.key)?.state).toBe('fixing');
+      expect(progressOf(patterns.stored.get(known.key))).toEqual({
+        runs: 0,
+        tasks: null,
+        waitingFor: 'runs-on-new-config',
+      });
+    }
+    expect(afterReads.map((each) => each.otherThan)).toEqual([
+      'config_old',
+      'config_old',
+      'config_old',
+    ]);
+  });
+
+  describe('an unused tool whose search’s config change removed it (R11-P3-50)', () => {
+    // As seen live: GitHub's merge time lies weeks before the clock of the control plane, the old config kept running until a person applied the change, and the runs since have no checks tool.
+    const MERGED_LONG_AGO = {
+      ...MERGED_NOW,
+      mergedAt: new Date(NOW.getTime() - 29 * DAY_MS),
+    };
+    const withChecks = (each: UsageRun): UsageRun => ({
+      ...each,
+      tools: ['checks'],
+      toolsUsed: [],
+    });
+    const fixing = async (patterns: Patterns): Promise<Pattern> => {
+      const found = cheap().map(withChecks);
+      await detection({ patterns, runs: { station_build: found } }).sweep();
+      const pattern = itemAt([...patterns.stored.values()], 0);
+      if (!pattern) {
+        throw new Error('no unused tool pattern');
+      }
+      expect(pattern.key).toBe('usage:unused-skill:station_build:tool:checks');
+      const merged = pattern
+        .filed({ kind: 'search' }, NOW)
+        .configChangeMerged(MERGED_LONG_AGO);
+      patterns.stored.set(merged.key, merged);
+      return merged;
+    };
+    // 30 runs on the old config that began after the merge, before the change was applied.
+    const beforeApplied = () =>
+      Array.from({ length: 30 }, (_, index) =>
+        withChecks(run(0.3, 72 - index, 'config_old')),
+      );
+    const applied = () =>
+      Array.from({ length: 12 }, (_, index) =>
+        run(0.3, 10 - index * 0.5, 'config_new'),
+      );
+
+    it('resolves on the first run of the applied config, and never opens again on the runs from before it took effect', async () => {
+      const patterns = new Patterns();
+      const known = await fixing(patterns);
+      const afterFix = [...beforeApplied(), ...applied()];
+
+      await detection({
+        patterns,
+        runs: { station_build: afterFix },
+        afterFix,
+        now: new Date(NOW.getTime() + 12 * HOUR_MS),
+      }).sweep();
+
+      const settled = patterns.stored.get(known.key);
+      expect(settled?.state).toBe('resolved');
+      expect(settled?.searchFix?.pullRequest.value).toBe(PULL_REQUEST);
+      expect(settled?.pullEvents().map((each) => each.kind)).not.toContain(
+        'pattern.reopened',
+      );
     });
 
-    await detection({
-      patterns,
-      runs: { station_build: costly() },
-      afterFix: onSameConfig,
-      now: new Date(NOW.getTime() + 14 * 24 * HOUR_MS),
-    }).sweep();
-    expect(patterns.stored.get(known.key)?.state).toBe('resolved');
+    it('waits for runs on a new config while only the old config ran since the merge', async () => {
+      const patterns = new Patterns();
+      const known = await fixing(patterns);
+      const afterFix = beforeApplied();
+
+      await detection({
+        patterns,
+        runs: { station_build: [...cheap().map(withChecks), ...afterFix] },
+        afterFix,
+        now: new Date(NOW.getTime() + 12 * HOUR_MS),
+      }).sweep();
+
+      expect(patterns.stored.get(known.key)?.state).toBe('fixing');
+      expect(progressOf(patterns.stored.get(known.key))).toEqual({
+        runs: 0,
+        tasks: null,
+        waitingFor: 'runs-on-new-config',
+      });
+    });
+
+    it('cannot open again while the live config no longer has the tool, even over runs of another config that still had it', async () => {
+      const patterns = new Patterns();
+      const known = await fixing(patterns);
+      const inBetween = Array.from({ length: 30 }, (_, index) =>
+        withChecks(run(0.3, 40 - index, 'config_in_between')),
+      );
+      const afterFix = [...inBetween, ...applied()];
+
+      await detection({
+        patterns,
+        runs: { station_build: afterFix },
+        afterFix,
+        now: new Date(NOW.getTime() + 12 * HOUR_MS),
+      }).sweep();
+
+      expect(patterns.stored.get(known.key)?.state).toBe('resolved');
+    });
+
+    it('still opens again when the tool is back on the live config and went unused on 30 runs of it', async () => {
+      const patterns = new Patterns();
+      const known = await fixing(patterns);
+      const backAgain = Array.from({ length: 30 }, (_, index) =>
+        withChecks(run(0.3, 40 - index, 'config_back')),
+      );
+
+      await detection({
+        patterns,
+        runs: { station_build: backAgain },
+        afterFix: backAgain,
+        now: new Date(NOW.getTime() + 12 * HOUR_MS),
+      }).sweep();
+
+      expect(patterns.stored.get(known.key)?.state).toBe('surfaced');
+    });
   });
 
   it('reads further when the first runs after its fix are all on one task, up to a cap', async () => {

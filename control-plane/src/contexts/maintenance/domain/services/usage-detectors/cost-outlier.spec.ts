@@ -452,6 +452,7 @@ describe('settling a cost outlier after its fix', () => {
       finding,
       fixingSince: FIXED,
       now,
+      configChange: false,
     });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(outlier())) =>

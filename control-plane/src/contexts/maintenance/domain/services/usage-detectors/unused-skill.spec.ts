@@ -4,7 +4,11 @@ import {
   unusedSkillRemoved,
   unusedSkillSettling,
 } from '@maintenance/domain/services/usage-detectors/unused-skill';
-import { settleScopeOf } from '@maintenance/domain/services/usage-detectors/usage-detection';
+import {
+  settledOnLiveConfig,
+  settleScopeOf,
+} from '@maintenance/domain/services/usage-detectors/usage-detection';
+import { USAGE_DETECTIONS } from '@maintenance/domain/services/usage-detectors/usage-detections';
 import type { ProseParagraph } from '@maintenance/domain/value-objects/finding-prose';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
@@ -227,6 +231,7 @@ describe('settling an unused skill after its fix', () => {
       finding,
       fixingSince: FIXED,
       now,
+      configChange: false,
     });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(unused())) =>
@@ -304,6 +309,53 @@ describe('settling an unused skill after its fix', () => {
       progress: { runs: 29, tasks: null, waitingFor: 'runs' },
     });
     expect(settled(unread(30), scope).kind).toBe('over');
+  });
+
+  it('never counts a run on the config it was found on when a config change fixed it, however long after the merge (R11-P3-50)', () => {
+    const configScope = (now: Date) =>
+      settleScopeOf({
+        window: USAGE_DETECTOR_RULES['unused-skill'].settle,
+        finding: unused(),
+        fixingSince: FIXED,
+        now,
+        configChange: true,
+      });
+
+    for (const days of [0, 14, 60]) {
+      const scope = configScope(new Date(FIXED.getTime() + days * DAY_MS));
+
+      expect(scope).toEqual({ onAnyConfig: false, otherThan: 'config_old' });
+      expect(settled(unread(40), scope)).toEqual({
+        kind: 'waiting',
+        progress: { runs: 0, tasks: null, waitingFor: 'runs-on-new-config' },
+      });
+      expect(
+        settled(
+          [...unread(40), ...onNewConfig(1, { skills: ['grafana'] })],
+          scope,
+        ),
+      ).toEqual({ kind: 'under' });
+    }
+  });
+
+  it('settles on the live config when the newest run no longer has the skill, whatever runs before it still had it (R11-P3-50)', () => {
+    const detection = USAGE_DETECTIONS['unused-skill'];
+    const over = settled(onNewConfig(30));
+
+    expect(over.kind).toBe('over');
+    expect(
+      settledOnLiveConfig({
+        detection,
+        settling: over,
+        newest: run(0, { skills: ['grafana'] }),
+      }),
+    ).toEqual({ kind: 'under' });
+    expect(
+      settledOnLiveConfig({ detection, settling: over, newest: run(0) }),
+    ).toBe(over);
+    expect(
+      settledOnLiveConfig({ detection, settling: over, newest: undefined }),
+    ).toBe(over);
   });
 
   it('waits for the bound when the finding names no config', () => {

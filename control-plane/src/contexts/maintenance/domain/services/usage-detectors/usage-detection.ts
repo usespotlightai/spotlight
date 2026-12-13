@@ -50,13 +50,19 @@ export interface UsageDetection {
   removed(input: { finding: UsageFinding; newest: UsageRun }): boolean;
 }
 
+// Which runs since the fix count. A fix by a config change shows only on runs of another config: a run on the config the pattern was found on began before the change took effect, however long ago it merged, so it never counts (R11-P3-50). Any other fix counts every run once the bound passes, since it may leave the config as it was.
 export const settleScopeOf = (input: {
   window: RunsSettleWindow;
   finding: UsageFinding;
   fixingSince: Date;
   now: Date;
+  configChange: boolean;
 }): SettleScope | null => {
   const { agentFingerprint } = input.finding;
+
+  if (input.configChange && agentFingerprint !== null) {
+    return { onAnyConfig: false, otherThan: agentFingerprint };
+  }
 
   if (
     input.now.getTime() >=
@@ -159,3 +165,18 @@ export const agentConfigOf = (
 
   return most?.fingerprint ?? null;
 };
+
+// The station's newest run no longer has what the finding names, such as an unused tool the fix removed: runs that still had it came before the live config, so they cannot show that the fix failed, and the live config settles the pattern.
+export const settledOnLiveConfig = (input: {
+  detection: UsageDetection;
+  settling: UsageSettling;
+  newest: UsageRun | undefined;
+}): UsageSettling =>
+  input.settling.kind === 'over' &&
+  input.newest !== undefined &&
+  input.detection.removed({
+    finding: input.settling.finding,
+    newest: input.newest,
+  })
+    ? { kind: 'under' }
+    : input.settling;
