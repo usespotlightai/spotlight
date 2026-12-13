@@ -19,7 +19,10 @@ const (
 	archiveStep = "archive"
 )
 
-const settleFor = 25 * time.Second
+const (
+	settleFor         = 25 * time.Second
+	snapshotSettleFor = protocol.SnapshotSettle
+)
 
 const archiveLeaseRenewal = 30 * time.Second
 
@@ -260,7 +263,7 @@ func (a *archiver) archive(ctx context.Context) bool {
 		return false
 	}
 
-	ctx, cancel := settling(ctx)
+	ctx, cancel := settling(ctx, settlesFor(a.host))
 	defer cancel()
 	ctx, unbind := a.lease.bound(ctx)
 	defer unbind()
@@ -455,11 +458,18 @@ func renewing(ctx context.Context, every time.Duration, renew func(context.Conte
 	return stop
 }
 
-func settling(ctx context.Context) (context.Context, context.CancelFunc) {
+func settling(ctx context.Context, within time.Duration) (context.Context, context.CancelFunc) {
 	if ctx.Err() == nil {
 		return context.WithCancel(ctx)
 	}
-	return context.WithTimeout(context.WithoutCancel(ctx), settleFor)
+	return context.WithTimeout(context.WithoutCancel(ctx), within)
+}
+
+func settlesFor(host *HostWorkingCopy) time.Duration {
+	if host != nil {
+		return snapshotSettleFor
+	}
+	return settleFor
 }
 
 func lingering(ctx context.Context, after time.Duration) (context.Context, context.CancelFunc) {

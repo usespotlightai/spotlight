@@ -469,3 +469,38 @@ func TestOpensFromTheCurrentBaseWhenTheRunStartsAfresh(t *testing.T) {
 		t.Errorf("said it restored the archive it passed over: %v", env)
 	}
 }
+
+func TestGivesASandboxWhoseWorkingCopyIsInAStoreTimeToSnapshotItWhenItDrains(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		inStore bool
+		atLeast time.Duration
+	}{
+		{name: "tar", atLeast: 30 * time.Second},
+		{name: "store", inStore: true, atLeast: protocol.SnapshotSettle},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, pool := harnessed(), newPool()
+			engine.keepsFile = true
+			opts := options(t)
+			if tc.inStore {
+				inStore(pool)
+				opts.WorkingCopies = newWorkingCopies(t)
+			}
+			serving(t, opts, engine, pool)
+
+			pool.work <- sandboxOnly("sandbox_r")
+			eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+			id := engine.workSandboxes()[0]
+			pool.drainSandboxes("sandbox_r")
+			eventually(t, "the drained sandbox destroyed", func() bool { return engine.wasDestroyed(id) })
+
+			engine.mu.Lock()
+			grace := engine.graces[id]
+			engine.mu.Unlock()
+			if grace < tc.atLeast || (!tc.inStore && grace >= protocol.SnapshotSettle) {
+				t.Errorf("stopped the sandbox with %s of grace", grace)
+			}
+		})
+	}
+}

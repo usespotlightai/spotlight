@@ -204,9 +204,11 @@ func (h *Host) superviseTaken(claiming, serving context.Context, taken []taken) 
 		}
 
 		workingCopy := h.adoptWorkingCopy(each.live, log)
+		live := each.live
+		live.keepsWorkingCopy = workingCopy != nil
 		h.sandboxes.Go(func() {
 			defer h.slots.give()
-			if ended := h.supervise(serving, claiming, each.live, each.holding, since, log); !ended.kept {
+			if ended := h.supervise(serving, claiming, live, each.holding, since, log); !ended.kept {
 				each.live.sidecar.close()
 				workingCopy.close(serving, log)
 				h.release(each.holding)

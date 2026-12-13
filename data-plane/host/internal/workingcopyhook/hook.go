@@ -256,8 +256,8 @@ func (a answer) workspace() error {
 }
 
 // call runs the hook for one event. It passes on only PATH, HOME and LANG, so the hook sees no credential of the host.
-func (h *Hook) call(ctx context.Context, wait time.Duration, event string, asked request) (answer, error) {
-	ctx, cancel := context.WithTimeout(ctx, wait)
+func (h *Hook) call(caller context.Context, wait time.Duration, event string, asked request) (answer, error) {
+	ctx, cancel := context.WithTimeout(caller, wait)
 	defer cancel()
 
 	asked.Version = Version
@@ -284,6 +284,8 @@ func (h *Hook) call(ctx context.Context, wait time.Duration, event string, asked
 	}
 
 	switch {
+	case caller.Err() != nil:
+		return answer{}, fmt.Errorf("the caller stopped waiting before the hook answered %s: %w", event, context.Cause(caller))
 	case ctx.Err() != nil:
 		return answer{}, fmt.Errorf("the hook did not answer %s within %s", event, wait)
 	case ran != nil && answered.Error != "":

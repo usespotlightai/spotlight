@@ -81,7 +81,7 @@ func (s *Sandbox) Archive(ctx context.Context, opts SandboxOptions) {
 		return
 	}
 
-	ctx, cancel := settling(ctx)
+	ctx, cancel := settling(ctx, settlesFor(opts.WorkingCopy))
 	defer cancel()
 
 	now, err := archive.Fingerprint(s.space.Dir, s.kept.leftOut)

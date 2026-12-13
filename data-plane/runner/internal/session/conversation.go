@@ -404,7 +404,7 @@ func (c *conversation) leave(ctx context.Context) error {
 	if lost, ok := c.lease.lost(); ok {
 		return lost
 	}
-	settled, cancel := settling(ctx)
+	settled, cancel := settling(ctx, settleFor)
 	defer cancel()
 	c.journal.drain(settled)
 
