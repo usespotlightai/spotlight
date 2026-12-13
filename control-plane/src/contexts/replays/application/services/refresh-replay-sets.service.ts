@@ -289,6 +289,7 @@ export class RefreshReplaySets implements PendingJobsPort {
                   taskCaused,
                   firstRuns,
                   at,
+                  outcomes: originals.outcomes,
                 }),
             at,
             await this.usage.of(set.id),

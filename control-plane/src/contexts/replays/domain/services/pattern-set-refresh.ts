@@ -6,6 +6,11 @@ import {
   type ReplaySetChanges,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { newestOfEachTask } from '@replays/domain/services/balancing-picks';
+import {
+  type OriginalOutcome,
+  originalOutcomeOf,
+} from '@replays/domain/services/composition';
+import { oldestOfCommonest } from '@replays/domain/services/replay-set-refresh';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // A pattern's tasks take at most half the set, so its other tasks still give the base rate and the success guard.
@@ -30,8 +35,10 @@ const lastIndexOf = <T>(
 /**
  * A refresh that also brings in a run of each of the pattern's tasks the set
  * lacks, newest first, so its seed replays them. It makes room by leaving out
- * runs the refresh would add for other tasks, then the oldest of the other
- * tasks' entries.
+ * runs the refresh would add for other tasks, then the other tasks' entries a
+ * full set gives up first: the oldest of the outcome it holds most of. A plain
+ * refresh trades by that rule too, so it never gives the pattern's runs up for
+ * the ones this refresh left out, and the two never undo each other.
  */
 export const withPatternTasks = (input: {
   readonly set: ReplaySet;
@@ -41,8 +48,13 @@ export const withPatternTasks = (input: {
   readonly taskCaused: ReadonlySet<string>;
   readonly firstRuns: ReadonlySet<string>;
   readonly at: Date;
+  // The original outcomes of the runs, which say which entries go first.
+  readonly outcomes?: ReadonlyMap<string, OriginalOutcome>;
 }): ReplaySetChanges => {
   const { set, changes } = input;
+  const outcomes = input.outcomes ?? new Map<string, OriginalOutcome>();
+  const outcomeOf = (run: { readonly runId: { readonly value: string } }) =>
+    originalOutcomeOf(outcomes, run.runId.value);
   const wanted = new Set(input.tasks.map((each) => each.value));
   const removing = new Set(changes.remove.map((each) => each.value));
   const kept = set.entries.filter((each) => !removing.has(each.runId.value));
@@ -76,6 +88,11 @@ export const withPatternTasks = (input: {
   const remove = [...changes.remove];
   const others = kept
     .filter((each) => !wanted.has(each.taskId.value))
+    .map((each) => ({
+      runId: each.runId,
+      endedAt: each.endedAt,
+      outcome: outcomeOf(each),
+    }))
     .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
   let room = REPLAY_SET_SIZE - kept.length - add.length;
 
@@ -84,15 +101,32 @@ export const withPatternTasks = (input: {
       add,
       (each) => each.taskId === null || !wanted.has(each.taskId.value),
     );
-    const oldest = unwanted >= 0 ? undefined : others.shift();
 
     if (unwanted >= 0) {
       add.splice(unwanted, 1);
-    } else if (oldest) {
-      remove.push(oldest.runId);
-    } else {
+      room += 1;
+      continue;
+    }
+
+    // The set as it would stand with all the picks in, without what it gave up.
+    const staying = [
+      ...kept
+        .filter((each) => !remove.some((run) => run.equals(each.runId)))
+        .map(outcomeOf),
+      ...add.map(outcomeOf),
+      ...picks.map((each) => outcomeOf(each.run)),
+    ];
+    const given = oldestOfCommonest(
+      others,
+      (outcome) => staying.filter((each) => each === outcome).length,
+    );
+
+    if (!given) {
       break;
     }
+
+    others.splice(others.indexOf(given), 1);
+    remove.push(given.runId);
     room += 1;
   }
 

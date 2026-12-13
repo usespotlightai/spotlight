@@ -4,10 +4,12 @@ import {
   ReplaySet,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   MOST_PATTERN_ENTRIES,
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
+import { refreshOf } from '@replays/domain/services/replay-set-refresh';
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -171,5 +173,94 @@ describe('a refresh for a pattern search', () => {
         at: NOW,
       }).add,
     ).toHaveLength(MOST_PATTERN_ENTRIES);
+  });
+
+  it('makes room by the rule a plain refresh trades by, so the two refreshes never undo each other (R11 replay stall)', () => {
+    // As on r11-b: a full set that holds mostly runs people sent back, the pattern's runs among them, and its two oldest runs accepted.
+    const runs: readonly {
+      readonly run: string;
+      readonly task: string;
+      readonly days: number;
+      readonly outcome: OriginalOutcome;
+    }[] = [
+      { run: 'accepted_old_0', task: 'a0', days: 20, outcome: 'accepted' },
+      { run: 'p1_run', task: 'p1', days: 19, outcome: 'sent-back' },
+      { run: 'p2_run', task: 'p2', days: 18, outcome: 'sent-back' },
+      { run: 'accepted_old_1', task: 'a1', days: 17, outcome: 'accepted' },
+      ...Array.from({ length: 20 }, (_, at) => ({
+        run: `sent_${at}`,
+        task: `s${at}`,
+        days: 16 - at / 2,
+        outcome: 'sent-back' as const,
+      })),
+      ...Array.from({ length: 8 }, (_, at) => ({
+        run: `accepted_${at}`,
+        task: `a_new_${at}`,
+        days: 5 - at / 2,
+        outcome: 'accepted' as const,
+      })),
+    ];
+    const outcomes = new Map<string, OriginalOutcome>(
+      runs.map((each) => [each.run, each.outcome]),
+    );
+    const newestFirst = [...runs]
+      .sort((one, other) => one.days - other.days)
+      .map((each) => ran(each.run, each.task, daysAgo(each.days)));
+    const originals = {
+      outcomes,
+      references: referencesOf(runs.map((each) => each.run)),
+      firstRuns: new Set(runs.map((each) => each.run)),
+    };
+    const inSet = (run: string) => run !== 'p1_run' && run !== 'p2_run';
+    let set = ReplaySet.rehydrate({
+      id: ReplaySetId.of('set_1'),
+      station: STATION,
+      entries: runs
+        .filter((each) => inSet(each.run))
+        .map((each) =>
+          ReplaySetEntry.of({
+            runId: RunId.of(each.run),
+            taskId: TaskId.of(each.task),
+            endedAt: daysAgo(each.days),
+            addedAt: daysAgo(each.days),
+            reference: acceptedOf(RunId.of(each.run)),
+          }),
+        ),
+      createdAt: daysAgo(60),
+      refreshedAt: null,
+      lastRefresh: null,
+      failedRefreshes: null,
+      stationGoneAt: null,
+      dropped: [],
+      version: 0,
+    });
+    const changed: boolean[] = [];
+
+    // The pattern's search and another search at the station each refresh the set before they are refused, and a set that changed asks both again.
+    for (let round = 0; round < 6; round += 1) {
+      const plain = refreshOf(set, newestFirst, originals, NOW);
+      const changes =
+        round % 2 === 0
+          ? withPatternTasks({
+              set,
+              changes: plain,
+              newestFirst,
+              tasks: tasks('p1', 'p2'),
+              taskCaused: new Set(),
+              firstRuns: originals.firstRuns,
+              at: NOW,
+              outcomes,
+            })
+          : plain;
+
+      changed.push(changes.add.length > 0 || changes.remove.length > 0);
+      set = set.refresh(changes, NOW, SetUsers.none());
+    }
+
+    expect(changed).toEqual([true, false, false, false, false, false]);
+    expect(set.runs.map((each) => each.value)).toEqual(
+      expect.arrayContaining(['p1_run', 'p2_run', 'accepted_old_0']),
+    );
+    expect(set.runs.map((each) => each.value)).not.toContain('sent_0');
   });
 });
