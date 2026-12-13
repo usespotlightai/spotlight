@@ -1082,7 +1082,7 @@ describe('a task under any order of runs, people and happenings on its line', ()
           (after.moveHeldTo === null &&
             (after.stationId.equals(to) ||
               (after.deferredMoveTo?.equals(to) ?? false) ||
-              (after.openHold?.heldMove?.equals(to) ?? false)))
+              (after.openHold?.heldMove?.to.equals(to) ?? false)))
         );
       }),
       RUNS,

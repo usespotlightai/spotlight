@@ -270,7 +270,7 @@ describe('a task a chat opens a pull request for', () => {
       said('Changes were requested.', Voice.world()),
     );
 
-    expect(held.openHold?.heldMove?.equals(BUILD)).toBe(true);
+    expect(held.openHold?.heldMove?.to.equals(BUILD)).toBe(true);
     expect(wordsFor(held).map((each) => each.wakes)).toEqual([true]);
   });
 

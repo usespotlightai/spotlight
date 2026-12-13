@@ -9,6 +9,7 @@ import { InvalidHoldTransitionError } from '@work/domain/exceptions/invalid-hold
 import { InvalidHoldError } from '@work/domain/exceptions/invalid-hold.error';
 import { InvalidTurnHeadsError } from '@work/domain/exceptions/invalid-turn-heads.error';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { holdEndOf } from '@work/domain/value-objects/hold-end';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { holdVerdictOf } from '@work/domain/value-objects/hold-verdict';
@@ -61,7 +62,9 @@ describe('Hold', () => {
 
   it('forgets the move it held when it ends, and keeps the new verdict and the commits', () => {
     const hold = ended(
-      started().withTurn(TURN).holdingMoveTo(StationId.of('station_ship')),
+      started()
+        .withTurn(TURN)
+        .holdingMove(DeferredMove.moveTo(StationId.of('station_ship'))),
     );
 
     expect(hold.open).toBe(false);
@@ -175,9 +178,9 @@ describe('Hold', () => {
     const hold = ended(started());
 
     expect(() => hold.withTurn(TURN)).toThrow(InvalidHoldTransitionError);
-    expect(() => hold.holdingMoveTo(StationId.of('station_ship'))).toThrow(
-      InvalidHoldTransitionError,
-    );
+    expect(() =>
+      hold.holdingMove(DeferredMove.moveTo(StationId.of('station_ship'))),
+    ).toThrow(InvalidHoldTransitionError);
     expect(() => ended(hold)).toThrow(InvalidHoldTransitionError);
   });
 
@@ -187,7 +190,7 @@ describe('Hold', () => {
 
   it('holds no move to the station it is at', () => {
     expect(() =>
-      started().holdingMoveTo(StationId.of('station_build')),
+      started().holdingMove(DeferredMove.moveTo(StationId.of('station_build'))),
     ).toThrow(InvalidHoldTransitionError);
   });
 

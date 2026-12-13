@@ -871,6 +871,7 @@ export class Task extends EventRecorder {
     },
   ): Task {
     const hold = this.openHold;
+    const move = DeferredMove.moveTo(to, because.why, because.happening);
 
     if (hold && this.stationId.equals(to)) {
       return this.heldAside(newNote);
@@ -884,7 +885,7 @@ export class Task extends EventRecorder {
           newNote.body,
         ),
       }).with({
-        holds: this.replacedHold(hold.holdingMoveTo(to)),
+        holds: this.replacedHold(hold.holdingMove(move)),
       });
     }
 
@@ -906,20 +907,20 @@ export class Task extends EventRecorder {
       );
     }
 
-    return this.noted(
-      newNote,
-      'message',
-      DeferredMove.moveTo(to, because.why, because.happening),
-    );
+    return this.noted(newNote, 'message', move);
   }
 
   get deferredMoveTo(): StationId | null {
-    return deferralIn(this.notes)?.deferredMove?.to ?? null;
+    return this.deferredMove?.to ?? null;
+  }
+
+  private get deferredMove(): DeferredMove | null {
+    return deferralIn(this.notes)?.deferredMove ?? null;
   }
 
   // Who makes the deferred move: the line, for the happening that deferred it.
   private get deferredMover(): Mover {
-    return deferralIn(this.notes)?.deferredMove?.mover ?? byTheLine();
+    return this.deferredMove?.mover ?? byTheLine();
   }
 
   moveAsDeferred(
@@ -2398,7 +2399,8 @@ export class Task extends EventRecorder {
     at: Date;
   }): Task {
     const { started } = input;
-    const held = this.deferredMoveTo;
+    // A move deferred for the run is kept by the hold as it is, summary and happening too.
+    const held = this.deferredMove;
     const onHold = this.assign(started.by, input.members)
       .stopped(input.at)
       .noted(
@@ -2412,7 +2414,7 @@ export class Task extends EventRecorder {
         'passed',
       )
       .with({
-        holds: [...this.holds, held ? started.holdingMoveTo(held) : started],
+        holds: [...this.holds, held ? started.holdingMove(held) : started],
       });
 
     onHold.record(
@@ -2474,14 +2476,14 @@ export class Task extends EventRecorder {
           ending.newNote,
           null,
           input.next === 'continue'
-            ? byTheLine()
+            ? (hold.heldMove?.mover ?? byTheLine())
             : input.run
               ? BY_A_RUN
               : byAPerson(input.by),
         )
       : ending.closed
           .withHeldNotesFor(hold)
-          .continuedAfter(input.line, ending.newNote, ending.held);
+          .continuedAfter(input.line, ending.newNote, hold.heldMove);
 
     return this.recordedResume(
       resumed,
@@ -2518,10 +2520,10 @@ export class Task extends EventRecorder {
     turnHeads: readonly TurnHeads[];
     voice: Voice;
     at: Date;
-  }): { closed: Task; ended: Hold; newNote: NewNote; held: Station | null } {
+  }): { closed: Task; ended: Hold; newNote: NewNote } {
     const here = Task.stationOn(input.line, this.stationId);
     const held = input.hold.heldMove
-      ? (input.line.stationAt(input.hold.heldMove) ?? null)
+      ? (input.line.stationAt(input.hold.heldMove.to) ?? null)
       : null;
     const ended = input.hold.ended({
       end: input.next,
@@ -2557,7 +2559,7 @@ export class Task extends EventRecorder {
       .stopped(input.at)
       .with({ holds: this.replacedHold(ended) });
 
-    return { closed, ended, newNote, held };
+    return { closed, ended, newNote };
   }
 
   private recordedResume(
@@ -2610,7 +2612,7 @@ export class Task extends EventRecorder {
     to: StationId | null,
   ): Station | null {
     if (next === 'continue') {
-      const held = this.openHold?.heldMove;
+      const held = this.openHold?.heldMove?.to;
 
       return held && line.completed.id.equals(held) ? line.completed : null;
     }
@@ -2646,14 +2648,16 @@ export class Task extends EventRecorder {
     return rank;
   }
 
+  // The move the hold kept is deferred again for the next run, as it was: the line makes it, with its summary and happening.
   private continuedAfter(
     line: LineMap,
     newNote: NewNote,
-    to: Station | null,
+    held: DeferredMove | null,
   ): Task {
     const continued = this.noted(newNote, 'passed');
+    const to = held ? line.stationAt(held.to) : undefined;
 
-    return to && !to.id.equals(this.stationId)
+    return held && to && !to.id.equals(this.stationId)
       ? continued.noted(
           {
             line,
@@ -2662,7 +2666,7 @@ export class Task extends EventRecorder {
             voice: Voice.world(),
           },
           'message',
-          DeferredMove.moveTo(to.id),
+          held,
         )
       : continued;
   }

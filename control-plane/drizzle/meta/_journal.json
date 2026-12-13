@@ -1324,6 +1324,13 @@
       "when": 1797133201701,
       "tag": "20261213034001_r11_own_work_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1797157486445,
+      "tag": "20261213102446_r11_held_move_happening",
+      "breakpoints": true
     }
   ]
 }

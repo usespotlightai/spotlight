@@ -1,4 +1,5 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import {
   type HoldRow,
   holdOf,
@@ -20,6 +21,8 @@ const openRow: HoldRow = {
   verdict: 'not-right',
   turnRunIds: [],
   heldMoveTo: 'station_ship',
+  heldMoveWhy: null,
+  heldMoveHappening: null,
   fromHeads: [],
   toHeads: [],
   end: null,
@@ -45,8 +48,30 @@ describe('holdOf', () => {
     const hold = holdOf(openRow);
 
     expect(hold.open).toBe(true);
-    expect(hold.heldMove?.value).toBe('station_ship');
+    expect(hold.heldMove?.to.value).toBe('station_ship');
     expect(hold.verdict).toBe('not-right');
+  });
+
+  it('reads the summary and happening of the move it holds, so the line makes it for that happening on resume', () => {
+    const hold = holdOf({
+      ...openRow,
+      heldMoveWhy: 'The pull request conflicts with its base branch',
+      heldMoveHappening: 'github.pull_request.conflicted',
+    });
+
+    expect(hold.heldMove?.mover).toEqual({
+      by: 'line',
+      why: 'The pull request conflicts with its base branch',
+      happening: Happening.of('github.pull_request.conflicted'),
+    });
+  });
+
+  it('reads a held move kept before it named its happening as the line with no reason', () => {
+    expect(holdOf(openRow).heldMove?.mover).toEqual({
+      by: 'line',
+      why: null,
+      happening: null,
+    });
   });
 
   it('reads an ended hold with its end, verdict and heads', () => {

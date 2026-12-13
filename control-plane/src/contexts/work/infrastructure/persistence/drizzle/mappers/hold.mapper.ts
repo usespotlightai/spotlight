@@ -8,6 +8,7 @@ import { Hold, type HoldStage } from '@work/domain/entities/hold.entity';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { UNSAID_HOLD_VERDICT } from '@work/domain/value-objects/hold-verdict';
+import { toDeferredMove } from '@work/infrastructure/persistence/drizzle/mappers/deferred-move.mapper';
 import type { taskHold } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 
 export type HoldRow = typeof taskHold.$inferSelect;
@@ -17,7 +18,11 @@ const inconsistent = (problem: string): InconsistentStateError =>
 
 const stageOf = (row: HoldRow): HoldStage => {
   const heldMove = nonEmpty(row.heldMoveTo)
-    ? StationId.of(row.heldMoveTo)
+    ? toDeferredMove({
+        to: row.heldMoveTo,
+        why: row.heldMoveWhy,
+        happening: row.heldMoveHappening,
+      })
     : null;
 
   if (row.endedAt === null || row.end === null) {
