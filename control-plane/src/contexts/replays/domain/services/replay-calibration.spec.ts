@@ -37,6 +37,7 @@ import {
   growthHeld,
   measuredBy,
   standsAsReading,
+  passedEverySentBackSeen,
   patternNoiseOf,
   replayPairsOf,
   sentBackLackOf,
@@ -750,11 +751,12 @@ describe('calibrationShortfallsOf', () => {
     });
 
   it('falls short on success below the standard and on discordance above it', () => {
-    expect(calibrationShortfallsOf(figures(14, 2), STANDARD)).toEqual([]);
-    expect(calibrationShortfallsOf(figures(13, 3), STANDARD)).toEqual([
-      'success',
-      'discordance',
-    ]);
+    expect(
+      calibrationShortfallsOf(figures(14, 2), STANDARD, undefined),
+    ).toEqual([]);
+    expect(
+      calibrationShortfallsOf(figures(13, 3), STANDARD, undefined),
+    ).toEqual(['success', 'discordance']);
   });
 
   it('falls short when replays of first runs people sent back succeed more than the standard allows (DOP-61)', () => {
@@ -765,10 +767,18 @@ describe('calibrationShortfallsOf', () => {
     });
 
     expect(
-      calibrationShortfallsOf(figures(14, 2, 5, sentBack(3)), STANDARD),
+      calibrationShortfallsOf(
+        figures(14, 2, 5, sentBack(3)),
+        STANDARD,
+        undefined,
+      ),
     ).toEqual([]);
     expect(
-      calibrationShortfallsOf(figures(13, 2, 5, sentBack(4)), STANDARD),
+      calibrationShortfallsOf(
+        figures(13, 2, 5, sentBack(4)),
+        STANDARD,
+        undefined,
+      ),
     ).toEqual(['success', 'sent-back']);
   });
 
@@ -777,6 +787,7 @@ describe('calibrationShortfallsOf', () => {
       calibrationShortfallsOf(
         figures(2, 3, 4, { tasks: 4, runs: 8, succeeded: 8 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual(['discordance']);
   });
@@ -815,6 +826,7 @@ describe('borderlinesOf (DOP-49)', () => {
       borderlinesOf(
         reading(12, 18, 4, 18, { runs: 18, succeeded: 0, tasks: 9 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([
       { figure: 'success', count: 12, of: 18 },
@@ -823,9 +835,15 @@ describe('borderlinesOf (DOP-49)', () => {
   });
 
   it('leaves out a figure that misses its bar by more than its sampling error, and one that meets it', () => {
-    expect(borderlinesOf(reading(4, 16, 1, 14), STANDARD)).toEqual([]);
-    expect(borderlinesOf(reading(10, 20, 5, 10), STANDARD)).toEqual([]);
-    expect(borderlinesOf(reading(14, 20, 2, 10), STANDARD)).toEqual([]);
+    expect(borderlinesOf(reading(4, 16, 1, 14), STANDARD, undefined)).toEqual(
+      [],
+    );
+    expect(borderlinesOf(reading(10, 20, 5, 10), STANDARD, undefined)).toEqual(
+      [],
+    );
+    expect(borderlinesOf(reading(14, 20, 2, 10), STANDARD, undefined)).toEqual(
+      [],
+    );
   });
 
   it('samples a side on its tasks, whose two repeats mostly end alike', () => {
@@ -834,6 +852,7 @@ describe('borderlinesOf (DOP-49)', () => {
       borderlinesOf(
         reading(23, 30, 0, 19, { runs: 26, succeeded: 11, tasks: 9 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([{ figure: 'sent-back', count: 11, of: 26 }]);
   });
@@ -843,12 +862,14 @@ describe('borderlinesOf (DOP-49)', () => {
       borderlinesOf(
         reading(20, 20, 0, 20, { runs: 20, succeeded: 7, tasks: 10 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([{ figure: 'sent-back', count: 7, of: 20 }]);
     expect(
       borderlinesOf(
         reading(20, 20, 0, 20, { runs: 20, succeeded: 11, tasks: 10 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([]);
   });
@@ -1013,11 +1034,15 @@ describe('pooledReadingOf (DOP-77)', () => {
       distinctPairedTasks: 10,
     });
 
-    expect(borderlinesOf(pooled, STANDARD)).toEqual([
+    expect(borderlinesOf(pooled, STANDARD, undefined)).toEqual([
       { figure: 'discordance', count: 6, of: 20 },
     ]);
     expect(
-      borderlinesOf({ ...pooled, distinctPairedTasks: 20 }, STANDARD),
+      borderlinesOf(
+        { ...pooled, distinctPairedTasks: 20 },
+        STANDARD,
+        undefined,
+      ),
     ).toEqual([]);
   });
 });
@@ -1333,5 +1358,105 @@ describe('calibrationOrderOf (R10-22)', () => {
       'task_of_back_2',
     ]);
     expect(tasksOf({ uncorrected: [], sentBack: [] })).toEqual([]);
+  });
+});
+
+describe('gate (c): a change station that passed every sent-back task it saw refuses (R11, Leon)', () => {
+  // Own-work readings: one judged run per sent-back task.
+  const reading = (
+    accepted: number,
+    sentBack: number,
+    sentBackPassed: number,
+  ) =>
+    figuresOf({
+      runs: accepted * 2,
+      succeeded: accepted * 2,
+      pairedTasks: accepted,
+      uncorrectedTasks: accepted,
+      discordantTasks: 0,
+      sentBackRuns: sentBack,
+      sentBackSucceeded: sentBackPassed,
+      sentBackTasks: sentBack,
+      sentBackMeasure: 'own-work',
+      missedClaims: [],
+    });
+
+  it('decides on the accepted side alone with no sent-back task scored', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 0, 0), STANDARD)).toBe(
+      false,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 0, 0), STANDARD, 'change'),
+    ).toEqual([]);
+  });
+
+  it('refuses on 2 of 2 sent-back tasks passed, never as a caveat', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 2, 2), STANDARD)).toBe(
+      true,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 2), STANDARD, 'change'),
+    ).toEqual(['sent-back']);
+    expect(
+      borderlinesOf(
+        reading(20, 1, 1),
+        CalibrationStandard.of({ maxSentBackSuccess: 0.5 }),
+        'change',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses the r11-b reading: accepted 43 of 43, sent-back 2 of 2', () => {
+    expect(
+      calibrationShortfallsOf(reading(43, 2, 2), STANDARD, 'change'),
+    ).toEqual(['sent-back']);
+  });
+
+  it('decides on the accepted side alone once one sent-back task fails', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 2, 1), STANDARD)).toBe(
+      false,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 1), STANDARD, 'change'),
+    ).toEqual([]);
+  });
+
+  it('refuses at the 1 and 4 sent-back task boundaries when every one passed', () => {
+    for (const seen of [1, 4]) {
+      expect(
+        calibrationShortfallsOf(reading(20, seen, seen), STANDARD, 'change'),
+      ).toEqual(['sent-back']);
+      expect(
+        calibrationShortfallsOf(
+          reading(20, seen, seen - 1),
+          STANDARD,
+          'change',
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it('reads 5 or more sent-back tasks by the bar alone', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 5, 5), STANDARD)).toBe(
+      false,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 5, 1), STANDARD, 'change'),
+    ).toEqual([]);
+    expect(
+      calibrationShortfallsOf(reading(20, 5, 2), STANDARD, 'change'),
+    ).toEqual(['sent-back']);
+  });
+
+  it('leaves the handover question, and readings with no question, as they were', () => {
+    expect(
+      passedEverySentBackSeen('handover', reading(20, 2, 2), STANDARD),
+    ).toBe(false);
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 2), STANDARD, 'handover'),
+    ).toEqual([]);
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 2), STANDARD, undefined),
+    ).toEqual([]);
   });
 });

@@ -614,6 +614,40 @@ export const readsSidesFor = (
     : sides.length > 0;
 };
 
+/**
+ * Whether a change station that would decide on the accepted side alone scored some sent-back tasks, fewer than a
+ * side needs, and the judge passed every one: it refuses. With none scored, or one failing, the accepted side decides.
+ */
+export const passedEverySentBackSeen = (
+  question: ReferenceQuestion | undefined,
+  figures: SideTasks &
+    Pick<CalibrationFigures, 'sentBackRuns' | 'sentBackSucceeded'>,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): boolean => {
+  const sides = sidesReadOf(figures, standard);
+
+  return (
+    question === 'change' &&
+    sides.includes('accepted') &&
+    !sides.includes('sent-back') &&
+    figures.sentBackTasks > 0 &&
+    figures.sentBackRuns > 0 &&
+    figures.sentBackSucceeded === figures.sentBackRuns
+  );
+};
+
+// A warning of a reading refused by that rule: short on a sent-back side it did not read, every scored run passed.
+export const refusedOnSentBackSeen = (reading: {
+  readonly shortfalls: readonly CalibrationShortfall[];
+  readonly sidesRead: readonly CalibrationSide[];
+  readonly sentBackRuns: number;
+  readonly sentBackSucceeded: number;
+}): boolean =>
+  reading.shortfalls.includes('sent-back') &&
+  !reading.sidesRead.includes('sent-back') &&
+  reading.sentBackRuns > 0 &&
+  reading.sentBackSucceeded === reading.sentBackRuns;
+
 // Whether a reading can decide on the question: it paired enough tasks and reads the sides the question decides on.
 export const decidesFor = (
   question: ReferenceQuestion,
@@ -872,11 +906,16 @@ export const patternNoiseOf = (
 export const borderlinesOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
+  question: ReferenceQuestion | undefined,
 ): readonly CalibrationBorderline[] =>
-  calibrationShortfallsOf(figures, standard).flatMap((figure) => {
+  calibrationShortfallsOf(figures, standard, question).flatMap((figure) => {
     const counts = shortfallCountsOf(figures, figure);
 
-    return barReadingOf(figure, counts, standard) === 'within-error'
+    return barReadingOf(figure, counts, standard) === 'within-error' &&
+      !(
+        figure === 'sent-back' &&
+        passedEverySentBackSeen(question, figures, standard)
+      )
       ? [{ figure, count: counts.count, of: counts.of }]
       : [];
   });
@@ -884,6 +923,7 @@ export const borderlinesOf = (
 export const calibrationShortfallsOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
+  question: ReferenceQuestion | undefined,
 ): readonly CalibrationShortfall[] => {
   const sides = sidesReadOf(figures, standard);
 
@@ -893,9 +933,10 @@ export const calibrationShortfallsOf = (
     figures.success < standard.minSuccess
       ? ['success' as const]
       : []),
-    ...(sides.includes('sent-back') &&
-    figures.sentBackSuccess !== null &&
-    figures.sentBackSuccess > standard.maxSentBackSuccess
+    ...((sides.includes('sent-back') &&
+      figures.sentBackSuccess !== null &&
+      figures.sentBackSuccess > standard.maxSentBackSuccess) ||
+    passedEverySentBackSeen(question, figures, standard)
       ? ['sent-back' as const]
       : []),
     ...(figures.discordance !== null &&

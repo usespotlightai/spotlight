@@ -84,8 +84,12 @@ export const calibrationStatusOf = (input: {
     return { kind: 'too-few', calibration: current, measuring };
   }
 
-  const shortfalls = calibrationShortfallsOf(current.figures, standard);
-  const borderlines = borderlinesOf(current.figures, standard);
+  const shortfalls = calibrationShortfallsOf(
+    current.figures,
+    standard,
+    question,
+  );
+  const borderlines = borderlinesOf(current.figures, standard, question);
   const decides = decidesFor(question, current.figures, standard);
   // On the handover question the sent-back side is the station's only guard, so missing it is never a caveat.
   const sentBackGuardFails =

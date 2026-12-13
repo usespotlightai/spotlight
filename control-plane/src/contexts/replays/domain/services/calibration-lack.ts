@@ -3,6 +3,7 @@ import {
   barOf,
   type CalibrationShortfall,
   isEnoughToCalibrate,
+  passedEverySentBackSeen,
   type SetLack,
   setLackOf,
   shortfallCountsOf,
@@ -18,6 +19,8 @@ export interface CalibrationMiss {
   readonly count: number;
   readonly of: number;
   readonly bar: number;
+  // On the sent-back side of a change station that read too few sent-back tasks, every one it scored passed: the bar did not decide.
+  readonly passedEverySeen?: true;
 }
 
 /**
@@ -87,7 +90,16 @@ export const calibrationLackOf = (
       misses: status.shortfalls.map((figure) => {
         const { count, of } = shortfallCountsOf(figures, figure);
 
-        return { figure, count, of, bar: barOf(figure, standard) };
+        return {
+          figure,
+          count,
+          of,
+          bar: barOf(figure, standard),
+          ...(figure === 'sent-back' &&
+          passedEverySentBackSeen(question, figures, standard)
+            ? { passedEverySeen: true as const }
+            : {}),
+        };
       }),
     };
   }

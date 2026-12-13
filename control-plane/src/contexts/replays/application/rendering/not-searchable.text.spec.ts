@@ -494,3 +494,30 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     }
   });
 });
+
+describe('a station refused because the judge passed every sent-back task it saw (gate c, R11)', () => {
+  it('says so in one sentence, without the one-sided reading', () => {
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        shortfalls: ['sent-back'],
+        discordance: 0,
+        runs: 86,
+        succeeded: 86,
+        success: 1,
+        pairedTasks: 43,
+        uncorrectedTasks: 43,
+        sentBackRuns: 2,
+        sentBackSucceeded: 2,
+        sentBackTasks: 2,
+        sentBackMeasure: 'own-work',
+        sidesRead: ['accepted'],
+      }),
+    ).toMatchObject({
+      kind: 'replay-off-live',
+      reason: 'The judge passed every sent-back task it saw.',
+      todo: 'The judge passed every sent-back task it saw (2 of 2 runs people sent back, as they received them). Please give the judge a claim for what people send work back for, so it fails that work too. Then start a calibration again.',
+      blocking: true,
+    });
+  });
+});
