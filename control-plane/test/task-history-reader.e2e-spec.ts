@@ -667,7 +667,6 @@ describe('a line move a hold kept until the line resumed (R11-P3-49)', () => {
     return calibrationOriginalsOf([RunId.of(run)], runs, runs, {
       cameBack: runs,
       faulted: new Set(),
-      sentBackByAPerson: new Set(),
       awaiting: new Set(),
       conflictOnly,
     });
