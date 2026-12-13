@@ -1381,6 +1381,21 @@ describe('gate (c): a change station that passed every sent-back task it saw ref
     ).toEqual([]);
   });
 
+  it('refuses at the 1 and 4 sent-back task boundaries when every one passed', () => {
+    for (const seen of [1, 4]) {
+      expect(
+        calibrationShortfallsOf(reading(20, seen, seen), STANDARD, 'change'),
+      ).toEqual(['sent-back']);
+      expect(
+        calibrationShortfallsOf(
+          reading(20, seen, seen - 1),
+          STANDARD,
+          'change',
+        ),
+      ).toEqual([]);
+    }
+  });
+
   it('reads 5 or more sent-back tasks by the bar alone', () => {
     expect(passedEverySentBackSeen('change', reading(20, 5, 5), STANDARD)).toBe(
       false,

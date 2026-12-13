@@ -372,6 +372,22 @@ describe('SearchResultWording', () => {
     ).toBe(
       'Replays of sent-back runs succeeded in 5 of 8, at most 30% allowed. Give the judge a claim for what people send work back for, so it fails that work too.',
     );
+    expect(
+      uncalibrated({
+        kind: 'off-live',
+        misses: [
+          {
+            figure: 'sent-back',
+            count: 2,
+            of: 2,
+            bar: 0.3,
+            passedEverySeen: true,
+          },
+        ],
+      }),
+    ).toBe(
+      'The judge passed every sent-back task it saw: 2 of 2 runs. Give the judge a claim for what people send work back for, so it fails that work too.',
+    );
     expect(uncalibrated(null)).toMatch(
       /^Replays of the live config did not track/,
     );

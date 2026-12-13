@@ -21,6 +21,7 @@ const reading = (input: {
   readonly uncorrected: number;
   readonly succeeded: number;
   readonly sentBack?: number;
+  readonly sentBackSucceeded?: number;
   readonly discordant?: number;
 }) =>
   StationCalibration.measured({
@@ -36,7 +37,7 @@ const reading = (input: {
       uncorrectedTasks: input.uncorrected,
       discordantTasks: input.discordant ?? 0,
       sentBackRuns: (input.sentBack ?? 0) * 2,
-      sentBackSucceeded: 0,
+      sentBackSucceeded: input.sentBackSucceeded ?? 0,
       sentBackTasks: input.sentBack ?? 0,
     }),
     at: NOW,
@@ -139,5 +140,58 @@ describe('calibrationLackOf (R10-23)', () => {
         { tasks: 10, uncorrectedTasks: 10, sentBackTasks: 0 },
       ),
     ).toBeNull();
+  });
+});
+
+describe('calibrationLackOf on gate (c) (R11, Leon)', () => {
+  it('marks a sent-back miss of a change station that passed every sent-back task it saw, so it is not read against the bar', () => {
+    const refused = reading({
+      paired: 20,
+      uncorrected: 20,
+      succeeded: 40,
+      sentBack: 2,
+      sentBackSucceeded: 4,
+    });
+    const set = { tasks: 22, uncorrectedTasks: 20, sentBackTasks: 2 };
+
+    expect(lackOf(refused, 'change', set)).toEqual({
+      kind: 'off-live',
+      misses: [
+        {
+          figure: 'sent-back',
+          count: 4,
+          of: 4,
+          bar: STANDARD.maxSentBackSuccess,
+          passedEverySeen: true,
+        },
+      ],
+    });
+  });
+
+  it('leaves a sent-back miss read by the bar unmarked', () => {
+    const loose = reading({
+      paired: 20,
+      uncorrected: 20,
+      succeeded: 40,
+      sentBack: 5,
+      sentBackSucceeded: 10,
+    });
+    const lack = lackOf(loose, 'change', {
+      tasks: 25,
+      uncorrectedTasks: 20,
+      sentBackTasks: 5,
+    });
+
+    expect(lack).toEqual({
+      kind: 'off-live',
+      misses: [
+        {
+          figure: 'sent-back',
+          count: 10,
+          of: 10,
+          bar: STANDARD.maxSentBackSuccess,
+        },
+      ],
+    });
   });
 });
