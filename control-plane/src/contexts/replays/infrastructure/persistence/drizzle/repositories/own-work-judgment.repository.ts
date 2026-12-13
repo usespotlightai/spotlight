@@ -1,27 +1,27 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { DrizzleContext } from "@platform/persistence/drizzle/drizzle.context";
-import { OwnWorkJudgment } from "@replays/domain/aggregates/own-work-judgment.aggregate";
-import { OwnWorkJudgmentVersionConflictError } from "@replays/domain/exceptions/own-work-judgment-version-conflict.error";
-import type { OwnWorkJudgmentRepository } from "@replays/domain/repositories/own-work-judgment.repository";
-import { AcceptedReference } from "@replays/domain/value-objects/accepted-reference.vo";
-import { ChangeChecks } from "@replays/domain/value-objects/change-checks.vo";
-import { ReplayId } from "@replays/domain/value-objects/replay-id.vo";
+import { Inject, Injectable } from '@nestjs/common';
+import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
+import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
   checksRow,
   judgingOf,
   judgingRow,
-} from "@replays/infrastructure/persistence/drizzle/repositories/replay.repository";
-import { ownWorkJudgment } from "@replays/infrastructure/persistence/drizzle/schemas/replays.schema";
+} from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
+import { ownWorkJudgment } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
-} from "@shared-kernel/application/ports/domain-event-dispatcher.port";
-import { InconsistentStateError } from "@shared-kernel/domain/exceptions/inconsistent-state.error";
-import { firstOf } from "@shared-kernel/domain/item-at";
-import { RunId } from "@shared-kernel/domain/value-objects/run-id.vo";
-import { TaskId } from "@shared-kernel/domain/value-objects/task-id.vo";
-import { WorkspaceId } from "@shared-kernel/domain/value-objects/workspace-id.vo";
-import { and, desc, eq, inArray } from "drizzle-orm";
+} from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 
 type Row = typeof ownWorkJudgment.$inferSelect;
 
@@ -30,8 +30,8 @@ const toJudgment = (row: Row): OwnWorkJudgment => {
 
   if (!judging) {
     throw new InconsistentStateError(
-      "own work judgment",
-      "has no judging stored",
+      'own work judgment',
+      'has no judging stored',
     );
   }
 

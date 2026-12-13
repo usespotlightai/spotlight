@@ -1,20 +1,20 @@
-import { OwnWorkJudged } from "@replays/domain/events/own-work-judged.event";
-import { OwnWorkRechecked } from "@replays/domain/events/own-work-rechecked.event";
-import { changeResultOf } from "@replays/domain/services/entry-result";
-import { AcceptedReference } from "@replays/domain/value-objects/accepted-reference.vo";
-import { ChangeChecks } from "@replays/domain/value-objects/change-checks.vo";
+import { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
+import { OwnWorkRechecked } from '@replays/domain/events/own-work-rechecked.event';
+import { changeResultOf } from '@replays/domain/services/entry-result';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
   type Unjudged,
-} from "@replays/domain/value-objects/entry-judging.vo";
-import type { JudgeVerdict } from "@replays/domain/value-objects/judge-verdict.vo";
-import type { ReplayId } from "@replays/domain/value-objects/replay-id.vo";
-import type { EntryOutcome } from "@replays/domain/value-objects/replay-outcome.vo";
-import { EventRecorder } from "@shared-kernel/domain/event-recorder";
-import { InconsistentStateError } from "@shared-kernel/domain/exceptions/inconsistent-state.error";
-import type { RunId } from "@shared-kernel/domain/value-objects/run-id.vo";
-import type { TaskId } from "@shared-kernel/domain/value-objects/task-id.vo";
-import type { WorkspaceId } from "@shared-kernel/domain/value-objects/workspace-id.vo";
+} from '@replays/domain/value-objects/entry-judging.vo';
+import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { EntryOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import { EventRecorder } from '@shared-kernel/domain/event-recorder';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface State {
   readonly replayId: ReplayId;
@@ -33,13 +33,13 @@ interface State {
 // A judged first run as a calibration reads it: scored on what its station's check and the judge said of it.
 export type ScoredRun = Pick<
   EntryOutcome,
-  | "position"
-  | "original"
-  | "taskId"
-  | "hasEnded"
-  | "concluded"
-  | "succeeded"
-  | "reasons"
+  | 'position'
+  | 'original'
+  | 'taskId'
+  | 'hasEnded'
+  | 'concluded'
+  | 'succeeded'
+  | 'reasons'
 >;
 
 /**
@@ -79,7 +79,7 @@ export class OwnWorkJudgment extends EventRecorder {
       checks: input.checks,
       judging: reference
         ? EntryJudging.requested()
-        : EntryJudging.failed("no-reference"),
+        : EntryJudging.failed('no-reference'),
       requestedAt: input.at,
       version: 0,
     });
@@ -94,14 +94,14 @@ export class OwnWorkJudgment extends EventRecorder {
   static rehydrate(state: State): OwnWorkJudgment {
     if (state.version < 0) {
       throw new InconsistentStateError(
-        "own work judgment",
-        "has a negative version",
+        'own work judgment',
+        'has a negative version',
       );
     }
     if (state.reference === null && state.judging.pending) {
       throw new InconsistentStateError(
-        "own work judgment",
-        "waits on a judging with nothing to compare the work with",
+        'own work judgment',
+        'waits on a judging with nothing to compare the work with',
       );
     }
 
@@ -186,7 +186,7 @@ export class OwnWorkJudgment extends EventRecorder {
 
   // A later calibration asked the judge about the same work: this one's judging will not come back.
   superseded(): OwnWorkJudgment {
-    return this.failed("interrupted");
+    return this.failed('interrupted');
   }
 
   /**
@@ -263,7 +263,7 @@ export const owesOwnWork = (judgments: readonly OwnWorkJudgment[]): boolean =>
 // The first runs people sent back, among those a calibration replays, whose work it has not asked the judge about yet, each with its task.
 export const ownWorkToAsk = (
   originals: readonly RunId[],
-  entries: readonly Pick<EntryOutcome, "original" | "taskId">[],
+  entries: readonly Pick<EntryOutcome, 'original' | 'taskId'>[],
   sentBack: ReadonlySet<string>,
   asked: readonly OwnWorkJudgment[],
 ): readonly { readonly original: RunId; readonly taskId: TaskId }[] =>
@@ -281,7 +281,7 @@ export const ownWorkToAsk = (
 // A work is read once, on its newest verdict: the readings a calibration pools may each have asked about the same work, which is one run people sent back, not one per reading.
 export const ownWorkReadOf = (
   judgments: readonly OwnWorkJudgment[],
-  after: readonly Pick<EntryOutcome, "position">[],
+  after: readonly Pick<EntryOutcome, 'position'>[],
 ): {
   readonly runs: readonly ScoredRun[];
   readonly verdictAt: (position: number) => JudgeVerdict | null;
