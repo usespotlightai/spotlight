@@ -7,6 +7,7 @@ import { MOST_FLIPPED } from '@replays/domain/services/judge-claim-tightening';
 import {
   CALIBRATION_SHORTFALLS,
   type CalibrationShortfall,
+  refusedOnSentBackSeen,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
@@ -170,22 +171,29 @@ export const sentBackScoredOf = (
     ? `${runsOf(warning.sentBackRuns)} people sent back, as they received ${warning.sentBackRuns === 1 ? 'it' : 'them'}`
     : `${warning.sentBackRuns} ${warning.sentBackRuns === 1 ? 'replay' : 'replays'} of first runs people sent back`;
 
+// Below the tasks a side needs, the sent-back side refuses only when the judge passed every task it saw (gate c, R11).
 export const judgeLooserThanTeam = (warning: OffLive): string =>
-  `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+  refusedOnSentBackSeen(warning)
+    ? `the judge passed every sent-back task it saw (${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)})`
+    : `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
 
 const tasksCount = (count: number): string =>
   count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;
 
-// A reading that decided on one side says which, and why the other was left out.
+// A reading that decided on one side says which, and why the other was left out; one refused on the other says that instead.
 export const oneSidedReading = (
   warning: Pick<
     OffLive,
-    'sidesRead' | 'uncorrectedTasks' | 'sentBackTasks' | 'minSideTasks'
+    | 'shortfalls'
+    | 'sidesRead'
+    | 'uncorrectedTasks'
+    | 'sentBackTasks'
+    | 'minSideTasks'
   >,
 ): string | null => {
   const { sidesRead, uncorrectedTasks, sentBackTasks, minSideTasks } = warning;
 
-  if (sidesRead.length !== 1) {
+  if (sidesRead.length !== 1 || refusedOnSentBackSeen(warning)) {
     return null;
   }
 

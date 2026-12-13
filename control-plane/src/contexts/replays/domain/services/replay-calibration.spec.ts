@@ -37,6 +37,7 @@ import {
   growthHeld,
   measuredBy,
   standsAsReading,
+  passedEverySentBackSeen,
   patternNoiseOf,
   replayPairsOf,
   sentBackLackOf,
@@ -1293,5 +1294,88 @@ describe('calibrationOrderOf (R10-22)', () => {
       'task_of_back_2',
     ]);
     expect(tasksOf({ uncorrected: [], sentBack: [] })).toEqual([]);
+  });
+});
+
+describe('gate (c): a change station that passed every sent-back task it saw refuses (R11, Leon)', () => {
+  // Own-work readings: one judged run per sent-back task.
+  const reading = (
+    accepted: number,
+    sentBack: number,
+    sentBackPassed: number,
+  ) =>
+    figuresOf({
+      runs: accepted * 2,
+      succeeded: accepted * 2,
+      pairedTasks: accepted,
+      uncorrectedTasks: accepted,
+      discordantTasks: 0,
+      sentBackRuns: sentBack,
+      sentBackSucceeded: sentBackPassed,
+      sentBackTasks: sentBack,
+      sentBackMeasure: 'own-work',
+      missedClaims: [],
+    });
+
+  it('decides on the accepted side alone with no sent-back task scored', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 0, 0), STANDARD)).toBe(
+      false,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 0, 0), STANDARD, 'change'),
+    ).toEqual([]);
+  });
+
+  it('refuses on 2 of 2 sent-back tasks passed, never as a caveat', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 2, 2), STANDARD)).toBe(
+      true,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 2), STANDARD, 'change'),
+    ).toEqual(['sent-back']);
+    expect(
+      borderlinesOf(
+        reading(20, 1, 1),
+        CalibrationStandard.of({ maxSentBackSuccess: 0.5 }),
+        'change',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses the r11-b reading: accepted 43 of 43, sent-back 2 of 2', () => {
+    expect(
+      calibrationShortfallsOf(reading(43, 2, 2), STANDARD, 'change'),
+    ).toEqual(['sent-back']);
+  });
+
+  it('decides on the accepted side alone once one sent-back task fails', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 2, 1), STANDARD)).toBe(
+      false,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 1), STANDARD, 'change'),
+    ).toEqual([]);
+  });
+
+  it('reads 5 or more sent-back tasks by the bar alone', () => {
+    expect(passedEverySentBackSeen('change', reading(20, 5, 5), STANDARD)).toBe(
+      false,
+    );
+    expect(
+      calibrationShortfallsOf(reading(20, 5, 1), STANDARD, 'change'),
+    ).toEqual([]);
+    expect(
+      calibrationShortfallsOf(reading(20, 5, 2), STANDARD, 'change'),
+    ).toEqual(['sent-back']);
+  });
+
+  it('leaves the handover question, and readings with no question, as they were', () => {
+    expect(
+      passedEverySentBackSeen('handover', reading(20, 2, 2), STANDARD),
+    ).toBe(false);
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 2), STANDARD, 'handover'),
+    ).toEqual([]);
+    expect(calibrationShortfallsOf(reading(20, 2, 2), STANDARD)).toEqual([]);
   });
 });

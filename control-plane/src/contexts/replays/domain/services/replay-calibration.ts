@@ -622,6 +622,38 @@ export const readsSidesFor = (
     : sides.length > 0;
 };
 
+/**
+ * Leon's gate (c), R11: a reading of a station judged on its change that would decide on the accepted side alone,
+ * while it scored some sent-back tasks but fewer than a side needs, refuses when the judge passed every one of them:
+ * it passed every defect it saw. With none scored, or one failed, it decides on the accepted side alone (DOP-61, R10).
+ * Readings with no question, such as a judge proposal's, read the bars alone.
+ */
+export const passedEverySentBackSeen = (
+  question: ReferenceQuestion | undefined,
+  figures: SideTasks &
+    Pick<CalibrationFigures, 'sentBackRuns' | 'sentBackSucceeded'>,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): boolean => {
+  const sides = sidesReadOf(figures, standard);
+
+  return (
+    question === 'change' &&
+    sides.includes('accepted') &&
+    !sides.includes('sent-back') &&
+    figures.sentBackTasks > 0 &&
+    figures.sentBackRuns > 0 &&
+    figures.sentBackSucceeded === figures.sentBackRuns
+  );
+};
+
+// A warning or view of a reading refused by that gate: it falls short on the sent-back side it did not read.
+export const refusedOnSentBackSeen = (reading: {
+  readonly shortfalls: readonly CalibrationShortfall[];
+  readonly sidesRead: readonly CalibrationSide[];
+}): boolean =>
+  reading.shortfalls.includes('sent-back') &&
+  !reading.sidesRead.includes('sent-back');
+
 // Whether a reading can decide on the question: it paired enough tasks and reads the sides the question decides on.
 export const decidesFor = (
   question: ReferenceQuestion,
@@ -877,21 +909,29 @@ export const patternNoiseOf = (
 
 // The figures that miss their bar but whose bar lies within one standard error
 // of them, by Wilson's interval; the others miss it clearly.
+// A sent-back side refused because the judge passed every task it saw is never within sampling error.
 export const borderlinesOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
+  question?: ReferenceQuestion,
 ): readonly CalibrationBorderline[] =>
-  calibrationShortfallsOf(figures, standard).flatMap((figure) => {
+  calibrationShortfallsOf(figures, standard, question).flatMap((figure) => {
     const counts = shortfallCountsOf(figures, figure);
 
-    return barReadingOf(figure, counts, standard) === 'within-error'
+    return barReadingOf(figure, counts, standard) === 'within-error' &&
+      !(
+        figure === 'sent-back' &&
+        passedEverySentBackSeen(question, figures, standard)
+      )
       ? [{ figure, count: counts.count, of: counts.of }]
       : [];
   });
 
+// The sent-back side falls short on its bar once read, or, below that, by gate (c) on the question.
 export const calibrationShortfallsOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
+  question?: ReferenceQuestion,
 ): readonly CalibrationShortfall[] => {
   const sides = sidesReadOf(figures, standard);
 
@@ -901,9 +941,10 @@ export const calibrationShortfallsOf = (
     figures.success < standard.minSuccess
       ? ['success' as const]
       : []),
-    ...(sides.includes('sent-back') &&
-    figures.sentBackSuccess !== null &&
-    figures.sentBackSuccess > standard.maxSentBackSuccess
+    ...((sides.includes('sent-back') &&
+      figures.sentBackSuccess !== null &&
+      figures.sentBackSuccess > standard.maxSentBackSuccess) ||
+    passedEverySentBackSeen(question, figures, standard)
       ? ['sent-back' as const]
       : []),
     ...(figures.discordance !== null &&
