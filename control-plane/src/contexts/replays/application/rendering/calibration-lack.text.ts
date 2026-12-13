@@ -14,7 +14,17 @@ const sentence = (clause: string): string =>
 
 const RAISE_CEILING = 'Raise the ceiling of the line’s replay_check block.';
 
-const missSaid = ({ figure, count, of, bar }: CalibrationMiss): string => {
+const missSaid = ({
+  figure,
+  count,
+  of,
+  bar,
+  passedEverySeen,
+}: CalibrationMiss): string => {
+  if (passedEverySeen) {
+    return `The judge passed every sent-back task it saw: ${count} of ${of} runs.`;
+  }
+
   switch (figure) {
     case 'success':
       return `Replays of accepted runs succeeded in ${count} of ${of}, ${percent(bar)} needed.`;

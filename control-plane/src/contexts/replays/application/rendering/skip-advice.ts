@@ -7,6 +7,7 @@ import { MOST_FLIPPED } from '@replays/domain/services/judge-claim-tightening';
 import {
   CALIBRATION_SHORTFALLS,
   type CalibrationShortfall,
+  refusedOnSentBackSeen,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
@@ -171,21 +172,29 @@ export const sentBackScoredOf = (
     : `${warning.sentBackRuns} ${warning.sentBackRuns === 1 ? 'replay' : 'replays'} of first runs people sent back`;
 
 export const judgeLooserThanTeam = (warning: OffLive): string =>
-  `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+  refusedOnSentBackSeen(warning)
+    ? `the judge passed every sent-back task it saw (${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)})`
+    : `the judge passes work people sent back (it passed ${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)}; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
 
 const tasksCount = (count: number): string =>
   count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;
 
-// A reading that decided on one side says which, and why the other was left out.
+// A reading that decided on one side says which, and why the other was left out; one refused on the other says that instead.
 export const oneSidedReading = (
   warning: Pick<
     OffLive,
-    'sidesRead' | 'uncorrectedTasks' | 'sentBackTasks' | 'minSideTasks'
+    | 'shortfalls'
+    | 'sidesRead'
+    | 'sentBackRuns'
+    | 'sentBackSucceeded'
+    | 'uncorrectedTasks'
+    | 'sentBackTasks'
+    | 'minSideTasks'
   >,
 ): string | null => {
   const { sidesRead, uncorrectedTasks, sentBackTasks, minSideTasks } = warning;
 
-  if (sidesRead.length !== 1) {
+  if (sidesRead.length !== 1 || refusedOnSentBackSeen(warning)) {
     return null;
   }
 
