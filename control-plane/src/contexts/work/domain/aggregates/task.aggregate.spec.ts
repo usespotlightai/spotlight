@@ -46,6 +46,7 @@ import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
+import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
@@ -2164,7 +2165,9 @@ describe('Task, what it is doing', () => {
           Task.rehydrate({
             ...task,
             ownedPullRequests: owned,
-            moveHeldTo: StationId.of('station_2'),
+            pullRequestsHeldMove: DeferredMove.moveTo(
+              StationId.of('station_2'),
+            ),
           });
 
         expect(() =>

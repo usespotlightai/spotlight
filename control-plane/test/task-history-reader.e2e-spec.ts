@@ -13,9 +13,11 @@ import { RecordCorrections } from '@maintenance/application/services/record-corr
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { conflictOnlyRunsOf } from '@maintenance/domain/services/conflict-only';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { calibrationOriginalsOf } from '@replays/domain/services/replay-calibration';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -588,5 +590,130 @@ describe('the history of a task', () => {
     ).toEqual([
       ['The limit has reset; try again.', 'infrastructure-stop', false],
     ]);
+  });
+});
+
+// The notes a task keeps when the line's move back to Implementation waits on a hold: the review run is put on hold, the happening arrives while held, the line resumes, and the next review run ends with the line's move. The move names the happening only since R11-P3-49's follow-up; an older one names none.
+const heldMoveTask = async (happening: string, why: string, named = true) => {
+  const { implementation, review, run, note } = await taskOnLine();
+  const built = await run(implementation, at(1));
+  await note({
+    stationId: implementation,
+    body: 'Added the channels commands.',
+    at: at(3),
+    voice: 'station',
+    runId: built,
+    kind: 'passed',
+    move: { to: review, by: 'run', who: null, why: null },
+  });
+  const reviewed = await run(review, at(4));
+  await note({
+    stationId: review,
+    body: 'Hold the review here.',
+    at: at(5),
+    voice: 'person',
+    authorId: 'user_1',
+    kind: 'passed',
+    form: 'held',
+  });
+  await note({
+    stationId: review,
+    body: `${why} It moves to Implementation when the line resumes.`,
+    at: at(6),
+    voice: 'world',
+    source: 'github',
+    kind: 'message',
+  });
+  await note({
+    stationId: review,
+    body: 'Resumed the line.',
+    at: at(7),
+    voice: 'person',
+    authorId: 'user_1',
+    kind: 'passed',
+    form: 'resumed',
+  });
+  await note({
+    stationId: review,
+    body: 'Moves to Implementation after the next run.',
+    at: at(7),
+    voice: 'world',
+    kind: 'message',
+    deferredMove: named
+      ? { to: implementation, why, happening }
+      : { to: implementation },
+  });
+  const next = await run(review, at(8));
+  await note({
+    stationId: review,
+    body: 'Moved to Implementation.',
+    at: at(9),
+    voice: 'station',
+    runId: next,
+    kind: 'passed',
+    move: named
+      ? { to: implementation, by: 'line', who: null, why, happening }
+      : { to: implementation, by: 'line', who: null, why: null },
+  });
+
+  return { built, reviewed };
+};
+
+describe('a line move a hold kept until the line resumed (R11-P3-49)', () => {
+  const sides = (returns: ReadonlyMap<string, string | null>, run: string) => {
+    const conflictOnly = conflictOnlyRunsOf([], returns);
+    const runs = new Set([run]);
+
+    return calibrationOriginalsOf([RunId.of(run)], runs, runs, {
+      cameBack: runs,
+      faulted: new Set(),
+      awaiting: new Set(),
+      conflictOnly,
+    });
+  };
+
+  it('names the happening of the move, so a conflict with the base reads conflict-only', async () => {
+    const { built } = await heldMoveTask(
+      'github.pull_request.conflicted',
+      'The pull request conflicts with its base branch.',
+    );
+    const returns = await work.lineReturnsOf([RunId.of(built)]);
+
+    expect([...returns]).toEqual([[built, 'github.pull_request.conflicted']]);
+    expect(sides(returns, built)).toMatchObject({
+      sentBack: new Set(),
+      conflictOnly: new Set([built]),
+      unattributed: new Set(),
+    });
+  });
+
+  it('reads a move for checks that failed as unattributed, not sent back', async () => {
+    const { built } = await heldMoveTask(
+      'github.checks.failed',
+      'The checks failed on the pull request.',
+    );
+    const returns = await work.lineReturnsOf([RunId.of(built)]);
+
+    expect([...returns]).toEqual([[built, 'github.checks.failed']]);
+    expect(sides(returns, built)).toMatchObject({
+      sentBack: new Set(),
+      conflictOnly: new Set(),
+      unattributed: new Set([built]),
+    });
+  });
+
+  it('reads an older held move that names no happening as unattributed, even for a conflict', async () => {
+    const { built } = await heldMoveTask(
+      'github.pull_request.conflicted',
+      'The pull request conflicts with its base branch.',
+      false,
+    );
+    const returns = await work.lineReturnsOf([RunId.of(built)]);
+
+    expect([...returns]).toEqual([[built, null]]);
+    expect(sides(returns, built)).toMatchObject({
+      conflictOnly: new Set(),
+      unattributed: new Set([built]),
+    });
   });
 });

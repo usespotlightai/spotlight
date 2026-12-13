@@ -133,6 +133,8 @@ export const task = pgTable(
     reviewedPullRequest: text('reviewed_pull_request'),
     reviewFromOutside: boolean('review_from_outside').notNull().default(false),
     moveHeldTo: text('move_held_to'),
+    moveHeldWhy: text('move_held_why'),
+    moveHeldHappening: text('move_held_happening'),
     notStartedStationId: text('not_started_station_id'),
     notStartedHarness: text('not_started_harness'),
     finishedAt: timestamptz('finished_at'),
@@ -366,6 +368,8 @@ export const taskHold = pgTable(
       .notNull()
       .default([]),
     heldMoveTo: text('held_move_to'),
+    heldMoveWhy: text('held_move_why'),
+    heldMoveHappening: text('held_move_happening'),
     fromHeads: jsonb('from_heads')
       .$type<readonly CheckoutHeadParts[]>()
       .notNull()

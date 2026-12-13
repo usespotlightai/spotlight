@@ -11,6 +11,7 @@ import { TrackTaskPullRequests } from '@work/application/events/handlers/track-t
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
+import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import {
   deliveryLineOf,
@@ -96,8 +97,10 @@ const tracking = (stored: readonly Task[]) => {
 const holding = (to: string, ...pullRequests: PullRequestUrl[]) =>
   Task.rehydrate({
     ...owning(...pullRequests),
-    // oxlint-disable-next-line typescript/no-non-null-assertion -- the delivery line has the station
-    moveHeldTo: line.stations.find((each) => each.key.value === to)!.id,
+    pullRequestsHeldMove: DeferredMove.moveTo(
+      // oxlint-disable-next-line typescript/no-non-null-assertion -- the delivery line has the station
+      line.stations.find((each) => each.key.value === to)!.id,
+    ),
   });
 
 describe('TrackTaskPullRequests', () => {

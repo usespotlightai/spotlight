@@ -1,6 +1,7 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
+import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -35,6 +36,7 @@ import {
   routesOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
@@ -283,13 +285,109 @@ describe('a task a person puts on hold', () => {
       said('The pull request was approved.', Voice.world()),
     );
 
-    expect(held.openHold?.heldMove?.equals(SHIP)).toBe(true);
+    expect(held.openHold?.heldMove?.to.equals(SHIP)).toBe(true);
     expect(lastOf(held)?.unacknowledged).toBe(false);
 
     const back = resumption(held, 'continue');
 
     expect(back.stationId.equals(BUILD)).toBe(true);
     expect(lastOf(back)?.deferredMove?.to.equals(SHIP)).toBe(true);
+  });
+
+  describe('keeps the happening of a move it holds until the line resumes (R11-P3-49)', () => {
+    const conflicted = Happening.of('github.pull_request.conflicted');
+    const WHY = 'The pull request conflicts with its base branch.';
+    const NEXT_RUN = RunId.of('run_next');
+    const because = { why: WHY, happening: conflicted };
+    const madeOnRunEnd = (back: Task, to: StationId) =>
+      back
+        .assignRun(NEXT_RUN, line)
+        .moveAsDeferred(NEXT_RUN, line, to, TaskRank.of('m'), {
+          newNote: { ...said('Done.', Voice.station(NEXT_RUN)) },
+          handover: ResolvedHandover.done(TaskNoteBody.of('Done.')),
+        });
+    const lastMove = (task: Task) =>
+      [...task.notes].reverse().find((note) => note.move !== null)?.move;
+
+    it('on a move a happening asks for while it is on hold', () => {
+      const held = onHold().deferMove(
+        line,
+        SHIP,
+        said(WHY, Voice.world()),
+        because,
+      );
+
+      expect(held.openHold?.heldMove?.mover).toEqual({
+        by: 'line',
+        why: WHY,
+        happening: conflicted,
+      });
+
+      const back = resumption(held, 'continue');
+
+      expect(lastOf(back)?.deferredMove?.happening).toEqual(conflicted);
+
+      const move = lastMove(madeOnRunEnd(back, SHIP));
+
+      expect(move?.to.equals(SHIP)).toBe(true);
+      expect(move?.by).toBe('line');
+      expect(move?.why).toBe(WHY);
+      expect(move?.happening).toEqual(conflicted);
+    });
+
+    it('on a move deferred for the run before the person put it on hold', () => {
+      const deferred = running().deferMove(
+        line,
+        SHIP,
+        said(WHY, Voice.world()),
+        because,
+      );
+      const held = onHold(deferred);
+
+      expect(held.openHold?.heldMove?.happening).toEqual(conflicted);
+      expect(
+        lastMove(madeOnRunEnd(resumption(held, 'continue'), SHIP))?.happening,
+      ).toEqual(conflicted);
+    });
+
+    it('on a held move to the end of the line, made when the line resumes', () => {
+      const merged = Happening.of('github.pull_request.merged');
+      const held = onHold().deferMove(
+        line,
+        COMPLETED,
+        said('The pull request was merged.', Voice.world()),
+        { why: 'The pull request was merged.', happening: merged },
+      );
+      const back = held.resumeLine({
+        by: LEON,
+        line,
+        next: 'continue',
+        to: null,
+        rank: TaskRank.of('m'),
+        verdict: null,
+        summary: null,
+        turnHeads: [],
+        at: LATER,
+      });
+      const move = lastMove(back);
+
+      expect(back.stationId.equals(COMPLETED)).toBe(true);
+      expect(move?.by).toBe('line');
+      expect(move?.happening).toEqual(merged);
+    });
+
+    it('and names none on a held move no happening made', () => {
+      const back = resumption(
+        onHold().deferMove(line, SHIP, said('Move it.', Voice.world())),
+        'continue',
+      );
+
+      expect(lastMove(madeOnRunEnd(back, SHIP))).toMatchObject({
+        by: 'line',
+        why: null,
+        happening: null,
+      });
+    });
   });
 
   it('lets any person answer its turn, and keeps its assignee', () => {

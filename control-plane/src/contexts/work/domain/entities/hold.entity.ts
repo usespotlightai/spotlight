@@ -12,6 +12,7 @@ import {
 } from '@work/domain/lifecycles/hold.lifecycle';
 import { HoldRights, type HoldViewer } from '@work/domain/services/hold-rights';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
+import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
 import type { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
@@ -24,7 +25,8 @@ import type { Voice } from '@work/domain/value-objects/voice.vo';
 export type HoldStage = StateOf<
   HoldStatus,
   {
-    open: { readonly heldMove: StationId | null };
+    // The line's move the hold keeps until the run resumes, with the summary and happening that made it.
+    open: { readonly heldMove: DeferredMove | null };
     ended: {
       readonly at: Date;
       readonly end: HoldEnd;
@@ -56,7 +58,7 @@ const problemOf = (state: HoldState): string | null => {
     return 'ended before it started';
   }
 
-  if (stage.kind === 'open' && stage.heldMove?.equals(state.stationId)) {
+  if (stage.kind === 'open' && stage.heldMove?.to.equals(state.stationId)) {
     return 'holds a move to the station it is at';
   }
 
@@ -180,7 +182,7 @@ export class Hold {
     return this.state.turns;
   }
 
-  get heldMove(): StationId | null {
+  get heldMove(): DeferredMove | null {
     const { stage } = this.state;
 
     return stage.kind === 'open' ? stage.heldMove : null;
@@ -250,16 +252,16 @@ export class Hold {
       : this.with({ turns: [...this.state.turns, runId] });
   }
 
-  holdingMoveTo(to: StationId): Hold {
+  holdingMove(move: DeferredMove): Hold {
     const open = this.openStage('hold a move');
 
-    if (to.equals(this.state.stationId)) {
+    if (move.to.equals(this.state.stationId)) {
       throw new InvalidHoldTransitionError(
         'cannot hold a move to the station it is at',
       );
     }
 
-    return this.with({ stage: { ...open, heldMove: to } });
+    return this.with({ stage: { ...open, heldMove: move } });
   }
 
   ended(input: {
