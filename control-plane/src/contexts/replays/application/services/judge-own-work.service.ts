@@ -57,17 +57,15 @@ export class JudgeOwnWork {
       sentBack,
       await this.judgments.ofReplays([replay.id]),
     );
-    const checks = new Map(
-      await Promise.all(
-        toAsk.map(
-          async ({ original }) =>
-            [
-              original.value,
-              ChangeChecks.of(await this.changes.stacksOf(original)),
-            ] as const,
-        ),
-      ),
-    );
+    // One read at a time: the event may deliver inside a transaction, whose one client cannot run queries side by side.
+    const checks = new Map<string, ChangeChecks>();
+
+    for (const { original } of toAsk) {
+      checks.set(
+        original.value,
+        ChangeChecks.of(await this.changes.stacksOf(original)),
+      );
+    }
     const now = this.clock.now();
 
     await this.transaction.inTransaction(async () => {
