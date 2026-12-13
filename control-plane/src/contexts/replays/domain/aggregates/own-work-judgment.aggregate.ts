@@ -1,5 +1,7 @@
 import { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
+import { changeResultOf } from '@replays/domain/services/entry-result';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
   EntryJudging,
   type Unjudged,
@@ -20,12 +22,14 @@ interface State {
   readonly taskId: TaskId;
   // The change people accepted in the end, which the work is judged against; null when there is none to compare with.
   readonly reference: AcceptedReference | null;
+  // What the station's check said of the work, as it stood when the judge was asked; null when it was not read.
+  readonly checks: ChangeChecks | null;
   readonly judging: EntryJudging;
   readonly requestedAt: Date;
   readonly version: number;
 }
 
-// A judged first run as a calibration reads it: scored on what the judge said of it.
+// A judged first run as a calibration reads it: scored on what its station's check and the judge said of it.
 export type ScoredRun = Pick<
   EntryOutcome,
   | 'position'
@@ -58,6 +62,7 @@ export class OwnWorkJudgment extends EventRecorder {
     original: RunId;
     taskId: TaskId;
     reference: AcceptedReference | null;
+    checks: ChangeChecks | null;
     at: Date;
   }): OwnWorkJudgment {
     const reference =
@@ -70,6 +75,7 @@ export class OwnWorkJudgment extends EventRecorder {
       original: input.original,
       taskId: input.taskId,
       reference,
+      checks: input.checks,
       judging: reference
         ? EntryJudging.requested()
         : EntryJudging.failed('no-reference'),
@@ -121,6 +127,10 @@ export class OwnWorkJudgment extends EventRecorder {
     return this.state.reference;
   }
 
+  get checks(): ChangeChecks | null {
+    return this.state.checks;
+  }
+
   get judging(): EntryJudging {
     return this.state.judging;
   }
@@ -154,18 +164,31 @@ export class OwnWorkJudgment extends EventRecorder {
     return this.failed('interrupted');
   }
 
-  /** How a calibration reads it, at a position of its own: it succeeds when the judge passes the work. */
+  /**
+   * How a calibration reads it, at a position of its own, by the rule that scores a replay: the judge's verdict on the
+   * note and diff, unless the station's check failed the work, which fails it, or never ran on it (as when its change
+   * stack was not generated), which leaves a pass unscored (R11-P3-50). A check still running when the judge was asked
+   * is read as none.
+   */
   scoredAt(position: number): ScoredRun {
-    const { verdict } = this;
+    const { checks } = this.state;
+    const result = changeResultOf(
+      { checks: false },
+      {
+        checks: checks && !checks.pending ? checks : ChangeChecks.of([]),
+        measures: null,
+        judging: this.state.judging,
+      },
+    );
 
     return {
       position,
       original: this.state.original,
       taskId: this.state.taskId,
       hasEnded: true,
-      concluded: !this.isPending,
-      succeeded: verdict ? verdict.passes : null,
-      reasons: [],
+      concluded: result.concluded,
+      succeeded: result.succeeded,
+      reasons: result.reasons,
     };
   }
 

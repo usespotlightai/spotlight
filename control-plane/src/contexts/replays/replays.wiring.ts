@@ -980,6 +980,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       UncorrectedRuns,
       DrizzleOwnWorkJudgmentRepository,
       DrizzleChangeJudgingRepository,
+      CHANGE_REVIEW,
       TRANSACTION,
       CLOCK,
     ],
@@ -990,6 +991,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       uncorrected: UncorrectedRuns,
       judgments: DrizzleOwnWorkJudgmentRepository,
       judgings: DrizzleChangeJudgingRepository,
+      changes: ChangeReviewPort,
       transaction: TransactionPort,
       clock: ClockPort,
     ) =>
@@ -1000,6 +1002,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         uncorrected,
         judgments,
         judgings,
+        changes,
         transaction,
         clock,
       ),

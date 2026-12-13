@@ -1,3 +1,4 @@
+import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import {
@@ -10,6 +11,7 @@ import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { readsCalibration } from '@replays/domain/services/replay-calibration';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
@@ -22,7 +24,8 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 /**
  * A calibration asks its judge about the work each first run people sent back submitted, as they received it, while its
  * replays run: whether the judge fails what was sent back is read on that work, not on a replay that cannot meet a
- * conflict the base made later or repeats an omission only by chance (R11-P3-18).
+ * conflict the base made later or repeats an omission only by chance (R11-P3-18). The station's check on that work is
+ * read with it, so a calibration scores it as it scores a replay, not on the run's own note alone (R11-P3-50).
  */
 export class JudgeOwnWork {
   constructor(
@@ -32,6 +35,7 @@ export class JudgeOwnWork {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly judgments: OwnWorkJudgmentRepository,
     private readonly changeJudgings: ChangeJudgingRepository,
+    private readonly changes: Pick<ChangeReviewPort, 'stacksOf'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -53,6 +57,17 @@ export class JudgeOwnWork {
       sentBack,
       await this.judgments.ofReplays([replay.id]),
     );
+    const checks = new Map(
+      await Promise.all(
+        toAsk.map(
+          async ({ original }) =>
+            [
+              original.value,
+              ChangeChecks.of(await this.changes.stacksOf(original)),
+            ] as const,
+        ),
+      ),
+    );
     const now = this.clock.now();
 
     await this.transaction.inTransaction(async () => {
@@ -67,6 +82,7 @@ export class JudgeOwnWork {
           original,
           taskId,
           reference: set.referenceOf(original) ?? null,
+          checks: checks.get(original.value) ?? null,
           at: now,
         });
 

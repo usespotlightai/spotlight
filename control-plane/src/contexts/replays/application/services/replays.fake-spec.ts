@@ -603,6 +603,7 @@ export class InMemoryReplays {
           original: judgment.original,
           taskId: judgment.taskId,
           reference: judgment.reference,
+          checks: judgment.checks,
           judging: judgment.judging,
           requestedAt: judgment.requestedAt,
           version: judgment.version + 1,

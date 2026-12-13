@@ -223,7 +223,9 @@ export const judgingRow = (
     unjudged: judging.unjudged,
   };
 
-const checksRow = (checks: ChangeChecks | null): StoredEntryChecks | null =>
+export const checksRow = (
+  checks: ChangeChecks | null,
+): StoredEntryChecks | null =>
   checks && {
     state: checks.state,
     failedAt: [...checks.failedAt],

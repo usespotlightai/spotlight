@@ -2,6 +2,7 @@ import { JudgeOwnWork } from '@replays/application/services/judge-own-work.servi
 import { InMemoryChangeJudgings } from '@replays/application/services/judgings.fake-spec';
 import {
   CLOCK,
+  FakeChangeReview,
   InMemoryReplays,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
@@ -13,6 +14,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -34,11 +36,13 @@ const VERDICT = JudgeVerdict.of({
 
 let memory: InMemoryReplays;
 let judgings: InMemoryChangeJudgings;
+let changes: FakeChangeReview;
 let judging: JudgeOwnWork;
 
 beforeEach(async () => {
   memory = new InMemoryReplays();
   judgings = new InMemoryChangeJudgings();
+  changes = new FakeChangeReview();
   await memory.setRepository.add(SET);
   await memory.candidateRepository.add(LIVE);
   await memory.candidateRepository.add(SEARCHED);
@@ -57,6 +61,7 @@ beforeEach(async () => {
     },
     memory.ownWorkRepository,
     judgings,
+    changes,
     TRANSACTION,
     CLOCK,
   );
@@ -92,6 +97,52 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
         await memory.ownWorkRepository.ofReplays([ReplayId.of('replay_live')]),
       ),
     ).toBe(true);
+  });
+
+  it('keeps the station check on each work with its judgment, so a failed check fails the work whatever the judge says (R11-P3-50)', async () => {
+    changes.stacks.set('original_1', [
+      {
+        repository: 'repo',
+        state: 'failed',
+        skip: null,
+        failedAt: ['the whole change'],
+        spent: ModelSpent.none(),
+      },
+    ]);
+    changes.stacks.set('original_2', [
+      {
+        repository: 'repo',
+        state: 'not-generated',
+        skip: null,
+        failedAt: [],
+        spent: ModelSpent.none(),
+      },
+    ]);
+    await started('replay_live');
+
+    const passing = JudgeVerdict.of({
+      reference: true,
+      claimResults: [],
+      claims: [],
+      passThreshold: 1,
+      model: 'judge/model',
+      reasons: [],
+      guidance: null,
+    });
+    await judging.judged(RunId.of('original_1'), passing);
+    await judging.judged(RunId.of('original_2'), passing);
+
+    const [failed, unchecked] = [...memory.ownWork.values()];
+    expect(failed.checks?.state).toBe('failed');
+    expect(failed.scoredAt(0)).toMatchObject({
+      concluded: true,
+      succeeded: false,
+    });
+    expect(unchecked.checks?.why).toBe('not-generated');
+    expect(unchecked.scoredAt(1)).toMatchObject({
+      concluded: true,
+      succeeded: null,
+    });
   });
 
   it('asks nothing of a replay that reads no calibration', async () => {

@@ -6,8 +6,10 @@ import {
 } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { EntryJudging } from '@replays/domain/value-objects/entry-judging.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -29,6 +31,7 @@ const requested = (
   original = 'sent_back',
   reference: string | null = 'accepted',
   at = NOW,
+  checks: ChangeChecks | null = null,
 ) =>
   OwnWorkJudgment.requested({
     replayId: ReplayId.of('replay_1'),
@@ -39,6 +42,7 @@ const requested = (
       reference === null
         ? null
         : AcceptedReference.of({ run: RunId.of(reference), stacks: [] }),
+    checks,
     at,
   });
 
@@ -63,6 +67,47 @@ describe('OwnWorkJudgment (R11-P3-18)', () => {
       'own-work.judged',
     ]);
     expect(asked.judged(verdictOf(true)).scoredAt(0).succeeded).toBe(true);
+  });
+
+  it('reads the station check with the verdict, as a replay is read: a failed check fails a passed work, one that never ran leaves it unscored (R11-P3-50)', () => {
+    const stack = (state: 'passed' | 'failed' | 'not-generated' | 'checking') =>
+      ChangeChecks.of([
+        {
+          repository: 'repo',
+          state,
+          skip: null,
+          failedAt: state === 'failed' ? ['the whole change'] : [],
+          spent: ModelSpent.none(),
+        },
+      ]);
+    const scored = (checks: ChangeChecks | null, passes: boolean) =>
+      requested('sent_back', 'accepted', NOW, checks)
+        .judged(verdictOf(passes))
+        .scoredAt(0);
+
+    expect(scored(stack('failed'), true)).toMatchObject({
+      concluded: true,
+      succeeded: false,
+    });
+    expect(
+      scored(stack('failed'), true).reasons.map((each) => each.code),
+    ).toContain('check-failed');
+    expect(scored(stack('not-generated'), true)).toMatchObject({
+      concluded: true,
+      succeeded: null,
+    });
+    expect(
+      scored(stack('not-generated'), true).reasons.map((each) => each.code),
+    ).toContain('change-not-generated');
+    expect(scored(stack('not-generated'), false).succeeded).toBe(false);
+    expect(scored(stack('passed'), true).succeeded).toBe(true);
+    expect(scored(stack('passed'), false).succeeded).toBe(false);
+    expect(scored(ChangeChecks.of([]), true).succeeded).toBe(true);
+    expect(scored(stack('checking'), true)).toMatchObject({
+      concluded: true,
+      succeeded: true,
+    });
+    expect(scored(null, true).succeeded).toBe(true);
   });
 
   it('cannot be judged without an accepted change to compare with, or when the accepted change is the work itself', () => {
@@ -97,6 +142,7 @@ describe('OwnWorkJudgment (R11-P3-18)', () => {
         original: RunId.of('sent_back'),
         taskId: TaskId.of('task_1'),
         reference: null,
+        checks: null,
         judging: EntryJudging.requested(),
         requestedAt: NOW,
         version: 0,

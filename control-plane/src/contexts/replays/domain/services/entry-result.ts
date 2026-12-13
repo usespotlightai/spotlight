@@ -147,6 +147,39 @@ const judged = (judging: EntryJudging | null): Part => {
   };
 };
 
+/**
+ * How a change's checks and its judging score it together: a failed check fails it whatever the judge said, and a check
+ * that never ran leaves a passed judging unscored. Replays and the work a first run submitted are both scored by it.
+ */
+export const changeResultOf = (
+  scoring: Scoring,
+  facts: Pick<EntryFacts, 'checks' | 'measures' | 'judging'>,
+): EntryResult => {
+  const parts = [
+    checkedBy(scoring.checks, facts.checks, facts.measures),
+    judged(facts.judging),
+  ];
+  const reasons = parts.flatMap((each) =>
+    'reasons' in each ? each.reasons : [],
+  );
+  const any = (kind: Part['kind']) => parts.some((each) => each.kind === kind);
+
+  if (any('pending')) {
+    return { succeeded: null, reasons, concluded: false };
+  }
+  if (any('unscorable')) {
+    return ended(null, ...reasons);
+  }
+  if (any('failed')) {
+    return ended(false, ...reasons);
+  }
+  if (any('unscored')) {
+    return ended(null, ...reasons);
+  }
+
+  return ended(true, ...reasons);
+};
+
 export const resultOf = (facts: EntryFacts, scoring: Scoring): EntryResult => {
   if (facts.unreplayableReason !== null) {
     return ended(null, reasonOf('unreplayable', facts.unreplayableReason));
@@ -174,27 +207,5 @@ export const resultOf = (facts: EntryFacts, scoring: Scoring): EntryResult => {
       break;
   }
 
-  const parts = [
-    checkedBy(scoring.checks, facts.checks, facts.measures),
-    judged(facts.judging),
-  ];
-  const reasons = parts.flatMap((each) =>
-    'reasons' in each ? each.reasons : [],
-  );
-  const any = (kind: Part['kind']) => parts.some((each) => each.kind === kind);
-
-  if (any('pending')) {
-    return { succeeded: null, reasons, concluded: false };
-  }
-  if (any('unscorable')) {
-    return ended(null, ...reasons);
-  }
-  if (any('failed')) {
-    return ended(false, ...reasons);
-  }
-  if (any('unscored')) {
-    return ended(null, ...reasons);
-  }
-
-  return ended(true, ...reasons);
+  return changeResultOf(scoring, facts);
 };
