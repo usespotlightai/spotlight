@@ -623,10 +623,8 @@ export const readsSidesFor = (
 };
 
 /**
- * Leon's gate (c), R11: a reading of a station judged on its change that would decide on the accepted side alone,
- * while it scored some sent-back tasks but fewer than a side needs, refuses when the judge passed every one of them:
- * it passed every defect it saw. With none scored, or one failed, it decides on the accepted side alone (DOP-61, R10).
- * Readings with no question, such as a judge proposal's, read the bars alone.
+ * Whether a change station that would decide on the accepted side alone scored some sent-back tasks, fewer than a
+ * side needs, and the judge passed every one: it refuses. With none scored, or one failing, the accepted side decides.
  */
 export const passedEverySentBackSeen = (
   question: ReferenceQuestion | undefined,
@@ -646,13 +644,17 @@ export const passedEverySentBackSeen = (
   );
 };
 
-// A warning or view of a reading refused by that gate: it falls short on the sent-back side it did not read.
+// A warning of a reading refused by that rule: short on a sent-back side it did not read, every scored run passed.
 export const refusedOnSentBackSeen = (reading: {
   readonly shortfalls: readonly CalibrationShortfall[];
   readonly sidesRead: readonly CalibrationSide[];
+  readonly sentBackRuns: number;
+  readonly sentBackSucceeded: number;
 }): boolean =>
   reading.shortfalls.includes('sent-back') &&
-  !reading.sidesRead.includes('sent-back');
+  !reading.sidesRead.includes('sent-back') &&
+  reading.sentBackRuns > 0 &&
+  reading.sentBackSucceeded === reading.sentBackRuns;
 
 // Whether a reading can decide on the question: it paired enough tasks and reads the sides the question decides on.
 export const decidesFor = (
@@ -909,11 +911,10 @@ export const patternNoiseOf = (
 
 // The figures that miss their bar but whose bar lies within one standard error
 // of them, by Wilson's interval; the others miss it clearly.
-// A sent-back side refused because the judge passed every task it saw is never within sampling error.
 export const borderlinesOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
-  question?: ReferenceQuestion,
+  question: ReferenceQuestion | undefined,
 ): readonly CalibrationBorderline[] =>
   calibrationShortfallsOf(figures, standard, question).flatMap((figure) => {
     const counts = shortfallCountsOf(figures, figure);
@@ -927,11 +928,10 @@ export const borderlinesOf = (
       : [];
   });
 
-// The sent-back side falls short on its bar once read, or, below that, by gate (c) on the question.
 export const calibrationShortfallsOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
-  question?: ReferenceQuestion,
+  question: ReferenceQuestion | undefined,
 ): readonly CalibrationShortfall[] => {
   const sides = sidesReadOf(figures, standard);
 

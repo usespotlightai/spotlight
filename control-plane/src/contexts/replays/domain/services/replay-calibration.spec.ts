@@ -711,11 +711,12 @@ describe('calibrationShortfallsOf', () => {
     });
 
   it('falls short on success below the standard and on discordance above it', () => {
-    expect(calibrationShortfallsOf(figures(14, 2), STANDARD)).toEqual([]);
-    expect(calibrationShortfallsOf(figures(13, 3), STANDARD)).toEqual([
-      'success',
-      'discordance',
-    ]);
+    expect(
+      calibrationShortfallsOf(figures(14, 2), STANDARD, undefined),
+    ).toEqual([]);
+    expect(
+      calibrationShortfallsOf(figures(13, 3), STANDARD, undefined),
+    ).toEqual(['success', 'discordance']);
   });
 
   it('falls short when replays of first runs people sent back succeed more than the standard allows (DOP-61)', () => {
@@ -726,10 +727,18 @@ describe('calibrationShortfallsOf', () => {
     });
 
     expect(
-      calibrationShortfallsOf(figures(14, 2, 5, sentBack(3)), STANDARD),
+      calibrationShortfallsOf(
+        figures(14, 2, 5, sentBack(3)),
+        STANDARD,
+        undefined,
+      ),
     ).toEqual([]);
     expect(
-      calibrationShortfallsOf(figures(13, 2, 5, sentBack(4)), STANDARD),
+      calibrationShortfallsOf(
+        figures(13, 2, 5, sentBack(4)),
+        STANDARD,
+        undefined,
+      ),
     ).toEqual(['success', 'sent-back']);
   });
 
@@ -738,6 +747,7 @@ describe('calibrationShortfallsOf', () => {
       calibrationShortfallsOf(
         figures(2, 3, 4, { tasks: 4, runs: 8, succeeded: 8 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual(['discordance']);
   });
@@ -776,6 +786,7 @@ describe('borderlinesOf (DOP-49)', () => {
       borderlinesOf(
         reading(12, 18, 4, 18, { runs: 18, succeeded: 0, tasks: 9 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([
       { figure: 'success', count: 12, of: 18 },
@@ -784,9 +795,15 @@ describe('borderlinesOf (DOP-49)', () => {
   });
 
   it('leaves out a figure that misses its bar by more than its sampling error, and one that meets it', () => {
-    expect(borderlinesOf(reading(4, 16, 1, 14), STANDARD)).toEqual([]);
-    expect(borderlinesOf(reading(10, 20, 5, 10), STANDARD)).toEqual([]);
-    expect(borderlinesOf(reading(14, 20, 2, 10), STANDARD)).toEqual([]);
+    expect(borderlinesOf(reading(4, 16, 1, 14), STANDARD, undefined)).toEqual(
+      [],
+    );
+    expect(borderlinesOf(reading(10, 20, 5, 10), STANDARD, undefined)).toEqual(
+      [],
+    );
+    expect(borderlinesOf(reading(14, 20, 2, 10), STANDARD, undefined)).toEqual(
+      [],
+    );
   });
 
   it('samples a side on its tasks, whose two repeats mostly end alike', () => {
@@ -795,6 +812,7 @@ describe('borderlinesOf (DOP-49)', () => {
       borderlinesOf(
         reading(23, 30, 0, 19, { runs: 26, succeeded: 11, tasks: 9 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([{ figure: 'sent-back', count: 11, of: 26 }]);
   });
@@ -804,12 +822,14 @@ describe('borderlinesOf (DOP-49)', () => {
       borderlinesOf(
         reading(20, 20, 0, 20, { runs: 20, succeeded: 7, tasks: 10 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([{ figure: 'sent-back', count: 7, of: 20 }]);
     expect(
       borderlinesOf(
         reading(20, 20, 0, 20, { runs: 20, succeeded: 11, tasks: 10 }),
         STANDARD,
+        undefined,
       ),
     ).toEqual([]);
   });
@@ -974,11 +994,15 @@ describe('pooledReadingOf (DOP-77)', () => {
       distinctPairedTasks: 10,
     });
 
-    expect(borderlinesOf(pooled, STANDARD)).toEqual([
+    expect(borderlinesOf(pooled, STANDARD, undefined)).toEqual([
       { figure: 'discordance', count: 6, of: 20 },
     ]);
     expect(
-      borderlinesOf({ ...pooled, distinctPairedTasks: 20 }, STANDARD),
+      borderlinesOf(
+        { ...pooled, distinctPairedTasks: 20 },
+        STANDARD,
+        undefined,
+      ),
     ).toEqual([]);
   });
 });
@@ -1376,6 +1400,8 @@ describe('gate (c): a change station that passed every sent-back task it saw ref
     expect(
       calibrationShortfallsOf(reading(20, 2, 2), STANDARD, 'handover'),
     ).toEqual([]);
-    expect(calibrationShortfallsOf(reading(20, 2, 2), STANDARD)).toEqual([]);
+    expect(
+      calibrationShortfallsOf(reading(20, 2, 2), STANDARD, undefined),
+    ).toEqual([]);
   });
 });

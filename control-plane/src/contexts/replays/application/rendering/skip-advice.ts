@@ -171,7 +171,6 @@ export const sentBackScoredOf = (
     ? `${runsOf(warning.sentBackRuns)} people sent back, as they received ${warning.sentBackRuns === 1 ? 'it' : 'them'}`
     : `${warning.sentBackRuns} ${warning.sentBackRuns === 1 ? 'replay' : 'replays'} of first runs people sent back`;
 
-// Below the tasks a side needs, the sent-back side refuses only when the judge passed every task it saw (gate c, R11).
 export const judgeLooserThanTeam = (warning: OffLive): string =>
   refusedOnSentBackSeen(warning)
     ? `the judge passed every sent-back task it saw (${warning.sentBackSucceeded} of ${sentBackScoredOf(warning)})`
@@ -186,6 +185,8 @@ export const oneSidedReading = (
     OffLive,
     | 'shortfalls'
     | 'sidesRead'
+    | 'sentBackRuns'
+    | 'sentBackSucceeded'
     | 'uncorrectedTasks'
     | 'sentBackTasks'
     | 'minSideTasks'
