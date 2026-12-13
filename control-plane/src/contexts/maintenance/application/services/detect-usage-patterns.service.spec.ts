@@ -810,11 +810,61 @@ describe('detecting usage patterns', () => {
         waitingFor: 'runs-on-new-config',
       });
     }
-    expect(afterReads.map((each) => each.otherThan)).toEqual([
-      'config_old',
-      'config_old',
-      'config_old',
-    ]);
+    // Each sweep reads whether the change took effect, then the runs that settle it.
+    expect(
+      afterReads.map((each) => [each.count, each.otherThan, each.after]),
+    ).toEqual(
+      [13, 14, 30].flatMap(() => [
+        [1, 'config_old', NOW],
+        [50, 'config_old', NOW],
+      ]),
+    );
+  });
+
+  it('counts the runs of the config it was found on once its config change took effect and was rolled back, after the bound from when it took effect (R11-P3-50)', async () => {
+    const patterns = new Patterns();
+    const known = await surfacedAt(patterns);
+    patterns.stored.set(
+      known.key,
+      known
+        .filed({ kind: 'search' }, NOW)
+        .configChangeMerged(MERGED_NOW)
+        .changeJudged({
+          kind: 'inconclusive',
+          confidence: 'low',
+          before: null,
+          after: null,
+          pValue: null,
+          at: NOW,
+          counts: 'station-outcome',
+        }),
+    );
+    const applied = Array.from({ length: 2 }, (_, index) =>
+      run(0.3, -index - 1, 'config_new'),
+    );
+    const rolledBack = Array.from({ length: 10 }, (_, index) =>
+      run(0.84, -index - 10),
+    );
+    const afterFix = [...applied, ...rolledBack];
+    const sweptAfter = async (days: number) => {
+      await detection({
+        patterns,
+        runs: { station_build: costly() },
+        afterFix,
+        now: new Date(NOW.getTime() + 1 * HOUR_MS + days * 24 * HOUR_MS),
+      }).sweep();
+      return patterns.stored.get(known.key);
+    };
+
+    const waiting = await sweptAfter(13);
+    expect(waiting?.state).toBe('fixing');
+    expect(progressOf(waiting)).toEqual({
+      runs: 2,
+      tasks: null,
+      waitingFor: 'runs-on-new-config',
+    });
+
+    expect((await sweptAfter(14))?.state).toBe('surfaced');
   });
 
   describe('an unused tool whose search’s config change removed it (R11-P3-50)', () => {

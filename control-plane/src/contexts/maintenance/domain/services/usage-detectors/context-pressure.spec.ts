@@ -98,7 +98,7 @@ const scopeAfter = (finding: UsageFinding, fixingSince: Date, now: Date) =>
     finding,
     fixingSince,
     now,
-    configChange: false,
+    configChange: null,
   });
 
 const shownOf = (paragraph: ProseParagraph | null | undefined): string =>

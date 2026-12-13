@@ -1501,7 +1501,12 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  settledBy(settling: UsageSettling, now: Date): Pattern {
+  // configTookEffectAt: when the first run since its search's config change merged began on another config than the one it was found on, null while none did.
+  settledBy(
+    settling: UsageSettling,
+    now: Date,
+    configTookEffectAt: Date | null = null,
+  ): Pattern {
     const evidence = this.usageEvidence(
       'settles by its measure only from usage',
     );
@@ -1545,7 +1550,11 @@ export class Pattern extends EventRecorder {
 
         if (
           !this.measuresAfterFix(settling.finding) ||
-          this.measuresBeforeConfigChange(evidence.finding, settling.finding)
+          this.measuresBeforeConfigChange(
+            evidence.finding,
+            settling.finding,
+            configTookEffectAt,
+          )
         ) {
           throw new InvalidPatternError(
             'opens again by its measure only on runs after its fix',
@@ -2716,15 +2725,17 @@ export class Pattern extends EventRecorder {
     return unrouted ? usagePatternTypeOf(finding) : this.s.type;
   }
 
-  // A run on the config it was found on began before its config change took effect, so it never shows that the change failed.
+  // A run on the config it was found on before its config change took effect never shows that the change failed. One after it does: the change was rolled back.
   private measuresBeforeConfigChange(
     found: UsageFinding,
     finding: UsageFinding,
+    tookEffectAt: Date | null,
   ): boolean {
     return (
       this.fixedByConfigChange &&
       found.agentFingerprint !== null &&
-      finding.agentFingerprint === found.agentFingerprint
+      finding.agentFingerprint === found.agentFingerprint &&
+      (tookEffectAt === null || finding.from.getTime() < tookEffectAt.getTime())
     );
   }
 

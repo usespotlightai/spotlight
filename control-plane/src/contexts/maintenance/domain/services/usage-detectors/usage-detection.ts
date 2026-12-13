@@ -15,6 +15,13 @@ import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/us
 export interface SettleScope {
   readonly onAnyConfig: boolean;
   readonly otherThan: string | null;
+  // The runs that count began after this.
+  readonly after: Date;
+}
+
+// A fix by its search's config change. tookEffectAt: when the first run since the merge began on another config than the one the pattern was found on; null while none did.
+export interface SettlingConfigChange {
+  readonly tookEffectAt: Date | null;
 }
 
 interface SettleRead {
@@ -50,30 +57,43 @@ export interface UsageDetection {
   removed(input: { finding: UsageFinding; newest: UsageRun }): boolean;
 }
 
-// Which runs since the fix count. A fix by a config change shows only on runs of another config: a run on the config the pattern was found on began before the change took effect, however long ago it merged, so it never counts (R11-P3-50). Any other fix counts every run once the bound passes, since it may leave the config as it was.
+// Which runs since the fix count. A fix by a config change shows only once it took effect: until a run on another config than the one the pattern was found on, only such runs count, however long ago the change merged (R11-P3-50). The bound then counts from when it took effect, and only the runs from then on, so that a later run on the found config counts as the change rolled back. Any other fix counts every run since it once the bound passes, since it may leave the config as it was.
 export const settleScopeOf = (input: {
   window: RunsSettleWindow;
   finding: UsageFinding;
   fixingSince: Date;
   now: Date;
-  configChange: boolean;
+  configChange: SettlingConfigChange | null;
 }): SettleScope | null => {
   const { agentFingerprint } = input.finding;
+  const { fixingSince, configChange } = input;
+  const onNewConfig = (otherThan: string): SettleScope => ({
+    onAnyConfig: false,
+    otherThan,
+    after: fixingSince,
+  });
 
-  if (input.configChange && agentFingerprint !== null) {
-    return { onAnyConfig: false, otherThan: agentFingerprint };
+  if (configChange !== null && agentFingerprint !== null) {
+    const { tookEffectAt } = configChange;
+
+    return tookEffectAt !== null &&
+      input.now.getTime() >=
+        everyRunCountsAt(input.window, tookEffectAt).getTime()
+      ? {
+          onAnyConfig: true,
+          otherThan: null,
+          after: new Date(tookEffectAt.getTime() - 1),
+        }
+      : onNewConfig(agentFingerprint);
   }
 
   if (
-    input.now.getTime() >=
-    everyRunCountsAt(input.window, input.fixingSince).getTime()
+    input.now.getTime() >= everyRunCountsAt(input.window, fixingSince).getTime()
   ) {
-    return { onAnyConfig: true, otherThan: null };
+    return { onAnyConfig: true, otherThan: null, after: fixingSince };
   }
 
-  return agentFingerprint === null
-    ? null
-    : { onAnyConfig: false, otherThan: agentFingerprint };
+  return agentFingerprint === null ? null : onNewConfig(agentFingerprint);
 };
 
 export const inStartOrder = <Run extends UsageRun>(

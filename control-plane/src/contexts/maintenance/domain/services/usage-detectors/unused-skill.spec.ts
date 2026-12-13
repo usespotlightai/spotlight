@@ -231,7 +231,7 @@ describe('settling an unused skill after its fix', () => {
       finding,
       fixingSince: FIXED,
       now,
-      configChange: false,
+      configChange: null,
     });
 
   const settled = (afterFix: readonly UsageRun[], scope = scopeOf(unused())) =>
@@ -303,7 +303,11 @@ describe('settling an unused skill after its fix', () => {
   it('counts the runs of any config once the fix is older than the bound', () => {
     const scope = scopeOf(unused(), new Date(FIXED.getTime() + 14 * DAY_MS));
 
-    expect(scope).toEqual({ onAnyConfig: true, otherThan: null });
+    expect(scope).toEqual({
+      onAnyConfig: true,
+      otherThan: null,
+      after: FIXED,
+    });
     expect(settled(unread(29), scope)).toEqual({
       kind: 'waiting',
       progress: { runs: 29, tasks: null, waitingFor: 'runs' },
@@ -311,20 +315,24 @@ describe('settling an unused skill after its fix', () => {
     expect(settled(unread(30), scope).kind).toBe('over');
   });
 
-  it('never counts a run on the config it was found on when a config change fixed it, however long after the merge (R11-P3-50)', () => {
+  it('never counts a run on the config it was found on when a config change fixed it until the change took effect, however long after the merge (R11-P3-50)', () => {
     const configScope = (now: Date) =>
       settleScopeOf({
         window: USAGE_DETECTOR_RULES['unused-skill'].settle,
         finding: unused(),
         fixingSince: FIXED,
         now,
-        configChange: true,
+        configChange: { tookEffectAt: null },
       });
 
     for (const days of [0, 14, 60]) {
       const scope = configScope(new Date(FIXED.getTime() + days * DAY_MS));
 
-      expect(scope).toEqual({ onAnyConfig: false, otherThan: 'config_old' });
+      expect(scope).toEqual({
+        onAnyConfig: false,
+        otherThan: 'config_old',
+        after: FIXED,
+      });
       expect(settled(unread(40), scope)).toEqual({
         kind: 'waiting',
         progress: { runs: 0, tasks: null, waitingFor: 'runs-on-new-config' },
@@ -336,6 +344,31 @@ describe('settling an unused skill after its fix', () => {
         ),
       ).toEqual({ kind: 'under' });
     }
+  });
+
+  it('counts the runs of any config from when a config change took effect once the bound from then passed, so a rollback to the found config counts (R11-P3-50)', () => {
+    const tookEffectAt = new Date(FIXED.getTime() + 20 * DAY_MS);
+    const configScope = (now: Date) =>
+      settleScopeOf({
+        window: USAGE_DETECTOR_RULES['unused-skill'].settle,
+        finding: unused(),
+        fixingSince: FIXED,
+        now,
+        configChange: { tookEffectAt },
+      });
+
+    expect(configScope(new Date(tookEffectAt.getTime() + 13 * DAY_MS))).toEqual(
+      { onAnyConfig: false, otherThan: 'config_old', after: FIXED },
+    );
+
+    const scope = configScope(new Date(tookEffectAt.getTime() + 14 * DAY_MS));
+
+    expect(scope).toEqual({
+      onAnyConfig: true,
+      otherThan: null,
+      after: new Date(tookEffectAt.getTime() - 1),
+    });
+    expect(settled(unread(30), scope).kind).toBe('over');
   });
 
   it('settles on the live config when the newest run no longer has the skill, whatever runs before it still had it (R11-P3-50)', () => {
@@ -515,7 +548,11 @@ describe('the unused skill detector on a tool', () => {
 
   it('resolves once a run on a new config no longer has the tool or calls it, and opens again on 30 that still do not', () => {
     const [finding] = toolFinding(uncalled(34));
-    const scope = { onAnyConfig: false, otherThan: 'config_old' };
+    const scope = {
+      onAnyConfig: false,
+      otherThan: 'config_old',
+      after: NOW,
+    };
     const settled = (afterFix: readonly UsageRun[]) =>
       unusedSkillSettling({ station: STATION, afterFix, finding, scope });
     const onNewConfig = (count: number, change: Partial<UsageRun> = {}) =>

@@ -1713,6 +1713,18 @@ describe('a pattern from usage', () => {
     expect(
       watching.settledBy({ kind: 'over', finding: onNewConfig }, at(32)).state,
     ).toBe('surfaced');
+    expect(() =>
+      watching.settledBy(
+        { kind: 'over', finding: onOldConfig },
+        at(32),
+        at(31),
+      ),
+    ).toThrow(InvalidPatternError);
+    // Runs on the config it was found on after the change took effect: the change was rolled back.
+    expect(
+      watching.settledBy({ kind: 'over', finding: onOldConfig }, at(32), at(29))
+        .state,
+    ).toBe('surfaced');
   });
 
   it('waits for its change’s verdict once resolved too, then opens again on a finding after its fix (DOP-25)', () => {

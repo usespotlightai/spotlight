@@ -1389,12 +1389,21 @@ export class DetectUsagePatterns {
     }
 
     const now = this.clock.now();
+    const configChange = pattern.fixedByConfigChange
+      ? {
+          tookEffectAt: await this.configTookEffectAt({
+            place,
+            finding: evidence.finding,
+            fixingSince,
+          }),
+        }
+      : null;
     const scope = settleScopeOf({
       window: USAGE_DETECTOR_RULES[detector].settle,
       finding: evidence.finding,
       fixingSince,
       now,
-      configChange: pattern.fixedByConfigChange,
+      configChange,
     });
     const measured = scope
       ? await this.settlingAfter({
@@ -1402,7 +1411,6 @@ export class DetectUsagePatterns {
           place,
           station,
           finding: evidence.finding,
-          fixingSince,
           scope,
         })
       : detection.settling({
@@ -1417,7 +1425,36 @@ export class DetectUsagePatterns {
       newest,
     });
 
-    await this.savedWhenChanged(pattern, pattern.settledBy(settling, now));
+    await this.savedWhenChanged(
+      pattern,
+      pattern.settledBy(settling, now, configChange?.tookEffectAt ?? null),
+    );
+  }
+
+  // When the first run since the merge began on another config than the one the pattern was found on.
+  private async configTookEffectAt(input: {
+    place: UsageRunsPlace;
+    finding: UsageFinding;
+    fixingSince: Date;
+  }): Promise<Date | null> {
+    const found = input.finding.agentFingerprint;
+
+    if (found === null) {
+      return null;
+    }
+
+    const first = itemAt(
+      await this.runs.firstAfter(input.place, {
+        count: 1,
+        kept: 'any',
+        undecided: 'left-out',
+        after: input.fixingSince,
+        otherThan: found,
+      }),
+      0,
+    );
+
+    return first?.beganAt ?? null;
   }
 
   private async settlingAfter(input: {
@@ -1425,7 +1462,6 @@ export class DetectUsagePatterns {
     place: UsageRunsPlace;
     station: UsageStation;
     finding: UsageFinding;
-    fixingSince: Date;
     scope: SettleScope;
   }): Promise<UsageSettling> {
     const read = input.detection.read;
@@ -1436,7 +1472,7 @@ export class DetectUsagePatterns {
         count,
         kept: read.kept,
         undecided: read.undecided ?? 'left-out',
-        after: input.fixingSince,
+        after: input.scope.after,
         otherThan: input.scope.otherThan,
       });
       const settling = input.detection.settling({
