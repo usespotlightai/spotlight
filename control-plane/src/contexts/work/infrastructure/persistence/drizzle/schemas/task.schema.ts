@@ -70,6 +70,9 @@ export interface ApprovalRow {
 
 export interface DeferredMoveRow {
   readonly to: string;
+  // What the line's move says when made, for the happening that deferred it; absent on rows kept before R11-P3-49.
+  readonly why?: string | null;
+  readonly happening?: string | null;
 }
 
 export interface NoteMoveRow {

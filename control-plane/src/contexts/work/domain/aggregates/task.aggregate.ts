@@ -858,7 +858,18 @@ export class Task extends EventRecorder {
     return ConversationAudience.asksAQuestion(this.pendingAsk);
   }
 
-  deferMove(line: LineMap, to: StationId, newNote: NewNote): Task {
+  deferMove(
+    line: LineMap,
+    to: StationId,
+    newNote: NewNote,
+    because: {
+      readonly why: string | null;
+      readonly happening: Happening | null;
+    } = {
+      why: null,
+      happening: null,
+    },
+  ): Task {
     const hold = this.openHold;
 
     if (hold && this.stationId.equals(to)) {
@@ -895,11 +906,20 @@ export class Task extends EventRecorder {
       );
     }
 
-    return this.noted(newNote, 'message', DeferredMove.moveTo(to));
+    return this.noted(
+      newNote,
+      'message',
+      DeferredMove.moveTo(to, because.why, because.happening),
+    );
   }
 
   get deferredMoveTo(): StationId | null {
     return deferralIn(this.notes)?.deferredMove?.to ?? null;
+  }
+
+  // Who makes the deferred move: the line, for the happening that deferred it.
+  private get deferredMover(): Mover {
+    return deferralIn(this.notes)?.deferredMove?.mover ?? byTheLine();
   }
 
   moveAsDeferred(
@@ -939,7 +959,7 @@ export class Task extends EventRecorder {
         failure,
       },
       null,
-      byTheLine(),
+      this.deferredMover,
     );
 
     moved.record(
@@ -2079,11 +2099,10 @@ export class Task extends EventRecorder {
           newNote,
         );
       case 'deferredMove':
-        return this.deferMove(
-          outcome.line,
-          outcome.to.id,
-          newNote,
-        ).movedOnClose(outcome.closed);
+        return this.deferMove(outcome.line, outcome.to.id, newNote, {
+          why: outcome.why,
+          happening: outcome.happening,
+        }).movedOnClose(outcome.closed);
       case 'answers': {
         const aside = outcome.aside
           ? this.addMessage({
@@ -3283,7 +3302,7 @@ export class Task extends EventRecorder {
             failure,
           },
           null,
-          byTheLine(),
+          this.deferredMover,
         )
         .detachRun(this.currentRunId);
     }

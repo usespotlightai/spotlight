@@ -33,6 +33,8 @@ export type Outcome =
       readonly kind: 'deferredMove';
       readonly to: Station;
       readonly closed: PullRequestUrl | null;
+      readonly why: string | null;
+      readonly happening: Happening | null;
     })
   | (OutcomeNote & {
       readonly kind: 'held';
@@ -225,7 +227,14 @@ export const ReactionFor = {
 
     return task.movableByHappeningTo(note.line, to.id)
       ? { kind: 'moves', to, closed, ...note, ...moved }
-      : { kind: 'deferredMove', to, closed, ...note };
+      : {
+          kind: 'deferredMove',
+          to,
+          closed,
+          ...note,
+          why: moved.why,
+          happening: moved.happening,
+        };
   },
 
   openingOn(input: {
