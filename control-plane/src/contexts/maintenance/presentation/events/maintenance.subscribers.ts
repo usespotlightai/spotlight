@@ -10,6 +10,7 @@ import type { RecordCorrections } from '@maintenance/application/services/record
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import type { CorrectionFaultChanged } from '@maintenance/domain/events/correction-fault-changed.event';
+import type { CorrectionFoundNoFault } from '@maintenance/domain/events/correction-found-no-fault.event';
 import type { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import type { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
@@ -189,19 +190,25 @@ export const maintenanceSubscribers = (
   subscribing<CorrectionFaultChanged>(
     'maintenance.reread-calibrations-after-correction-fault-changed',
     ['correction.fault-changed'],
-    (event) => retractions.calibrationsReread(event.stationId),
+    (event) =>
+      retractions.calibrationsReread(event.stationId, event.correctionId),
   ),
-  // A reading judges its sides afresh, so it need not wait for the run to be judged again above (R11-P3-34).
+  // A reading judges its sides afresh, so it need not wait for the run to be judged again above (R11-P3-34). One a correction held off its sides while it awaited grouping is read again once grouping found no mistake (R11-P3-49 follow-up).
   subscribing<
-    CorrectionRetracted | CorrectionRestored | CorrectionCausedOutside
+    | CorrectionRetracted
+    | CorrectionRestored
+    | CorrectionCausedOutside
+    | CorrectionFoundNoFault
   >(
     'maintenance.reread-calibrations-after-correction-retracted',
     [
       'correction.retracted',
       'correction.restored',
       'correction.caused-outside',
+      'correction.found-no-fault',
     ],
-    (event) => retractions.calibrationsReread(event.stationId),
+    (event) =>
+      retractions.calibrationsReread(event.stationId, event.correctionId),
   ),
   subscribing<ReviewDismissedIntegrationEvent>(
     'maintenance.retract-correction-of-dismissed-review',

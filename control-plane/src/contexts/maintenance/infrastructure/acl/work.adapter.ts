@@ -5,6 +5,7 @@ import type {
   CorrectedTask,
   FiledMaintenanceTask,
   HandoverNote,
+  NoteAt,
   PersonNote,
   ProducingRun,
   WorkPort,
@@ -230,6 +231,16 @@ export class Work implements WorkPort {
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, string | null>> {
     return this.history.lineReturnsOf(runIds);
+  }
+
+  personNotesAfter(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, NoteAt>> {
+    return this.history.personNotesAfter(runIds);
+  }
+
+  noteStation(taskId: TaskId, position: number): Promise<StationId | null> {
+    return this.history.noteStation(taskId, position);
   }
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null> {

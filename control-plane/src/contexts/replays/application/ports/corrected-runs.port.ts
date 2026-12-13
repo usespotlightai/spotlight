@@ -3,7 +3,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export const CORRECTED_RUNS = Symbol('REPLAYS_CORRECTED_RUNS');
 
 export interface CorrectedRunsDto {
-  // Runs a correction faults for their own work.
+  // Runs a correction faults for their own work, a person's send-back with a note among them; one with no note faults nothing.
   readonly faulted: ReadonlySet<string>;
   // Runs no correction faults yet, with one that may once grouping classifies it.
   readonly awaiting: ReadonlySet<string>;

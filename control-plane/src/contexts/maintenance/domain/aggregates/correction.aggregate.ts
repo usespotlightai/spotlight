@@ -1,5 +1,6 @@
 import { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import { CorrectionFaultChanged } from '@maintenance/domain/events/correction-fault-changed.event';
+import { CorrectionFoundNoFault } from '@maintenance/domain/events/correction-found-no-fault.event';
 import { CorrectionRestored } from '@maintenance/domain/events/correction-restored.event';
 import { CorrectionRetracted } from '@maintenance/domain/events/correction-retracted.event';
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
@@ -513,10 +514,25 @@ export class Correction extends EventRecorder {
       throw new InvalidCorrectionError('is classified only once');
     }
 
-    return Correction.faultFrom(
+    const classified = Correction.faultFrom(
       this,
       new Correction({ ...this.s, classification }),
     );
+
+    // One that awaited classification held its run off calibration's sides; found no mistake, it faults nothing, so no fault changed, yet the run is now known either way.
+    if (this.awaitsClassification && !classified.faultsItsRun) {
+      classified.record(
+        new CorrectionFoundNoFault(
+          this.s.id,
+          this.s.workspaceId,
+          this.s.lineId,
+          this.s.stationId,
+          this.s.runId,
+        ),
+      );
+    }
+
+    return classified;
   }
 }
 

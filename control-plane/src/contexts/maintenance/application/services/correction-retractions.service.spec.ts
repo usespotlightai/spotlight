@@ -50,6 +50,7 @@ const reviewed = (id: string, key: string) =>
 const retracting = (
   stored: readonly Correction[],
   dismissedOnGitHub: readonly number[] = [],
+  noteStations: ReadonlyMap<number, StationId> = new Map(),
 ) => {
   const saved: Correction[] = [];
   const queued = new Map<string, OutsideCause | null>();
@@ -65,6 +66,8 @@ const retracting = (
 
   const retractions = new CorrectionRetractions(
     partial<CorrectionRepository>({
+      find: async (ids) =>
+        stored.filter((each) => ids.some((id) => id.equals(each.id))),
       withKeyIn: async (workspaceId, key) =>
         stored.filter(
           (each) => each.workspaceId.equals(workspaceId) && each.key === key,
@@ -104,6 +107,10 @@ const retracting = (
         reread.push(stationId);
       },
     },
+    {
+      noteStation: async (_task, position) =>
+        noteStations.get(position) ?? null,
+    },
     { inTransaction: (work) => work() },
     partial<ClockPort>({ now: () => NOW }),
     partial<LoggerPort>({ info: () => undefined }),
@@ -124,10 +131,44 @@ describe('CorrectionRetractions (R11-P3-23)', () => {
     const { retractions, judgedAgain, reread } = retracting([]);
 
     await retractions.runJudgedAgain(RunId.of('run_1'));
-    await retractions.calibrationsReread(StationId.of('station_1'));
+    await retractions.calibrationsReread(
+      StationId.of('station_1'),
+      CorrectionId.of('corr_1'),
+    );
 
     expect(judgedAgain).toEqual(['run_1']);
     expect(reread).toEqual([StationId.of('station_1')]);
+  });
+
+  // A noted send-back from Code Review is recorded on Implementation's run, and also faults the Code Review run it sent back, so both stations read their sides again (R11-P3-49 follow-up).
+  it('has the station a person sent work back from read its sides again too, once their send-back changes', async () => {
+    const sentBack = Correction.noted({
+      ...reviewedInput('corr_1', 'note:4'),
+      source: 'sent-back',
+      text: 'The GET filter is still capped.',
+      notePosition: 4,
+      author: UserId.of('user_lead'),
+    });
+    const { retractions, reread } = retracting(
+      [sentBack, reviewed('corr_2', 'review:1')],
+      [],
+      new Map([[4, StationId.of('station_review')]]),
+    );
+
+    await retractions.calibrationsReread(
+      StationId.of('station_build'),
+      CorrectionId.of('corr_1'),
+    );
+    await retractions.calibrationsReread(
+      StationId.of('station_build'),
+      CorrectionId.of('corr_2'),
+    );
+
+    expect(reread).toEqual([
+      StationId.of('station_build'),
+      StationId.of('station_review'),
+      StationId.of('station_build'),
+    ]);
   });
 
   it('retracts the correction a dismissed review recorded, and queues its patterns to let it go', async () => {

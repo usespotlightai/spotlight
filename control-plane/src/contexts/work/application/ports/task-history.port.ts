@@ -81,10 +81,19 @@ export interface HistoryMergedPullRequest extends HistoryMergedTask {
   readonly url: string;
 }
 
+// Where a note sits: its task and its position there.
+export interface HistoryNoteAt {
+  readonly taskId: TaskId;
+  readonly position: number;
+}
+
 export interface TaskHistoryPort {
   task(taskId: TaskId): Promise<HistoryTask | null>;
 
   note(taskId: TaskId, position: number): Promise<HistoryNote | null>;
+
+  // The station the task was at when the note at this position was written, or null when there is no such note.
+  noteStation(taskId: TaskId, position: number): Promise<StationId | null>;
 
   // Why the run whose question the answer at this position answers stopped, as Runs says, when it asked because it failed.
   stopAnswered(
@@ -114,6 +123,11 @@ export interface TaskHistoryPort {
   lineReturnsOf(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, string | null>>;
+
+  // For each run, the note that came next in its task after the run's last one, when a person wrote it or moved the task with it at the run's station, as in sending the run's work back: the note's task and position.
+  personNotesAfter(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, HistoryNoteAt>>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 
