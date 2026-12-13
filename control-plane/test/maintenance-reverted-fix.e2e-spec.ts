@@ -162,6 +162,10 @@ class FakeWork implements WorkPort {
     return new Map();
   }
 
+  async noteStation(): Promise<StationId | null> {
+    return null;
+  }
+
   async pushedHead(): Promise<string | null> {
     return null;
   }

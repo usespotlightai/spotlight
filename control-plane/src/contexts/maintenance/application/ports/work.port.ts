@@ -130,6 +130,9 @@ export interface WorkPort {
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, NoteAt>>;
 
+  // The station the task was at when the note at this position was written: for a send-back's note, the station of the run whose work was sent back.
+  noteStation(taskId: TaskId, position: number): Promise<StationId | null>;
+
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
 
   file(task: FiledMaintenanceTask): Promise<TaskId>;

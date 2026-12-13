@@ -92,6 +92,9 @@ export interface TaskHistoryPort {
 
   note(taskId: TaskId, position: number): Promise<HistoryNote | null>;
 
+  // The station the task was at when the note at this position was written, or null when there is no such note.
+  noteStation(taskId: TaskId, position: number): Promise<StationId | null>;
+
   // Why the run whose question the answer at this position answers stopped, as Runs says, when it asked because it failed.
   stopAnswered(
     taskId: TaskId,

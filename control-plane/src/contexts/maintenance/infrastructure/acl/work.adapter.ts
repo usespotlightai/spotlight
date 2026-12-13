@@ -239,6 +239,10 @@ export class Work implements WorkPort {
     return this.history.personNotesAfter(runIds);
   }
 
+  noteStation(taskId: TaskId, position: number): Promise<StationId | null> {
+    return this.history.noteStation(taskId, position);
+  }
+
   pushedHead(taskId: TaskId, repository: string): Promise<string | null> {
     return this.history.pushedHead(taskId, repository);
   }

@@ -405,6 +405,11 @@ describe('the history of a task', () => {
     );
     expect(notes.size).toBe(2);
     expect(await history.personNotesAfter([])).toEqual(new Map());
+    // The station a send-back's note was written at is the station of the run whose work it sent back.
+    expect(await history.noteStation(TaskId.of(taskId), 2)).toEqual(
+      StationId.of(review),
+    );
+    expect(await history.noteStation(TaskId.of(taskId), 99)).toBeNull();
   });
 
   it('lists the agent runs of a task in the order they were ordered (R8-22)', async () => {

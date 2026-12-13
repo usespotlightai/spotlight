@@ -187,6 +187,25 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     return row ? noteOf(row) : null;
   }
 
+  async noteStation(
+    taskId: TaskId,
+    position: number,
+  ): Promise<StationId | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({ stationId: taskNote.stationId })
+        .from(taskNote)
+        .where(
+          and(
+            eq(taskNote.taskId, taskId.value),
+            eq(taskNote.position, position),
+          ),
+        ),
+    );
+
+    return row ? StationId.of(row.stationId) : null;
+  }
+
   async stopAnswered(
     taskId: TaskId,
     position: number,
