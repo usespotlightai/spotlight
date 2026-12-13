@@ -37,6 +37,8 @@ const FOUND_CONFIG = 'a'.repeat(64);
 
 const NEW_CONFIG = 'b'.repeat(64);
 
+const LATER_CONFIG = 'c'.repeat(64);
+
 interface PatternBody {
   readonly id: string;
   readonly source: string;
@@ -412,15 +414,25 @@ describe('maintenance from an unused skill', () => {
     await ran(29, (index) => minutesAfter(fixedAgain, index + 1), {
       config: NEW_CONFIG,
     });
+    // Runs on the config it was found on never count after a config change, however long after the merge (R11-P3-50).
     clock.shifted(14 * DAY_MS);
     await detection.sweep();
     expect((await usagePattern()).settling).toMatchObject({
-      runs: 29,
-      waitingFor: 'runs',
+      runs: 0,
+      waitingFor: 'runs-on-new-config',
     });
 
-    await ran(1, () => minutesAfter(fixedAgain, 40), {
-      config: NEW_CONFIG,
+    await ran(29, (index) => minutesAfter(fixedAgain, index + 31), {
+      config: LATER_CONFIG,
+    });
+    await detection.sweep();
+    expect((await usagePattern()).settling).toMatchObject({
+      runs: 29,
+      waitingFor: 'runs-on-new-config',
+    });
+
+    await ran(1, () => minutesAfter(fixedAgain, 70), {
+      config: LATER_CONFIG,
       read: [SKILL],
     });
     await detection.sweep();

@@ -35,6 +35,8 @@ const FOUND_CONFIG = 'a'.repeat(64);
 
 const NEW_CONFIG = 'b'.repeat(64);
 
+const LATER_CONFIG = 'c'.repeat(64);
+
 interface FindingBody {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   readonly examples: readonly { readonly runId: string }[];
@@ -425,7 +427,20 @@ describe('maintenance from usage', () => {
       waitingFor: 'runs-on-new-config',
     });
 
+    // Runs on the config it was found on never count after a config change, however long after the merge (R11-P3-50).
     clock.shifted(15 * DAY_MS);
+    await detection.sweep();
+    expect((await usagePattern()).settling).toMatchObject({
+      runs: 0,
+      waitingFor: 'runs-on-new-config',
+    });
+
+    await ran(
+      10,
+      0.3,
+      (index) => minutesAfter(fixedAgain, index + 11),
+      LATER_CONFIG,
+    );
     await detection.sweep();
     expect((await usagePattern()).state).toBe('resolved');
   }, 120_000);
