@@ -243,10 +243,13 @@ interface Trade {
 
 const NO_TRADE: Trade = { add: [], remove: [] };
 
-const oldestOfCommonest = (
-  oldestFirst: readonly Tradable[],
+// The oldest run of the outcome the set holds most of: the run a full set gives up first.
+export const oldestOfCommonest = <
+  T extends { readonly endedAt: Date; readonly outcome: OriginalOutcome },
+>(
+  oldestFirst: readonly T[],
   countOf: (outcome: OriginalOutcome) => number,
-): Tradable | undefined =>
+): T | undefined =>
   firstOf(
     [...oldestFirst].sort(
       (one, other) => countOf(other.outcome) - countOf(one.outcome),

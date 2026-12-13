@@ -323,6 +323,39 @@ describe('ReplaySet', () => {
       expect(refreshed.pullEvents()).toEqual([]);
     });
 
+    it('keeps a run it gives up and takes in again on the same pin as it was, and raises nothing for it (R11 replay stall)', () => {
+      const set = aSet().refresh(
+        adding(replayable('run_1'), replayable('run_2')),
+        NOW,
+        SetUsers.none(),
+      );
+      set.pullEvents();
+      const back = referenced({
+        add: [replayable('run_1')],
+        remove: [RunId.of('run_1')],
+      });
+
+      const refreshed = set.refresh(back, LATER, SetUsers.none());
+
+      expect(refreshed.entries).toEqual(set.entries);
+      expect(refreshed.lastRefresh).toBe(set.lastRefresh);
+      expect(refreshed.pullEvents()).toEqual([]);
+
+      const repinned = set.refresh(
+        {
+          ...back,
+          references: new Map([
+            ['run_1', acceptedOf(RunId.of('run_1'), ['stack_later'])],
+          ]),
+        },
+        LATER,
+        SetUsers.none(),
+      );
+
+      expect(repinned.pullEvents()).toHaveLength(1);
+      expect(repinned.lastRefresh?.added).toEqual([RunId.of('run_1')]);
+    });
+
     it('is refused while a search, a replay or a check uses it', () => {
       expect(() =>
         aSet(1).refresh(adding(replayable('run_1')), LATER, IN_USE),

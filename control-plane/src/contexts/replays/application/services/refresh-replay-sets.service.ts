@@ -284,10 +284,11 @@ export class RefreshReplaySets implements PendingJobsPort {
               : withPatternTasks({
                   set,
                   changes,
+                  recent,
                   newestFirst: patternRuns,
                   tasks: patternTasks,
                   taskCaused,
-                  firstRuns,
+                  originals,
                   at,
                 }),
             at,
