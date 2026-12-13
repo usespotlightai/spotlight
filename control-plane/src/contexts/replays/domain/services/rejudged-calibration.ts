@@ -226,8 +226,9 @@ export const readingMoveOf = (
   standard: CalibrationStandard,
 ): ReadingMove => {
   const sides = sidesReadOf(before, standard);
-  const shortBefore = calibrationShortfallsOf(before, standard);
-  const shortAfter = calibrationShortfallsOf(after, standard);
+  // A judge proposal's reading has no question: it reads the bars alone.
+  const shortBefore = calibrationShortfallsOf(before, standard, undefined);
+  const shortAfter = calibrationShortfallsOf(after, standard, undefined);
   const accepted = sides.includes('accepted');
   const sentBack = sides.includes('sent-back');
   const improves =

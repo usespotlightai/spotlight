@@ -19,6 +19,7 @@ import {
 import type { CalibrationRetry } from '@replays/domain/services/calibration-stop';
 import {
   type CalibrationShortfall,
+  refusedOnSentBackSeen,
   sentBackLackOf,
   uncalibratedCauseOf,
 } from '@replays/domain/services/replay-calibration';
@@ -79,7 +80,10 @@ const offLiveWords = (reason: OffLive): Words => {
   const oneSided = oneSidedReading(reason);
 
   return {
-    reason: 'Replays of the live config don’t track live runs.',
+    reason:
+      reason.shortfalls.length === 1 && refusedOnSentBackSeen(reason)
+        ? 'The judge passed every sent-back task it saw.'
+        : 'Replays of the live config don’t track live runs.',
     todo: [
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),

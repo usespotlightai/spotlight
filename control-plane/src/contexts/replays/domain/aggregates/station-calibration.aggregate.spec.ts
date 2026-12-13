@@ -416,4 +416,27 @@ describe('StationCalibration', () => {
       }),
     ).toThrow('runs it did not score');
   });
+
+  it('takes a newer reading refused by gate (c) over a calibrated one, so the station stops tracking live (R11)', () => {
+    const passedEverySentBack = {
+      replayId: ReplayId.of('replay_2'),
+      figures: figuresOf({
+        runs: 86,
+        succeeded: 86,
+        pairedTasks: 43,
+        uncorrectedTasks: 43,
+        discordantTasks: 0,
+        sentBackRuns: 2,
+        sentBackSucceeded: 2,
+        sentBackTasks: 2,
+        sentBackMeasure: 'own-work',
+        missedClaims: [],
+      }),
+      at: later(1),
+    };
+
+    expect(
+      calibration.remeasured(passedEverySentBack, STANDARD, SET).replayId.value,
+    ).toBe('replay_2');
+  });
 });

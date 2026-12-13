@@ -129,10 +129,13 @@ describe('calibrationStatusOf', () => {
     ).toBe('tracks-live');
   });
 
-  it('decides on the accepted side alone when too few first runs were sent back (DOP-61)', () => {
+  it('decides on the accepted side alone when too few first runs were sent back and one of theirs failed (DOP-61, gate c)', () => {
+    expect(
+      statusOf(measured(14, 2, 10, 9, { tasks: 1, succeeded: 1 })).kind,
+    ).toBe('tracks-live');
     expect(
       statusOf(measured(14, 2, 10, 9, { tasks: 1, succeeded: 2 })).kind,
-    ).toBe('tracks-live');
+    ).toBe('off-live');
   });
 
   it('reads off live both ways: a judge stricter than the team fails accepted work, a looser one passes sent-back work (DOP-61)', () => {
@@ -730,5 +733,82 @@ describe('a station judged on the handover question', () => {
     expect(stopsSearch(measured(18, 1, 10, 10), REFUSING, 'change')).toBe(
       false,
     );
+  });
+});
+
+describe('gate (c) in the calibration status (R11, Leon)', () => {
+  // An own-work reading: each sent-back task judged once.
+  const reading = (
+    accepted: number,
+    sentBack: number,
+    sentBackPassed: number,
+  ) =>
+    StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figuresOf({
+        runs: accepted * 2,
+        succeeded: accepted * 2,
+        pairedTasks: accepted,
+        uncorrectedTasks: accepted,
+        discordantTasks: 0,
+        sentBackRuns: sentBack,
+        sentBackSucceeded: sentBackPassed,
+        sentBackTasks: sentBack,
+        sentBackMeasure: 'own-work',
+        missedClaims: [],
+      }),
+      at: NOW,
+    });
+  const status = (
+    calibration: StationCalibration,
+    question: 'change' | 'handover' = 'change',
+  ) =>
+    calibrationStatusOf({
+      current: calibration,
+      newest: calibration,
+      measuring: null,
+      standard: REFUSING,
+      question,
+    });
+
+  it('refuses the r11-b reading, accepted 43 of 43 and sent-back 2 of 2, off live on the sent-back side', () => {
+    const r11b = reading(43, 2, 2);
+
+    expect(status(r11b)).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['sent-back'],
+    });
+    expect(stopsSearch(r11b, REFUSING, 'change')).toBe(true);
+    expect(calibrationGateOf(status(r11b), REFUSING, 50)).toMatchObject({
+      kind: 'refused',
+      warning: {
+        kind: 'replay-off-live',
+        shortfalls: ['sent-back'],
+        sidesRead: ['accepted'],
+        sentBackSucceeded: 2,
+        sentBackRuns: 2,
+      },
+    });
+  });
+
+  it('tracks live on the accepted side alone with none read, or one of two failing', () => {
+    expect(status(reading(43, 0, 0)).kind).toBe('tracks-live');
+    expect(status(reading(43, 2, 1)).kind).toBe('tracks-live');
+  });
+
+  it('reads 5 or more sent-back tasks by the bar', () => {
+    expect(status(reading(43, 5, 1)).kind).toBe('tracks-live');
+    expect(status(reading(43, 5, 5))).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['sent-back'],
+    });
+  });
+
+  it('leaves a handover station with too few sent-back tasks too few, as before', () => {
+    expect(status(reading(43, 2, 2), 'handover').kind).toBe('too-few');
   });
 });
