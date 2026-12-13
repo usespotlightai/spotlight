@@ -568,6 +568,10 @@ export class InMemoryReplays {
           (one, other) =>
             other.requestedAt.getTime() - one.requestedAt.getTime(),
         ),
+    ofOriginal: async (original) =>
+      [...this.ownWork.values()].filter((each) =>
+        each.original.equals(original),
+      ),
     newestOf: async (original) =>
       [...this.ownWork.values()]
         .filter((each) => each.original.equals(original))
@@ -603,6 +607,7 @@ export class InMemoryReplays {
           original: judgment.original,
           taskId: judgment.taskId,
           reference: judgment.reference,
+          checks: judgment.checks,
           judging: judgment.judging,
           requestedAt: judgment.requestedAt,
           version: judgment.version + 1,

@@ -54,6 +54,7 @@ import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import type { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
+import type { OwnWorkRechecked } from '@replays/domain/events/own-work-rechecked.event';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import type { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import type { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
@@ -104,6 +105,14 @@ import {
   ASSIST_SESSION_SPENT,
   type AssistSessionSpentIntegrationEvent,
 } from '@shared-kernel/application/integration-events/assist-session-spent.integration-event';
+import {
+  CHANGE_CHECKED,
+  type ChangeCheckedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/change-checked.integration-event';
+import {
+  CHANGE_STACK_READY,
+  type ChangeStackReadyIntegrationEvent,
+} from '@shared-kernel/application/integration-events/change-stack-ready.integration-event';
 import {
   DISPATCH_ENDED,
   type DispatchEndedIntegrationEvent,
@@ -379,9 +388,14 @@ export const replaysSubscribers = (
     ['replay.deleted'],
     (event) => reactions.judgingOwnWork.replayDeleted(event.replayId),
   ),
-  subscribing<OwnWorkJudged>(
+  subscribing<ChangeStackReadyIntegrationEvent | ChangeCheckedIntegrationEvent>(
+    'replays.recheck-own-work',
+    [CHANGE_STACK_READY, CHANGE_CHECKED],
+    (event) => reactions.judgingOwnWork.changeReviewed(event.runId),
+  ),
+  subscribing<OwnWorkJudged | OwnWorkRechecked>(
     'replays.record-calibration-after-own-work-judged',
-    ['own-work.judged'],
+    ['own-work.judged', 'own-work.rechecked'],
     (event) => reactions.calibrating.ownWorkJudged(event.replayId),
   ),
   subscribing<OwnWorkJudged>(

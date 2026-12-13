@@ -1296,6 +1296,8 @@ export const ownWorkJudgment = pgTable(
     taskId: text('task_id').notNull(),
     referenceRunId: text('reference_run_id'),
     referenceStacks: text('reference_stacks').array().notNull(),
+    // The station's check on the work when the judge was asked; null on judgments asked before it was read.
+    checks: jsonb('checks').$type<StoredEntryChecks>(),
     judging: jsonb('judging').$type<StoredEntryJudging>().notNull(),
     pending: boolean('pending').notNull(),
     requestedAt: timestamptz('requested_at').notNull(),

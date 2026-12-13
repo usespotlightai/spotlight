@@ -1,3 +1,4 @@
+import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import {
@@ -10,6 +11,7 @@ import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { readsCalibration } from '@replays/domain/services/replay-calibration';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
@@ -17,12 +19,13 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 /**
  * A calibration asks its judge about the work each first run people sent back submitted, as they received it, while its
  * replays run: whether the judge fails what was sent back is read on that work, not on a replay that cannot meet a
- * conflict the base made later or repeats an omission only by chance (R11-P3-18).
+ * conflict the base made later or repeats an omission only by chance (R11-P3-18). The station's check on that work is
+ * read with it, so a calibration scores it as it scores a replay, not on the run's own note alone (R11-P3-50).
  */
 export class JudgeOwnWork {
   constructor(
@@ -32,6 +35,7 @@ export class JudgeOwnWork {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly judgments: OwnWorkJudgmentRepository,
     private readonly changeJudgings: ChangeJudgingRepository,
+    private readonly changes: Pick<ChangeReviewPort, 'stacksOf'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -53,6 +57,15 @@ export class JudgeOwnWork {
       sentBack,
       await this.judgments.ofReplays([replay.id]),
     );
+    // One read at a time: the event may deliver inside a transaction, whose one client cannot run queries side by side.
+    const checks = new Map<string, ChangeChecks>();
+
+    for (const { original } of toAsk) {
+      checks.set(
+        original.value,
+        ChangeChecks.of(await this.changes.stacksOf(original)),
+      );
+    }
     const now = this.clock.now();
 
     await this.transaction.inTransaction(async () => {
@@ -67,6 +80,7 @@ export class JudgeOwnWork {
           original,
           taskId,
           reference: set.referenceOf(original) ?? null,
+          checks: checks.get(original.value) ?? null,
           at: now,
         });
 
@@ -102,24 +116,55 @@ export class JudgeOwnWork {
   }
 
   judged(run: RunId, verdict: JudgeVerdict): Promise<void> {
-    return this.settling(run, (judgment) => judgment.judged(verdict));
+    return this.settling(run, (judgment, checks) =>
+      judgment.judged(verdict, checks),
+    );
   }
 
   failed(run: RunId, why: Unjudged): Promise<void> {
-    return this.settling(run, (judgment) => judgment.failed(why));
+    return this.settling(run, (judgment, checks) =>
+      judgment.failed(why, checks),
+    );
   }
 
   // The judging answers the newest judgment asked of the work; an older one was superseded when it was asked.
   private async settling(
     run: RunId,
-    settle: (judgment: OwnWorkJudgment) => OwnWorkJudgment,
+    settle: (
+      judgment: OwnWorkJudgment,
+      checks: ChangeChecks,
+    ) => OwnWorkJudgment,
   ): Promise<void> {
+    // Read again as the verdict comes back: a check still running when the judge was asked may have ended since.
+    const checks = ChangeChecks.of(await this.changes.stacksOf(run));
+
     await this.transaction.inTransaction(async () => {
       const judgment = firstOf(await this.judgments.pendingOf(run));
-      const settled = judgment && settle(judgment);
+      const settled = judgment && settle(judgment, checks);
 
       if (judgment && settled && settled !== judgment) {
         await this.judgments.save(settled);
+      }
+    });
+  }
+
+  // The station's check on a run's work moved on: each judgment asked of that work reads it again, so a check that ends after the verdict came back still scores the work.
+  async changeReviewed(runId: string): Promise<void> {
+    const run = RunId.of(runId);
+
+    if ((await this.judgments.ofOriginal(run)).length === 0) {
+      return;
+    }
+
+    const checks = ChangeChecks.of(await this.changes.stacksOf(run));
+
+    await this.transaction.inTransaction(async () => {
+      for (const judgment of await this.judgments.ofOriginal(run)) {
+        const rechecked = judgment.rechecked(checks);
+
+        if (rechecked !== judgment) {
+          await this.judgments.save(rechecked);
+        }
       }
     });
   }

@@ -1,0 +1,1 @@
+ALTER TABLE "own_work_judgment" ADD COLUMN "checks" jsonb;

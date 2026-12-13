@@ -10,6 +10,9 @@ export interface OwnWorkJudgmentRepository {
   // The judgments of a run's work still waiting on the judge, newest first.
   pendingOf(original: RunId): Promise<readonly OwnWorkJudgment[]>;
 
+  // Every judgment asked of a run's work, settled or not.
+  ofOriginal(original: RunId): Promise<readonly OwnWorkJudgment[]>;
+
   // The newest judgment asked of a run's work, settled or not.
   newestOf(original: RunId): Promise<OwnWorkJudgment | null>;
 

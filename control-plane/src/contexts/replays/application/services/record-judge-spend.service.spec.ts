@@ -198,6 +198,7 @@ describe('RecordJudgeSpend', () => {
           run: RunId.of('run_accepted'),
           stacks: [],
         }),
+        checks: null,
         at: NOW,
       }),
     );

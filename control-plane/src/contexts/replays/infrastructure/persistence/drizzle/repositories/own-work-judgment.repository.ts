@@ -4,8 +4,10 @@ import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.ag
 import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
 import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
+  checksRow,
   judgingOf,
   judgingRow,
 } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
@@ -45,6 +47,7 @@ const toJudgment = (row: Row): OwnWorkJudgment => {
             run: RunId.of(row.referenceRunId),
             stacks: row.referenceStacks,
           }),
+    checks: row.checks ? ChangeChecks.rehydrate(row.checks) : null,
     judging,
     requestedAt: row.requestedAt,
     version: row.version,
@@ -52,6 +55,7 @@ const toJudgment = (row: Row): OwnWorkJudgment => {
 };
 
 const columnsOf = (judgment: OwnWorkJudgment) => ({
+  checks: checksRow(judgment.checks),
   judging: judgingRow(judgment.judging) ?? { verdict: null, unjudged: null },
   pending: judgment.isPending,
 });
@@ -102,6 +106,15 @@ export class DrizzleOwnWorkJudgmentRepository implements OwnWorkJudgmentReposito
         ),
       )
       .orderBy(desc(ownWorkJudgment.requestedAt));
+
+    return rows.map(toJudgment);
+  }
+
+  async ofOriginal(original: RunId): Promise<readonly OwnWorkJudgment[]> {
+    const rows = await this.context.db
+      .select()
+      .from(ownWorkJudgment)
+      .where(eq(ownWorkJudgment.originalRunId, original.value));
 
     return rows.map(toJudgment);
   }

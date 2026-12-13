@@ -102,6 +102,7 @@ const ownWorkJudged = async (
           run: RunId.of(`accepted_${each}`),
           stacks: [],
         }),
+        checks: null,
         at: NOW,
       }).judged(verdictOf(passing.includes(each))),
     );
