@@ -40,6 +40,8 @@ export type Outcome =
       readonly kind: 'held';
       readonly to: Station;
       readonly closed: PullRequestUrl;
+      readonly why: string | null;
+      readonly happening: Happening | null;
     })
   | (OutcomeNote & {
       readonly kind: 'answers';
@@ -162,6 +164,8 @@ export const ReactionFor = {
               kind: 'held',
               to: destination,
               closed,
+              why: input.payload.summary,
+              happening: input.payload.happening,
               ...note(TaskNoteBody.heldMove(destination.name, received)),
             };
       }

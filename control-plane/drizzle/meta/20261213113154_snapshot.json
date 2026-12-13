@@ -1,5 +1,5 @@
 {
-  "id": "debc2a18-696e-40e8-a850-8a4c1e722ecf",
+  "id": "6c712b78-0eec-474a-9cfa-eb5b8676e851",
   "prevId": "58174af1-2da3-4e09-8f0e-a31916d182f0",
   "version": "7",
   "dialect": "postgresql",
@@ -24692,6 +24692,18 @@
         },
         "move_held_to": {
           "name": "move_held_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "move_held_why": {
+          "name": "move_held_why",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "move_held_happening": {
+          "name": "move_held_happening",
           "type": "text",
           "primaryKey": false,
           "notNull": false

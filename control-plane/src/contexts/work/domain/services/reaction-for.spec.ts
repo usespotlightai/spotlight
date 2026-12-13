@@ -268,6 +268,49 @@ describe('ReactionFor.happened', () => {
     expect(bothClosed.finishedAt).toEqual(NOW);
   });
 
+  describe('keeps the happening of a move it holds until the last pull request closes', () => {
+    const lastMove = (task: Task) =>
+      [...task.notes].reverse().find((note) => note.move !== null)?.move;
+    const closingBoth = (held: Task) =>
+      held
+        .pullRequestClosed(API, NOW, { line: LINE, ranksAtHeldMove: [] })
+        .pullRequestClosed(DOCS, NOW, { line: LINE, ranksAtHeldMove: [] });
+
+    it('and the line makes it for that happening', () => {
+      const before = openedTwo();
+      const held = reacted(before.reactTo(reaction(before, mergedOf(API)), ON));
+
+      expect(lastMove(closingBoth(held))).toMatchObject({
+        by: 'line',
+        why: 'The pull request was merged.',
+        happening: MERGED,
+      });
+    });
+
+    it('and defers it with that happening while a run is in progress', () => {
+      const toReview = Task.rehydrate({
+        ...openedTwo().assignRun(RUN, LINE),
+        ownedPullRequests: [
+          OwnedPullRequest.of(API, NOW),
+          OwnedPullRequest.of(DOCS, NOW),
+        ],
+      });
+      const held = reacted(
+        toReview.reactTo(
+          reaction(toReview, { ...commented, closedPullRequest: API }),
+          ON,
+        ),
+      );
+      const deferred = [...closingBoth(held).notes]
+        .reverse()
+        .find((note) => note.deferredMove !== null)?.deferredMove;
+
+      expect(deferred?.to.value).toBe('station_2');
+      expect(deferred?.why).toBe('The pull request was commented on.');
+      expect(deferred?.happening).toEqual(COMMENTED);
+    });
+  });
+
   it('defers the held move of a task with a run in progress to the end of the run', () => {
     const toReview = Task.rehydrate({
       ...openedTwo().assignRun(RUN, LINE),

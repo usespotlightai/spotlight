@@ -40,6 +40,7 @@ import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
+import type { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
@@ -179,6 +180,16 @@ const toApprovalRow = (approval: Approval): ApprovalRow => ({
   askedOf: approval.askedOf?.value ?? null,
 });
 
+const pullRequestsHeldMoveRow = (move: DeferredMove | null) => {
+  const row = move ? toDeferredMoveRow(move) : null;
+
+  return {
+    moveHeldTo: row?.to ?? null,
+    moveHeldWhy: row?.why ?? null,
+    moveHeldHappening: row?.happening ?? null,
+  };
+};
+
 const toNoteMoveRow = (move: NoteMove): NoteMoveRow => ({
   to: move.to.value,
   by: move.by,
@@ -302,7 +313,13 @@ const toTask = (
           outside: row.reviewFromOutside,
         })
       : null,
-    moveHeldTo: nonEmpty(row.moveHeldTo) ? StationId.of(row.moveHeldTo) : null,
+    pullRequestsHeldMove: nonEmpty(row.moveHeldTo)
+      ? toDeferredMove({
+          to: row.moveHeldTo,
+          why: row.moveHeldWhy,
+          happening: row.moveHeldHappening,
+        })
+      : null,
     runNotStarted:
       nonEmpty(row.notStartedStationId) && nonEmpty(row.notStartedHarness)
         ? RunNotStarted.at(
@@ -430,7 +447,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         assigneeId: added.assignee?.value ?? null,
         reviewedPullRequest: added.reviewedPullRequest?.url.value ?? null,
         reviewFromOutside: added.fromOutside,
-        moveHeldTo: added.moveHeldTo?.value ?? null,
+        ...pullRequestsHeldMoveRow(added.pullRequestsHeldMove),
         notStartedStationId: added.runNotStarted?.stationId.value ?? null,
         notStartedHarness: added.runNotStarted?.harness.value ?? null,
         finishedAt: added.finishedAt,
@@ -503,7 +520,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           runnerId: saved.claimedBy?.value ?? null,
           reviewedPullRequest: saved.reviewedPullRequest?.url.value ?? null,
           reviewFromOutside: saved.fromOutside,
-          moveHeldTo: saved.moveHeldTo?.value ?? null,
+          ...pullRequestsHeldMoveRow(saved.pullRequestsHeldMove),
           notStartedStationId: saved.runNotStarted?.stationId.value ?? null,
           notStartedHarness: saved.runNotStarted?.harness.value ?? null,
           finishedAt: saved.finishedAt,

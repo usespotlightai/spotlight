@@ -282,7 +282,7 @@ export class Task extends EventRecorder {
     readonly awaitedTurn: AwaitedTurn | null = null,
     readonly answeredTurnAt: Date | null = null,
     readonly ownedPullRequests: readonly OwnedPullRequest[] = [],
-    readonly moveHeldTo: StationId | null = null,
+    readonly pullRequestsHeldMove: DeferredMove | null = null,
     readonly holds: readonly Hold[] = [],
     readonly runNotStarted: RunNotStarted | null = null,
     readonly base: Branch | null = null,
@@ -498,7 +498,7 @@ export class Task extends EventRecorder {
     awaitedTurn?: AwaitedTurn | null;
     answeredTurnAt?: Date | null;
     ownedPullRequests?: readonly OwnedPullRequest[];
-    moveHeldTo?: StationId | null;
+    pullRequestsHeldMove?: DeferredMove | null;
     holds?: readonly Hold[];
     runNotStarted?: RunNotStarted | null;
     base?: Branch | null;
@@ -554,7 +554,7 @@ export class Task extends EventRecorder {
       );
     }
 
-    if (input.moveHeldTo && owned.every((each) => each.settled)) {
+    if (input.pullRequestsHeldMove && owned.every((each) => each.settled)) {
       throw new InconsistentStateError(
         'task',
         'holds a move for its pull requests to close, yet all of them are closed',
@@ -674,7 +674,7 @@ export class Task extends EventRecorder {
       input.awaitedTurn ?? null,
       input.answeredTurnAt ?? null,
       owned,
-      input.moveHeldTo ?? null,
+      input.pullRequestsHeldMove ?? null,
       holds,
       input.runNotStarted ?? null,
       input.base ?? null,
@@ -910,6 +910,10 @@ export class Task extends EventRecorder {
     return this.noted(newNote, 'message', move);
   }
 
+  get moveHeldTo(): StationId | null {
+    return this.pullRequestsHeldMove?.to ?? null;
+  }
+
   get deferredMoveTo(): StationId | null {
     return this.deferredMove?.to ?? null;
   }
@@ -1018,7 +1022,7 @@ export class Task extends EventRecorder {
       finishedAt: into.isCompleted ? newNote.at : null,
       ...(takesOwnership ? { assignee: handMove.mover } : {}),
       revision: this.revision.next(),
-      moveHeldTo: null,
+      pullRequestsHeldMove: null,
     }).acknowledgeNotesAt(newNote.at);
 
     moved.record(
@@ -1561,7 +1565,7 @@ export class Task extends EventRecorder {
   }
 
   holdMoveUntilPullRequestsClose(
-    to: StationId,
+    move: DeferredMove,
     closed: PullRequestUrl,
     newNote: NewNote,
   ): Task {
@@ -1571,11 +1575,11 @@ export class Task extends EventRecorder {
       );
     }
 
-    this.assertNotAtStation(to);
+    this.assertNotAtStation(move.to);
 
     return this.addMessage(newNote)
       .routedClose(closed)
-      .with({ moveHeldTo: to });
+      .with({ pullRequestsHeldMove: move });
   }
 
   pullRequestClosed(
@@ -1602,28 +1606,26 @@ export class Task extends EventRecorder {
     by: PullRequestUrl,
     on: HeldMoveOn & { readonly at: Date },
   ): Task {
-    const to = this.moveHeldTo;
+    const held = this.pullRequestsHeldMove;
 
-    if (!to) {
+    if (!held) {
       return this;
     }
 
-    const released = this.with({ moveHeldTo: null });
-    const destination = on.line?.stationAt(to);
+    const released = this.with({ pullRequestsHeldMove: null });
+    const destination = on.line?.stationAt(held.to);
 
     if (!on.line || !destination || destination.id.equals(this.stationId)) {
       return released;
     }
 
+    const body = TaskNoteBody.movedWhenPullRequestsClosed(destination.name);
     const outcome = ReactionFor.movingTo(
       released,
       destination,
-      {
-        line: on.line,
-        body: TaskNoteBody.movedWhenPullRequestsClosed(destination.name),
-        anchor: null,
-      },
+      { line: on.line, body, anchor: null },
       by,
+      { body, asks: null, why: held.why, happening: held.happening },
     );
 
     return (
@@ -1642,7 +1644,7 @@ export class Task extends EventRecorder {
       url && this.ownedPullRequests.find((each) => each.url.equals(url));
 
     return owned
-      ? this.withOwned(owned.routedClose()).with({ moveHeldTo: null })
+      ? this.withOwned(owned.routedClose()).with({ pullRequestsHeldMove: null })
       : this;
   }
 
@@ -1655,7 +1657,7 @@ export class Task extends EventRecorder {
       ownedPullRequests: this.ownedPullRequests.map((each) =>
         each.url.equals(url) || !each.open ? each.routedClose() : each,
       ),
-      moveHeldTo: null,
+      pullRequestsHeldMove: null,
     });
   }
 
@@ -1668,7 +1670,7 @@ export class Task extends EventRecorder {
     }
 
     const reopened = this.withOwned(changed).with({
-      moveHeldTo: null,
+      pullRequestsHeldMove: null,
     });
     reopened.record(
       new TaskPullRequestReopened(this.id, this.workspaceId, url),
@@ -2095,7 +2097,7 @@ export class Task extends EventRecorder {
           : this.askedAbout(newNote, null);
       case 'held':
         return this.holdMoveUntilPullRequestsClose(
-          outcome.to.id,
+          DeferredMove.moveTo(outcome.to.id, outcome.why, outcome.happening),
           outcome.closed,
           newNote,
         );
@@ -3784,7 +3786,7 @@ export class Task extends EventRecorder {
     awaitedTurn?: AwaitedTurn | null;
     answeredTurnAt?: Date | null;
     ownedPullRequests?: readonly OwnedPullRequest[];
-    moveHeldTo?: StationId | null;
+    pullRequestsHeldMove?: DeferredMove | null;
     holds?: readonly Hold[];
     runNotStarted?: RunNotStarted | null;
     pushedHeads?: readonly PushedHead[];
@@ -3824,7 +3826,9 @@ export class Task extends EventRecorder {
         ? part.answeredTurnAt
         : this.answeredTurnAt,
       part.ownedPullRequests ?? this.ownedPullRequests,
-      part.moveHeldTo !== undefined ? part.moveHeldTo : this.moveHeldTo,
+      part.pullRequestsHeldMove !== undefined
+        ? part.pullRequestsHeldMove
+        : this.pullRequestsHeldMove,
       part.holds ?? this.holds,
       part.runNotStarted !== undefined
         ? part.runNotStarted
