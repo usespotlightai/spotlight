@@ -1,19 +1,20 @@
-import { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
-import { changeResultOf } from '@replays/domain/services/entry-result';
-import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
-import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
+import { OwnWorkJudged } from "@replays/domain/events/own-work-judged.event";
+import { OwnWorkRechecked } from "@replays/domain/events/own-work-rechecked.event";
+import { changeResultOf } from "@replays/domain/services/entry-result";
+import { AcceptedReference } from "@replays/domain/value-objects/accepted-reference.vo";
+import { ChangeChecks } from "@replays/domain/value-objects/change-checks.vo";
 import {
   EntryJudging,
   type Unjudged,
-} from '@replays/domain/value-objects/entry-judging.vo';
-import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import type { EntryOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
-import { EventRecorder } from '@shared-kernel/domain/event-recorder';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+} from "@replays/domain/value-objects/entry-judging.vo";
+import type { JudgeVerdict } from "@replays/domain/value-objects/judge-verdict.vo";
+import type { ReplayId } from "@replays/domain/value-objects/replay-id.vo";
+import type { EntryOutcome } from "@replays/domain/value-objects/replay-outcome.vo";
+import { EventRecorder } from "@shared-kernel/domain/event-recorder";
+import { InconsistentStateError } from "@shared-kernel/domain/exceptions/inconsistent-state.error";
+import type { RunId } from "@shared-kernel/domain/value-objects/run-id.vo";
+import type { TaskId } from "@shared-kernel/domain/value-objects/task-id.vo";
+import type { WorkspaceId } from "@shared-kernel/domain/value-objects/workspace-id.vo";
 
 interface State {
   readonly replayId: ReplayId;
@@ -22,7 +23,7 @@ interface State {
   readonly taskId: TaskId;
   // The change people accepted in the end, which the work is judged against; null when there is none to compare with.
   readonly reference: AcceptedReference | null;
-  // What the station's check said of the work, as it stood when the judge was asked; null when it was not read.
+  // What the station's check said of the work, as last read; null on a judgment asked before it was read.
   readonly checks: ChangeChecks | null;
   readonly judging: EntryJudging;
   readonly requestedAt: Date;
@@ -32,13 +33,13 @@ interface State {
 // A judged first run as a calibration reads it: scored on what its station's check and the judge said of it.
 export type ScoredRun = Pick<
   EntryOutcome,
-  | 'position'
-  | 'original'
-  | 'taskId'
-  | 'hasEnded'
-  | 'concluded'
-  | 'succeeded'
-  | 'reasons'
+  | "position"
+  | "original"
+  | "taskId"
+  | "hasEnded"
+  | "concluded"
+  | "succeeded"
+  | "reasons"
 >;
 
 /**
@@ -78,7 +79,7 @@ export class OwnWorkJudgment extends EventRecorder {
       checks: input.checks,
       judging: reference
         ? EntryJudging.requested()
-        : EntryJudging.failed('no-reference'),
+        : EntryJudging.failed("no-reference"),
       requestedAt: input.at,
       version: 0,
     });
@@ -93,14 +94,14 @@ export class OwnWorkJudgment extends EventRecorder {
   static rehydrate(state: State): OwnWorkJudgment {
     if (state.version < 0) {
       throw new InconsistentStateError(
-        'own work judgment',
-        'has a negative version',
+        "own work judgment",
+        "has a negative version",
       );
     }
     if (state.reference === null && state.judging.pending) {
       throw new InconsistentStateError(
-        'own work judgment',
-        'waits on a judging with nothing to compare the work with',
+        "own work judgment",
+        "waits on a judging with nothing to compare the work with",
       );
     }
 
@@ -160,23 +161,45 @@ export class OwnWorkJudgment extends EventRecorder {
     return this.settled(EntryJudging.failed(why), checks);
   }
 
+  /**
+   * The station's check on the work, read again because it moved on: a check that ends after the verdict came back still
+   * scores the work, and the calibration reads it again.
+   */
+  rechecked(checks: ChangeChecks): OwnWorkJudgment {
+    const latest = this.latestChecks(checks);
+
+    if (this.isDeleted || latest === this.state.checks) {
+      return this;
+    }
+
+    const next = new OwnWorkJudgment({ ...this.state, checks: latest });
+
+    next.inheritEvents(this);
+    if (!next.isPending) {
+      next.record(
+        new OwnWorkRechecked(this.state.replayId, this.state.workspaceId),
+      );
+    }
+
+    return next;
+  }
+
   // A later calibration asked the judge about the same work: this one's judging will not come back.
   superseded(): OwnWorkJudgment {
-    return this.failed('interrupted');
+    return this.failed("interrupted");
   }
 
   /**
    * How a calibration reads it, at a position of its own, by the rule that scores a replay: the judge's verdict on the
    * note and diff, unless the station's check failed the work, which fails it, or never ran on it (as when its change
-   * stack was not generated), which leaves a pass unscored (R11-P3-50). A check still running when the verdict came back
-   * is read as none.
+   * stack was not generated), which leaves a pass unscored (R11-P3-50). A check that has not ended scores nothing yet, as
+   * for a replay; a judgment asked before checks were read is scored on its verdict alone.
    */
   scoredAt(position: number): ScoredRun {
-    const { checks } = this.state;
     const result = changeResultOf(
       { checks: false },
       {
-        checks: checks && !checks.pending ? checks : ChangeChecks.of([]),
+        checks: this.state.checks ?? ChangeChecks.of([]),
         measures: null,
         judging: this.state.judging,
       },
@@ -197,15 +220,30 @@ export class OwnWorkJudgment extends EventRecorder {
     return new OwnWorkJudgment(this.state, true);
   }
 
+  // A read that finds the check not ended does not undo one that found it ended: the reads may land out of order.
+  private latestChecks(read: ChangeChecks | undefined): ChangeChecks | null {
+    const known = this.state.checks;
+
+    if (!read || (known && known.equals(read))) {
+      return known;
+    }
+
+    return read.pending && known && !known.pending ? known : read;
+  }
+
   private settled(
     judging: EntryJudging,
-    checks = this.state.checks,
+    checks?: ChangeChecks,
   ): OwnWorkJudgment {
     if (!this.isPending) {
       return this;
     }
 
-    const next = new OwnWorkJudgment({ ...this.state, judging, checks });
+    const next = new OwnWorkJudgment({
+      ...this.state,
+      judging,
+      checks: this.latestChecks(checks),
+    });
 
     next.inheritEvents(this);
     next.settledEvent();
@@ -225,7 +263,7 @@ export const owesOwnWork = (judgments: readonly OwnWorkJudgment[]): boolean =>
 // The first runs people sent back, among those a calibration replays, whose work it has not asked the judge about yet, each with its task.
 export const ownWorkToAsk = (
   originals: readonly RunId[],
-  entries: readonly Pick<EntryOutcome, 'original' | 'taskId'>[],
+  entries: readonly Pick<EntryOutcome, "original" | "taskId">[],
   sentBack: ReadonlySet<string>,
   asked: readonly OwnWorkJudgment[],
 ): readonly { readonly original: RunId; readonly taskId: TaskId }[] =>
@@ -243,7 +281,7 @@ export const ownWorkToAsk = (
 // A work is read once, on its newest verdict: the readings a calibration pools may each have asked about the same work, which is one run people sent back, not one per reading.
 export const ownWorkReadOf = (
   judgments: readonly OwnWorkJudgment[],
-  after: readonly Pick<EntryOutcome, 'position'>[],
+  after: readonly Pick<EntryOutcome, "position">[],
 ): {
   readonly runs: readonly ScoredRun[];
   readonly verdictAt: (position: number) => JudgeVerdict | null;

@@ -1,25 +1,25 @@
-import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
-import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
-import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
+import type { ChangeReviewPort } from "@replays/application/ports/change-review.port";
+import type { UncorrectedRuns } from "@replays/application/services/uncorrected-runs.service";
+import { ChangeJudging } from "@replays/domain/aggregates/change-judging.aggregate";
 import {
   OwnWorkJudgment,
   ownWorkToAsk,
-} from '@replays/domain/aggregates/own-work-judgment.aggregate';
-import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
-import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
-import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
-import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
-import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
-import { readsCalibration } from '@replays/domain/services/replay-calibration';
-import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
-import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
-import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
-import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+} from "@replays/domain/aggregates/own-work-judgment.aggregate";
+import type { CandidateRepository } from "@replays/domain/repositories/candidate.repository";
+import type { ChangeJudgingRepository } from "@replays/domain/repositories/change-judging.repository";
+import type { OwnWorkJudgmentRepository } from "@replays/domain/repositories/own-work-judgment.repository";
+import type { ReplaySetRepository } from "@replays/domain/repositories/replay-set.repository";
+import type { ReplayRepository } from "@replays/domain/repositories/replay.repository";
+import { readsCalibration } from "@replays/domain/services/replay-calibration";
+import { ChangeChecks } from "@replays/domain/value-objects/change-checks.vo";
+import type { Unjudged } from "@replays/domain/value-objects/entry-judging.vo";
+import type { JudgeVerdict } from "@replays/domain/value-objects/judge-verdict.vo";
+import { OWN_WORK_ATTEMPT } from "@replays/domain/value-objects/judging-attempt";
+import type { ReplayId } from "@replays/domain/value-objects/replay-id.vo";
+import type { ClockPort } from "@shared-kernel/application/ports/clock.port";
+import type { TransactionPort } from "@shared-kernel/application/ports/transaction.port";
+import { firstOf } from "@shared-kernel/domain/item-at";
+import { RunId } from "@shared-kernel/domain/value-objects/run-id.vo";
 
 /**
  * A calibration asks its judge about the work each first run people sent back submitted, as they received it, while its
@@ -32,10 +32,10 @@ export class JudgeOwnWork {
     private readonly replays: ReplayRepository,
     private readonly candidates: CandidateRepository,
     private readonly sets: ReplaySetRepository,
-    private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
+    private readonly uncorrected: Pick<UncorrectedRuns, "among">,
     private readonly judgments: OwnWorkJudgmentRepository,
     private readonly changeJudgings: ChangeJudgingRepository,
-    private readonly changes: Pick<ChangeReviewPort, 'stacksOf'>,
+    private readonly changes: Pick<ChangeReviewPort, "stacksOf">,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -144,6 +144,27 @@ export class JudgeOwnWork {
 
       if (judgment && settled && settled !== judgment) {
         await this.judgments.save(settled);
+      }
+    });
+  }
+
+  // The station's check on a run's work moved on: each judgment asked of that work reads it again, so a check that ends after the verdict came back still scores the work.
+  async changeReviewed(runId: string): Promise<void> {
+    const run = RunId.of(runId);
+
+    if ((await this.judgments.ofOriginal(run)).length === 0) {
+      return;
+    }
+
+    const checks = ChangeChecks.of(await this.changes.stacksOf(run));
+
+    await this.transaction.inTransaction(async () => {
+      for (const judgment of await this.judgments.ofOriginal(run)) {
+        const rechecked = judgment.rechecked(checks);
+
+        if (rechecked !== judgment) {
+          await this.judgments.save(rechecked);
+        }
       }
     });
   }

@@ -13,6 +13,7 @@ import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-r
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import { OwnWorkJudged } from '@replays/domain/events/own-work-judged.event';
+import { OwnWorkRechecked } from '@replays/domain/events/own-work-rechecked.event';
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
@@ -211,6 +212,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ReplayJudgingRequested,
   ReplayStarted,
   OwnWorkJudged,
+  OwnWorkRechecked,
   ReplayStopRequested,
   ReplayEnded,
   ReplayLetGoOfSet,
