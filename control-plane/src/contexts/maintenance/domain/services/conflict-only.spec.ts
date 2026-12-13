@@ -156,4 +156,16 @@ describe('conflictOnlyRunsOf, with the line moving work back (R11-P3-49)', () =>
       ),
     ]).toEqual([]);
   });
+
+  it('leaves a run whose correction waits to be classified to that correction, not conflict-only', () => {
+    const awaiting = review('run_awaiting');
+
+    expect(awaiting.awaitsClassification).toBe(true);
+    expect([
+      ...conflictOnlyRunsOf(
+        [awaiting],
+        new Map([['run_awaiting', 'github.pull_request.conflicted']]),
+      ),
+    ]).toEqual([]);
+  });
 });
