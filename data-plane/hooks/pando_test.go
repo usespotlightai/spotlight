@@ -16,6 +16,9 @@ const fakePando = `#!/bin/sh
 echo "pando $*" >> "$ROOT/commands"
 [ "$1" = --json ] && shift
 [ -f "$ROOT/unreachable" ] && { echo '{"event":"error","kind":"store-unreachable","message":"the store did not answer"}'; exit 4; }
+[ -f "$ROOT/conflict-once" ] && { rm "$ROOT/conflict-once"; echo '{"event":"error","message":"checkpoints/base-v1: 409 Conflict"}'; exit 1; }
+[ -f "$ROOT/conflict" ] && { echo '{"event":"error","message":"checkpoints/base-v1: 409 Conflict"}'; exit 1; }
+[ -f "$ROOT/fenced" ] && { echo '{"event":"error","kind":"fenced","message":"another host writes the branch"}'; exit 5; }
 case "$2" in
 checkpoints)
   for c in "$ROOT"/checkpoints/*; do
@@ -210,8 +213,67 @@ func TestSaysWhyTheStoreCannotBeReached(t *testing.T) {
 
 	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
 
-	if err == nil || answered["error"] != "pando cannot reach the store pando-eu: the store did not answer" {
+	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: the store did not answer" {
 		t.Errorf("check answered %v, %v", answered, err)
+	}
+}
+
+func TestListsTheCheckpointsAgainAfterAFailedListing(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "checkpoints", "spotlight-archive_1")
+	h.touch(t, "conflict-once")
+
+	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "name": "runner_1", "from": "spotlight-archive_1"})
+
+	if err != nil || answered["restored"] != true {
+		t.Fatalf("open answered %v, %v", answered, err)
+	}
+	listings := 0
+	for _, ran := range h.commands(t) {
+		if ran == "pando --json volume checkpoints --store pando-eu" {
+			listings++
+		}
+	}
+	if listings != 2 {
+		t.Errorf("listed the checkpoints %d times", listings)
+	}
+}
+
+func TestSaysWhyTheCheckpointsDoNotListTwice(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "conflict")
+
+	answered, err := h.run(t, "remove", map[string]any{"store": "pando-eu", "snapshot": "spotlight-archive_1"})
+
+	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: checkpoints/base-v1: 409 Conflict" {
+		t.Errorf("remove answered %v, %v", answered, err)
+	}
+	if ran := h.commands(t); len(ran) != 2 {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+func TestListsTheCheckpointsOnceWhenPandoFailsForALastingReason(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "fenced")
+
+	if _, err := h.run(t, "check", map[string]any{"store": "pando-eu"}); err == nil {
+		t.Fatal("check passed")
+	}
+	if ran := h.commands(t); len(ran) != 1 {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+func TestListsTheCheckpointsOnceWhenTheStoreIsUnreachable(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "unreachable")
+
+	if _, err := h.run(t, "check", map[string]any{"store": "pando-eu"}); err == nil {
+		t.Fatal("check passed")
+	}
+	if ran := h.commands(t); len(ran) != 1 {
+		t.Errorf("ran %q", ran)
 	}
 }
 
@@ -356,7 +418,7 @@ func TestSaysWhyASnapshotCannotBeMadeWhileTheStoreIsUnreachable(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "pando cannot reach the store pando-eu: the store did not answer" {
+	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: the store did not answer" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 }
