@@ -318,23 +318,33 @@ export class ReplaySet extends EventRecorder {
       throw new ReplaySetInUseError(this.id.value);
     }
 
-    const removed = this.state.entries.filter((each) =>
+    const leaving = this.state.entries.filter((each) =>
       changes.remove.some((run) => run.equals(each.runId)),
     );
 
-    if (removed.length !== changes.remove.length) {
+    if (leaving.length !== changes.remove.length) {
       const unknown = firstOf(
         changes.remove.filter((run) => !this.includes(run)),
       );
       throw new UnknownReplaySetEntryError(unknown?.value ?? '');
     }
 
+    // An entry given up and taken in again as it was stays as it was: a refresh that changes nothing raises nothing.
+    const returning = leaving.filter(
+      (each) =>
+        changes.add.some((run) => run.runId.equals(each.runId)) &&
+        changes.references.get(each.runId.value)?.equals(each.reference) ===
+          true,
+    );
+    const removed = leaving.filter((each) => !returning.includes(each));
     const kept = this.state.entries
       .filter((each) => !removed.includes(each))
       .map((each) => each.askedAs(changes.references.get(each.runId.value)));
     const entries = [...kept];
 
-    for (const replayable of changes.add) {
+    for (const replayable of changes.add.filter(
+      (each) => !returning.some((entry) => entry.runId.equals(each.runId)),
+    )) {
       entries.push(
         this.entryOf(
           replayable,

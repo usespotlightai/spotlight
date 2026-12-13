@@ -31,7 +31,10 @@ const ran = (run: string, task: string, endedAt = NOW): Replayable => ({
   endedAt,
 });
 
-const setOf = (count: number): ReplaySet =>
+const setOf = (
+  count: number,
+  addedAt: (at: number) => Date = (at) => daysAgo(30 - at),
+): ReplaySet =>
   ReplaySet.rehydrate({
     id: ReplaySetId.of('set_1'),
     station: STATION,
@@ -40,7 +43,7 @@ const setOf = (count: number): ReplaySet =>
         runId: RunId.of(`kept_${at}`),
         taskId: TaskId.of(`kept_task_${at}`),
         endedAt: daysAgo(30 - at),
-        addedAt: daysAgo(30 - at),
+        addedAt: addedAt(at),
         reference: acceptedOf(RunId.of(`kept_${at}`)),
       }),
     ),
@@ -55,6 +58,12 @@ const setOf = (count: number): ReplaySet =>
 
 const referencesOf = (runs: readonly string[]) =>
   new Map(runs.map((each) => [each, acceptedOf(RunId.of(each))]));
+
+const originalsOf = (firstRuns: ReadonlySet<string>) => ({
+  outcomes: new Map<string, OriginalOutcome>(),
+  references: referencesOf([...firstRuns]),
+  firstRuns,
+});
 
 const tasks = (...names: string[]) => names.map((each) => TaskId.of(each));
 
@@ -76,7 +85,8 @@ describe('a refresh for a pattern search', () => {
       ],
       tasks: tasks('p1', 'p2', 'p3'),
       taskCaused: new Set(),
-      firstRuns: new Set(['p1_new', 'p1_old', 'p2', 'p3']),
+      originals: originalsOf(new Set(['p1_new', 'p1_old', 'p2', 'p3'])),
+      recent: [],
       at: NOW,
     });
 
@@ -107,7 +117,8 @@ describe('a refresh for a pattern search', () => {
       ],
       tasks: tasks('p1', 'p2'),
       taskCaused: new Set(),
-      firstRuns: new Set(['p1_first']),
+      originals: originalsOf(new Set(['p1_first'])),
+      recent: [],
       at: NOW,
     });
 
@@ -126,7 +137,8 @@ describe('a refresh for a pattern search', () => {
       newestFirst: [ran('kept_0', 'kept_task_0'), ran('p1', 'p1')],
       tasks: tasks('kept_task_0', 'p1'),
       taskCaused: new Set(),
-      firstRuns: new Set(['kept_0', 'p1']),
+      originals: originalsOf(new Set(['kept_0', 'p1'])),
+      recent: [],
       at: NOW,
     });
 
@@ -148,7 +160,8 @@ describe('a refresh for a pattern search', () => {
       newestFirst: [ran('p1', 'p1'), ran('p2', 'p2')],
       tasks: tasks('p1', 'p2'),
       taskCaused: new Set(),
-      firstRuns: new Set(['p1', 'p2']),
+      originals: originalsOf(new Set(['p1', 'p2'])),
+      recent: [],
       at: NOW,
     });
 
@@ -157,6 +170,37 @@ describe('a refresh for a pattern search', () => {
     expect(set.refresh(changes, NOW, SetUsers.none()).entries).toHaveLength(
       REPLAY_SET_SIZE,
     );
+  });
+
+  it('takes no room from a run the set took in lately, so two patterns’ searches do not take each other’s runs out in turn (R11 replay stall)', () => {
+    const minutesAgo = (minutes: number) =>
+      new Date(NOW.getTime() - minutes * 60 * 1_000);
+    const refreshed = (set: ReplaySet) =>
+      withPatternTasks({
+        set,
+        changes: { add: [], remove: [], references: referencesOf(['p1']) },
+        recent: [],
+        newestFirst: [ran('p1', 'p1')],
+        tasks: tasks('p1'),
+        taskCaused: new Set(),
+        originals: originalsOf(new Set(['p1'])),
+        at: NOW,
+      });
+
+    // The oldest entry is another pattern's run, taken in a minute ago.
+    expect(
+      refreshed(
+        setOf(REPLAY_SET_SIZE, (at) => (at === 0 ? minutesAgo(1) : daysAgo(1))),
+      ).remove.map((each) => each.value),
+    ).toEqual(['kept_1']);
+    // A set filled a minute ago still makes room, from the runs of that fill.
+    expect(
+      refreshed(
+        setOf(REPLAY_SET_SIZE, (at) =>
+          at === 0 ? minutesAgo(1) : minutesAgo(2),
+        ),
+      ).remove.map((each) => each.value),
+    ).toEqual(['kept_1']);
   });
 
   it('gives the pattern at most half the set', () => {
@@ -169,7 +213,8 @@ describe('a refresh for a pattern search', () => {
         newestFirst: many.map((each) => ran(each, each)),
         tasks: tasks(...many),
         taskCaused: new Set(),
-        firstRuns: new Set(many),
+        originals: originalsOf(new Set(many)),
+        recent: [],
         at: NOW,
       }).add,
     ).toHaveLength(MOST_PATTERN_ENTRIES);
@@ -247,9 +292,9 @@ describe('a refresh for a pattern search', () => {
               newestFirst,
               tasks: tasks('p1', 'p2'),
               taskCaused: new Set(),
-              firstRuns: originals.firstRuns,
+              originals,
+              recent: newestFirst,
               at: NOW,
-              outcomes,
             })
           : plain;
 

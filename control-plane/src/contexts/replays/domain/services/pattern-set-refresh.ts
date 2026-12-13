@@ -6,11 +6,13 @@ import {
   type ReplaySetChanges,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { newestOfEachTask } from '@replays/domain/services/balancing-picks';
+import { originalOutcomeOf } from '@replays/domain/services/composition';
 import {
-  type OriginalOutcome,
-  originalOutcomeOf,
-} from '@replays/domain/services/composition';
-import { oldestOfCommonest } from '@replays/domain/services/replay-set-refresh';
+  type Originals,
+  oldestOfCommonest,
+  refreshOf,
+} from '@replays/domain/services/replay-set-refresh';
+import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // A pattern's tasks take at most half the set, so its other tasks still give the base rate and the success guard.
@@ -18,6 +20,9 @@ export const MOST_PATTERN_ENTRIES = REPLAY_SET_SIZE / 2;
 
 // How far back a search for a pattern looks for runs of its tasks.
 export const PATTERN_TASKS_PICKED_FROM = 500;
+
+// A run the set took in this recently is not given up for a pattern's runs: two patterns' searches at a station, each asked again when the set changes, would otherwise take each other's runs out in turn.
+const PATTERN_ROOM_HELD_MS = 15 * 60 * 1_000;
 
 const lastIndexOf = <T>(
   items: readonly T[],
@@ -32,29 +37,49 @@ const lastIndexOf = <T>(
   return -1;
 };
 
+// The entries a pattern's refresh may give up, oldest first: those the set has held a while, else, in a set it filled lately, the runs of that fill.
+const givable = <T extends { readonly addedAt: Date; readonly endedAt: Date }>(
+  others: readonly T[],
+  at: Date,
+): readonly T[] => {
+  const settled = others.filter(
+    (each) => at.getTime() - each.addedAt.getTime() >= PATTERN_ROOM_HELD_MS,
+  );
+  const filled = Math.min(...others.map((each) => each.addedAt.getTime()));
+  const pool =
+    settled.length > 0
+      ? settled
+      : others.filter((each) => each.addedAt.getTime() === filled);
+
+  return [...pool].sort(
+    (one, other) => one.endedAt.getTime() - other.endedAt.getTime(),
+  );
+};
+
+interface PatternRefresh {
+  readonly set: ReplaySet;
+  // The plain refresh's changes, and the runs it picked from.
+  readonly changes: ReplaySetChanges;
+  readonly recent: readonly Replayable[];
+  readonly newestFirst: readonly Replayable[];
+  readonly tasks: readonly TaskId[];
+  readonly taskCaused: ReadonlySet<string>;
+  readonly originals: Originals;
+  readonly at: Date;
+}
+
 /**
  * A refresh that also brings in a run of each of the pattern's tasks the set
  * lacks, newest first, so its seed replays them. It makes room by leaving out
  * runs the refresh would add for other tasks, then the other tasks' entries a
  * full set gives up first: the oldest of the outcome it holds most of. A plain
- * refresh trades by that rule too, so it never gives the pattern's runs up for
- * the ones this refresh left out, and the two never undo each other.
+ * refresh trades by that rule too, and the pattern takes in only as many runs
+ * as a plain refresh right after would keep, so the two never undo each other.
+ * It never takes room from a run the set took in lately, which may be another
+ * pattern's, so two patterns' searches never take each other's runs out in turn.
  */
-export const withPatternTasks = (input: {
-  readonly set: ReplaySet;
-  readonly changes: ReplaySetChanges;
-  readonly newestFirst: readonly Replayable[];
-  readonly tasks: readonly TaskId[];
-  readonly taskCaused: ReadonlySet<string>;
-  readonly firstRuns: ReadonlySet<string>;
-  readonly at: Date;
-  // The original outcomes of the runs, which say which entries go first.
-  readonly outcomes?: ReadonlyMap<string, OriginalOutcome>;
-}): ReplaySetChanges => {
-  const { set, changes } = input;
-  const outcomes = input.outcomes ?? new Map<string, OriginalOutcome>();
-  const outcomeOf = (run: { readonly runId: { readonly value: string } }) =>
-    originalOutcomeOf(outcomes, run.runId.value);
+export const withPatternTasks = (input: PatternRefresh): ReplaySetChanges => {
+  const { set, changes, originals } = input;
   const wanted = new Set(input.tasks.map((each) => each.value));
   const removing = new Set(changes.remove.map((each) => each.value));
   const kept = set.entries.filter((each) => !removing.has(each.runId.value));
@@ -69,7 +94,7 @@ export const withPatternTasks = (input: {
       run.taskId !== null &&
       wanted.has(run.taskId.value) &&
       !set.wasDropped(run.runId) &&
-      input.firstRuns.has(run.runId.value) &&
+      originals.firstRuns.has(run.runId.value) &&
       changes.references.has(run.runId.value) &&
       (run.stationId?.equals(set.station.stationId) ?? false) &&
       !input.taskCaused.has(run.taskId.value) &&
@@ -78,22 +103,56 @@ export const withPatternTasks = (input: {
         : [],
     ),
     present,
-  ).slice(0, Math.max(0, MOST_PATTERN_ENTRIES - already));
+  )
+    .slice(0, Math.max(0, MOST_PATTERN_ENTRIES - already))
+    .map((each) => each.run);
 
-  if (picks.length === 0) {
-    return changes;
+  // Fewer of the pattern's runs, newest first, until a plain refresh right after would give none of them up again.
+  for (let taken = picks.length; taken > 0; taken -= 1) {
+    const taking = withPicks(input, picks.slice(0, taken));
+    const next = set.refresh(taking, input.at, SetUsers.none());
+    const again = refreshOf(
+      next,
+      input.recent,
+      originals,
+      input.at,
+      input.taskCaused,
+    );
+    const givenBack = next.entries.some(
+      (each) =>
+        wanted.has(each.taskId.value) &&
+        again.remove.some((run) => run.equals(each.runId)),
+    );
+
+    if (!givenBack) {
+      return taking;
+    }
   }
 
+  return changes;
+};
+
+// The refresh with these of the pattern's runs taken in, and the room made for them.
+const withPicks = (
+  input: PatternRefresh,
+  picks: readonly Replayable[],
+): ReplaySetChanges => {
+  const { set, changes } = input;
+  const outcomeOf = (run: { readonly runId: { readonly value: string } }) =>
+    originalOutcomeOf(input.originals.outcomes, run.runId.value);
+  const wanted = new Set(input.tasks.map((each) => each.value));
+  const removing = new Set(changes.remove.map((each) => each.value));
+  const kept = set.entries.filter((each) => !removing.has(each.runId.value));
   const add = [...changes.add];
   const remove = [...changes.remove];
-  const others = kept
-    .filter((each) => !wanted.has(each.taskId.value))
-    .map((each) => ({
-      runId: each.runId,
-      endedAt: each.endedAt,
-      outcome: outcomeOf(each),
-    }))
-    .sort((one, other) => one.endedAt.getTime() - other.endedAt.getTime());
+  const others = givable(
+    kept.filter((each) => !wanted.has(each.taskId.value)),
+    input.at,
+  ).map((each) => ({
+    runId: each.runId,
+    endedAt: each.endedAt,
+    outcome: outcomeOf(each),
+  }));
   let room = REPLAY_SET_SIZE - kept.length - add.length;
 
   while (room < picks.length) {
@@ -114,7 +173,7 @@ export const withPatternTasks = (input: {
         .filter((each) => !remove.some((run) => run.equals(each.runId)))
         .map(outcomeOf),
       ...add.map(outcomeOf),
-      ...picks.map((each) => outcomeOf(each.run)),
+      ...picks.map(outcomeOf),
     ];
     const given = oldestOfCommonest(
       others,
@@ -131,7 +190,7 @@ export const withPatternTasks = (input: {
   }
 
   return {
-    add: [...add, ...picks.slice(0, room).map((each) => each.run)],
+    add: [...add, ...picks.slice(0, room)],
     remove,
     references: changes.references,
   };
