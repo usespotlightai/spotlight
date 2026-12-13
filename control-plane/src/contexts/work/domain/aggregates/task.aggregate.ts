@@ -2399,7 +2399,6 @@ export class Task extends EventRecorder {
     at: Date;
   }): Task {
     const { started } = input;
-    // A move deferred for the run is kept by the hold as it is, summary and happening too.
     const held = this.deferredMove;
     const onHold = this.assign(started.by, input.members)
       .stopped(input.at)
@@ -2648,7 +2647,6 @@ export class Task extends EventRecorder {
     return rank;
   }
 
-  // The move the hold kept is deferred again for the next run, as it was: the line makes it, with its summary and happening.
   private continuedAfter(
     line: LineMap,
     newNote: NewNote,

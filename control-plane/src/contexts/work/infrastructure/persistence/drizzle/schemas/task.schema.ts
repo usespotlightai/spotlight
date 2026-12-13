@@ -366,7 +366,6 @@ export const taskHold = pgTable(
       .notNull()
       .default([]),
     heldMoveTo: text('held_move_to'),
-    // What the held move says when the line makes it on resume: the summary and happening that made it; null before R11-P3-49's follow-up.
     heldMoveWhy: text('held_move_why'),
     heldMoveHappening: text('held_move_happening'),
     fromHeads: jsonb('from_heads')

@@ -4,7 +4,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import type { DeferredMoveRow } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 
-// One mapping for a move the line keeps for later: a note's deferred move and a hold's held move (R11-P3-49).
 export const toDeferredMove = (row: DeferredMoveRow): DeferredMove =>
   DeferredMove.moveTo(
     StationId.of(row.to),
