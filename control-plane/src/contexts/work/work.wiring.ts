@@ -130,10 +130,6 @@ import {
   type RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
 import {
-  RUN_JOURNALS,
-  type RunJournalsPort,
-} from '@runs/application/ports/run-journals.port';
-import {
   RUN_FILES,
   type RunFilesPort,
 } from '@runs/application/ports/run-files.port';
@@ -141,6 +137,10 @@ import {
   RUN_JOURNAL_READINGS,
   type RunJournalReadingsPort,
 } from '@runs/application/ports/run-journal-readings.port';
+import {
+  RUN_JOURNALS,
+  type RunJournalsPort,
+} from '@runs/application/ports/run-journals.port';
 import {
   RUN_LEASES,
   type RunLeasesPort,
