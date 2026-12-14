@@ -1,7 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
+import type {
+  RunningSearchDto,
+  RunningSearchesDto,
+} from '@replays/application/dto/running-searches.dto';
 import { SEARCH_LIFECYCLE } from '@replays/domain/lifecycles/search.lifecycle';
-import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import {
   SEARCH_OBJECTIVES,
   type SearchObjective,
@@ -71,12 +73,15 @@ export class RunningSearchesResponseDto {
   readonly items: RunningSearchResponseDto[];
 
   @ApiProperty({
-    description: `How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (${REPLAY_RUNS_AT_ONCE})`,
+    description:
+      "How many replay runs the team's replays outside a search, such as calibrations, take at once now",
   })
   readonly replayRunsAtOnce: number;
 
-  constructor(searches: readonly RunningSearchDto[]) {
-    this.items = searches.map((each) => new RunningSearchResponseDto(each));
-    this.replayRunsAtOnce = REPLAY_RUNS_AT_ONCE;
+  constructor(running: RunningSearchesDto) {
+    this.items = running.items.map(
+      (each) => new RunningSearchResponseDto(each),
+    );
+    this.replayRunsAtOnce = running.replayRunsAtOnce;
   }
 }

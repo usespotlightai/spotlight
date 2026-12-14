@@ -21,6 +21,7 @@ import {
   REPLAYS_CONTROLLERS,
   REPLAYS_PROVIDERS,
 } from '@replays/replays.wiring';
+import { RunnersModule } from '@runners/runners.module';
 import { RunsModule } from '@runs/runs.module';
 import { SecretsModule } from '@secrets/secrets.module';
 import { TRIAL_PLANNED_MEMORIES } from '@work/application/ports/trial-planned-memories.port';
@@ -38,6 +39,7 @@ const BINDINGS = contextBindings([
     IdentityModule,
     GitHubModule,
     LinesModule,
+    RunnersModule,
     RunsModule,
     WorkModule,
     ChangeReviewModule,

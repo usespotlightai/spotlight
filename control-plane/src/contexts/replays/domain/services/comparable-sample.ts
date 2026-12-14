@@ -294,7 +294,7 @@ export const calibrationCost = (
     )
     .roundedUpToCent();
 
-// A calibration a person starts replays outside a search, as many runs at once as a team's replays.
+// A calibration a person starts replays outside a search. Its cost counts the fewest runs at once a team's replays take; it runs more only while its ceiling's projection fits them.
 export const calibrationStartCost = (
   price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'p90'>,
   minTasks: number,

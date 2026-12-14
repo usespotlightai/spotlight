@@ -12246,7 +12246,7 @@
           },
           "replayRunsAtOnce": {
             "type": "number",
-            "description": "How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)"
+            "description": "How many replay runs the team's replays outside a search, such as calibrations, take at once now"
           }
         },
         "required": [

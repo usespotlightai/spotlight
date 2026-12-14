@@ -1,8 +1,20 @@
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
+// The fewest replay runs a team's replays outside a search take at once, and all they take when the workspace's runner capacity is unknown.
 export const REPLAY_RUNS_AT_ONCE = 2;
+
+// A team's replays outside a search, such as calibrations, take half the workspace's runner slots and leave the rest to live work (R11-P3-56).
+// They never take more than a search may, and each replay's ceiling still bounds its runs in flight.
+export const replayRunsAtOnce = (hostCapacity: number | null): number =>
+  hostCapacity === null
+    ? REPLAY_RUNS_AT_ONCE
+    : Math.min(
+        MAX_CONCURRENCY,
+        Math.max(REPLAY_RUNS_AT_ONCE, Math.floor(hostCapacity / 2)),
+      );
 
 const inTurn = (one: Replay, other: Replay): number =>
   one.startedAt.getTime() - other.startedAt.getTime() ||
@@ -25,8 +37,10 @@ export const dispatchedInTurn = (
   replays: readonly Replay[],
   runIds: () => RunId,
   concurrencyOf: (searchId: SearchId) => number,
+  hostCapacity: number | null,
   now: Date,
 ): readonly Replay[] => {
+  const teamRunsAtOnce = replayRunsAtOnce(hostCapacity);
   const free = new Map<string, number[]>();
 
   for (const replay of replays) {
@@ -36,9 +50,7 @@ export const dispatchedInTurn = (
       free.set(pool.value, [
         ...freeSlotsAmong(
           replays.filter((each) => each.dispatchPool.equals(pool)),
-          replay.searchId
-            ? concurrencyOf(replay.searchId)
-            : REPLAY_RUNS_AT_ONCE,
+          replay.searchId ? concurrencyOf(replay.searchId) : teamRunsAtOnce,
         ),
       ]);
     }

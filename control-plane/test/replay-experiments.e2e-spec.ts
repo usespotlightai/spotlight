@@ -27,6 +27,10 @@ import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
+import {
   ARCHIVE_REFERENCES,
   type ArchiveReferencesPort,
 } from '@runs/application/ports/archive-references.port';
@@ -324,6 +328,9 @@ const settled = async (): Promise<boolean> => {
       inProgress,
       () => RunId.of(randomUUID()),
       () => 0,
+      await app
+        .get<RunnerReadinessPort>(RUNNER_READINESS)
+        .hostCapacity(team.workspaceId),
       new Date(),
     ).length === 0
   );

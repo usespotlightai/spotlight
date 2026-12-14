@@ -1068,13 +1068,12 @@
             "patterns": [
               {
                 "group": [
-                  "@runners/**",
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runners, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [
@@ -4847,13 +4846,12 @@
             "patterns": [
               {
                 "group": [
-                  "@runners/**",
                   "@integrations/**",
                   "@memory/**",
                   "@notifications/**",
                   "@maintenance/**"
                 ],
-                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
+                "message": "Context boundary: 'replays' may depend on identity, github, secrets, catalog, lines, work, configuration, change-review, insights, runners, runs, assist. Subscribe to another context's integration events from presentation/events, or invert the dependency with a port."
               },
               {
                 "group": [

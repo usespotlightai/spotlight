@@ -31,6 +31,17 @@ export const WorkspaceReadiness = {
     );
   },
 
+  // How many runs the workspace's hosts that take work now run at once; null when none does, as when its pools provision runners on demand.
+  hostCapacity(
+    facts: Pick<WorkspaceRunnerFacts, 'hosts' | 'now'>,
+  ): number | null {
+    const taking = facts.hosts.filter((host) => host.takesWorkAt(facts.now));
+
+    return taking.length === 0
+      ? null
+      : taking.reduce((sum, host) => sum + host.report.capacity, 0);
+  },
+
   // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the operator did not disable the workspace's platform pool. The pool can still be on its way, as for a workspace created a moment ago.
   hasPlatformRunners(
     facts: Pick<WorkspaceRunnerFacts, 'pools' | 'platform'>,

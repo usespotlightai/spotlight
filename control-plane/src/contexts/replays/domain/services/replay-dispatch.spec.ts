@@ -3,6 +3,8 @@ import {
   BY,
   FINGERPRINT,
   later,
+  NOW,
+  ranToEnd,
   runIds,
   slots,
 } from '@replays/domain/replays.fake-spec';
@@ -10,13 +12,19 @@ import {
   dispatchedInTurn,
   freeSlotsAmong,
   REPLAY_RUNS_AT_ONCE,
+  replayRunsAtOnce,
 } from '@replays/domain/services/replay-dispatch';
 import { DispatchPool } from '@replays/domain/value-objects/dispatch-pool.vo';
+import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NO_SEARCHES = () => 0;
+
+const UNKNOWN = null;
+
+const HOST_SLOTS = 12;
 
 const SEARCH = SearchId.of('search_1');
 
@@ -29,6 +37,7 @@ describe('dispatchedInTurn', () => {
       [newer, older],
       runIds(),
       NO_SEARCHES,
+      UNKNOWN,
       new Date(),
     );
 
@@ -69,6 +78,7 @@ describe('dispatchedInTurn', () => {
         [stillRunning, waiting],
         runIds(),
         NO_SEARCHES,
+        UNKNOWN,
         new Date(),
       ).flatMap((each) => each.occupying),
     ).toHaveLength(REPLAY_RUNS_AT_ONCE - 1);
@@ -86,6 +96,7 @@ describe('dispatchedInTurn', () => {
         [full, aReplay({ id: 'replay_b' })],
         runIds(),
         NO_SEARCHES,
+        UNKNOWN,
         new Date(),
       ),
     ).toEqual([]);
@@ -104,6 +115,7 @@ describe('dispatchedInTurn', () => {
       [searched, team],
       runIds(),
       (id) => (id.equals(SEARCH) ? 4 : 0),
+      UNKNOWN,
       new Date(),
     );
     const occupied = (id: string) =>
@@ -125,6 +137,7 @@ describe('dispatchedInTurn', () => {
       [searching, team],
       runIds(),
       () => 4,
+      UNKNOWN,
       new Date(),
     );
 
@@ -140,8 +153,101 @@ describe('dispatchedInTurn', () => {
     const searched = aReplay({ count: 3, searchId: SEARCH });
 
     expect(
-      dispatchedInTurn([searched], runIds(), NO_SEARCHES, new Date()),
+      dispatchedInTurn([searched], runIds(), NO_SEARCHES, UNKNOWN, new Date()),
     ).toEqual([]);
+  });
+});
+
+describe('replayRunsAtOnce', () => {
+  it('takes half the runner slots for a team’s replays, from 2 up to what a search may take', () => {
+    expect(replayRunsAtOnce(UNKNOWN)).toBe(REPLAY_RUNS_AT_ONCE);
+    expect(replayRunsAtOnce(1)).toBe(REPLAY_RUNS_AT_ONCE);
+    expect(replayRunsAtOnce(5)).toBe(2);
+    expect(replayRunsAtOnce(HOST_SLOTS)).toBe(6);
+    expect(replayRunsAtOnce(40)).toBe(MAX_CONCURRENCY);
+  });
+});
+
+describe('dispatchedInTurn with the workspace’s runner slots', () => {
+  it('runs more than 2 of a calibration’s runs at once on 12 slots, and leaves half for live work', () => {
+    const calibration = aReplay({ id: 'replay_calibration', count: 30 });
+
+    const changed = dispatchedInTurn(
+      [calibration],
+      runIds(),
+      NO_SEARCHES,
+      HOST_SLOTS,
+      new Date(),
+    );
+    const inFlight = changed.flatMap((each) => each.occupying).length;
+
+    expect(inFlight).toBeGreaterThan(REPLAY_RUNS_AT_ONCE);
+    expect(inFlight).toBe(HOST_SLOTS / 2);
+  });
+
+  it('runs 2 at once when no host reports its slots', () => {
+    const calibration = aReplay({ count: 30 });
+
+    expect(
+      dispatchedInTurn(
+        [calibration],
+        runIds(),
+        NO_SEARCHES,
+        UNKNOWN,
+        new Date(),
+      ).flatMap((each) => each.occupying),
+    ).toHaveLength(REPLAY_RUNS_AT_ONCE);
+  });
+
+  it('shares the room among a team’s replays, and adds only what is left beside runs in flight', () => {
+    const older = aReplay({ id: 'replay_a', count: 4 });
+    const newer = aReplay({ id: 'replay_b', count: 30, at: later(1) });
+
+    const changed = dispatchedInTurn(
+      [newer, older],
+      runIds(),
+      NO_SEARCHES,
+      HOST_SLOTS,
+      new Date(),
+    );
+    const occupied = (id: string) =>
+      changed.find((each) => each.id.value === id)?.occupying.length;
+
+    expect(occupied('replay_a')).toBe(4);
+    expect(occupied('replay_b')).toBe(2);
+    expect(
+      dispatchedInTurn(changed, runIds(), NO_SEARCHES, HOST_SLOTS, new Date()),
+    ).toEqual([]);
+  });
+
+  it('keeps a search’s replays at its own concurrency, whatever the slots', () => {
+    const searched = aReplay({ count: 30, searchId: SEARCH });
+
+    expect(
+      dispatchedInTurn(
+        [searched],
+        runIds(),
+        () => 4,
+        HOST_SLOTS,
+        new Date(),
+      ).flatMap((each) => each.occupying),
+    ).toHaveLength(4);
+  });
+
+  it('still keeps a replay’s runs in flight within its ceiling, at the mean cost of its runs so far', () => {
+    const ids = runIds();
+    const priced = ranToEnd(
+      aReplay({ count: 30, ceiling: 4.5 }).reserving(slots(1), ids, NOW),
+      RunId.of('replay_run_0'),
+      'completed',
+      1,
+    );
+
+    expect(
+      dispatchedInTurn([priced], ids, NO_SEARCHES, HOST_SLOTS, NOW).flatMap(
+        (each) => each.occupying,
+      ),
+    ).toHaveLength(3);
   });
 });
 

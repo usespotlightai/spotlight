@@ -1,3 +1,4 @@
+import type { RunnerSlotsPort } from '@replays/application/ports/runner-slots.port';
 import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { ReplayRunDispatching } from '@replays/application/services/replay-run-dispatch.service';
 import type { ReplayRunOwner } from '@replays/domain/aggregates/replay-run-decision.aggregate';
@@ -14,6 +15,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
@@ -31,6 +33,7 @@ export class DispatchReplayRuns implements PendingJobsPort {
     private readonly candidates: CandidateRepository,
     private readonly searches: SearchRepository,
     private readonly replayRuns: ReplayRunDispatching,
+    private readonly runnerSlots: RunnerSlotsPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -63,6 +66,10 @@ export class DispatchReplayRuns implements PendingJobsPort {
     const searches = await this.searches.findMany(
       inProgress.flatMap((each) => (each.searchId ? [each.searchId] : [])),
     );
+    const workspaceId = firstOf(found)?.workspaceId;
+    const hostCapacity = workspaceId
+      ? await this.runnerSlots.of(workspaceId)
+      : null;
     const changed = [
       ...inProgress.filter((each, at) => each !== found[at]),
       ...dispatchedInTurn(
@@ -71,6 +78,7 @@ export class DispatchReplayRuns implements PendingJobsPort {
         (searchId) =>
           searches.find((each) => each.id.equals(searchId))
             ?.replayConcurrency ?? 0,
+        hostCapacity,
         now,
       ),
     ];
