@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
+  JudgeBudgetWaitText,
   SentBackLackText,
   StationSearchabilityDto,
 } from '@replays/application/dto/station-searchability.dto';
@@ -15,6 +16,10 @@ import {
   SEVERITIES,
   type Severity,
 } from '@replays/domain/services/station-searchability';
+import {
+  JUDGE_BUDGET_WAITS,
+  type JudgeBudgetWaitKind,
+} from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 
 export class NotSearchableResponseDto {
@@ -91,6 +96,35 @@ export class SentBackLackResponseDto {
   }
 }
 
+export class JudgeBudgetWaitResponseDto {
+  @ApiProperty({
+    enum: JUDGE_BUDGET_WAITS,
+    description:
+      'What waits: proving a judge proposal, or judging the newest reading twice',
+  })
+  readonly kind: JudgeBudgetWaitKind;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description:
+      'The monthly_ceiling of the line that lets it go ahead, on top of what the month committed when Spotlight last looked',
+  })
+  readonly needed: MoneyResponseDto;
+
+  @ApiProperty({
+    description: 'The wait as one sentence to show',
+    example:
+      "A judge proposal waits on the line's monthly search ceiling; raise monthly_ceiling to at least 182.70 USD to prove it.",
+  })
+  readonly note: string;
+
+  constructor(wait: JudgeBudgetWaitText) {
+    this.kind = wait.kind;
+    this.needed = new MoneyResponseDto(wait.needed);
+    this.note = wait.note;
+  }
+}
+
 export class StationSearchabilityResponseDto {
   @ApiProperty()
   readonly stationId: string;
@@ -143,6 +177,14 @@ export class StationSearchabilityResponseDto {
   })
   readonly raise: CeilingRaiseResponseDto | null;
 
+  @ApiProperty({
+    type: JudgeBudgetWaitResponseDto,
+    nullable: true,
+    description:
+      'Set while a judge proposal, or judging the newest reading twice, waits on the line’s monthly search ceiling. Spotlight looks again once the line changes, and hourly',
+  })
+  readonly judgeWait: JudgeBudgetWaitResponseDto | null;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -156,5 +198,8 @@ export class StationSearchabilityResponseDto {
       new SentBackLackResponseDto(searchability.sentBackLack);
     this.raise =
       searchability.raise && new CeilingRaiseResponseDto(searchability.raise);
+    this.judgeWait =
+      searchability.judgeWait &&
+      new JudgeBudgetWaitResponseDto(searchability.judgeWait);
   }
 }

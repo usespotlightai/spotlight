@@ -9,7 +9,10 @@ import {
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import { reviseReplay } from '@replays/application/services/replay-revisions';
 import { resultPendingAt } from '@replays/application/services/result-pending';
-import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type {
+  SearchMonth,
+  SearchMonths,
+} from '@replays/application/services/search-months.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
@@ -37,6 +40,7 @@ import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-jud
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { JudgeBudgetWaitRepository } from '@replays/domain/repositories/judge-budget-wait.repository';
 import type { JudgeProposalRepository } from '@replays/domain/repositories/judge-proposal.repository';
 import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
@@ -66,6 +70,10 @@ import {
 import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
 import { fitsMonth } from '@replays/domain/services/search-month';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import {
+  JudgeBudgetWait,
+  type JudgeBudgetWaitKind,
+} from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import {
@@ -101,6 +109,23 @@ const HELD_ABOUT = 'judge-claims-held';
 
 const removalPoint = (each: RemovedClaim): string =>
   `Remove “${each.claim}”: replays of accepted work failed it ${each.failed} times, and no one corrects work for it.`;
+
+const waitOn = (
+  kind: JudgeBudgetWaitKind,
+  set: ReplaySet,
+  estimate: Money,
+  month: SearchMonth,
+  at: Date,
+): JudgeBudgetWait =>
+  JudgeBudgetWait.of({
+    station: set.station,
+    kind,
+    estimate,
+    committed: month.tally.search,
+    ceiling: month.ceilings.search,
+    sized: month.ceilings.sizedFrom !== null,
+    at,
+  });
 
 const themeRefOf = (theme: CorrectionTheme): ThemeRef => ({
   key: theme.key,
@@ -156,6 +181,7 @@ export class JudgeProposals implements PendingJobsPort {
     private readonly healths: Pick<SetHealths, 'judgeOf'>,
     private readonly enabled: boolean,
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
+    private readonly waits: JudgeBudgetWaitRepository,
   ) {}
 
   // Hourly, so a pattern that surfaced or a pull request that closed is seen.
@@ -211,6 +237,13 @@ export class JudgeProposals implements PendingJobsPort {
     }
   }
 
+  // A station whose judging waited on the line's monthly search ceiling is looked at again, as a replay ending there would.
+  async lookedAgain(set: ReplaySet): Promise<void> {
+    if (this.enabled) {
+      await this.considered(set);
+    }
+  }
+
   private async owesOwnWork(replayId: ReplayId): Promise<boolean> {
     return owesOwnWork(await this.ownWork.ofReplays([replayId]));
   }
@@ -226,6 +259,7 @@ export class JudgeProposals implements PendingJobsPort {
   }
 
   async ofTeamDeleted(teamId: TeamId): Promise<void> {
+    await this.waits.clearOfTeam(teamId);
     for (const proposal of await this.proposals.ofTeam(teamId)) {
       await this.transaction.inTransaction(() =>
         this.proposals.save(proposal.delete()),
@@ -235,14 +269,23 @@ export class JudgeProposals implements PendingJobsPort {
 
   private async considered(set: ReplaySet): Promise<void> {
     try {
-      const proving = await this.proposals.provingAt(set.station.stationId);
+      const { stationId } = set.station;
+      const proving = await this.proposals.provingAt(stationId);
+      const waits: JudgeBudgetWait[] = [];
 
       if (proving) {
         await this.settled(proving);
       } else {
         await this.released(set);
-        await this.consider(set);
+        await this.consider(set, waits);
       }
+
+      // What waits on the month now replaces what waited before; nothing waiting clears it.
+      const wait = JudgeBudgetWait.furthest(waits);
+
+      await (wait
+        ? this.waits.record(wait)
+        : this.waits.clearAtStation(stationId));
     } catch (error) {
       this.logger.warn(
         { err: error, stationId: set.station.stationId.value },
@@ -299,7 +342,10 @@ export class JudgeProposals implements PendingJobsPort {
     return sent;
   }
 
-  async consider(set: ReplaySet): Promise<JudgeProposal | null> {
+  private async consider(
+    set: ReplaySet,
+    waits: JudgeBudgetWait[],
+  ): Promise<JudgeProposal | null> {
     const { station } = set;
     // A reading off live, or within sampling error of it, asks for claims; one whose judge disagrees with itself, for rewrites.
     const status = settledReadingOf(await this.calibrations.statusOf(set));
@@ -335,7 +381,7 @@ export class JudgeProposals implements PendingJobsPort {
     if (newer) {
       // A search's seed calibration judges its runs twice anyway.
       if (!(await this.searches.activeAtStation(station.stationId))) {
-        await this.judgedTwice(newer.replayId, set, policy);
+        await this.judgedTwice(newer.replayId, set, policy, waits);
       }
       // Claims for the reading's shortfalls go ahead meanwhile; rewrites wait.
       if (status.shortfalls.length === 0) {
@@ -471,6 +517,7 @@ export class JudgeProposals implements PendingJobsPort {
         { stationId: station.stationId.value },
         "A judge proposal waits: proving it would pass the line's monthly search ceiling",
       );
+      waits.push(waitOn('proposal', set, estimate, month, now));
       return null;
     }
 
@@ -534,6 +581,7 @@ export class JudgeProposals implements PendingJobsPort {
     replayId: ReplayId,
     set: ReplaySet,
     policy: SearchPolicy,
+    waits: JudgeBudgetWait[],
   ): Promise<void> {
     const now = this.clock.now();
     const replay = await this.replays.find(replayId);
@@ -553,6 +601,7 @@ export class JudgeProposals implements PendingJobsPort {
         { stationId: set.station.stationId.value },
         "Judging the station's newest reading twice waits: it would pass the line's monthly search ceiling",
       );
+      waits.push(waitOn('judged-twice', set, estimate, month, now));
       return;
     }
 

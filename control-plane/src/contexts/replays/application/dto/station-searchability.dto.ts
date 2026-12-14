@@ -1,6 +1,8 @@
 import type { CeilingRaiseDto } from '@replays/application/dto/ceiling-raise.dto';
+import type { MoneyDto } from '@replays/application/dto/replays.dto';
 import type { NotSearchableText } from '@replays/application/rendering/not-searchable.text';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
+import type { JudgeBudgetWaitKind } from '@replays/domain/value-objects/judge-budget-wait.vo';
 
 export interface StationSearchabilityDto {
   readonly stationId: string;
@@ -13,6 +15,14 @@ export interface StationSearchabilityDto {
   readonly sentBackLack: SentBackLackText | null;
   // Set while searches skip the station because its written search ceiling is too low.
   readonly raise: CeilingRaiseDto | null;
+  // Set while a judge proposal, or judging the newest reading twice, waits on the line's monthly search ceiling.
+  readonly judgeWait: JudgeBudgetWaitText | null;
+}
+
+export interface JudgeBudgetWaitText {
+  readonly kind: JudgeBudgetWaitKind;
+  readonly needed: MoneyDto;
+  readonly note: string;
 }
 
 export interface SentBackLackText {
