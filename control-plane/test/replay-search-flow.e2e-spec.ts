@@ -182,7 +182,8 @@ describe('a search for a better station config', () => {
       expect.objectContaining({ searchId: id, state: 'seeding' }),
     ]);
     expect(running.items[0]?.progress.runsPlanned).toBeGreaterThan(0);
-    expect(running.replayRunsAtOnce).toBe(2);
+    // Half the test host's 64 slots, at most 10.
+    expect(running.replayRunsAtOnce).toBe(10);
 
     await owner()
       .post(`${teamPath()}/searches/${randomUUID()}/stop`)

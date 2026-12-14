@@ -7,7 +7,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export const REPLAY_RUNS_AT_ONCE = 2;
 
 // A team's replays outside a search, such as calibrations, take half the workspace's runner slots and leave the rest to live work (R11-P3-56).
-// They never take more than a search may, and each replay's ceiling still bounds its runs in flight.
+// They never take more than a search may, and each replay's ceiling bounds its runs in flight once one of its runs is priced.
 export const replayRunsAtOnce = (hostCapacity: number | null): number =>
   hostCapacity === null
     ? REPLAY_RUNS_AT_ONCE
@@ -32,6 +32,18 @@ export const freeSlotsAmong = (
     .filter((slot) => !taken.has(slot))
     .slice(0, room);
 };
+
+// Until one of its runs is priced its ceiling bounds none in flight, so a team's replay then takes only the fewest at once, as its start cost counts.
+const offeredTo = (
+  replay: Replay,
+  slots: readonly number[],
+): readonly number[] =>
+  replay.searchId || replay.measuredRuns > 0
+    ? slots
+    : slots.slice(
+        0,
+        Math.max(0, REPLAY_RUNS_AT_ONCE - replay.occupying.length),
+      );
 
 export const dispatchedInTurn = (
   replays: readonly Replay[],
@@ -65,7 +77,7 @@ export const dispatchedInTurn = (
       continue;
     }
 
-    const reserved = replay.reserving(slots, runIds, now);
+    const reserved = replay.reserving(offeredTo(replay, slots), runIds, now);
 
     if (reserved !== replay) {
       const taken = reserved.occupying.length - replay.occupying.length;

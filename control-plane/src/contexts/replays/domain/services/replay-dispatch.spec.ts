@@ -1,3 +1,4 @@
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aReplay,
   BY,
@@ -17,6 +18,7 @@ import {
 import { DispatchPool } from '@replays/domain/value-objects/dispatch-pool.vo';
 import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -169,15 +171,33 @@ describe('replayRunsAtOnce', () => {
 });
 
 describe('dispatchedInTurn with the workspace’s runner slots', () => {
-  it('runs more than 2 of a calibration’s runs at once on 12 slots, and leaves half for live work', () => {
-    const calibration = aReplay({ id: 'replay_calibration', count: 30 });
+  const pricedReplay = (
+    id: string,
+    ids: () => RunId,
+    at: Date = NOW,
+  ): Replay => {
+    const reserved = aReplay({ id, count: 30, ceiling: 100, at }).reserving(
+      slots(1),
+      ids,
+      NOW,
+    );
 
+    return ranToEnd(
+      reserved,
+      present(reserved.occupying[0]?.run),
+      'completed',
+      1,
+    );
+  };
+
+  it('runs more than 2 of a priced calibration’s runs at once on 12 slots, and leaves half for live work', () => {
+    const ids = runIds();
     const changed = dispatchedInTurn(
-      [calibration],
-      runIds(),
+      [pricedReplay('replay_calibration', ids)],
+      ids,
       NO_SEARCHES,
       HOST_SLOTS,
-      new Date(),
+      NOW,
     );
     const inFlight = changed.flatMap((each) => each.occupying).length;
 
@@ -185,38 +205,50 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
     expect(inFlight).toBe(HOST_SLOTS / 2);
   });
 
-  it('runs 2 at once when no host reports its slots', () => {
-    const calibration = aReplay({ count: 30 });
+  it('runs 2 at once when no host reports its slots, and before any of its runs is priced', () => {
+    const calibration = aReplay({ count: 30, ceiling: 100 });
 
+    for (const slotsKnown of [UNKNOWN, HOST_SLOTS]) {
+      expect(
+        dispatchedInTurn(
+          [calibration],
+          runIds(),
+          NO_SEARCHES,
+          slotsKnown,
+          NOW,
+        ).flatMap((each) => each.occupying),
+      ).toHaveLength(REPLAY_RUNS_AT_ONCE);
+    }
     expect(
       dispatchedInTurn(
-        [calibration],
+        [pricedReplay('replay_1', runIds())],
         runIds(),
         NO_SEARCHES,
         UNKNOWN,
-        new Date(),
+        NOW,
       ).flatMap((each) => each.occupying),
     ).toHaveLength(REPLAY_RUNS_AT_ONCE);
   });
 
   it('shares the room among a team’s replays, and adds only what is left beside runs in flight', () => {
-    const older = aReplay({ id: 'replay_a', count: 4 });
-    const newer = aReplay({ id: 'replay_b', count: 30, at: later(1) });
+    const ids = runIds();
+    const older = aReplay({ id: 'replay_a', count: 30 });
+    const newer = pricedReplay('replay_b', ids, later(1));
 
     const changed = dispatchedInTurn(
       [newer, older],
-      runIds(),
+      ids,
       NO_SEARCHES,
       HOST_SLOTS,
-      new Date(),
+      NOW,
     );
     const occupied = (id: string) =>
       changed.find((each) => each.id.value === id)?.occupying.length;
 
-    expect(occupied('replay_a')).toBe(4);
-    expect(occupied('replay_b')).toBe(2);
+    expect(occupied('replay_a')).toBe(REPLAY_RUNS_AT_ONCE);
+    expect(occupied('replay_b')).toBe(HOST_SLOTS / 2 - REPLAY_RUNS_AT_ONCE);
     expect(
-      dispatchedInTurn(changed, runIds(), NO_SEARCHES, HOST_SLOTS, new Date()),
+      dispatchedInTurn(changed, ids, NO_SEARCHES, HOST_SLOTS, NOW),
     ).toEqual([]);
   });
 
