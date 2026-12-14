@@ -976,3 +976,49 @@ describe('telling when the agent last wrote', () => {
     expect(await received().lastWords(runId)).toBeNull();
   });
 });
+
+describe('telling when a run’s working copy was ready', () => {
+  const runnerAt = (minute: number) =>
+    new Date(Date.UTC(2026, 11, 10, 9, minute));
+  const ready = (seq: number, minute: number) =>
+    entryOf(seq, runnerAt(minute), {
+      type: 'working-copy.ready',
+      data: { message: '/workspace' },
+    });
+  const startedFrom = async (runId: RunId, attempt: number) => {
+    await db
+      .update(schema.run)
+      .set({ startedFromAttempt: attempt })
+      .where(eq(schema.run.id, runId.value));
+  };
+  const readyAt = (runId: RunId) =>
+    new DrizzleRunJournals(db).workingCopyReadyAt(runId);
+
+  it('is the runner’s time on the attempt the run started from, not a later one', async () => {
+    const { runId } = await chatRun();
+
+    await journal.append(RunAttempt.of(runId, 1), [ready(1, 1), ready(2, 5)]);
+    await requeued(runId, 2);
+    await journal.append(RunAttempt.of(runId, 2), [ready(1, 9)]);
+    await startedFrom(runId, 1);
+
+    expect(await readyAt(runId)).toEqual(runnerAt(1));
+  });
+
+  it('knows no time for a run with no attempt it started from', async () => {
+    const { runId } = await chatRun();
+
+    await journal.append(RunAttempt.of(runId, 1), [ready(1, 1)]);
+
+    expect(await readyAt(runId)).toBeNull();
+  });
+
+  it('knows no time when the attempt it started from journalled no ready working copy', async () => {
+    const { runId } = await chatRun();
+
+    await journal.append(RunAttempt.of(runId, 1), hooks('started'));
+    await startedFrom(runId, 1);
+
+    expect(await readyAt(runId)).toBeNull();
+  });
+});
