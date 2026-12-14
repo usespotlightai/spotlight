@@ -423,3 +423,85 @@ func TestAReplayWhoseBaseCommitTheRemoteNoLongerHasPutsItsBaseBranchBackByTimeAn
 		t.Errorf("the notes %q do not name the base commit the remote lacks", done.Notes)
 	}
 }
+
+// R11-P3-53: the agent's own fetch and pull --rebase reach the replay's frozen copy, never the real remote, so the
+// task's change merged since the run started cannot make git drop the replay's commit as already applied.
+func TestAReplaysOwnFetchAndPullRebaseSeeTheRemoteAsItWasNotTheTasksLaterMergedChange(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	start := f.commitAt(t, now.Add(10*time.Minute), "before.md")
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	f.commitAt(t, now.Add(70*time.Minute), "change.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+	write(t, filepath.Join(f.origin, "change.md"), "change.md\n")
+	git(t, f.origin, "add", "--all")
+	dated(t, f.origin, now.Add(2*time.Hour), "commit", "--quiet", "--message", "change (#1)")
+	merged := git(t, f.origin, "rev-parse", "HEAD")
+
+	replayed, options := f.throughProxy(t, now.Add(time.Hour))
+	replayed.Ref = start
+	replayed.Branch = "spotlight/task-1"
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	f.commitIn(t, "change.md")
+	work := git(t, f.tree(), "rev-parse", "HEAD")
+	git(t, f.tree(), "fetch", "--quiet", "origin")
+	git(t, f.tree(), "pull", "--quiet", "--rebase", "origin", "main")
+
+	if got := git(t, f.tree(), "rev-parse", "origin/main"); got != start {
+		t.Errorf("after the agent's fetch origin/main is at %s, want where it was when the run started, %s", got, start)
+	}
+	if exec.Command("git", "-C", f.tree(), "cat-file", "-e", merged).Run() == nil {
+		t.Errorf("the agent's fetch brought %s, the task's change merged after the run started", merged)
+	}
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != work {
+		t.Errorf("after pull --rebase HEAD is %s, want the replay's own commit %s kept", got, work)
+	}
+}
+
+// R11-P3-53: the remote task branch today holds the replayed run's own commits and later ones. The replay's pull and
+// fetch of it get the branch as it was when the run started, with the earlier runs' commits it started from.
+func TestAReplaysPullAndFetchOfItsTasksBranchGetItAsItWasWhenTheRunStartedNotTheRunsOwnLaterCommits(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	earlier := f.commitAt(t, now.Add(10*time.Minute), "earlier-run.md")
+	own := f.commitAt(t, now.Add(70*time.Minute), "replayed-run.md")
+	final := f.commitAt(t, now.Add(3*time.Hour), "later-run.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+
+	replayed, options := f.throughProxy(t, now.Add(time.Hour))
+	replayed.Ref = earlier
+	replayed.Branch = "spotlight/task-1"
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != earlier {
+		t.Errorf("started at %s, want the earlier runs' commit %s", got, earlier)
+	}
+	git(t, f.tree(), "pull", "--quiet", "--rebase")
+	git(t, f.tree(), "fetch", "--quiet", "origin", "spotlight/task-1")
+
+	if got := git(t, f.tree(), "rev-parse", "origin/spotlight/task-1"); got != earlier {
+		t.Errorf("after the agent's fetch origin/spotlight/task-1 is at %s, want it as the run started, %s", got, earlier)
+	}
+	if got := git(t, f.tree(), "rev-parse", "FETCH_HEAD"); got != earlier {
+		t.Errorf("fetching the task's branch got %s, want %s", got, earlier)
+	}
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != earlier {
+		t.Errorf("after pull HEAD is %s, want the earlier runs' commit %s", got, earlier)
+	}
+	for _, later := range []string{own, final} {
+		if exec.Command("git", "-C", f.tree(), "cat-file", "-e", later).Run() == nil {
+			t.Errorf("the checkout holds %s, made after the run started", later)
+		}
+	}
+	if got := git(t, f.origin, "rev-parse", "spotlight/task-1"); got != final {
+		t.Errorf("the real remote's task branch moved to %s", got)
+	}
+}

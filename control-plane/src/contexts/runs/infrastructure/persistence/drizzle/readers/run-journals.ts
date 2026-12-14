@@ -18,7 +18,10 @@ import type {
 } from '@runs/application/contracts/run-journal.contract';
 import type { RunJournalsPort } from '@runs/application/ports/run-journals.port';
 import { stepNumber } from '@runs/domain/services/journal-step-numbers';
-import { HARNESS_CONNECTED } from '@runs/domain/value-objects/journal-entry-type';
+import {
+  HARNESS_CONNECTED,
+  WORKING_COPY_READY,
+} from '@runs/domain/value-objects/journal-entry-type';
 import { isJournalledAttempt } from '@runs/domain/value-objects/run-journalled-attempts';
 import {
   RunSpend,
@@ -44,7 +47,7 @@ import {
   runUsage,
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import { InvalidPageCursorError } from '@shared-kernel/application/errors/invalid-page-cursor.error';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { and, asc, eq, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
@@ -326,6 +329,29 @@ export class DrizzleRunJournals implements RunJournalsPort {
       attempts: page.items.map(({ sortable: _sortable, ...row }) => row),
       next: page.next,
     };
+  }
+
+  async workingCopyReadyAt(runId: RunId): Promise<Date | null> {
+    const ready = await this.db
+      .select({ at: runJournalEntry.at })
+      .from(runJournalEntry)
+      .innerJoin(
+        run,
+        and(
+          eq(run.id, runJournalEntry.runId),
+          eq(run.startedFromAttempt, runJournalEntry.attempt),
+        ),
+      )
+      .where(
+        and(
+          eq(runJournalEntry.runId, runId.value),
+          eq(runJournalEntry.type, WORKING_COPY_READY),
+        ),
+      )
+      .orderBy(asc(runJournalEntry.seq))
+      .limit(1);
+
+    return firstOf(ready)?.at ?? null;
   }
 
   async lastWordsReceivedAt(runId: RunId): Promise<Date | null> {

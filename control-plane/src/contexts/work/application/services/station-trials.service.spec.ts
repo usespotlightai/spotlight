@@ -2,6 +2,7 @@ import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import type { HarnessProfileShape } from '@runs/application/contracts/harness-profile.contract';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
+import type { RunJournalsPort } from '@runs/application/ports/run-journals.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -246,6 +247,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
   });
 
 let facts: RunFacts | null = null;
+let readyAt: Date | null = null;
 let candidate: LineMap = LINE;
 let gone: string[] = [];
 let taskGone = false;
@@ -425,6 +427,7 @@ const trialsOf = () =>
     }),
     { now: () => NOW, sleep: async () => {} },
     partial<TouchedFiles>({ onTask: async () => [] }),
+    partial<RunJournalsPort>({ workingCopyReadyAt: async () => readyAt }),
   );
 
 const request = (
@@ -463,6 +466,7 @@ describe('StationTrials', () => {
     awaitingAsked = [];
     connected = true;
     facts = factsOf();
+    readyAt = null;
     candidate = LINE;
     trials = [];
     requestedAgain = [];
@@ -540,6 +544,16 @@ describe('StationTrials', () => {
       repositories: [{ path: 'api', repository: Repository.of('acme/api') }],
     });
     expect(trials[0]?.configuredAs?.fingerprint).toBe(trial.fingerprint);
+  });
+
+  it('orders the trial against its remotes as they were when the run started by the runner’s clock, which git’s commit times are on, not the control plane’s (R11-P3-53)', async () => {
+    readyAt = new Date(NOW.getTime() - 29 * 24 * 60 * 60 * 1000);
+
+    const trial = ordered(await trialsOf().order(request()));
+
+    expect(trial.asOf).toEqual(readyAt);
+    expect(trials[0]?.subject).toMatchObject({ kind: 'trial', asOf: NOW });
+    expect(ordered(await trialsOf().order(request())).asOf).toEqual(readyAt);
   });
 
   it('orders the trial to serve the base branch where the run saw it start', async () => {

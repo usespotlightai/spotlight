@@ -138,6 +138,10 @@ import {
   type RunJournalReadingsPort,
 } from '@runs/application/ports/run-journal-readings.port';
 import {
+  RUN_JOURNALS,
+  type RunJournalsPort,
+} from '@runs/application/ports/run-journals.port';
+import {
   RUN_LEASES,
   type RunLeasesPort,
 } from '@runs/application/ports/run-leases.port';
@@ -2099,6 +2103,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       WORKSPACE_CONNECTIONS,
       STATION_MEMORIES,
       TouchedFiles,
+      RUN_JOURNALS,
     ],
     useFactory: (
       facts: RunFactsPort,
@@ -2122,6 +2127,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       connections: WorkspaceConnectionsPort,
       stationMemories: StationMemoriesPort,
       touched: TouchedFiles,
+      journals: RunJournalsPort,
     ) =>
       new StationTrials(
         facts,
@@ -2147,6 +2153,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         evidence,
         clock,
         touched,
+        journals,
       ),
   },
 

@@ -48,7 +48,10 @@ export type TrialOrdering =
       readonly checkouts: readonly TrialCheckout[];
       readonly movesOnAfter: readonly string[];
       readonly blockedTools: readonly string[];
-      /** When the run the trial replays started: the trial works against its remotes as they were then. */
+      /**
+       * When the run the trial replays started, by the runner's clock where its journal tells: the trial works against
+       * its remotes as they were then, and git's commit times are on that clock.
+       */
       readonly asOf: Date | null;
     }
   | {

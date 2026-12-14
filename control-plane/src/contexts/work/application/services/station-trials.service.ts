@@ -3,6 +3,7 @@ import type {
   RunFacts,
   RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import type { RunJournalsPort } from '@runs/application/ports/run-journals.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -109,6 +110,7 @@ export class StationTrials implements StationTrialsPort {
     private readonly evidence: RunEvidencePort,
     private readonly clock: ClockPort,
     private readonly touched: TouchedFiles,
+    private readonly journals: RunJournalsPort,
   ) {}
 
   async followUpsOf(basedOn: string): Promise<TrialFollowUps | null> {
@@ -187,7 +189,10 @@ export class StationTrials implements StationTrialsPort {
       );
     }
 
-    return RunOrdersMapper.toTrialOrdering(known.order, known.subject.asOf);
+    return RunOrdersMapper.toTrialOrdering(
+      known.order,
+      await this.remoteAsOf(RunId.of(basedOn), known.subject.asOf),
+    );
   }
 
   private async ordered(
@@ -358,7 +363,10 @@ export class StationTrials implements StationTrialsPort {
       blockedTools: toolsBlockedInATrial(declared).map(
         (each) => each.tool.value,
       ),
-      asOf: original.trial.startedAt,
+      asOf: await this.remoteAsOf(
+        original.facts.runId,
+        original.trial.startedAt,
+      ),
     };
 
     await this.recorded(
@@ -391,6 +399,15 @@ export class StationTrials implements StationTrialsPort {
     );
 
     return (await this.alreadyOrdered(runId, request.basedOn)) ?? ordering;
+  }
+
+  // A trial works against its remotes as they were when the original started. Git's commit times are on the runner's
+  // clock, so the runner's start time says when that was; the control plane's clock can run ahead of it.
+  private async remoteAsOf(
+    basedOn: RunId,
+    startedAt: Date | null,
+  ): Promise<Date | null> {
+    return (await this.journals.workingCopyReadyAt(basedOn)) ?? startedAt;
   }
 
   private async recorded(trial: Dispatch): Promise<void> {
