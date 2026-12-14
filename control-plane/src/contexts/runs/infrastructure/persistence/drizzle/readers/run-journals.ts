@@ -47,7 +47,7 @@ import {
   runUsage,
 } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import { InvalidPageCursorError } from '@shared-kernel/application/errors/invalid-page-cursor.error';
-import { itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { and, asc, eq, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
@@ -332,7 +332,7 @@ export class DrizzleRunJournals implements RunJournalsPort {
   }
 
   async workingCopyReadyAt(runId: RunId): Promise<Date | null> {
-    const [ready] = await this.db
+    const ready = await this.db
       .select({ at: runJournalEntry.at })
       .from(runJournalEntry)
       .innerJoin(
@@ -351,7 +351,7 @@ export class DrizzleRunJournals implements RunJournalsPort {
       .orderBy(asc(runJournalEntry.seq))
       .limit(1);
 
-    return ready?.at ?? null;
+    return firstOf(ready)?.at ?? null;
   }
 
   async lastWordsReceivedAt(runId: RunId): Promise<Date | null> {
