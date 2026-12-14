@@ -15,7 +15,6 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
@@ -66,7 +65,8 @@ export class DispatchReplayRuns implements PendingJobsPort {
     const searches = await this.searches.findMany(
       inProgress.flatMap((each) => (each.searchId ? [each.searchId] : [])),
     );
-    const workspaceId = firstOf(found)?.workspaceId;
+    // Only a team's replays outside a search take room by the runner slots.
+    const workspaceId = inProgress.find((each) => !each.searchId)?.workspaceId;
     const hostCapacity = workspaceId
       ? await this.runnerSlots.of(workspaceId)
       : null;
