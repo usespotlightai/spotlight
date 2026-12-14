@@ -167,6 +167,10 @@ import {
   type ReplayStartHooksPort,
 } from '@replays/application/ports/replay-start-hooks.port';
 import { REPLAYED_CANDIDATES_READER } from '@replays/application/ports/replayed-candidates-reader.port';
+import {
+  RUNNER_SLOTS,
+  type RunnerSlotsPort,
+} from '@replays/application/ports/runner-slots.port';
 import { RUNS, type RunsPort } from '@replays/application/ports/runs.port';
 import { SEARCH_ASK_TITLES } from '@replays/application/ports/search-ask-titles.port';
 import {
@@ -338,6 +342,7 @@ import { PlannedHooksReader } from '@replays/infrastructure/acl/planned-hooks.ad
 import { PulledChanges } from '@replays/infrastructure/acl/pulled-changes.adapter';
 import { ReplayRunStartGate } from '@replays/infrastructure/acl/replay-run-start-gate';
 import { ReplayStartHooks } from '@replays/infrastructure/acl/replay-start-hooks.adapter';
+import { RunnerSlots } from '@replays/infrastructure/acl/runner-slots.adapter';
 import { Runs } from '@replays/infrastructure/acl/runs.adapter';
 import { SearchNotices } from '@replays/infrastructure/acl/search-notices.adapter';
 import { StartingPointHolds } from '@replays/infrastructure/acl/starting-point-holds.adapter';
@@ -384,6 +389,10 @@ import { RunnerSearchViewController } from '@replays/presentation/http/controlle
 import { SearchesController } from '@replays/presentation/http/controllers/searches.controller';
 import { StationCalibrationsController } from '@replays/presentation/http/controllers/station-calibrations.controller';
 import { StationRunningReplaysController } from '@replays/presentation/http/controllers/station-running-replays.controller';
+import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
 import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
@@ -561,6 +570,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: STATION_TRIALS,
     inject: [WORK_STATION_TRIALS],
     useFactory: (trials: WorkStationTrialsPort) => new StationTrials(trials),
+  },
+  {
+    provide: RUNNER_SLOTS,
+    inject: [RUNNER_READINESS],
+    useFactory: (readiness: RunnerReadinessPort) => new RunnerSlots(readiness),
   },
   {
     provide: REPLAY_START_HOOKS,
@@ -1378,6 +1392,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ReplaysAccess,
     DrizzleSearchRepository,
     DrizzleReplayRepository,
+    RUNNER_SLOTS,
   ]),
   ...bindQueryHandler(
     ReadStationCalibrationQuery,
@@ -1751,6 +1766,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleCandidateRepository,
       DrizzleSearchRepository,
       ReplayRunDispatch,
+      RUNNER_SLOTS,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1761,6 +1777,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       candidates: DrizzleCandidateRepository,
       searches: DrizzleSearchRepository,
       replayRuns: ReplayRunDispatch,
+      runnerSlots: RunnerSlotsPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1771,6 +1788,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         candidates,
         searches,
         replayRuns,
+        runnerSlots,
         ids,
         clock,
         transaction,

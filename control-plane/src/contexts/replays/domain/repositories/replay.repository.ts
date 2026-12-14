@@ -5,6 +5,7 @@ import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface ReplayRepository {
   find(id: ReplayId): Promise<Replay | null>;
@@ -30,6 +31,12 @@ export interface ReplayRepository {
   teamsDispatching(): Promise<readonly TeamId[]>;
 
   inProgressOfTeam(teamId: TeamId): Promise<readonly Replay[]>;
+
+  /** The workspace's replays outside a search, of teams other than the one, still dispatching or holding a dispatch slot. */
+  outsideSearchesInProgressOfOtherTeams(
+    workspaceId: WorkspaceId,
+    teamId: TeamId,
+  ): Promise<readonly Replay[]>;
 
   /** The station's replays still dispatching runs. */
   dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]>;

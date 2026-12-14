@@ -27,6 +27,8 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+const NO_HOSTS = { of: async () => null };
+
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 
@@ -36,6 +38,7 @@ const dispatching = () =>
     memory.candidateRepository,
     memory.searchRepository,
     suppliers.dispatch,
+    NO_HOSTS,
     IDS,
     CLOCK,
     TRANSACTION,

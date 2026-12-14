@@ -474,7 +474,14 @@ const running = () =>
     accessFor(memory, suppliers, false),
     memory.searchRepository,
     memory.replayRepository,
-  ).execute(new ListRunningSearchesQuery('team_1', PERSON));
+    { of: async () => 12 },
+  )
+    .execute(new ListRunningSearchesQuery('team_1', PERSON))
+    .then((listed) => {
+      expect(listed.replayRunsAtOnce).toBe(6);
+
+      return listed.items;
+    });
 
 const seeded = async (budget = BUDGET) => {
   const started = await start({ budget });

@@ -701,7 +701,8 @@ const reportedIn = async (sandboxes: readonly string[] = []): Promise<void> => {
       name: 'search-box',
       release: '0.1.0',
       containerRuntime: 'docker',
-      capacity: 64,
+      // Five slots: a team's replays run two at a time, as these flows take them.
+      capacity: 5,
       running: [],
       ...(sandboxes.length > 0
         ? { sandboxes: sandboxes.map((id) => ({ id })) }

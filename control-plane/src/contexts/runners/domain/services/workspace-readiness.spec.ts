@@ -16,6 +16,7 @@ import {
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
+import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -147,5 +148,24 @@ describe('WorkspaceReadiness', () => {
         facts({ platform: { poolSet: false, egressSet: true } }),
       ),
     ).toBe(false);
+  });
+
+  it('counts the slots of the hosts that take work now, and none without such a host', () => {
+    const other = aHost({ id: HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDF') });
+
+    expect(WorkspaceReadiness.hostCapacity(facts())).toBeNull();
+    expect(
+      WorkspaceReadiness.hostCapacity(facts({ hosts: [aHost(), other] })),
+    ).toBe(8);
+    expect(
+      WorkspaceReadiness.hostCapacity(
+        facts({ hosts: [aHost(), aHostWithoutHarness()] }),
+      ),
+    ).toBe(4);
+    expect(
+      WorkspaceReadiness.hostCapacity(
+        facts({ hosts: [aHost()], now: new Date(STARTED_AT.getTime() + DAY) }),
+      ),
+    ).toBeNull();
   });
 });

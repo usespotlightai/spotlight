@@ -16,7 +16,7 @@ import {
 import { respondUpdated } from '@platform/http/resources/resource-responses';
 import { OpenLeftCandidatePullRequestCommand } from '@replays/application/commands/open-left-candidate-pull-request.command';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
-import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
+import type { RunningSearchesDto } from '@replays/application/dto/running-searches.dto';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { RunningSearchesResponseDto } from '@replays/presentation/http/dto/running-searches.response.dto';
 import type { ResourceUpdated } from '@shared-kernel/application/dto/resource-outcomes.dto';
@@ -50,7 +50,7 @@ export class SearchesController {
     @CurrentPrincipal() principal: Principal,
   ): Promise<RunningSearchesResponseDto> {
     return new RunningSearchesResponseDto(
-      await this.queryBus.execute<ListRunningSearchesQuery, RunningSearchDto[]>(
+      await this.queryBus.execute<ListRunningSearchesQuery, RunningSearchesDto>(
         new ListRunningSearchesQuery(teamId, principal),
       ),
     );

@@ -182,6 +182,7 @@ describe('a search for a better station config', () => {
       expect.objectContaining({ searchId: id, state: 'seeding' }),
     ]);
     expect(running.items[0]?.progress.runsPlanned).toBeGreaterThan(0);
+    // Half the test host's 5 slots, rounded down.
     expect(running.replayRunsAtOnce).toBe(2);
 
     await owner()

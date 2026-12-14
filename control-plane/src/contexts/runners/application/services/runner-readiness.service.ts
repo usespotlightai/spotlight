@@ -36,6 +36,13 @@ export class RunnerReadiness implements RunnerReadinessPort {
     });
   }
 
+  async hostCapacity(workspaceId: WorkspaceId): Promise<number | null> {
+    return WorkspaceReadiness.hostCapacity({
+      hosts: await this.hosts.inWorkspace(workspaceId),
+      now: this.clock.now(),
+    });
+  }
+
   private async factsOf(
     workspaceId: WorkspaceId,
   ): Promise<WorkspaceRunnerFacts> {

@@ -1,3 +1,4 @@
+import type { RunnerSlotsPort } from '@replays/application/ports/runner-slots.port';
 import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { ReplayRunDispatching } from '@replays/application/services/replay-run-dispatch.service';
 import type { ReplayRunOwner } from '@replays/domain/aggregates/replay-run-decision.aggregate';
@@ -31,6 +32,7 @@ export class DispatchReplayRuns implements PendingJobsPort {
     private readonly candidates: CandidateRepository,
     private readonly searches: SearchRepository,
     private readonly replayRuns: ReplayRunDispatching,
+    private readonly runnerSlots: RunnerSlotsPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -63,6 +65,14 @@ export class DispatchReplayRuns implements PendingJobsPort {
     const searches = await this.searches.findMany(
       inProgress.flatMap((each) => (each.searchId ? [each.searchId] : [])),
     );
+    // Only a team's replays outside a search take room by the runner slots, shared with the workspace's other teams.
+    const workspaceId = inProgress.find((each) => !each.searchId)?.workspaceId;
+    const [hostCapacity, otherTeams] = workspaceId
+      ? await Promise.all([
+          this.runnerSlots.of(workspaceId),
+          this.replays.outsideSearchesInProgressOfOtherTeams(workspaceId, team),
+        ])
+      : [null, []];
     const changed = [
       ...inProgress.filter((each, at) => each !== found[at]),
       ...dispatchedInTurn(
@@ -71,7 +81,9 @@ export class DispatchReplayRuns implements PendingJobsPort {
         (searchId) =>
           searches.find((each) => each.id.equals(searchId))
             ?.replayConcurrency ?? 0,
+        hostCapacity,
         now,
+        otherTeams,
       ),
     ];
 

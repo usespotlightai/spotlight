@@ -857,6 +857,14 @@ export class InMemoryReplays {
       [...this.replays.values()].filter(
         (each) => each.teamId.equals(teamId) && each.isInProgress,
       ),
+    outsideSearchesInProgressOfOtherTeams: async (workspaceId, teamId) =>
+      [...this.replays.values()].filter(
+        (each) =>
+          each.workspaceId.equals(workspaceId) &&
+          !each.teamId.equals(teamId) &&
+          !each.searchId &&
+          each.isInProgress,
+      ),
     dispatchingAtStation: async (stationId) =>
       [...this.replays.values()].filter(
         (each) =>

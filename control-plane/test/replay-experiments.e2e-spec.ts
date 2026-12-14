@@ -27,6 +27,10 @@ import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import {
+  RUNNER_READINESS,
+  type RunnerReadinessPort,
+} from '@runners/application/ports/runner-readiness.port';
+import {
   ARCHIVE_REFERENCES,
   type ArchiveReferencesPort,
 } from '@runs/application/ports/archive-references.port';
@@ -324,6 +328,9 @@ const settled = async (): Promise<boolean> => {
       inProgress,
       () => RunId.of(randomUUID()),
       () => 0,
+      await app
+        .get<RunnerReadinessPort>(RUNNER_READINESS)
+        .hostCapacity(team.workspaceId),
       new Date(),
     ).length === 0
   );
@@ -505,7 +512,8 @@ beforeAll(async () => {
       name: 'build-box',
       release: '0.1.0',
       containerRuntime: 'docker',
-      capacity: 8,
+      // Five slots: a team's replays run two at a time, as these flows take them.
+      capacity: 5,
       running: [],
       images: [
         {
