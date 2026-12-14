@@ -512,7 +512,8 @@ beforeAll(async () => {
       name: 'build-box',
       release: '0.1.0',
       containerRuntime: 'docker',
-      capacity: 8,
+      // Five slots: a team's replays run two at a time, as these flows take them.
+      capacity: 5,
       running: [],
       images: [
         {
