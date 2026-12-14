@@ -548,11 +548,11 @@ const aTheme = (
   corrections: tasks.map((taskId) => ({ taskId, at })),
 });
 
-const searchOf = (monthlyCeiling: number) => ({
+const searchOf = (monthlyCeiling: number, ceiling = 20) => ({
   enabled: true,
   monthlyCeiling,
   currency: 'USD',
-  ceiling: 20,
+  ceiling,
   period: '7d',
   onAlert: true,
   cooldown: '1h',
@@ -1609,10 +1609,11 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
         .expect(200),
     ).judgeWait;
 
+  // A search's own ceiling stays within the month.
   const monthlyCeiling = (amount: number) =>
     db
       .update(schema.line)
-      .set({ search: searchOf(amount) })
+      .set({ search: searchOf(amount, Math.min(20, amount)) })
       .where(eq(schema.line.id, DELIVERY));
 
   const lineChanged = () => {
@@ -1637,9 +1638,9 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
 
   it('says what ceiling proves a waiting proposal, and proposes once the line raises it', async () => {
     try {
-      // The calibration starts under the line's month; proving what it read would pass the month once the line lowers it.
+      // The calibration starts under the line's month; proving what it read would pass the month once the line lowers it to 2 USD.
       await sentBackForChangelog(WAITING, async (replayId) => {
-        await monthlyCeiling(1);
+        await monthlyCeiling(2);
         await endedReplay(replayId, new Set());
       });
 
@@ -1648,7 +1649,7 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
       const waiting = present(await judgeWaitOf());
 
       expect(waiting.kind).toBe('proposal');
-      expect(waiting.needed.amount).toBeGreaterThan(1);
+      expect(waiting.needed.amount).toBeGreaterThan(2);
       expect(waiting.note).toBe(
         `A judge proposal waits on the line's monthly search ceiling; raise monthly_ceiling to at least ${waiting.needed.amount.toFixed(2)} USD to prove it.`,
       );
