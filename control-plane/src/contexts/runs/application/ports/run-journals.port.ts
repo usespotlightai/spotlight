@@ -28,4 +28,10 @@ export interface RunJournalsPort {
   ): Promise<RecordedAttemptsPage>;
 
   lastWordsReceivedAt(runId: RunId): Promise<Date | null>;
+
+  /**
+   * When the run's working copy was ready on the attempt it started from, by the runner's own clock: the clock git's
+   * commit times are on, which the control plane's need not be. Null when that attempt journalled no ready working copy.
+   */
+  workingCopyReadyAt(runId: RunId): Promise<Date | null>;
 }
