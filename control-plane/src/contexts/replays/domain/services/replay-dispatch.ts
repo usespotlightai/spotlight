@@ -6,7 +6,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 // The fewest replay runs a team's replays outside a search take at once, and all they take when the workspace's runner capacity is unknown.
 export const REPLAY_RUNS_AT_ONCE = 2;
 
-// A team's replays outside a search, such as calibrations, take half the workspace's runner slots and leave the rest to live work (R11-P3-56).
+// A workspace's replays outside a search, such as calibrations, take half its runner slots and leave the rest to live work (R11-P3-56).
 // They never take more than a search may, and each replay's ceiling bounds its runs in flight once one of its runs is priced.
 export const replayRunsAtOnce = (hostCapacity: number | null): number =>
   hostCapacity === null
@@ -15,6 +15,19 @@ export const replayRunsAtOnce = (hostCapacity: number | null): number =>
         MAX_CONCURRENCY,
         Math.max(REPLAY_RUNS_AT_ONCE, Math.floor(hostCapacity / 2)),
       );
+
+// The workspace's teams share that half: a team takes what other teams' replays outside a search leave of it, and never fewer than the fewest, so no team waits on another's calibration.
+export const teamReplayRunsAtOnce = (
+  hostCapacity: number | null,
+  otherTeams: readonly Replay[],
+): number =>
+  Math.max(
+    REPLAY_RUNS_AT_ONCE,
+    replayRunsAtOnce(hostCapacity) -
+      otherTeams
+        .filter((each) => !each.searchId)
+        .flatMap((each) => each.occupying).length,
+  );
 
 const inTurn = (one: Replay, other: Replay): number =>
   one.startedAt.getTime() - other.startedAt.getTime() ||
@@ -51,8 +64,9 @@ export const dispatchedInTurn = (
   concurrencyOf: (searchId: SearchId) => number,
   hostCapacity: number | null,
   now: Date,
+  otherTeams: readonly Replay[] = [],
 ): readonly Replay[] => {
-  const teamRunsAtOnce = replayRunsAtOnce(hostCapacity);
+  const teamRunsAtOnce = teamReplayRunsAtOnce(hostCapacity, otherTeams);
   const free = new Map<string, number[]>();
 
   for (const replay of replays) {

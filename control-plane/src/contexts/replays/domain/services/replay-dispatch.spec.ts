@@ -14,6 +14,7 @@ import {
   freeSlotsAmong,
   REPLAY_RUNS_AT_ONCE,
   replayRunsAtOnce,
+  teamReplayRunsAtOnce,
 } from '@replays/domain/services/replay-dispatch';
 import { DispatchPool } from '@replays/domain/value-objects/dispatch-pool.vo';
 import { MAX_CONCURRENCY } from '@replays/domain/value-objects/search-budget.vo';
@@ -170,6 +171,32 @@ describe('replayRunsAtOnce', () => {
   });
 });
 
+describe('teamReplayRunsAtOnce', () => {
+  const inFlight = (count: number, searchId?: SearchId): Replay =>
+    aReplay({ count, ...(searchId ? { searchId } : {}) }).reserving(
+      slots(count),
+      runIds(),
+      NOW,
+    );
+
+  it('leaves a team what other teams’ replays outside a search leave of the workspace’s half, and never fewer than 2', () => {
+    expect(teamReplayRunsAtOnce(HOST_SLOTS, [])).toBe(HOST_SLOTS / 2);
+    expect(teamReplayRunsAtOnce(HOST_SLOTS, [inFlight(1)])).toBe(5);
+    expect(teamReplayRunsAtOnce(HOST_SLOTS, [inFlight(2), inFlight(2)])).toBe(
+      REPLAY_RUNS_AT_ONCE,
+    );
+    expect(teamReplayRunsAtOnce(UNKNOWN, [inFlight(2)])).toBe(
+      REPLAY_RUNS_AT_ONCE,
+    );
+  });
+
+  it('does not count a search’s replays, which take their own concurrency', () => {
+    expect(teamReplayRunsAtOnce(HOST_SLOTS, [inFlight(3, SEARCH)])).toBe(
+      HOST_SLOTS / 2,
+    );
+  });
+});
+
 describe('dispatchedInTurn with the workspace’s runner slots', () => {
   const pricedReplay = (
     id: string,
@@ -250,6 +277,26 @@ describe('dispatchedInTurn with the workspace’s runner slots', () => {
     expect(
       dispatchedInTurn(changed, ids, NO_SEARCHES, HOST_SLOTS, NOW),
     ).toEqual([]);
+  });
+
+  it('takes only what other teams’ calibrations leave of the workspace’s half', () => {
+    const ids = runIds();
+    const otherTeam = aReplay({ id: 'replay_other', count: 3 }).reserving(
+      slots(3),
+      runIds(),
+      NOW,
+    );
+
+    expect(
+      dispatchedInTurn(
+        [pricedReplay('replay_calibration', ids)],
+        ids,
+        NO_SEARCHES,
+        HOST_SLOTS,
+        NOW,
+        [otherTeam],
+      ).flatMap((each) => each.occupying),
+    ).toHaveLength(HOST_SLOTS / 2 - 3);
   });
 
   it('keeps a search’s replays at its own concurrency, whatever the slots', () => {

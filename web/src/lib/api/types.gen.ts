@@ -11126,7 +11126,7 @@ export type RunningSearchResponseDto = {
 export type RunningSearchesResponseDto = {
   items: Array<RunningSearchResponseDto>;
   /**
-   * How many replay runs the team's replays outside a search, such as calibrations, take at once now
+   * How many replay runs the workspace's replays outside a search, such as calibrations, take at once now
    */
   replayRunsAtOnce: number;
 };

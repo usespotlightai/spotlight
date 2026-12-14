@@ -78,6 +78,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   type SQL,
 } from 'drizzle-orm';
@@ -535,6 +536,28 @@ export class DrizzleReplayRepository implements ReplayRepository {
     return this.withEntries(
       and(
         eq(replay.teamId, teamId.value),
+        or(
+          inArray(replay.state, [...DISPATCHING_REPLAY_STATES]),
+          exists(
+            this.context.db
+              .select({ one: replayEntry.position })
+              .from(replayEntry)
+              .where(occupying),
+          ),
+        ),
+      ),
+    );
+  }
+
+  outsideSearchesInProgressOfOtherTeams(
+    workspaceId: WorkspaceId,
+    teamId: TeamId,
+  ): Promise<readonly Replay[]> {
+    return this.withEntries(
+      and(
+        eq(replay.workspaceId, workspaceId.value),
+        ne(replay.teamId, teamId.value),
+        isNull(replay.searchId),
         or(
           inArray(replay.state, [...DISPATCHING_REPLAY_STATES]),
           exists(

@@ -65,11 +65,14 @@ export class DispatchReplayRuns implements PendingJobsPort {
     const searches = await this.searches.findMany(
       inProgress.flatMap((each) => (each.searchId ? [each.searchId] : [])),
     );
-    // Only a team's replays outside a search take room by the runner slots.
+    // Only a team's replays outside a search take room by the runner slots, shared with the workspace's other teams.
     const workspaceId = inProgress.find((each) => !each.searchId)?.workspaceId;
-    const hostCapacity = workspaceId
-      ? await this.runnerSlots.of(workspaceId)
-      : null;
+    const [hostCapacity, otherTeams] = workspaceId
+      ? await Promise.all([
+          this.runnerSlots.of(workspaceId),
+          this.replays.outsideSearchesInProgressOfOtherTeams(workspaceId, team),
+        ])
+      : [null, []];
     const changed = [
       ...inProgress.filter((each, at) => each !== found[at]),
       ...dispatchedInTurn(
@@ -80,6 +83,7 @@ export class DispatchReplayRuns implements PendingJobsPort {
             ?.replayConcurrency ?? 0,
         hostCapacity,
         now,
+        otherTeams,
       ),
     ];
 

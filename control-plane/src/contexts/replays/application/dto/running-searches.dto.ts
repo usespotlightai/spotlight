@@ -16,6 +16,6 @@ export interface RunningSearchDto {
 
 export interface RunningSearchesDto {
   readonly items: readonly RunningSearchDto[];
-  // How many replay runs the team's replays outside a search take at once now.
+  // How many replay runs the workspace's replays outside a search take at once now.
   readonly replayRunsAtOnce: number;
 }
