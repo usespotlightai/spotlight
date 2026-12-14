@@ -1405,6 +1405,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleStationSearchScheduleRepository,
       DrizzleConfigPullRequestRepository,
       DrizzleJudgeBudgetWaits,
+      JudgeProposals,
+      CLOCK,
     ],
   ),
   ...bindQueryHandler(ReadReplaySetQuery, ReadReplaySetHandler, [

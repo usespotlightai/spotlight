@@ -1,4 +1,5 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import { monthStartOf } from '@replays/domain/services/search-schedule';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 
@@ -45,10 +46,11 @@ export class JudgeBudgetWait {
     return this.committed.plus(this.estimate);
   }
 
-  // Still waiting under the line's policy now: searches on, and no monthly_ceiling written since that pays for it.
-  holdsUnder(policy: SearchPolicy | null): boolean {
+  // Still waiting under the line's policy now: searches on, the same month, and no monthly_ceiling written since that pays for it.
+  holdsUnder(policy: SearchPolicy | null, now: Date): boolean {
     return (
       policy?.enabled === true &&
+      monthStartOf(this.at).getTime() === monthStartOf(now).getTime() &&
       !(policy.monthlyCeiling && this.needed.isWithin(policy.monthlyCeiling))
     );
   }

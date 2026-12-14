@@ -237,11 +237,16 @@ export class JudgeProposals implements PendingJobsPort {
     }
   }
 
-  // A station whose judging waited on the line's monthly search ceiling is looked at again, as a replay ending there would.
+  // Whether Spotlight proposes judge claims at all, so a wait it recorded is looked at again.
+  get isOn(): boolean {
+    return this.enabled;
+  }
+
+  // A station whose judging waited on the line's monthly search ceiling is looked at again, as a replay ending there would; with proposals off, its wait is dropped.
   async lookedAgain(set: ReplaySet): Promise<void> {
-    if (this.enabled) {
-      await this.considered(set);
-    }
+    await (this.enabled
+      ? this.considered(set)
+      : this.waits.clearAtStation(set.station.stationId));
   }
 
   private async owesOwnWork(replayId: ReplayId): Promise<boolean> {

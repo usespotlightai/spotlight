@@ -12,6 +12,7 @@ import {
   sentBackLackSaid,
 } from '@replays/application/rendering/skip-advice';
 import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
+import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -27,6 +28,7 @@ import {
   searchableOf,
 } from '@replays/domain/services/station-searchability';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
 export class ReadStationSearchabilityHandler implements QueryHandlerPort<
@@ -55,6 +57,8 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       'openRaisesAt'
     >,
     private readonly waits: Pick<JudgeBudgetWaitRepository, 'atStation'>,
+    private readonly judges: Pick<JudgeProposals, 'isOn'>,
+    private readonly clock: ClockPort,
   ) {}
 
   async execute(
@@ -120,7 +124,9 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
             await this.schedules.ofStation(station.stationId)
           )?.ceilingRaiseUnder(live.search) ?? null)
         : null;
-      const wait = await this.waits.atStation(station.stationId);
+      const wait = this.judges.isOn
+        ? await this.waits.atStation(station.stationId)
+        : null;
       const open = raise
         ? await this.pullRequests.openRaisesAt(station.stationId)
         : [];
@@ -137,7 +143,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         },
         raise: ceilingRaiseView(raise, open),
         judgeWait:
-          wait && wait.holdsUnder(live.search)
+          wait && wait.holdsUnder(live.search, this.clock.now())
             ? {
                 kind: wait.kind,
                 needed: moneyView(wait.needed),

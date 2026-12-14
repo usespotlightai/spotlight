@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
 
+const NOW = new Date('2026-12-14T23:00:00Z');
+
 const STATION = {
   workspaceId: WorkspaceId.of('workspace_1'),
   teamId: TeamId.of('team_1'),
@@ -57,13 +59,22 @@ describe('JudgeBudgetWait', () => {
     expect(JudgeBudgetWait.furthest([])).toBeNull();
   });
 
+  it('waits no longer once the month it waited in is over', () => {
+    expect(
+      waitOf(2.7, 'proposal').holdsUnder(
+        policyOf(true, 180),
+        new Date('2027-01-01T00:05:00Z'),
+      ),
+    ).toBe(false);
+  });
+
   it('still waits until the line writes a monthly ceiling that pays for it', () => {
     const wait = waitOf(2.7, 'proposal');
 
-    expect(wait.holdsUnder(policyOf(true, 180))).toBe(true);
-    expect(wait.holdsUnder(policyOf(true, null))).toBe(true);
-    expect(wait.holdsUnder(policyOf(true, 182))).toBe(false);
-    expect(wait.holdsUnder(policyOf(false, 180))).toBe(false);
-    expect(wait.holdsUnder(null)).toBe(false);
+    expect(wait.holdsUnder(policyOf(true, 180), NOW)).toBe(true);
+    expect(wait.holdsUnder(policyOf(true, null), NOW)).toBe(true);
+    expect(wait.holdsUnder(policyOf(true, 182), NOW)).toBe(false);
+    expect(wait.holdsUnder(policyOf(false, 180), NOW)).toBe(false);
+    expect(wait.holdsUnder(null, NOW)).toBe(false);
   });
 });
