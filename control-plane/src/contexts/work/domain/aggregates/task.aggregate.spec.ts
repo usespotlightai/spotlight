@@ -3354,6 +3354,56 @@ describe('Task and the happenings received while it has a current run', () => {
     );
   });
 
+  it('keeps what Spotlight found under a pass’s note as its own fact when it makes the deferred move, and drops it with an account that leaves it out (R11-P3-59)', () => {
+    const NOTICE =
+      '**This note says the work is complete, but the task has no pull request.**';
+    const withNotice = (handover: ResolvedHandover) => {
+      const noticed = ResolvedHandover.withNotice(handover, NOTICE);
+
+      return {
+        newNote: {
+          ...newNote,
+          body: noticed.body,
+          notice: noticed.notice ?? null,
+          voice: Voice.station(RUN),
+        },
+        handover: noticed,
+      };
+    };
+    const movedWith = (handover: ResolvedHandover) =>
+      itemAt(
+        assigned()
+          .deferMove(LINE, SPEC, world)
+          .moveAsDeferred(
+            RUN,
+            LINE,
+            SPEC,
+            TaskRank.of('m'),
+            withNotice(handover),
+          ).notes,
+        1,
+      );
+
+    const passed = movedWith(
+      ResolvedHandover.pass(SPEC, TaskNoteBody.of('Uploads retry now.')),
+    );
+    const asked = movedWith(
+      ResolvedHandover.review(
+        TaskNoteBody.of('The run asked for someone to look at this.'),
+        TaskNoteBody.of('Uploads retry now.'),
+      ),
+    );
+
+    expect(passed?.notice).toBe(NOTICE);
+    expect(passed?.ownWords).toBe(
+      'Moved to Spec when the run ended. An event arrived while the run was in progress.\n\nUploads retry now.',
+    );
+    expect(asked?.notice).toBeNull();
+    expect(asked?.ownWords).toBe(
+      'Moved to Spec when the run ended. An event arrived while the run was in progress.\n\nUploads retry now.',
+    );
+  });
+
   it('names the happening that deferred a move on the line’s move when the run ends (R11-P3-49)', () => {
     const conflicted = Happening.of('github.pull_request.conflicted');
     const deferred = assigned().deferMove(LINE, SPEC, world, {

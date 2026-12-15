@@ -263,6 +263,14 @@ export const causeUnreadCorrection = pgTable('cause_unread_correction', {
   unknownSince: timestamptz('unknown_since'),
 });
 
+// An agent's review recorded or classified before grouping told the reviewer's own words from what Spotlight found under its note, or from how it asked the agent to check the work again, until Spotlight reads it again in the reviewer's own words (R11-P3-59). When to try again one a pattern holds.
+export const reviewToReread = pgTable('review_to_reread', {
+  correctionId: text('correction_id')
+    .primaryKey()
+    .references(() => correction.id, { onDelete: 'cascade' }),
+  dueAt: timestamptz('due_at'),
+});
+
 export const correctionWithoutRunReason = pgEnum(
   'correction_without_run_reason',
   WITHOUT_RUN_REASONS,

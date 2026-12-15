@@ -222,6 +222,7 @@ const toNote = (row: NoteRow, attachments: AttachmentRow[]): TaskNote =>
     station: row.station === null ? null : StationName.of(row.station),
     stationId: StationId.of(row.stationId),
     body: TaskNoteBody.of(row.body),
+    notice: row.notice,
     at: row.at,
     voice: Voice.of({
       kind: row.voice,
@@ -1273,6 +1274,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           station: note.station?.value ?? null,
           stationId: note.stationId.value,
           body: note.body.value,
+          notice: note.notice,
           at: note.at,
           anchor: note.anchor?.parts ?? null,
           answeredAt: note.answeredAt,

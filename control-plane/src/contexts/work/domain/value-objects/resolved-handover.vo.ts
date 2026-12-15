@@ -7,6 +7,8 @@ interface HandoverNote {
   readonly body: TaskNoteBody;
   readonly account: TaskNoteBody | null;
   readonly attachments: readonly Attachment[];
+  // What Spotlight found under the note, which the body ends with; absent when it found nothing.
+  readonly notice?: string;
 }
 
 export type ResolvedHandover =
@@ -32,8 +34,8 @@ export const ResolvedHandover = {
     const body = TaskNoteBody.of(`${handover.body.value}\n\n${notice}`);
 
     return handover.kind === 'pass'
-      ? { ...handover, body, account: body }
-      : { ...handover, body };
+      ? { ...handover, body, account: body, notice }
+      : { ...handover, body, notice };
   },
 
   suggestsClosing: (handover: ResolvedHandover): boolean =>

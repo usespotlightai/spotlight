@@ -183,3 +183,23 @@ describe('TaskNote', () => {
     expect(gone.toldOn(null).value).toBe('Reproduced on restart.');
   });
 });
+
+describe('a station’s note with what Spotlight found under it (R11-P3-59)', () => {
+  const NOTICE =
+    '**Spotlight could not confirm this note’s checks from the run’s commands.**\n- It says the tests pass, but the run ran no test command Spotlight recognises.\nRun them again before relying on the note.';
+
+  it('reads in its own words without the notice its body ends with', () => {
+    const note = aNote({
+      body: TaskNoteBody.of(`Rebase onto the base branch.\n\n${NOTICE}`),
+      notice: NOTICE,
+    });
+
+    expect(note.notice).toBe(NOTICE);
+    expect(note.ownWords).toBe('Rebase onto the base branch.');
+    expect(aNote().ownWords).toBe('Reproduced on restart.');
+  });
+
+  it('never carries a notice its body does not end with', () => {
+    expect(() => aNote({ notice: NOTICE })).toThrow(InconsistentStateError);
+  });
+});

@@ -224,6 +224,8 @@ export const taskNote = pgTable(
     station: text('station'),
     stationId: text('station_id').notNull(),
     body: text('body').notNull(),
+    // What Spotlight found under a station's note, which the body ends with after the note's own words (R11-P3-59).
+    notice: text('notice'),
     at: timestamptz('at').notNull(),
     voice: voice('voice').notNull().default('station'),
     authorId: text('author_id'),

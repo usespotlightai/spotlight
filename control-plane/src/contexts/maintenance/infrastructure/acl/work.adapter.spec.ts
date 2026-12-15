@@ -25,6 +25,7 @@ const noteOf = (over: Partial<HistoryNote>): HistoryNote => ({
   voice: 'person',
   author: UserId.of('user_1'),
   text: 'Write it as the glossary says: run, not job',
+  ownWords: 'Write it as the glossary says: run, not job',
   at: AT,
   movedBy: null,
   ...over,
@@ -157,5 +158,45 @@ describe('Work, what ordered a run', () => {
       runId: RunId.of('run_build'),
       stationId: IMPLEMENTATION,
     });
+  });
+});
+
+describe('Work, a reviewing station’s note in its own words (R11-P3-59)', () => {
+  const NOTICE =
+    '**Spotlight could not confirm this note’s checks from the run’s commands.**\n- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.\nRun them again before relying on the note.';
+  const review = noteOf({
+    kind: 'passed',
+    voice: 'station',
+    author: null,
+    text: `Rebase onto the base branch.\n\n${NOTICE}`,
+    ownWords: 'Rebase onto the base branch.',
+  });
+
+  it('reads a hand-over note without what Spotlight found under it', async () => {
+    const history = partial<TaskHistoryPort>({
+      handoverNotes: async () => [{ ...review, runId: RunId.of('run_review') }],
+    });
+    const adapter = new Work(
+      history,
+      partial<WorkTaskLookupPort>({}),
+      partial<FiledTasksPort>({}),
+      partial<TaskRunOutputsPort>({}),
+    );
+
+    expect(await adapter.handoverNotes([RunId.of('run_review')])).toEqual([
+      {
+        runId: RunId.of('run_review'),
+        position: 3,
+        text: 'Rebase onto the base branch.',
+        at: AT,
+      },
+    ]);
+  });
+
+  it('reads the own words of a station’s note at a position, and nothing of a person’s', async () => {
+    expect(await work(review).ownWordsAt(TASK, 3)).toBe(
+      'Rebase onto the base branch.',
+    );
+    expect(await work(noteOf({})).ownWordsAt(TASK, 3)).toBeNull();
   });
 });

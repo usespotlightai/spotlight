@@ -127,6 +127,9 @@ export interface WorkPort {
 
   handoverNotes(runIds: readonly RunId[]): Promise<HandoverNote[]>;
 
+  // What a station's run wrote in the note at this position, without what Spotlight found under it; null when no run wrote it.
+  ownWordsAt(taskId: TaskId, position: number): Promise<string | null>;
+
   // For the runs whose work the line moved back to their station after they handed it on, with no run or person moving it: the happening the line's rule reacted to, or null where the move names none.
   lineReturnsOf(
     runIds: readonly RunId[],

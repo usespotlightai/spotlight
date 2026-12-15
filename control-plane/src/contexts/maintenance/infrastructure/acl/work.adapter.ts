@@ -220,12 +220,19 @@ export class Work implements WorkPort {
             {
               runId: note.runId,
               position: note.position,
-              text: note.text,
+              // The station's own words: what Spotlight found under its note is about the station's own commands (R11-P3-59).
+              text: note.ownWords,
               at: note.at,
             },
           ]
         : [],
     );
+  }
+
+  async ownWordsAt(taskId: TaskId, position: number): Promise<string | null> {
+    const note = await this.history.note(taskId, position);
+
+    return note?.voice === 'station' ? note.ownWords : null;
   }
 
   lineReturnsOf(

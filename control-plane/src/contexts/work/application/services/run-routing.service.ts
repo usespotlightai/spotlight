@@ -65,6 +65,7 @@ export class RunRouting {
     return {
       line,
       body: handover.body,
+      notice: handover.notice ?? null,
       at: this.clock.now(),
       voice: Voice.station(run),
       attachments: handover.attachments,

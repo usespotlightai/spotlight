@@ -229,6 +229,7 @@ import { PatternViews } from '@maintenance/application/services/pattern-views.se
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { ReviewsInOwnWords } from '@maintenance/application/services/reviews-in-own-words.service';
 import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { TeamCorrections } from '@maintenance/application/services/team-corrections.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
@@ -249,6 +250,10 @@ import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  REVIEWS_TO_REREAD,
+  type ReviewsToRereadRepository,
+} from '@maintenance/domain/repositories/reviews-to-reread.repository';
 import {
   RUN_DIGESTS,
   type RunDigestRepository,
@@ -301,7 +306,10 @@ import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/ma
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
 import { DrizzleCorrectionsWithoutRun } from '@maintenance/infrastructure/persistence/drizzle/ledgers/corrections-without-run.ledger';
 import { DrizzleUsageDigests } from '@maintenance/infrastructure/persistence/drizzle/readers/usage-digests.reader';
-import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
+import {
+  DrizzleCorrectionRepository,
+  DrizzleReviewsToReread,
+} from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
 import { DrizzleLessonRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/lesson.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
@@ -667,6 +675,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new AssistCorrectionGrouper(sessions),
   },
   { provide: CORRECTIONS, useClass: DrizzleCorrectionRepository },
+  { provide: REVIEWS_TO_REREAD, useClass: DrizzleReviewsToReread },
   { provide: CORRECTIONS_WITHOUT_RUN, useClass: DrizzleCorrectionsWithoutRun },
   {
     provide: PATTERNS,
@@ -1069,6 +1078,39 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: ReviewsInOwnWords,
+    inject: [
+      REVIEWS_TO_REREAD,
+      CORRECTIONS,
+      PATTERNS,
+      TASK_GROUPINGS,
+      WORK,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      reviews: ReviewsToRereadRepository,
+      corrections: CorrectionRepository,
+      patterns: PatternRepository,
+      groupings: TaskGroupingRepository,
+      work: WorkPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new ReviewsInOwnWords(
+        reviews,
+        corrections,
+        patterns,
+        groupings,
+        work,
+        clock,
+        transaction,
+        logger,
+      ),
+  },
+  {
     provide: FollowThrough,
     inject: [
       PATTERNS,
@@ -1385,6 +1427,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CatchUpRunDigests,
       AttributeCorrections,
       ReadOutsideCauses,
+      ReviewsInOwnWords,
       GroupCorrections,
       FollowThrough,
       UsageDetectionSchedules,
@@ -1396,6 +1439,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       catchingUp: CatchUpRunDigests,
       attributing: AttributeCorrections,
       reading: ReadOutsideCauses,
+      rewording: ReviewsInOwnWords,
       grouping: GroupCorrections,
       following: FollowThrough,
       detecting: UsageDetectionSchedules,
@@ -1408,6 +1452,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           catchingUp,
           attributing,
           reading,
+          rewording,
           grouping,
           following,
           detecting,

@@ -422,6 +422,29 @@ export class Correction extends EventRecorder {
         );
   }
 
+  // An agent's review classified before grouping told the reviewer's own words from what Spotlight found under its note, or from how it asked the agent to check the work again (R11-P3-59): its text becomes the reviewer's own words, and one classified as a mistake is grouped again on them.
+  groupedAgainInReviewersWords(words: string): Correction {
+    const text = textOf(words);
+    const regrouped = this.s.classification?.verdict === 'pattern';
+
+    if (
+      this.s.source !== 'agent-review' ||
+      !nonEmpty(text) ||
+      (text === this.s.text && !regrouped)
+    ) {
+      return this;
+    }
+
+    return Correction.faultFrom(
+      this,
+      new Correction({
+        ...this.s,
+        text,
+        classification: regrouped ? null : this.s.classification,
+      }),
+    );
+  }
+
   // A cause outside the station found after it was recorded: it is classified again with the cause known. A retraction is made only by retractedBy, which records who and when.
   causedOutside(outside: OutsideCause): Correction {
     if (this.s.outside !== null || outside === 'retracted') {
