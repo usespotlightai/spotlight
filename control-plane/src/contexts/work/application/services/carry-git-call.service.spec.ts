@@ -1,4 +1,7 @@
-import type { GitCall } from '@github/application/ports/repository-git.port';
+import type {
+  GitAnswer,
+  GitCall,
+} from '@github/application/ports/repository-git.port';
 import type { LeasedWork } from '@runners/application/ports/runners.port';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -77,34 +80,54 @@ const forwarded: GitCall = { ...push, path: '/forwarded' };
 
 const REFUSED = { status: 200, headers: {}, body: null };
 
-const pushing = (...refs: readonly string[]): ReceivePackPort => {
-  const updates = refs.map((ref) =>
-    RefUpdate.of({ ref, from: 'a'.repeat(40), to: PUSHED, rewrites: false }),
-  );
-
-  return {
-    read: vi.fn(async (): Promise<PushRead> => ({
-      kind: 'read',
-      push: {
-        updates,
-        call: forwarded,
-        reported: (answer, accepted) => ({
-          ...answer,
-          body: {
-            async *[Symbol.asyncIterator]() {
-              yield new Uint8Array();
-              await accepted(updates);
-            },
-          },
-        }),
-        refused: vi.fn(async (reason: string) => ({
-          ...REFUSED,
-          headers: { reason },
-        })),
-      },
-    })),
-  };
+const heads: GitCall = {
+  method: 'GET',
+  path: '/info/refs',
+  search: '?service=git-receive-pack',
+  headers: {},
+  body: null,
 };
+
+const LANDED = 'landed';
+const MOVED: Readonly<Record<string, string>> = { [LANDED]: 'yes' };
+
+const reporting =
+  (report: 'kept' | 'lost') =>
+  (...refs: readonly string[]): ReceivePackPort => {
+    const updates = refs.map((ref) =>
+      RefUpdate.of({ ref, from: 'a'.repeat(40), to: PUSHED, rewrites: false }),
+    );
+
+    return {
+      read: vi.fn(async (): Promise<PushRead> => ({
+        kind: 'read',
+        push: {
+          updates,
+          call: forwarded,
+          headsCall: heads,
+          reported: (answer, outcome) => ({
+            ...answer,
+            body: {
+              async *[Symbol.asyncIterator]() {
+                yield new Uint8Array();
+                await (report === 'kept'
+                  ? outcome.accepted(updates)
+                  : outcome.unknown());
+              },
+            },
+          }),
+          landed: async (answer) =>
+            answer.headers[LANDED] === 'yes' ? updates : [],
+          refused: vi.fn(async (reason: string) => ({
+            ...REFUSED,
+            headers: { reason },
+          })),
+        },
+      })),
+    };
+  };
+
+const pushing = reporting('kept');
 
 const delivery = (workspaceId = 'ws_1', backlogId = 'station_1') =>
   lineMapOf({
@@ -264,10 +287,23 @@ const carrying = (
   receivePack: ReceivePackPort = pushing('refs/heads/fix/icons'),
 ) => {
   const git = {
-    call: vi.fn(async () => ({ status: 200, headers: {}, body: null })),
+    call: vi.fn(
+      async (
+        _workspaceId: WorkspaceId,
+        _repository: Repository,
+        _call: GitCall,
+      ): Promise<GitAnswer> => ({ status: 200, headers: {}, body: null }),
+    ),
   };
   const checks = { leasedWork: vi.fn(async () => checking) };
   const leases = { leaseOf: vi.fn(async () => held) };
+  const clock = { now: () => NOW, sleep: vi.fn(async () => {}) };
+  const logger = {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  };
   const tasks = {
     find: vi.fn(async () => existing),
     startingFrom: vi.fn(async () => []),
@@ -301,11 +337,11 @@ const carrying = (
     checks,
     leases,
     receivePack,
-    { now: () => NOW, sleep: async () => {} },
-    { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    clock,
+    logger,
   );
 
-  return { service, git, checks, leases, tasks };
+  return { service, git, checks, leases, tasks, logger, clock };
 };
 
 describe('CarryGitCall', () => {
@@ -483,6 +519,162 @@ describe('CarryGitCall', () => {
         each.commit.value,
       ]),
     ).toEqual([['acme/widgets', PUSHED]]);
+  });
+
+  describe('a task run’s push whose report is lost', () => {
+    const own = () => `refs/heads/${task().branch.value}`;
+
+    const savedHeads = (tasks: { save: { mock: { calls: Task[][] } } }) =>
+      firstOf(tasks.save.mock.calls)?.[0]?.pushedHeads.map((each) => [
+        each.repository.value,
+        each.commit.value,
+      ]) ?? [];
+
+    const drained = async (
+      body: AsyncIterable<Uint8Array> | null | undefined,
+    ) => {
+      for await (const _ of body ?? []) {
+        continue;
+      }
+    };
+
+    it('keeps the pushed commit when GitHub sent no answer but the branch now points at it', async () => {
+      const { service, git, tasks } = carrying(
+        claimedBy('runner_1'),
+        task(),
+        undefined,
+        null,
+        null,
+        pushing(own()),
+      );
+      git.call.mockImplementation(async (_ws, _repo, carried) => {
+        if (carried === heads) {
+          return { status: 200, headers: MOVED, body: null };
+        }
+        throw new Error('other side closed');
+      });
+
+      await expect(
+        service.carry('run_1', 'runner_1', 'widgets', 'git-receive-pack', push),
+      ).rejects.toThrow('other side closed');
+
+      expect(git.call).toHaveBeenLastCalledWith(
+        WorkspaceId.of('ws_1'),
+        Repository.of('acme/widgets'),
+        heads,
+      );
+      expect(savedHeads(tasks)).toEqual([['acme/widgets', PUSHED]]);
+    });
+
+    it('keeps the pushed commit when the report never arrives but the branch now points at it', async () => {
+      const { service, git, tasks } = carrying(
+        claimedBy('runner_1'),
+        task(),
+        undefined,
+        null,
+        null,
+        reporting('lost')(own()),
+      );
+      git.call.mockImplementation(async (_ws, _repo, carried) => ({
+        status: 200,
+        headers: carried === heads ? MOVED : {},
+        body: null,
+      }));
+
+      const answer = await service.carry(
+        'run_1',
+        'runner_1',
+        'widgets',
+        'git-receive-pack',
+        push,
+      );
+      await drained(answer?.body);
+
+      expect(savedHeads(tasks)).toEqual([['acme/widgets', PUSHED]]);
+    });
+
+    it('keeps nothing when the branch does not point at the pushed commit', async () => {
+      const { service, git, tasks } = carrying(
+        claimedBy('runner_1'),
+        task(),
+        undefined,
+        null,
+        null,
+        reporting('lost')(own()),
+      );
+
+      const answer = await service.carry(
+        'run_1',
+        'runner_1',
+        'widgets',
+        'git-receive-pack',
+        push,
+      );
+      await drained(answer?.body);
+
+      expect(git.call).toHaveBeenLastCalledWith(
+        WorkspaceId.of('ws_1'),
+        Repository.of('acme/widgets'),
+        heads,
+      );
+      expect(tasks.save).not.toHaveBeenCalled();
+    });
+
+    it('keeps nothing, and says so, when it cannot read the heads', async () => {
+      const { service, git, tasks, logger, clock } = carrying(
+        claimedBy('runner_1'),
+        task(),
+        undefined,
+        null,
+        null,
+        reporting('lost')(own()),
+      );
+      git.call.mockImplementation(async (_ws, _repo, carried) => {
+        if (carried === heads) {
+          throw new Error('other side closed');
+        }
+        return { status: 200, headers: {}, body: null };
+      });
+
+      const answer = await service.carry(
+        'run_1',
+        'runner_1',
+        'widgets',
+        'git-receive-pack',
+        push,
+      );
+      await drained(answer?.body);
+
+      expect(git.call).toHaveBeenCalledTimes(4);
+      expect(clock.sleep).toHaveBeenCalledTimes(2);
+      expect(tasks.save).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.anything(),
+        'Could not read whether a push with no report landed',
+      );
+    });
+
+    it('reads no heads for a push GitHub reported', async () => {
+      const { service, git } = carrying(
+        claimedBy('runner_1'),
+        task(),
+        undefined,
+        null,
+        null,
+        pushing(own()),
+      );
+
+      const answer = await service.carry(
+        'run_1',
+        'runner_1',
+        'widgets',
+        'git-receive-pack',
+        push,
+      );
+      await drained(answer?.body);
+
+      expect(git.call).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('carries no push from a chat to a repository it did not check out', async () => {

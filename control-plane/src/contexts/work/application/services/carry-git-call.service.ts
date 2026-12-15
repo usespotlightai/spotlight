@@ -27,9 +27,12 @@ import type {
 } from '@work/application/services/run-works.service';
 import { WorkNotLeasedError } from '@work/domain/exceptions/work-not-leased.error';
 import { ReviewGitAccess } from '@work/domain/services/review-git-access';
+import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 const PUSH = 'git-receive-pack';
 const OK = 200;
+const HEADS_ATTEMPTS = 3;
+const HEADS_PAUSE_MS = 2_000;
 
 interface AllowedRepository extends CheckedRepository {
   readonly work: RunWork | null;
@@ -79,33 +82,29 @@ export class CarryGitCall {
     }
 
     const { push } = checked;
-    const answered = await this.git.call(
-      allowed.workspaceId,
-      allowed.repository,
-      {
+    const work = allowed.work;
+    const pushing = push !== null && work !== null ? { push, work } : null;
+    const answered = await this.git
+      .call(allowed.workspaceId, allowed.repository, {
         method: checked.call.method,
         path: checked.call.path,
         search: checked.call.search,
         headers: checked.call.headers,
         body: checked.call.body,
-      },
-    );
+      })
+      .catch(async (error: unknown) => {
+        if (pushing) {
+          await this.landed(allowed, pushing.work, pushing.push);
+        }
+        throw error;
+      });
 
-    const work = allowed.work;
     const answer =
-      push !== null && work !== null && answered.status === OK
-        ? push.reported(answered, (updates) =>
-            work.pushed(allowed.repository, updates).catch((error: unknown) => {
-              this.logger.error(
-                {
-                  err: error,
-                  workspaceId: allowed.workspaceId.value,
-                  repository: allowed.repository.value,
-                },
-                'Could not keep the commit a task run pushed',
-              );
-            }),
-          )
+      pushing !== null && answered.status === OK
+        ? pushing.push.reported(answered, {
+            accepted: (updates) => this.kept(allowed, pushing.work, updates),
+            unknown: () => this.landed(allowed, pushing.work, pushing.push),
+          })
         : answered;
 
     return {
@@ -113,6 +112,56 @@ export class CarryGitCall {
       headers: answer.headers,
       body: answer.body,
     };
+  }
+
+  private async kept(
+    allowed: AllowedRepository,
+    work: RunWork,
+    updates: readonly RefUpdate[],
+  ): Promise<void> {
+    await work.pushed(allowed.repository, updates).catch((error: unknown) => {
+      this.logger.error(
+        {
+          err: error,
+          workspaceId: allowed.workspaceId.value,
+          repository: allowed.repository.value,
+        },
+        'Could not keep the commit a task run pushed',
+      );
+    });
+  }
+
+  // GitHub may have applied a push whose report was lost, so keep each pushed commit its branch now points at.
+  private async landed(
+    allowed: AllowedRepository,
+    work: RunWork,
+    push: Push,
+  ): Promise<void> {
+    for (let attempt = 1; attempt <= HEADS_ATTEMPTS; attempt++) {
+      if (attempt > 1) {
+        await this.clock.sleep(HEADS_PAUSE_MS);
+      }
+
+      const landed = await this.git
+        .call(allowed.workspaceId, allowed.repository, push.headsCall)
+        .then((heads) => (heads.status === OK ? push.landed(heads) : null))
+        .catch(() => null);
+
+      if (landed) {
+        if (landed.length > 0) {
+          await this.kept(allowed, work, landed);
+        }
+        return;
+      }
+    }
+
+    this.logger.warn(
+      {
+        workspaceId: allowed.workspaceId.value,
+        repository: allowed.repository.value,
+      },
+      'Could not read whether a push with no report landed',
+    );
   }
 
   private async checkedPush(

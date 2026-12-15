@@ -285,22 +285,37 @@ describe('GitReceivePack, reading the commands of a push', () => {
 });
 
 describe('GitReceivePack, reading what GitHub took from a push', () => {
-  const reported = async (
-    report: string,
+  const settled = async (
+    body: AsyncIterable<Uint8Array> | null,
     capabilities = 'report-status',
-  ): Promise<readonly string[]> => {
+  ): Promise<{ taken: readonly string[] | 'unknown'; sent: string }> => {
     const push = await read(
       call(request(capabilities, 'refs/heads/fix', 'refs/heads/other')),
     );
-    const taken: string[] = [];
+    let taken: readonly string[] | 'unknown' = [];
     const answer = push.reported(
-      { status: 200, headers: {}, body: chunked(report, 5) },
-      async (updates) => {
-        taken.push(...updates.map((each) => each.ref));
+      { status: 200, headers: {}, body },
+      {
+        accepted: async (updates) => {
+          taken = updates.map((each) => each.ref);
+        },
+        unknown: async () => {
+          taken = 'unknown';
+        },
       },
     );
+    const sent = await text(answer.body).catch(() => 'cut');
 
-    expect(await text(answer.body)).toBe(report);
+    return { taken, sent };
+  };
+
+  const reported = async (
+    report: string,
+    capabilities = 'report-status',
+  ): Promise<readonly string[] | 'unknown'> => {
+    const { taken, sent } = await settled(chunked(report, 5), capabilities);
+
+    expect(sent).toBe(report);
     return taken;
   };
 
@@ -338,5 +353,119 @@ describe('GitReceivePack, reading what GitHub took from a push', () => {
         `${pkt('unpack index-pack failed\n')}${pkt('ng refs/heads/fix unpacker error\n')}0000`,
       ),
     ).toEqual([]);
+  });
+
+  it('takes nothing when GitHub rejects every ref', async () => {
+    expect(
+      await reported(
+        `${pkt('unpack ok\n')}${pkt('ng refs/heads/fix stale info\n')}${pkt('ng refs/heads/other stale info\n')}0000`,
+      ),
+    ).toEqual([]);
+  });
+
+  it('knows no result when the answer ends before a report', async () => {
+    expect(await reported(pkt('\u0002remote: working\n'))).toBe('unknown');
+  });
+
+  it('knows no result when GitHub sends no answer body', async () => {
+    expect((await settled(null)).taken).toBe('unknown');
+  });
+
+  it('knows no result when the answer is cut off', async () => {
+    const cut: AsyncIterable<Uint8Array> = {
+      async *[Symbol.asyncIterator]() {
+        yield encoder.encode(pkt('unpack ok\n'));
+        throw new Error('other side closed');
+      },
+    };
+
+    expect(await settled(cut)).toEqual({ taken: 'unknown', sent: 'cut' });
+  });
+});
+
+describe('GitReceivePack, reading the answer to a push of nothing', () => {
+  it('settles it with no report', async () => {
+    const push = await read(call('0000'));
+    let unknown = false;
+    const answer = push.reported(
+      { status: 200, headers: {}, body: null },
+      {
+        accepted: async () => {},
+        unknown: async () => {
+          unknown = true;
+        },
+      },
+    );
+
+    await text(answer.body);
+    expect(unknown).toBe(false);
+  });
+});
+
+describe('GitReceivePack, reading where a push with no report landed', () => {
+  const advertised = (...heads: readonly (readonly [string, string])[]) =>
+    [
+      pkt('# service=git-receive-pack\n'),
+      '0000',
+      ...heads.map(([sha, ref], at) =>
+        pkt(
+          `${sha} ${ref}${at === 0 ? '\u0000report-status delete-refs' : ''}\n`,
+        ),
+      ),
+      '0000',
+    ].join('');
+
+  const landed = async (
+    advertisement: string,
+  ): Promise<readonly string[] | null> => {
+    const push = await read(
+      call(request('report-status', 'refs/heads/fix', 'refs/heads/other')),
+    );
+    const updates = await push.landed({
+      status: 200,
+      headers: {},
+      body: chunked(advertisement, 9),
+    });
+
+    return updates?.map((each) => each.ref) ?? null;
+  };
+
+  it('reads the heads with a receive-pack advertisement', async () => {
+    const push = await read(call(request('report-status', 'refs/heads/fix')));
+
+    expect(push.headsCall).toMatchObject({
+      method: 'GET',
+      path: '/info/refs',
+      search: '?service=git-receive-pack',
+      body: null,
+    });
+  });
+
+  it('takes each pushed ref whose head is now the pushed commit', async () => {
+    expect(
+      await landed(
+        advertised(
+          [OLD, 'refs/heads/main'],
+          [NEW, 'refs/heads/fix'],
+          [OLD, 'refs/heads/other'],
+        ),
+      ),
+    ).toEqual(['refs/heads/fix']);
+  });
+
+  it('takes nothing when no pushed ref moved', async () => {
+    expect(
+      await landed(
+        advertised([OLD, 'refs/heads/fix'], [OLD, 'refs/heads/other']),
+      ),
+    ).toEqual([]);
+  });
+
+  it('takes no commit another ref points at', async () => {
+    expect(await landed(advertised([NEW, 'refs/heads/main']))).toEqual([]);
+  });
+
+  it('reads nothing from an answer that is no advertisement', async () => {
+    expect(await landed('<html>sign in</html>')).toBeNull();
   });
 });

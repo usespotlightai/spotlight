@@ -16,6 +16,14 @@ const FIRST_BUFFER_BYTES = 64 * 1024;
 const MOST_DRAIN_MS = 30_000;
 const BAND_DATA = 1;
 const MOST_REPORT_BYTES = 1024 * 1024;
+const MOST_HEADS_BYTES = 64 * 1024 * 1024;
+const HEADS_CALL: GitCallDto = {
+  method: 'GET',
+  path: '/info/refs',
+  search: '?service=git-receive-pack',
+  headers: { 'user-agent': 'git/spotlight' },
+  body: null,
+};
 const BAND_BYTES: Readonly<Record<string, number>> = {
   'side-band-64k': 65515,
   'side-band': 995,
@@ -219,7 +227,8 @@ const packetsIn = (bytes: Uint8Array): readonly Uint8Array[] | null => {
   return packets;
 };
 
-const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> => {
+// Null when the bytes hold no whole report, so the push's result is unknown.
+const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> | null => {
   const outer = packetsIn(report) ?? [];
   const banded =
     outer.length > 0 &&
@@ -234,8 +243,13 @@ const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> => {
       ) ?? [])
     : outer;
   const lines = status.map((each) => decoder.decode(each).trimEnd());
+  const [first = ''] = lines;
 
-  if (lines[0] !== 'unpack ok') {
+  if (!first.startsWith('unpack ')) {
+    return null;
+  }
+
+  if (first !== 'unpack ok') {
     return new Set();
   }
 
@@ -244,6 +258,51 @@ const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> => {
       .filter((each) => each.startsWith('ok '))
       .map((each) => each.slice('ok '.length)),
   );
+};
+
+const bytesOf = async (
+  body: AsyncIterable<Uint8Array>,
+  most: number,
+): Promise<Uint8Array | null> => {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+
+  for await (const part of body) {
+    size += part.length;
+
+    if (size > most) {
+      return null;
+    }
+
+    parts.push(part);
+  }
+
+  return joined(parts);
+};
+
+// Null unless the bytes are git's advertisement of the heads a push may update.
+const headsIn = (
+  advertisement: Uint8Array,
+): ReadonlyMap<string, string> | null => {
+  const [service = new Uint8Array(), ...packets] =
+    packetsIn(advertisement) ?? [];
+
+  if (decoder.decode(service).trimEnd() !== '# service=git-receive-pack') {
+    return null;
+  }
+
+  const heads = new Map<string, string>();
+
+  for (const packet of packets) {
+    const [line = ''] = decoder.decode(packet).trimEnd().split('\0');
+    const [sha = '', ref = ''] = line.split(' ');
+
+    if (nonEmpty(ref)) {
+      heads.set(ref, sha.toLowerCase());
+    }
+  }
+
+  return heads;
 };
 
 const reportOf = (
@@ -333,12 +392,9 @@ export class GitReceivePack implements ReceivePackPort {
             },
           },
         },
-        reported(answer, accepted): GitAnswerDto {
+        headsCall: HEADS_CALL,
+        reported(answer, outcome): GitAnswerDto {
           const body = answer.body;
-
-          if (!body) {
-            return answer;
-          }
 
           return {
             ...answer,
@@ -346,27 +402,54 @@ export class GitReceivePack implements ReceivePackPort {
               async *[Symbol.asyncIterator]() {
                 const parts: Uint8Array[] = [];
                 let size = 0;
+                let settled = false;
 
-                for await (const part of body) {
-                  if (size <= MOST_REPORT_BYTES) {
-                    parts.push(part);
-                    size += part.length;
+                try {
+                  for await (const part of body ?? []) {
+                    if (size <= MOST_REPORT_BYTES) {
+                      parts.push(part);
+                      size += part.length;
+                    }
+                    yield part;
                   }
-                  yield part;
-                }
 
-                const refs =
-                  size <= MOST_REPORT_BYTES
-                    ? acceptedRefsIn(joined(parts))
-                    : new Set<string>();
-                const done = updates.filter((each) => refs.has(each.ref));
+                  const refs =
+                    size <= MOST_REPORT_BYTES
+                      ? acceptedRefsIn(joined(parts))
+                      : null;
 
-                if (done.length > 0) {
-                  await accepted(done);
+                  if (refs) {
+                    settled = true;
+                    const done = updates.filter((each) => refs.has(each.ref));
+
+                    if (done.length > 0) {
+                      await outcome.accepted(done);
+                    }
+                  }
+                } finally {
+                  if (!settled && updates.length > 0) {
+                    await outcome.unknown();
+                  }
                 }
               },
             },
           };
+        },
+        async landed(
+          heads: GitAnswerDto,
+        ): Promise<readonly RefUpdate[] | null> {
+          const advertisement = heads.body
+            ? await bytesOf(heads.body, MOST_HEADS_BYTES)
+            : null;
+          const now = advertisement && headsIn(advertisement);
+
+          if (!now) {
+            return null;
+          }
+
+          return updates.filter(
+            (each) => !each.deletes && now.get(each.ref) === each.to.value,
+          );
         },
         async refused(reason: string): Promise<GitAnswerDto> {
           await drained(rest);
