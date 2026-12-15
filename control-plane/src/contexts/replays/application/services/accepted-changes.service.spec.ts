@@ -94,4 +94,20 @@ describe('AcceptedChanges', () => {
     expect((await of(['cs_push']))?.source).toBe('pull-request');
     expect((await of(['cs_own', 'cs_push']))?.source).toBe('pull-request');
   });
+
+  it('gives the judge the accepted run’s journalled change over its own stack, which diffs from where the run began and so holds the commits of a base it rebased onto (R11-P3-60)', async () => {
+    const changes = changesOf();
+
+    expect(
+      await changes.of(
+        AcceptedReference.of({
+          run: RunId.of('accepted_edited'),
+          stacks: ['cs_own'],
+        }),
+      ),
+    ).toEqual({
+      source: 'accepted-run',
+      hunks: [expect.objectContaining({ id: 'accepted_edited' })],
+    });
+  });
 });

@@ -96,20 +96,36 @@ export const referenceQuestionOf = (
 ): ReferenceQuestion =>
   reference.source === 'accepted-handover' ? 'handover' : 'change';
 
+/** What the accepted run's pinned stacks hold: their hunks, and whether a person pushed any of them. */
+export interface PinnedChange {
+  readonly hunks: readonly JudgedHunk[];
+  readonly pushed: boolean;
+}
+
 /**
- * What the run people accepted gives the judge where its pinned stacks give no change: the change the run made, or,
- * where it changed no file and pinned no stack, the note it handed the task over with. A run that pinned a stack
- * changed code, so its note is never the reference.
+ * What a replay is compared with. A person's push is the pull request's change. Otherwise it is the accepted run's
+ * own change as its journal holds it: diffed from where the run last branched off its base branch, as a replay's own
+ * change is, so a run that rebased onto a moved base does not hand the judge other tasks' commits. Its stacks diff
+ * from where the run began, so they serve only where the journal holds no change. A run that changed no file and
+ * pinned no stack gives the note it handed the task over with; one that pinned a stack changed code, so its note is
+ * never the reference.
  */
-export const acceptedChangeOfRun = (
+export const acceptedChangeOf = (
+  pinned: PinnedChange,
   run: {
     readonly hunks: readonly JudgedHunk[];
     readonly handover: JudgedHandover | null;
   } | null,
   pinnedStacks: boolean,
 ): AcceptedChange | null => {
+  if (pinned.pushed && pinned.hunks.length > 0) {
+    return { source: 'pull-request', hunks: pinned.hunks };
+  }
   if (run && run.hunks.length > 0) {
     return { source: 'accepted-run', hunks: run.hunks };
+  }
+  if (pinned.hunks.length > 0) {
+    return { source: 'accepted-run', hunks: pinned.hunks };
   }
 
   return !pinnedStacks && run?.handover

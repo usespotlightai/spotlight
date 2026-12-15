@@ -1,6 +1,6 @@
 import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judge-reason.error';
 import {
-  acceptedChangeOfRun,
+  acceptedChangeOf,
   type JudgedHandover,
   type JudgedStep,
   JudgeEvidence,
@@ -230,26 +230,63 @@ const HUNK = {
   lines: ['-a', '+b'],
 };
 
-describe('acceptedChangeOfRun', () => {
-  it('is the change the accepted run made, before its note', () => {
+const STACKED = {
+  id: 'qa-tidepool:api/src/probes.ts#0',
+  path: 'api/src/probes.ts',
+  header: '@@ -1,2 +1,3 @@',
+  lines: [
+    '-a',
+    '+b',
+    '+status_code 100-599, from another task merged under the run',
+  ],
+};
+
+const NO_STACK = { hunks: [], pushed: false };
+
+describe('acceptedChangeOf', () => {
+  it('is the pull request where a person pushed', () => {
     expect(
-      acceptedChangeOfRun({ hunks: [HUNK], handover: HANDED_OVER }, false),
+      acceptedChangeOf(
+        { hunks: [STACKED], pushed: true },
+        { hunks: [HUNK], handover: null },
+        true,
+      ),
+    ).toEqual({ source: 'pull-request', hunks: [STACKED] });
+  });
+
+  it('is the accepted run’s journalled change, not its stack, so a run that rebased onto a moved base gives only its own change (R11-P3-60)', () => {
+    expect(
+      acceptedChangeOf(
+        { hunks: [STACKED], pushed: false },
+        { hunks: [HUNK], handover: HANDED_OVER },
+        true,
+      ),
     ).toEqual({ source: 'accepted-run', hunks: [HUNK] });
+  });
+
+  it('is the run’s stack where its journal holds no change', () => {
+    expect(
+      acceptedChangeOf(
+        { hunks: [STACKED], pushed: false },
+        { hunks: [], handover: null },
+        true,
+      ),
+    ).toEqual({ source: 'accepted-run', hunks: [STACKED] });
   });
 
   it('is the note the run handed over with, where it changed no file and pinned no stack', () => {
     expect(
-      acceptedChangeOfRun({ hunks: [], handover: HANDED_OVER }, false),
+      acceptedChangeOf(NO_STACK, { hunks: [], handover: HANDED_OVER }, false),
     ).toEqual({ source: 'accepted-handover', handover: HANDED_OVER });
   });
 
   it('is nothing for a run that pinned a stack, changed no file the judge can see, or handed nothing over', () => {
     expect(
-      acceptedChangeOfRun({ hunks: [], handover: HANDED_OVER }, true),
+      acceptedChangeOf(NO_STACK, { hunks: [], handover: HANDED_OVER }, true),
     ).toBeNull();
     expect(
-      acceptedChangeOfRun({ hunks: [], handover: null }, false),
+      acceptedChangeOf(NO_STACK, { hunks: [], handover: null }, false),
     ).toBeNull();
-    expect(acceptedChangeOfRun(null, false)).toBeNull();
+    expect(acceptedChangeOf(NO_STACK, null, false)).toBeNull();
   });
 });
