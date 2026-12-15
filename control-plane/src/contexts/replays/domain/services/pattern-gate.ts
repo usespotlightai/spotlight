@@ -214,7 +214,12 @@ export const patternGateOf = (input: {
   const gated = input.gate ?? null;
   const gateTasks = gated?.tasks ?? aim;
   const gateSeed = gated?.seed ?? seed;
-  const searchedDrop = signalDropOf(aim, seed, input.searched);
+  // On the tasks the screen counts, so a station-wide pattern's drop is read on every searched task.
+  const searchedDrop = signalDropOf(
+    { isPatternTask: (task) => aim.screensOn(task) },
+    seed,
+    input.searched,
+  );
   const heldOutDrop = signalDropOf(gateTasks, gateSeed, input.heldOut);
   const bar = gated?.bar;
 

@@ -1,5 +1,6 @@
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+import { JUDGE_MODELS } from '@replays/domain/value-objects/judge-model';
 import { isJudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
 import {
   PAIR_ORDERS,
@@ -13,10 +14,12 @@ export const CHANGE_JUDGE_PURPOSE = 'replays.change-judge';
 
 export const SIDE_BY_SIDE_JUDGE_PURPOSE = 'replays.side-by-side-judge';
 
+// basedOnRun gives the session the judged run's working copy, never its model: models pins the judge's.
 export interface RoundSession {
   readonly purpose: string;
   readonly key: string;
   readonly basedOnRun: string;
+  readonly models: typeof JUDGE_MODELS;
 }
 
 const keyOf = (...parts: readonly (string | number)[]): string =>
@@ -54,6 +57,7 @@ export const changeSessionOf = (round: ChangeJudgingRound): RoundSession => ({
   purpose: CHANGE_JUDGE_PURPOSE,
   key: keyOf('change-judging', round.runId.value, round.judging, round.attempt),
   basedOnRun: round.runId.value,
+  models: JUDGE_MODELS,
 });
 
 export const changeRoundOf = (
@@ -92,6 +96,7 @@ export const pairSessionOf = (
     pass,
   ),
   basedOnRun: round.runId.value,
+  models: JUDGE_MODELS,
 });
 
 export const pairRoundOf = (

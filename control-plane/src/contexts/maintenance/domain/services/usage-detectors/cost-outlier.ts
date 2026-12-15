@@ -36,7 +36,7 @@ import type {
 } from '@maintenance/domain/value-objects/usage-run';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
-const COST_OUTLIER_TIMES = 2;
+export const COST_OUTLIER_TIMES = 2;
 
 const COST_OUTLIER_RECENT_RUNS = 10;
 
@@ -513,6 +513,20 @@ export const costOutlierFinding = (input: {
     ) ?? null
   );
 };
+
+// How many times its baseline a finding's cost was: never less than its bar's.
+export const costTimesOf = (measure: {
+  readonly value: number;
+  readonly threshold: number;
+}): number =>
+  measure.threshold > 0
+    ? Math.max(
+        COST_OUTLIER_TIMES,
+        Math.round(
+          ((measure.value * COST_OUTLIER_TIMES) / measure.threshold) * 100,
+        ) / 100,
+      )
+    : COST_OUTLIER_TIMES;
 
 const qualifyingOf = (
   afterFix: readonly UsageRun[],

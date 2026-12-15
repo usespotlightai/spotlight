@@ -34,6 +34,10 @@ import {
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import {
+  type RunShare,
+  WHOLE_RUN,
+} from '@replays/domain/services/model-price-share';
 import { heldOutCouldGate } from '@replays/domain/services/pattern-gate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
@@ -860,6 +864,14 @@ export class Search extends EventRecorder {
     return this.stopped?.stopReason ?? null;
   }
 
+  // Its money ran out before it compared its candidates in full: it stopped at its ceiling, or a candidate's replay did.
+  get cutByCeiling(): boolean {
+    return (
+      this.stopReason === 'ceiling-reached' ||
+      this.proposals.some((each) => each.replay.end === 'ceiling-reached')
+    );
+  }
+
   // What the seed's reading lacked, when it stopped the search uncalibrated.
   get calibrationLack(): CalibrationLack | null {
     return this.stopReason === 'replay-uncalibrated'
@@ -1125,15 +1137,30 @@ export class Search extends EventRecorder {
 
   // A run of the live config as the seed measured it; null until it has.
   get seedPerRunCost(): Money | null {
-    const planned = this.ceilingSplit.perRun;
-    const { spent, unpriced, measured } = this.state.seed.replay;
+    return this.state.seed.replay.perRunAt(this.ceilingSplit.perRun);
+  }
 
+  /**
+   * A run of a candidate: as its searched replay measured once that ended on
+   * enough runs to price one, else a live config's run at its model's share
+   * of the price. Never above a live config's run, so a dearer candidate is
+   * funded as before; the replay's ceiling still bounds what it spends.
+   */
+  private candidatePerRunCost(
+    candidateId: CandidateId,
+    share: RunShare,
+  ): Money {
+    const live = this.perRunCost;
+    const searched = this.proposals.find((each) =>
+      each.candidateId.equals(candidateId),
+    )?.replay;
     const observed =
-      spent && measured > 0 && spent.sameCurrencyAs(planned)
-        ? spent.plus(planned.scaled(unpriced, 1)).scaled(1, measured)
+      searched?.hasEnded && searched.measured >= MIN_PAIRED_TASKS
+        ? searched.perRunAt(this.ceilingSplit.perRun)
         : null;
+    const estimate = observed ?? live.scaledUp(share.parts, share.of);
 
-    return observed && observed.amount > 0 ? observed : null;
+    return estimate.amount > 0 && estimate.isWithin(live) ? estimate : live;
   }
 
   // The replay handed the answer runs only after a seed that finished.
@@ -1329,8 +1356,12 @@ export class Search extends EventRecorder {
   }
 
   // A replay funded for fewer runs than it could pair replays only those, so it can finish; never fewer than a comparison needs.
-  private fundedRuns(runs: readonly RunId[], ceiling: Money): readonly RunId[] {
-    const funded = this.state.budget.runsFundedBy(ceiling, this.perRunCost);
+  private fundedRuns(
+    runs: readonly RunId[],
+    ceiling: Money,
+    perRun: Money,
+  ): readonly RunId[] {
+    const funded = this.state.budget.runsFundedBy(ceiling, perRun);
 
     return funded >= MIN_PAIRED_TASKS && funded < runs.length
       ? runs.slice(0, funded)
@@ -1396,10 +1427,11 @@ export class Search extends EventRecorder {
       .map((each) => each.replayId);
   }
 
-  // seedRan: the runs the seed replayed, which matter once it stopped at its ceiling.
+  // seedRan: the runs the seed replayed, which matter once it stopped at its ceiling. share: what a run of the compared candidate costs beside a live config's run, by its model's price.
   plannedReplay(
     replayId: ReplayId,
     seedRan: readonly RunId[] | null,
+    share: RunShare = WHOLE_RUN,
   ): SearchReplayTerms | null {
     const { seed, split, budget } = this.state;
     const ceilings = this.ceilingSplit;
@@ -1455,9 +1487,19 @@ export class Search extends EventRecorder {
           seedRan,
         ),
         ceiling,
+        this.candidatePerRunCost(compared.candidateId, share),
       ),
       pairwiseReferenceId: seed.replay.replayId,
     };
+  }
+
+  // The candidate a searched or held-out replay compares with the seed; null for any other replay.
+  comparedCandidateOf(replayId: ReplayId): CandidateId | null {
+    return (
+      [...this.proposals, ...this.heldOut].find((each) =>
+        each.replay.is(replayId),
+      )?.candidateId ?? null
+    );
   }
 
   // The seed and the gated candidates replay every gate task twice, each candidate side by side with the seed.

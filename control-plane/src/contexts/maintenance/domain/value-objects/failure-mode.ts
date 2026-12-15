@@ -24,6 +24,8 @@ export type PatternSignal =
       readonly mode: 'cost-outlier';
       readonly amount: number;
       readonly currency: string;
+      // How many times its baseline the pattern cost when found; absent on signals registered before it was kept.
+      readonly times?: number;
     }
   // A judge marks the claim on a replayed run; a live run shows it once a correction of the pattern faults it.
   | {

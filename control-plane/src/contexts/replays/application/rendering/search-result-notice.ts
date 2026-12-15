@@ -169,8 +169,10 @@ const tasksText = (count: number): string =>
 const gateShortOf = (short: GateShortfall): string =>
   `Inconclusive: the search waited ${short.days} days for ${tasksText(short.needed)} the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only ${short.found} came. It is not known whether a candidate fixes the pattern.`;
 
-const inconclusiveOn = (compared: number): string =>
-  `Inconclusive: compared on ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so it is not known whether a candidate does better than the live config.`;
+const inconclusiveOn = (compared: number, cutByCeiling = false): string =>
+  cutByCeiling
+    ? `Inconclusive: the search ceiling ran out after ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so raise it to tell.`
+    : `Inconclusive: compared on ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so it is not known whether a candidate does better than the live config.`;
 
 const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
@@ -223,6 +225,8 @@ export interface SearchSummary {
   readonly candidateFinished: boolean;
   // When the pick was inconclusive, the most tasks a candidate was compared on.
   readonly inconclusiveOn: number | null;
+  // When its money ran out before enough tasks were compared.
+  readonly cutByCeiling?: boolean;
   // When it was inconclusive because too few new tasks came to gate on.
   readonly gateShort?: GateShortfall | null;
   readonly live: {
@@ -338,7 +342,10 @@ const declineOf = (
     return gateShortOf(summary.gateShort);
   }
   if (reason === 'inconclusive' && summary.inconclusiveOn !== null) {
-    return inconclusiveOn(summary.inconclusiveOn);
+    return inconclusiveOn(
+      summary.inconclusiveOn,
+      summary.cutByCeiling ?? false,
+    );
   }
 
   return reason === 'no-candidate' && !summary.candidateFinished
@@ -577,7 +584,7 @@ export const SearchResultWording = {
     if (end.kind === 'inconclusive') {
       return end.gateShort
         ? gateShortOf(end.gateShort)
-        : inconclusiveOn(end.compared);
+        : inconclusiveOn(end.compared, end.cutByCeiling ?? false);
     }
 
     return !end.replayed && first !== undefined

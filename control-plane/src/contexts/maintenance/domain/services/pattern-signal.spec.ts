@@ -9,6 +9,7 @@ import {
 import {
   patternSignalOf,
   type SignalRun,
+  referenceCostOf,
   showsSignal,
   signalCodeOf,
   signalOfCode,
@@ -234,7 +235,7 @@ describe('the per-run signal of a pattern', () => {
       }),
     ).toMatchObject({
       gate: 'conditional',
-      signal: { mode: 'cost-outlier', amount: 50, currency: 'USD' },
+      signal: { mode: 'cost-outlier', amount: 50, currency: 'USD', times: 2.4 },
     });
     expect(
       patternSignalOf({ id: ID, summary: 's', evidence: usage('slow-setup') }),
@@ -402,6 +403,82 @@ describe('the per-run signal of a pattern', () => {
     ).toBe(false);
   });
 
+  it('holds a replay compared with the live config’s replay of its task to a share of that run’s cost, not the bar live runs set', () => {
+    const signal: PatternSignal = {
+      mode: 'cost-outlier',
+      amount: 0.265514,
+      currency: 'USD',
+      times: 2.94,
+    };
+    const usd = (amount: number) => ({ amount, currency: 'USD' });
+    // Search 729f4399: the live config's replay on opus of each searched task, and the candidate's on haiku.
+    const tasks = [
+      { seed: 0.809, candidate: 0.452 },
+      { seed: 0.645, candidate: 0.378 },
+      { seed: 0.403, candidate: 0.497 },
+      { seed: 0.924, candidate: 0.554 },
+      { seed: 0.696, candidate: 0.401 },
+      { seed: 0.688, candidate: 0.435 },
+      { seed: 0.676, candidate: 0.286 },
+      { seed: 0.58, candidate: 0.31 },
+      { seed: 0.462, candidate: 0.26 },
+      { seed: 0.417, candidate: 0.169 },
+      { seed: 0.408, candidate: 0.294 },
+      { seed: 0.364, candidate: 0.198 },
+      { seed: 0.364, candidate: 0.177 },
+      { seed: 0.348, candidate: 0.165 },
+    ];
+
+    // Every replay costs over the live bar, the candidate's too.
+    expect(
+      tasks.every(
+        (each) =>
+          showsSignal(signal, run({ cost: usd(each.seed) })) === true &&
+          showsSignal(signal, run({ cost: usd(each.candidate) })) ===
+            each.candidate >= signal.amount,
+      ),
+    ).toBe(true);
+    expect(
+      tasks.map((each) =>
+        showsSignal(
+          signal,
+          run({ cost: usd(each.candidate), reference: usd(each.seed) }),
+        ),
+      ),
+    ).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // Without the pattern's excess, a signal registered before it was kept compares at its bar's.
+    expect(
+      showsSignal(
+        { mode: 'cost-outlier', amount: 0.265514, currency: 'USD' },
+        run({ cost: usd(0.5), reference: usd(0.75) }),
+      ),
+    ).toBe(false);
+    expect(
+      showsSignal(signal, run({ cost: usd(0.3), reference: null })),
+    ).toBeNull();
+    expect(referenceCostOf([usd(0.4), null, usd(0.8)])?.amount).toBeCloseTo(
+      0.6,
+    );
+    expect(
+      referenceCostOf([usd(0.4), { amount: 0.8, currency: 'EUR' }]),
+    ).toBeNull();
+  });
+
   it('tells nothing from a run it cannot read, nor a judged claim from the journal', () => {
     const unread = run({
       digests: [
@@ -483,6 +560,7 @@ describe('the per-run signal of a pattern', () => {
       { mode: 'context-pressure', share: 0.6 },
       { mode: 'slow-setup', percent: 50 },
       { mode: 'cost-outlier', amount: 0.5, currency: 'USD' },
+      { mode: 'cost-outlier', amount: 0.5, currency: 'USD', times: 2.9 },
       { mode: 'judged-claim', claim: 'c', pattern: 'p' },
     ];
 
@@ -495,6 +573,7 @@ describe('the per-run signal of a pattern', () => {
       '{"mode":"unused-skill"}',
       '{"mode":"retry-loop","loop":"l","k":0}',
       '{"mode":"rediscovery","reads":[]}',
+      '{"mode":"cost-outlier","amount":0.5,"currency":"USD","times":0.5}',
     ]) {
       expect(signalOfCode(code)).toBeNull();
     }

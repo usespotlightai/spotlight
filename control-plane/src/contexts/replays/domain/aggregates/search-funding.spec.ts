@@ -8,6 +8,7 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { runShareOf } from '@replays/domain/services/model-price-share';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
@@ -84,6 +85,44 @@ describe('Search funding of candidates', () => {
     expect(terms.runSubset?.length).toBeLessThan(
       search.split.searchedRuns.length,
     );
+  });
+
+  it('replays a candidate on a cheaper model on every searched task its funding covers at that model’s price, within the same ceiling (R11-P1-66)', () => {
+    const search = afterCappedSeed(10).acceptProposal(
+      RUN,
+      proposal('runbook'),
+      null,
+    );
+    const funded = present(search.proposals[0]?.replay.ceiling);
+    const haiku = runShareOf([
+      {
+        part: 'model',
+        name: null,
+        kind: 'changed',
+        was: 'opus',
+        now: 'claude-haiku-4-5',
+      },
+    ]);
+    const atLivePrice = present(
+      search.plannedReplay(
+        ReplayId.of('replay_runbook'),
+        search.split.searchedRuns,
+      ),
+    );
+    const atOwnPrice = present(
+      search.plannedReplay(
+        ReplayId.of('replay_runbook'),
+        search.split.searchedRuns,
+        haiku,
+      ),
+    );
+
+    expect(haiku).toEqual({ parts: 100, of: 500 });
+    expect(atLivePrice.runSubset?.length).toBeLessThan(
+      search.split.searchedRuns.length,
+    );
+    expect(atOwnPrice.runSubset).toEqual(search.split.searchedRuns);
+    expect(atOwnPrice.ceiling.equals(funded)).toBe(true);
   });
 
   it('funds every candidate an iteration may propose for all searched tasks when the ceiling allows', () => {

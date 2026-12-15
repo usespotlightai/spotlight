@@ -65,7 +65,7 @@ export class Runs implements RunsPort {
       token: null,
       team: basedOn.team?.value ?? null,
     };
-    const choice = await this.choiceOf(basedOn);
+    const choice = await this.choiceOf(basedOn, order.models);
     const command = this.commands.commandFor(
       choice,
       `${requester.kind}:${requester.id}`,
@@ -137,7 +137,23 @@ export class Runs implements RunsPort {
     await this.runs.cancel(run, reason);
   }
 
-  private async choiceOf(run: RunFacts): Promise<HarnessChoice> {
+  // On the base run's harness: with the order's model and effort for it where the order names them, else the base run's.
+  private async choiceOf(
+    run: RunFacts,
+    models: AssistRunOrder['models'],
+  ): Promise<HarnessChoice> {
+    if (models !== null) {
+      const pinned = Object.entries(models).find(
+        ([harness]) => harness === run.harness.value,
+      )?.[1];
+
+      return {
+        harness: run.harness.value,
+        model: pinned?.model ?? null,
+        effort: pinned?.effort ?? null,
+      };
+    }
+
     const configured = await this.stations.harnessChoiceOf(run.runId.value);
 
     return configured?.harness === run.harness.value

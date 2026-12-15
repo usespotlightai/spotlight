@@ -36,7 +36,7 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
           lineKey: live.lineKey,
           fingerprint: StationFingerprint.of(live.config.fingerprint),
           agentFingerprint: StationFingerprint.of(live.agentFingerprint),
-          scoring: candidateScoringOf(live.config),
+          scoring: candidateScoringOf(live.config, this.sha256),
           hashes: this.hashesOf(live.config),
         }
       : null;
@@ -66,7 +66,7 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
       fingerprint: StationFingerprint.of(validated.candidate.fingerprint),
       hashes: this.hashesOf(validated.candidate),
       liveHashes: this.hashesOf(validated.live),
-      scoring: candidateScoringOf(validated.candidate),
+      scoring: candidateScoringOf(validated.candidate, this.sha256),
       changedFrom: StationChanges.of(
         StationFingerprint.of(validated.live.fingerprint),
         validated.changes,
@@ -76,7 +76,9 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
     };
   }
 
+  private readonly sha256 = (text: string): string => this.hash.sha256(text);
+
   private hashesOf(facts: StationConfigFacts) {
-    return stationHashesOf(facts, (text) => this.hash.sha256(text));
+    return stationHashesOf(facts, this.sha256);
   }
 }

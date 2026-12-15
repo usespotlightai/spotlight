@@ -426,6 +426,7 @@ export class NoticeSearchResults {
         search.pick.reason === 'inconclusive'
           ? (search.pick.compared ?? 0)
           : null,
+      cutByCeiling: search.cutByCeiling,
       gateShort: gateShortfallOf(search),
       live: {
         replayed: search.seed.replay.end,

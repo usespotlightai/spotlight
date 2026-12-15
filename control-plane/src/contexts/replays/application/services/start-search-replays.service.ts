@@ -5,6 +5,7 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { runShareOf } from '@replays/domain/services/model-price-share';
 import { calibrationOrderOf } from '@replays/domain/services/replay-calibration';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -41,8 +42,16 @@ export class StartSearchReplays {
         search && !search.seed.replay.is(replayId)
           ? await this.replays.find(search.seed.replay.replayId)
           : null;
+      const compared = search?.comparedCandidateOf(replayId) ?? null;
+      const changes = compared
+        ? ((await this.candidates.find(compared))?.changedFrom.changes ?? [])
+        : [];
       const terms = search?.runsReplays
-        ? search.plannedReplay(replayId, seed?.ranOriginals ?? null)
+        ? search.plannedReplay(
+            replayId,
+            seed?.ranOriginals ?? null,
+            runShareOf(changes),
+          )
         : null;
 
       if (

@@ -283,6 +283,11 @@ export class PatternAim {
     return this.tasks.some((each) => each.equals(taskId));
   }
 
+  // The tasks a fix is screened on: every task once the seed classed the pattern station-wide, as it shows on most runs of each; else the pattern's own.
+  screensOn(taskId: TaskId): boolean {
+    return this.failureKind === 'station-wide' || this.isPatternTask(taskId);
+  }
+
   reproducedAs(reproduction: PatternReproduction): PatternAim {
     return this.with({ reproduction });
   }

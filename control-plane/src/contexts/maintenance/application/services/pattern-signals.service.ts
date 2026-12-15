@@ -11,6 +11,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { Recurrences } from '@maintenance/domain/services/config-change-verdict';
 import {
+  referenceCostOf,
   showsSignal,
   signalRecurrencesOf,
 } from '@maintenance/domain/services/pattern-signal';
@@ -29,11 +30,16 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+// against: the live config's replays of the run's task, which a replayed run is compared with where the signal compares.
 export interface SignalRunsRead {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
   readonly signal: PatternSignal;
-  readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
+  readonly runs: readonly {
+    readonly runId: RunId;
+    readonly taskId: TaskId;
+    readonly against?: readonly RunId[];
+  }[];
 }
 
 const FROM_JOURNAL: readonly PatternSignal['mode'][] = [
@@ -109,7 +115,10 @@ export class PatternSignals {
       : new Map<string, readonly number[]>();
     const measures = fromJournal
       ? new Map<string, RunMeasure>()
-      : await this.measures.of(runIds);
+      : await this.measures.of([
+          ...runIds,
+          ...read.runs.flatMap((each) => each.against ?? []),
+        ]);
     const scored = new Map<string, boolean | null>();
 
     for (let at = 0; at < read.runs.length; at += RUNS_AT_ONCE) {
@@ -133,6 +142,14 @@ export class PatternSignals {
             digests: digests[place] ?? [],
             context: measure.context,
             cost: measure.cost,
+            reference:
+              each.against === undefined
+                ? undefined
+                : referenceCostOf(
+                    each.against.map(
+                      (run) => measures.get(run.value)?.cost ?? null,
+                    ),
+                  ),
           }),
         );
       });

@@ -229,6 +229,48 @@ describe('scoring runs on a pattern signal', () => {
     expect(read).toEqual([]);
   });
 
+  it('compares a replayed run’s cost with the live config’s replays of its task, and a run compared with none with the bar', async () => {
+    const usd = (amount: number) => ({
+      context: null,
+      cost: { amount, currency: 'USD' },
+    });
+    const { signals } = setup({
+      attempts: {},
+      trails: {},
+      measures: {
+        cheaper: usd(0.3),
+        alike: usd(0.6),
+        unpaired: usd(0.3),
+        live: usd(0.3),
+        seed_1: usd(0.6),
+        seed_2: usd(0.8),
+      },
+    });
+    const task = TaskId.of('task_1');
+
+    const scored = await signals.scored({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      signal: { mode: 'cost-outlier', amount: 0.25, currency: 'USD', times: 4 },
+      runs: [
+        ...['cheaper', 'alike'].map((id) => ({
+          runId: RunId.of(id),
+          taskId: task,
+          against: [RunId.of('seed_1'), RunId.of('seed_2')],
+        })),
+        { runId: RunId.of('unpaired'), taskId: task, against: [] },
+        { runId: RunId.of('live'), taskId: task },
+      ],
+    });
+
+    expect(Object.fromEntries(scored)).toEqual({
+      cheaper: false,
+      alike: true,
+      unpaired: null,
+      live: true,
+    });
+  });
+
   it('shows a pattern of corrections on a live run once one of its own corrections faults it, and tells nothing of the others, as one may still come', async () => {
     const correction = (id: string, run: string, faults = true) =>
       partial<Correction>({

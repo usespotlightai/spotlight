@@ -166,6 +166,7 @@ const servicing = ({
           runId: event.run.value,
           briefing: event.briefing,
           files: event.files,
+          models: event.models,
         });
       }
     }
@@ -224,7 +225,12 @@ describe('AssistSessions', () => {
 
       await ordered();
       await ordered();
-      await service.enqueueRun({ runId: 'id_2', briefing: '', files: {} });
+      await service.enqueueRun({
+        runId: 'id_2',
+        briefing: '',
+        files: {},
+        models: null,
+      });
 
       expect(enqueued).toHaveLength(1);
     });
