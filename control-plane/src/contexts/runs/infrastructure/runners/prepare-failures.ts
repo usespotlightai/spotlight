@@ -14,6 +14,10 @@ const PASSING: readonly RegExp[] = [
   /\bearly EOF\b/i,
   /\bremote end hung up unexpectedly\b/i,
   /\bTLS connection was non-properly terminated\b/i,
+  // A clone that borrowed from the host's mirror and came out without objects its checkout needs (R11-P3-63).
+  /\bunable to parse commit\b/i,
+  /\bClone succeeded, but checkout failed\b/i,
+  /\bdid not send all necessary objects\b/i,
 ];
 
 export class PrepareFailures implements PrepareFailuresPort {

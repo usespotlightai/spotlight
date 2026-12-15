@@ -267,7 +267,7 @@ describe('a run whose runner GitHub refused a fetch (R11-P3-1)', () => {
       unfetchedAttempts: [1, 2, 3],
     });
     expect(await notesOn(taskId)).toEqual([
-      'GitHub kept refusing the fetch; answer the task to try again.',
+      'Git kept failing to fetch the repository; answer the task to try again.',
     ]);
   });
 

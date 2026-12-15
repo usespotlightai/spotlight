@@ -171,7 +171,7 @@ export const HandoverFor = {
     if (outcome.failure?.code === 'unfetched') {
       return ResolvedHandover.failed(
         TaskNoteBody.of(
-          'GitHub kept refusing the fetch; answer the task to try again.',
+          'Git kept failing to fetch the repository; answer the task to try again.',
         ),
         TaskFailure.fromRun(outcome.failure.code),
       );

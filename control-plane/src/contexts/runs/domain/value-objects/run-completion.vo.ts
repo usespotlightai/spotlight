@@ -32,7 +32,7 @@ interface Reported {
   readonly usageLimited?: boolean;
   // Its harness's message says the model provider rejected the runner's credential (R11-P3-14).
   readonly credentialRejected?: boolean;
-  // Its runner's message says GitHub refused or dropped a fetch for a reason that passes (R11-P3-1).
+  // Its runner's message says a fetch or clone failed for a reason that passes (R11-P3-1, R11-P3-63).
   readonly unfetched?: boolean;
   readonly handover?: object | null;
   readonly sessionId?: string | null;

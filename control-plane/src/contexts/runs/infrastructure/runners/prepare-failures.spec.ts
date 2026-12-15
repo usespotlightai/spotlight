@@ -21,7 +21,15 @@ describe('PrepareFailures', () => {
       'a network error',
       "The runner couldn't prepare the run. Error: prepare: git fetch in api: exit status 128: error: RPC failed; curl 56 Recv failure: Connection reset by peer\nfatal: early EOF",
     ],
-  ])('reads %s on a fetch as passing (R11-P3-1)', (_, message) => {
+    [
+      'a clone the host’s mirror left incomplete',
+      "The runner couldn't prepare the run. Error: prepare: git clone qa-tidepool: exit status 128: fatal: unable to parse commit 35921c3ca15c9f842f2c7ef6ae792379390cee82\nwarning: Clone succeeded, but checkout failed.\nYou can inspect what was checked out with 'git status'\nand retry with 'git restore --source=HEAD :/'",
+    ],
+    [
+      'a fetch the remote sent short',
+      "The runner couldn't prepare the run. Error: prepare: git fetch in api: exit status 128: error: remote did not send all necessary objects",
+    ],
+  ])('reads %s on a fetch as passing (R11-P3-1, R11-P3-63)', (_, message) => {
     expect(failures.showsAPassingFetchFailure(message)).toBe(true);
   });
 
@@ -33,6 +41,10 @@ describe('PrepareFailures', () => {
     [
       'a checkout git does not trust',
       "The runner couldn't prepare the run. Error: prepare: git fetch in qa-tidepool: exit status 128: fatal: detected dubious ownership in repository at '/workspace/qa-tidepool/.git'",
+    ],
+    [
+      'a commit git cannot parse outside a fetch',
+      "The runner couldn't prepare the run. Error: prepare: setup script: git log: fatal: unable to parse commit 35921c3",
     ],
     [
       'a 503 outside a fetch',

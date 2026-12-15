@@ -43,7 +43,7 @@ describe('runOutcomeText', () => {
         unfetched: true,
         detail: 'fatal: The requested URL returned error: 403',
       }).after(4),
-      'GitHub refused the fetch 4 times.',
+      'Git could not fetch the repository in 4 tries.',
     ],
     [RunOutcome.of({ exitCode: ExitCode.clean(), failed: false }), null],
   ])('words %o from its code and facts', (outcome, text) => {

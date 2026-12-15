@@ -187,7 +187,17 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		out.add("cloning %s from the host's mirror", checkout.Path)
 		// Use --dissociate because the workspace is archived and then restored on hosts that do not have this mirror.
 		if err := o.clone(ctx, checkout, out, "--reference-if-able", filepath.Join(o.Mirrors, checkout.Path+".git"), "--dissociate"); err != nil {
-			return err
+			if !leftIncomplete(err) {
+				return err
+			}
+			// What the mirror lent the clone did not hold up, so the clone takes everything from the remote (R11-P3-63).
+			out.add("cloning %s again without the host's mirror: %v", checkout.Path, err)
+			if err := os.RemoveAll(repo.tree); err != nil {
+				return fmt.Errorf("clear %s for a second clone: %w", checkout.Path, err)
+			}
+			if err := o.clone(ctx, checkout, out); err != nil {
+				return err
+			}
 		}
 	default:
 		out.add("cloning %s", checkout.Path)
@@ -480,7 +490,7 @@ func (o Options) clone(ctx context.Context, checkout protocol.Checkout, out *out
 		return fmt.Errorf("make room for %s: %w", checkout.Path, err)
 	}
 
-	args := append(append([]string{"clone", "--quiet"}, extra...), checkout.Remote, tree)
+	args := append(append(cloning("--quiet"), extra...), checkout.Remote, tree)
 	output, err := retried(ctx, "git clone "+checkout.Path, out, func() (string, error) {
 		return shell.Run(ctx, shell.Command{
 			Dir:  o.Dir,
@@ -493,6 +503,19 @@ func (o Options) clone(ctx context.Context, checkout protocol.Checkout, out *out
 		return fmt.Errorf("git clone %s: %w: %s", checkout.Path, err, shell.Tail(output))
 	}
 	return nil
+}
+
+// cloning starts the arguments of a git clone that reads no commit-graph. With --reference and --dissociate, a
+// commit-graph in the reference makes git fail the checkout with "unable to parse commit" (R11-P3-63).
+func cloning(flags ...string) []string {
+	return append([]string{"-c", "core.commitGraph=false", "clone"}, flags...)
+}
+
+// incomplete is what git says when a clone came out without objects its checkout needs.
+var incomplete = regexp.MustCompile(`unable to parse commit|Clone succeeded, but checkout failed|did not send all necessary objects|missing (?:blob|tree|commit) object|unable to read tree`)
+
+func leftIncomplete(err error) bool {
+	return err != nil && incomplete.MatchString(err.Error())
 }
 
 func retried(ctx context.Context, what string, out *output, run func() (string, error)) (string, error) {
