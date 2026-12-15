@@ -8,19 +8,11 @@ export interface PulledHunk {
   readonly index: number;
   readonly header: string;
   readonly lines: readonly string[];
-}
-
-/**
- * The change some stacks hold. `pushed` says whether a person pushed any of
- * them, so the change holds their fixes, rather than the run's own stacks
- * showing the change as the agent made it.
- */
-export interface PulledChange {
-  readonly hunks: readonly PulledHunk[];
+  /** Whether a person pushed the stack the hunk is from, rather than the run making it. */
   readonly pushed: boolean;
 }
 
 export interface PullRequestChangesPort {
   referenceStacks(runId: RunId): Promise<readonly string[]>;
-  changeOf(stackIds: readonly string[]): Promise<PulledChange | null>;
+  changeOf(stackIds: readonly string[]): Promise<readonly PulledHunk[] | null>;
 }

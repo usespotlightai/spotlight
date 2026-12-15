@@ -109,25 +109,24 @@ describe('PullRequestChanges', () => {
 
     expect(await changesOf([]).referenceStacks(RUN)).toEqual([]);
     expect(await changes.referenceStacks(RUN)).toEqual(['cs_4', 'cs_3']);
-    expect(await changes.changeOf(['cs_4', 'cs_3'])).toEqual({
-      pushed: true,
-      hunks: [
-        {
-          repository: 'docs',
-          path: 'retry.ts',
-          index: 0,
-          header: '@@ -1 +1 @@',
-          lines: ['-once', '+docs'],
-        },
-        {
-          repository: 'widgets',
-          path: 'retry.ts',
-          index: 0,
-          header: '@@ -1 +1 @@',
-          lines: ['-once', '+fixedAgain'],
-        },
-      ],
-    });
+    expect(await changes.changeOf(['cs_4', 'cs_3'])).toEqual([
+      {
+        repository: 'docs',
+        path: 'retry.ts',
+        index: 0,
+        header: '@@ -1 +1 @@',
+        lines: ['-once', '+docs'],
+        pushed: true,
+      },
+      {
+        repository: 'widgets',
+        path: 'retry.ts',
+        index: 0,
+        header: '@@ -1 +1 @@',
+        lines: ['-once', '+fixedAgain'],
+        pushed: true,
+      },
+    ]);
   });
 
   it('keeps the run’s own change for a repository no one pushed to', async () => {
@@ -171,11 +170,10 @@ describe('PullRequestChanges', () => {
         run,
       ]).referenceStacks(RUN),
     ).toEqual(['cs_1']);
-    expect(await changes.changeOf(['cs_1'])).toMatchObject({ pushed: false });
-    expect(await changes.changeOf(['cs_2'])).toEqual({
-      hunks: [],
-      pushed: true,
-    });
+    expect(
+      (await changes.changeOf(['cs_1']))?.every((each) => !each.pushed),
+    ).toBe(true);
+    expect(await changes.changeOf(['cs_2'])).toEqual([]);
     expect(await changes.changeOf(['cs_2', 'cs_gone'])).toBeNull();
   });
 });

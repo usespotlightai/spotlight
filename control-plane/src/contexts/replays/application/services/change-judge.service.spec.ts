@@ -109,7 +109,11 @@ const judging = async (
           read.push(stacks);
           return options.pushed === null
             ? null
-            : { hunks: options.pushed ?? [], pushed: true };
+            : (options.pushed ?? []).map((each) => ({
+                ...each,
+                repository: null,
+                pushed: true,
+              }));
         },
       },
       new FakeInsights(),

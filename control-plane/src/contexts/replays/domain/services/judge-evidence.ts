@@ -96,19 +96,37 @@ export const referenceQuestionOf = (
 ): ReferenceQuestion =>
   reference.source === 'accepted-handover' ? 'handover' : 'change';
 
-/** What the accepted run's pinned stacks hold: their hunks, and whether a person pushed any of them. */
-export interface PinnedChange {
-  readonly hunks: readonly JudgedHunk[];
+/** A hunk of a stack a reference pinned: the repository it changes, and whether a person pushed it. */
+export interface PinnedHunk extends JudgedHunk {
+  readonly repository: string | null;
   readonly pushed: boolean;
 }
 
+/** The stacks a reference pinned: whether it pinned any, and their hunks. */
+export interface PinnedChange {
+  readonly stacks: boolean;
+  readonly hunks: readonly PinnedHunk[];
+}
+
+const judgedOf = ({ id, path, header, lines }: PinnedHunk): JudgedHunk => ({
+  id,
+  path,
+  header,
+  lines,
+});
+
+// A run's hunk paths start with the checkout's folder, which is the repository its stack names.
+const inRepository = (hunk: JudgedHunk, repository: string | null): boolean =>
+  repository === null ||
+  repository === '' ||
+  repository === '.' ||
+  hunk.path.startsWith(`${repository}/`);
+
 /**
- * What a replay is compared with. A person's push is the pull request's change. Otherwise it is the accepted run's
- * own change as its journal holds it: diffed from where the run last branched off its base branch, as a replay's own
- * change is, so a run that rebased onto a moved base does not hand the judge other tasks' commits. Its stacks diff
- * from where the run began, so they serve only where the journal holds no change. A run that changed no file and
- * pinned no stack gives the note it handed the task over with; one that pinned a stack changed code, so its note is
- * never the reference.
+ * What a replay is compared with. A person's pushes are the pull request's change. In each repository no one pushed
+ * to, the accepted run's own change is its journalled one, diffed from where the run last branched off its base
+ * branch, as a replay's is; its stack only where the journal holds none. A run that changed no file and pinned no
+ * stack gives the note it handed the task over with.
  */
 export const acceptedChangeOf = (
   pinned: PinnedChange,
@@ -116,19 +134,24 @@ export const acceptedChangeOf = (
     readonly hunks: readonly JudgedHunk[];
     readonly handover: JudgedHandover | null;
   } | null,
-  pinnedStacks: boolean,
 ): AcceptedChange | null => {
-  if (pinned.pushed && pinned.hunks.length > 0) {
-    return { source: 'pull-request', hunks: pinned.hunks };
+  const pushed = pinned.hunks.filter((each) => each.pushed);
+  const journalled = (run?.hunks ?? []).filter(
+    (hunk) => !pushed.some((each) => inRepository(hunk, each.repository)),
+  );
+  const own =
+    journalled.length > 0
+      ? journalled
+      : pinned.hunks.filter((each) => !each.pushed).map(judgedOf);
+
+  if (pushed.length > 0) {
+    return { source: 'pull-request', hunks: [...pushed.map(judgedOf), ...own] };
   }
-  if (run && run.hunks.length > 0) {
-    return { source: 'accepted-run', hunks: run.hunks };
-  }
-  if (pinned.hunks.length > 0) {
-    return { source: 'accepted-run', hunks: pinned.hunks };
+  if (own.length > 0) {
+    return { source: 'accepted-run', hunks: own };
   }
 
-  return !pinnedStacks && run?.handover
+  return !pinned.stacks && run?.handover
     ? { source: 'accepted-handover', handover: run.handover }
     : null;
 };
