@@ -48,6 +48,12 @@ const FOR_THE_AGENT: readonly TaskNoteForm[] = ['held', 'resumed'];
 
 export type TaskNoteForm = (typeof TASK_NOTE_FORMS)[number];
 
+/** A note in its writer's own words: its body without what Spotlight found under it, which the body ends with. */
+export const ownWordsOf = (body: string, notice: string | null): string =>
+  notice !== null && body.endsWith(`\n\n${notice}`)
+    ? body.slice(0, -(notice.length + 2))
+    : body;
+
 export class TaskNote {
   private constructor(
     readonly position: NotePosition,
@@ -70,6 +76,8 @@ export class TaskNote {
     readonly resumption: Resumption | null,
     readonly suggestsClosing: boolean,
     readonly move: NoteMove | null,
+    /** What Spotlight found under the station's note, as claims its run's commands do not back: the body ends with it, after the note's own words. */
+    readonly notice: string | null,
   ) {}
 
   static of(input: {
@@ -93,6 +101,7 @@ export class TaskNote {
     resumption?: Resumption | null;
     suggestsClosing?: boolean;
     move?: NoteMove | null;
+    notice?: string | null;
   }): TaskNote {
     const form = input.form ?? 'words';
     const carried = {
@@ -160,6 +169,15 @@ export class TaskNote {
       );
     }
 
+    const notice = input.notice ?? null;
+
+    if (notice !== null && !input.body.value.endsWith(`\n\n${notice}`)) {
+      throw new InconsistentStateError(
+        'task note',
+        'carries a notice its body does not end with',
+      );
+    }
+
     if (input.move && input.kind !== 'passed') {
       throw new InconsistentStateError(
         'task note',
@@ -188,7 +206,13 @@ export class TaskNote {
       input.resumption ?? null,
       input.suggestsClosing ?? false,
       input.move ?? null,
+      notice,
     );
+  }
+
+  /** The note in its writer's own words, without what Spotlight found under it. */
+  get ownWords(): string {
+    return ownWordsOf(this.body.value, this.notice);
   }
 
   equals(other: TaskNote): boolean {
@@ -276,6 +300,7 @@ export class TaskNote {
           this.resumption,
           this.suggestsClosing,
           this.move,
+          this.notice,
         )
       : this;
   }
@@ -330,6 +355,7 @@ export class TaskNote {
       this.resumption,
       this.suggestsClosing,
       this.move,
+      this.notice,
     );
   }
 }

@@ -26,6 +26,7 @@ import type {
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import { ownWordsOf } from '@work/domain/entities/task-note.entity';
 import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
@@ -59,6 +60,7 @@ const NOTE_COLUMNS = {
   voice: taskNote.voice,
   authorId: taskNote.authorId,
   body: taskNote.body,
+  notice: taskNote.notice,
   at: taskNote.at,
   move: taskNote.move,
 };
@@ -70,6 +72,7 @@ type NoteRow = {
   readonly voice: 'station' | 'person' | 'world';
   readonly authorId: string | null;
   readonly body: string;
+  readonly notice: string | null;
   readonly at: Date;
   readonly move: NoteMoveRow | null;
 };
@@ -106,6 +109,7 @@ const noteOf = (row: NoteRow): HistoryNote => ({
   voice: row.voice,
   author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
   text: row.body,
+  ownWords: ownWordsOf(row.body, row.notice),
   at: row.at,
   movedBy:
     row.move?.by === 'person' && nonEmpty(row.move.who)

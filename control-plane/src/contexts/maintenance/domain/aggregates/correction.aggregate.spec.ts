@@ -430,6 +430,89 @@ describe('a correction', () => {
     });
   });
 
+  describe('an agent’s review read again in the reviewer’s own words (R11-P3-59)', () => {
+    const NOTICE =
+      '**Spotlight could not confirm this note’s checks from the run’s commands.**\n- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.\nRun them again before relying on the note.';
+    const OWN = 'Rebase onto the base branch and keep both CHANGELOG lines.';
+    const review = (classified: boolean) => {
+      const recorded = noted({
+        source: 'agent-review',
+        key: 'agent-review:run_review',
+        text: `${OWN}\n\n${NOTICE}`,
+        author: null,
+      });
+
+      return classified
+        ? recorded.classifiedAs(
+            patternClassification({
+              key: 'incomplete-command-verification',
+              summary: 'The agent piped its checks into tail.',
+              type: 'station',
+            }),
+          )
+        : recorded.classifiedAs(NOT_A_PATTERN);
+    };
+
+    it('drops a mistake grouping read from Spotlight’s notice, and is grouped again on the reviewer’s words', () => {
+      const classified = review(true);
+
+      classified.pullEvents();
+      const reread = classified.groupedAgainInReviewersWords(OWN);
+
+      expect(classified.faultsItsRun).toBe(true);
+      expect(reread).toMatchObject({
+        text: OWN,
+        classified: false,
+        faultsItsRun: false,
+        awaitsClassification: true,
+      });
+      expect(reread.pullEvents()).toEqual([
+        expect.objectContaining({
+          kind: 'correction.fault-changed',
+          runId: RunId.of('run_1'),
+        }),
+      ]);
+    });
+
+    it('is grouped again on the same words when it was classified as a mistake for how the reviewer asked to check the work', () => {
+      const instruction = noted({
+        source: 'agent-review',
+        key: 'agent-review:run_review',
+        text: 'Rebase, then rerun `npm test` without piping it into tail.',
+        author: null,
+      }).classifiedAs(
+        patternClassification({
+          key: 'incomplete-command-verification',
+          summary: 'The agent piped its checks into tail.',
+          type: 'station',
+        }),
+      );
+
+      expect(
+        instruction.groupedAgainInReviewersWords(
+          'Rebase, then rerun `npm test` without piping it into tail.',
+        ),
+      ).toMatchObject({ classified: false, faultsItsRun: false });
+    });
+
+    it('keeps a finding of no mistake, with the reviewer’s words, and leaves a review already in them as it is', () => {
+      const none = review(false);
+      const reread = none.groupedAgainInReviewersWords(OWN);
+
+      expect(reread).toMatchObject({
+        text: OWN,
+        classification: NOT_A_PATTERN,
+      });
+      expect(reread.groupedAgainInReviewersWords(OWN)).toBe(reread);
+    });
+
+    it('reads only an agent’s review again', () => {
+      const message = noted();
+
+      expect(message.groupedAgainInReviewersWords(OWN)).toBe(message);
+    });
+  });
+
   describe('retracted by its team (R11-P3-23)', () => {
     const sentBack = () =>
       noted({

@@ -316,6 +316,9 @@ describe('HandoverFor.after', () => {
     expect(asked.kind).toBe('review');
     expect(asked.body.value).toBe(`Tests pass.${notice}`);
     expect(asked.account?.value).toBe('Tests pass.');
+    // The notice is kept as its own fact, so a reviewer's own words are read apart from it (R11-P3-59).
+    expect(passed.notice).toBe(unbackedNotice(unbacked));
+    expect(asked.notice).toBe(unbackedNotice(unbacked));
     expect(
       HandoverFor.after({
         outcome: RunResult.of({

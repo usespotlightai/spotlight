@@ -207,6 +207,8 @@ export interface ReviewCommentToReply {
 export interface NewNote {
   readonly line: LineMap | null;
   readonly body: TaskNoteBody;
+  // What Spotlight found under a station's note, which the body ends with.
+  readonly notice?: string | null;
   readonly at: Date;
   readonly voice: Voice;
   readonly anchor?: Anchor | null;
@@ -960,6 +962,11 @@ export class Task extends EventRecorder {
           Task.stationOn(line, to).name,
           ending.handover.account,
         ),
+        // Only a pass's account carries what Spotlight found under the note.
+        notice:
+          ending.handover.kind === 'pass'
+            ? (ending.handover.notice ?? null)
+            : null,
         form: failure ? 'failure' : 'words',
         failure,
       },

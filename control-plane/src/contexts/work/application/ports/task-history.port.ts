@@ -16,6 +16,8 @@ export interface HistoryNote {
   readonly voice: 'station' | 'person' | 'world';
   readonly author: UserId | null;
   readonly text: string;
+  // The text in its writer's own words, without what Spotlight found under a station's note (R11-P3-59).
+  readonly ownWords: string;
   readonly at: Date;
   // The person who moved the task with this note, where to, and the reason they gave.
   readonly movedBy: {

@@ -232,6 +232,9 @@ class FakeWork implements WorkPort {
       return text === undefined ? [] : [{ runId, position: 3, text, at: AT }];
     });
   }
+  async ownWordsAt(): Promise<string | null> {
+    return null;
+  }
 
   head: string | null = null;
 

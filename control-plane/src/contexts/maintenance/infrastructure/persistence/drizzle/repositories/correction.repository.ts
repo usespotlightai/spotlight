@@ -4,6 +4,7 @@ import type {
   CorrectionRepository,
   UnreadCause,
 } from '@maintenance/domain/repositories/correction.repository';
+import type { ReviewsToRereadRepository } from '@maintenance/domain/repositories/reviews-to-reread.repository';
 import type { OutsideCause } from '@maintenance/domain/services/outside-cause';
 import {
   type CorrectionClassification,
@@ -18,6 +19,7 @@ import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/patt
 import {
   correction,
   causeUnreadCorrection,
+  reviewToReread,
   unattributedCorrection,
 } from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 import { Inject, Injectable } from '@nestjs/common';
@@ -617,5 +619,35 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     if (gone.length === 0) {
       throw new CorrectionVersionConflictError();
     }
+  }
+}
+
+@Injectable()
+export class DrizzleReviewsToReread implements ReviewsToRereadRepository {
+  constructor(private readonly context: DrizzleContext) {}
+
+  async due(limit: number, now: Date): Promise<Correction[]> {
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .innerJoin(reviewToReread, eq(reviewToReread.correctionId, correction.id))
+      .where(or(isNull(reviewToReread.dueAt), lte(reviewToReread.dueAt, now)))
+      .orderBy(asc(correction.at), asc(correction.id))
+      .limit(limit);
+
+    return rows.map((row) => toCorrection(row.correction));
+  }
+
+  async heldUntil(id: CorrectionId, at: Date): Promise<void> {
+    await this.context.db
+      .update(reviewToReread)
+      .set({ dueAt: at })
+      .where(eq(reviewToReread.correctionId, id.value));
+  }
+
+  async reread(id: CorrectionId): Promise<void> {
+    await this.context.db
+      .delete(reviewToReread)
+      .where(eq(reviewToReread.correctionId, id.value));
   }
 }
