@@ -7,6 +7,7 @@ import type {
   PushRead,
   ReceivePackPort,
 } from '@work/application/ports/receive-pack.port';
+import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 const LENGTH = 4;
@@ -262,13 +263,21 @@ const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> | null => {
 
 const SERVICE_LINE = '# service=git-receive-pack';
 
+const shaOf = (raw: string): CommitSha | null => {
+  try {
+    return CommitSha.of(raw);
+  } catch {
+    return null;
+  }
+};
+
 // Reads git's advertisement as it streams, keeping only the wanted refs, and stops at its end.
 // Null unless the body is a whole receive-pack advertisement.
 const headsIn = async (
   body: AsyncIterable<Uint8Array>,
   wanted: ReadonlySet<string>,
-): Promise<ReadonlyMap<string, string> | null> => {
-  const heads = new Map<string, string>();
+): Promise<ReadonlyMap<string, CommitSha> | null> => {
+  const heads = new Map<string, CommitSha>();
   let pending: Uint8Array = new Uint8Array();
   let lines = 0;
   let flushes = 0;
@@ -328,7 +337,13 @@ const headsIn = async (
         const [sha = '', ref = ''] = command.split(' ');
 
         if (wanted.has(ref)) {
-          heads.set(ref, sha.toLowerCase());
+          const head = shaOf(sha);
+
+          if (!head) {
+            return null;
+          }
+
+          heads.set(ref, head);
         }
       }
 
@@ -463,7 +478,7 @@ export class GitReceivePack implements ReceivePackPort {
                     }
                   }
                 } finally {
-                  if (!settled && updates.length > 0) {
+                  if (!settled && updates.some((each) => !each.deletes)) {
                     await outcome.unknown();
                   }
                 }
@@ -471,23 +486,12 @@ export class GitReceivePack implements ReceivePackPort {
             },
           };
         },
-        async landed(
-          heads: GitAnswerDto,
-        ): Promise<readonly RefUpdate[] | null> {
-          const now = heads.body
-            ? await headsIn(
-                heads.body,
-                new Set(updates.map((each) => each.ref)),
-              )
+        async heads(
+          answer: GitAnswerDto,
+        ): Promise<ReadonlyMap<string, CommitSha> | null> {
+          return answer.body
+            ? headsIn(answer.body, new Set(updates.map((each) => each.ref)))
             : null;
-
-          if (!now) {
-            return null;
-          }
-
-          return updates.filter(
-            (each) => !each.deletes && now.get(each.ref) === each.to.value,
-          );
         },
         async refused(reason: string): Promise<GitAnswerDto> {
           await drained(rest);

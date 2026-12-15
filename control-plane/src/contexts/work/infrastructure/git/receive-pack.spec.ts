@@ -412,9 +412,9 @@ describe('GitReceivePack, reading what GitHub took from a push', () => {
   });
 });
 
-describe('GitReceivePack, reading the answer to a push of nothing', () => {
-  it('settles it with no report', async () => {
-    const push = await read(call('0000'));
+describe('GitReceivePack, reading the answer to a push that adds nothing', () => {
+  const unknownAfter = async (body: string): Promise<boolean> => {
+    const push = await read(call(body));
     let unknown = false;
     const answer = push.reported(
       { status: 200, headers: {}, body: null },
@@ -427,11 +427,23 @@ describe('GitReceivePack, reading the answer to a push of nothing', () => {
     );
 
     await text(answer.body);
-    expect(unknown).toBe(false);
+    return unknown;
+  };
+
+  it('settles a push of nothing with no report', async () => {
+    expect(await unknownAfter('0000')).toBe(false);
+  });
+
+  it('settles a push of deletes only with no report', async () => {
+    expect(
+      await unknownAfter(
+        `${pkt(`${OLD} ${'0'.repeat(40)} refs/heads/fix\u0000report-status\n`)}0000`,
+      ),
+    ).toBe(false);
   });
 });
 
-describe('GitReceivePack, reading where a push with no report landed', () => {
+describe('GitReceivePack, reading the heads of the refs a push updates', () => {
   const advertised = (...heads: readonly (readonly [string, string])[]) =>
     [
       pkt('# service=git-receive-pack\n'),
@@ -444,20 +456,22 @@ describe('GitReceivePack, reading where a push with no report landed', () => {
       '0000',
     ].join('');
 
-  const landed = async (
-    advertisement: string,
-  ): Promise<readonly string[] | null> => {
+  const headsOf = async (
+    body: AsyncIterable<Uint8Array>,
+  ): Promise<Record<string, string> | null> => {
     const push = await read(
       call(request('report-status', 'refs/heads/fix', 'refs/heads/other')),
     );
-    const updates = await push.landed({
-      status: 200,
-      headers: {},
-      body: chunked(advertisement, 9),
-    });
+    const heads = await push.heads({ status: 200, headers: {}, body });
 
-    return updates?.map((each) => each.ref) ?? null;
+    return heads
+      ? Object.fromEntries(
+          [...heads].map(([ref, sha]) => [ref, sha.value] as const),
+        )
+      : null;
   };
+
+  const heads = (advertisement: string) => headsOf(chunked(advertisement, 9));
 
   it('reads the heads with a receive-pack advertisement', async () => {
     const push = await read(call(request('report-status', 'refs/heads/fix')));
@@ -470,32 +484,23 @@ describe('GitReceivePack, reading where a push with no report landed', () => {
     });
   });
 
-  it('takes each pushed ref whose head is now the pushed commit', async () => {
+  it('keeps the head of each ref the push updates, and no other', async () => {
     expect(
-      await landed(
+      await heads(
         advertised(
           [OLD, 'refs/heads/main'],
           [NEW, 'refs/heads/fix'],
           [OLD, 'refs/heads/other'],
         ),
       ),
-    ).toEqual(['refs/heads/fix']);
+    ).toEqual({ 'refs/heads/fix': NEW, 'refs/heads/other': OLD });
   });
 
-  it('takes nothing when no pushed ref moved', async () => {
-    expect(
-      await landed(
-        advertised([OLD, 'refs/heads/fix'], [OLD, 'refs/heads/other']),
-      ),
-    ).toEqual([]);
-  });
-
-  it('takes no commit another ref points at', async () => {
-    expect(await landed(advertised([NEW, 'refs/heads/main']))).toEqual([]);
+  it('leaves out a ref the repository does not have', async () => {
+    expect(await heads(advertised([NEW, 'refs/heads/main']))).toEqual({});
   });
 
   it('stops reading at the end of the advertisement', async () => {
-    const push = await read(call(request('report-status', 'refs/heads/fix')));
     const endless: AsyncIterable<Uint8Array> = {
       async *[Symbol.asyncIterator]() {
         yield encoder.encode(advertised([NEW, 'refs/heads/fix']));
@@ -505,22 +510,20 @@ describe('GitReceivePack, reading where a push with no report landed', () => {
       },
     };
 
-    const updates = await push.landed({
-      status: 200,
-      headers: {},
-      body: endless,
-    });
-
-    expect(updates?.map((each) => each.ref)).toEqual(['refs/heads/fix']);
+    expect(await headsOf(endless)).toEqual({ 'refs/heads/fix': NEW });
   });
 
   it('reads nothing from an advertisement that ends before its refs do', async () => {
     expect(
-      await landed(advertised([NEW, 'refs/heads/fix']).slice(0, -4)),
+      await heads(advertised([NEW, 'refs/heads/fix']).slice(0, -4)),
     ).toBeNull();
   });
 
   it('reads nothing from an answer that is no advertisement', async () => {
-    expect(await landed('<html>sign in</html>')).toBeNull();
+    expect(await heads('<html>sign in</html>')).toBeNull();
+  });
+
+  it('reads nothing from a head that is no commit id', async () => {
+    expect(await heads(advertised(['nope', 'refs/heads/fix']))).toBeNull();
   });
 });
