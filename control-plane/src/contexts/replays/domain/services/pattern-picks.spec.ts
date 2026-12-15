@@ -147,7 +147,7 @@ describe('picking a candidate for a pattern', () => {
     ).toEqual({ outcome: 'declined', reason: 'pattern-not-proven' });
   });
 
-  it('calls a candidate inconclusive, never refuted, when its screen paired too few tasks or its gate paired none (R11-P1-66)', () => {
+  it('calls a candidate inconclusive, never refuted, when its screen paired too few tasks to tell or its gate paired none (R11-P1-66)', () => {
     const noPairs: CandidateProof = {
       ...proof('fix', 0),
       pattern: {
@@ -161,7 +161,15 @@ describe('picking a candidate for a pattern', () => {
     expect(
       patternPickOf(
         scoresOf(scored('fix')),
-        new Map([['fix', drop(3, 3, 3)]]),
+        new Map([['fix', drop(3, 1, 3)]]),
+        null,
+        gated({ ...noPairs }),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 3 });
+    expect(
+      patternPickOf(
+        scoresOf(scored('fix')),
+        new Map([['fix', drop(3, 2, 3)]]),
         null,
         gated({ ...noPairs }),
       ),
@@ -174,6 +182,17 @@ describe('picking a candidate for a pattern', () => {
         gated(noPairs),
       ),
     ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 0 });
+  });
+
+  it('declines a candidate that showed the pattern on as many screened tasks as the seed, however few (R11-P1-66)', () => {
+    expect(
+      patternPickOf(
+        scoresOf(scored('fix')),
+        new Map([['fix', drop(3, 3, 3)]]),
+        null,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'pattern-not-dropped' });
   });
 
   it('calls gate (a) inconclusive, not failed, when its tasks could not pass it even on a win each, and keeps the candidate that passed everything else (DOP-13)', () => {

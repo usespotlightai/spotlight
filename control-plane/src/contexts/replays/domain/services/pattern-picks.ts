@@ -35,7 +35,11 @@ const successOf = (candidate: Scored): number =>
 const pValueOf = (proof: CandidateProof | null): number =>
   proof?.pattern?.pValue ?? 1;
 
-// Gate (a) decides: a candidate its tasks could not decide is inconclusive, never refuted. Without a held-out replay, only a screen on enough tasks refutes it.
+// The seed recurred on a screened task and the candidate on as many: a real negative, however few the tasks.
+const showsAsOften = (drop: PatternDrop): boolean =>
+  drop.seedRecurs > 0 && drop.candidateRecurs >= drop.seedRecurs;
+
+// Gate (a) decides: a candidate its tasks could not decide is inconclusive, never refuted. Without a held-out replay, a screen refutes it on enough tasks, or on any where it showed the pattern as often as the seed.
 const patternDeclineOf = (
   candidate: Scored,
   screen: PatternDrop | undefined,
@@ -47,7 +51,7 @@ const patternDeclineOf = (
     return null;
   }
   if (candidate.heldOutReplayId === null && !(screen && dropsPattern(screen))) {
-    return screen && screenDecides(screen)
+    return screen && (screenDecides(screen) || showsAsOften(screen))
       ? 'pattern-not-dropped'
       : 'inconclusive';
   }
