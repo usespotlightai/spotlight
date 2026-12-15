@@ -2,6 +2,7 @@ import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judg
 import { Citation } from '@replays/domain/value-objects/citation.vo';
 import { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
 import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
+import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 
 const MAX_PROMPT_STEPS = 80_000;
 
@@ -96,23 +97,63 @@ export const referenceQuestionOf = (
 ): ReferenceQuestion =>
   reference.source === 'accepted-handover' ? 'handover' : 'change';
 
+/** A hunk of a stack a reference pinned: the repository it changes, and whether a person pushed it. */
+export interface PinnedHunk extends JudgedHunk {
+  readonly repository: string | null;
+  readonly pushed: boolean;
+}
+
+/** The stacks a reference pinned: whether it pinned any, and their hunks. */
+export interface PinnedChange {
+  readonly stacks: boolean;
+  readonly hunks: readonly PinnedHunk[];
+}
+
+const judgedOf = ({ id, path, header, lines }: PinnedHunk): JudgedHunk => ({
+  id,
+  path,
+  header,
+  lines,
+});
+
+// A run's hunk paths start with the checkout's folder, which names the repository as a push's stack does, in any case.
+const inRepository = (hunk: JudgedHunk, repository: string | null): boolean =>
+  repository === null ||
+  repository === '' ||
+  repository === '.' ||
+  (hunk.path.includes('/') &&
+    sameRepositoryName(hunk.path.split('/')[0] ?? '', repository));
+
 /**
- * What the run people accepted gives the judge where its pinned stacks give no change: the change the run made, or,
- * where it changed no file and pinned no stack, the note it handed the task over with. A run that pinned a stack
- * changed code, so its note is never the reference.
+ * What a replay is compared with. A person's pushes are the pull request's change. In each repository no one pushed
+ * to, the accepted run's own change is its journalled one, diffed from where the run last branched off its base
+ * branch, as a replay's is; its stack only where the journal holds none. A run that changed no file and pinned no
+ * stack gives the note it handed the task over with.
  */
-export const acceptedChangeOfRun = (
+export const acceptedChangeOf = (
+  pinned: PinnedChange,
   run: {
     readonly hunks: readonly JudgedHunk[];
     readonly handover: JudgedHandover | null;
   } | null,
-  pinnedStacks: boolean,
 ): AcceptedChange | null => {
-  if (run && run.hunks.length > 0) {
-    return { source: 'accepted-run', hunks: run.hunks };
+  const pushed = pinned.hunks.filter((each) => each.pushed);
+  const journalled = (run?.hunks ?? []).filter(
+    (hunk) => !pushed.some((each) => inRepository(hunk, each.repository)),
+  );
+  const own =
+    journalled.length > 0
+      ? journalled
+      : pinned.hunks.filter((each) => !each.pushed).map(judgedOf);
+
+  if (pushed.length > 0) {
+    return { source: 'pull-request', hunks: [...pushed.map(judgedOf), ...own] };
+  }
+  if (own.length > 0) {
+    return { source: 'accepted-run', hunks: own };
   }
 
-  return !pinnedStacks && run?.handover
+  return !pinned.stacks && run?.handover
     ? { source: 'accepted-handover', handover: run.handover }
     : null;
 };

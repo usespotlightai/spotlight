@@ -16,10 +16,7 @@ import type {
   StationView,
 } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
-import type {
-  PulledChange,
-  PulledChangesPort,
-} from '@replays/application/ports/pulled-changes.port';
+import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
 import type {
   ReplayedCandidateRow,
   ReplayedCandidatesReaderPort,
@@ -134,6 +131,7 @@ import type { OriginalOutcome } from '@replays/domain/services/composition';
 import type {
   JudgedHandover,
   JudgedHunk,
+  PinnedHunk,
 } from '@replays/domain/services/judge-evidence';
 import { isDueForRefresh } from '@replays/domain/services/replay-set-refresh';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -1461,11 +1459,12 @@ export class FakePulledChanges implements PulledChangesPort {
     return this.pushed.get(run.value) ?? [];
   }
 
-  async changeOf(stacks: readonly string[]): Promise<PulledChange> {
-    return {
-      hunks: stacks.map(hunkOf),
-      pushed: stacks.some((each) => !this.own.has(each)),
-    };
+  async changeOf(stacks: readonly string[]): Promise<readonly PinnedHunk[]> {
+    return stacks.map((each) => ({
+      ...hunkOf(each),
+      repository: null,
+      pushed: !this.own.has(each),
+    }));
   }
 }
 

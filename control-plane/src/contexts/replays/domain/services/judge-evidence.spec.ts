@@ -1,6 +1,7 @@
 import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judge-reason.error';
 import {
-  acceptedChangeOfRun,
+  acceptedChangeOf,
+  type PinnedHunk,
   type JudgedHandover,
   type JudgedStep,
   JudgeEvidence,
@@ -223,33 +224,114 @@ const HANDED_OVER: JudgedHandover = {
   to: { kind: 'station', name: 'Spec' },
 };
 
-const HUNK = {
-  id: 'api/src/uploads.ts#1',
-  path: 'api/src/uploads.ts',
+const pinnedOf = (
+  repository: string | null,
+  pushed: boolean,
+  line: string,
+): PinnedHunk => ({
+  id: `${repository ?? ''}:api/src/probes.ts#0`,
+  path: 'api/src/probes.ts',
+  header: '@@ -1,2 +1,3 @@',
+  lines: ['-a', line],
+  repository,
+  pushed,
+});
+
+const judgedOf = ({ repository: _, pushed: __, ...hunk }: PinnedHunk) => hunk;
+
+// The run's stack diffs from where it began, so after a rebase onto a moved main it holds main's commits too.
+const REBASED_STACK = pinnedOf(
+  'api',
+  false,
+  '+status_code 100-599, merged on main meanwhile',
+);
+
+const JOURNALLED = {
+  id: 'api/api/src/probes.ts#0',
+  path: 'api/api/src/probes.ts',
   header: '@@ -1 +1 @@',
-  lines: ['-a', '+b'],
+  lines: ['-a', '+checked_at not in the future'],
 };
 
-describe('acceptedChangeOfRun', () => {
-  it('is the change the accepted run made, before its note', () => {
+const NO_STACK = { stacks: false, hunks: [] };
+
+describe('acceptedChangeOf', () => {
+  it('is the pull request where a person pushed', () => {
+    const push = pinnedOf('api', true, '+fixed');
+
     expect(
-      acceptedChangeOfRun({ hunks: [HUNK], handover: HANDED_OVER }, false),
-    ).toEqual({ source: 'accepted-run', hunks: [HUNK] });
+      acceptedChangeOf(
+        { stacks: true, hunks: [push] },
+        { hunks: [JOURNALLED], handover: null },
+      ),
+    ).toEqual({ source: 'pull-request', hunks: [judgedOf(push)] });
+  });
+
+  it('is the accepted run’s journalled change, not its stack, so a run that rebased onto a moved base gives only its own change (R11-P3-60)', () => {
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [REBASED_STACK] },
+        { hunks: [JOURNALLED], handover: HANDED_OVER },
+      ),
+    ).toEqual({ source: 'accepted-run', hunks: [JOURNALLED] });
+  });
+
+  it('adds the run’s journalled change in a repository no one pushed to, not its stack there', () => {
+    const push = pinnedOf('docs', true, '+fixed docs');
+
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [push, REBASED_STACK] },
+        {
+          hunks: [
+            JOURNALLED,
+            { ...JOURNALLED, id: 'docs/a.md#0', path: 'docs/a.md' },
+          ],
+          handover: null,
+        },
+      ),
+    ).toEqual({
+      source: 'pull-request',
+      hunks: [judgedOf(push), JOURNALLED],
+    });
+  });
+
+  it('leaves out the run’s journalled change in a pushed repository whose checkout folder differs only in case', () => {
+    const push = pinnedOf('API', true, '+fixed');
+
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [push] },
+        { hunks: [JOURNALLED], handover: null },
+      ),
+    ).toEqual({ source: 'pull-request', hunks: [judgedOf(push)] });
+  });
+
+  it('is the run’s stack where its journal holds no change', () => {
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [REBASED_STACK] },
+        { hunks: [], handover: null },
+      ),
+    ).toEqual({ source: 'accepted-run', hunks: [judgedOf(REBASED_STACK)] });
   });
 
   it('is the note the run handed over with, where it changed no file and pinned no stack', () => {
     expect(
-      acceptedChangeOfRun({ hunks: [], handover: HANDED_OVER }, false),
+      acceptedChangeOf(NO_STACK, { hunks: [], handover: HANDED_OVER }),
     ).toEqual({ source: 'accepted-handover', handover: HANDED_OVER });
   });
 
   it('is nothing for a run that pinned a stack, changed no file the judge can see, or handed nothing over', () => {
     expect(
-      acceptedChangeOfRun({ hunks: [], handover: HANDED_OVER }, true),
+      acceptedChangeOf(
+        { stacks: true, hunks: [] },
+        { hunks: [], handover: HANDED_OVER },
+      ),
     ).toBeNull();
     expect(
-      acceptedChangeOfRun({ hunks: [], handover: null }, false),
+      acceptedChangeOf(NO_STACK, { hunks: [], handover: null }),
     ).toBeNull();
-    expect(acceptedChangeOfRun(null, false)).toBeNull();
+    expect(acceptedChangeOf(NO_STACK, null)).toBeNull();
   });
 });

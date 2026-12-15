@@ -1,5 +1,4 @@
 import type {
-  PulledChange,
   PulledHunk,
   PullRequestChangesPort,
 } from '@change-review/application/ports/pull-request-changes.port';
@@ -22,6 +21,7 @@ const hunksOf = (stack: ChangeStack): readonly PulledHunk[] =>
           index,
           header,
           lines,
+          pushed: stack.origin.kind === 'push',
         };
       }),
     );
@@ -42,17 +42,14 @@ export class PullRequestChanges implements PullRequestChangesPort {
     );
   }
 
-  async changeOf(stackIds: readonly string[]): Promise<PulledChange | null> {
+  async changeOf(
+    stackIds: readonly string[],
+  ): Promise<readonly PulledHunk[] | null> {
     const found = await Promise.all(
       stackIds.map((id) => this.stacks.find(ChangeStackId.of(id))),
     );
     const kept = found.filter((each) => each !== null);
 
-    return kept.length === found.length
-      ? {
-          hunks: kept.flatMap(hunksOf),
-          pushed: kept.some((each) => each.origin.kind === 'push'),
-        }
-      : null;
+    return kept.length === found.length ? kept.flatMap(hunksOf) : null;
   }
 }

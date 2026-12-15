@@ -3,7 +3,7 @@ import type { JudgedRunsPort } from '@replays/application/ports/judged-runs.port
 import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
 import {
   type AcceptedChange,
-  acceptedChangeOfRun,
+  acceptedChangeOf,
   referenceQuestionOf,
 } from '@replays/domain/services/judge-evidence';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
@@ -56,24 +56,11 @@ export class AcceptedChanges {
   }
 
   async of(reference: AcceptedReference): Promise<AcceptedChange | null> {
-    const pulled =
-      reference.stacks.length > 0
-        ? await this.pulled.changeOf(reference.stacks)
-        : { hunks: [], pushed: false };
+    const stacks = reference.stacks.length > 0;
+    const hunks = stacks ? await this.pulled.changeOf(reference.stacks) : [];
 
-    if (pulled === null) {
-      return null;
-    }
-    if (pulled.hunks.length > 0) {
-      return {
-        source: pulled.pushed ? 'pull-request' : 'accepted-run',
-        hunks: pulled.hunks,
-      };
-    }
-
-    return acceptedChangeOfRun(
-      await this.runs.of(reference.run),
-      reference.stacks.length > 0,
-    );
+    return hunks === null
+      ? null
+      : acceptedChangeOf({ stacks, hunks }, await this.runs.of(reference.run));
   }
 }

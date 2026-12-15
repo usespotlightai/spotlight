@@ -1,8 +1,6 @@
 import type { PullRequestChangesPort } from '@change-review/application/ports/pull-request-changes.port';
-import type {
-  PulledChange,
-  PulledChangesPort,
-} from '@replays/application/ports/pulled-changes.port';
+import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
+import type { PinnedHunk } from '@replays/domain/services/judge-evidence';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class PulledChanges implements PulledChangesPort {
@@ -12,19 +10,20 @@ export class PulledChanges implements PulledChangesPort {
     return this.changes.referenceStacks(run);
   }
 
-  async changeOf(stacks: readonly string[]): Promise<PulledChange | null> {
+  async changeOf(
+    stacks: readonly string[],
+  ): Promise<readonly PinnedHunk[] | null> {
     const pulled = await this.changes.changeOf(stacks);
 
-    return pulled === null
-      ? null
-      : {
-          hunks: pulled.hunks.map((each) => ({
-            id: `${each.repository === null ? '' : `${each.repository}:`}${each.path}#${each.index}`,
-            path: each.path,
-            header: each.header,
-            lines: each.lines,
-          })),
-          pushed: pulled.pushed,
-        };
+    return (
+      pulled?.map((each) => ({
+        id: `${each.repository === null ? '' : `${each.repository}:`}${each.path}#${each.index}`,
+        path: each.path,
+        header: each.header,
+        lines: each.lines,
+        repository: each.repository,
+        pushed: each.pushed,
+      })) ?? null
+    );
   }
 }
