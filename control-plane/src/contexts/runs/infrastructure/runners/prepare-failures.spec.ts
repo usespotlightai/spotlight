@@ -30,6 +30,10 @@ describe('PrepareFailures', () => {
       "The runner couldn't prepare the run. Error: prepare: git fetch in api: exit status 128: error: remote did not send all necessary objects",
     ],
     [
+      'a checkout missing a blob',
+      "The runner couldn't prepare the run. Error: prepare: git clone api: exit status 128: error: unable to read sha1 file of README.md (587be6b4c3f93f93c489c0111bba5596147a26cb)\nwarning: Clone succeeded, but checkout failed.",
+    ],
+    [
       'a clone missing a tree',
       "The runner couldn't prepare the run. Error: prepare: git clone api: exit status 128: error: unable to read tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nfatal: missing tree object 4b825dc642cb6eb9a060e54bf8d69288fbee4904",
     ],
@@ -45,6 +49,10 @@ describe('PrepareFailures', () => {
     [
       'a checkout git does not trust',
       "The runner couldn't prepare the run. Error: prepare: git fetch in qa-tidepool: exit status 128: fatal: detected dubious ownership in repository at '/workspace/qa-tidepool/.git'",
+    ],
+    [
+      'a checkout whose smudge filter failed',
+      "The runner couldn't prepare the run. Error: prepare: git clone api: exit status 128: fatal: assets/logo.png: smudge filter lfs failed\nwarning: Clone succeeded, but checkout failed.",
     ],
     [
       'a commit git cannot parse outside a fetch',

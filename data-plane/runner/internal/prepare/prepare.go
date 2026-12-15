@@ -513,7 +513,7 @@ func cloning(flags ...string) []string {
 
 // incomplete is what git says when a clone came out without objects its checkout needs. PrepareFailures in the control
 // plane reads the same signs as passing.
-var incomplete = regexp.MustCompile(`unable to parse commit|Clone succeeded, but checkout failed|did not send all necessary objects|missing (?:blob|tree|commit) object|unable to read tree`)
+var incomplete = regexp.MustCompile(`unable to parse commit|unable to read sha1 file of|did not send all necessary objects|missing (?:blob|tree|commit) object|unable to read tree`)
 
 func leftIncomplete(err error) bool {
 	return err != nil && incomplete.MatchString(err.Error())

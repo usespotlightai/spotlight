@@ -16,7 +16,7 @@ const PASSING: readonly RegExp[] = [
   /\bTLS connection was non-properly terminated\b/i,
   // A clone that borrowed from the host's mirror and came out without objects its checkout needs (R11-P3-63).
   /\bunable to parse commit\b/i,
-  /\bClone succeeded, but checkout failed\b/i,
+  /\bunable to read sha1 file of\b/i,
   /\bdid not send all necessary objects\b/i,
   /\bmissing (?:blob|tree|commit) object\b/i,
   /\bunable to read tree\b/i,

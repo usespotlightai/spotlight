@@ -107,10 +107,10 @@ func TestClonesAgainWithoutTheMirrorWhenTheCheckoutCameOutIncomplete(t *testing.
 func TestFailsWithoutCloningAgainWhenTheMirrorIsNotWhyTheCloneFailed(t *testing.T) {
 	f := setUp(t)
 	options := f.mirrored(t)
-	borrowed := failingWithTheMirror(t, "fatal: could not create work tree dir: Permission denied")
+	borrowed := failingWithTheMirror(t, "fatal: README.md: smudge filter lfs failed\nwarning: Clone succeeded, but checkout failed.")
 
 	output, err := prepared(context.Background(), []protocol.Checkout{f.checkout("")}, options)
-	if err == nil || !strings.Contains(err.Error(), "Permission denied") {
+	if err == nil || !strings.Contains(err.Error(), "smudge filter lfs failed") {
 		t.Fatalf("got %v\n%s", err, output)
 	}
 
