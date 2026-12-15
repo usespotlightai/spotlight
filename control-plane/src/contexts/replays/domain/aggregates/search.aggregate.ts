@@ -1692,8 +1692,13 @@ export class Search extends EventRecorder {
         return this.replaySpent(replayId, charge);
       }
 
+      const { aim } = this.state;
+      // A low-risk change goes on where the seed found replays do not track live work: a canary of live work proves it instead (R11-P2-61).
+      const untrusted =
+        uncalibrated !== null && aim?.aimsAtLowRiskChange === true;
       const noted = this.with({
         seed: { ...seed, replay: seed.replay.endedAs(end, charge) },
+        ...(untrusted ? { aim: aim.withoutReplayTrust() } : {}),
       });
 
       if (!SEARCH_LIFECYCLE.can('search', this.state.stage.kind)) {
@@ -1704,6 +1709,7 @@ export class Search extends EventRecorder {
       }
       if (
         uncalibrated &&
+        !untrusted &&
         !judgedNone &&
         (end === 'finished' || end === 'ceiling-reached')
       ) {

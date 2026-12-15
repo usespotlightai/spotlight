@@ -144,6 +144,8 @@ export interface ConfigPullRequestFacts {
     readonly route: CanaryRoute;
     // What the seed showed, when it replayed the pattern's tasks at a quiet station before sending it on to a canary.
     readonly seeded?: string | null;
+    // The station's replays do not track live work, so only a low-risk change went on (R11-P2-61).
+    readonly replaysUntrusted?: boolean;
   } | null;
   // The claim a judge marked on the replays, when the pattern is one of corrections.
   readonly judgedClaim?: string | null;
@@ -154,6 +156,9 @@ const daysOf = (days: number | null): string =>
 
 const UNPROVABLE =
   "so it replayed the change only on the station's other tasks, to bound how much success it could lose there.";
+
+const UNTRUSTED =
+  "Replays here don't track live work, so they can't prove this low-risk change, which only removes skills or tools no run used.";
 
 const UNTOLD =
   "Not enough held-out tasks to tell whether it lowers the station's success.";
@@ -173,9 +178,10 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
     return null;
   }
 
-  const { shows, route, seeded } = facts.forCanary;
-  const pattern =
-    shows === null
+  const { shows, route, seeded, replaysUntrusted } = facts.forCanary;
+  const pattern = replaysUntrusted
+    ? UNTRUSTED
+    : shows === null
       ? UNTOLD
       : nonEmpty(seeded)
         ? `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}) at this station's volume. ${seeded} Too few new tasks come here in time to gate a fix on either, so it bounded how much success the change could lose on the station's other tasks.`

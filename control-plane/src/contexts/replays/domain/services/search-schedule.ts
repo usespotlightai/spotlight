@@ -1,4 +1,5 @@
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -180,6 +181,8 @@ export interface SetInput {
   readonly affordable: boolean;
   readonly agent: SearchAgent | null;
   readonly needsAgent: boolean;
+  // A low-risk change a canary of live work proves goes on where replays do not track live work.
+  readonly replaysUntrusted?: boolean;
 }
 
 const HEALTH_SKIPS = [
@@ -201,13 +204,38 @@ export interface HealthRefusal {
 export const isHealthSkip = (reason: SearchSkipReason): reason is HealthSkip =>
   (HEALTH_SKIPS as readonly SearchSkipReason[]).includes(reason);
 
+// The skips that say the station's replays do not track live work: a canary of live work stands in for them.
+const REPLAY_TRUST_SKIPS: readonly HealthSkip[] = [
+  'replay-off-live',
+  'replay-uncalibrated',
+];
+
+const isReplayTrustSkip = (reason: string): boolean =>
+  (REPLAY_TRUST_SKIPS as readonly string[]).includes(reason);
+
+// The aim Spotlight's search starts with instead, when refused because replays do not track live work: its low-risk change, which a canary of live work proves (R11-P2-61). Null when it stays refused.
+export const aimPastUntrustedReplays = (input: {
+  readonly aim: PatternAim | null;
+  readonly refusal: string;
+  readonly byPerson: boolean;
+}): PatternAim | null =>
+  input.aim?.aimsAtLowRiskChange === true &&
+  !input.aim.replaysUntrusted &&
+  !input.byPerson &&
+  isReplayTrustSkip(input.refusal)
+    ? input.aim.withoutReplayTrust()
+    : null;
+
 // What the set's health and its calibration refuse a search for, in the order the schedule says them; a search not for success has no headroom to need.
 export const healthRefusalsOf = (
   warnings: readonly SearchWarning[],
   objective: SearchObjective,
+  replaysUntrusted = false,
 ): readonly HealthRefusal[] =>
   HEALTH_SKIPS.filter(
-    (each) => objective === 'success' || each !== 'no-headroom',
+    (each) =>
+      (objective === 'success' || each !== 'no-headroom') &&
+      !(replaysUntrusted && isReplayTrustSkip(each)),
   ).flatMap((reason) => {
     const warning = warnings.find(
       (each): each is HealthRefusal['warning'] => each.kind === reason,
@@ -226,7 +254,9 @@ export const setVerdict = (input: SetInput): SetVerdict => {
     checkAfter: refusedRecheckAfter(input.now, input.periodMs),
     warning,
   });
-  const warned = firstOf(healthRefusalsOf(input.warnings, input.objective));
+  const warned = firstOf(
+    healthRefusalsOf(input.warnings, input.objective, input.replaysUntrusted),
+  );
 
   if (input.tooSmall) {
     return skip('set-too-small');

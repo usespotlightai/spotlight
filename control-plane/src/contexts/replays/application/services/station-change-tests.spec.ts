@@ -72,7 +72,7 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -132,6 +132,10 @@ const joinOf = (request: string) => ({
   ofSearch: () => false,
 });
 
+// The readiness check the service meets; a test may refuse it as a station whose replays do not track live work would.
+let readinessOf = (readiness: CheckSearchReadiness): CheckSearchReadiness =>
+  readiness;
+
 const tests = () => {
   const healths = new SetHealths(
     suppliers.configs,
@@ -149,17 +153,19 @@ const tests = () => {
     memory.candidateRepository,
     pullRequests,
     refreshingFor(memory, suppliers),
-    new CheckSearchReadiness(
-      memory.setRepository,
-      memory.searchRepository,
-      healths,
-      suppliers.dispatch,
-      calibrationsFor(memory, suppliers),
-      memory.months(),
-      memory.budgetRepository,
-      { sha256: (text: string) => text },
-      IDS,
-      clock,
+    readinessOf(
+      new CheckSearchReadiness(
+        memory.setRepository,
+        memory.searchRepository,
+        healths,
+        suppliers.dispatch,
+        calibrationsFor(memory, suppliers),
+        memory.months(),
+        memory.budgetRepository,
+        { sha256: (text: string) => text },
+        IDS,
+        clock,
+      ),
     ),
     new StartSearch(
       snapshotsFor(memory, suppliers),
@@ -1028,6 +1034,94 @@ describe('StationChangeTests', () => {
     expect(
       memory.schedules.get(STATION.stationId.value)?.requests?.counted,
     ).toEqual(full.requests?.counted);
+  });
+
+  describe('a station whose replays do not track live work (R11-P2-61)', () => {
+    // Refused off-live, as a strict calibration would, unless replays need not be trusted.
+    const offLive = (readiness: CheckSearchReadiness): CheckSearchReadiness => {
+      const check = readiness.check.bind(readiness);
+
+      readiness.check = async (input) =>
+        input.aim?.replaysUntrusted === true
+          ? check(input)
+          : {
+              kind: 'skip',
+              reason: 'replay-off-live',
+              checkAfter: later(DAY),
+              warning: null,
+              claimFlips: [],
+              shortfall: null,
+              setTasks: null,
+              liveRuns: null,
+              control: null,
+              month: null,
+            };
+
+      return readiness;
+    };
+
+    const patternAsk = (pattern: PatternAim) => ({
+      mode: 'search' as const,
+      name: 'pattern-at-off-live-station',
+      fields: {},
+      requester: null,
+      pattern,
+    });
+
+    beforeEach(() => {
+      readinessOf = offLive;
+    });
+
+    afterEach(() => {
+      readinessOf = (readiness) => readiness;
+    });
+
+    it('proposes the removal of an unused skill for a canary of live work', async () => {
+      unchanged();
+
+      expect(
+        await asked(
+          patternAsk(
+            PatternAim.of({
+              code: '{"mode":"unused-skill"}',
+              shows: 'The skill deploy-runbook is never read',
+              gate: 'no',
+              proof: 'canary',
+              tasks: [],
+              runs: [],
+              unused: [{ part: 'skill', name: 'deploy-runbook' }],
+            }),
+          ),
+        ),
+      ).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim).toMatchObject({
+        proof: 'canary',
+        replaysUntrusted: true,
+      });
+    });
+
+    it('still refuses a fix that is not low risk', async () => {
+      unchanged();
+
+      expect(
+        await asked(
+          patternAsk(
+            PatternAim.of({
+              code: '{"mode":"failing-tool-call","failure":"f"}',
+              shows: 'The run calls bash, and the call fails',
+              gate: 'no',
+              proof: 'canary',
+              tasks: [],
+              runs: [],
+            }),
+          ),
+        ),
+      ).toMatchObject({ outcome: 'refused', code: 'replay-off-live' });
+      expect(searches()).toEqual([]);
+    });
   });
 
   describe('a pattern too rare to gate on new tasks in time (DOP-59)', () => {

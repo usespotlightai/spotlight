@@ -268,6 +268,7 @@ export class CheckSearchReadiness {
       affordable: typeof split === 'string' || (affords && !shortfall),
       agent: input.agentless ? null : this.agentOf(policy, input.stationAgent),
       needsAgent: !input.agentless,
+      replaysUntrusted: aim?.replaysUntrusted === true,
     };
     // A borderline reading grows on more of the set's tasks before a search
     // relies on it, and only for a search the month holds; whatever else holds

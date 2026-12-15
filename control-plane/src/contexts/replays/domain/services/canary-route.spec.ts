@@ -66,6 +66,22 @@ describe('canaryRouteOf (DOP-16)', () => {
     ).toEqual({ kind: 'canary', days: 9 });
   });
 
+  it('never lets untrusted replays stand in for a canary, so only a live canary or a person decides (R11-P2-61)', () => {
+    const untrusted = {
+      ...REMOVAL,
+      aim: REMOVAL.aim?.withoutReplayTrust() ?? null,
+    };
+
+    expect(
+      canaryRouteOf({ kind: 'decidable', days: 9, onPass: 'merge' }, untrusted),
+    ).toEqual({ kind: 'canary', days: 9 });
+    expect(canaryRouteOf(UNDECIDABLE, untrusted)).toEqual({
+      kind: 'person',
+      because: 'undecidable',
+      days: 60,
+    });
+  });
+
   it('lets gate (b) and the hiding checks stand in for an undecidable canary of an unused skill’s removal, keeping the line’s onPass', () => {
     expect(REMOVAL.proof?.control.verdict).toBe('held');
     expect(canaryRouteOf(UNDECIDABLE, REMOVAL)).toEqual({

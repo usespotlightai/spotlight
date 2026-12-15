@@ -220,6 +220,9 @@ export class DispatchSearchIteration {
         shows: search.aim.shows,
         reproduction: reproductionText(search.aim),
         provesOnCanary: search.aim.provesOnCanary,
+        onlyRemoves: search.aim.replaysUntrusted
+          ? search.aim.unused.map((each) => `${each.part} ${each.name}`)
+          : null,
         runs: search.aim.runs
           .filter(
             (run) =>

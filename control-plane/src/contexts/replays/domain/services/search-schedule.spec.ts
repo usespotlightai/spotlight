@@ -1,4 +1,5 @@
 import {
+  aimPastUntrustedReplays,
   type DueInput,
   dueVerdict,
   healthRefusalsOf,
@@ -11,6 +12,7 @@ import {
   type SetInput,
   setVerdict,
 } from '@replays/domain/services/search-schedule';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { describe, expect, it } from 'vitest';
@@ -182,6 +184,83 @@ describe('dueVerdict', () => {
 describe('setVerdict', () => {
   it('goes with the agent when the set is big enough, healthy, fresh and affordable', () => {
     expect(setVerdict(set())).toEqual({ kind: 'go', agent: AGENT });
+  });
+
+  it('starts Spotlight’s low-risk change without trusted replays only when refused for them (R11-P2-61)', () => {
+    const removal = PatternAim.of({
+      code: '{"mode":"unused-skill"}',
+      shows: 'The skill deploy-runbook is never read',
+      gate: 'no',
+      proof: 'canary',
+      tasks: [],
+      runs: [],
+      unused: [{ part: 'skill', name: 'deploy-runbook' }],
+    });
+    const past = (
+      over: Partial<Parameters<typeof aimPastUntrustedReplays>[0]>,
+    ) =>
+      aimPastUntrustedReplays({
+        aim: removal,
+        refusal: 'replay-off-live',
+        byPerson: false,
+        ...over,
+      });
+
+    expect(past({})?.replaysUntrusted).toBe(true);
+    expect(past({ refusal: 'replay-uncalibrated' })?.replaysUntrusted).toBe(
+      true,
+    );
+    expect(past({ refusal: 'judge-unstable' })).toBeNull();
+    expect(past({ byPerson: true })).toBeNull();
+    expect(past({ aim: removal.withoutReplayTrust() })).toBeNull();
+    expect(
+      past({
+        aim: PatternAim.of({
+          code: 'code',
+          shows: 'The run fails a bash call',
+          gate: 'no',
+          proof: 'canary',
+          tasks: [],
+          runs: [],
+        }),
+      }),
+    ).toBeNull();
+  });
+
+  it('lets a low-risk change a canary proves past replays that do not track live work, and no other gate (R11-P2-61)', () => {
+    const offLive = {
+      kind: 'replay-off-live',
+      shortfalls: ['success'],
+      success: 0.3,
+      discordance: 0.2,
+      runs: 60,
+      pairedTasks: 25,
+      succeeded: 18,
+      sentBackRuns: 0,
+      sentBackSucceeded: 0,
+      sentBackMeasure: 'replays',
+      uncorrectedTasks: 25,
+      sentBackTasks: 0,
+      sidesRead: ['accepted'],
+      missedClaims: [],
+      referenceMisses: 0,
+      minSuccess: 0.7,
+      maxSentBackSuccess: 0.3,
+      maxDiscordance: 0.2,
+      minSideTasks: 5,
+    } as const;
+    const flaky = { kind: 'flaky-checks', flaky: 1, rechecked: 5 } as const;
+
+    expect(setVerdict(set({ warnings: [offLive] }))).toMatchObject({
+      kind: 'skip',
+      reason: 'replay-off-live',
+    });
+    expect(
+      setVerdict(set({ warnings: [offLive], replaysUntrusted: true })),
+    ).toEqual({ kind: 'go', agent: AGENT });
+    expect(
+      setVerdict(set({ warnings: [offLive, flaky], replaysUntrusted: true })),
+    ).toMatchObject({ kind: 'skip', reason: 'flaky-checks' });
   });
 
   it('skips for the first failing gate, and looks again a day later', () => {

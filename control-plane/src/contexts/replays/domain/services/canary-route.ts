@@ -3,7 +3,6 @@ import type { CanaryPass } from '@replays/domain/value-objects/canary-state';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
-import { provedUnused } from '@replays/domain/value-objects/unused-part';
 
 // Whether a canary of the change could run and decide within the line's window at the station's volume.
 export type CanaryOutlook =
@@ -27,18 +26,15 @@ export interface ProposedChange {
   readonly needsAPerson: boolean;
 }
 
-// A low-risk change: it only removes skills its pattern proves no run used, and gate (b) bounded its loss on the control tasks.
-const removesOnlyUnused = ({
+// A low-risk change whose replays vouch for it without a canary: gate (b) bounded its loss on the control tasks on replays that track live work.
+const vouchedWithoutCanary = ({
   aim,
   changes,
   ...change
 }: ProposedChange): boolean =>
-  aim?.provesOnCanary === true &&
-  changes.length > 0 &&
-  changes.every(
-    (each) =>
-      each.kind === 'removed' && provedUnused(aim.unused, each.part, each.name),
-  ) &&
+  aim !== null &&
+  !aim.replaysUntrusted &&
+  aim.isLowRisk(changes) &&
   change.proof?.control.verdict === 'held' &&
   !change.needsAPerson;
 
@@ -53,7 +49,7 @@ export const canaryRouteOf = (
     return { kind: 'canary', days: outlook.days };
   }
 
-  return removesOnlyUnused(change)
+  return vouchedWithoutCanary(change)
     ? { kind: 'unused-removal', days: outlook.days, onPass: outlook.onPass }
     : { kind: 'person', because: 'undecidable', days: outlook.days };
 };

@@ -60,6 +60,7 @@ import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import { pendingRevertOf } from '@replays/domain/services/pending-revert';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
 import {
+  aimPastUntrustedReplays,
   nextMonthStartOf,
   requestRefusalOf,
 } from '@replays/domain/services/search-schedule';
@@ -332,7 +333,7 @@ export class StationChangeTests {
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });
     }
-    const readyFor = async (refresh: SetRefresh) =>
+    const checkedFor = async (refresh: SetRefresh) =>
       this.readyFor({
         set,
         schedule,
@@ -343,6 +344,26 @@ export class StationChangeTests {
         refresh,
         month: await this.monthRoomOf(request.lineId, policy, poolOf(aim)),
       });
+    // Where replays do not track live work, Spotlight's low-risk change goes on to a canary of live work, which proves it instead (R11-P2-61).
+    const readyFor = async (refresh: SetRefresh) => {
+      const checked = await checkedFor(refresh);
+      const untrusted =
+        'outcome' in checked && checked.outcome.outcome === 'refused'
+          ? aimPastUntrustedReplays({
+              aim,
+              refusal: checked.outcome.code,
+              byPerson,
+            })
+          : null;
+
+      if (untrusted) {
+        aim = untrusted;
+
+        return checkedFor(refresh);
+      }
+
+      return checked;
+    };
 
     if (givingWay) {
       // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.

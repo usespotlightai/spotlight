@@ -39,12 +39,18 @@ interface PatternEvidence {
   readonly runs: readonly string[];
   // No replay can show it: the search proposes one change for a canary on live tasks.
   readonly provesOnCanary: boolean;
+  // The unused skills and tools, such as `skill deploy-runbook`, when replays here do not track live work, so only removing them is tried.
+  readonly onlyRemoves?: readonly string[] | null;
 }
 
 const CANARY_AIM = `## What counts as better\n\nThis search was asked to fix one pattern of the station that no replay can show, so a canary on the station's live tasks proves the fix, not these replays. Propose the one change that removes the pattern's cause. Spotlight replays it only on the station's other tasks, to bound how much success it could cost there; a change that loses badly there is out.`;
 
 // A quiet station's seed replayed the pattern's tasks, then found no replay here can prove a fix.
 const SEEDED_CANARY_AIM = `## What counts as better\n\nThis search was asked to fix one pattern of the station that no replay here can prove a fix for, so a canary on the station's live tasks proves the fix, not these replays. Propose the one change that removes the pattern's cause. Spotlight bounds how much success it could cost on the station's other tasks; a change that loses badly there is out.`;
+
+// Replays here do not track live work, so only removing what no run used is tried, on a canary (R11-P2-61).
+const lowRiskAimOf = (parts: readonly string[]): string =>
+  `## What counts as better\n\nThis station's replays do not track live work, so a canary on the station's live tasks proves the fix, and Spotlight takes only a low-risk change. Propose one candidate that removes only these unused parts and changes nothing else: ${parts.map((each) => `\`${each}\``).join(', ')}. Spotlight rejects any other change.`;
 
 const AIMS: Readonly<Record<SearchObjective, string>> = {
   success: `## What counts as better\n\nA candidate is better when it succeeds on more tasks. Where two succeed as often, the cheaper one per run is better.`,
@@ -142,11 +148,13 @@ export const SearchBriefing = {
     return [
       '# Searching for a better station',
       `You are iteration ${facts.iteration} of ${facts.iterations} of a search for a better config of the ${facts.stationName} station (\`${key}\`) on the \`${line}\` line. Spotlight replays each candidate you propose on the station's own past tasks and scores it with the station's own checks and judge. Work from what those replays actually did, not from guesses.`,
-      facts.pattern?.provesOnCanary
-        ? facts.pattern.reproduction !== null
-          ? SEEDED_CANARY_AIM
-          : CANARY_AIM
-        : AIMS[facts.objective],
+      facts.pattern?.onlyRemoves
+        ? lowRiskAimOf(facts.pattern.onlyRemoves)
+        : facts.pattern?.provesOnCanary
+          ? facts.pattern.reproduction !== null
+            ? SEEDED_CANARY_AIM
+            : CANARY_AIM
+          : AIMS[facts.objective],
       ...patternOf(facts.pattern),
       ...askedOf(facts.asks),
       ...lessonsOf(facts.lessons),
