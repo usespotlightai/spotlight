@@ -145,11 +145,9 @@ const uncalibratedWords = (
     return {
       reason:
         'The replay set has too few merged or accepted tasks to calibrate.',
-      todo: `Merged or accepted tasks: ${tasks} of ${minTasks} needed. ${sentBackSaid}Please ${moreMergedOrAcceptedTasks(tasks, minTasks)}. ${
-        measured
-          ? 'Then start a calibration of the station.'
-          : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`
-      }`,
+      todo: `${tasks} of ${minTasks} needed. ${sentBackSaid}${sentence(
+        `${moreMergedOrAcceptedTasks(tasks, minTasks)}, ${measured ? 'then calibrate it' : 'and the next search calibrates it'}`,
+      )}`,
     };
   }
   if (lack === 'sent-back') {
@@ -263,7 +261,7 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
     todo: [
       ...reason.leftOut.map(
         (each) =>
-          `${each.runs} of ${reason.recentRuns} ${reason.recentRuns === 1 ? 'run' : 'runs'}: ${clauseOf(each.reason)}`,
+          `${each.runs} ${each.runs === 1 ? 'run' : 'runs'}: ${clauseOf(each.reason)}`,
       ),
       ...(leftOut < reason.recentRuns
         ? ['Please accept work done at this station.']

@@ -40,8 +40,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
   it('names which recent runs were left out and why, not a request to accept accepted work (R10-2)', () => {
     const asked = {
       unreplayableReason: 'asked-a-person',
-      reason:
-        'It asked a person and went on with their answer, which a replay cannot give.',
+      reason: 'It went on with a person’s answer, which a replay cannot give.',
       runs: 8,
     } as const;
 
@@ -53,7 +52,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       }),
     ).toMatchObject({
       reason: 'The station has no runs Spotlight can replay.',
-      todo: '8 of 8 runs: it asked a person and went on with their answer, which a replay cannot give.',
+      todo: '8 runs: it went on with a person’s answer, which a replay cannot give.',
       blocking: true,
       severity: 'warning',
     });
@@ -71,7 +70,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ],
       }).todo,
     ).toBe(
-      '8 of 10 runs: it asked a person and went on with their answer, which a replay cannot give. 1 of 10 runs: its task was deleted. Please accept work done at this station.',
+      '8 runs: it went on with a person’s answer, which a replay cannot give. 1 run: its task was deleted. Please accept work done at this station.',
     );
     expect(
       notSearchableText({
@@ -109,7 +108,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ).toMatchObject({
       reason:
         'The replay set has too few merged or accepted tasks to calibrate.',
-      todo: 'Merged or accepted tasks: 6 of 10 needed. Please merge or accept 4 more tasks at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+      todo: '6 of 10 needed. Merge or accept 4 more tasks at this station, and the next search calibrates it.',
     });
     expect(
       notSearchableText({
@@ -231,7 +230,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         question: 'handover',
       }).todo,
     ).toBe(
-      'Merged or accepted tasks: 6 of 10 needed. Calibration needs 5 runs people sent back; this station has 0. Please merge or accept 4 more tasks at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+      '6 of 10 needed. Calibration needs 5 runs people sent back; this station has 0. Merge or accept 4 more tasks at this station, and the next search calibrates it.',
     );
   });
 
@@ -305,7 +304,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         measured: true,
       }).todo,
     ).toBe(
-      'Merged or accepted tasks: 9 of 10 needed. Please merge or accept 1 more task at this station. Then start a calibration of the station.',
+      '9 of 10 needed. Merge or accept 1 more task at this station, then calibrate it.',
     );
   });
 

@@ -112,7 +112,7 @@ export const trialBlockOf = (
     return {
       reason: 'asked-a-person',
       description:
-        'It asked a person and went on with their answer, which a replay cannot give.',
+        'It went on with a person’s answer, which a replay cannot give.',
     };
   }
 
