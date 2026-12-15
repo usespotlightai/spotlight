@@ -2,7 +2,7 @@
 
 <div align="center">
   <h3>
-    <a href="https://app.usespotlight.ai"><strong>Spotlight Cloud</strong></a> ·
+    <a href="https://app.usespotlight.tech"><strong>Spotlight Cloud</strong></a> ·
     <a href="https://docs.usespotlight.ai"><strong>Docs</strong></a> ·
     <a href="https://docs.usespotlight.ai/docs/getting-started/start-guide"><strong>Getting Started</strong></a>
   </h3>

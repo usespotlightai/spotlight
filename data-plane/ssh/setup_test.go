@@ -75,7 +75,7 @@ func TestSetupWritesTheHostBlockAndCreatesTheConfig(t *testing.T) {
 	managed := setup.read(t, "spotlight", "config")
 	for _, want := range []string{
 		"Host *.spotlight\n",
-		"  ProxyCommand /usr/local/bin/spotlight ssh proxy --url https://app.usespotlight.ai %h\n",
+		"  ProxyCommand /usr/local/bin/spotlight ssh proxy --url https://app.usespotlight.tech %h\n",
 		"  StrictHostKeyChecking no\n",
 		"  UserKnownHostsFile /dev/null\n",
 		"  User spotlight\n",
@@ -99,7 +99,7 @@ func TestSetupWritesTheHostBlockAndCreatesTheConfig(t *testing.T) {
 			t.Errorf("%s mode %o, want 700", dir, got)
 		}
 	}
-	if !strings.Contains(setup.out.String(), "! There is no login for https://app.usespotlight.ai.\n      spotlight login\n") {
+	if !strings.Contains(setup.out.String(), "! There is no login for https://app.usespotlight.tech.\n      spotlight login\n") {
 		t.Errorf("printed\n%s\nwant it to ask for a login", setup.out.String())
 	}
 }
@@ -291,12 +291,12 @@ func TestSetupUsesTheOneLoginWhenNoAddressIsGiven(t *testing.T) {
 
 func TestSetupAsksForAnAddressWhenThereAreSeveralLogins(t *testing.T) {
 	setup := newSetup(t, "/usr/local/bin/spotlight")
-	setup.login(t, map[string]string{"https://staging.example.com": "me@example.com", "https://app.usespotlight.ai": "me@example.com"})
+	setup.login(t, map[string]string{"https://staging.example.com": "me@example.com", "https://app.usespotlight.tech": "me@example.com"})
 
 	if code := setup.cli.main(context.Background(), []string{"setup"}); code != 1 {
 		t.Fatalf("setup exited %d, want 1", code)
 	}
-	if got := setup.errs.String(); !strings.Contains(got, "https://app.usespotlight.ai, https://staging.example.com. Say which one with --url") {
+	if got := setup.errs.String(); !strings.Contains(got, "https://app.usespotlight.tech, https://staging.example.com. Say which one with --url") {
 		t.Errorf("stderr = %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(setup.home, ".ssh")); !os.IsNotExist(err) {

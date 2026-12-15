@@ -83,7 +83,7 @@ func TestTheAccountListsTheLogins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Put("https://app.usespotlight.ai", credentials.Login{Token: "t", User: "leon@example.com"}); err != nil {
+	if err := file.Put("https://app.usespotlight.tech", credentials.Login{Token: "t", User: "leon@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := file.Save(); err != nil {
@@ -91,7 +91,7 @@ func TestTheAccountListsTheLogins(t *testing.T) {
 	}
 
 	logins, err := (localAccount{}).Logins()
-	if err != nil || len(logins) != 1 || logins[0] != (dashboard.Login{Address: "https://app.usespotlight.ai", User: "leon@example.com"}) {
+	if err != nil || len(logins) != 1 || logins[0] != (dashboard.Login{Address: "https://app.usespotlight.tech", User: "leon@example.com"}) {
 		t.Fatalf("logins %v, %v", logins, err)
 	}
 }

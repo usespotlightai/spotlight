@@ -5,7 +5,7 @@ import { atAddress } from '@/lib/cli-command';
 describe('atAddress', () => {
   it('leaves the command as it is for Spotlight’s own address', () => {
     expect(
-      atAddress('spotlight skills add setup', 'https://app.usespotlight.ai'),
+      atAddress('spotlight skills add setup', 'https://app.usespotlight.tech'),
     ).toBe('spotlight skills add setup');
   });
 

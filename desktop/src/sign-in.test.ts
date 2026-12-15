@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BrowserSignIn, pageAfterSignIn, signInFailedPage } from './sign-in';
 
-const ORIGIN = 'https://app.usespotlight.ai';
+const ORIGIN = 'https://app.usespotlight.tech';
 
 describe('BrowserSignIn', () => {
   it('sends the browser to the sign-in page with the challenge of a new verifier', () => {
@@ -90,7 +90,7 @@ describe('BrowserSignIn', () => {
     'spotlight://open/w/acme',
     'spotlight://signed-in',
     'spotlight://signed-in?code=',
-    'https://app.usespotlight.ai/desktop/signed-in?code=abc',
+    'https://app.usespotlight.tech/desktop/signed-in?code=abc',
   ])('takes no code from %s', (link) => {
     const signIn = new BrowserSignIn();
     signIn.start(ORIGIN, '/');
