@@ -7,6 +7,7 @@ import type {
   PushRead,
   ReceivePackPort,
 } from '@work/application/ports/receive-pack.port';
+import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 const LENGTH = 4;
@@ -16,6 +17,14 @@ const FIRST_BUFFER_BYTES = 64 * 1024;
 const MOST_DRAIN_MS = 30_000;
 const BAND_DATA = 1;
 const MOST_REPORT_BYTES = 1024 * 1024;
+const MOST_HEADS_BYTES = 64 * 1024 * 1024;
+const HEADS_CALL: GitCallDto = {
+  method: 'GET',
+  path: '/info/refs',
+  search: '?service=git-receive-pack',
+  headers: { 'user-agent': 'git/spotlight' },
+  body: null,
+};
 const BAND_BYTES: Readonly<Record<string, number>> = {
   'side-band-64k': 65515,
   'side-band': 995,
@@ -219,7 +228,8 @@ const packetsIn = (bytes: Uint8Array): readonly Uint8Array[] | null => {
   return packets;
 };
 
-const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> => {
+// Null when the bytes hold no whole report, so the push's result is unknown.
+const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> | null => {
   const outer = packetsIn(report) ?? [];
   const banded =
     outer.length > 0 &&
@@ -234,8 +244,13 @@ const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> => {
       ) ?? [])
     : outer;
   const lines = status.map((each) => decoder.decode(each).trimEnd());
+  const [first = ''] = lines;
 
-  if (lines[0] !== 'unpack ok') {
+  if (!first.startsWith('unpack ')) {
+    return null;
+  }
+
+  if (first !== 'unpack ok') {
     return new Set();
   }
 
@@ -244,6 +259,101 @@ const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> => {
       .filter((each) => each.startsWith('ok '))
       .map((each) => each.slice('ok '.length)),
   );
+};
+
+const SERVICE_LINE = '# service=git-receive-pack';
+
+const shaOf = (raw: string): CommitSha | null => {
+  try {
+    return CommitSha.of(raw);
+  } catch {
+    return null;
+  }
+};
+
+// Reads git's advertisement as it streams, keeping only the wanted refs, and stops at its end.
+// Null unless the body is a whole receive-pack advertisement.
+const headsIn = async (
+  body: AsyncIterable<Uint8Array>,
+  wanted: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, CommitSha> | null> => {
+  const heads = new Map<string, CommitSha>();
+  let pending: Uint8Array = new Uint8Array();
+  let lines = 0;
+  let flushes = 0;
+  let size = 0;
+
+  for await (const part of body) {
+    size += part.length;
+
+    if (size > MOST_HEADS_BYTES) {
+      return null;
+    }
+
+    pending = joined([pending, part]);
+    let at = 0;
+
+    while (pending.length - at >= LENGTH) {
+      const length = Number.parseInt(
+        decoder.decode(pending.subarray(at, at + LENGTH)),
+        16,
+      );
+
+      if (Number.isNaN(length) || (length !== FLUSH && length < LENGTH)) {
+        return null;
+      }
+
+      if (length === FLUSH) {
+        at += LENGTH;
+        flushes++;
+
+        // The service line ends with a flush, and so do the refs.
+        if (lines === 0) {
+          return null;
+        }
+
+        if (flushes === 2) {
+          return heads;
+        }
+
+        continue;
+      }
+
+      if (pending.length - at < length) {
+        break;
+      }
+
+      const line = decoder
+        .decode(pending.subarray(at + LENGTH, at + length))
+        .trimEnd();
+      at += length;
+
+      if (lines === 0 && line !== SERVICE_LINE) {
+        return null;
+      }
+
+      if (lines > 0) {
+        const [command = ''] = line.split('\0');
+        const [sha = '', ref = ''] = command.split(' ');
+
+        if (wanted.has(ref)) {
+          const head = shaOf(sha);
+
+          if (!head) {
+            return null;
+          }
+
+          heads.set(ref, head);
+        }
+      }
+
+      lines++;
+    }
+
+    pending = pending.slice(at);
+  }
+
+  return null;
 };
 
 const reportOf = (
@@ -333,12 +443,9 @@ export class GitReceivePack implements ReceivePackPort {
             },
           },
         },
-        reported(answer, accepted): GitAnswerDto {
+        headsCall: HEADS_CALL,
+        reported(answer, outcome): GitAnswerDto {
           const body = answer.body;
-
-          if (!body) {
-            return answer;
-          }
 
           return {
             ...answer,
@@ -346,27 +453,45 @@ export class GitReceivePack implements ReceivePackPort {
               async *[Symbol.asyncIterator]() {
                 const parts: Uint8Array[] = [];
                 let size = 0;
+                let settled = false;
 
-                for await (const part of body) {
-                  if (size <= MOST_REPORT_BYTES) {
-                    parts.push(part);
-                    size += part.length;
+                try {
+                  for await (const part of body ?? []) {
+                    if (size <= MOST_REPORT_BYTES) {
+                      parts.push(part);
+                      size += part.length;
+                    }
+                    yield part;
                   }
-                  yield part;
-                }
 
-                const refs =
-                  size <= MOST_REPORT_BYTES
-                    ? acceptedRefsIn(joined(parts))
-                    : new Set<string>();
-                const done = updates.filter((each) => refs.has(each.ref));
+                  const refs =
+                    size <= MOST_REPORT_BYTES
+                      ? acceptedRefsIn(joined(parts))
+                      : null;
 
-                if (done.length > 0) {
-                  await accepted(done);
+                  if (refs) {
+                    settled = true;
+                    const done = updates.filter((each) => refs.has(each.ref));
+
+                    if (done.length > 0) {
+                      await outcome.accepted(done);
+                    }
+                  }
+                } finally {
+                  if (!settled && updates.some((each) => !each.deletes)) {
+                    await outcome.unknown();
+                  }
                 }
               },
             },
           };
+        },
+        async heads(
+          answer: GitAnswerDto,
+        ): Promise<ReadonlyMap<string, CommitSha> | null> {
+          return answer.body
+            ? headsIn(answer.body, new Set(updates.map((each) => each.ref)))
+            : null;
         },
         async refused(reason: string): Promise<GitAnswerDto> {
           await drained(rest);

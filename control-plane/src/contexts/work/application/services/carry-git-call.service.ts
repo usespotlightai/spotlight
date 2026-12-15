@@ -27,15 +27,22 @@ import type {
 } from '@work/application/services/run-works.service';
 import { WorkNotLeasedError } from '@work/domain/exceptions/work-not-leased.error';
 import { ReviewGitAccess } from '@work/domain/services/review-git-access';
+import type { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
+import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 const PUSH = 'git-receive-pack';
 const OK = 200;
+const HEADS_ATTEMPTS = 3;
+const HEADS_PAUSE_MS = 2_000;
 
 interface AllowedRepository extends CheckedRepository {
   readonly work: RunWork | null;
 }
 
 export class CarryGitCall {
+  readonly #settling = new Set<Promise<void>>();
+  readonly #stopping = new AbortController();
+
   constructor(
     private readonly works: RunWorks,
     private readonly workspaces: WorkspaceConnectionsPort,
@@ -79,33 +86,39 @@ export class CarryGitCall {
     }
 
     const { push } = checked;
-    const answered = await this.git.call(
-      allowed.workspaceId,
-      allowed.repository,
-      {
+    const work = allowed.work;
+    const pushing = push !== null && work !== null ? { push, work } : null;
+    // Read beside the push, not before it, so a push GitHub reports waits on no extra read.
+    const before =
+      pushing && push?.updates.some((each) => !each.deletes)
+        ? this.headsOf(allowed, pushing.push)
+        : null;
+    const unknown = (): void => {
+      if (pushing && before) {
+        this.settling(this.landed(allowed, pushing.work, pushing.push, before));
+      }
+    };
+    const answered = await this.git
+      .call(allowed.workspaceId, allowed.repository, {
         method: checked.call.method,
         path: checked.call.path,
         search: checked.call.search,
         headers: checked.call.headers,
         body: checked.call.body,
-      },
-    );
+      })
+      .catch((error: unknown) => {
+        unknown();
+        throw error;
+      });
 
-    const work = allowed.work;
     const answer =
-      push !== null && work !== null && answered.status === OK
-        ? push.reported(answered, (updates) =>
-            work.pushed(allowed.repository, updates).catch((error: unknown) => {
-              this.logger.error(
-                {
-                  err: error,
-                  workspaceId: allowed.workspaceId.value,
-                  repository: allowed.repository.value,
-                },
-                'Could not keep the commit a task run pushed',
-              );
-            }),
-          )
+      pushing !== null && answered.status === OK
+        ? pushing.push.reported(answered, {
+            accepted: (updates) => this.kept(allowed, pushing.work, updates),
+            unknown: async () => {
+              unknown();
+            },
+          })
         : answered;
 
     return {
@@ -113,6 +126,97 @@ export class CarryGitCall {
       headers: answer.headers,
       body: answer.body,
     };
+  }
+
+  private async kept(
+    allowed: AllowedRepository,
+    work: RunWork,
+    updates: readonly RefUpdate[],
+  ): Promise<void> {
+    await work.pushed(allowed.repository, updates).catch((error: unknown) => {
+      this.logger.error(
+        {
+          err: error,
+          workspaceId: allowed.workspaceId.value,
+          repository: allowed.repository.value,
+        },
+        'Could not keep the commit a task run pushed',
+      );
+    });
+  }
+
+  // Waits for every push with no report to be settled, and stops waiting for GitHub to apply them.
+  async onModuleDestroy(): Promise<void> {
+    this.#stopping.abort();
+    await Promise.allSettled(this.#settling);
+  }
+
+  private settling(work: Promise<void>): void {
+    const settled = work.finally(() => this.#settling.delete(settled));
+    this.#settling.add(settled);
+  }
+
+  // Read alongside the push, so a push whose report is lost can be proven to have moved its ref. Null when the heads could not be read.
+  private headsOf(
+    allowed: AllowedRepository,
+    push: Push,
+  ): Promise<ReadonlyMap<string, CommitSha> | null> {
+    const read = this.git
+      .call(allowed.workspaceId, allowed.repository, push.headsCall)
+      .then((heads) => (heads.status === OK ? push.heads(heads) : null))
+      .catch(() => null);
+    this.settling(read.then(() => undefined));
+
+    return read;
+  }
+
+  // GitHub may have applied a push whose report was lost, perhaps only after a while. Keep each update whose ref moved from its `from` to its `to`.
+  // It never throws, and runs apart from the git call it settles.
+  private async landed(
+    allowed: AllowedRepository,
+    work: RunWork,
+    push: Push,
+    reading: Promise<ReadonlyMap<string, CommitSha> | null>,
+  ): Promise<void> {
+    const before = await reading;
+    let read = false;
+
+    for (let attempt = 1; before && attempt <= HEADS_ATTEMPTS; attempt++) {
+      if (attempt > 1) {
+        await this.clock.sleep(HEADS_PAUSE_MS, this.#stopping.signal);
+      }
+
+      if (this.#stopping.signal.aborted) {
+        break;
+      }
+
+      const after = await this.headsOf(allowed, push);
+      const landed = after
+        ? push.updates.filter((each) =>
+            each.landedBetween(
+              before.get(each.ref) ?? null,
+              after.get(each.ref) ?? null,
+            ),
+          )
+        : [];
+
+      if (landed.length > 0) {
+        await this.kept(allowed, work, landed);
+        return;
+      }
+
+      read ||= after !== null;
+    }
+
+    if (!before || !read) {
+      this.logger.warn(
+        {
+          workspaceId: allowed.workspaceId.value,
+          repository: allowed.repository.value,
+        },
+        'Could not read whether a push with no report landed',
+      );
+    }
   }
 
   private async checkedPush(

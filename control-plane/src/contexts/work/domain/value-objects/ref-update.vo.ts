@@ -38,6 +38,16 @@ export class RefUpdate {
     return this.from.isNone;
   }
 
+  // Whether this update is proven to have landed when its report was lost: its ref stood at `from` before the push and stands at `to` after it.
+  // A head seen only after the push proves nothing, since someone else may have pushed it.
+  landedBetween(before: CommitSha | null, after: CommitSha | null): boolean {
+    return (
+      !this.deletes &&
+      (before ? before.equals(this.from) : this.creates) &&
+      this.to.equals(after)
+    );
+  }
+
   get target(): PushTarget {
     const branch = this.branch;
 
