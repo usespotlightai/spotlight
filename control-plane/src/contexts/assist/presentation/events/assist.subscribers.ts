@@ -34,6 +34,8 @@ export const assistSubscribers = (
         runId: event.run.value,
         briefing: event.briefing,
         files: event.files,
+        // An event published before sessions could name their model has none.
+        models: event.models ?? null,
       }),
   ),
   subscribing<RunEndedIntegrationEvent>(

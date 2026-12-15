@@ -1,5 +1,6 @@
 import type { AssistResultSubmitted } from '@assist/application/dto/assist-result.dto';
 import type {
+  AssistModel,
   AssistOrder,
   AssistSessionsPort,
   AssistState,
@@ -43,6 +44,7 @@ export interface AssistRunRequest {
   readonly runId: string;
   readonly briefing: string;
   readonly files: Readonly<Record<string, string>>;
+  readonly models: Readonly<Record<string, AssistModel>> | null;
 }
 
 export interface AssistRunEnding {
@@ -114,6 +116,7 @@ export class AssistSessions implements AssistSessionsPort {
       resultSchema: order.resultSchema,
       briefing: order.briefing,
       files: order.files,
+      models: order.models ?? null,
       at: this.clock.now(),
     });
 
@@ -149,6 +152,7 @@ export class AssistSessions implements AssistSessionsPort {
       basedOn: session.basedOn,
       briefing: request.briefing,
       files: request.files,
+      models: request.models,
     });
 
     await this.sessions.save(

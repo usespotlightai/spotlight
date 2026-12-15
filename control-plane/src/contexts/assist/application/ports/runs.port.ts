@@ -1,3 +1,4 @@
+import type { AssistModel } from '@assist/application/ports/assist-sessions.port';
 import type { AssistHarness } from '@assist/domain/aggregates/assist-session.aggregate';
 import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
@@ -26,6 +27,8 @@ export interface AssistRunOrder {
   readonly basedOn: RunId;
   readonly briefing: string;
   readonly files: Readonly<Record<string, string>>;
+  // By harness, in place of the base run's model and effort; null takes the base run's.
+  readonly models: Readonly<Record<string, AssistModel>> | null;
 }
 
 export type AssistRunEnqueueing =
@@ -35,7 +38,7 @@ export type AssistRunEnqueueing =
   | { readonly outcome: 'refused' };
 
 export interface RunsPort {
-  /** Queues the session's run on the harness, model, effort, placement and restorable archive of its base run. */
+  /** Queues the session's run on the harness, model, effort, placement and restorable archive of its base run, on the order's model and effort where it names them. */
   enqueue(order: AssistRunOrder): Promise<AssistRunEnqueueing>;
 
   isLeasedBy(run: RunId, runnerId: string): Promise<boolean>;

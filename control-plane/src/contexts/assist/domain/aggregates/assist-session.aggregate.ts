@@ -11,6 +11,7 @@ import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import type { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
 import type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
+import type { SessionModel } from '@assist/domain/value-objects/session-model';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import {
@@ -77,6 +78,7 @@ export class AssistSession extends EventRecorder {
     resultSchema: JsonObject;
     briefing: string;
     files: Readonly<Record<string, string>>;
+    models?: Readonly<Record<string, SessionModel>> | null;
     at: Date;
   }): AssistSession {
     const ordered = AssistSession.rehydrate({
@@ -104,6 +106,7 @@ export class AssistSession extends EventRecorder {
         input.run,
         input.briefing,
         { ...input.files },
+        input.models ? { ...input.models } : null,
       ),
     );
 

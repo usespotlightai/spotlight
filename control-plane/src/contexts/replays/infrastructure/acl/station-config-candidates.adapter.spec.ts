@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { JUDGE_IDENTITY } from '@replays/domain/value-objects/judge-model';
 import { StationConfigCandidates } from '@replays/infrastructure/acl/station-config-candidates.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -57,9 +58,33 @@ describe('StationConfigCandidates.live', () => {
           check: 'npm test',
           diffs: true,
           judge: null,
+          judgedBy: JUDGE_IDENTITY,
         }),
       ),
     );
     expect(read?.scoring.checksChanges).toBe(true);
+    expect(read?.scoring.rubricVersion).toBeNull();
+  });
+
+  it('versions a rubric with the model that judges it, so readings judged by another model are not mixed in', async () => {
+    const rubricHash = 'c'.repeat(64);
+    const read = await new StationConfigCandidates(
+      partial<StationConfigCandidatesPort>({
+        live: async () => ({
+          ...LIVE,
+          config: {
+            ...LIVE.config,
+            judge: { claims: ['It ships.'], passThreshold: 1, mustHold: [] },
+            rubricHash,
+          },
+        }),
+      }),
+      { sha256 },
+    ).live(LineId.of('line_1'), StationId.of('station_1'));
+
+    expect(read?.scoring.rubricVersion).toBe(
+      sha256(JSON.stringify({ rubric: rubricHash, judgedBy: JUDGE_IDENTITY })),
+    );
+    expect(read?.scoring.rubricVersion).not.toBe(rubricHash);
   });
 });

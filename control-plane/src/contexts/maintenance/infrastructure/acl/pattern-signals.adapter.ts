@@ -44,6 +44,9 @@ export class PatternSignalRuns implements PatternSignalsPort {
           runs: request.runs.map((each) => ({
             runId: RunId.of(each.runId),
             taskId: TaskId.of(each.taskId),
+            ...(each.against
+              ? { against: each.against.map((run) => RunId.of(run)) }
+              : {}),
           })),
         })
       : new Map<string, boolean | null>();

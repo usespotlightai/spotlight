@@ -23,18 +23,28 @@ export class SignalledReplays {
     private readonly logger: LoggerPort,
   ) {}
 
-  // Null when the runs could not be scored now; the caller tries again later.
+  /**
+   * Null when the runs could not be scored now; the caller tries again later.
+   * against: the live config's replay a candidate's replay is compared with,
+   * task by task, where the signal compares.
+   */
   async of(
     search: Search,
     replay: ReplayOutcome | null,
+    against: ReplayOutcome | null = null,
   ): Promise<readonly SignalledRun[] | null> {
     const { aim } = search;
+    const ranOf = (outcome: ReplayOutcome | null) =>
+      (outcome?.entries ?? [])
+        .filter((each) => each.hasEnded && agentStarted(each))
+        .flatMap((each) =>
+          each.run !== null ? [{ run: each.run, taskId: each.taskId }] : [],
+        );
     const started = (replay?.entries ?? []).filter(
       (each) => each.hasEnded && agentStarted(each),
     );
-    const ran = started.flatMap((each) =>
-      each.run !== null ? [{ run: each.run, taskId: each.taskId }] : [],
-    );
+    const ran = ranOf(replay);
+    const compared = against && ranOf(against);
 
     if (aim === null || ran.length === 0) {
       return [];
@@ -56,6 +66,13 @@ export class SignalledReplays {
         runs: ran.map((each) => ({
           runId: each.run.value,
           taskId: each.taskId.value,
+          ...(compared
+            ? {
+                against: compared
+                  .filter((other) => other.taskId.equals(each.taskId))
+                  .map((other) => other.run.value),
+              }
+            : {}),
         })),
       });
 
@@ -91,12 +108,12 @@ export class SignalledReplays {
       return new Map();
     }
 
+    const outcomeOf = (replayId: ReplayId) =>
+      outcomes.find((each) => each.id.equals(replayId)) ?? null;
+    const seedOutcome = outcomeOf(search.seed.replay.replayId);
     const signalledOf = (replayId: ReplayId) =>
-      this.of(
-        search,
-        outcomes.find((each) => each.id.equals(replayId)) ?? null,
-      );
-    const seed = await signalledOf(search.seed.replay.replayId);
+      this.of(search, outcomeOf(replayId), seedOutcome);
+    const seed = await this.of(search, seedOutcome);
     const drops = new Map<string, PatternDrop>();
 
     if (seed === null) {
@@ -149,14 +166,18 @@ export class SignalledReplays {
       return { screens, gates };
     }
 
-    const signalledOf = (replayId: ReplayId) =>
-      this.of(
-        search,
-        outcomes.find((each) => each.id.equals(replayId)) ?? null,
-      );
-    const seed = await signalledOf(search.seed.replay.replayId);
+    const outcomeOf = (replayId: ReplayId) =>
+      outcomes.find((each) => each.id.equals(replayId)) ?? null;
+    const seedOutcome = outcomeOf(search.seed.replay.replayId);
     const { gate } = search;
-    const gateSeed = gate?.seed ? await signalledOf(gate.seed.replayId) : [];
+    const gateSeedOutcome = gate?.seed ? outcomeOf(gate.seed.replayId) : null;
+    // A candidate's replay is compared with the live config's replay of the same tasks: of the gate tasks on a gate, else the seed.
+    const signalledOf = (replayId: ReplayId, against: ReplayOutcome | null) =>
+      this.of(search, outcomeOf(replayId), against);
+    const seed = await this.of(search, seedOutcome);
+    const gateSeed = gateSeedOutcome
+      ? await this.of(search, gateSeedOutcome)
+      : [];
 
     if (seed === null || gateSeed === null) {
       return null;
@@ -184,8 +205,13 @@ export class SignalledReplays {
       const gated = gatedReplays.find((each) =>
         each.candidateId.equals(proposal.candidateId),
       );
-      const searched = await signalledOf(proposal.replay.replayId);
-      const held = gated ? await signalledOf(gated.replay.replayId) : [];
+      const searched = await signalledOf(proposal.replay.replayId, seedOutcome);
+      const held = gated
+        ? await signalledOf(
+            gated.replay.replayId,
+            onNewTasks ? gateSeedOutcome : seedOutcome,
+          )
+        : [];
 
       if (searched === null || held === null) {
         return null;

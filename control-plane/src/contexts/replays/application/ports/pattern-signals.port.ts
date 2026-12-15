@@ -8,7 +8,12 @@ export interface SignalRunsRequest {
   readonly teamId: string;
   // The signal as maintenance registered it for the search; replays keep it and never read it.
   readonly code: string;
-  readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  // against: the runs of the live config's replay of the same task, which a candidate's replayed run is compared with where the signal compares.
+  readonly runs: readonly {
+    readonly runId: string;
+    readonly taskId: string;
+    readonly against?: readonly string[];
+  }[];
 }
 
 /**

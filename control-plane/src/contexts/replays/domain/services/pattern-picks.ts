@@ -3,6 +3,7 @@ import { gateDecides } from '@replays/domain/services/pattern-gate';
 import {
   dropsPattern,
   type PatternDrop,
+  screenDecides,
 } from '@replays/domain/services/pattern-recurrence';
 import {
   controlDeclineOf,
@@ -34,7 +35,7 @@ const successOf = (candidate: Scored): number =>
 const pValueOf = (proof: CandidateProof | null): number =>
   proof?.pattern?.pValue ?? 1;
 
-// Gate (a) decides: a candidate its tasks could not decide is inconclusive, never refuted.
+// Gate (a) decides: a candidate its tasks could not decide is inconclusive, never refuted. Without a held-out replay, only a screen on enough tasks refutes it.
 const patternDeclineOf = (
   candidate: Scored,
   screen: PatternDrop | undefined,
@@ -46,10 +47,27 @@ const patternDeclineOf = (
     return null;
   }
   if (candidate.heldOutReplayId === null && !(screen && dropsPattern(screen))) {
-    return 'pattern-not-dropped';
+    return screen && screenDecides(screen)
+      ? 'pattern-not-dropped'
+      : 'inconclusive';
   }
 
   return gate && gateDecides(gate) ? 'pattern-not-proven' : 'inconclusive';
+};
+
+// The tasks an inconclusive candidate was compared on: those its screen paired when too few to decide, else those its gate paired.
+const comparedOf = (
+  candidate: Scored,
+  screen: PatternDrop | undefined,
+  constraints: PickConstraints,
+): number => {
+  const gate = proofOf(constraints, candidate.candidateId)?.pattern;
+
+  if (candidate.heldOutReplayId === null && screen && !screenDecides(screen)) {
+    return screen.tasks;
+  }
+
+  return gate ? gate.wins + gate.losses : 0;
 };
 
 // Gate (b) and the other guards, which hold whatever gate (a) said.
@@ -200,13 +218,15 @@ export const patternPickOf = (
     passing.length > 0
       ? 'rejected-before'
       : (declineFor(top) ?? 'no-candidate');
-  const gate = proofOf(constraints, top.candidateId)?.pattern;
-
   return reason === 'inconclusive'
     ? {
         outcome: 'declined',
         reason,
-        compared: gate ? gate.wins + gate.losses : 0,
+        compared: comparedOf(
+          top,
+          screens.get(top.candidateId.value),
+          constraints,
+        ),
       }
     : declinedWith(reason, top.candidateId, constraints.rejected);
 };

@@ -59,6 +59,38 @@ describe('replay runs scored on a pattern signal', () => {
     ]);
   });
 
+  it('asks for a candidate’s runs with the live config’s runs of the same task to compare them with, and for the seed’s with none (R11-P1-66)', async () => {
+    const asked: unknown[] = [];
+    const signalled = new SignalledReplays(
+      {
+        scored: async (request) => {
+          asked.push(request.runs);
+          return new Map();
+        },
+      },
+      QUIET,
+    );
+
+    await signalled.of(SEARCH, ran('seed_1', 'seed_2'));
+    await signalled.of(
+      SEARCH,
+      ran('candidate_1', 'candidate_2', 'candidate_3'),
+      ran('seed_1', 'seed_2'),
+    );
+
+    expect(asked).toEqual([
+      [
+        { runId: 'seed_1', taskId: 'task_1' },
+        { runId: 'seed_2', taskId: 'task_2' },
+      ],
+      [
+        { runId: 'candidate_1', taskId: 'task_1', against: ['seed_1'] },
+        { runId: 'candidate_2', taskId: 'task_2', against: ['seed_2'] },
+        { runId: 'candidate_3', taskId: 'task_3', against: [] },
+      ],
+    ]);
+  });
+
   it('leaves out runs whose agent never started, on the signal and on a judged claim alike, so they count neither way (R9)', async () => {
     const asked: string[][] = [];
     const signalled = new SignalledReplays(

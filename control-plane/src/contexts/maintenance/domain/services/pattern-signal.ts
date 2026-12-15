@@ -14,6 +14,10 @@ import {
   spotlightToolOf,
 } from '@maintenance/domain/services/spotlight-tool-faults';
 import { CONTEXT_PRESSURE_USE } from '@maintenance/domain/services/usage-detectors/context-pressure';
+import {
+  COST_OUTLIER_TIMES,
+  costTimesOf,
+} from '@maintenance/domain/services/usage-detectors/cost-outlier';
 import { runFailuresOf } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
   cut,
@@ -42,6 +46,7 @@ import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo'
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const SHOWN_ERROR = 80;
@@ -182,6 +187,7 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
               mode: 'cost-outlier',
               amount: measure.threshold,
               currency: measure.currency,
+              times: costTimesOf(measure),
             },
             // The finding's bar is twice the cost per successful run before it; one run is held to it on its own cost.
             `The run alone costs ${moneyOf(measure.threshold, measure.currency)} or more, twice what the station spent per successful run before the pattern`,
@@ -243,13 +249,57 @@ export interface RunContextReading {
   readonly overflowed: boolean;
 }
 
-// What one run left to score a signal on: a digest of each recorded attempt, its last context reading and what it cost.
+// What one run left to score a signal on: a digest of each recorded attempt, its last context reading and what it cost. reference: what the live config's replay of the same task cost a run, for a replay compared with it; null when that is not known, absent when the run is compared with none.
 export interface SignalRun {
   readonly run: RunIdentity;
   readonly digests: readonly RunDigest[];
   readonly context: RunContextReading | null;
   readonly cost: SpentCost | null;
+  readonly reference?: SpentCost | null;
 }
+
+// What the compared runs cost a run on average, of those priced in one currency; null when none was.
+export const referenceCostOf = (
+  costs: readonly (SpentCost | null)[],
+): SpentCost | null => {
+  const priced = costs.flatMap((each) => (each ? [each] : []));
+  const first = firstOf(priced);
+
+  return first && priced.every((each) => each.currency === first.currency)
+    ? {
+        amount:
+          priced.reduce((sum, each) => sum + each.amount, 0) / priced.length,
+        currency: first.currency,
+      }
+    : null;
+};
+
+/**
+ * A run shows a cost pattern when it costs its bar or more. A replay costs
+ * more than a live run, so a replay compared with the live config's replay of
+ * the same task shows it until it costs clearly less: by the square root of
+ * the pattern's excess over its baseline, halfway there on a ratio scale.
+ */
+const costShows = (
+  signal: Extract<PatternSignal, { readonly mode: 'cost-outlier' }>,
+  cost: SpentCost | null,
+  reference: SpentCost | null | undefined,
+): boolean | null => {
+  if (cost?.currency !== signal.currency) {
+    return null;
+  }
+  if (reference === undefined) {
+    return cost.amount >= signal.amount;
+  }
+  if (reference?.currency !== signal.currency || reference.amount <= 0) {
+    return null;
+  }
+
+  return (
+    cost.amount * Math.sqrt(signal.times ?? COST_OUTLIER_TIMES) >
+    reference.amount
+  );
+};
 
 const contextShows = (
   context: RunContextReading | null,
@@ -348,9 +398,7 @@ export const showsSignal = (
     case 'context-pressure':
       return contextShows(run.context, signal.share);
     case 'cost-outlier':
-      return run.cost?.currency === signal.currency
-        ? run.cost.amount >= signal.amount
-        : null;
+      return costShows(signal, run.cost, run.reference);
     case 'judged-claim':
       return null;
   }
@@ -433,11 +481,15 @@ const signalOfParsed = (
         ? { mode: parsed.mode, percent: parsed.percent }
         : null;
     case 'cost-outlier':
-      return isCount(parsed.amount) && isText(parsed.currency)
+      return isCount(parsed.amount) &&
+        isText(parsed.currency) &&
+        (parsed.times === undefined ||
+          (isCount(parsed.times) && parsed.times >= 1))
         ? {
             mode: parsed.mode,
             amount: parsed.amount,
             currency: parsed.currency,
+            ...(parsed.times === undefined ? {} : { times: parsed.times }),
           }
         : null;
     case 'judged-claim':

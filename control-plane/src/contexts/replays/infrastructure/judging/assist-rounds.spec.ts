@@ -27,19 +27,21 @@ const PAIR = SideBySideJudgingRound.of({
 });
 
 describe('the assist sessions of replays’ judging rounds', () => {
-  it('names a change judging round’s session by its run, judging and try, based on the run', () => {
+  it('names a change judging round’s session by its run, judging and try, based on the run but on the fixed judge model (R11-P1-66)', () => {
     expect(changeSessionOf(CHANGE)).toEqual({
       purpose: 'replays.change-judge',
       key: 'change-judging:replay_1:2:3',
       basedOnRun: 'replay_1',
+      models: { 'claude-code': { model: 'opus', effort: 'high' } },
     });
   });
 
-  it('names one session per pass of a side-by-side round, based on the run', () => {
+  it('names one session per pass of a side-by-side round, based on the run but on the fixed judge model', () => {
     expect(pairSessionOf(PAIR, 'other-first')).toEqual({
       purpose: 'replays.side-by-side-judge',
       key: 'side-by-side-judging:replay_1:replay_2:1:other-first',
       basedOnRun: 'replay_1',
+      models: { 'claude-code': { model: 'opus', effort: 'high' } },
     });
   });
 

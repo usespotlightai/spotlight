@@ -326,6 +326,16 @@ describe('SearchResultWording', () => {
     );
     expect(
       SearchResultWording.endedWithoutChange({
+        kind: 'inconclusive',
+        compared: 3,
+        stopReason: 'iterations-spent',
+        cutByCeiling: true,
+      }),
+    ).toBe(
+      'Inconclusive: the search ceiling ran out after 3 tasks (needs 5), so raise it to tell.',
+    );
+    expect(
+      SearchResultWording.endedWithoutChange({
         kind: 'declined',
         reason: 'no-held-out-gain',
         stopReason: 'ceiling-reached',

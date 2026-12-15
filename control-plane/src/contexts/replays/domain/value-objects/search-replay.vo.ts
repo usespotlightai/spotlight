@@ -72,6 +72,17 @@ export class SearchReplay {
     return this.end === 'finished';
   }
 
+  // A run of it as it measured, an unpriced run at the planned price; null until it measured one.
+  perRunAt(planned: Money): Money | null {
+    const { spent, measured, unpriced } = this;
+    const observed =
+      spent && measured > 0 && spent.sameCurrencyAs(planned)
+        ? spent.plus(planned.scaled(unpriced, 1)).scaled(1, measured)
+        : null;
+
+    return observed && observed.amount > 0 ? observed : null;
+  }
+
   is(replayId: ReplayId): boolean {
     return this.replayId.equals(replayId);
   }

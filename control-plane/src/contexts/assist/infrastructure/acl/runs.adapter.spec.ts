@@ -43,6 +43,7 @@ const ORDER = {
   basedOn: RunId.of('run_1'),
   briefing: 'Read .spotlight/assist/diff.patch.',
   files: { 'diff.patch': '+ fixed' },
+  models: null,
 };
 
 const adapting = ({
@@ -184,6 +185,52 @@ describe('queuing the run of an assist session', () => {
       outcome: 'enqueued',
       on: { harness: 'claude-code', model: null },
     });
+    expect(chosen).toMatchObject([
+      { harness: 'claude-code', model: null, effort: null },
+    ]);
+  });
+
+  it('runs on the model the order names for the base run’s harness, whatever model that run ran on', async () => {
+    const onOpus = adapting();
+    const onHaiku = adapting({
+      choice: {
+        harness: 'claude-code',
+        model: 'claude-haiku-4-5',
+        effort: null,
+      },
+    });
+    const pinned = {
+      ...ORDER,
+      models: { 'claude-code': { model: 'opus', effort: 'high' } },
+    };
+
+    await onOpus.adapter.enqueue(pinned);
+    await onHaiku.adapter.enqueue(pinned);
+
+    expect([...onOpus.chosen, ...onHaiku.chosen]).toEqual([
+      {
+        harness: 'claude-code',
+        model: 'opus',
+        effort: 'high',
+        trail: 'session:assist_1',
+      },
+      {
+        harness: 'claude-code',
+        model: 'opus',
+        effort: 'high',
+        trail: 'session:assist_1',
+      },
+    ]);
+  });
+
+  it('runs a harness the order names no model for on its default model, not the base run’s', async () => {
+    const { adapter, chosen } = adapting();
+
+    await adapter.enqueue({
+      ...ORDER,
+      models: { codex: { model: 'gpt-5', effort: 'high' } },
+    });
+
     expect(chosen).toMatchObject([
       { harness: 'claude-code', model: null, effort: null },
     ]);

@@ -56,8 +56,12 @@ const scoresOf = (...candidates: Scored[]): SearchScores => ({
   candidates,
 });
 
-const drop = (seedRecurs: number, candidateRecurs: number): PatternDrop => ({
-  tasks: 4,
+const drop = (
+  seedRecurs: number,
+  candidateRecurs: number,
+  tasks = 5,
+): PatternDrop => ({
+  tasks,
   seedRecurs,
   candidateRecurs,
 });
@@ -141,6 +145,35 @@ describe('picking a candidate for a pattern', () => {
         gated(proof('mixed', 4, 2)),
       ),
     ).toEqual({ outcome: 'declined', reason: 'pattern-not-proven' });
+  });
+
+  it('calls a candidate inconclusive, never refuted, when its screen paired too few tasks or its gate paired none (R11-P1-66)', () => {
+    const noPairs: CandidateProof = {
+      ...proof('fix', 0),
+      pattern: {
+        ...signTestOf({ wins: 0, losses: 0, ties: 0 }, 1),
+        searchedDrop: null,
+        heldOutDrop: null,
+        fitted: false,
+      },
+    };
+
+    expect(
+      patternPickOf(
+        scoresOf(scored('fix')),
+        new Map([['fix', drop(3, 3, 3)]]),
+        null,
+        gated({ ...noPairs }),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 3 });
+    expect(
+      patternPickOf(
+        scoresOf(heldOut('fix')),
+        new Map([['fix', drop(4, 0)]]),
+        null,
+        gated(noPairs),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 0 });
   });
 
   it('calls gate (a) inconclusive, not failed, when its tasks could not pass it even on a win each, and keeps the candidate that passed everything else (DOP-13)', () => {

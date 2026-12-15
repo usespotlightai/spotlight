@@ -32,6 +32,8 @@ export type SearchEndWithoutChange =
       readonly kind: 'inconclusive';
       readonly compared: number;
       readonly stopReason: SearchStopReason | null;
+      // The money ran out before enough tasks were compared.
+      readonly cutByCeiling?: boolean;
       // Too few new tasks came to gate on within the wait.
       readonly gateShort?: GateShortfall | null;
     }
@@ -169,6 +171,7 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
       kind: 'inconclusive',
       compared: pick.compared ?? 0,
       stopReason,
+      cutByCeiling: search.cutByCeiling,
       ...gateShortOf(search),
     });
   }

@@ -1,3 +1,4 @@
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type {
   PatternAim,
   PatternReproduction,
@@ -59,7 +60,7 @@ export const reproductionOf = (
   };
 };
 
-// The pattern's tasks both sides replayed, and on how many of them each showed it in at least half its replays.
+// The screened tasks both sides replayed, and on how many of them each showed the pattern in at least half its replays.
 export interface PatternDrop {
   readonly tasks: number;
   readonly seedRecurs: number;
@@ -72,7 +73,7 @@ const byTask = (
 ): ReadonlyMap<string, boolean> => {
   const tallies = new Map<string, { shown: number; scored: number }>();
 
-  for (const each of runs.filter((run) => aim.isPatternTask(run.taskId))) {
+  for (const each of runs.filter((run) => aim.screensOn(run.taskId))) {
     const tally = tallies.get(each.taskId.value) ?? { shown: 0, scored: 0 };
 
     tallies.set(each.taskId.value, {
@@ -107,6 +108,10 @@ export const patternDropOf = (
       .length,
   };
 };
+
+// A screen on fewer tasks than a comparison needs cannot refute a candidate: it tells nothing either way.
+export const screenDecides = (drop: PatternDrop): boolean =>
+  drop.tasks >= MIN_PAIRED_TASKS;
 
 // Lenient by design, as a screen: at least 2 fewer recurring tasks, or at most half the seed's.
 export const dropsPattern = (drop: PatternDrop): boolean =>
