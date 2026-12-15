@@ -309,6 +309,12 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     );
   });
 
+  it('asks for no fix by hand while a judge proposal waits on the monthly search ceiling (R11-P3-57)', () => {
+    expect(notSearchableText(OFF_LIVE, null, true).todo).toBe(
+      'Two replays of a task disagree on 50% of tasks. Maximum: 20%.',
+    );
+  });
+
   it('names only the figures that fell short, and what fixes them (DOP-50)', () => {
     expect(notSearchableText(OFF_LIVE)).toMatchObject({
       reason: 'Replays of the live config don’t track live runs.',

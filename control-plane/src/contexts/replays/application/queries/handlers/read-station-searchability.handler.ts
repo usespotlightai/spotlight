@@ -124,9 +124,13 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
             await this.schedules.ofStation(station.stationId)
           )?.ceilingRaiseUnder(live.search) ?? null)
         : null;
-      const wait = this.judges.isOn
+      const recorded = this.judges.isOn
         ? await this.waits.atStation(station.stationId)
         : null;
+      const wait =
+        recorded?.holdsUnder(live.search, this.clock.now()) === true
+          ? recorded
+          : null;
       const open = raise
         ? await this.pullRequests.openRaisesAt(station.stationId)
         : [];
@@ -135,21 +139,22 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         stationId: station.stationId.value,
         searchable: searchableOf(reasons, runsToReplay),
         calibration: status?.kind ?? null,
-        reasons: reasons.map((each) => notSearchableText(each, retry)),
+        reasons: reasons.map((each) =>
+          notSearchableText(each, retry, wait?.kind === 'proposal'),
+        ),
         caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),
         sentBackLack: lack && {
           ...lack,
           note: sentBackLackSaid(lack.tasks, lack.needed),
         },
         raise: ceilingRaiseView(raise, open),
-        judgeWait:
-          wait && wait.holdsUnder(live.search, this.clock.now())
-            ? {
-                kind: wait.kind,
-                needed: moneyView(wait.needed),
-                note: judgeBudgetWaitText(wait),
-              }
-            : null,
+        judgeWait: wait
+          ? {
+              kind: wait.kind,
+              needed: moneyView(wait.needed),
+              note: judgeBudgetWaitText(wait),
+            }
+          : null,
       };
     } catch (error) {
       rethrowAsApplicationError(error);

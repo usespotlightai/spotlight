@@ -1593,8 +1593,9 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
 });
 
 describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', () => {
-  const judgeWaitOf = async () =>
+  const searchabilityOf = async () =>
     bodyOf<{
+      reasons: readonly { kind: string; todo: string }[];
       judgeWait: {
         kind: string;
         needed: { amount: number; currency: string };
@@ -1607,7 +1608,9 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
         )
         .set(TEST_USER_HEADER, team.owner.value)
         .expect(200),
-    ).judgeWait;
+    );
+
+  const judgeWaitOf = async () => (await searchabilityOf()).judgeWait;
 
   // A search's own ceiling stays within the month.
   const monthlyCeiling = (amount: number) =>
@@ -1653,6 +1656,10 @@ describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', (
       expect(waiting.note).toBe(
         `A judge proposal waits on the line's monthly search ceiling; raise monthly_ceiling to at least ${waiting.needed.amount.toFixed(2)} USD to prove it.`,
       );
+      // The waiting proposal says what to do, so the reading asks for no judge fix by hand.
+      expect(
+        (await searchabilityOf()).reasons.map((each) => each.todo).join(' '),
+      ).not.toContain('Then start a calibration again.');
     } finally {
       await monthlyCeiling(100);
     }
