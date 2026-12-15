@@ -53,7 +53,7 @@ func TestConnectsWithTheEditorLease(t *testing.T) {
 	lease := protocol.EditorConnection{SandboxID: "sandbox_1", Holder: "holder_1"}
 	for address, want := range map[string]string{
 		"https://app.usespotlight.tech": "wss://app.usespotlight.tech/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
-		"http://localhost:3000":       "ws://localhost:3000/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
+		"http://localhost:3000":         "ws://localhost:3000/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
 	} {
 		got, err := socketURL(address, lease)
 		if err != nil || got != want {

@@ -560,7 +560,7 @@ func TestSeveralLoginsAskForTheAddressOnATerminalAndFailWithoutOne(t *testing.T)
 	dir := t.TempDir()
 	putLogins(t, dir, map[string]credentials.Login{
 		"https://app.usespotlight.tech": {Token: "a"},
-		"http://localhost:3000":       {Token: "b"},
+		"http://localhost:3000":         {Token: "b"},
 	})
 
 	c, _, _, _ := testClient(t, map[string]string{credentials.DirVar: dir})
