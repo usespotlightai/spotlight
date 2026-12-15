@@ -6,7 +6,7 @@ import type { RefUpdate } from '@work/domain/value-objects/ref-update.vo';
 
 export const RECEIVE_PACK = Symbol('RECEIVE_PACK');
 
-export interface PushOutcome {
+interface PushOutcome {
   accepted(updates: readonly RefUpdate[]): Promise<void>;
   // GitHub's report never arrived whole, so the push may or may not have landed.
   unknown(): Promise<void>;

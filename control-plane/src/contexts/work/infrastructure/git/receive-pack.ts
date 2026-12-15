@@ -260,49 +260,85 @@ const acceptedRefsIn = (report: Uint8Array): ReadonlySet<string> | null => {
   );
 };
 
-const bytesOf = async (
+const SERVICE_LINE = '# service=git-receive-pack';
+
+// Reads git's advertisement as it streams, keeping only the wanted refs, and stops at its end.
+// Null unless the body is a whole receive-pack advertisement.
+const headsIn = async (
   body: AsyncIterable<Uint8Array>,
-  most: number,
-): Promise<Uint8Array | null> => {
-  const parts: Uint8Array[] = [];
+  wanted: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, string> | null> => {
+  const heads = new Map<string, string>();
+  let pending: Uint8Array = new Uint8Array();
+  let lines = 0;
+  let flushes = 0;
   let size = 0;
 
   for await (const part of body) {
     size += part.length;
 
-    if (size > most) {
+    if (size > MOST_HEADS_BYTES) {
       return null;
     }
 
-    parts.push(part);
-  }
+    pending = joined([pending, part]);
+    let at = 0;
 
-  return joined(parts);
-};
+    while (pending.length - at >= LENGTH) {
+      const length = Number.parseInt(
+        decoder.decode(pending.subarray(at, at + LENGTH)),
+        16,
+      );
 
-// Null unless the bytes are git's advertisement of the heads a push may update.
-const headsIn = (
-  advertisement: Uint8Array,
-): ReadonlyMap<string, string> | null => {
-  const [service = new Uint8Array(), ...packets] =
-    packetsIn(advertisement) ?? [];
+      if (Number.isNaN(length) || (length !== FLUSH && length < LENGTH)) {
+        return null;
+      }
 
-  if (decoder.decode(service).trimEnd() !== '# service=git-receive-pack') {
-    return null;
-  }
+      if (length === FLUSH) {
+        at += LENGTH;
+        flushes++;
 
-  const heads = new Map<string, string>();
+        // The service line ends with a flush, and so do the refs.
+        if (lines === 0) {
+          return null;
+        }
 
-  for (const packet of packets) {
-    const [line = ''] = decoder.decode(packet).trimEnd().split('\0');
-    const [sha = '', ref = ''] = line.split(' ');
+        if (flushes === 2) {
+          return heads;
+        }
 
-    if (nonEmpty(ref)) {
-      heads.set(ref, sha.toLowerCase());
+        continue;
+      }
+
+      if (pending.length - at < length) {
+        break;
+      }
+
+      const line = decoder
+        .decode(pending.subarray(at + LENGTH, at + length))
+        .trimEnd();
+      at += length;
+
+      if (lines === 0 && line !== SERVICE_LINE) {
+        return null;
+      }
+
+      if (lines > 0) {
+        const [command = ''] = line.split('\0');
+        const [sha = '', ref = ''] = command.split(' ');
+
+        if (wanted.has(ref)) {
+          heads.set(ref, sha.toLowerCase());
+        }
+      }
+
+      lines++;
     }
+
+    pending = pending.slice(at);
   }
 
-  return heads;
+  return null;
 };
 
 const reportOf = (
@@ -438,10 +474,12 @@ export class GitReceivePack implements ReceivePackPort {
         async landed(
           heads: GitAnswerDto,
         ): Promise<readonly RefUpdate[] | null> {
-          const advertisement = heads.body
-            ? await bytesOf(heads.body, MOST_HEADS_BYTES)
+          const now = heads.body
+            ? await headsIn(
+                heads.body,
+                new Set(updates.map((each) => each.ref)),
+              )
             : null;
-          const now = advertisement && headsIn(advertisement);
 
           if (!now) {
             return null;

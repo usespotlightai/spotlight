@@ -371,6 +371,35 @@ describe('GitReceivePack, reading what GitHub took from a push', () => {
     expect((await settled(null)).taken).toBe('unknown');
   });
 
+  it('knows no result when the runner stops reading the answer early', async () => {
+    const push = await read(
+      call(request('report-status', 'refs/heads/fix', 'refs/heads/other')),
+    );
+    let unknown = false;
+    const answer = push.reported(
+      {
+        status: 200,
+        headers: {},
+        body: chunked(
+          `${pkt('unpack ok\n')}${pkt('ok refs/heads/fix\n')}0000`,
+          5,
+        ),
+      },
+      {
+        accepted: async () => {},
+        unknown: async () => {
+          unknown = true;
+        },
+      },
+    );
+
+    for await (const _ of answer.body ?? []) {
+      break;
+    }
+
+    expect(unknown).toBe(true);
+  });
+
   it('knows no result when the answer is cut off', async () => {
     const cut: AsyncIterable<Uint8Array> = {
       async *[Symbol.asyncIterator]() {
@@ -463,6 +492,32 @@ describe('GitReceivePack, reading where a push with no report landed', () => {
 
   it('takes no commit another ref points at', async () => {
     expect(await landed(advertised([NEW, 'refs/heads/main']))).toEqual([]);
+  });
+
+  it('stops reading at the end of the advertisement', async () => {
+    const push = await read(call(request('report-status', 'refs/heads/fix')));
+    const endless: AsyncIterable<Uint8Array> = {
+      async *[Symbol.asyncIterator]() {
+        yield encoder.encode(advertised([NEW, 'refs/heads/fix']));
+        for (;;) {
+          yield encoder.encode(pkt(`${OLD} refs/heads/more\n`));
+        }
+      },
+    };
+
+    const updates = await push.landed({
+      status: 200,
+      headers: {},
+      body: endless,
+    });
+
+    expect(updates?.map((each) => each.ref)).toEqual(['refs/heads/fix']);
+  });
+
+  it('reads nothing from an advertisement that ends before its refs do', async () => {
+    expect(
+      await landed(advertised([NEW, 'refs/heads/fix']).slice(0, -4)),
+    ).toBeNull();
   });
 
   it('reads nothing from an answer that is no advertisement', async () => {

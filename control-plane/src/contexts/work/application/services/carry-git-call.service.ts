@@ -92,9 +92,9 @@ export class CarryGitCall {
         headers: checked.call.headers,
         body: checked.call.body,
       })
-      .catch(async (error: unknown) => {
+      .catch((error: unknown) => {
         if (pushing) {
-          await this.landed(allowed, pushing.work, pushing.push);
+          void this.landed(allowed, pushing.work, pushing.push);
         }
         throw error;
       });
@@ -103,7 +103,9 @@ export class CarryGitCall {
       pushing !== null && answered.status === OK
         ? pushing.push.reported(answered, {
             accepted: (updates) => this.kept(allowed, pushing.work, updates),
-            unknown: () => this.landed(allowed, pushing.work, pushing.push),
+            unknown: async () => {
+              void this.landed(allowed, pushing.work, pushing.push);
+            },
           })
         : answered;
 
@@ -131,12 +133,15 @@ export class CarryGitCall {
     });
   }
 
-  // GitHub may have applied a push whose report was lost, so keep each pushed commit its branch now points at.
+  // GitHub may have applied a push whose report was lost, perhaps only after a while, so keep each pushed commit its branch now points at.
+  // It never throws, and runs apart from the git call it settles.
   private async landed(
     allowed: AllowedRepository,
     work: RunWork,
     push: Push,
   ): Promise<void> {
+    let read = false;
+
     for (let attempt = 1; attempt <= HEADS_ATTEMPTS; attempt++) {
       if (attempt > 1) {
         await this.clock.sleep(HEADS_PAUSE_MS);
@@ -147,21 +152,23 @@ export class CarryGitCall {
         .then((heads) => (heads.status === OK ? push.landed(heads) : null))
         .catch(() => null);
 
-      if (landed) {
-        if (landed.length > 0) {
-          await this.kept(allowed, work, landed);
-        }
+      if (landed && landed.length > 0) {
+        await this.kept(allowed, work, landed);
         return;
       }
+
+      read ||= landed !== null;
     }
 
-    this.logger.warn(
-      {
-        workspaceId: allowed.workspaceId.value,
-        repository: allowed.repository.value,
-      },
-      'Could not read whether a push with no report landed',
-    );
+    if (!read) {
+      this.logger.warn(
+        {
+          workspaceId: allowed.workspaceId.value,
+          repository: allowed.repository.value,
+        },
+        'Could not read whether a push with no report landed',
+      );
+    }
   }
 
   private async checkedPush(
