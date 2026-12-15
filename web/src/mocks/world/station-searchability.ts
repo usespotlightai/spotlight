@@ -53,7 +53,7 @@ const NO_ACCEPTED_RUNS: NotSearchableResponseDto = {
 const NO_REPLAYABLE_RUNS: NotSearchableResponseDto = {
   kind: 'no-runs-to-replay',
   reason: 'The station has no runs Spotlight can replay.',
-  todo: '184 runs: the line no longer has repository spotlight. 2 runs: it went on with a person’s answer, which a replay cannot give. 1 run: it never reported a starting point.',
+  todo: '184 of 187 runs: the line no longer has repository spotlight. 2 runs: it went on with a person’s answer, which a replay cannot give. 1 run: it never reported a starting point.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
@@ -62,7 +62,7 @@ const NO_REPLAYABLE_RUNS: NotSearchableResponseDto = {
 const TOO_FEW_MERGED: NotSearchableResponseDto = {
   kind: 'replay-uncalibrated',
   reason: 'The replay set has too few merged or accepted tasks to calibrate.',
-  todo: '0 of 10 needed. Merge or accept 10 more tasks at this station, and the next search calibrates it.',
+  todo: '0 of 10 tasks needed. Please merge or accept 10 more tasks at this station, and the next search calibrates it.',
   blocking: true,
   severity: 'warning',
   retryCeiling: null,

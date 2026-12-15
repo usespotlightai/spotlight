@@ -52,7 +52,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       }),
     ).toMatchObject({
       reason: 'The station has no runs Spotlight can replay.',
-      todo: '8 runs: it went on with a person’s answer, which a replay cannot give.',
+      todo: '8 of 8 runs: it went on with a person’s answer, which a replay cannot give.',
       blocking: true,
       severity: 'warning',
     });
@@ -70,7 +70,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         ],
       }).todo,
     ).toBe(
-      '8 runs: it went on with a person’s answer, which a replay cannot give. 1 run: its task was deleted. Please accept work done at this station.',
+      '8 of 10 runs: it went on with a person’s answer, which a replay cannot give. 1 run: its task was deleted. Please accept work done at this station.',
     );
     expect(
       notSearchableText({
@@ -108,7 +108,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ).toMatchObject({
       reason:
         'The replay set has too few merged or accepted tasks to calibrate.',
-      todo: '6 of 10 needed. Merge or accept 4 more tasks at this station, and the next search calibrates it.',
+      todo: '6 of 10 tasks needed. Please merge or accept 4 more tasks at this station, and the next search calibrates it.',
     });
     expect(
       notSearchableText({
@@ -230,7 +230,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         question: 'handover',
       }).todo,
     ).toBe(
-      '6 of 10 needed. Calibration needs 5 runs people sent back; this station has 0. Merge or accept 4 more tasks at this station, and the next search calibrates it.',
+      '6 of 10 tasks needed. Calibration needs 5 runs people sent back; this station has 0. Please merge or accept 4 more tasks at this station, and the next search calibrates it.',
     );
   });
 
@@ -304,7 +304,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         measured: true,
       }).todo,
     ).toBe(
-      '9 of 10 needed. Merge or accept 1 more task at this station, then calibrate it.',
+      '9 of 10 tasks needed. Please merge or accept 1 more task at this station, then calibrate it.',
     );
   });
 

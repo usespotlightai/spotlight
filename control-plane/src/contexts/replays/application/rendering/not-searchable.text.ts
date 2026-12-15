@@ -145,9 +145,7 @@ const uncalibratedWords = (
     return {
       reason:
         'The replay set has too few merged or accepted tasks to calibrate.',
-      todo: `${tasks} of ${minTasks} needed. ${sentBackSaid}${sentence(
-        `${moreMergedOrAcceptedTasks(tasks, minTasks)}, ${measured ? 'then calibrate it' : 'and the next search calibrates it'}`,
-      )}`,
+      todo: `${tasks} of ${minTasks} tasks needed. ${sentBackSaid}Please ${moreMergedOrAcceptedTasks(tasks, minTasks)}, ${measured ? 'then calibrate it' : 'and the next search calibrates it'}.`,
     };
   }
   if (lack === 'sent-back') {
@@ -246,6 +244,8 @@ const clauseOf = (reason: string): string => {
   return /[.!?]$/.test(said) ? said : `${said}.`;
 };
 
+const runsOf = (count: number): string => (count === 1 ? 'run' : 'runs');
+
 const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
   const leftOut = reason.leftOut.reduce((sum, each) => sum + each.runs, 0);
 
@@ -260,8 +260,8 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
     reason: 'The station has no runs Spotlight can replay.',
     todo: [
       ...reason.leftOut.map(
-        (each) =>
-          `${each.runs} ${each.runs === 1 ? 'run' : 'runs'}: ${clauseOf(each.reason)}`,
+        (each, index) =>
+          `${each.runs}${index === 0 ? ` of ${reason.recentRuns}` : ''} ${index === 0 ? runsOf(reason.recentRuns) : runsOf(each.runs)}: ${clauseOf(each.reason)}`,
       ),
       ...(leftOut < reason.recentRuns
         ? ['Please accept work done at this station.']
