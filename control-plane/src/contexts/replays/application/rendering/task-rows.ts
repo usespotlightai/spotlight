@@ -64,7 +64,7 @@ const FAILURES: Readonly<Record<RunFailureCode, string>> = {
   'usage-limited': 'the runner hit its model usage limit',
   'credential-rejected': 'the model provider rejected the runner’s credential',
   unprepared: 'the run failed before the agent started',
-  unfetched: 'GitHub refused the fetch',
+  unfetched: 'git could not fetch the repository',
   refused: 'the config is not allowed in a replay',
   unprovisioned: 'no runner was available',
   'start-gate-unanswered': 'start gates did not answer',

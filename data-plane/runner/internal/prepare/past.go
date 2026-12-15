@@ -49,7 +49,7 @@ func (o Options) copyPast(ctx context.Context, tree repository, checkout protoco
 	if mirror := filepath.Join(o.Mirrors, checkout.Path+".git"); o.Mirrors != "" && exists(mirror) {
 		extra = []string{"--reference-if-able", mirror, "--dissociate"}
 	}
-	args := append(append([]string{"clone", "--quiet", "--bare"}, extra...), checkout.Remote, bare)
+	args := append(append(cloning("--quiet", "--bare"), extra...), checkout.Remote, bare)
 	if output, err := retried(ctx, "git clone "+checkout.Path, out, func() (string, error) {
 		return shell.Run(ctx, shell.Command{Env: map[string]string{"GIT_TERMINAL_PROMPT": "0"}, Name: "git", Args: args})
 	}); err != nil {

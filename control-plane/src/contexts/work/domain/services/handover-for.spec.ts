@@ -609,14 +609,14 @@ describe('HandoverFor, for a run GitHub kept refusing to fetch for', () => {
     RunResult.of({
       exitCode: -1,
       failure: 'unfetched',
-      message: 'GitHub refused the fetch 4 times.',
+      message: 'Git could not fetch the repository in 4 tries.',
       stopped: false,
     }),
   );
 
   it('tells the team in one sentence how to try again, not git’s own words (R11-P3-1)', () => {
     expect(handover.body.value).toBe(
-      'GitHub kept refusing the fetch; answer the task to try again.',
+      'Git kept failing to fetch the repository; answer the task to try again.',
     );
   });
 

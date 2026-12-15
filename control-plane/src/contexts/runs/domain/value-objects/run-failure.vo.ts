@@ -20,7 +20,7 @@ export const RUN_FAILURES = {
     maxDelayMs: 0,
   }),
   unprepared: Retry.never(),
-  // GitHub refused or dropped a fetch for a reason that passes, such as a 403, 429, 5xx or network error; tried four times over about three and a half minutes (R11-P3-1).
+  // A fetch or clone failed for a reason that passes, such as a 403, 429, 5xx, a network error or a clone the host's mirror left incomplete; tried four times over about three and a half minutes (R11-P3-1, R11-P3-63).
   unfetched: Retry.backoff({
     maxAttempts: 4,
     initialDelayMs: 30_000,

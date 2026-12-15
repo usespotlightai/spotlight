@@ -101,10 +101,18 @@ func (m *Mirrors) fetch(ctx context.Context, dir string, fetch Fetch) error {
 		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=http.extraHeader", at), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", at, header))
 	}
 
-	out, err := git(ctx, env, "--git-dir", dir, "fetch", "--quiet", "--prune", "--no-tags",
-		fetch.Remote, "+refs/heads/*:refs/heads/*")
+	// Drop a graph an older host's gc wrote, even when the fetch then fails. The fetch's own gc runs to its end here and
+	// writes none, and dropCommitGraph runs again after it (R11-P3-63).
+	if err := dropCommitGraph(dir); err != nil {
+		return fmt.Errorf("mirror %s/%s: %w", fetch.Workspace, fetch.Repository, err)
+	}
+	out, err := git(ctx, env, "-c", "gc.writeCommitGraph=false", "-c", "fetch.writeCommitGraph=false", "-c", "gc.autoDetach=false",
+		"--git-dir", dir, "fetch", "--quiet", "--prune", "--no-tags", fetch.Remote, "+refs/heads/*:refs/heads/*")
 	if err != nil {
 		return fmt.Errorf("mirror %s/%s: git fetch: %w: %s", fetch.Workspace, fetch.Repository, err, out)
+	}
+	if err := dropCommitGraph(dir); err != nil {
+		return fmt.Errorf("mirror %s/%s: %w", fetch.Workspace, fetch.Repository, err)
 	}
 
 	head, err := defaultBranch(ctx, env, dir, fetch.Remote)
@@ -120,6 +128,17 @@ func (m *Mirrors) fetch(ctx context.Context, dir string, fetch Fetch) error {
 		}
 	}
 
+	return nil
+}
+
+// dropCommitGraph removes the mirror's commit-graph. A checkout cloned with --reference to a mirror whose commit-graph
+// holds the branch it checks out, then --dissociate, fails with "unable to parse commit" (R11-P3-63).
+func dropCommitGraph(dir string) error {
+	for _, graph := range []string{"commit-graph", "commit-graphs"} {
+		if err := os.RemoveAll(filepath.Join(dir, "objects", "info", graph)); err != nil {
+			return fmt.Errorf("remove the commit-graph: %w", err)
+		}
+	}
 	return nil
 }
 

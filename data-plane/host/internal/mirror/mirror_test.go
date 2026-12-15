@@ -234,3 +234,40 @@ func TestStopsWaitingForAnotherRefreshOfTheMirrorWhenItsContextEnds(t *testing.T
 		t.Errorf("waited %s for the other refresh and got %v", time.Since(started), err)
 	}
 }
+
+func TestARefreshLeavesNoCommitGraphThatWouldBreakACheckoutBorrowingFromTheMirror(t *testing.T) {
+	source := upstream(t)
+	mirrors := mirror.At(t.TempDir())
+	fetch := mirror.Fetch{Workspace: "workspace_1", Repository: "api", Remote: source}
+
+	dir, err := mirrors.Refresh(context.Background(), fetch)
+	if err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	// A mirror an older host kept has a graph its gc wrote; every refresh may run a gc too.
+	run(t, dir, "commit-graph", "write", "--reachable")
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, []byte("[gc]\n\tauto = 1\n\tautoPackLimit = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+
+	if err := os.WriteFile(filepath.Join(source, "README"), []byte("merged\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, source, "commit", "--quiet", "-am", "merged")
+	if _, err := mirrors.Refresh(context.Background(), fetch); err != nil {
+		t.Fatalf("refresh again: %v", err)
+	}
+
+	for _, graph := range []string{"commit-graph", "commit-graphs"} {
+		if _, err := os.Stat(filepath.Join(dir, "objects", "info", graph)); !os.IsNotExist(err) {
+			t.Errorf("the mirror keeps %s: %v", graph, err)
+		}
+	}
+	checkout := filepath.Join(t.TempDir(), "api")
+	run(t, "", "clone", "--quiet", "--reference-if-able", dir, "--dissociate", "file://"+source, checkout)
+	if got, want := run(t, checkout, "rev-parse", "HEAD"), run(t, source, "rev-parse", "HEAD"); got != want {
+		t.Errorf("the checkout is at %s, want %s", got, want)
+	}
+}
