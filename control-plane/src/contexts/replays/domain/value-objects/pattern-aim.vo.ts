@@ -1,7 +1,11 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { upperTailOf } from '@replays/domain/services/sign-test';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
-import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
+import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
+import {
+  provedUnused,
+  type UnusedPart,
+} from '@replays/domain/value-objects/unused-part';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -116,6 +120,8 @@ export class PatternAim {
     readonly claim: string | null,
     // Too few new tasks would come in time to gate a fix: its seed tells whether the tasks it holds out can, before a canary must.
     readonly quiet: boolean,
+    // The station's replays do not track live work, so only a low-risk change is tried, and only a canary of live work proves it.
+    readonly replaysUntrusted: boolean,
   ) {}
 
   static of(input: {
@@ -131,6 +137,7 @@ export class PatternAim {
     countsToolErrors?: boolean;
     claim?: string | null;
     quiet?: boolean;
+    replaysUntrusted?: boolean;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
     const recent = input.recent ?? null;
@@ -164,6 +171,14 @@ export class PatternAim {
     if (proof === 'canary' && input.reproduction && input.quiet !== true) {
       throw new InvalidSearchError(
         'replays no pattern task when it proposes a change for a canary, unless its seed found replay cannot prove its fix',
+      );
+    }
+    if (
+      input.replaysUntrusted === true &&
+      !(proof === 'canary' && (input.unused ?? []).length > 0)
+    ) {
+      throw new InvalidSearchError(
+        'goes on without trusted replays only for a low-risk change a canary proves',
       );
     }
     if (proof === 'replay' && input.gate === 'no') {
@@ -218,6 +233,7 @@ export class PatternAim {
       input.countsToolErrors ?? false,
       input.claim ?? null,
       input.quiet ?? false,
+      input.replaysUntrusted ?? false,
     );
   }
 
@@ -225,6 +241,7 @@ export class PatternAim {
     reproduction?: PatternReproduction | null;
     proof?: PatternProof;
     quiet?: boolean;
+    replaysUntrusted?: boolean;
   }): PatternAim {
     return PatternAim.of({
       code: this.code,
@@ -239,6 +256,7 @@ export class PatternAim {
       countsToolErrors: this.countsToolErrors,
       claim: this.claim,
       quiet: this.quiet,
+      replaysUntrusted: this.replaysUntrusted,
       ...changes,
     });
   }
@@ -272,6 +290,33 @@ export class PatternAim {
   // Replay could show it, but neither new tasks nor, at a quiet station, the tasks its seed held out could gate a fix: a canary proves it instead.
   forCanary(): PatternAim {
     return this.with({ proof: 'canary' });
+  }
+
+  /**
+   * Low risk, the one rule for it: proposed for a canary, the fix only removes
+   * skills or tools the pattern proved no run used. Prompt, model and effort
+   * changes are never low risk.
+   */
+  get aimsAtLowRiskChange(): boolean {
+    return this.provesOnCanary && this.unused.length > 0;
+  }
+
+  // A change is low risk when it only removes skills or tools the pattern proved no run used.
+  isLowRisk(changes: readonly StationChange[]): boolean {
+    return (
+      this.aimsAtLowRiskChange &&
+      changes.length > 0 &&
+      changes.every(
+        (each) =>
+          each.kind === 'removed' &&
+          provedUnused(this.unused, each.part, each.name),
+      )
+    );
+  }
+
+  // The station's replays do not track live work: its low-risk change goes on to a canary of live work, which proves it instead.
+  withoutReplayTrust(): PatternAim {
+    return this.with({ replaysUntrusted: true });
   }
 
   // Too few new tasks would come in time to gate a fix: its seed first tells whether its held-out tasks can.

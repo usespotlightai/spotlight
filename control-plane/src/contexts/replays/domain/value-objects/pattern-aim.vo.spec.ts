@@ -312,3 +312,91 @@ describe('a pattern a search proposes a change for a canary on', () => {
     expect(quiet.setOutToProveByReplay).toBe(true);
   });
 });
+
+describe('PatternAim low risk (R11-P2-61)', () => {
+  const removal = PatternAim.of({
+    code: '{"mode":"unused-skill"}',
+    shows: 'The skill deploy-runbook is never read',
+    gate: 'no',
+    proof: 'canary',
+    tasks: [],
+    runs: [],
+    unused: [
+      { part: 'skill', name: 'deploy-runbook' },
+      { part: 'tool', name: 'web' },
+    ],
+  });
+  const removed = (part: string, name: string) => ({
+    part,
+    name,
+    kind: 'removed' as const,
+    was: null,
+    now: null,
+  });
+
+  it('aims at a low-risk change only when a canary proves a fix that removes what no run used', () => {
+    expect(removal.aimsAtLowRiskChange).toBe(true);
+    expect(
+      PatternAim.of({
+        code: '{"mode":"failing-tool-call","failure":"f"}',
+        shows: 'The run calls bash, and the call fails',
+        gate: 'no',
+        proof: 'canary',
+        tasks: [],
+        runs: [],
+      }).aimsAtLowRiskChange,
+    ).toBe(false);
+    expect(
+      PatternAim.of({
+        code: '{"mode":"unused-skill"}',
+        shows: 'The skill deploy-runbook is never read',
+        gate: 'yes',
+        tasks: [TaskId.of('a')],
+        runs: [],
+        unused: [{ part: 'skill', name: 'deploy-runbook' }],
+      }).aimsAtLowRiskChange,
+    ).toBe(false);
+  });
+
+  it('takes a change as low risk only when it removes nothing but unused skills or tools', () => {
+    expect(removal.isLowRisk([removed('skill', 'deploy-runbook')])).toBe(true);
+    expect(
+      removal.isLowRisk([
+        removed('skill', 'deploy-runbook'),
+        removed('tool', 'web'),
+      ]),
+    ).toBe(true);
+    expect(removal.isLowRisk([])).toBe(false);
+    expect(removal.isLowRisk([removed('skill', 'release-notes')])).toBe(false);
+    expect(
+      removal.isLowRisk([
+        removed('skill', 'deploy-runbook'),
+        {
+          part: 'prompt',
+          name: null,
+          kind: 'changed',
+          was: 'a',
+          now: 'b',
+        },
+      ]),
+    ).toBe(false);
+  });
+
+  it('goes on without trusted replays only for a low-risk change', () => {
+    expect(removal.withoutReplayTrust().replaysUntrusted).toBe(true);
+    expect(removal.withoutReplayTrust().forCanary().replaysUntrusted).toBe(
+      true,
+    );
+    expect(() =>
+      PatternAim.of({
+        code: '{"mode":"failing-tool-call","failure":"f"}',
+        shows: 'The run calls bash, and the call fails',
+        gate: 'no',
+        proof: 'canary',
+        tasks: [],
+        runs: [],
+        replaysUntrusted: true,
+      }),
+    ).toThrow(InvalidSearchError);
+  });
+});

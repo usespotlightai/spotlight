@@ -2778,6 +2778,123 @@ describe('a search that aims at a pattern', () => {
         by: BY,
       });
 
+    describe('when its seed finds replays do not track live work (R11-P2-61)', () => {
+      const LACK = {
+        kind: 'sent-back',
+        read: 3,
+        needed: 5,
+        set: null,
+      } as const;
+      const seedEnded = (aimed: PatternAim) =>
+        Search.start({
+          id: SEARCH_ID,
+          calibrates: true,
+          set: set.snapshot,
+          agent: AGENT,
+          budget: aBudget(),
+          objective: 'pattern',
+          aim: aimed,
+          split: HeldOutSplit.drawn({
+            searchId: SEARCH_ID,
+            entries: aimed.splitOf(set.entries),
+            hash: sha256,
+          }),
+          seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+          trigger: 'request',
+          requests: [],
+          asks: [ask],
+          at: NOW,
+          by: BY,
+        }).recordReplayEndState(
+          SEED,
+          'finished',
+          charged(5),
+          NOW,
+          searchRunIds(),
+          false,
+          false,
+          LACK,
+        );
+
+      it('goes on with a low-risk change, which a canary of live work proves instead', () => {
+        const search = seedEnded(
+          PatternAim.of({
+            code: '{"mode":"unused-skill"}',
+            shows: 'The skill deploy-runbook is never read',
+            gate: 'no',
+            proof: 'canary',
+            tasks: [],
+            runs: [],
+            unused: [{ part: 'skill', name: 'deploy-runbook' }],
+          }),
+        );
+
+        expect(search.current).toBe('searching');
+        expect(search.aim?.replaysUntrusted).toBe(true);
+        expect(search.calibrationLack).toBeNull();
+      });
+
+      it('still stops for a person’s own change, which may be more than a removal', () => {
+        const lowRisk = PatternAim.of({
+          code: '{"mode":"unused-skill"}',
+          shows: 'The skill deploy-runbook is never read',
+          gate: 'no',
+          proof: 'canary',
+          tasks: [],
+          runs: [],
+          unused: [{ part: 'skill', name: 'deploy-runbook' }],
+        }).atQuietStation();
+        const fix = SearchRequest.of({
+          candidateId: CandidateId.of('candidate_fix'),
+          name: CandidateName.searched('fix'),
+          requestedBy: UserId.of('user_fixing'),
+        });
+        const search = Search.start({
+          id: SEARCH_ID,
+          calibrates: true,
+          set: set.snapshot,
+          agent: null,
+          budget: SearchBudget.agentless({
+            ceiling: Money.of(100, 'USD'),
+            repeats: null,
+          }),
+          objective: 'pattern',
+          aim: lowRisk,
+          split: HeldOutSplit.drawn({
+            searchId: SEARCH_ID,
+            entries: lowRisk.splitOf(set.entries),
+            hash: sha256,
+          }),
+          seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+          trigger: 'request',
+          requests: [fix],
+          at: NOW,
+          by: BY,
+        }).recordReplayEndState(
+          SEED,
+          'finished',
+          charged(5),
+          NOW,
+          searchRunIds(),
+          false,
+          false,
+          LACK,
+        );
+
+        expect(search.current).toBe('stopped');
+        expect(search.stopReason).toBe('replay-uncalibrated');
+        expect(search.aim?.replaysUntrusted).toBe(false);
+      });
+
+      it('still stops for any other change', () => {
+        const search = seedEnded(canary);
+
+        expect(search.current).toBe('stopped');
+        expect(search.stopReason).toBe('replay-uncalibrated');
+        expect(search.aim?.replaysUntrusted).toBe(false);
+      });
+    });
+
     it('calibrates the station in its seed, which replays the whole set as a baseline (R10-33)', () => {
       const search = proposingForCanary(true);
 

@@ -339,6 +339,7 @@ export class NoticeSearchResults {
       proof: proofFor(search.pick?.proofs, candidateId),
       forCanary: pullRequest.canaryRoute,
       controlUntold: search.controlUntold,
+      replaysUntrusted: search.aim?.replaysUntrusted === true,
     };
   }
 

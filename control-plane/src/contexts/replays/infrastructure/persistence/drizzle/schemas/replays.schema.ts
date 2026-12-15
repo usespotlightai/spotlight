@@ -407,6 +407,8 @@ export interface StoredPatternAim {
   readonly claim?: string | null;
   // Absent on aims kept before DOP-59.
   readonly quiet?: boolean;
+  // Absent on aims kept before R11-P2-61.
+  readonly replaysUntrusted?: boolean;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;

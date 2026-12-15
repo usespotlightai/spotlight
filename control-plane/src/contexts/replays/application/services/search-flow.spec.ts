@@ -97,6 +97,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -1035,6 +1036,63 @@ describe('ProposeSearchCandidateHandler', () => {
     expect(theSearch().proposals).toHaveLength(0);
 
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
+  });
+
+  it('takes nothing but the removal of the unused parts where replays do not track live work (R11-P2-61)', async () => {
+    const started = await start({
+      aim: PatternAim.of({
+        code: '{"mode":"unused-skill"}',
+        shows: 'The skill deploy-runbook is never read',
+        gate: 'no',
+        proof: 'canary',
+        tasks: [],
+        runs: [],
+        unused: [{ part: 'skill', name: 'deploy-runbook' }],
+      }).withoutReplayTrust(),
+      asked: SearchAsk.of({
+        id: CandidateId.of('ask_pattern'),
+        name: CandidateName.searched('pattern'),
+        hypothesis: Hypothesis.of('Nobody reads the deploy-runbook skill.'),
+        requestedBy: null,
+        from: 1,
+      }),
+    });
+
+    await delivered();
+    await replayed(started.seedReplayId, () => true, 0.5);
+    const run = activeRun();
+    const rejected = await propose(run, 'firmer');
+
+    expect(rejected.outcome).toBe('invalid');
+    expect(
+      rejected.outcome === 'invalid' &&
+        rejected.problems.map((each) => each.reason),
+    ).toEqual([
+      "changes more than the unused skills or tools: replays here don't track live work, so only removing those is tried",
+    ]);
+
+    const validate = suppliers.configs.validate.bind(suppliers.configs);
+
+    suppliers.configs.validate = async (...args) => {
+      const validated = await validate(...args);
+
+      return validated?.ok
+        ? {
+            ...validated,
+            changedFrom: StationChanges.of(LIVE_FINGERPRINT, [
+              {
+                part: 'skill',
+                name: 'deploy-runbook',
+                kind: 'removed',
+                was: null,
+                now: null,
+              },
+            ]),
+          }
+        : validated;
+    };
+
+    expect((await propose(run, 'no-runbook')).outcome).toBe('proposed');
   });
 
   it('rejects a prompt that hides failures, and keeps a raised limit with a stated cause on the candidate for a person', async () => {

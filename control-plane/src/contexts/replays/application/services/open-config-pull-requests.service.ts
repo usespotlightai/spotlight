@@ -359,6 +359,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
               shows: search.controlUntold ? null : (search.aim?.shows ?? null),
               route: canaryRoute,
               seeded: search.aim ? seededForCanary(search.aim) : null,
+              replaysUntrusted: search.aim?.replaysUntrusted === true,
             }
           : null,
         judgedClaim: search.aim?.judgedClaim ?? null,

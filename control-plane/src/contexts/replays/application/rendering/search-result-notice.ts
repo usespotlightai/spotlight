@@ -60,13 +60,29 @@ export interface PickedResult {
   readonly forCanary: CanaryRoute | null;
   // It goes on that way only because gate (b) had too few held-out tasks to tell (R10-31).
   readonly controlUntold: boolean;
+  // The station's replays do not track live work, so only a low-risk change went on (R11-P2-61).
+  readonly replaysUntrusted?: boolean;
   // Set when the station is calibrated with a caveat.
   readonly caveat?: string | null;
 }
 
 const UNTOLD = 'Not enough held-out tasks to tell whether it lowers success';
 
-const forCanaryOf = (route: CanaryRoute, untold: boolean): string => {
+const UNTRUSTED_CANARY =
+  'Replays here can’t be trusted, so Spotlight tries this low-risk change on a small share of live work.';
+
+const UNTRUSTED_PERSON =
+  'Replays here can’t be trusted, and no canary can decide this change here, so judge it yourself.';
+
+const forCanaryOf = (
+  route: CanaryRoute,
+  untold: boolean,
+  untrusted: boolean,
+): string => {
+  if (untrusted && route.kind !== 'unused-removal') {
+    return route.kind === 'canary' ? UNTRUSTED_CANARY : UNTRUSTED_PERSON;
+  }
+
   switch (route.kind) {
     case 'canary':
       return untold
@@ -450,7 +466,11 @@ export const SearchResultWording = {
       points: [
         changeOf(picked),
         picked.forCanary
-          ? forCanaryOf(picked.forCanary, picked.controlUntold)
+          ? forCanaryOf(
+              picked.forCanary,
+              picked.controlUntold,
+              picked.replaysUntrusted === true,
+            )
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...(picked.objective === 'pattern' && !picked.forCanary

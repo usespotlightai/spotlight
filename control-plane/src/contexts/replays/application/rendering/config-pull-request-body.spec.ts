@@ -212,6 +212,22 @@ describe('ConfigPullRequestBody', () => {
       expect(body).not.toContain('Spotlight picked it because');
     });
 
+    it('says replays here cannot prove a low-risk change, so its canary does (R11-P2-61)', () => {
+      const body = ConfigPullRequestBody.of({
+        ...FACTS,
+        objective: 'pattern',
+        forCanary: {
+          shows: SHOWS,
+          route: { kind: 'canary', days: 9 },
+          replaysUntrusted: true,
+        },
+      });
+
+      expect(body).toContain(
+        "Spotlight proposes it for a canary. Replays here don't track live work, so they can't prove this low-risk change, which only removes skills or tools no run used. Spotlight now runs it as a canary",
+      );
+    });
+
     it('recommends merging an unused skill’s removal when no canary could decide, and says what follows the merge (DOP-16)', () => {
       const removal = {
         changes: [

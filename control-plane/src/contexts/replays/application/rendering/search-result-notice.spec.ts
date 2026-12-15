@@ -140,6 +140,23 @@ describe('SearchResultWording', () => {
     );
   });
 
+  it('says in one sentence that replays here can’t be trusted, so a low-risk change tries on live work (R11-P2-61)', () => {
+    const second = (forCanary: PickedResult['forCanary']) =>
+      SearchResultWording.opened({
+        ...PICKED,
+        objective: 'pattern',
+        forCanary,
+        replaysUntrusted: true,
+      }).points[1];
+
+    expect(second({ kind: 'canary', days: 9 })).toBe(
+      'Replays here can’t be trusted, so Spotlight tries this low-risk change on a small share of live work.',
+    );
+    expect(second({ kind: 'person', because: 'undecidable', days: 90 })).toBe(
+      'Replays here can’t be trusted, and no canary can decide this change here, so judge it yourself.',
+    );
+  });
+
   it('says in one sentence that too few held-out tasks could tell, and where the change goes instead (R10-31)', () => {
     const untold = {
       candidateId: CandidateId.of('fix'),

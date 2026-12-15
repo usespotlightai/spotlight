@@ -26,6 +26,7 @@ export const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     unused: unusedOf(stored),
     claim: stored.claim ?? null,
     quiet: stored.quiet ?? false,
+    replaysUntrusted: stored.replaysUntrusted ?? false,
   });
 
 export const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -45,4 +46,5 @@ export const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     unused: aim.unused.map((each) => ({ ...each })),
     claim: aim.claim,
     quiet: aim.quiet,
+    replaysUntrusted: aim.replaysUntrusted,
   };

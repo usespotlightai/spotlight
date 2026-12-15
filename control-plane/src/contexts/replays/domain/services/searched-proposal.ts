@@ -12,7 +12,9 @@ import type {
   KeptFinding,
 } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import type { UnusedPart } from '@replays/domain/value-objects/unused-part';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -58,6 +60,27 @@ const UNCHANGED = ConfigurationProblem.of({
   reason:
     'changes nothing the station runs with: it runs as the live config does, so replaying it would only measure the live config again. Change the prompt, harness, model, effort, profile, skills, tools, decisions or memories',
 });
+
+const NOT_LOW_RISK = ConfigurationProblem.of({
+  path: '',
+  at: FieldPath.of(['station']),
+  reason:
+    "changes more than the unused skills or tools: replays here don't track live work, so only removing those is tried",
+});
+
+// Where replays do not track live work, the search tries only a low-risk change (R11-P2-61).
+const lowRiskProblems = (
+  aimed: AimedProposal | undefined,
+): readonly ConfigurationProblem[] =>
+  aimed?.aim.replaysUntrusted === true && !aimed.aim.isLowRisk(aimed.changes)
+    ? [NOT_LOW_RISK]
+    : [];
+
+// The aim of a search whose replays may not track live work, and what a proposal changes from the seed.
+interface AimedProposal {
+  readonly aim: PatternAim;
+  readonly changes: readonly StationChange[];
+}
 
 export const nameProblem = (reason: string): ConfigurationProblem =>
   ConfigurationProblem.of({ path: '', at: FieldPath.of(['name']), reason });
@@ -115,6 +138,7 @@ export const searchedProposalOf = (input: {
   readonly askedAbout: readonly string[];
   // The skills and tools the pattern proved unused, which the fix may remove.
   readonly removable?: readonly UnusedPart[];
+  readonly aimed?: AimedProposal;
 }): SearchedProposal =>
   searchedOf(
     input,
@@ -125,6 +149,7 @@ export const searchedProposalOf = (input: {
       ...(input.proposed.ok && changesNothing(input.proposed, input.seed)
         ? [UNCHANGED]
         : []),
+      ...(input.proposed.ok ? lowRiskProblems(input.aimed) : []),
     ],
     input.proposed.ok
       ? hidingFindingsOf({
