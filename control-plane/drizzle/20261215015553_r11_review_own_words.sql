@@ -23,5 +23,11 @@ WHERE "source" = 'agent-review'
       "verdict" = 'pattern'
       AND "text" ~* '(without|no|not) pip|piping|flagged as unverified|unverified by Spotlight|into .?(tail|head|grep)'
     )
+    -- The same instruction in other words, as in "rerun the tests unpiped" or "Spotlight could not confirm the earlier pass claims", where grouping named it a mistake.
+    OR (
+      "verdict" = 'pattern'
+      AND "text" ~* 'unpiped|pipe|could not confirm'
+      AND "patterns"::text ~* 'pip(e|ed|ing)|exit.code|without.(a.)?real.run|verification'
+    )
   )
 ON CONFLICT ("correction_id") DO NOTHING;
