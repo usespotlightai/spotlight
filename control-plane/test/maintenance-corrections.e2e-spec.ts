@@ -247,6 +247,10 @@ class FakeWork implements WorkPort {
     return null;
   }
 
+  async branchOf(): Promise<null> {
+    return null;
+  }
+
   async pushedHead(): Promise<string | null> {
     return this.head;
   }
@@ -312,6 +316,10 @@ let pushesAnswered: Promise<void> | null = null;
 
 const pushesOnBase: PushesOnBasePort = {
   of: async () => {
+    await pushesAnswered;
+    return pushes;
+  },
+  onBranch: async () => {
     await pushesAnswered;
     return pushes;
   },

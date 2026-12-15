@@ -1,3 +1,4 @@
+import type { TaskBranch } from '@maintenance/application/ports/work.port';
 import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -13,6 +14,14 @@ export interface PushesOnBasePort {
   of(
     workspaceId: WorkspaceId,
     pullRequests: readonly string[],
+    heads: readonly string[],
+    correctedAt: CorrectedAt,
+  ): Promise<readonly PushOnBase[] | null>;
+
+  // The same of heads pushed to the task's branch before it has a pull request, in each repository Spotlight pushed it to.
+  onBranch(
+    workspaceId: WorkspaceId,
+    branch: TaskBranch,
     heads: readonly string[],
     correctedAt: CorrectedAt,
   ): Promise<readonly PushOnBase[] | null>;

@@ -72,6 +72,13 @@ export interface HistoryTask {
   readonly pullRequests: readonly HistoryPullRequest[];
 }
 
+// The branch a task's work is pushed to, the base it merges into (null for the repository's default branch), and the repositories Spotlight pushed it to.
+export interface HistoryTaskBranch {
+  readonly name: string;
+  readonly base: string | null;
+  readonly repositories: readonly string[];
+}
+
 export interface HistoryMergedTask {
   readonly taskId: TaskId;
   readonly mergedAt: Date;
@@ -130,6 +137,8 @@ export interface TaskHistoryPort {
   ): Promise<ReadonlyMap<string, HistoryNoteAt>>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
+
+  branchOf(taskId: TaskId): Promise<HistoryTaskBranch | null>;
 
   // The pull requests of these tasks that merged, each with the time it merged.
   mergedPullRequests(

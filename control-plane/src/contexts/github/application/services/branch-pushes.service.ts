@@ -4,6 +4,7 @@ import type {
   PushOnBaseDto,
 } from '@github/application/ports/branch-pushes.port';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
+import type { RepositorySettingsPort } from '@github/application/ports/repository-settings.port';
 import {
   baseMovedUnder,
   headsAgainstBase,
@@ -29,6 +30,10 @@ export class BranchPushes implements BranchPushesPort {
   constructor(
     private readonly pullRequests: Pick<PullRequestPort, 'mergeabilityOf'>,
     private readonly activity: BranchActivityPort,
+    private readonly settings: Pick<
+      RepositorySettingsPort,
+      'defaultBranchNameOf'
+    >,
   ) {}
 
   async onBase(
@@ -56,6 +61,31 @@ export class BranchPushes implements BranchPushesPort {
 
     return this.against(
       { workspaceId, repository, branch, base },
+      heads,
+      sentBack,
+    );
+  }
+
+  async onBranch(
+    workspaceId: WorkspaceId,
+    on: {
+      readonly repository: Repository;
+      readonly branch: string;
+      readonly base: string | null;
+    },
+    heads: readonly string[],
+    sentBack: SentBack,
+  ): Promise<readonly PushOnBaseDto[] | null> {
+    if (heads.length === 0) {
+      return [];
+    }
+
+    const base =
+      on.base ??
+      (await this.settings.defaultBranchNameOf(workspaceId, on.repository));
+
+    return this.against(
+      { workspaceId, repository: on.repository, branch: on.branch, base },
       heads,
       sentBack,
     );

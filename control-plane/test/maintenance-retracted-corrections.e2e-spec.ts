@@ -135,6 +135,10 @@ class FakeWork implements WorkPort {
     return null;
   }
 
+  async branchOf(): Promise<null> {
+    return null;
+  }
+
   async pushedHead(): Promise<string | null> {
     return null;
   }

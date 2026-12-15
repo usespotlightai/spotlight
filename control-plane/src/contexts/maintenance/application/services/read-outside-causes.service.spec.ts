@@ -229,12 +229,15 @@ const reading = (
       stopAnswered: async () => over.stopAnswered ?? null,
     },
     new BaseMovedCauses(
-      { producingRuns: async () => [REVIEWED] },
+      { producingRuns: async () => [REVIEWED], branchOf: async () => null },
       {
         of: async (_workspace, _pullRequests, _heads, at) => {
           asked.count += 1;
           asked.at.push(at);
           return (over.pushes ?? (async () => MOVED))();
+        },
+        onBranch: async () => {
+          throw new Error('A task with a pull request is read on it');
         },
       },
     ),

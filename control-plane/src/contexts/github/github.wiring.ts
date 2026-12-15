@@ -531,9 +531,12 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: BRANCH_PUSHES,
-    inject: [PULL_REQUESTS, BRANCH_ACTIVITY],
-    useFactory: (pullRequests: PullRequestPort, activity: BranchActivityPort) =>
-      new BranchPushes(pullRequests, activity),
+    inject: [PULL_REQUESTS, BRANCH_ACTIVITY, REPOSITORY_SETTINGS],
+    useFactory: (
+      pullRequests: PullRequestPort,
+      activity: BranchActivityPort,
+      settings: RepositorySettingsPort,
+    ) => new BranchPushes(pullRequests, activity, settings),
   },
 
   {
