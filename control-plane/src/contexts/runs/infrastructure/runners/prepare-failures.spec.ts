@@ -29,6 +29,10 @@ describe('PrepareFailures', () => {
       'a fetch the remote sent short',
       "The runner couldn't prepare the run. Error: prepare: git fetch in api: exit status 128: error: remote did not send all necessary objects",
     ],
+    [
+      'a clone missing a tree',
+      "The runner couldn't prepare the run. Error: prepare: git clone api: exit status 128: error: unable to read tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nfatal: missing tree object 4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    ],
   ])('reads %s on a fetch as passing (R11-P3-1, R11-P3-63)', (_, message) => {
     expect(failures.showsAPassingFetchFailure(message)).toBe(true);
   });

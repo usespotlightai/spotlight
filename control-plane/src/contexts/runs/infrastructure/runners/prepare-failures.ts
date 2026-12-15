@@ -18,6 +18,8 @@ const PASSING: readonly RegExp[] = [
   /\bunable to parse commit\b/i,
   /\bClone succeeded, but checkout failed\b/i,
   /\bdid not send all necessary objects\b/i,
+  /\bmissing (?:blob|tree|commit) object\b/i,
+  /\bunable to read tree\b/i,
 ];
 
 export class PrepareFailures implements PrepareFailuresPort {
