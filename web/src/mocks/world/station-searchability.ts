@@ -75,6 +75,7 @@ export const stationSearchabilityOf = (
     caveat: null,
     sentBackLack: null,
     raise: null,
+    judgeWait: null,
   };
 };
 

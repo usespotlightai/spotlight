@@ -22,6 +22,7 @@ import {
 } from '@replays/domain/value-objects/config-pull-request-state';
 import type { PairOutcome } from '@replays/domain/value-objects/entry-pairing.vo';
 import type { FailureCauseKind } from '@replays/domain/value-objects/failure-cause.vo';
+import { JUDGE_BUDGET_WAITS } from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { JUDGING_FAILURE_CODES } from '@replays/domain/value-objects/judging-failure.vo';
 import { PAIR_ORDERS } from '@replays/domain/value-objects/pair-order';
 import {
@@ -1529,5 +1530,33 @@ export const judgeProposalSpend = pgTable(
     primaryKey({ columns: [table.workspaceId, table.purpose, table.key] }),
     index('judge_proposal_spend_proposal_idx').on(table.proposalId),
     check('judge_proposal_spend_currency_code', isCurrencyCode(table.currency)),
+  ],
+);
+
+export const judgeBudgetWaitKind = pgEnum(
+  'judge_budget_wait_kind',
+  JUDGE_BUDGET_WAITS,
+);
+
+// The judging a station waits to do on the line's monthly search ceiling, one row a station, so a raised ceiling wakes it and the station says what would let it go ahead.
+export const judgeBudgetWait = pgTable(
+  'judge_budget_wait',
+  {
+    stationId: text('station_id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    kind: judgeBudgetWaitKind('kind').notNull(),
+    estimateAmount: amount('estimate_amount').notNull(),
+    committedAmount: amount('committed_amount').notNull(),
+    ceilingAmount: amount('ceiling_amount').notNull(),
+    currency: text('currency').notNull(),
+    sized: boolean('sized').notNull(),
+    recordedAt: timestamptz('recorded_at').notNull(),
+  },
+  (table) => [
+    index('judge_budget_wait_line_idx').on(table.lineId),
+    index('judge_budget_wait_team_idx').on(table.teamId),
+    check('judge_budget_wait_currency_code', isCurrencyCode(table.currency)),
   ],
 );

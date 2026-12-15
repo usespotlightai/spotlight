@@ -11385,6 +11385,21 @@ export type CeilingRaiseResponseDto = {
   proposed: CeilingRaiseProposedPullRequestResponseDto | null;
 };
 
+export type JudgeBudgetWaitResponseDto = {
+  /**
+   * What waits: proving a judge proposal, or judging the newest reading twice
+   */
+  kind: 'proposal' | 'judged-twice';
+  /**
+   * The monthly_ceiling of the line that lets it go ahead, on top of what the month committed when Spotlight last looked
+   */
+  needed: MoneyResponseDto;
+  /**
+   * The wait as one sentence to show
+   */
+  note: string;
+};
+
 export type StationSearchabilityResponseDto = {
   stationId: string;
   /**
@@ -11411,6 +11426,10 @@ export type StationSearchabilityResponseDto = {
    * Set while searches skip the station because its written search ceiling is too low: propose raising it with POST …/stations/{stationId}/ceiling-raises
    */
   raise: CeilingRaiseResponseDto | null;
+  /**
+   * Set while a judge proposal, or judging the newest reading twice, waits on the line’s monthly search ceiling. Spotlight looks again once the line changes, and hourly
+   */
+  judgeWait: JudgeBudgetWaitResponseDto | null;
 };
 
 export type CalibrationPlanResponseDto = {

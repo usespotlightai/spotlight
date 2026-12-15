@@ -257,6 +257,7 @@ import { EnsureCheckBaselines } from '@replays/application/services/ensure-check
 import { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
+import { JudgeBudgetWakes } from '@replays/application/services/judge-budget-wakes.service';
 import { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
@@ -355,6 +356,7 @@ import { REPLAYS_PAYLOAD_TYPES } from '@replays/infrastructure/events/replays-pa
 import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
 import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
+import { DrizzleJudgeBudgetWaits } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-budget-waits.ledger';
 import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
@@ -669,6 +671,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   DrizzleLineSearchBudgetRepository,
   DrizzleSearchJudgeSpends,
   DrizzleReplayJudgeSpends,
+  DrizzleJudgeBudgetWaits,
   DrizzleStationCalibrationRepository,
   DrizzleJudgeProposalRepository,
   DrizzleJudgeProposalSpends,
@@ -1416,6 +1419,9 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       REPLAYS_TRIALABLE_RUNS,
       DrizzleStationSearchScheduleRepository,
       DrizzleConfigPullRequestRepository,
+      DrizzleJudgeBudgetWaits,
+      JudgeProposals,
+      CLOCK,
     ],
   ),
   ...bindQueryHandler(ReadReplaySetQuery, ReadReplaySetHandler, [
@@ -1556,6 +1562,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       ENV,
       DrizzleOwnWorkJudgmentRepository,
+      DrizzleJudgeBudgetWaits,
     ],
     useFactory: (
       proposals: DrizzleJudgeProposalRepository,
@@ -1579,6 +1586,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       env: Env,
       ownWork: DrizzleOwnWorkJudgmentRepository,
+      waits: DrizzleJudgeBudgetWaits,
     ) =>
       new JudgeProposals(
         proposals,
@@ -1602,7 +1610,21 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         env.SPOTLIGHT_JUDGE_PROPOSALS === 'on',
         ownWork,
+        waits,
       ),
+  },
+  {
+    provide: JudgeBudgetWakes,
+    inject: [
+      DrizzleJudgeBudgetWaits,
+      DrizzleReplaySetRepository,
+      JudgeProposals,
+    ],
+    useFactory: (
+      waits: DrizzleJudgeBudgetWaits,
+      sets: DrizzleReplaySetRepository,
+      judges: JudgeProposals,
+    ) => new JudgeBudgetWakes(waits, sets, judges),
   },
   {
     provide: OpenConfigPullRequests,
@@ -3017,6 +3039,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       RecordJudgeSpend,
       JudgedCeilings,
       JudgeProposals,
+      JudgeBudgetWakes,
       JudgeOwnWork,
     ],
     useFactory: (
@@ -3069,6 +3092,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judgeSpend: RecordJudgeSpend,
       judgedCeilings: JudgedCeilings,
       proposingJudgeClaims: JudgeProposals,
+      wakingJudgesOnMonth: JudgeBudgetWakes,
       judgingOwnWork: JudgeOwnWork,
     ) => {
       types.register('replays', REPLAYS_PAYLOAD_TYPES);
@@ -3121,6 +3145,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           judgeSpend,
           judgedCeilings,
           proposingJudgeClaims,
+          wakingJudgesOnMonth,
           judgingOwnWork,
         }),
       );

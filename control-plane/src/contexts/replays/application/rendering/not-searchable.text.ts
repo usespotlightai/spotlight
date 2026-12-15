@@ -73,7 +73,8 @@ const offLiveFigure = (
   }
 };
 
-const offLiveWords = (reason: OffLive): Words => {
+// proposalWaits: a judge proposal for the station waits on the line's monthly search ceiling, so its wait says what to do instead of a fix by hand (R11-P3-57).
+const offLiveWords = (reason: OffLive, proposalWaits: boolean): Words => {
   const figures = shortfallsFirst(reason.shortfalls)
     .filter((each) => reason.shortfalls.includes(each))
     .map((each) => offLiveFigure(reason, each));
@@ -88,7 +89,11 @@ const offLiveWords = (reason: OffLive): Words => {
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),
       ...leftOutText(reason),
-      `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
+      ...(proposalWaits
+        ? []
+        : [
+            `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
+          ]),
     ].join(' '),
   };
 };
@@ -270,6 +275,7 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
 const wordsOf = (
   reason: NotSearchable,
   retry: CalibrationRetry | null,
+  proposalWaits: boolean,
 ): Words => {
   switch (reason.kind) {
     case 'searches-off':
@@ -290,7 +296,7 @@ const wordsOf = (
     case 'no-runs-to-replay':
       return noRunsWords(reason);
     case 'replay-off-live':
-      return offLiveWords(reason);
+      return offLiveWords(reason, proposalWaits);
     case 'replay-uncalibrated':
       return uncalibratedWords(reason, retry);
     case 'judge-unstable':
@@ -309,12 +315,13 @@ const wordsOf = (
   }
 };
 
-// retry: set when the station's last calibration stopped short.
+// retry: set when the station's last calibration stopped short; proposalWaits: a judge proposal waits on the line's monthly search ceiling.
 export const notSearchableText = (
   reason: NotSearchable,
   retry: CalibrationRetry | null = null,
+  proposalWaits = false,
 ): NotSearchableText => {
-  const { retryCeiling, ...words } = wordsOf(reason, retry);
+  const { retryCeiling, ...words } = wordsOf(reason, retry, proposalWaits);
 
   return {
     kind: reason.kind,

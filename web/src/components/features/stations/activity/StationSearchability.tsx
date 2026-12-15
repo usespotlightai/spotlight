@@ -61,8 +61,9 @@ export function StationSearchability({
 
   const reasons = shownReasons(searchability.data);
   const raise = searchability.data?.raise ?? null;
+  const judgeWait = searchability.data?.judgeWait ?? null;
 
-  if (reasons.length === 0 && raise === null) {
+  if (reasons.length === 0 && raise === null && judgeWait === null) {
     return null;
   }
 
@@ -101,6 +102,21 @@ export function StationSearchability({
               raise={raise}
             />
           }
+        />
+      )}
+      {judgeWait !== null && (
+        <AttentionRow
+          icon={
+            <TriangleAlert
+              aria-hidden
+              className={cn(
+                ATTENTION_ICON,
+                'text-amber-600 dark:text-amber-400',
+              )}
+            />
+          }
+          title={judgeWait.note}
+          detail="Spotlight looks again once the line changes."
         />
       )}
     </ul>

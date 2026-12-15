@@ -1331,6 +1331,13 @@
       "when": 1797161514017,
       "tag": "20261213113154_r11_held_move_happening",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1797289512465,
+      "tag": "20261214230512_r11_judge_budget_wait",
+      "breakpoints": true
     }
   ]
 }

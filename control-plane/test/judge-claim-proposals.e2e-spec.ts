@@ -23,6 +23,10 @@ import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/dr
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleOwnWorkJudgmentRepository } from '@replays/infrastructure/persistence/drizzle/repositories/own-work-judgment.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
+import {
+  LINE_CHANGED,
+  type LineChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/line-changed.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -60,6 +64,7 @@ const STEADY = randomUUID();
 const LATER = randomUUID();
 const CHANGED = randomUUID();
 const LOOSE = randomUUID();
+const WAITING = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
@@ -543,6 +548,16 @@ const aTheme = (
   corrections: tasks.map((taskId) => ({ taskId, at })),
 });
 
+const searchOf = (monthlyCeiling: number, ceiling = 20) => ({
+  enabled: true,
+  monthlyCeiling,
+  currency: 'USD',
+  ceiling,
+  period: '7d',
+  onAlert: true,
+  cooldown: '1h',
+});
+
 beforeAll(async () => {
   app = await openApp(
     (module) => module.overrideProvider(STATION_THEMES).useValue(stationThemes),
@@ -567,15 +582,7 @@ beforeAll(async () => {
       currency: 'USD',
       minGain: 0.05,
     },
-    search: {
-      enabled: true,
-      monthlyCeiling: 100,
-      currency: 'USD',
-      ceiling: 20,
-      period: '7d',
-      onAlert: true,
-      cooldown: '1h',
-    },
+    search: searchOf(100),
     source: { repository: 'acme/platform', path: 'teams/core/delivery.tf' },
   });
   await db.insert(schema.lineRepository).values({
@@ -600,6 +607,7 @@ beforeAll(async () => {
       { id: NO_BETTER, key: 'no-better', name: 'No better' },
       { id: MIXED, key: 'mixed', name: 'Mixed' },
       { id: LOOSE, key: 'loose', name: 'Loose' },
+      { id: WAITING, key: 'waiting', name: 'Waiting' },
       {
         id: STEADY,
         key: 'steady',
@@ -643,7 +651,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 11,
+      position: 12,
       kind: 'completed',
     },
   ]);
@@ -1581,5 +1589,89 @@ describe('a judge changed after an unstable reading (DOP-77)', () => {
     expect(
       after.calibrationJudging.amount - before.calibrationJudging.amount,
     ).toBeCloseTo(0.25);
+  }, 180_000);
+});
+
+describe('a judge proposal the monthly search ceiling holds back (R11-P3-57)', () => {
+  const searchabilityOf = async () =>
+    bodyOf<{
+      reasons: readonly { kind: string; todo: string }[];
+      judgeWait: {
+        kind: string;
+        needed: { amount: number; currency: string };
+        note: string;
+      } | null;
+    }>(
+      await http()
+        .get(
+          `/api/teams/${team.teamId.value}/stations/${WAITING}/searchability`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+
+  const judgeWaitOf = async () => (await searchabilityOf()).judgeWait;
+
+  // A search's own ceiling stays within the month.
+  const monthlyCeiling = (amount: number) =>
+    db
+      .update(schema.line)
+      .set({ search: searchOf(amount, Math.min(20, amount)) })
+      .where(eq(schema.line.id, DELIVERY));
+
+  const lineChanged = () => {
+    const changed: LineChangedIntegrationEvent = {
+      kind: LINE_CHANGED,
+      lineId: DELIVERY,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      version: 2,
+      lineKey: 'delivery',
+      lineName: 'Delivery',
+      deleted: false,
+      stations: [],
+      stationIds: [],
+      sourceCommit: null,
+    };
+
+    return subscriber(
+      'replays.wake-judge-waiting-on-month-of-changed-line',
+    ).handle(changed, anOutboxRecord());
+  };
+
+  it('says what ceiling proves a waiting proposal, and proposes once the line raises it', async () => {
+    try {
+      // The calibration starts under the line's month; proving what it read would pass the month once the line lowers it to 2 USD.
+      await sentBackForChangelog(WAITING, async (replayId) => {
+        await monthlyCeiling(2);
+        await endedReplay(replayId, new Set());
+      });
+
+      expect(await proposalsAt(WAITING)).toEqual([]);
+
+      const waiting = present(await judgeWaitOf());
+
+      expect(waiting.kind).toBe('proposal');
+      expect(waiting.needed.amount).toBeGreaterThan(2);
+      expect(waiting.note).toBe(
+        `A judge proposal waits on the line's monthly search ceiling; raise monthly_ceiling to at least ${waiting.needed.amount.toFixed(2)} USD to prove it.`,
+      );
+      // The waiting proposal says what to do, so the reading asks for no judge fix by hand.
+      expect(
+        (await searchabilityOf()).reasons.map((each) => each.todo).join(' '),
+      ).not.toContain('Then start a calibration again.');
+    } finally {
+      await monthlyCeiling(100);
+    }
+
+    await lineChanged();
+
+    expect(await proposalsAt(WAITING)).toMatchObject([{ stage: 'proving' }]);
+    expect(await judgeWaitOf()).toBeNull();
+
+    // Nothing waits any more, so the next change of the line proposes nothing twice.
+    await lineChanged();
+
+    expect(await proposalsAt(WAITING)).toHaveLength(1);
   }, 180_000);
 });

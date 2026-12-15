@@ -12744,6 +12744,37 @@
           "proposed"
         ]
       },
+      "JudgeBudgetWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "proposal",
+              "judged-twice"
+            ],
+            "description": "What waits: proving a judge proposal, or judging the newest reading twice"
+          },
+          "needed": {
+            "description": "The monthly_ceiling of the line that lets it go ahead, on top of what the month committed when Spotlight last looked",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "The wait as one sentence to show",
+            "example": "A judge proposal waits on the line's monthly search ceiling; raise monthly_ceiling to at least 182.70 USD to prove it."
+          }
+        },
+        "required": [
+          "kind",
+          "needed",
+          "note"
+        ]
+      },
       "StationSearchabilityResponseDto": {
         "type": "object",
         "properties": {
@@ -12799,6 +12830,16 @@
                 "$ref": "#/components/schemas/CeilingRaiseResponseDto"
               }
             ]
+          },
+          "judgeWait": {
+            "nullable": true,
+            "description": "Set while a judge proposal, or judging the newest reading twice, waits on the line’s monthly search ceiling. Spotlight looks again once the line changes, and hourly",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JudgeBudgetWaitResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -12808,7 +12849,8 @@
           "reasons",
           "caveat",
           "sentBackLack",
-          "raise"
+          "raise",
+          "judgeWait"
         ]
       },
       "CalibrationPlanResponseDto": {

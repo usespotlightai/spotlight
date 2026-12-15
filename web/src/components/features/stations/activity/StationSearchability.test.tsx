@@ -85,6 +85,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     caveat: null,
     sentBackLack: null,
     raise: null,
+    judgeWait: null,
   },
   isPending: false,
   errorUpdateCount: 0,
@@ -175,6 +176,26 @@ describe('StationSearchability', () => {
     expect(
       screen.getByRole('link', { name: 'Its pull request is open.' }),
     ).toHaveAttribute('href', 'https://github.com/acme/infra/pull/600');
+  });
+
+  it('says which monthly ceiling a judge proposal waits on (R11-P3-57)', () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        judgeWait: {
+          kind: 'proposal',
+          needed: { amount: 181.2, currency: 'USD' },
+          note: "A judge proposal waits on the line's monthly search ceiling; raise monthly_ceiling to at least 181.20 USD to prove it.",
+        },
+      },
+    });
+
+    const [only] = reasons();
+    expect(only).toHaveTextContent(
+      'raise monthly_ceiling to at least 181.20 USD to prove it.',
+    );
   });
 
   it('shows nothing for a searchable station', () => {

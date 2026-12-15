@@ -12,6 +12,7 @@ import type { DispatchSearchIteration } from '@replays/application/services/disp
 import type { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import type { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import type { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
+import type { JudgeBudgetWakes } from '@replays/application/services/judge-budget-wakes.service';
 import type { JudgeOwnWork } from '@replays/application/services/judge-own-work.service';
 import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
@@ -224,6 +225,7 @@ export interface ReplaysReactions {
   readonly judgeSpend: RecordJudgeSpend;
   readonly judgedCeilings: JudgedCeilings;
   readonly proposingJudgeClaims: JudgeProposals;
+  readonly wakingJudgesOnMonth: JudgeBudgetWakes;
   readonly judgingOwnWork: JudgeOwnWork;
 }
 
@@ -630,6 +632,16 @@ export const replaysSubscribers = (
     'replays.propose-judge-claims',
     ['replay.ended'],
     (event) => reactions.proposingJudgeClaims.replayEnded(event),
+    { callsOut: true },
+  ),
+  subscribing<LineChangedIntegrationEvent>(
+    'replays.wake-judge-waiting-on-month-of-changed-line',
+    [LINE_CHANGED],
+    (event) =>
+      reactions.wakingJudgesOnMonth.lineChanged(
+        LineId.of(event.lineId),
+        event.deleted,
+      ),
     { callsOut: true },
   ),
   subscribing<ReplaySpendChanged>(

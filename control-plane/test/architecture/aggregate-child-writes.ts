@@ -102,6 +102,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
     why: 'platform ledger of idempotency keys for create requests',
     writers: ['platform/idempotency/drizzle-idempotent-creates.ts'],
   },
+  judge_budget_wait: {
+    why: 'Replays ledger of the judging each station waits to do on its line’s monthly search ceiling, one row a station, replaced or cleared each time the station’s judge is looked at',
+    writers: [
+      'contexts/replays/infrastructure/persistence/drizzle/ledgers/judge-budget-waits.ledger.ts',
+    ],
+  },
   live_channel: {
     why: 'platform counter of the last live change sequence on each channel',
     writers: ['platform/live/drizzle-live-notice-log.ts'],

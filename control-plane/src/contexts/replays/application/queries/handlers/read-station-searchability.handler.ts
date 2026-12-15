@@ -1,18 +1,24 @@
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
-import { ceilingRaiseView } from '@replays/application/queries/views/replay-views';
+import {
+  ceilingRaiseView,
+  moneyView,
+} from '@replays/application/queries/views/replay-views';
+import { judgeBudgetWaitText } from '@replays/application/rendering/judge-budget-wait.text';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
   calibrationCaveatText,
   sentBackLackSaid,
 } from '@replays/application/rendering/skip-advice';
 import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
+import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { JudgeBudgetWaitRepository } from '@replays/domain/repositories/judge-budget-wait.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
@@ -22,6 +28,7 @@ import {
   searchableOf,
 } from '@replays/domain/services/station-searchability';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
 export class ReadStationSearchabilityHandler implements QueryHandlerPort<
@@ -49,6 +56,9 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       ConfigPullRequestRepository,
       'openRaisesAt'
     >,
+    private readonly waits: Pick<JudgeBudgetWaitRepository, 'atStation'>,
+    private readonly judges: Pick<JudgeProposals, 'isOn'>,
+    private readonly clock: ClockPort,
   ) {}
 
   async execute(
@@ -114,6 +124,13 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
             await this.schedules.ofStation(station.stationId)
           )?.ceilingRaiseUnder(live.search) ?? null)
         : null;
+      const recorded = this.judges.isOn
+        ? await this.waits.atStation(station.stationId)
+        : null;
+      const wait =
+        recorded?.holdsUnder(live.search, this.clock.now()) === true
+          ? recorded
+          : null;
       const open = raise
         ? await this.pullRequests.openRaisesAt(station.stationId)
         : [];
@@ -122,13 +139,22 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         stationId: station.stationId.value,
         searchable: searchableOf(reasons, runsToReplay),
         calibration: status?.kind ?? null,
-        reasons: reasons.map((each) => notSearchableText(each, retry)),
+        reasons: reasons.map((each) =>
+          notSearchableText(each, retry, wait?.kind === 'proposal'),
+        ),
         caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),
         sentBackLack: lack && {
           ...lack,
           note: sentBackLackSaid(lack.tasks, lack.needed),
         },
         raise: ceilingRaiseView(raise, open),
+        judgeWait: wait
+          ? {
+              kind: wait.kind,
+              needed: moneyView(wait.needed),
+              note: judgeBudgetWaitText(wait),
+            }
+          : null,
       };
     } catch (error) {
       rethrowAsApplicationError(error);
