@@ -1141,10 +1141,10 @@ export class Search extends EventRecorder {
   }
 
   /**
-   * A run of a candidate: as its searched replay measured once that ended,
-   * else a live config's run at its model's share of the price. Never above
-   * a live config's run, so a dearer candidate is funded as before; the
-   * replay's ceiling still bounds what it spends.
+   * A run of a candidate: as its searched replay measured once that ended on
+   * enough runs to price one, else a live config's run at its model's share
+   * of the price. Never above a live config's run, so a dearer candidate is
+   * funded as before; the replay's ceiling still bounds what it spends.
    */
   private candidatePerRunCost(
     candidateId: CandidateId,
@@ -1154,9 +1154,10 @@ export class Search extends EventRecorder {
     const searched = this.proposals.find((each) =>
       each.candidateId.equals(candidateId),
     )?.replay;
-    const observed = searched?.hasEnded
-      ? searched.perRunAt(this.ceilingSplit.perRun)
-      : null;
+    const observed =
+      searched?.hasEnded && searched.measured >= MIN_PAIRED_TASKS
+        ? searched.perRunAt(this.ceilingSplit.perRun)
+        : null;
     const estimate = observed ?? live.scaledUp(share.parts, share.of);
 
     return estimate.amount > 0 && estimate.isWithin(live) ? estimate : live;

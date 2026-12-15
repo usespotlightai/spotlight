@@ -16,6 +16,11 @@ import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
+const outcomeIn =
+  (outcomes: readonly ReplayOutcome[]) =>
+  (replayId: ReplayId): ReplayOutcome | null =>
+    outcomes.find((each) => each.id.equals(replayId)) ?? null;
+
 // The ended runs of a search's replays, scored on the per-run signal of the pattern it aims at, or on the judge's marks of its claim; a run that left nothing to tell, or whose agent never started, is left out.
 export class SignalledReplays {
   constructor(
@@ -108,8 +113,7 @@ export class SignalledReplays {
       return new Map();
     }
 
-    const outcomeOf = (replayId: ReplayId) =>
-      outcomes.find((each) => each.id.equals(replayId)) ?? null;
+    const outcomeOf = outcomeIn(outcomes);
     const seedOutcome = outcomeOf(search.seed.replay.replayId);
     const signalledOf = (replayId: ReplayId) =>
       this.of(search, outcomeOf(replayId), seedOutcome);
@@ -166,8 +170,7 @@ export class SignalledReplays {
       return { screens, gates };
     }
 
-    const outcomeOf = (replayId: ReplayId) =>
-      outcomes.find((each) => each.id.equals(replayId)) ?? null;
+    const outcomeOf = outcomeIn(outcomes);
     const seedOutcome = outcomeOf(search.seed.replay.replayId);
     const { gate } = search;
     const gateSeedOutcome = gate?.seed ? outcomeOf(gate.seed.replayId) : null;

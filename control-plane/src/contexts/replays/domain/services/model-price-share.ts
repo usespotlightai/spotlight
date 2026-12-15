@@ -8,7 +8,7 @@ export interface RunShare {
 
 export const WHOLE_RUN: RunShare = { parts: 1, of: 1 };
 
-// The list price of each Claude model family's latest model, in US cents per million input tokens; output tokens are priced in the same ratio.
+// Anthropic's published API list price of each Claude model family's current model, in US cents per million input tokens; output tokens are priced in the same ratio. Revisit when the list prices change: a share set too low plans more runs than the ceiling funds, and the replay stops at its ceiling.
 const FAMILY_PRICES: readonly {
   readonly family: RegExp;
   readonly cents: number;
