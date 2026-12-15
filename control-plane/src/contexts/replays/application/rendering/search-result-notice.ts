@@ -68,7 +68,7 @@ export interface PickedResult {
 
 const UNTOLD = 'Not enough held-out tasks to tell whether it lowers success';
 
-export const UNTRUSTED_CANARY =
+const UNTRUSTED_CANARY =
   'Replays here can’t be trusted, so Spotlight tries this low-risk change on a small share of live work.';
 
 const UNTRUSTED_PERSON =
