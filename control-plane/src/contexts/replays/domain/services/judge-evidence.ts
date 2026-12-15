@@ -1,8 +1,8 @@
-import { InvalidJudgeReasonError } from "@replays/domain/exceptions/invalid-judge-reason.error";
-import { Citation } from "@replays/domain/value-objects/citation.vo";
-import { JudgeReason } from "@replays/domain/value-objects/judge-reason.vo";
-import type { ReferenceQuestion } from "@replays/domain/value-objects/reference-question";
-import { sameRepositoryName } from "@shared-kernel/domain/services/repository-names";
+import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judge-reason.error';
+import { Citation } from '@replays/domain/value-objects/citation.vo';
+import { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
+import { sameRepositoryName } from '@shared-kernel/domain/services/repository-names';
 
 const MAX_PROMPT_STEPS = 80_000;
 
@@ -22,7 +22,7 @@ const MAX_PROMPT_NOTE_CHARS = 12_000;
 
 const MAX_PROMPT_ROUND_ASKS = 6;
 
-const REFERENCE = "reference:";
+const REFERENCE = 'reference:';
 
 export interface JudgedStep {
   readonly index: number;
@@ -47,22 +47,22 @@ export interface JudgedStationRound {
 }
 
 /** Where the change a replay is compared with comes from. */
-type ChangeSource = "pull-request" | "accepted-run";
+type ChangeSource = 'pull-request' | 'accepted-run';
 
 /**
  * Where what a replay is compared with comes from: a change, or, where the accepted run changed no file, the note it
  * handed the task over with.
  */
-export type ReferenceSource = ChangeSource | "accepted-handover";
+export type ReferenceSource = ChangeSource | 'accepted-handover';
 
 /**
  * Where a run handed its task: to a person, to the station named, or on to the end of its line. The name is null where
  * the line no longer names the station.
  */
 export type HandedTo =
-  | { readonly kind: "person" }
-  | { readonly kind: "station"; readonly name: string | null }
-  | { readonly kind: "onward" };
+  | { readonly kind: 'person' }
+  | { readonly kind: 'station'; readonly name: string | null }
+  | { readonly kind: 'onward' };
 
 /** The note a run handed its task over with, and where it handed it. */
 export interface JudgedHandover {
@@ -73,7 +73,7 @@ export interface JudgedHandover {
 export type AcceptedChange =
   | { readonly source: ChangeSource; readonly hunks: readonly JudgedHunk[] }
   | {
-      readonly source: "accepted-handover";
+      readonly source: 'accepted-handover';
       readonly handover: JudgedHandover;
     };
 
@@ -84,7 +84,7 @@ interface ChangeReference {
 }
 
 interface HandoverReference {
-  readonly source: "accepted-handover";
+  readonly source: 'accepted-handover';
   readonly handover: JudgedHandover;
 }
 
@@ -93,9 +93,9 @@ export type JudgedReference = ChangeReference | HandoverReference;
 
 /** The question the judge asks of a replay compared with what people accepted. */
 export const referenceQuestionOf = (
-  reference: Pick<AcceptedChange, "source">,
+  reference: Pick<AcceptedChange, 'source'>,
 ): ReferenceQuestion =>
-  reference.source === "accepted-handover" ? "handover" : "change";
+  reference.source === 'accepted-handover' ? 'handover' : 'change';
 
 /** A hunk of a stack a reference pinned: the repository it changes, and whether a person pushed it. */
 export interface PinnedHunk extends JudgedHunk {
@@ -119,10 +119,10 @@ const judgedOf = ({ id, path, header, lines }: PinnedHunk): JudgedHunk => ({
 // A run's hunk paths start with the checkout's folder, which names the repository as a push's stack does, in any case.
 const inRepository = (hunk: JudgedHunk, repository: string | null): boolean =>
   repository === null ||
-  repository === "" ||
-  repository === "." ||
-  (hunk.path.includes("/") &&
-    sameRepositoryName(hunk.path.split("/")[0] ?? "", repository));
+  repository === '' ||
+  repository === '.' ||
+  (hunk.path.includes('/') &&
+    sameRepositoryName(hunk.path.split('/')[0] ?? '', repository));
 
 /**
  * What a replay is compared with. A person's pushes are the pull request's change. In each repository no one pushed
@@ -147,14 +147,14 @@ export const acceptedChangeOf = (
       : pinned.hunks.filter((each) => !each.pushed).map(judgedOf);
 
   if (pushed.length > 0) {
-    return { source: "pull-request", hunks: [...pushed.map(judgedOf), ...own] };
+    return { source: 'pull-request', hunks: [...pushed.map(judgedOf), ...own] };
   }
   if (own.length > 0) {
-    return { source: "accepted-run", hunks: own };
+    return { source: 'accepted-run', hunks: own };
   }
 
   return !pinned.stacks && run?.handover
-    ? { source: "accepted-handover", handover: run.handover }
+    ? { source: 'accepted-handover', handover: run.handover }
     : null;
 };
 
@@ -265,7 +265,7 @@ export class JudgeEvidence {
   }
 
   referenceOf(accepted: AcceptedChange): JudgedReference | null {
-    if (accepted.source === "accepted-handover") {
+    if (accepted.source === 'accepted-handover') {
       return {
         source: accepted.source,
         handover: {
@@ -300,7 +300,7 @@ export class JudgeEvidence {
       const step = this.steps.find((each) => each.index === index);
 
       if (!step) {
-        throw new InvalidJudgeReasonError("can cite only steps the judge read");
+        throw new InvalidJudgeReasonError('can cite only steps the judge read');
       }
 
       return Citation.ofStep(step.index);
@@ -309,7 +309,7 @@ export class JudgeEvidence {
       const hunk = this.hunks.find((each) => each.id === id);
 
       if (!hunk) {
-        throw new InvalidJudgeReasonError("can cite only hunks the judge read");
+        throw new InvalidJudgeReasonError('can cite only hunks the judge read');
       }
 
       return Citation.ofHunk(hunk.id);
