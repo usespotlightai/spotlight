@@ -8,6 +8,7 @@ import type {
   NoteAt,
   PersonNote,
   ProducingRun,
+  TaskBranch,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import type {
@@ -245,6 +246,10 @@ export class Work implements WorkPort {
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null> {
     return this.history.pushedHead(taskId, repository);
+  }
+
+  branchOf(taskId: TaskId): Promise<TaskBranch | null> {
+    return this.history.branchOf(taskId);
   }
 
   file(task: FiledMaintenanceTask): Promise<TaskId> {

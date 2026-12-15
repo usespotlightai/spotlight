@@ -1,5 +1,7 @@
 import type { CorrectedAt } from '@maintenance/application/ports/pushes-on-base.port';
+import type { TaskBranch } from '@maintenance/application/ports/work.port';
 import { BaseMovedCauses } from '@maintenance/application/services/base-moved-causes.service';
+import type { PushOnBase } from '@maintenance/domain/services/outside-cause';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -30,6 +32,7 @@ const asking = (heads: { started: string | null; ended: string }[]) => {
   const asked: { heads: readonly string[]; at: CorrectedAt }[] = [];
   const causes = new BaseMovedCauses(
     {
+      branchOf: async () => null,
       producingRuns: async () => [
         {
           runId: RUN,
@@ -46,6 +49,9 @@ const asking = (heads: { started: string | null; ended: string }[]) => {
       of: async (_workspace, _pullRequests, asking, at) => {
         asked.push({ heads: asking, at });
         return [];
+      },
+      onBranch: async () => {
+        throw new Error('A task with a pull request is read on it');
       },
     },
   );
@@ -77,6 +83,7 @@ describe('BaseMovedCauses', () => {
 
     await new BaseMovedCauses(
       {
+        branchOf: async () => null,
         producingRuns: async () => [
           {
             runId: RUN,
@@ -97,9 +104,92 @@ describe('BaseMovedCauses', () => {
           asked.push(heads);
           return [];
         },
+        onBranch: async () => [],
       },
     ).of(TASK, { runId: RUN, at: SENT_BACK, source: 'sent-back' });
 
     expect(asked).toEqual([['def5678']]);
+  });
+
+  describe('before the task has a pull request (R11-P3-58)', () => {
+    const UNOPENED = { ...TASK, pullRequests: [] };
+
+    const BRANCH = {
+      name: 'feat/team-filter-task_1',
+      base: null,
+      repositories: ['acme/api'],
+    };
+
+    const onBranch = (
+      branch: TaskBranch | null,
+      pushes: readonly PushOnBase[] | null,
+    ) => {
+      const asked: { branch: TaskBranch; heads: readonly string[] }[] = [];
+      const causes = new BaseMovedCauses(
+        {
+          branchOf: async () => branch,
+          producingRuns: async () => [
+            {
+              runId: RUN,
+              lineId: TASK.lineId,
+              stationId: StationId.of('station_1'),
+              orderedAt: STARTED,
+              heads: [{ folder: 'api', started: 'abc1234', ended: 'def5678' }],
+              changed: [],
+              pullRequestWrites: [],
+            },
+          ],
+        },
+        {
+          of: async () => {
+            throw new Error(
+              'A task with no pull request is read on its branch',
+            );
+          },
+          onBranch: async (_workspace, asking, heads) => {
+            asked.push({ branch: asking, heads });
+            return pushes;
+          },
+        },
+      );
+
+      return {
+        asked,
+        of: () =>
+          causes.of(UNOPENED, {
+            runId: RUN,
+            at: SENT_BACK,
+            source: 'agent-review',
+          }),
+      };
+    };
+
+    it('reads an agent review’s send-back on the task’s branch, so a conflict with work the base took after the push is the base’s', async () => {
+      const reading = onBranch(BRANCH, [{ head: 'def5678', baseMoved: true }]);
+
+      expect(await reading.of()).toEqual({ kind: 'read', cause: 'base-moved' });
+      expect(reading.asked).toEqual([{ branch: BRANCH, heads: ['def5678'] }]);
+    });
+
+    it('leaves the send-back the run’s when the base took no work under the head', async () => {
+      expect(
+        await onBranch(BRANCH, [{ head: 'def5678', baseMoved: false }]).of(),
+      ).toEqual({ kind: 'read', cause: null });
+    });
+
+    it('reads again later when GitHub’s activity does not reach the push', async () => {
+      expect(await onBranch(BRANCH, null).of()).toEqual({ kind: 'unknown' });
+    });
+
+    it('leaves it the run’s when Spotlight never pushed the branch', async () => {
+      const reading = onBranch({ ...BRANCH, repositories: [] }, []);
+
+      expect(await reading.of()).toEqual({ kind: 'read', cause: null });
+      expect(reading.asked).toEqual([]);
+      expect(await onBranch(null, []).of()).toEqual({
+        kind: 'read',
+        cause: null,
+      });
+    });
   });
 });

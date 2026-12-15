@@ -1,4 +1,5 @@
 import type { BranchActivityPort } from '@github/application/ports/branch-activity.port';
+import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import { BranchPushes } from '@github/application/services/branch-pushes.service';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -49,12 +50,25 @@ const activity = (asked: string[]): BranchActivityPort => ({
   },
 });
 
+const defaults: string[] = [];
+
+const pushesOf = (
+  pullRequests: Pick<PullRequestPort, 'mergeabilityOf'>,
+  branches: BranchActivityPort,
+) =>
+  new BranchPushes(pullRequests, branches, {
+    defaultBranchNameOf: async (_workspace, repository) => {
+      defaults.push(repository.value);
+      return 'main';
+    },
+  });
+
 describe('BranchPushes', () => {
   it('reads what the base changed after a head held it, up to the send-back', async () => {
     const asked: string[] = [];
 
     expect(
-      await new BranchPushes(mergeability, activity(asked)).onBase(
+      await pushesOf(mergeability, activity(asked)).onBase(
         WORKSPACE,
         PULL_REQUEST,
         ['h1'],
@@ -69,7 +83,7 @@ describe('BranchPushes', () => {
     const known = activity(asked);
 
     expect(
-      await new BranchPushes(mergeability, {
+      await pushesOf(mergeability, {
         ...known,
         pushesTo: async (workspace, repository, branch, before) =>
           branch === 'main'
@@ -84,7 +98,7 @@ describe('BranchPushes', () => {
     const asked: string[] = [];
 
     expect(
-      await new BranchPushes(mergeability, activity(asked)).onBase(
+      await pushesOf(mergeability, activity(asked)).onBase(
         WORKSPACE,
         PULL_REQUEST,
         ['h1'],
@@ -99,7 +113,7 @@ describe('BranchPushes', () => {
     const known = activity(asked);
 
     expect(
-      await new BranchPushes(mergeability, {
+      await pushesOf(mergeability, {
         ...known,
         pushesTo: async (workspace, repository, branch, before) =>
           branch === 'main'
@@ -115,7 +129,7 @@ describe('BranchPushes', () => {
     const known = activity(asked);
 
     expect(
-      await new BranchPushes(mergeability, {
+      await pushesOf(mergeability, {
         ...known,
         pushesTo: async (workspace, repository, branch, before) =>
           branch === 'main'
@@ -132,7 +146,7 @@ describe('BranchPushes', () => {
 
   it('says it does not know when GitHub names no branch or base for the pull request (R11-P3-30)', async () => {
     expect(
-      await new BranchPushes(
+      await pushesOf(
         {
           mergeabilityOf: async () => ({
             state: 'merged' as const,
@@ -157,7 +171,7 @@ describe('BranchPushes', () => {
 
     it('reads the base’s work since the head was pushed, up to now, by commit order', async () => {
       expect(
-        await new BranchPushes(mergeability, activity([])).movedUnder(on, 'h1'),
+        await pushesOf(mergeability, activity([])).movedUnder(on, 'h1'),
       ).toBe(true);
     });
 
@@ -165,13 +179,13 @@ describe('BranchPushes', () => {
       const known = activity([]);
 
       expect(
-        await new BranchPushes(mergeability, {
+        await pushesOf(mergeability, {
           ...known,
           compared: async () => ({ mergeBase: null, changed: [] }),
         }).movedUnder(on, 'h1'),
       ).toBe(false);
       expect(
-        await new BranchPushes(mergeability, {
+        await pushesOf(mergeability, {
           ...known,
           pushesTo: async () => null,
         }).movedUnder(on, 'h1'),
@@ -180,8 +194,54 @@ describe('BranchPushes', () => {
 
     it('is null, not false, while GitHub’s activity lags the head’s push', async () => {
       expect(
-        await new BranchPushes(mergeability, activity([])).movedUnder(on, 'h2'),
+        await pushesOf(mergeability, activity([])).movedUnder(on, 'h2'),
       ).toBeNull();
+    });
+  });
+
+  describe('onBranch', () => {
+    const repository = Repository.of('acme/api');
+
+    it('reads a branch with no pull request against the base it names (R11-P3-58)', async () => {
+      const asked: string[] = [];
+
+      expect(
+        await pushesOf(mergeability, activity(asked)).onBranch(
+          WORKSPACE,
+          { repository, branch: 'feat/team-filter', base: 'main' },
+          ['h1'],
+          { onGitHub: at(5) },
+        ),
+      ).toEqual([{ head: 'h1', baseMoved: true }]);
+      expect(asked).toEqual(['m1...h1', 'm1...m2']);
+    });
+
+    it('reads it against the repository’s default branch when the task names no base', async () => {
+      defaults.length = 0;
+
+      expect(
+        await pushesOf(mergeability, activity([])).onBranch(
+          WORKSPACE,
+          { repository, branch: 'feat/team-filter', base: null },
+          ['h1'],
+          { onGitHub: at(2) },
+        ),
+      ).toEqual([{ head: 'h1', baseMoved: false }]);
+      expect(defaults).toEqual(['acme/api']);
+    });
+
+    it('asks GitHub nothing for no heads', async () => {
+      const asked: string[] = [];
+
+      expect(
+        await pushesOf(mergeability, activity(asked)).onBranch(
+          WORKSPACE,
+          { repository, branch: 'feat/team-filter', base: null },
+          [],
+          { onGitHub: at(5) },
+        ),
+      ).toEqual([]);
+      expect(asked).toEqual([]);
     });
   });
 });

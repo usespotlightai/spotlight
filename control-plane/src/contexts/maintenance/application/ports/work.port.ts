@@ -28,6 +28,13 @@ export interface CorrectedTask {
   }[];
 }
 
+// The branch a task's work is pushed to, the base it merges into (null for the repository's default branch), and the repositories Spotlight pushed it to.
+export interface TaskBranch {
+  readonly name: string;
+  readonly base: string | null;
+  readonly repositories: readonly string[];
+}
+
 // A task at the completed station of its line: when it was opened and completed, and its pull requests.
 export interface CompletedTask {
   readonly openedAt: Date;
@@ -134,6 +141,8 @@ export interface WorkPort {
   noteStation(taskId: TaskId, position: number): Promise<StationId | null>;
 
   pushedHead(taskId: TaskId, repository: string): Promise<string | null>;
+
+  branchOf(taskId: TaskId): Promise<TaskBranch | null>;
 
   file(task: FiledMaintenanceTask): Promise<TaskId>;
 

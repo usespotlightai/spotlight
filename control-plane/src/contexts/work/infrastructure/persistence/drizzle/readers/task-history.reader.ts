@@ -22,6 +22,7 @@ import type {
   HistoryNote,
   HistoryPullRequestWrite,
   HistoryTask,
+  HistoryTaskBranch,
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
@@ -522,6 +523,31 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
 
     return row?.commit ?? null;
+  }
+
+  async branchOf(taskId: TaskId): Promise<HistoryTaskBranch | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({ name: task.branch, base: task.base })
+        .from(task)
+        .where(eq(task.id, taskId.value)),
+    );
+
+    if (!row) {
+      return null;
+    }
+
+    const pushed = await this.context.db
+      .select({ repository: taskPushedHead.repository })
+      .from(taskPushedHead)
+      .where(eq(taskPushedHead.taskId, taskId.value))
+      .orderBy(asc(taskPushedHead.repository));
+
+    return {
+      name: row.name,
+      base: row.base,
+      repositories: pushed.map((each) => each.repository),
+    };
   }
 
   async mergedPullRequests(
