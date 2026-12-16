@@ -153,8 +153,9 @@ rest out. Then adapt it:
   Keep a larger value the export already has.
 
 - a `replay_check` block on each line with an agent: `max_regressions = 0`,
-  `ceiling = 10`, `currency = "USD"` and `min_gain = 0.1`, unless the team
-  asks for other values
+  `currency = "USD"` and `min_gain = 0.1`, unless the team asks for other
+  values. Leave `ceiling` out, so Spotlight sizes each calibration to its
+  plan; a small written one pauses it.
 - `skills/` adopted from the team's own rules files
 - a `reviews` policy from `CODEOWNERS`, and a few `match` hooks for risky
   paths
