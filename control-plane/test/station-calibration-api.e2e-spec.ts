@@ -905,7 +905,7 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
           ceiling: 'replay_check',
           onStation: false,
           from: 4,
-          to: 6,
+          to: 8,
           currency: 'USD',
         },
       });
