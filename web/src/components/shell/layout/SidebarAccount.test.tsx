@@ -38,6 +38,22 @@ describe('SidebarAccount', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Update' }));
 
     expect(updateApp).toHaveBeenCalledOnce();
+  });
+
+  it('offers Update again when the page did not reload', async () => {
+    let settle = () => {};
+    updateApp.mockReturnValue(
+      new Promise<void>((resolve) => {
+        settle = resolve;
+      }),
+    );
+    render(<SidebarAccount person={ada} workspaceName="Acme" newer />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }));
     expect(screen.getByRole('button', { name: 'Updating…' })).toBeDisabled();
+
+    settle();
+
+    expect(await screen.findByRole('button', { name: 'Update' })).toBeEnabled();
   });
 });

@@ -40,7 +40,7 @@ export function SidebarAccount({
           disabled={updating}
           onClick={() => {
             setUpdating(true);
-            void updateApp();
+            void updateApp().finally(() => setUpdating(false));
           }}
         >
           {updating ? 'Updating…' : 'Update'}
