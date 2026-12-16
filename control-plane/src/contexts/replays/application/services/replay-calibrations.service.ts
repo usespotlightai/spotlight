@@ -1476,6 +1476,7 @@ export class ReplayCalibrations {
     return {
       ceiling: ceilings.search,
       left: tally.search.leftUnder(ceilings.search),
+      committed: tally.search,
     };
   }
 

@@ -37,7 +37,7 @@ export type CalibrationPause =
       readonly kind: 'month';
       readonly needed: Money;
       readonly left: Money;
-      // The line's monthly_ceiling that holds the rest now: the month raised by what is left short, rounded up.
+      // The line's monthly_ceiling that holds the rest now: what the month committed and what the rest needs, rounded up.
       readonly raiseTo: Money;
       // The config pull request that raises a written monthly_ceiling, or writes a sized one, that high.
       readonly raise: CeilingRaise | null;
@@ -141,9 +141,11 @@ const monthPauseOf = (
 ): Extract<CalibrationPause, { readonly kind: 'month' }> => {
   const { needed, left } = month;
   const ceiling = terms.month?.ceiling ?? left;
-  const short = Math.max(0, needed.amount - left.amount);
+  // A month spent past its ceiling has none left, so the raise covers what it committed, not just its ceiling.
+  const committed =
+    terms.month?.committed?.amount ?? ceiling.amount - left.amount;
   const raiseTo = Money.of(
-    Math.ceil(ceiling.amount + short - 1e-9),
+    Math.ceil(Math.max(ceiling.amount, committed + needed.amount) - 1e-9),
     needed.currency,
   );
 

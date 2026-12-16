@@ -349,6 +349,16 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     );
   }
 
+  openRaisesOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.lineId, lineId.value),
+        eq(configPullRequest.open, true),
+        isNotNull(configPullRequest.ceilingRaise),
+      ),
+    );
+  }
+
   raisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]> {
     return this.where(
       and(

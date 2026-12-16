@@ -35,7 +35,7 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
     >,
     private readonly pullRequests: Pick<
       ConfigPullRequestRepository,
-      'add' | 'openRaisesAt'
+      'add' | 'openRaisesAt' | 'openRaisesOnLine'
     >,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -56,9 +56,11 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
         return forbiddenTo('plan');
       }
 
-      // A second click finds the pull request the first one opened.
+      // A second click finds the pull request the first one opened; the line's month is one for all its stations.
       const open = (
-        await this.pullRequests.openRaisesAt(station.stationId)
+        command.ceiling === 'search_month'
+          ? await this.pullRequests.openRaisesOnLine(station.lineId)
+          : await this.pullRequests.openRaisesAt(station.stationId)
       ).find((each) => each.raisesWhileOpen(command.ceiling));
 
       if (open?.ceilingRaise) {

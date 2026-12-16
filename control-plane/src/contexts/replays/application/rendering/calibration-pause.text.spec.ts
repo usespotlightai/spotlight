@@ -2,6 +2,7 @@ import {
   calibrationPauseText,
   calibrationPauseTodo,
 } from '@replays/application/rendering/calibration-pause.text';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -27,6 +28,17 @@ describe('calibrationPauseText', () => {
     );
     expect(calibrationPauseText({ ...month, renews: null })).toBe(
       'Paused: raise the line’s monthly_ceiling to $50.00.',
+    );
+    expect(
+      calibrationPauseText({
+        ...month,
+        raise: CeilingRaise.ofMonth({
+          written: null,
+          needed: Money.of(50, 'USD'),
+        }),
+      }),
+    ).toBe(
+      'Paused: set the line’s monthly_ceiling to $50.00, or wait until the month renews on 2027-01-01.',
     );
     expect(calibrationPauseTodo(month)).toBe(
       'It resumes once the line’s search month has room.',

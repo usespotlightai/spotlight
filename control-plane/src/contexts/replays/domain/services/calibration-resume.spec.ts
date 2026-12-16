@@ -287,6 +287,21 @@ describe('calibrationResumeOf', () => {
       currency: 'USD',
     });
 
+    // A month committed past its ceiling has none left: the raise covers what it committed, so the rest fits once merged.
+    const overspent = calibrationResumeOf(
+      terms({
+        threshold: sized(),
+        month: { ...monthOf(100, 0), committed: USD(117.56) },
+        search: policy(null),
+        renews,
+      }),
+    );
+
+    expect(overspent.kind === 'paused' && overspent.pause).toMatchObject({
+      kind: 'month',
+      raiseTo: USD(Math.ceil(117.56 + REST_JUDGING.amount)),
+    });
+
     // No renewal helps when even a whole month cannot hold the rest.
     const beyond = calibrationResumeOf(
       terms({

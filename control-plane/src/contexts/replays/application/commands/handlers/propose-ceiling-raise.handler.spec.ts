@@ -45,6 +45,7 @@ let suppliers: FakeSuppliers;
 let added: ConfigPullRequest[];
 let planning: CalibrationPlanning | null;
 let schedule: StationSearchSchedule | null;
+let openedElsewhere: boolean;
 
 const propose = (
   ceiling: RaisedCeiling,
@@ -60,7 +61,10 @@ const propose = (
       add: async (pullRequest) => {
         added.push(pullRequest);
       },
-      openRaisesAt: async () => added.filter((each) => each.isOpen),
+      // Pull requests the spec opens are at this station unless openedElsewhere moves them to another of the line.
+      openRaisesAt: async () =>
+        openedElsewhere ? [] : added.filter((each) => each.isOpen),
+      openRaisesOnLine: async () => added.filter((each) => each.isOpen),
     },
     IDS,
     CLOCK,
@@ -88,6 +92,7 @@ beforeEach(() => {
   added = [];
   planning = null;
   schedule = null;
+  openedElsewhere = false;
   const set = aSet(3);
   set.pullEvents();
   memory.sets.set(set.id.value, set);
@@ -198,6 +203,20 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
       from: null,
       to: usd(56),
     });
+
+    // Another station of the line paused on the same month finds that pull request rather than opening a second.
+    openedElsewhere = true;
+    planning = planning && {
+      ...planning,
+      raise: CeilingRaise.ofMonth({ written: null, needed: usd(80) }),
+    };
+
+    expect(await propose('search_month')).toMatchObject({
+      outcome: 'proposed',
+      pullRequestId: added[0]?.id.value,
+      raise: { ceiling: 'search_month', to: { amount: 56 } },
+    });
+    expect(added).toHaveLength(1);
   });
 
   it('proposes nothing when no start is refused under the ceiling, or it already pays', async () => {
