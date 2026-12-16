@@ -762,6 +762,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleOwnWorkJudgmentRepository,
       STATION_THEMES,
       JUDGES,
+      SearchMonths,
     ],
     useFactory: (
       calibrations: DrizzleStationCalibrationRepository,
@@ -782,6 +783,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ownWork: DrizzleOwnWorkJudgmentRepository,
       themes: StationThemesPort,
       judges: JudgesPort,
+      months: SearchMonths,
     ) =>
       new ReplayCalibrations(
         calibrations,
@@ -808,6 +810,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         ownWork,
         themes,
         judges,
+        months,
       ),
   },
   {

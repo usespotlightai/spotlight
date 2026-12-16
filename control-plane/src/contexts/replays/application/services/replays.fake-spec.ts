@@ -1597,6 +1597,7 @@ export const calibrationsFor = (
     memory.ownWorkRepository,
     { at: async () => memory.stationThemes },
     judges,
+    memory.months(),
   );
 
 // Reads a judging session keyed `change-judging:<run>:…`, as the change judge publishes them, back to its run.

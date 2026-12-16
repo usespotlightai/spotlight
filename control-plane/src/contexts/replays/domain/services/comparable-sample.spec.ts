@@ -616,9 +616,9 @@ describe('judging inside the ceiling (R10-21)', () => {
   });
 
   it('needs a calibration’s runs and judging them, each twice, and each original’s own work once, within the replay_check ceiling', () => {
-    // Pricey: 22 runs at 0.376 USD and 50 judgings at 0.23 USD, 10 of them of the originals’ own work (R11-P3-18).
-    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.28 + 11.5));
-    expect(calibrationStartNeed(pricey(null), 10)).toEqual(usd(8.28));
+    // Pricey: 20 runs at 0.28 USD with room for dearer runs, dearer than 0.376 USD, and 50 judgings at 0.23 USD, 10 of them of the originals’ own work (R11-P3-18).
+    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.4 + 11.5));
+    expect(calibrationStartNeed(pricey(null), 10)).toEqual(usd(8.4));
     // Each run judged twice and every other one's original once: 0.575 / 0.28 against 1 + that.
     expect(calibrationJudgingPart(usd(20), pricey(0.23))).toEqual(usd(13.45));
     expect(calibrationJudgingPart(usd(20), null)).toEqual(usd(0));

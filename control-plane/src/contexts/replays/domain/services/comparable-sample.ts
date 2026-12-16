@@ -14,6 +14,7 @@ import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
+import { plannedRunsCost } from '@replays/domain/value-objects/run-headroom';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
@@ -300,30 +301,53 @@ export const calibrationStartCost = (
   minTasks: number,
 ): Money => calibrationCost(price, minTasks, REPLAY_RUNS_AT_ONCE);
 
-// Judging a calibration's runs, each twice, which its ceiling pays for beside the runs (R10-21).
+// Judging a calibration's runs on these tasks, each twice, and the work of each original people sent back once, which its ceiling pays for beside the runs (R10-21).
 export const calibrationJudging = (
   perSession: Money | null,
-  minTasks: number,
+  tasks: number,
 ): Money | null =>
   perSession &&
-  judgingCost(
-    perSession,
-    calibrationJudgingsOf(PAIRED_REPEATS * minTasks, minTasks),
-  );
+  judgingCost(perSession, calibrationJudgingsOf(PAIRED_REPEATS * tasks, tasks));
 
-// What a calibration a person starts needs of its ceiling: its runs at the p90 price, and judging them (R10-21).
+// What a calibration needs of its ceiling to finish: its runs and judging them.
+export interface CalibrationNeed {
+  readonly runs: Money;
+  // Null until the station's judge is priced.
+  readonly judging: Money | null;
+  readonly total: Money;
+}
+
+/**
+ * What a calibration needs to replay every task it plans twice and judge all
+ * of it: its runs at the price every sized ceiling plans runs at, and judging
+ * them at the team's judge's price (R11-P1-83). A calibration that stops at
+ * its ceiling reads nothing, so it is never planned short.
+ */
+export const calibrationNeedOf = (
+  price: Pick<
+    Extract<ConfigPrice, { readonly kind: 'priced' }>,
+    'perRun' | 'p90' | 'judging'
+  >,
+  tasks: number,
+): CalibrationNeed => {
+  const runs = plannedRunsCost(price, PAIRED_REPEATS * tasks).roundedUpToCent();
+  const judging = calibrationJudging(price.judging, tasks);
+
+  return {
+    runs,
+    judging: judging?.sameCurrencyAs(runs) ? judging : null,
+    total: judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs,
+  };
+};
+
+// What a calibration a person starts needs of its ceiling: its runs and judging them (R10-21).
 export const calibrationStartNeed = (
   price: Pick<
     Extract<ConfigPrice, { readonly kind: 'priced' }>,
-    'p90' | 'judging'
+    'perRun' | 'p90' | 'judging'
   >,
-  minTasks: number,
-): Money => {
-  const runs = calibrationStartCost(price, minTasks);
-  const judging = calibrationJudging(price.judging, minTasks);
-
-  return judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs;
-};
+  tasks: number,
+): Money => calibrationNeedOf(price, tasks).total;
 
 // The part of a replay's ceiling kept for judging each of its runs that many times, priced like the live config (R10-21); none until a run is priced.
 export const replayJudgingPart = (
