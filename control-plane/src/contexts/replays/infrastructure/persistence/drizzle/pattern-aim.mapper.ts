@@ -1,3 +1,4 @@
+import { TWO_CLAIM_MARKS } from '@replays/domain/value-objects/judging-attempt';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { StoredPatternAim } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -25,6 +26,7 @@ export const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     countsToolErrors: stored.countsToolErrors ?? false,
     unused: unusedOf(stored),
     claim: stored.claim ?? null,
+    claimMarks: stored.claimMarks ?? TWO_CLAIM_MARKS,
     quiet: stored.quiet ?? false,
     replaysUntrusted: stored.replaysUntrusted ?? false,
   });
@@ -45,6 +47,7 @@ export const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     countsToolErrors: aim.countsToolErrors,
     unused: aim.unused.map((each) => ({ ...each })),
     claim: aim.claim,
+    claimMarks: aim.claimMarks,
     quiet: aim.quiet,
     replaysUntrusted: aim.replaysUntrusted,
   };

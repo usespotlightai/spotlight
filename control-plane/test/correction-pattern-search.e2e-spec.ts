@@ -140,7 +140,7 @@ const candidateOfReplay = async (replayId: string): Promise<string | null> =>
   )?.candidateId ?? null;
 
 describe('a station people keep correcting for the same mistake', () => {
-  it('surfaces the corrections as a pattern, searches it on a claim a judge marks twice per replay, gates the fix on new corrected tasks and opens a config pull request for it', async () => {
+  it('surfaces the corrections as a pattern, searches it on a claim a judge marks once per run, gates the fix on new corrected tasks and opens a config pull request for it', async () => {
     await policyAt(searchedAt(), {
       iterations: 1,
       ceiling: 60,
@@ -270,9 +270,12 @@ describe('a station people keep correcting for the same mistake', () => {
       firstOf((await searchRow(started.id))?.pick?.proofs ?? [])?.pattern,
     ).toMatchObject({ wins: 6, losses: 0, passes: true });
 
-    // Each judged run of the search had the claim marked twice.
+    // Each judged run of the search had the claim marked once (R11-P1-78).
     const marks = await db
-      .select({ claimJudgings: schema.replayEntry.claimJudgings })
+      .select({
+        claimJudgings: schema.replayEntry.claimJudgings,
+        claimMarks: schema.replay.claimMarks,
+      })
       .from(schema.replayEntry)
       .innerJoin(
         schema.replay,
@@ -280,11 +283,12 @@ describe('a station people keep correcting for the same mistake', () => {
       )
       .where(eq(schema.replay.searchId, started.id));
 
-    expect(marks.some((each) => each.claimJudgings.length === 2)).toBe(true);
+    expect(marks.some((each) => each.claimJudgings.length === 1)).toBe(true);
     expect(
       marks.every(
         (each) =>
-          each.claimJudgings.length === 0 || each.claimJudgings.length === 2,
+          each.claimMarks === 1 &&
+          (each.claimJudgings.length === 0 || each.claimJudgings.length === 1),
       ),
     ).toBe(true);
 
@@ -297,7 +301,7 @@ describe('a station people keep correcting for the same mistake', () => {
     }, WITHIN);
 
     expect(opened.body).toContain(
-      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake',
+      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run on whether it makes that mistake, found it',
     );
     expect(opened.body).toContain(MISTAKE);
   }, 300_000);

@@ -24,6 +24,10 @@ import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
+import {
+  type ClaimMarks,
+  ONE_CLAIM_MARK,
+} from '@replays/domain/value-objects/judging-attempt';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -156,6 +160,8 @@ export interface ConfigPullRequestFacts {
   } | null;
   // The claim a judge marked on the replays, when the pattern is one of corrections.
   readonly judgedClaim?: string | null;
+  // How many times it marked each run; two on searches started before R11-P1-78.
+  readonly claimMarks?: ClaimMarks | null;
 }
 
 const daysOf = (days: number | null): string =>
@@ -222,9 +228,14 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   pattern: `Spotlight picked it because its replays showed the pattern it was asked to fix on significantly fewer of the pattern’s held-out tasks than the live config, and the bound on its loss in success on the control tasks stayed below the line’s margin. ${CONFIRMED_AFTER_MERGE}`,
 };
 
+const MARKED: Readonly<Record<ClaimMarks, string>> = {
+  1: 'marking every replayed run on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config.',
+  2: 'marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
+};
+
 const pickedBecause = (facts: ConfigPullRequestFacts): string =>
   facts.objective === 'pattern' && nonEmpty(facts.judgedClaim)
-    ? `Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often this mistake is corrected at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
+    ? `Spotlight picked it because the same mistake kept being corrected at this station, and a judge, ${MARKED[facts.claimMarks ?? ONE_CLAIM_MARK]} The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often this mistake is corrected at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
     : PICKED_BECAUSE[facts.objective];
 
 const BODY_LIMIT = 65_536;

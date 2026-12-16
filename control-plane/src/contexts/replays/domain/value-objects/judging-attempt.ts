@@ -1,13 +1,31 @@
-// 1 judges a run, 2 judges it again to calibrate the judge, 3 and 4 mark the pattern claim of the search it is part of, 5 and 6 mark the claims a judge proposal would add or rewrite, 7 judges the work a first run people sent back submitted, for a calibration.
+// 1 judges a run, 2 judges it again to calibrate the judge, 3 marks the pattern claim of the search it is part of and 4 marks it again for a search started before R11-P1-78 cut it to one mark, 5 and 6 mark the claims a judge proposal would add or rewrite, 7 judges the work a first run people sent back submitted, for a calibration.
 const JUDGING_ATTEMPTS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 export type JudgingAttempt = (typeof JUDGING_ATTEMPTS)[number];
 
-export const CLAIM_ATTEMPTS = [
-  3, 4,
-] as const satisfies readonly JudgingAttempt[];
+const CLAIM_ATTEMPTS = [3, 4] as const satisfies readonly JudgingAttempt[];
 
 export type ClaimAttempt = (typeof CLAIM_ATTEMPTS)[number];
+
+// How many judge sessions mark a search's pattern claim on each run: one since R11-P1-78; a search started before asks two and reads them as it did.
+export type ClaimMarks = 1 | 2;
+
+// A pattern claim and how many times the judge marks it on a run.
+export interface ClaimMarking {
+  readonly text: string;
+  readonly marks: ClaimMarks;
+}
+
+export const ONE_CLAIM_MARK: ClaimMarks = 1;
+
+export const TWO_CLAIM_MARKS: ClaimMarks = 2;
+
+export const isClaimMarks = (value: number): value is ClaimMarks =>
+  value === ONE_CLAIM_MARK || value === TWO_CLAIM_MARKS;
+
+// The attempts that mark the claim that many times.
+export const claimAttemptsOf = (marks: ClaimMarks): readonly ClaimAttempt[] =>
+  CLAIM_ATTEMPTS.slice(0, marks);
 
 export const PROPOSAL_ATTEMPT = 5 satisfies JudgingAttempt;
 

@@ -1373,6 +1373,13 @@
       "when": 1797404787394,
       "tag": "20261216070627_r11_judging_stopped_at_ceiling",
       "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1797415289207,
+      "tag": "20261216100129_r11_one_claim_mark",
+      "breakpoints": true
     }
   ]
 }
