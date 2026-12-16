@@ -5,7 +5,7 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { needsBaseline } from '@replays/domain/services/baseline';
-import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
+import { judgeIfSet } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -47,9 +47,16 @@ export class StartWantedBaseline {
         return;
       }
 
+      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(set.station.teamId));
+
+      if (!judge) {
+        return;
+      }
+
       await this.replays.add(
         Replay.start({
-          judge: judgeToStart(await this.judges.of(set.station.teamId)),
+          judge,
           id: event.baselineId,
           set: set.snapshot,
           candidate: candidate.asReplayed,

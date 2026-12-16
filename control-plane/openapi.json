@@ -52670,6 +52670,7 @@
               "check-failed",
               "requested",
               "mispriced",
+              "judge-changed",
               null
             ],
             "nullable": true,

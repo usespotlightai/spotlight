@@ -334,6 +334,7 @@ import { StationConfigs } from '@replays/application/services/station-configs.se
 import { StationSearchRequests } from '@replays/application/services/station-search-requests.service';
 import { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
 import { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
+import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
@@ -1681,6 +1682,16 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         ownWork,
         waits,
       ),
+  },
+  {
+    provide: StopReplaysOfChangedJudge,
+    inject: [DrizzleReplayRepository, JUDGES, TRANSACTION, CLOCK],
+    useFactory: (
+      replays: DrizzleReplayRepository,
+      judges: JudgesPort,
+      transaction: TransactionPort,
+      clock: ClockPort,
+    ) => new StopReplaysOfChangedJudge(replays, judges, transaction, clock),
   },
   {
     provide: ReleaseHeldJudgings,
@@ -3157,6 +3168,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       JudgeBudgetWakes,
       JudgeOwnWork,
       ReleaseHeldJudgings,
+      StopReplaysOfChangedJudge,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -3211,6 +3223,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       wakingJudgesOnMonth: JudgeBudgetWakes,
       judgingOwnWork: JudgeOwnWork,
       releasingHeldJudgings: ReleaseHeldJudgings,
+      stoppingReplaysOfChangedJudge: StopReplaysOfChangedJudge,
     ) => {
       types.register('replays', REPLAYS_PAYLOAD_TYPES);
       mappers.register(REPLAYS_EVENT_MAPPERS);
@@ -3265,6 +3278,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           wakingJudgesOnMonth,
           judgingOwnWork,
           releasingHeldJudgings,
+          stoppingReplaysOfChangedJudge,
         }),
       );
       return true;

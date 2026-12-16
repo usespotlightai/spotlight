@@ -43,6 +43,7 @@ import type { StartSearchReplays } from '@replays/application/services/start-sea
 import type { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import type { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
 import type { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
+import type { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import type { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import type { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import type { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -232,6 +233,7 @@ export interface ReplaysReactions {
   readonly proposingJudgeClaims: JudgeProposals;
   readonly wakingJudgesOnMonth: JudgeBudgetWakes;
   readonly releasingHeldJudgings: ReleaseHeldJudgings;
+  readonly stoppingReplaysOfChangedJudge: StopReplaysOfChangedJudge;
   readonly judgingOwnWork: JudgeOwnWork;
 }
 
@@ -639,6 +641,26 @@ export const replaysSubscribers = (
     ['replay.ended'],
     (event) => reactions.proposingJudgeClaims.replayEnded(event),
     { callsOut: true },
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.start-search-replays-held-for-the-team-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.startingSearchReplays.judgeChanged(TeamId.of(event.teamId)),
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.start-check-replays-held-for-the-team-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.startingCheckReplays.judgeChanged(TeamId.of(event.teamId)),
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.stop-replays-of-a-changed-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.stoppingReplaysOfChangedJudge.judgeChanged(
+        TeamId.of(event.teamId),
+      ),
   ),
   subscribing<TeamJudgeChangedIntegrationEvent>(
     'replays.release-judgings-held-for-the-team-judge',

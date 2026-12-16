@@ -10068,7 +10068,7 @@ export type ReplayCheckSideResponseDto = {
   /**
    * Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)
    */
-  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | 'mispriced' | null;
+  stoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | 'mispriced' | 'judge-changed' | null;
   usage: RunUsageResponseDto | null;
   /**
    * How far this side’s own replay got; null when it has none of its own

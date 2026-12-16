@@ -109,12 +109,21 @@ const aTeam = async () => {
   });
   await insertStations(db, [
     {
+      id: randomUUID(),
+      workspaceId,
+      lineId,
+      key: 'backlog',
+      name: 'Backlog',
+      position: 0,
+      kind: 'backlog',
+    },
+    {
       id: stationId,
       workspaceId,
       lineId,
       key: 'build',
       name: 'Build',
-      position: 0,
+      position: 1,
       kind: 'work',
       harness: 'codex',
       agentPrompt: 'Build it.',
@@ -237,10 +246,9 @@ describe('a team judge set in Terraform', () => {
         ).find((each) => each.status !== 'ordered') ?? null,
     );
 
-    expect({ status: session.status, failure: session.failure }).toEqual({
-      status: 'queued',
-      failure: null,
-    });
+    // Queued, not refused: runs took the judge's run, cut to what judging needs.
+    expect(session.failure).toBeNull();
+    expect(['queued', 'running']).toContain(session.status);
     expect(session.key).toMatch(/^change-judging:/);
 
     const run = present(

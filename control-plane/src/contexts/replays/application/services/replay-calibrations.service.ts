@@ -109,6 +109,7 @@ import type { RubricVersion } from '@replays/domain/value-objects/rubric-version
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import {
   heldBecause,
+  judgeIfSet,
   judgeToStart,
 } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -760,12 +761,19 @@ export class ReplayCalibrations {
         return null;
       }
 
+      // Held judging leaves the reading as it is: it grows once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(locked.station.teamId));
+
+      if (!judge) {
+        return null;
+      }
+
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
 
       await this.replays.add(
         Replay.start({
-          judge: judgeToStart(await this.judges.of(locked.station.teamId)),
+          judge,
           id: replayId,
           set: locked.snapshot,
           candidate: candidate.asReplayed,

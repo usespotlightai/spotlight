@@ -9,6 +9,7 @@ export const REPLAY_STOP_CAUSES = [
   'check-failed',
   'requested',
   'mispriced',
+  'judge-changed',
 ] as const;
 
 export type ReplayStopCause = (typeof REPLAY_STOP_CAUSES)[number];

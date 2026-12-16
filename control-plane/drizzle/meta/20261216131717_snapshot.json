@@ -1,5 +1,5 @@
 {
-  "id": "89853933-c7a0-4d0f-8863-e244ed20af3a",
+  "id": "69208a54-85f7-4d42-b67e-7c372b93ce7b",
   "prevId": "af5fd49b-0b7c-4b13-83fe-436967892637",
   "version": "7",
   "dialect": "postgresql",
@@ -27532,7 +27532,8 @@
         "stale",
         "check-failed",
         "requested",
-        "mispriced"
+        "mispriced",
+        "judge-changed"
       ]
     },
     "public.search_skip_reason": {

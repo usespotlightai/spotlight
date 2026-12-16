@@ -17,11 +17,12 @@ import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import { checkJudgingPart } from '@replays/domain/services/replay-check-plan';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
+import { judgeIfSet } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export class StartCheckReplays {
   constructor(
@@ -39,6 +40,15 @@ export class StartCheckReplays {
 
   started(event: ReplayCheckStarted): Promise<void> {
     return this.replayOf(event.checkId, event.change.by);
+  }
+
+  // A check's replay held for want of a judge starts once the team's judge is set.
+  async judgeChanged(teamId: TeamId): Promise<void> {
+    for (const check of await this.checks.ofTeam(teamId)) {
+      if (!check.wasStopped && check.replayId) {
+        await this.replayOf(check.id, ChangeActor.spotlight(check.workspaceId));
+      }
+    }
   }
 
   async replayOf(checkId: ReplayCheckId, by: ChangeActor): Promise<void> {
@@ -122,9 +132,16 @@ export class StartCheckReplays {
             }
           : null;
 
+      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(set.station.teamId));
+
+      if (!judge) {
+        return false;
+      }
+
       await this.replays.add(
         Replay.start({
-          judge: judgeToStart(await this.judges.of(set.station.teamId)),
+          judge,
           id: replayId,
           set: set.snapshot,
           candidate: candidate.asReplayed,

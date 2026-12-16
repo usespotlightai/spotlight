@@ -18,7 +18,7 @@ import { oracleCeilingOf } from '@replays/domain/services/oracle-ceiling';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
+import { judgeIfSet } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -105,9 +105,16 @@ export class StartOracleReplay {
           return false;
         }
 
+        // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+        const judge = judgeIfSet(await this.judges.of(locked.station.teamId));
+
+        if (!judge) {
+          return false;
+        }
+
         await this.replays.add(
           Replay.start({
-            judge: judgeToStart(await this.judges.of(locked.station.teamId)),
+            judge,
             id: ReplayId.of(this.ids.generate()),
             set: locked.snapshot,
             candidate: oracle.asReplayed,

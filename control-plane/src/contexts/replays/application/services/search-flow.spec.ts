@@ -5,7 +5,11 @@ import { ProposeSearchCandidateCommand } from '@replays/application/commands/pro
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import type { SearchCandidateProposed } from '@replays/application/dto/replay-outcomes.dto';
-import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
 import type {
   SearchNotice,
   StationNotice,
@@ -1779,5 +1783,44 @@ describe('a search while judging is held', () => {
 
     expect(memory.searches.size).toBe(0);
     expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('holds a planned replay, never failing it, and starts it once the team’s judge is set again', async () => {
+    await seeded({ ...BUDGET, iterations: 3 });
+    memory.startsPlannedReplays = false;
+    const proposed = await propose(activeRun(), 'firmer');
+
+    if (proposed.outcome !== 'proposed') {
+      throw new Error('the proposal was rejected');
+    }
+
+    let reading: JudgeReading = { status: 'unset' };
+    const replays = new StartSearchReplays(
+      memory.searchRepository,
+      memory.replayRepository,
+      memory.candidateRepository,
+      memory.setRepository,
+      memory.sides,
+      CLOCK,
+      TRANSACTION,
+      judgesReading(() => reading),
+    );
+
+    await replays.planned(
+      new SearchReplaysPlanned(
+        theSearch().id,
+        theSearch().workspaceId,
+        [ReplayId.of(proposed.replayId)],
+        theSearch().station.lineId,
+      ),
+    );
+
+    expect(memory.replays.has(proposed.replayId)).toBe(false);
+    expect(theSearch().proposals[0]?.replay.hasEnded).toBe(false);
+
+    reading = { status: 'set', judge: A_JUDGE, profile: A_JUDGE_PROFILE };
+    await replays.judgeChanged(theSearch().station.teamId);
+
+    expect(memory.replays.has(proposed.replayId)).toBe(true);
   });
 });

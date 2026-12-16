@@ -131,6 +131,10 @@ export const judgingWith = (
     ? { judge: reading.judge, profile: reading.profile }
     : null;
 
+/** The judge to start work on that waits rather than refuses while judging is held: null holds the start. */
+export const judgeIfSet = (reading: JudgeReading): TeamJudge | null =>
+  reading.status === 'set' ? reading.judge : null;
+
 /** The judge to start judged work on, refusing it while judging is held, so nothing is spent that cannot be judged. */
 export const judgeToStart = (reading: JudgeReading): TeamJudge => {
   if (reading.status !== 'set') {
