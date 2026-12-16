@@ -72,7 +72,9 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
   const changeVerdict = changeVerdictOf(pattern);
   const proofs = fixProofsOf(pattern);
   const searched =
-    pattern.state === 'fixing' && pattern.route?.kind === 'search';
+    pattern.state === 'fixing' &&
+    pattern.route?.kind === 'search' &&
+    pattern.outsideChange === null;
 
   return (
     <dl data-slot="pattern-facts">

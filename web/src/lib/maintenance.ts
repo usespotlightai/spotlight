@@ -218,6 +218,11 @@ export const stateOf = (pattern: Pattern): string => {
     return `${proposal.lead} ${proposal.number}${proposal.tail}`;
   }
 
+  // A config change from outside its own search may have fixed it: it names who made it.
+  if (pattern.outsideChange !== null) {
+    return pattern.outsideChange.says;
+  }
+
   if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
     return IN_MEMORY_REVIEW;
   }

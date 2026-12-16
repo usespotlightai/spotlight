@@ -383,6 +383,16 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     );
   }
 
+  mergedAt(stationId: StationId): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.stationId, stationId.value),
+        eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.revertedAt),
+      ),
+    );
+  }
+
   mergedOnLine(
     lineId: LineId,
     since: Date,

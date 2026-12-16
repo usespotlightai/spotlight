@@ -218,6 +218,8 @@ stateDiagram-v2
   filed --> dismissed: abandon
   fixing --> surfaced: endSearch
   surfaced --> fixing: resumeSearch
+  surfaced --> fixing: followOutsideChange
+  fixing --> surfaced: endOutsideChange
   fixing --> surfaced: findUnapplied
   fixing --> resolved: resolve
   fixing --> surfaced: reopen

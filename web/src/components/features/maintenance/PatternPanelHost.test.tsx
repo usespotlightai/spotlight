@@ -65,6 +65,7 @@ const pattern = (
   dismissedUntil: null,
   dismissedReason: null,
   verdictWait: null,
+  outsideChange: null,
   changeVerdict: null,
   route: null,
   filesTo: 'task',

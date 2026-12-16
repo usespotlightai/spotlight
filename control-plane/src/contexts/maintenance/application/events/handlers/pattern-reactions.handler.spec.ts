@@ -7,6 +7,7 @@ import type {
   SearchWithdrawal,
 } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
@@ -67,6 +68,7 @@ const reactionsWith = (publish: FixChecksPort['publish']) => {
     partial<FixChecksPort>({ publish }),
     partial<PatternRepository>({}),
     partial<RoutesPort>({}),
+    partial<OutsideChanges>({}),
     partial<LoggerPort>({ warn }),
   );
 
@@ -162,6 +164,7 @@ describe('filing into a freed maintenance slot', () => {
       partial<FixChecksPort>({}),
       partial<PatternRepository>({}),
       partial<RoutesPort>({}),
+      partial<OutsideChanges>({}),
       partial<LoggerPort>({}),
     );
 
@@ -172,8 +175,14 @@ describe('filing into a freed maintenance slot', () => {
     expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
   });
 
-  it('asks again for refused searches and fills the slots of a line whose settings changed', async () => {
-    const lineChanged = vi.fn(async () => {});
+  it('asks again for refused searches and fills the slots of a line whose settings changed, once its outside changes hold the searches they made needless (R11-P2-82)', async () => {
+    const order: string[] = [];
+    const lineChanged = vi.fn(async () => {
+      order.push('filing');
+    });
+    const outsideChanged = vi.fn(async () => {
+      order.push('outside');
+    });
     const reactions = new PatternReactions(
       partial<PatternNoticesPort>({}),
       partial<PatternFiling>({ lineChanged }),
@@ -182,12 +191,43 @@ describe('filing into a freed maintenance slot', () => {
       partial<FixChecksPort>({}),
       partial<PatternRepository>({}),
       partial<RoutesPort>({}),
+      partial<OutsideChanges>({ lineChanged: outsideChanged }),
       partial<LoggerPort>({}),
     );
 
     await reactions.onLineChanged(LineId.of('line_lab'));
 
     expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(outsideChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(order).toEqual(['outside', 'filing']);
+  });
+
+  it('still fills the slots of a changed line when its outside changes cannot be read, and leaves them to the sweep', async () => {
+    const lineChanged = vi.fn(async () => {});
+    const warn = vi.fn();
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({ lineChanged }),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({}),
+      partial<OutsideChanges>({
+        lineChanged: async () => {
+          throw new Error('station config unreadable');
+        },
+      }),
+      partial<LoggerPort>({ warn }),
+    );
+
+    await reactions.onLineChanged(LineId.of('line_lab'));
+
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('next sweep'),
+    );
   });
 
   it('asks again for the searches a station refused once a replay let go of its replay set (DOP-46)', async () => {
@@ -200,6 +240,7 @@ describe('filing into a freed maintenance slot', () => {
       partial<FixChecksPort>({}),
       partial<PatternRepository>({}),
       partial<RoutesPort>({}),
+      partial<OutsideChanges>({}),
       partial<LoggerPort>({}),
     );
 
@@ -237,6 +278,7 @@ describe('leaving a station search', () => {
           withdrawn.push(each);
         },
       }),
+      partial<OutsideChanges>({}),
       partial<LoggerPort>({}),
     );
 
@@ -301,6 +343,7 @@ describe('the notice of a surfaced pattern', () => {
       partial<FixChecksPort>({}),
       partial<PatternRepository>({ find: async () => now }),
       partial<RoutesPort>({}),
+      partial<OutsideChanges>({}),
       partial<LoggerPort>({}),
     );
 
@@ -370,6 +413,7 @@ describe('a worse change of a pattern’s search (R11-P3-45)', () => {
       partial<FixChecksPort>({}),
       partial<PatternRepository>({}),
       partial<RoutesPort>({ revert }),
+      partial<OutsideChanges>({}),
       partial<LoggerPort>({ info }),
     );
 

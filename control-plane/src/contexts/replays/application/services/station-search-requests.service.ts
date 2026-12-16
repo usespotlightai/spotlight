@@ -1,5 +1,7 @@
 import type {
   StationSearchAsk,
+  StationLiveAsk,
+  StationLiveConfig,
   StationSearchHandOver,
   StationSearchProgress,
   StationSearchPullRequest,
@@ -218,6 +220,57 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     return {
       ...pullRequestOf(pullRequest),
       canary: concluded ?? vouched,
+    };
+  }
+
+  async liveConfig(at: StationLiveAsk): Promise<StationLiveConfig | null> {
+    const lineId = LineId.of(at.lineId);
+    const stationId = StationId.of(at.stationId);
+    const live = await this.tests.liveFingerprints(lineId, stationId);
+
+    if (!live) {
+      return null;
+    }
+
+    const merged = await this.pullRequests.mergedAt(stationId);
+    const newest = firstOf(
+      merged
+        .filter(
+          (each) =>
+            each.url !== null &&
+            each.proposing?.equals(live.fingerprint) === true,
+        )
+        .sort(
+          (one, other) =>
+            (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
+        ),
+    );
+    const url = newest?.url ?? null;
+    const searchIds = [
+      ...new Map(
+        merged.flatMap((each) =>
+          each.searchId ? [[each.searchId.value, each.searchId] as const] : [],
+        ),
+      ).values(),
+    ];
+    const searches = await Promise.all(
+      searchIds.map((each) => this.searches.find(each)),
+    );
+
+    return {
+      fingerprint: live.fingerprint.value,
+      agentFingerprint: live.agentFingerprint.value,
+      pullRequest:
+        newest && url
+          ? {
+              url: url.value,
+              searchId: newest.searchId?.value ?? null,
+              appliedAt: newest.appliedAt,
+            }
+          : null,
+      searchedFor: searches.flatMap((search) =>
+        search ? search.asks.map((each) => each.name.value) : [],
+      ),
     };
   }
 

@@ -81,6 +81,7 @@ import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SetHolder } from '@replays/domain/value-objects/set-holder';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -176,6 +177,24 @@ export class StationChangeTests {
     private readonly cancelling: CancelSearch,
     private readonly usage: SetUsage,
   ) {}
+
+  // The fingerprints of the station's live config, which a request is tested against, with and without its judge; null while it has none.
+  async liveFingerprints(
+    lineId: LineId,
+    stationId: StationId,
+  ): Promise<{
+    readonly fingerprint: StationFingerprint;
+    readonly agentFingerprint: StationFingerprint;
+  } | null> {
+    const live = await this.configs.live(lineId, stationId);
+
+    return live
+      ? {
+          fingerprint: live.fingerprint,
+          agentFingerprint: live.agentFingerprint,
+        }
+      : null;
+  }
 
   async request(
     request: StationChangeTestRequest,

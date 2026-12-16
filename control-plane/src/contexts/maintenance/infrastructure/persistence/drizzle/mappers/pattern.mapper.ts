@@ -463,6 +463,22 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
             ...(row.searchFixBefore ? { before: row.searchFixBefore } : {}),
           }
         : null,
+    outsideChange:
+      nonEmpty(row.outsideChangeFingerprint) &&
+      nonEmpty(row.outsideChangeBasedOn) &&
+      row.outsideChangeLiveSince !== null &&
+      row.outsideChangeUntil !== null
+        ? {
+            fingerprint: row.outsideChangeFingerprint,
+            basedOn: row.outsideChangeBasedOn,
+            liveSince: row.outsideChangeLiveSince,
+            until: row.outsideChangeUntil,
+            pullRequest: nonEmpty(row.outsideChangePullRequest)
+              ? PullRequestUrl.of(row.outsideChangePullRequest)
+              : null,
+            searchId: row.outsideChangeSearchId,
+          }
+        : null,
     canaryVerdict: row.canaryVerdict && {
       ...row.canaryVerdict,
       pullRequest: PullRequestUrl.of(row.canaryVerdict.pullRequest),

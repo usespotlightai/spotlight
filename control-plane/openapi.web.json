@@ -15743,6 +15743,45 @@
           "says"
         ]
       },
+      "PatternOutsideChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/acme/config/pull/970",
+            "description": "The merged config pull request that made the change, when Spotlight knows it"
+          },
+          "number": {
+            "type": "number",
+            "nullable": true,
+            "example": 970
+          },
+          "searchId": {
+            "type": "string",
+            "nullable": true,
+            "example": "8a64e4bb-91fd-41fc-be6f-4d4363552c2e",
+            "description": "The search whose pull request made the change, when one did"
+          },
+          "liveSince": {
+            "type": "string",
+            "example": "2027-01-14T09:24:28.179Z",
+            "description": "When Spotlight saw the station take the change"
+          },
+          "says": {
+            "type": "string",
+            "example": "Watching runs since search 8a64e4bb’s change in #970.",
+            "description": "Who changed the config, in one line"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "number",
+          "searchId",
+          "liveSince",
+          "says"
+        ]
+      },
       "PatternChangeOutcome": {
         "type": "string",
         "enum": [
@@ -16314,6 +16353,16 @@
               }
             ]
           },
+          "outsideChange": {
+            "nullable": true,
+            "description": "A change to the station’s run config from outside the pattern’s own searches, live after its evidence: the pattern’s search waits up to a week for the runs on it, and the change is credited only once they measure the pattern lower",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternOutsideChangeResponseDto"
+              }
+            ]
+          },
           "changeVerdict": {
             "nullable": true,
             "description": "Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone",
@@ -16456,6 +16505,7 @@
           "dismissedUntil",
           "dismissedReason",
           "verdictWait",
+          "outsideChange",
           "changeVerdict",
           "route",
           "filesTo",
@@ -17125,6 +17175,16 @@
               }
             ]
           },
+          "outsideChange": {
+            "nullable": true,
+            "description": "A change to the station’s run config from outside the pattern’s own searches, live after its evidence: the pattern’s search waits up to a week for the runs on it, and the change is credited only once they measure the pattern lower",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternOutsideChangeResponseDto"
+              }
+            ]
+          },
           "changeVerdict": {
             "nullable": true,
             "description": "Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone",
@@ -17257,6 +17317,7 @@
           "dismissedUntil",
           "dismissedReason",
           "verdictWait",
+          "outsideChange",
           "changeVerdict",
           "route",
           "filesTo",

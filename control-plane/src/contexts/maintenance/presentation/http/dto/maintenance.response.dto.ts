@@ -25,6 +25,7 @@ import type {
   PatternChangeRunsDto,
   PatternChangeVerdictDto,
   PatternVerdictWaitDto,
+  PatternOutsideChangeDto,
   PatternFromUsageDto,
   PatternMatchDto,
   PatternRouteDto,
@@ -308,6 +309,48 @@ class PatternVerdictWaitResponseDto {
     this.mergedAt = wait.mergedAt;
     this.verdictBy = wait.verdictBy;
     this.says = wait.says;
+  }
+}
+
+class PatternOutsideChangeResponseDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'https://github.com/acme/config/pull/970',
+    description:
+      'The merged config pull request that made the change, when Spotlight knows it',
+  })
+  readonly pullRequest: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 970 })
+  readonly number: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '8a64e4bb-91fd-41fc-be6f-4d4363552c2e',
+    description: 'The search whose pull request made the change, when one did',
+  })
+  readonly searchId: string | null;
+
+  @ApiProperty({
+    example: '2027-01-14T09:24:28.179Z',
+    description: 'When Spotlight saw the station take the change',
+  })
+  readonly liveSince: string;
+
+  @ApiProperty({
+    example: 'Watching runs since search 8a64e4bb’s change in #970.',
+    description: 'Who changed the config, in one line',
+  })
+  readonly says: string;
+
+  constructor(change: PatternOutsideChangeDto) {
+    this.pullRequest = change.pullRequest;
+    this.number = change.number;
+    this.searchId = change.searchId;
+    this.liveSince = change.liveSince;
+    this.says = change.says;
   }
 }
 
@@ -1105,6 +1148,14 @@ class PatternBaseResponseDto {
   readonly verdictWait: PatternVerdictWaitResponseDto | null;
 
   @ApiProperty({
+    type: PatternOutsideChangeResponseDto,
+    nullable: true,
+    description:
+      'A change to the station’s run config from outside the pattern’s own searches, live after its evidence: the pattern’s search waits up to a week for the runs on it, and the change is credited only once they measure the pattern lower',
+  })
+  readonly outsideChange: PatternOutsideChangeResponseDto | null;
+
+  @ApiProperty({
     type: PatternChangeVerdictResponseDto,
     nullable: true,
     description:
@@ -1221,6 +1272,9 @@ class PatternBaseResponseDto {
     this.dismissedReason = pattern.dismissedReason;
     this.verdictWait = pattern.verdictWait
       ? new PatternVerdictWaitResponseDto(pattern.verdictWait)
+      : null;
+    this.outsideChange = pattern.outsideChange
+      ? new PatternOutsideChangeResponseDto(pattern.outsideChange)
       : null;
     this.changeVerdict = pattern.changeVerdict
       ? new PatternChangeVerdictResponseDto(pattern.changeVerdict)

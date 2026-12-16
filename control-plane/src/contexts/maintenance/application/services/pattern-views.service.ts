@@ -12,6 +12,7 @@ import type {
   FindingProseDto,
   ProsePartDto,
   UsageFindingDto,
+  PatternOutsideChangeDto,
   PatternVerdictWaitDto,
   UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
@@ -227,6 +228,38 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
     says: pattern.watchesStationHarm
       ? `Spotlight cannot count this pattern on each run, so it waits up to ${CHANGE_VERDICT_DAYS} days for Insights to measure the station's runs after the change, to catch harm${vouched}.`
       : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
+  };
+};
+
+// While its search waits on an outside change, or once that resolved it: credits the search or pull request that made the change when known, else a config change.
+const outsideChangeViewOf = (
+  pattern: Pattern,
+): PatternOutsideChangeDto | null => {
+  const change = pattern.outsideFix;
+
+  if (!change) {
+    return null;
+  }
+
+  const { pullRequest } = change;
+  const number = pullRequest?.number ?? null;
+  const named = number === null ? 'its pull request' : `#${number}`;
+  const credit =
+    pullRequest === null
+      ? 'a config change'
+      : change.searchId === null
+        ? `the change in ${named}`
+        : `search ${change.searchId.slice(0, 8)}’s change in ${named}`;
+
+  return {
+    pullRequest: pullRequest?.value ?? null,
+    number,
+    searchId: change.searchId,
+    liveSince: change.liveSince.toISOString(),
+    says:
+      pattern.state === 'resolved'
+        ? `Fixed by ${credit}.`
+        : `Watching runs since ${credit}.`,
   };
 };
 
@@ -758,6 +791,7 @@ export class PatternViews {
       dismissedReason: pattern.dismissal?.reason ?? null,
       verdictWait: verdictWaitOf(pattern),
       changeVerdict: changeVerdictViewOf(pattern),
+      outsideChange: outsideChangeViewOf(pattern),
       route,
       filesTo,
       waitingReason: waitingReasonOf(pattern, filesTo, routing, now),

@@ -199,6 +199,61 @@ describe('where a station search request is', () => {
       });
     });
 
+    it('names the merged pull request that proposed the live config, when the station took it, and every merged search’s asks (R11-P2-82)', async () => {
+      const proposing = StationFingerprint.of('e'.repeat(64));
+      const agent = StationFingerprint.of('a'.repeat(64));
+      const applied = opened()
+        .recordHostClose({ merged: true, at: later(9) })
+        .liveSeen(proposing, later(10));
+      const liveOf = (live: StationFingerprint | null) =>
+        new StationSearchRequests(
+          partial<StationChangeTests>({
+            liveFingerprints: async () =>
+              live && { fingerprint: live, agentFingerprint: agent },
+          }),
+          partial<SearchRepository>({
+            find: async () =>
+              partial<Search>({
+                asks: [
+                  SearchAsk.of({
+                    id: CandidateId.of('cand_x'),
+                    name: CandidateName.rehydrate(NAME),
+                    hypothesis: Hypothesis.of('Add the CHANGELOG line.'),
+                    requestedBy: null,
+                    from: 1,
+                  }),
+                ],
+              }),
+          }),
+          partial<ConfigPullRequestRepository>({
+            mergedAt: async () => [applied],
+          }),
+          partial<CanaryRepository>({}),
+          partial<CandidateRepository>({}),
+          { now: () => later(11), sleep: async () => {} },
+          partial<TransactionPort>({}),
+        ).liveConfig({ lineId: 'line_1', stationId: 'station_build' });
+
+      expect(await liveOf(proposing)).toEqual({
+        fingerprint: 'e'.repeat(64),
+        agentFingerprint: 'a'.repeat(64),
+        pullRequest: {
+          url: URL,
+          searchId: 'search_1',
+          appliedAt: later(10),
+        },
+        searchedFor: [NAME],
+      });
+      // A later change, such as a person's, keeps the asks of the searches merged before it.
+      expect(await liveOf(StationFingerprint.of('f'.repeat(64)))).toEqual({
+        fingerprint: 'f'.repeat(64),
+        agentFingerprint: 'a'.repeat(64),
+        pullRequest: null,
+        searchedFor: [NAME],
+      });
+      expect(await liveOf(null)).toBeNull();
+    });
+
     it('names where and when its pull request merged, and how it was undone', async () => {
       const merged = opened().recordHostClose({ merged: true, at: later(9) });
       const revert = {

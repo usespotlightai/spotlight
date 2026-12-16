@@ -55,6 +55,9 @@ export interface ConfigPullRequestRepository {
     repository: string,
   ): Promise<readonly ConfigPullRequest[]>;
 
+  // Merged at the station and not undone.
+  mergedAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
+
   // Merged since a moment and not undone.
   mergedOnLine(
     lineId: LineId,

@@ -184,6 +184,10 @@ import {
   type StationIconsPort,
 } from '@maintenance/application/ports/station-icons.port';
 import {
+  STATION_LIVE_CONFIGS,
+  type StationLiveConfigsPort,
+} from '@maintenance/application/ports/station-live-configs.port';
+import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
@@ -234,6 +238,7 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
+import { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
@@ -311,6 +316,7 @@ import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.
 import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
 import { StationCalibrations } from '@maintenance/infrastructure/acl/station-calibrations.adapter';
 import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adapter';
+import { StationLiveConfigs } from '@maintenance/infrastructure/acl/station-live-configs.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
@@ -714,6 +720,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: RUN_CONFIGS,
     inject: [WORK_STATION_RUNS],
     useFactory: (runs: WorkStationRunsPort) => new RunConfigs(runs),
+  },
+  {
+    provide: STATION_LIVE_CONFIGS,
+    inject: [STATION_SEARCH_REQUESTS],
+    useFactory: (searches: StationSearchRequestsPort) =>
+      new StationLiveConfigs(searches),
   },
   {
     provide: STATION_RUNS,
@@ -1182,6 +1194,39 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: OutsideChanges,
+    inject: [
+      PATTERNS,
+      LINES,
+      STATION_LIVE_CONFIGS,
+      STATION_RUNS,
+      RUN_COUNTS,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      patterns: PatternRepository,
+      lines: LinesPort,
+      live: StationLiveConfigsPort,
+      runs: StationRunsPort,
+      runCounts: RunCountsPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new OutsideChanges(
+        patterns,
+        lines,
+        live,
+        runs,
+        runCounts,
+        clock,
+        transaction,
+        logger,
+      ),
+  },
+  {
     provide: FollowThrough,
     inject: [
       PATTERNS,
@@ -1326,6 +1371,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       FIX_CHECKS,
       PATTERNS,
       ROUTES,
+      OutsideChanges,
       LOGGER,
     ],
     useFactory: (
@@ -1336,6 +1382,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       checks: FixChecksPort,
       patterns: PatternRepository,
       routes: RoutesPort,
+      outside: OutsideChanges,
       logger: LoggerPort,
     ) =>
       new PatternReactions(
@@ -1346,6 +1393,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         checks,
         patterns,
         routes,
+        outside,
         logger,
       ),
   },
@@ -1500,6 +1548,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ReadOutsideCauses,
       ReviewsInOwnWords,
       GroupCorrections,
+      OutsideChanges,
       FollowThrough,
       UsageDetectionSchedules,
       PurgeRunDigests,
@@ -1512,6 +1561,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       reading: ReadOutsideCauses,
       rewording: ReviewsInOwnWords,
       grouping: GroupCorrections,
+      outside: OutsideChanges,
       following: FollowThrough,
       detecting: UsageDetectionSchedules,
       purging: PurgeRunDigests,
@@ -1525,6 +1575,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           reading,
           rewording,
           grouping,
+          // Before the sweep asks refused searches again, so a pattern an outside change fixed is not searched.
+          outside,
           following,
           detecting,
           purging,

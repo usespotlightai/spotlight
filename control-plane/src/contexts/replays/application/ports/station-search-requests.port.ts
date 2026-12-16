@@ -136,8 +136,26 @@ export interface StationSearchWithdrawal {
   readonly names: readonly string[];
 }
 
+export interface StationLiveAsk {
+  readonly lineId: string;
+  readonly stationId: string;
+}
+
+// A station's live config, with and without its judge, and the newest merged config pull request that proposed it, when one did: on Spotlight's clock when it saw the station take it, null until it did. searchedFor: the candidate names asked of every search whose merged config pull request at the station stands.
+export interface StationLiveConfig {
+  readonly fingerprint: string;
+  readonly agentFingerprint: string;
+  readonly pullRequest: {
+    readonly url: string;
+    readonly searchId: string | null;
+    readonly appliedAt: Date | null;
+  } | null;
+  readonly searchedFor: readonly string[];
+}
+
 export interface StationSearchRequestsPort {
   request(request: StationSearchRequest): Promise<StationSearchRequestOutcome>;
+  liveConfig(at: StationLiveAsk): Promise<StationLiveConfig | null>;
   progress(ask: StationSearchAsk): Promise<StationSearchProgress>;
   // Stops the active search at the station when it searches only for these candidates.
   withdraw(withdrawal: StationSearchWithdrawal): Promise<void>;

@@ -89,6 +89,37 @@ describe('a fix that changed the station config', () => {
     ).toBe('Sent to a station search');
   });
 
+  it('names the outside change it watches instead of a station search (R11-P2-82)', () => {
+    const says = 'Watching runs since search 8a64e4bb’s change in #970.';
+
+    expect(
+      stateOf({
+        ...fixing(),
+        route: {
+          kind: 'search',
+          taskId: null,
+          proposalId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
+        },
+        configFix: {
+          mergedAt: '2026-11-28T10:00:00.000Z',
+          files: null,
+          unappliedAt: null,
+          unappliedParts: null,
+        },
+        outsideChange: {
+          pullRequest: 'https://github.com/acme/config/pull/970',
+          number: 970,
+          searchId: '8a64e4bb-91fd-41fc-be6f-4d4363552c2e',
+          liveSince: '2026-11-28T10:00:00.000Z',
+          says,
+        },
+      }),
+    ).toBe(says);
+  });
+
   it('names the config pull request a station search opened, until the team merges it (R10-28)', () => {
     const proposed = {
       ...fixing(),

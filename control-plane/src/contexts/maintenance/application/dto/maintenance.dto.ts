@@ -130,6 +130,15 @@ export interface PatternSearchPullRequestDto {
   readonly number: number | null;
 }
 
+// The outside change the pattern's search waits on, or that fixed it, and who to credit for it.
+export interface PatternOutsideChangeDto {
+  readonly pullRequest: string | null;
+  readonly number: number | null;
+  readonly searchId: string | null;
+  readonly liveSince: string;
+  readonly says: string;
+}
+
 export interface PatternVerdictWaitDto {
   readonly pullRequest: string;
   readonly mergedAt: string;
@@ -229,6 +238,7 @@ interface PatternBaseDto {
   readonly dismissedReason: string | null;
   readonly verdictWait: PatternVerdictWaitDto | null;
   readonly changeVerdict: PatternChangeVerdictDto | null;
+  readonly outsideChange: PatternOutsideChangeDto | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   // Why it waits for the team while nothing routes it; null when Spotlight routes it by itself or another reason says why.
