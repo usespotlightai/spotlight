@@ -642,7 +642,9 @@ func TestRefusesDoneUntilTheRunCallsThePullRequestTool(t *testing.T) {
 	server := owingAPullRequest(t, func() error { return nil })
 
 	status, body := post(t, server, server.Token(), `{"next":"done","note":"Sound."}`)
-	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "spotlight tools call pull-request") {
+	// Maintenance reads "the task has no pull request" as a run that missed the pull-request tool.
+	if status != http.StatusUnprocessableEntity || !strings.HasPrefix(body, "the task has no pull request") ||
+		!strings.Contains(body, "spotlight tools call pull-request") {
 		t.Fatalf("status %d: %s", status, body)
 	}
 	if handover := server.TakeHandover(); handover != nil {
@@ -674,7 +676,9 @@ func TestPointsARunThatOwesAPullRequestToTheToolBeforeItAsksAPerson(t *testing.T
 	asked := `{"next":"review","suggest":"done","note":"Verdict: APPROVED. Ready for PR creation and merge."}`
 
 	status, body := post(t, server, server.Token(), asked)
-	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "spotlight tools call pull-request") {
+	// Maintenance reads "the task has no pull request" as a run that missed the pull-request tool.
+	if status != http.StatusUnprocessableEntity || !strings.HasPrefix(body, "the task has no pull request") ||
+		!strings.Contains(body, "spotlight tools call pull-request") {
 		t.Fatalf("status %d: %s", status, body)
 	}
 	if handover := server.TakeHandover(); handover != nil {

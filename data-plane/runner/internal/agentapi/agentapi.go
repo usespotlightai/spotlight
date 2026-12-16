@@ -944,14 +944,13 @@ func (s *Server) answered(writer http.ResponseWriter, call func() (json.RawMessa
 	_, _ = writer.Write(answer)
 }
 
-const opensItsPullRequest = "the task has no pull request, and this station opens it. " +
-	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. "
-
-const unopenedPullRequest = opensItsPullRequest +
+const unopenedPullRequest = "the task has no pull request, and this station opens it. " +
+	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. " +
 	"If nothing needs to land, hand over with --next review --suggest done instead"
 
-const askedBeforeOpening = opensItsPullRequest +
-	"If a person must decide something first, hand over to review again"
+const askedBeforeOpening = "the task has no pull request, and this station opens it: " +
+	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"` and hand over as done, " +
+	"or hand over to review again if a person must decide first"
 
 func (s *Server) withoutPullRequest() bool {
 	s.mu.Lock()
