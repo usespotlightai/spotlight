@@ -98,6 +98,7 @@ export class ResumeTaskRun {
       because,
       checkouts,
       change && described ? shapeOf(change, described) : UNCHANGED,
+      task.openedAPullRequest,
     );
 
     if (resumption === 'resumed-with-its-tools') {

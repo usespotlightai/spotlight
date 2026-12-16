@@ -431,6 +431,7 @@ describe('Turns', () => {
       currentRunId: RUN,
       stationId: StationId.of('station_1'),
       takesUp: () => true,
+      openedAPullRequest: false,
     });
     const { turns, resume } = turning({
       tasks: [task],
@@ -439,7 +440,14 @@ describe('Turns', () => {
 
     await turns.resumeAnswered();
 
-    expect(resume).toHaveBeenCalledWith(RUN, 3, 'answered', [], NO_TOOL_CHANGE);
+    expect(resume).toHaveBeenCalledWith(
+      RUN,
+      3,
+      'answered',
+      [],
+      NO_TOOL_CHANGE,
+      false,
+    );
   });
 
   it('cancels a kept turn whose task let go of its run', async () => {

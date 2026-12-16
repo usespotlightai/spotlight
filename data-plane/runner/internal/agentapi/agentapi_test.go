@@ -647,6 +647,10 @@ func TestRefusesDoneUntilTheRunCallsThePullRequestTool(t *testing.T) {
 		!strings.Contains(body, "spotlight tools call pull-request") {
 		t.Fatalf("status %d: %s", status, body)
 	}
+	// Offering review here let runs ask a person to open it instead.
+	if strings.Contains(body, "review") {
+		t.Errorf("the refusal offers review: %s", body)
+	}
 	if handover := server.TakeHandover(); handover != nil {
 		t.Fatalf("expected no handover, got %+v", handover)
 	}

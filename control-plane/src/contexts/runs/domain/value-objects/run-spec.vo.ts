@@ -670,6 +670,20 @@ export class RunSpec {
     );
   }
 
+  get owesPullRequest(): boolean {
+    return this.parts.handover.owesPullRequest === true;
+  }
+
+  withPullRequestOpened(): RunSpec {
+    if (!this.owesPullRequest) {
+      return this;
+    }
+
+    const { owesPullRequest: _, ...handover } = this.parts.handover;
+
+    return RunSpec.of({ ...this.parts, handover });
+  }
+
   join(checkouts: readonly RunCheckout[]): RunSpec {
     const folders = new Set(this.checkoutFolders);
     const joining = checkouts.filter((each) => {

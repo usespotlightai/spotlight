@@ -944,9 +944,8 @@ func (s *Server) answered(writer http.ResponseWriter, call func() (json.RawMessa
 	_, _ = writer.Write(answer)
 }
 
-const unopenedPullRequest = "the task has no pull request, and this station opens it. " +
-	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. " +
-	"If nothing needs to land, hand over with --next review --suggest done instead"
+const unopenedPullRequest = "the task has no pull request, and this station opens it: " +
+	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again"
 
 const askedBeforeOpening = "the task has no pull request, and this station opens it: " +
 	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"` and hand over as done, " +

@@ -341,8 +341,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		return opts.Journal.UseTool(ctx, run.ID, name, input)
 	})
 	channel.Manifest(run.Spec.Manifest)
-	if run.Spec.Handover.OwesPullRequest && slices.Contains(toolNames(run.Spec.Manifest), protocol.PullRequestTool) &&
-		!replays(run) && !searches(run) && !assists(run) {
+	if owesPullRequest(run) {
 		channel.OwePullRequest()
 	}
 
@@ -615,6 +614,11 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	_ = harness.Close()
 	log.Info("run finished", "state", lifecycle.state)
 	return err
+}
+
+func owesPullRequest(run protocol.Run) bool {
+	return run.Spec.Handover.OwesPullRequest && slices.Contains(toolNames(run.Spec.Manifest), protocol.PullRequestTool) &&
+		!replays(run) && !searches(run) && !assists(run)
 }
 
 func replays(run protocol.Run) bool {
