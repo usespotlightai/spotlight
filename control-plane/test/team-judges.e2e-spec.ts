@@ -130,6 +130,15 @@ const aTeam = async () => {
       check: 'npm test',
       diffs: true,
     },
+    {
+      id: randomUUID(),
+      workspaceId,
+      lineId,
+      key: 'completed',
+      name: 'Completed',
+      position: 2,
+      kind: 'completed',
+    },
   ]);
 
   return { workspaceId, teamId, owner, lineId, stationId };
