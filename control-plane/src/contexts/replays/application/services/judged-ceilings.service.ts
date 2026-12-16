@@ -103,7 +103,8 @@ export class JudgedCeilings {
       return judgingAtCeilingOf(replay, search, null);
     }
 
-    return replay.isDispatching || replay.isPaused
+    // A calibration stopped while paused stays bound by the ceiling it paused at.
+    return replay.isDispatching || replay.isPaused || replay.stoppedWhilePausing
       ? judgingAtCeilingOf(replay, search, await this.spentSoFarOf(replay))
       : 'judges';
   }

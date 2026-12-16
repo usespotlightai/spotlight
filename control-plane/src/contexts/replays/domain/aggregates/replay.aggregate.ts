@@ -1128,6 +1128,16 @@ export class Replay extends EventRecorder {
   }
 
   // The runs a resume replays: those waiting, and those its ceiling skipped or cancelled.
+  // A calibration still to resume holds a judging its ceiling cannot pay for; any other replay ends it unjudged.
+  get holdsJudgingAtCeiling(): boolean {
+    return this.pausesAtCeiling && (this.isDispatching || this.isPaused);
+  }
+
+  // A calibration that pauses at its ceiling but was stopped: what its ceiling pays for still bounds its judging.
+  get stoppedWhilePausing(): boolean {
+    return this.pausesAtCeiling && this.wasStopped;
+  }
+
   get runsLeft(): number {
     return this.state.entries.filter((each) => each.runsOnResume).length;
   }
@@ -1639,7 +1649,10 @@ export class Replay extends EventRecorder {
 
     const toCancel = this.runsInFlight;
 
-    if (this.pausesAtCeiling) {
+    if (
+      this.pausesAtCeiling &&
+      REPLAY_LIFECYCLE.can('pause', this.state.stage.kind)
+    ) {
       return this.pausedAtCeiling(at, toCancel);
     }
 

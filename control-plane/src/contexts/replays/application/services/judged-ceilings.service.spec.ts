@@ -12,6 +12,7 @@ import {
   candidateOf,
   FINGERPRINT,
   measuresOf,
+  BY,
   NOW,
   runIds,
   slots,
@@ -219,5 +220,25 @@ describe('JudgedCeilings.judgingAtCeiling (R11-P1-78)', () => {
       'paused',
     );
     expect(await ceilings.judgingAtCeiling(run, 1)).toBe('holds');
+  });
+
+  it('ends unjudged a held judging of a paused calibration that was stopped, as its ceiling still pays for nothing more', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run } = await calibrating(memory);
+    const ceilings = ceilingsFor(memory);
+
+    await judgedAt(memory, replay, 7);
+    await ceilings.judged({
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: run.value,
+    });
+
+    const paused = present(await memory.replayRepository.find(replay.id));
+
+    expect(paused.current).toBe('paused');
+    await memory.replayRepository.save(paused.stop(NOW, BY, 'stale'));
+
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('stops');
   });
 });

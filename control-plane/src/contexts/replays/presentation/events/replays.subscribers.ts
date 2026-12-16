@@ -68,6 +68,7 @@ import type { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-c
 import type { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
 import type { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import type { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
+import type { ReplayResumed } from '@replays/domain/events/replay-resumed.event';
 import type { ReplaySetCreated } from '@replays/domain/events/replay-set-created.event';
 import type { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted.event';
 import type { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
@@ -689,6 +690,11 @@ export const replaysSubscribers = (
       }
     },
     { callsOut: true },
+  ),
+  subscribing<ReplayResumed>(
+    'replays.release-judgings-held-for-a-resumed-calibration',
+    ['replay.resumed'],
+    (event) => reactions.releasingHeldJudgings.replayResumed(event.teamId),
   ),
   subscribing<ReplaySpendChanged>(
     'replays.record-search-replay-spend',

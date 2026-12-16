@@ -45,7 +45,7 @@ export type JudgingAtCeiling = 'judges' | 'holds' | 'stops';
 
 // A calibration that pauses at its ceiling holds the judging instead, so a run it paid for is judged once it resumes.
 export const judgingAtCeilingOf = (
-  replay: Pick<Replay, 'current' | 'pausesAtCeiling'>,
+  replay: Pick<Replay, 'current' | 'holdsJudgingAtCeiling'>,
   search: Pick<Search, 'stopReason'> | null,
   soFar: { readonly spent: Money; readonly ceiling: Money } | null,
 ): JudgingAtCeiling => {
@@ -53,9 +53,7 @@ export const judgingAtCeilingOf = (
     return 'judges';
   }
 
-  return replay.pausesAtCeiling && replay.current !== 'ceiling-reached'
-    ? 'holds'
-    : 'stops';
+  return replay.holdsJudgingAtCeiling ? 'holds' : 'stops';
 };
 
 const DAY_MS = 24 * 60 * 60 * 1_000;

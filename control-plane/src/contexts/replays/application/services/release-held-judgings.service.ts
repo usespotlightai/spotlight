@@ -27,6 +27,11 @@ export class ReleaseHeldJudgings {
     await this.refusals.clearOfTeam(teamId);
   }
 
+  // A calibration resumed under a ceiling that pays for the judgings it held: they are looked at now, not at their next try.
+  async replayResumed(teamId: TeamId): Promise<void> {
+    await this.judgeChanged(teamId);
+  }
+
   async judgeChanged(teamId: TeamId): Promise<void> {
     const now = this.clock.now();
 
