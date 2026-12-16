@@ -110,4 +110,9 @@ export class SearchPolicy {
           needed,
         });
   }
+
+  // The line's month raised to what a paused calibration's judging needs of it: a written monthly_ceiling raised, a sized one written.
+  monthRaiseTo(needed: Money): CeilingRaise | null {
+    return CeilingRaise.ofMonth({ written: this.monthlyCeiling, needed });
+  }
 }

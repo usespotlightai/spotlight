@@ -20,7 +20,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
-// A start refused under a written ceiling offers one action: a config pull request raising that ceiling to what the start's plan prices.
+// A start refused under a written ceiling, or a calibration paused on the line's month, offers one action: a config pull request raising that ceiling to what the plan prices.
 export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
   ProposeCeilingRaiseCommand,
   CeilingRaiseProposed
@@ -127,18 +127,22 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
   ): Promise<CeilingRaise | null> {
     const live = await this.configs.live(station.lineId, station.stationId);
 
-    if (command.ceiling === 'replay_check') {
+    if (command.ceiling !== 'search') {
       const set = await this.access.setOfStationOn(access, command.stationId);
+      const planned = (await this.calibrations.planOf(set))?.raise ?? null;
+      const kept = planned?.ceiling === command.ceiling ? planned : null;
+
+      if (command.ceiling === 'search_month') {
+        return kept;
+      }
+
       const threshold = live?.threshold ?? null;
       const asked =
         command.to !== null && threshold
           ? threshold.raiseTo(Money.of(command.to, threshold.ceiling.currency))
           : null;
 
-      return CeilingRaise.furthest(
-        (await this.calibrations.planOf(set))?.raise ?? null,
-        asked,
-      );
+      return CeilingRaise.furthest(kept, asked);
     }
 
     const schedule = await this.schedules.ofStation(station.stationId);

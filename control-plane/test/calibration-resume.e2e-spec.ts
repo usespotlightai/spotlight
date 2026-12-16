@@ -83,7 +83,12 @@ describe('a calibration that reaches its ceiling halfway (R11)', () => {
     );
 
     const searchability = bodyOf<{
-      paused: { replayId: string; kind: string; note: string } | null;
+      paused: {
+        replayId: string;
+        kind: string;
+        note: string;
+        raise: { ceiling: string; to: { amount: number } } | null;
+      } | null;
     }>(
       await owner()
         .get(`/api/teams/${team.teamId.value}/stations/${BUILD}/searchability`)
@@ -95,6 +100,19 @@ describe('a calibration that reaches its ceiling halfway (R11)', () => {
       kind: 'ceiling',
       note: refused.detail,
     });
+
+    // It offers Propose $X for that ceiling, in the station row and the plan alike (R11-P2-86).
+    const raiseTo = Number(/\$(\d+)\.00/.exec(refused.detail)?.[1]);
+
+    expect(searchability.paused?.raise).toMatchObject({
+      ceiling: 'replay_check',
+      to: { amount: raiseTo },
+    });
+    expect(
+      bodyOf<{ raise: unknown }>(
+        await owner().get(`${calibrationPath()}/plan`).expect(200),
+      ).raise,
+    ).toEqual(searchability.paused?.raise);
 
     // Terraform raises the ceiling; Spotlight takes the paused calibration up again, once its cancelled runs let go.
     await withReplayCheckCeiling(20);

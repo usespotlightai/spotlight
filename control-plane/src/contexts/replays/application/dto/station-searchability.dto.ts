@@ -38,7 +38,7 @@ export interface CalibrationPausedText {
   readonly needed: MoneyDto | null;
   readonly note: string;
   readonly todo: string;
-  // For a written replay_check ceiling, the raise that lets it resume.
+  // The raise that lets it resume: its written replay_check ceiling's, or the line's monthly_ceiling's.
   readonly raise: CeilingRaiseDto | null;
 }
 

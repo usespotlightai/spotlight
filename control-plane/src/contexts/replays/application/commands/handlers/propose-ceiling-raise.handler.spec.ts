@@ -170,6 +170,36 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
     });
   });
 
+  it('proposes the line’s monthly_ceiling a calibration paused on the month names, and only for that ceiling (R11-P2-86)', async () => {
+    planning = {
+      plan: calibrationPlanOf({
+        tasks: 3,
+        repeats: 2,
+        perRun: null,
+        judgingPerSession: null,
+        judgingPart: usd(0),
+        ceiling: usd(10),
+      }),
+      refusal: null,
+      raise: CeilingRaise.ofMonth({ written: null, needed: usd(55.62) }),
+      resumes: null,
+    };
+
+    expect(await propose('replay_check')).toEqual({
+      outcome: 'nothing-to-raise',
+    });
+    expect(await propose('search_month')).toMatchObject({
+      outcome: 'proposed',
+      raise: { ceiling: 'search_month', to: { amount: 56 } },
+    });
+    expect(added[0]?.ceilingRaise).toMatchObject({
+      ceiling: 'search_month',
+      onStation: false,
+      from: null,
+      to: usd(56),
+    });
+  });
+
   it('proposes nothing when no start is refused under the ceiling, or it already pays', async () => {
     expect(await propose('replay_check')).toEqual({
       outcome: 'nothing-to-raise',

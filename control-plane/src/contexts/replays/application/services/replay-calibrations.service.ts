@@ -35,6 +35,7 @@ import {
   type CalibrationPause,
   type CalibrationResume,
   calibrationResumeOf,
+  pauseRaiseOf,
 } from '@replays/domain/services/calibration-resume';
 import {
   type CalibrationCaveat,
@@ -96,6 +97,7 @@ import {
   calibrationOrderOf,
   sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
+import { nextMonthStartOf } from '@replays/domain/services/search-schedule';
 import { calibratingSeedOrderOf } from '@replays/domain/services/seed-order';
 import {
   type CalibrationCeiling,
@@ -223,7 +225,7 @@ type CalibrationPlanRefusal =
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
   readonly refusal: CalibrationPlanRefusal | null;
-  // For a written replay_check ceiling too low to calibrate, the raise that would pay for it.
+  // For a written replay_check ceiling too low to calibrate, or a calibration paused on the line's month, the raise that would pay for it.
   readonly raise: CeilingRaise | null;
   // The paused calibration a start takes up, with the runs it has left and what they need; null when a start starts afresh.
   readonly resumes: PausedRest | null;
@@ -1173,6 +1175,8 @@ export class ReplayCalibrations {
       month: threshold?.ceilingSized
         ? await this.searchMonthOf(set, config?.search ?? null)
         : null,
+      search: config?.search ?? null,
+      renews: nextMonthStartOf(this.clock.now()),
       searching: (await this.searches.activeAtStation(stationId)) !== null,
     });
   }
@@ -1340,9 +1344,8 @@ export class ReplayCalibrations {
     const refusal: CalibrationPlanRefusal | null =
       held !== null ? { outcome: 'judging-held', reason: held } : startRefusal;
     const pausedRaise =
-      startRefusal?.outcome === 'paused' &&
-      startRefusal.pause.kind === 'ceiling'
-        ? startRefusal.pause.raise
+      startRefusal?.outcome === 'paused'
+        ? pauseRaiseOf(startRefusal.pause)
         : null;
 
     return {

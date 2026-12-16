@@ -2963,7 +2963,7 @@ export const readCalibrationPlan = <ThrowOnError extends boolean = false>(option
 /**
  * Propose raising a written ceiling a start was refused under: Spotlight opens a config pull request on the line’s repository, which the team approves by merging
  *
- * The search ceiling raise is the one the station’s searchability names, and the replay_check one the one its calibration plan names: what the refused start’s plan prices, rounded up to a whole amount. A refused replay check names its own raise in its problem’s `raise`; send its `to` amount to propose that one, or the plan’s when that one is higher.
+ * The search ceiling raise is the one the station’s searchability names, and the replay_check one the one its calibration plan names: what the refused start’s plan prices, rounded up to a whole amount. A refused replay check names its own raise in its problem’s `raise`; send its `to` amount to propose that one, or the plan’s when that one is higher. The search_month one raises the line’s monthly_ceiling, or writes a sized one, to what a calibration paused on the month lacks, as its plan names it.
  */
 export const proposeCeilingRaise = <ThrowOnError extends boolean = false>(options: Options<ProposeCeilingRaiseData, ThrowOnError>): RequestResult<ProposeCeilingRaiseResponses, ProposeCeilingRaiseErrors, ThrowOnError> => (options.client ?? client).post<ProposeCeilingRaiseResponses, ProposeCeilingRaiseErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

@@ -382,8 +382,22 @@ const raised = (
     lineKey: LineKey.of('delivery'),
     stationKey: station === null ? null : StationKey.of(station),
     block,
+    attribute: 'ceiling',
     from,
     to: 21,
+    configFiles: [],
+  });
+
+const monthRaised = (content: string, from: number | null) =>
+  new HclStationSourceEdits().raised({
+    file: { path: 'main.tf', content },
+    teamKey: 'core',
+    lineKey: LineKey.of('delivery'),
+    stationKey: null,
+    block: 'search',
+    attribute: 'monthlyCeiling',
+    from,
+    to: 56,
     configFiles: [],
   });
 
@@ -411,5 +425,27 @@ describe('HclStationSourceEdits raising a written ceiling (R11 F1)', () => {
     const answer = await raised('search', null, 15);
 
     expect(!answer.ok && answer.failure.code).toBe('base-changed');
+  });
+
+  it('raises the line’s written monthly_ceiling, and writes a sized one into its search block (R11-P2-86)', async () => {
+    const written = CEILINGS.replace(
+      'search {\n    ceiling = 10',
+      'search {\n    ceiling         = 10\n    monthly_ceiling = 40',
+    );
+    const raisedMonth = await monthRaised(written, 40);
+
+    expect(raisedMonth.ok && raisedMonth.files[0]?.content).toBe(
+      written.replace('monthly_ceiling = 40', 'monthly_ceiling = 56'),
+    );
+
+    const wroteMonth = await monthRaised(CEILINGS, null);
+
+    expect(wroteMonth.ok && wroteMonth.files[0]?.content).toContain(
+      'monthly_ceiling = 56',
+    );
+    expect(wroteMonth.ok && wroteMonth.files[0]?.content).toContain(
+      'replay_check {\n    ceiling = 10',
+    );
+    expect((await monthRaised(written, null)).ok).toBe(false);
   });
 });

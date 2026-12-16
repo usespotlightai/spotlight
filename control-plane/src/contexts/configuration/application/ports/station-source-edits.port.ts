@@ -41,7 +41,10 @@ export interface CeilingRaiseRequest {
   readonly lineKey: LineKey;
   readonly stationKey: StationKey | null;
   readonly block: 'search' | 'replay_check';
-  readonly from: number;
+  // The block's ceiling, or the search block's monthly ceiling.
+  readonly attribute: 'ceiling' | 'monthlyCeiling';
+  // Null when the file leaves it out: the raise writes it in.
+  readonly from: number | null;
   readonly to: number;
   readonly configFiles: readonly StationSourceFile[];
 }

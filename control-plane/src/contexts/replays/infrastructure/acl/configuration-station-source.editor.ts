@@ -1,4 +1,5 @@
 import type {
+  CeilingRaiseRequest,
   StationSourceEdited as EditsOutcome,
   StationSourceEditFailureCode,
   StationSourceEditsPort,
@@ -11,6 +12,7 @@ import type {
   StationSourceEditorPort,
 } from '@replays/application/ports/station-source-editor.port';
 import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
+import type { RaisedCeiling } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import type { ConfigPullRequestError } from '@replays/domain/value-objects/config-pull-request-state';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -29,6 +31,15 @@ const SOURCE_FIELDS: Readonly<Record<Searchable, StationSourceField>> = {
   decisions: 'decisions',
   memories: 'memories',
   description: 'description',
+};
+
+// The block and attribute a raised ceiling is written in.
+const WHERE_RAISED: Readonly<
+  Record<RaisedCeiling, Pick<CeilingRaiseRequest, 'block' | 'attribute'>>
+> = {
+  search: { block: 'search', attribute: 'ceiling' },
+  replay_check: { block: 'replay_check', attribute: 'ceiling' },
+  search_month: { block: 'search', attribute: 'monthlyCeiling' },
 };
 
 const ERRORS: Readonly<
@@ -71,8 +82,8 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
         lineKey: LineKey.of(edit.lineKey),
         stationKey:
           edit.stationKey === null ? null : StationKey.of(edit.stationKey),
-        block: raise.ceiling,
-        from: raise.from.amount,
+        ...WHERE_RAISED[raise.ceiling],
+        from: raise.from?.amount ?? null,
         to: raise.to.amount,
         configFiles: edit.configFiles,
       }),

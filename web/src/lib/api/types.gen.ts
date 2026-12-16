@@ -9778,7 +9778,7 @@ export type ResourceHclResponseDto = {
 /**
  * The written ceiling the start was refused under
  */
-export type RaisedCeiling = 'search' | 'replay_check';
+export type RaisedCeiling = 'search' | 'replay_check' | 'search_month';
 
 export type ProblemCeilingRaiseResponseDto = {
   /**
@@ -11491,7 +11491,7 @@ export type CeilingRaiseProposedPullRequestResponseDto = {
 
 export type CeilingRaiseResponseDto = {
   /**
-   * The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling
+   * The ceiling the start was refused or the calibration paused under: the line’s or the station’s search ceiling, the line’s replay_check ceiling, or the line’s monthly_ceiling (search_month)
    */
   ceiling: RaisedCeiling;
   /**
@@ -11545,7 +11545,7 @@ export type CalibrationPausedResponseDto = {
    */
   todo: string;
   /**
-   * Set while it waits on the written replay_check ceiling: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   * Set while it waits on the written replay_check ceiling or the line’s month: propose raising it with POST …/stations/{stationId}/ceiling-raises
    */
   raise: CeilingRaiseResponseDto | null;
 };
@@ -11645,7 +11645,7 @@ export type CalibrationPlanResponseDto = {
    */
   refusal: string | null;
   /**
-   * Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   * Set when the written replay_check ceiling is too low to calibrate, or a paused calibration waits on the line’s month: propose raising it with POST …/stations/{stationId}/ceiling-raises
    */
   raise: CeilingRaiseResponseDto | null;
   /**

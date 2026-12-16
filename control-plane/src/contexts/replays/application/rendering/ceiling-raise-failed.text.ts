@@ -6,6 +6,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 const CEILING_NAMES: Record<RaisedCeiling, string> = {
   search: 'search',
   replay_check: 'replay check',
+  search_month: 'monthly search',
 };
 
 const firstSentenceOf = (message: string): string => {
