@@ -26,7 +26,7 @@ export class RequestReplayJudging {
       await this.candidates.find(event.candidateId),
       set?.referenceOf(event.original),
     );
-    const claim = replay?.patternClaim ?? null;
+    const claim = replay?.claimMarking ?? null;
     const ordered = judging.judged
       ? await this.judgings.request({
           run: event.run,
@@ -34,8 +34,7 @@ export class RequestReplayJudging {
           teamId: judging.teamId,
           criteria: judging.criteria,
           reference: judging.reference,
-          claim: nonEmpty(claim) ? claim : null,
-          ...(replay?.claimMarks ? { claimMarks: replay.claimMarks } : {}),
+          claim: claim && nonEmpty(claim.text) ? claim : null,
         })
       : judging.failure;
 

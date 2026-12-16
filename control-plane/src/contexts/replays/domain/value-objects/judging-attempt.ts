@@ -3,14 +3,18 @@ const JUDGING_ATTEMPTS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 export type JudgingAttempt = (typeof JUDGING_ATTEMPTS)[number];
 
-export const CLAIM_ATTEMPTS = [
-  3, 4,
-] as const satisfies readonly JudgingAttempt[];
+const CLAIM_ATTEMPTS = [3, 4] as const satisfies readonly JudgingAttempt[];
 
 export type ClaimAttempt = (typeof CLAIM_ATTEMPTS)[number];
 
 // How many judge sessions mark a search's pattern claim on each run: one since R11-P1-78; a search started before asks two and reads them as it did.
 export type ClaimMarks = 1 | 2;
+
+// A pattern claim and how many times the judge marks it on a run.
+export interface ClaimMarking {
+  readonly text: string;
+  readonly marks: ClaimMarks;
+}
 
 export const ONE_CLAIM_MARK: ClaimMarks = 1;
 

@@ -1878,6 +1878,14 @@ describe('Replay', () => {
             claimMarks: null,
           }),
         ).toThrow(InconsistentStateError);
+        expect(() =>
+          Replay.rehydrate({
+            ...stateOf(
+              searched().recordVerdict(run(0), REFERENCE_MET, later(63_000)),
+            ),
+            claimMarks: ONE_CLAIM_MARK,
+          }),
+        ).toThrow(InconsistentStateError);
       });
 
       it('asks for two marks with the run’s judging on a search that asked two, and concludes the run only once both are in', () => {

@@ -161,7 +161,7 @@ export interface ConfigPullRequestFacts {
   // The claim a judge marked on the replays, when the pattern is one of corrections.
   readonly judgedClaim?: string | null;
   // How many times it marked each run; two on searches started before R11-P1-78.
-  readonly claimMarks?: ClaimMarks;
+  readonly claimMarks?: ClaimMarks | null;
 }
 
 const daysOf = (days: number | null): string =>

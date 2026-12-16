@@ -140,7 +140,7 @@ const candidateOfReplay = async (replayId: string): Promise<string | null> =>
   )?.candidateId ?? null;
 
 describe('a station people keep correcting for the same mistake', () => {
-  it('surfaces the corrections as a pattern, searches it on a claim a judge marks twice per replay, gates the fix on new corrected tasks and opens a config pull request for it', async () => {
+  it('surfaces the corrections as a pattern, searches it on a claim a judge marks once per run, gates the fix on new corrected tasks and opens a config pull request for it', async () => {
     await policyAt(searchedAt(), {
       iterations: 1,
       ceiling: 60,
@@ -301,7 +301,7 @@ describe('a station people keep correcting for the same mistake', () => {
     }, WITHIN);
 
     expect(opened.body).toContain(
-      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake',
+      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run on whether it makes that mistake, found it',
     );
     expect(opened.body).toContain(MISTAKE);
   }, 300_000);

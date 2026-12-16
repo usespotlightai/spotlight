@@ -5,7 +5,10 @@ import {
   sideBySideJudgingRequestsFor,
 } from '@replays/application/services/judgings.fake-spec';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
-import { TWO_CLAIM_MARKS } from '@replays/domain/value-objects/judging-attempt';
+import {
+  ONE_CLAIM_MARK,
+  TWO_CLAIM_MARKS,
+} from '@replays/domain/value-objects/judging-attempt';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -47,7 +50,10 @@ describe('RequestChangeJudging', () => {
   it('asks with the judging for one mark of a search’s pattern claim, once, on the claim alone and against the same reference, with no guidance (R11-P1-78)', async () => {
     const judgings = new InMemoryChangeJudgings();
     const requests = changeJudgingRequestsFor(judgings);
-    const asked = { ...requestOf('candidate_1'), claim: 'It skips no step.' };
+    const asked = {
+      ...requestOf('candidate_1'),
+      claim: { text: 'It skips no step.', marks: ONE_CLAIM_MARK },
+    };
 
     await requests.request(asked);
     await requests.request(asked);
@@ -72,8 +78,7 @@ describe('RequestChangeJudging', () => {
     const requests = changeJudgingRequestsFor(judgings);
     const asked = {
       ...requestOf('candidate_1'),
-      claim: 'It skips no step.',
-      claimMarks: TWO_CLAIM_MARKS,
+      claim: { text: 'It skips no step.', marks: TWO_CLAIM_MARKS },
     };
 
     await requests.request(asked);
