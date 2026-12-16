@@ -61,8 +61,20 @@ vi.mock('@/hooks/api/useRunners', () => ({
 vi.mock('@/hooks/api/useCustomSettingsPages', () => ({
   useCustomSettingsPages: () => ({ data: [] }),
 }));
+vi.mock('@/hooks/api/useNewerBuild', () => ({
+  useNewerBuild: () => false,
+}));
 vi.mock('@/hooks/api/useSession', () => ({
-  useSession: () => ({ data: { user: { email: 'dev@example.com' } } }),
+  useSession: () => ({
+    data: {
+      user: {
+        id: 'u_dev',
+        name: 'Dev Person',
+        email: 'dev@example.com',
+        image: null,
+      },
+    },
+  }),
 }));
 
 const mockWorkspace = vi.mocked(useWorkspace);
