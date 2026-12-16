@@ -102,7 +102,9 @@ function Step({ step, action, disabled }: StepProps) {
               }
             }}
           >
-            <div className={cn('min-h-0', clipped && 'overflow-hidden')}>
+            <div
+              className={cn('min-h-0 min-w-0', clipped && 'overflow-hidden')}
+            >
               <div
                 className={cn('pt-4', disabled && 'opacity-50')}
                 inert={disabled}
