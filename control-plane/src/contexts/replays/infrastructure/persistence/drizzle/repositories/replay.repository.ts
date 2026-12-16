@@ -600,6 +600,12 @@ export class DrizzleReplayRepository implements ReplayRepository {
     return this.withEntries(eq(replay.state, 'paused'));
   }
 
+  pausedAtStation(stationId: StationId): Promise<readonly Replay[]> {
+    return this.withEntries(
+      and(eq(replay.state, 'paused'), eq(replay.stationId, stationId.value)),
+    );
+  }
+
   async newestJudgedElsewhere(
     teamId: TeamId,
     judgedBy: string,

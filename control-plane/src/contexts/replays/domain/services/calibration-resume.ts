@@ -99,11 +99,23 @@ const restOf = (
     perSession?.sameCurrencyAs(runs)
       ? judgingCost(perSession, sessions)
       : Money.none(runs.currency);
+  // Unpriced for the station, the judge is priced by what its sessions on this calibration cost, so the rest never resumes short of its judging.
+  const ownSession =
+    paused.judgedRuns > 0 && paused.judgingSpent.amount > 0
+      ? paused.judgingSpent.scaledUp(1, paused.judgedRuns)
+      : null;
+  const planned = price.judging?.sameCurrencyAs(runs)
+    ? price.judging
+    : ownSession;
 
   return {
     runs,
-    judging: judgingAt(price.judging),
-    expectedJudging: judgingAt(price.judgingMean ?? price.judging),
+    judging: judgingAt(planned),
+    expectedJudging: judgingAt(
+      price.judging?.sameCurrencyAs(runs)
+        ? (price.judgingMean ?? price.judging)
+        : ownSession,
+    ),
   };
 };
 

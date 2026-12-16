@@ -199,14 +199,27 @@ describe('calibrationResumeOf', () => {
     ).toBe('paused');
   });
 
-  it('prices no judging for a judge with no session priced yet', () => {
+  it('prices the judging left by the calibration’s own sessions when the station’s judge is unpriced, and none without any', () => {
     const decision = resumed(
       calibrationResumeOf(
         terms({ threshold: written(50), price: { ...PRICE, judging: null } }),
       ),
     );
 
-    expect(decision?.needed).toEqual(REST_RUNS);
-    expect(decision?.judgingPart).toEqual(USD(0.5));
+    // Its ten judged runs cost 0.50 USD: the forty sessions left are priced at 0.05 USD each.
+    expect(decision?.needed).toEqual(NEEDED);
+    expect(decision?.judgingPart).toEqual(USD(0.5).plus(REST_JUDGING));
+
+    const unjudged = resumed(
+      calibrationResumeOf(
+        terms({
+          threshold: written(50),
+          price: { ...PRICE, judging: null },
+          paused: { ...PAUSED, judgingSpent: USD(0) },
+        }),
+      ),
+    );
+
+    expect(unjudged?.needed).toEqual(REST_RUNS);
   });
 });

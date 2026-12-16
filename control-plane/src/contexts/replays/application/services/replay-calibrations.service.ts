@@ -1120,8 +1120,8 @@ export class ReplayCalibrations {
    */
   async pausedAt(set: ReplaySet): Promise<Replay | null> {
     const { stationId } = set.station;
-    const paused = (await this.replays.paused()).find((each) =>
-      each.station.stationId.equals(stationId),
+    const paused = (await this.replays.pausedAtStation(stationId)).find(
+      (each) => each.isPaused,
     );
 
     if (paused) {
