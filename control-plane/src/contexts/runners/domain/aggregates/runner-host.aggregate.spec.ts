@@ -8,6 +8,7 @@ import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -135,6 +136,27 @@ const reportedReady = (host: RunnerHost, source: CredentialSource, at: Date) =>
   reportedThrough(host, source, at, [], WorkspaceId.of('ws_1'), READY);
 
 describe('RunnerHost', () => {
+  it('has updated an image since a sandbox made from an older digest of it, until it reports none', () => {
+    const image = RunnerImage.of('ghcr.io/acme/runner:main');
+    const made = RunnerImage.of(`ghcr.io/acme/runner@sha256:${'a'.repeat(64)}`);
+    const served = `ghcr.io/acme/runner@sha256:${'b'.repeat(64)}`;
+    const host = firstHeartbeat([
+      {
+        image: image.value,
+        digest: served,
+        isDefault: true,
+        harnesses: [CLAUDE_CODE],
+      },
+    ]);
+
+    expect(host.updatedImageSince(image, made)).toBe(true);
+    expect(host.updatedImageSince(image, RunnerImage.of(served))).toBe(false);
+    expect(
+      host.updatedImageSince(RunnerImage.of('ghcr.io/acme/other:main'), made),
+    ).toBe(false);
+    expect(firstHeartbeat(READY).updatedImageSince(image, made)).toBe(false);
+  });
+
   it('keeps what it has to say from before when it changes again', () => {
     const ready = firstHeartbeat(READY, ['sandbox_1']);
     const changed = reportingSandboxes(ready, later(1_000), []);

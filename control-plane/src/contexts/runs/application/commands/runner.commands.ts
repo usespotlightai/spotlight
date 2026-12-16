@@ -104,5 +104,6 @@ export class ClaimHostWorkCommand {
     readonly host: string,
     readonly image: string,
     readonly sandbox: string | null = null,
+    readonly sandboxDigest: string | null = null,
   ) {}
 }

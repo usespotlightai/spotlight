@@ -78,6 +78,16 @@ export class HostImage {
     return this.isSupported && this.harnesses.length > 0;
   }
 
+  updatedSince(madeFrom: RunnerImage): boolean {
+    return (
+      this.isSupported &&
+      this.digest !== null &&
+      madeFrom.isPinned &&
+      this.digest.repository === madeFrom.repository &&
+      !this.digest.equals(madeFrom)
+    );
+  }
+
   get running(): RunningImage {
     return RunningImage.of(this.image, this.isDefault);
   }

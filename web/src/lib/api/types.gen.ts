@@ -1855,6 +1855,10 @@ export type ClaimHostWorkRequestDto = {
    * A live sandbox of this host that has no run in it. The claim then takes only a queued run of the working copy key that sandbox keeps, and delivers it into that sandbox. The sandbox already holds a capacity slot.
    */
   sandbox?: string;
+  /**
+   * The image, by digest, that `sandbox` was made from. When the host now serves `image` at another digest, a run that waits for the sandbox moves to a new sandbox from the updated image, with the same working copy.
+   */
+  sandboxDigest?: string;
 };
 
 export type HostClaimResponseDto = {

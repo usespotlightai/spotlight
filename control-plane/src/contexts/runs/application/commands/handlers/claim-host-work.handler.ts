@@ -26,6 +26,7 @@ import {
 import type { ClaimsTaken } from '@runs/application/services/claims-taken.service';
 import type { LongPoll } from '@runs/application/services/long-poll';
 import type { RunClaims } from '@runs/application/services/run-claims.service';
+import type { RunnerUpdateMarks } from '@runs/application/services/runner-update-marks.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import type { WorkingCopyArchiveRepository } from '@runs/domain/repositories/working-copy-archive.repository';
@@ -110,6 +111,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     private readonly sandboxHosts: SandboxHostsPort,
     private readonly archives: WorkingCopyArchiveRepository,
     private readonly warmSlots: WarmSlotsPort,
+    private readonly runnerUpdates: RunnerUpdateMarks,
   ) {}
 
   async execute(command: ClaimHostWorkCommand): Promise<HostClaimDto> {
@@ -173,7 +175,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       let claimed: Claimed | null = null;
       try {
         claimed = into
-          ? await this.claimedInto(started.runnerId, command.host, into, until)
+          ? await this.claimedInto(started.runnerId, command, into, until)
           : await this.claimed(started.runnerId, command.host, until);
       } finally {
         if (claimed?.kind !== 'work') {
@@ -486,10 +488,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
 
   private async claimedInto(
     runner: RunnerId,
-    host: string,
+    command: ClaimHostWorkCommand,
     into: SandboxTakingRuns,
     until: Date,
   ): Promise<Claimed | null> {
+    const { host } = command;
     const registered = await this.claimants.registeredClaimantOf(
       runner,
       this.clock.now(),
@@ -500,6 +503,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     }
 
     if ('warmFor' in into) {
+      if (await this.madeFromAnOlderImage(command)) {
+        await this.sandboxes.drain(into.id);
+        return null;
+      }
+
       return this.claimedIntoWarm(runner, registered, host, into, until);
     }
 
@@ -514,6 +522,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
 
     if (queued.some((each) => !ClaimOrder.fits(each, claimant))) {
       await this.sandboxes.drain(into.id);
+      return null;
+    }
+
+    if (await this.madeFromAnOlderImage(command)) {
+      await this.replacedOnceARunWaits(claimant, into, until);
       return null;
     }
 
@@ -545,6 +558,50 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
 
     return this.heldOrDropped(found, runner, into.id, (forRun, at) =>
       this.sandboxes.holdInSandbox(into.id, forRun({ host }), at),
+    );
+  }
+
+  private async madeFromAnOlderImage(
+    command: ClaimHostWorkCommand,
+  ): Promise<boolean> {
+    if (command.sandboxDigest === null) {
+      return false;
+    }
+
+    return this.sandboxes.imageUpdatedSince(
+      command.host,
+      command.image,
+      command.sandboxDigest,
+    );
+  }
+
+  private async replacedOnceARunWaits(
+    claimant: Claimant,
+    into: { readonly id: string; readonly key: string },
+    until: Date,
+  ): Promise<void> {
+    const { workspaceId } = claimant;
+    const waits = await this.polls.polled(
+      async () =>
+        (await this.claims.waitsFor(claimant, this.clock.now()))
+          ? 'waits'
+          : null,
+      [workIn(workspaceId.value)],
+      until,
+    );
+
+    if (waits === null) {
+      return;
+    }
+
+    await this.sandboxes.drain(into.id);
+    await this.runnerUpdates.moved(
+      await this.runs.queuedWithKey(
+        workspaceId,
+        WorkingCopyKey.parse(into.key),
+      ),
+      into.id,
+      this.clock.now(),
     );
   }
 

@@ -6,6 +6,7 @@ import type {
   HOOK_CALLED,
   PROVISION_FAILED,
   RUN_PAUSED,
+  RUNNER_UPDATED,
   TOOL_METERED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import type { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
@@ -51,6 +52,10 @@ interface HookUnbriefedFacts {
   readonly hook: string;
 }
 
+interface RunnerUpdatedFacts {
+  readonly type: typeof RUNNER_UPDATED;
+}
+
 interface ToolMeteredFacts {
   readonly type: typeof TOOL_METERED;
   readonly call: MeteredToolCall;
@@ -62,7 +67,8 @@ export type ControlPlaneFacts =
   | RunPausedFacts
   | ToolMeteredFacts
   | HookBriefedFacts
-  | HookUnbriefedFacts;
+  | HookUnbriefedFacts
+  | RunnerUpdatedFacts;
 
 export interface UnreadableFacts {
   readonly type: 'unreadable';

@@ -3,6 +3,7 @@ import {
   HostImage,
   type ReportedImage,
 } from '@runners/domain/value-objects/host-image.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { describe, expect, it } from 'vitest';
 
 const DIGEST = `ghcr.io/acme/widgets@sha256:${'b'.repeat(64)}`;
@@ -53,6 +54,30 @@ describe('HostImage', () => {
     expect(image.digest).toBeNull();
     expect(image.release).toBeNull();
     expect(image.unavailableReason).toBeNull();
+  });
+
+  it('is updated since a sandbox made from another digest of its repository', () => {
+    const served = reported({ digest: DIGEST });
+    const older = RunnerImage.of(
+      `ghcr.io/acme/widgets@sha256:${'a'.repeat(64)}`,
+    );
+
+    expect(served.updatedSince(older)).toBe(true);
+    expect(served.updatedSince(RunnerImage.of(DIGEST))).toBe(false);
+    expect(
+      served.updatedSince(
+        RunnerImage.of(`ghcr.io/acme/other@sha256:${'a'.repeat(64)}`),
+      ),
+    ).toBe(false);
+    expect(
+      served.updatedSince(RunnerImage.of('ghcr.io/acme/widgets:main')),
+    ).toBe(false);
+    expect(reported().updatedSince(older)).toBe(false);
+    expect(
+      reported({ digest: DIGEST, unavailableReason: 'gone' }).updatedSince(
+        older,
+      ),
+    ).toBe(false);
   });
 
   it('is not served when the host cannot use it', () => {

@@ -38,6 +38,7 @@ import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
@@ -170,6 +171,28 @@ export class Sandboxes
           fingerprint: found.warm.fingerprint,
         }
       : null;
+  }
+
+  async imageUpdatedSince(
+    hostId: string,
+    image: string,
+    madeFrom: string,
+  ): Promise<boolean> {
+    if (
+      !RunnerImage.isWellFormed(image) ||
+      !RunnerImage.isWellFormed(madeFrom)
+    ) {
+      return false;
+    }
+
+    const host = await this.hosts.find(HostId.of(hostId));
+
+    return (
+      host?.updatedImageSince(
+        RunnerImage.of(image),
+        RunnerImage.of(madeFrom),
+      ) ?? false
+    );
   }
 
   holdInSandbox(

@@ -853,6 +853,10 @@ func (p *pool) Claim(ctx context.Context, offer protocol.HostClaim) (*protocol.A
 
 	if offer.Sandbox != "" {
 		select {
+		case p.offered <- offer:
+		default:
+		}
+		select {
 		case assignment := <-p.into:
 			return &assignment, nil
 		case <-time.After(20 * time.Millisecond):
@@ -1330,6 +1334,41 @@ func TestDeliversTheNextRunIntoTheLiveSandbox(t *testing.T) {
 	if len(engine.workSandboxes()) != 1 {
 		t.Errorf("started %d containers for two runs of one sandbox", len(engine.workSandboxes()))
 	}
+}
+
+func TestClaimsIntoALiveSandboxWithTheDigestItWasMadeFrom(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	id := liveSandbox(t, engine, pool, options(t))
+	made := engine.sandbox(id).Labels[serve.LabelDigest]
+
+	eventually(t, "a claim into the sandbox", func() bool {
+		for len(pool.offered) > 0 {
+			if offer := <-pool.offered; offer.Sandbox == "sandbox_a" {
+				if offer.SandboxDigest != made || made != "runner@sha256:"+strings.Repeat("a", 64) {
+					t.Fatalf("claimed into the sandbox made from %s with %+v", made, offer)
+				}
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestReportsTheNewDigestOfATagRebuiltOnTheHost(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	serving(t, options(t), engine, pool)
+	eventually(t, "the image served", func() bool {
+		each, ok := pool.reported("runner:1")
+		return ok && each.Digest == "runner@sha256:"+strings.Repeat("a", 64)
+	})
+
+	rebuilt := sandbox.Image{ID: "sha256:" + strings.Repeat("c", 64)}
+	engine.set(func(e *fakeEngine) { e.images["runner:1"] = rebuilt })
+
+	eventually(t, "the rebuilt image reported", func() bool {
+		each, _ := pool.reported("runner:1")
+		return each.Digest == "runner@"+rebuilt.ID
+	})
 }
 
 func TestRenewsTheNextRunsLeaseUntilTheRunnerTakesItsAssignment(t *testing.T) {

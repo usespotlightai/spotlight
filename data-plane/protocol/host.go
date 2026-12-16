@@ -46,9 +46,10 @@ type RunnerRequirement struct {
 }
 
 type HostClaim struct {
-	Host    string `json:"host"`
-	Image   string `json:"image"`
-	Sandbox string `json:"sandbox,omitempty"`
+	Host          string `json:"host"`
+	Image         string `json:"image"`
+	Sandbox       string `json:"sandbox,omitempty"`
+	SandboxDigest string `json:"sandboxDigest,omitempty"`
 }
 
 type HostImage struct {

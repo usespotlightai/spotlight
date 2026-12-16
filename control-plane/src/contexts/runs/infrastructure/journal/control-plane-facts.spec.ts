@@ -38,6 +38,17 @@ describe('control-plane journal facts', () => {
     ).toEqual({ type: 'run.paused', resumesAtOnce: true });
   });
 
+  it('words a move to the host’s updated runner in one line', () => {
+    const data = encodedFacts({ type: 'runner.updated', at: AT });
+
+    expect(controlPlaneFactsOf({ type: 'runner.updated', data })).toEqual({
+      type: 'runner.updated',
+    });
+    expect(
+      journalEntryText({ type: 'runner.updated', message: null, data }),
+    ).toBe('Moved to the updated runner.');
+  });
+
   it('reads back what a tool reported its model used, and words it', () => {
     const call = {
       attempt: 1,

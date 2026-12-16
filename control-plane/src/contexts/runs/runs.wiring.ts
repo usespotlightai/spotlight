@@ -323,6 +323,7 @@ import { RunRequesterLabels } from '@runs/application/services/run-requester-lab
 import { RunTitles } from '@runs/application/services/run-titles.service';
 import { RunViewing } from '@runs/application/services/run-viewing.service';
 import { RunnerLeases } from '@runs/application/services/runner-leases.service';
+import { RunnerUpdateMarks } from '@runs/application/services/runner-update-marks.service';
 import { Runs } from '@runs/application/services/runs.service';
 import { SandboxArchives } from '@runs/application/services/sandbox-archives.service';
 import { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
@@ -1375,7 +1376,14 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     SANDBOX_HOSTS,
     WORKING_COPY_ARCHIVE_REPOSITORY,
     WARM_SLOTS,
+    RunnerUpdateMarks,
   ]),
+
+  {
+    provide: RunnerUpdateMarks,
+    inject: [RUN_JOURNAL],
+    useFactory: (journal: RunJournalPort) => new RunnerUpdateMarks(journal),
+  },
 
   {
     provide: NetworkCallClaims,
