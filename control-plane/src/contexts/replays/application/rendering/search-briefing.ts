@@ -41,6 +41,8 @@ interface PatternEvidence {
   readonly provesOnCanary: boolean;
   // The unused skills and tools, such as `skill deploy-runbook`, when replays here do not track live work, so only removing them is tried.
   readonly onlyRemoves?: readonly string[] | null;
+  // The cheaper models a cost pattern's search tries, cheapest first (R11-P2-75).
+  readonly ladder?: readonly string[];
 }
 
 const CANARY_AIM = `## What counts as better\n\nThis search was asked to fix one pattern of the station that no replay can show, so a canary on the station's live tasks proves the fix, not these replays. Propose the one change that removes the pattern's cause. Spotlight replays it only on the station's other tasks, to bound how much success it could cost there; a change that loses badly there is out.`;
@@ -51,6 +53,14 @@ const SEEDED_CANARY_AIM = `## What counts as better\n\nThis search was asked to 
 // Replays here do not track live work, so only removing what no run used is tried, on a canary (R11-P2-61).
 const lowRiskAimOf = (parts: readonly string[]): string =>
   `## What counts as better\n\nThis station's replays do not track live work, so a canary on the station's live tasks proves the fix, and Spotlight takes only a low-risk change. Propose one candidate that removes only these unused parts and changes nothing else: ${parts.map((each) => `\`${each}\``).join(', ')}. Spotlight rejects any other change.`;
+
+// A cost pattern's search steps down the cost ladder: one candidate per cheaper model, replayed cheapest first until one holds (R11-P2-75).
+const ladderOf = (ladder: readonly string[] | undefined): string[] =>
+  ladder === undefined || ladder.length === 0
+    ? []
+    : [
+        `## The models to try\n\nThis search tries cheaper models on the same work, one candidate each: ${ladder.map((each) => `\`${each}\``).join(', ')}. Propose them in that order, cheapest first. Each candidate changes only the block's \`model\`, and its \`effort\` where that model needs another. Spotlight replays them one at a time and stops at the first that cuts the pattern within the regression limit. It rejects any other change.`,
+      ];
 
 const AIMS: Readonly<Record<SearchObjective, string>> = {
   success: `## What counts as better\n\nA candidate is better when it succeeds on more tasks. Where two succeed as often, the cheaper one per run is better.`,
@@ -156,6 +166,7 @@ export const SearchBriefing = {
             : CANARY_AIM
           : AIMS[facts.objective],
       ...patternOf(facts.pattern),
+      ...ladderOf(facts.pattern?.ladder),
       ...askedOf(facts.asks),
       ...lessonsOf(facts.lessons),
       ...foundOf(facts.configCauses),

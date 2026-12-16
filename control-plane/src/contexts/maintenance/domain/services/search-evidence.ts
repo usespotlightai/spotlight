@@ -30,6 +30,8 @@ export interface SearchEvidence {
   readonly recent: PatternRecent | null;
   // Its signal is a failing tool call, so a fix shows as fewer tool errors.
   readonly countsToolErrors: boolean;
+  // Its signal is a run's cost, so a fix is a cheaper config.
+  readonly lowersCost: boolean;
   // The claim a judge marks on every replayed run of the search, for a pattern of corrections.
   readonly claim: string | null;
 }
@@ -156,6 +158,7 @@ const correctionEvidenceOf = (
     ),
     recent: recentCorrectionsOf(pattern, now),
     countsToolErrors: false,
+    lowersCost: false,
     claim: defined.signal.claim,
   };
 };
@@ -214,6 +217,7 @@ export const searchEvidenceOf = (
       runs: runsOf(pattern),
       recent: null,
       countsToolErrors: false,
+      lowersCost: false,
       claim: null,
     };
   }
@@ -231,6 +235,7 @@ export const searchEvidenceOf = (
     runs: runsOf(pattern),
     recent: recentOf(pattern, now),
     countsToolErrors: evidence.finding.detector === 'failing-tool-call',
+    lowersCost: evidence.finding.detector === 'cost-outlier',
     claim: null,
   };
 };

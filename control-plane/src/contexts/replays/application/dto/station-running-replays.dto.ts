@@ -1,5 +1,6 @@
 import type { MoneyDto } from '@replays/application/dto/replays.dto';
 import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
+import type { LadderRung } from '@replays/domain/services/cost-ladder';
 import type {
   PatternFailureKind,
   PatternProof,
@@ -20,6 +21,8 @@ export interface RunningSearchDto {
   readonly ceiling: MoneyDto;
   readonly plan: RunningSearchPlanDto;
   readonly pattern: RunningSearchPatternDto | null;
+  // The cheaper models a cost search tries, cheapest first, and how each went (R11-P2-75).
+  readonly ladder: readonly LadderRung[];
 }
 
 export interface RunningSearchPlanDto {

@@ -20,5 +20,6 @@ export const searchedPatternOf = (
   })),
   recent: evidence.recent && { ...evidence.recent },
   countsToolErrors: evidence.countsToolErrors,
+  lowersCost: evidence.lowersCost,
   claim: evidence.claim,
 });

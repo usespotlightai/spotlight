@@ -408,6 +408,7 @@ const CHANGE_TEST = {
       },
       failureKind: 'task-bound',
     },
+    ladder: [],
   },
   calibration: null,
   checks: [

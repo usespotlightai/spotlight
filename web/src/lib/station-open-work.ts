@@ -142,6 +142,20 @@ export const searchProgressOf = (search: RunningSearch): string => {
   return `${step.charAt(0).toUpperCase()}${step.slice(1)}, ${spentOf(search)}`;
 };
 
+const RUNG_TEXT: Record<RunningSearch['ladder'][number]['state'], string> = {
+  passed: 'passed',
+  failed: "didn't pass",
+  skipped: 'not needed',
+  replaying: 'replaying',
+  unproposed: 'not tried yet',
+};
+
+// The cheaper models a cost search tries one at a time, and how each went, in one sentence; null for any other search.
+export const searchLadderOf = (search: RunningSearch): string | null =>
+  search.ladder.length === 0
+    ? null
+    : `Trying cheaper models, cheapest first: ${search.ladder.map((each) => `${each.model} ${RUNG_TEXT[each.state]}`).join(', ')}.`;
+
 export const CALIBRATION_TITLE = 'Calibrating the station';
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>

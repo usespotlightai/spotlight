@@ -29,6 +29,8 @@ export const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     claimMarks: stored.claimMarks ?? TWO_CLAIM_MARKS,
     quiet: stored.quiet ?? false,
     replaysUntrusted: stored.replaysUntrusted ?? false,
+    lowersCost: stored.lowersCost ?? false,
+    ladder: stored.ladder ?? [],
   });
 
 export const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -50,4 +52,6 @@ export const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     claimMarks: aim.claimMarks,
     quiet: aim.quiet,
     replaysUntrusted: aim.replaysUntrusted,
+    lowersCost: aim.lowersCost,
+    ladder: [...aim.ladder],
   };

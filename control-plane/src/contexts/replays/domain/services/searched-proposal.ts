@@ -76,10 +76,30 @@ const lowRiskProblems = (
     ? [NOT_LOW_RISK]
     : [];
 
+// A search down the cost ladder tries only its rungs (R11-P2-75).
+const ladderProblems = (
+  aimed: AimedProposal | undefined,
+): readonly ConfigurationProblem[] =>
+  aimed?.aim.stepsDownTheLadder === true &&
+  !aimed.aim.isRung(aimed.changes, aimed.rung ?? '')
+    ? [
+        ConfigurationProblem.of({
+          path: '',
+          at: FieldPath.of(['station', 'model']),
+          reason:
+            aimed.rung === null || aimed.rung === undefined
+              ? `proposes more candidates than the ladder has: this search tries only ${aimed.aim.ladder.join(', ')}`
+              : `changes more than the model, or not to ${aimed.rung}: this search tries ${aimed.aim.ladder.join(', ')} in that order, one candidate each`,
+        }),
+      ]
+    : [];
+
 // The aim of a search whose replays may not track live work, and what a proposal changes from the seed.
 interface AimedProposal {
   readonly aim: PatternAim;
   readonly changes: readonly StationChange[];
+  // The model the next candidate of a search down the cost ladder must try.
+  readonly rung?: string | null;
 }
 
 export const nameProblem = (reason: string): ConfigurationProblem =>
@@ -150,6 +170,7 @@ export const searchedProposalOf = (input: {
         ? [UNCHANGED]
         : []),
       ...(input.proposed.ok ? lowRiskProblems(input.aimed) : []),
+      ...(input.proposed.ok ? ladderProblems(input.aimed) : []),
     ],
     input.proposed.ok
       ? hidingFindingsOf({

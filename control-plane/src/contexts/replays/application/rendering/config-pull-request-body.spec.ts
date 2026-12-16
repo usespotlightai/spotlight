@@ -150,6 +150,28 @@ const FACTS = {
 };
 
 describe('ConfigPullRequestBody', () => {
+  it('says which cheaper models a cost search tried, one short sentence each (R11-P2-75)', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      ladder: [
+        { model: 'claude-haiku-5-5', state: 'failed' },
+        { model: 'claude-sonnet-5-5', state: 'passed' },
+      ],
+    });
+
+    expect(body).toContain(
+      [
+        '## Models tried',
+        '',
+        'The search tried cheaper models one at a time, cheapest first.',
+        '',
+        "- `claude-haiku-5-5`: didn't pass.",
+        '- `claude-sonnet-5-5`: passed.',
+      ].join('\n'),
+    );
+    expect(ConfigPullRequestBody.of(FACTS)).not.toContain('## Models tried');
+  });
+
   it('fences the agent’s hypothesis in a fence longer than any backtick run in it', () => {
     const body = ConfigPullRequestBody.of(FACTS);
 

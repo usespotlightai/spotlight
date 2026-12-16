@@ -11,6 +11,11 @@ import type {
   StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
 import type { CalibrationOutcome } from '@replays/domain/services/calibration-stop';
+import {
+  type LadderRung,
+  RUNG_STATES,
+  type RungState,
+} from '@replays/domain/services/cost-ladder';
 import type { PatternReproduction } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
@@ -176,6 +181,23 @@ export class RunningReplayCheckPlanResponseDto {
   }
 }
 
+export class LadderRungResponseDto {
+  @ApiProperty({ example: 'claude-sonnet-5-5' })
+  readonly model: string;
+
+  @ApiProperty({
+    enum: RUNG_STATES,
+    description:
+      'passed; failed: did not pass; skipped: not tried, as a cheaper model passed; replaying; unproposed: not tried yet',
+  })
+  readonly state: RungState;
+
+  constructor(rung: LadderRung) {
+    this.model = rung.model;
+    this.state = rung.state;
+  }
+}
+
 export class StationRunningSearchResponseDto {
   @ApiProperty()
   readonly searchId: string;
@@ -239,6 +261,13 @@ export class StationRunningSearchResponseDto {
   })
   readonly pattern: RunningSearchPatternResponseDto | null;
 
+  @ApiProperty({
+    type: [LadderRungResponseDto],
+    description:
+      'The cheaper models a cost search tries one at a time, cheapest first; empty for any other search',
+  })
+  readonly ladder: LadderRungResponseDto[];
+
   constructor(search: RunningSearchDto) {
     this.searchId = search.searchId;
     this.trigger = search.trigger;
@@ -253,6 +282,7 @@ export class StationRunningSearchResponseDto {
     this.pattern = search.pattern
       ? new RunningSearchPatternResponseDto(search.pattern)
       : null;
+    this.ladder = search.ladder.map((each) => new LadderRungResponseDto(each));
   }
 }
 

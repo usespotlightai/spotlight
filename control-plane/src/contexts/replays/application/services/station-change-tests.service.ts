@@ -4,6 +4,7 @@ import type {
   StationChangeTestRequest,
   StationChangeTestScope,
 } from '@replays/application/contracts/station-change-tests.contract';
+import type { HarnessModelsPort } from '@replays/application/ports/harness-models.port';
 import type {
   LinesPort,
   StationView,
@@ -176,6 +177,7 @@ export class StationChangeTests {
     private readonly drifts: StationSourceDrifts,
     private readonly cancelling: CancelSearch,
     private readonly usage: SetUsage,
+    private readonly models: HarnessModelsPort,
   ) {}
 
   // The fingerprints of the station's live config, which a request is tested against, with and without its judge; null while it has none.
@@ -314,16 +316,20 @@ export class StationChangeTests {
         needed: policy.gateTasks,
         waitDays: policy.gateWaitDays,
       });
+    const stepped =
+      proven && 'ask' in opening
+        ? await this.ladderOf(proven, live, request)
+        : proven;
     let aim =
-      proven?.quiet === true && !byPerson
-        ? await this.quietAimOf(proven, {
+      stepped?.quiet === true && !byPerson
+        ? await this.quietAimOf(stepped, {
             set,
             schedule,
             policy,
             live,
             request,
           })
-        : proven;
+        : stepped;
     const refusal = requestRefusalOf({
       resultPending: await resultPendingAt(
         stationId,
@@ -425,6 +431,9 @@ export class StationChangeTests {
     }
 
     const { ready } = checked;
+
+    aim = aim?.fundedBy(ready.budget.perIteration) ?? null;
+
     const candidate =
       'proposal' in opening
         ? this.candidateOf(ready.id, ready.set.station, opening.proposal, 1)
@@ -905,6 +914,22 @@ export class StationChangeTests {
     return { requestLimit: { perDay, resetsAt } };
   }
 
+  // A cost pattern's search for Spotlight's ask, which an agent runs, steps down the cheaper models the station's harness runs (R11-P2-75).
+  private async ladderOf(
+    aim: PatternAim,
+    live: LiveConfig,
+    request: StationChangeTestRequest,
+  ): Promise<PatternAim> {
+    const { model, harness } = live.block.value;
+
+    return request.mode === 'search' && typeof harness === 'string'
+      ? aim.climbingDownFrom(
+          model,
+          await this.models.of(request.workspaceId, harness),
+        )
+      : aim;
+  }
+
   private readinessOf(input: ReadinessAsk): Promise<SearchReadiness> {
     const { aim } = input;
 
@@ -913,8 +938,8 @@ export class StationChangeTests {
       schedule: input.schedule,
       policy: input.policy,
       stationAgent: input.live.agent,
-      // One agent iteration proposes the change a canary tries.
-      iterations: aim?.provesOnCanary ? 1 : input.policy.iterations,
+      iterations: aim?.searchesInOneIteration ? 1 : input.policy.iterations,
+      perIteration: aim?.ladderCandidates ?? null,
       agentless: input.request.mode === 'test',
       aim,
     });

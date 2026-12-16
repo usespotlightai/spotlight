@@ -1,4 +1,5 @@
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -10,6 +11,7 @@ import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-si
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
+import { rungPasses } from '@replays/domain/services/cost-ladder';
 import {
   dropsPattern,
   type PatternDrop,
@@ -27,11 +29,14 @@ import {
   type SeenRun,
   searchRunEnding,
 } from '@replays/domain/services/search-reconciliation';
+import { scoresOf } from '@replays/domain/services/search-scores';
 import { unstartedTasksOf } from '@replays/domain/services/started-runs';
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -75,6 +80,7 @@ export class RecordSearchProgress {
     private readonly healths: SetHealths,
     private readonly calibrations: ReplayCalibrations,
     private readonly signalled: SignalledReplays,
+    private readonly thresholds: SearchThresholds,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -92,8 +98,14 @@ export class RecordSearchProgress {
       async (search, read) => {
         const replays = await this.replays.ofSearch(search.id);
         const replay = replays.find((each) => each.id.equals(event.replayId));
-        const { minGain } = await this.healths.standardAt(search.station);
+        const { minGain, threshold } = await this.healths.standardAt(
+          search.station,
+        );
         const outcomes = replays.map((each) => each.outcome());
+        const improved =
+          search.aim === null || search.aim.provesOnCanary
+            ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
+            : this.cutPattern(search, event.replayId, read.drops);
 
         return search.recordReplayEndState(
           event.replayId,
@@ -106,9 +118,14 @@ export class RecordSearchProgress {
               },
           this.clock.now(),
           this.runIds,
-          search.aim === null || search.aim.provesOnCanary
-            ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
-            : this.cutPattern(search, event.replayId, read.drops),
+          search.stepsDownTheLadder
+            ? await this.rungPassed(search, event.replayId, {
+                cut: improved,
+                outcomes,
+                minGain,
+                threshold,
+              })
+            : improved,
           seedJudgedNone(search, event.replayId, outcomes),
           await this.seedUncalibrated(search, event.replayId, replays),
         );
@@ -211,6 +228,40 @@ export class RecordSearchProgress {
   }
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());
+
+  // On a cost ladder, a rung passed once it also regressed on no more searched tasks than the limit allows, so that a dearer rung is tried after it (R11-P2-75).
+  private async rungPassed(
+    search: Search,
+    replayId: ReplayId,
+    read: {
+      readonly cut: boolean;
+      readonly outcomes: readonly ReplayOutcome[];
+      readonly minGain: number;
+      readonly threshold: ReplayThreshold | null;
+    },
+  ): Promise<boolean> {
+    const proposal = search.proposals.find((each) => each.replay.is(replayId));
+
+    if (!proposal || !read.cut) {
+      return false;
+    }
+
+    const scored = scoresOf(
+      search,
+      read.outcomes,
+      read.minGain,
+    ).candidates.find((each) => each.candidateId.equals(proposal.candidateId));
+
+    return rungPasses({
+      cut: read.cut,
+      regressions: scored?.regressions.searched ?? null,
+      threshold: this.thresholds.thresholdOf(
+        search,
+        read.threshold,
+        await this.thresholds.sizingOf(search),
+      ),
+    });
+  }
 
   // In a pattern search, a candidate improved when its searched replays cut the pattern against the seed's.
   private cutPattern(

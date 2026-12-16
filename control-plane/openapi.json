@@ -55226,6 +55226,30 @@
           "failureKind"
         ]
       },
+      "LadderRungResponseDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "example": "claude-sonnet-5-5"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "skipped",
+              "replaying",
+              "unproposed"
+            ],
+            "description": "passed; failed: did not pass; skipped: not tried, as a cheaper model passed; replaying; unproposed: not tried yet"
+          }
+        },
+        "required": [
+          "model",
+          "state"
+        ]
+      },
       "StationRunningSearchResponseDto": {
         "type": "object",
         "properties": {
@@ -55306,6 +55330,13 @@
                 "$ref": "#/components/schemas/RunningSearchPatternResponseDto"
               }
             ]
+          },
+          "ladder": {
+            "description": "The cheaper models a cost search tries one at a time, cheapest first; empty for any other search",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LadderRungResponseDto"
+            }
           }
         },
         "required": [
@@ -55319,7 +55350,8 @@
           "spent",
           "ceiling",
           "plan",
-          "pattern"
+          "pattern",
+          "ladder"
         ]
       },
       "RunningCalibrationResponseDto": {

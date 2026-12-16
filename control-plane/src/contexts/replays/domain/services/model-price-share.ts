@@ -18,7 +18,8 @@ const FAMILY_PRICES: readonly {
   { family: /\bhaiku\b/, cents: 100 },
 ];
 
-const priceOf = (model: string | null): number | null =>
+// A model's list price, in US cents per million input tokens; null for a model not priced here.
+export const listPriceOf = (model: string | null): number | null =>
   model === null
     ? null
     : (FAMILY_PRICES.find((each) => each.family.test(model.toLowerCase()))
@@ -33,8 +34,8 @@ export const runShareOf = (changes: readonly StationChange[]): RunShare => {
   const model = changes.find(
     (each) => each.part === 'model' && each.kind === 'changed',
   );
-  const was = priceOf(model?.was ?? null);
-  const now = priceOf(model?.now ?? null);
+  const was = listPriceOf(model?.was ?? null);
+  const now = listPriceOf(model?.now ?? null);
 
   return was !== null && now !== null && now < was
     ? { parts: now, of: was }

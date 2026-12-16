@@ -18,5 +18,6 @@ export const patternAimOf = (pattern: SearchedPattern): PatternAim =>
     unused: pattern.unused ?? [],
     recent: pattern.recent ?? null,
     countsToolErrors: pattern.countsToolErrors ?? false,
+    lowersCost: pattern.lowersCost ?? false,
     claim: pattern.claim ?? null,
   });

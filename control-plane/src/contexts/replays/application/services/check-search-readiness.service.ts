@@ -127,6 +127,8 @@ export interface ReadinessInput {
   readonly policy: SearchPolicy;
   readonly stationAgent: SearchAgent | null;
   readonly iterations: number | null;
+  // The candidates each iteration proposes, when not the default: a cost ladder's rungs.
+  readonly perIteration?: number | null;
   readonly agentless: boolean;
   readonly aim?: PatternAim | null;
 }
@@ -169,6 +171,7 @@ export class CheckSearchReadiness {
           ceiling: policy.ceiling,
           iterations: input.iterations,
           repeats: policy.repeats,
+          perIteration: input.perIteration ?? null,
         });
     const id = SearchId.of(this.ids.generate());
     const sized = this.calibrations.controlSizingOf(

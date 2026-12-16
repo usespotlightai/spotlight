@@ -16,6 +16,7 @@ import {
   type RunningSearch,
   searchDetailOf,
   searchPatternOf,
+  searchLadderOf,
   searchPlanOf,
   searchProgressOf,
   searchTitleOf,
@@ -70,6 +71,7 @@ const SEARCH: RunningSearch = {
     judging: null,
   },
   pattern: null,
+  ladder: [],
 };
 
 describe('openPatternsAt', () => {
@@ -244,6 +246,21 @@ describe('a running search', () => {
       }),
     ).toBe(
       'Searching for a fix: Runs of Pricey cost more than they used to, and testing back-to-haiku-low',
+    );
+  });
+
+  it('says which cheaper models a cost search tried, in one sentence (R11-P2-75)', () => {
+    expect(searchLadderOf(SEARCH)).toBeNull();
+    expect(
+      searchLadderOf({
+        ...SEARCH,
+        ladder: [
+          { model: 'claude-haiku-5-5', state: 'failed' },
+          { model: 'claude-sonnet-5-5', state: 'passed' },
+        ],
+      }),
+    ).toBe(
+      "Trying cheaper models, cheapest first: claude-haiku-5-5 didn't pass, claude-sonnet-5-5 passed.",
     );
   });
 

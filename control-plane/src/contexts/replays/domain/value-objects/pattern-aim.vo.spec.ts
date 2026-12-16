@@ -428,3 +428,66 @@ describe('PatternAim low risk (R11-P2-61)', () => {
     ).toThrow(InvalidSearchError);
   });
 });
+
+describe('the cost ladder of a pattern aim (R11-P2-75)', () => {
+  const cost = (lowersCost = true) =>
+    PatternAim.of({
+      code: '{"detector":"cost-outlier"}',
+      shows: 'Runs cost more than they used to',
+      gate: 'yes',
+      tasks: [TaskId.of('a')],
+      runs: [],
+      lowersCost,
+    });
+  const model = (now: string) => ({
+    part: 'model',
+    name: null,
+    kind: 'changed' as const,
+    was: 'opus',
+    now,
+  });
+
+  it('steps down only for a cost pattern it proves by replay, each model once, and never on a canary', () => {
+    const ladder = cost().steppingDown(['haiku', 'sonnet']);
+
+    expect(ladder.stepsDownTheLadder).toBe(true);
+    expect(ladder.forCanary().stepsDownTheLadder).toBe(false);
+    expect(() => cost(false).steppingDown(['haiku'])).toThrow(
+      InvalidSearchError,
+    );
+    expect(() => cost().steppingDown(['haiku', 'haiku'])).toThrow(
+      InvalidSearchError,
+    );
+  });
+
+  it('takes a candidate as its rung only when it changes the model to that rung, and at most the effort with it', () => {
+    const ladder = cost().steppingDown(['haiku', 'sonnet']);
+
+    expect(ladder.isRung([model('haiku')], 'haiku')).toBe(true);
+    expect(
+      ladder.isRung(
+        [
+          model('haiku'),
+          {
+            part: 'effort',
+            name: null,
+            kind: 'changed',
+            was: 'high',
+            now: 'low',
+          },
+        ],
+        'haiku',
+      ),
+    ).toBe(true);
+    expect(ladder.isRung([model('sonnet')], 'haiku')).toBe(false);
+    expect(
+      ladder.isRung(
+        [
+          model('haiku'),
+          { part: 'prompt', name: null, kind: 'changed', was: 'a', now: 'b' },
+        ],
+        'haiku',
+      ),
+    ).toBe(false);
+  });
+});

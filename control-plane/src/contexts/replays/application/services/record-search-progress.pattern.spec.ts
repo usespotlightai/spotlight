@@ -5,6 +5,7 @@ import {
   IDS,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
+import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -57,6 +58,7 @@ describe('recording a pattern search’s replay that ended', () => {
         of: async () => null,
         dropsOf: async () => null,
       }),
+      partial<SearchThresholds>({}),
       IDS,
       CLOCK,
       TRANSACTION,
@@ -129,6 +131,7 @@ describe('recording a pattern search’s replay that ended', () => {
           return [];
         },
       }),
+      partial<SearchThresholds>({}),
       IDS,
       CLOCK,
       TRANSACTION,
@@ -202,6 +205,7 @@ describe('recording a pattern search’s replay that ended', () => {
           { taskId: own, shown: true },
         ],
       }),
+      partial<SearchThresholds>({}),
       IDS,
       CLOCK,
       TRANSACTION,

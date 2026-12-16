@@ -96,6 +96,8 @@ let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let liveBlock: Record<string, unknown>;
 let drift: SourceDrift;
+// The models the workspace's runners report for the station's harness.
+let harnessModels: readonly string[];
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
@@ -194,6 +196,7 @@ const tests = () => {
       TRANSACTION,
     ),
     usageFor(memory),
+    { of: async () => harnessModels },
   );
 };
 
@@ -324,6 +327,7 @@ const judgedTwice = async (
 };
 
 beforeEach(async () => {
+  harnessModels = [];
   drift = { kind: 'matches' };
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
@@ -1143,6 +1147,65 @@ describe('StationChangeTests', () => {
         ),
       ).toMatchObject({ outcome: 'refused', code: 'replay-off-live' });
       expect(searches()).toEqual([]);
+    });
+  });
+
+  describe('a cost pattern, which steps down the cost ladder (R11-P2-75)', () => {
+    const costAsk = {
+      mode: 'search' as const,
+      name: 'pattern-cost',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: '{"detector":"cost-outlier"}',
+        shows: 'Runs cost more than they used to',
+        gate: 'yes',
+        tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+        runs: [],
+        lowersCost: true,
+      }),
+    };
+
+    beforeEach(() => {
+      liveBlock = {
+        ...liveBlock,
+        harness: 'claude-code',
+        model: 'opus',
+        effort: 'high',
+      };
+      harnessModels = [
+        'claude-opus-5-5',
+        'claude-sonnet-5-5',
+        'claude-haiku-5-5',
+        'claude-haiku-4-5-20251001',
+      ];
+    });
+
+    it('plans one iteration with a candidate per cheaper model the harness runs, cheapest first', async () => {
+      unchanged();
+
+      expect(await asked(costAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim?.ladder).toEqual([
+        'claude-haiku-5-5',
+        'claude-sonnet-5-5',
+      ]);
+      expect(search.budget.iterations).toBe(1);
+      expect(search.budget.perIteration).toBe(2);
+    });
+
+    it('searches as before where the harness runs no cheaper model', async () => {
+      unchanged();
+      harnessModels = ['claude-opus-5-5'];
+
+      expect(await asked(costAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim?.stepsDownTheLadder).toBe(false);
+      expect(search.budget.iterations).toBe(policy.iterations ?? 3);
     });
   });
 

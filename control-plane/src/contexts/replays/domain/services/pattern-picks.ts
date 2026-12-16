@@ -161,12 +161,18 @@ export const patternHeldOutOf = (
     drops,
   );
 
-// screens: how far each candidate's searched replay cut the pattern.
+// The cheaper of two candidates that both pass, for a search down the cost ladder.
+const byCost = (one: Scored, other: Scored): number =>
+  (one.costPerRun ?? Number.POSITIVE_INFINITY) -
+  (other.costPerRun ?? Number.POSITIVE_INFINITY);
+
+// screens: how far each candidate's searched replay cut the pattern. cheapest: a search down the cost ladder picks the cheapest candidate that passes (R11-P2-75).
 export const patternPickOf = (
   scores: SearchScores,
   screens: ReadonlyMap<string, PatternDrop>,
   threshold: ReplayThreshold | null,
   constraints: PickConstraints,
+  cheapest = false,
 ): SearchPick => {
   if (constraints.stationGone) {
     return { outcome: 'declined', reason: 'station-gone' };
@@ -203,7 +209,8 @@ export const patternPickOf = (
       threshold,
       constraints,
     );
-  const passing = ranked.filter((each) => declineFor(each) === null);
+  const passed = ranked.filter((each) => declineFor(each) === null);
+  const passing = cheapest ? [...passed].sort(byCost) : passed;
   const fresh = passing.find(
     (each) =>
       !constraints.rejected.some((rejected) =>

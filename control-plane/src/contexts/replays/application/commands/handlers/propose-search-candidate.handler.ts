@@ -111,6 +111,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
               aimed: {
                 aim: seen.aim,
                 changes: validated.changedFrom.changes,
+                rung: seen.nextRung,
               },
             }
           : {}),

@@ -11604,6 +11604,14 @@ export type RunningSearchPatternResponseDto = {
   failureKind: 'task-bound' | 'station-wide' | 'rate' | 'unmeasured' | null;
 };
 
+export type LadderRungResponseDto = {
+  model: string;
+  /**
+   * passed; failed: did not pass; skipped: not tried, as a cheaper model passed; replaying; unproposed: not tried yet
+   */
+  state: 'passed' | 'failed' | 'skipped' | 'replaying' | 'unproposed';
+};
+
 export type StationRunningSearchResponseDto = {
   searchId: string;
   /**
@@ -11640,6 +11648,10 @@ export type StationRunningSearchResponseDto = {
    * Where it stands on the pattern it aims at; none when it aims at no pattern
    */
   pattern: RunningSearchPatternResponseDto | null;
+  /**
+   * The cheaper models a cost search tries one at a time, cheapest first; empty for any other search
+   */
+  ladder: Array<LadderRungResponseDto>;
 };
 
 export type RunningCalibrationResponseDto = {
