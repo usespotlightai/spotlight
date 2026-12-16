@@ -152,6 +152,8 @@ export const observabilityOf = (input: {
   readonly objective: SearchObjective;
   // A pattern whose signal is a failing tool call is fixed by fewer tool errors: the gate measures that cut, so the guard does not count it as hiding.
   readonly signalCountsToolErrors?: boolean;
+  // It only removes skills or tools its pattern proved no run used, so fewer errors or steps cannot be a failure it hid: the guard measures but flags nothing (R11-P2-70).
+  readonly removesOnlyUnused?: boolean;
 }): ObservabilityCheck | null => {
   const watched = WATCHED[input.objective].filter(
     (measure) => !(input.signalCountsToolErrors && measure === 'tool-errors'),
@@ -179,6 +181,9 @@ export const observabilityOf = (input: {
   return {
     changes: changes.map(({ originals: _, ...change }) => change),
     outcomeUnchanged,
-    flagged: outcomeUnchanged === true && changes.some((each) => each.cut),
+    flagged:
+      input.removesOnlyUnused !== true &&
+      outcomeUnchanged === true &&
+      changes.some((each) => each.cut),
   };
 };

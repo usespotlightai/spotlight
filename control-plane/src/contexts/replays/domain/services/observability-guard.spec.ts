@@ -118,6 +118,35 @@ describe('observabilityOf', () => {
     ).toBe(true);
   });
 
+  it('measures but does not flag a candidate that only removes parts its pattern proved unused (R11-P2-70)', () => {
+    // As search 34d3f4de: removing the never-read deploy-runbook skill showed 21 tool errors against 38, and more steps.
+    const seed = entriesOf('seed', [
+      { task: 1, succeeded: true, errors: 20, steps: 560 },
+      { task: 2, succeeded: false, errors: 18, steps: 560 },
+    ]);
+    const candidate = entriesOf('candidate', [
+      { task: 1, succeeded: true, errors: 11, steps: 571 },
+      { task: 2, succeeded: false, errors: 10, steps: 570 },
+    ]);
+    const checked = (removesOnlyUnused: boolean) =>
+      observabilityOf({
+        candidate,
+        seed,
+        objective: 'pattern',
+        removesOnlyUnused,
+      });
+
+    expect(checked(true)).toMatchObject({
+      changes: [
+        { measure: 'tool-errors', seed: 38, candidate: 21, cut: true },
+        { measure: 'steps', seed: 1120, candidate: 1141, cut: false },
+      ],
+      outcomeUnchanged: true,
+      flagged: false,
+    });
+    expect(checked(false)?.flagged).toBe(true);
+  });
+
   it('does not flag fewer errors that come with more tasks succeeding', () => {
     const check = observabilityOf({
       candidate: entriesOf('candidate', [

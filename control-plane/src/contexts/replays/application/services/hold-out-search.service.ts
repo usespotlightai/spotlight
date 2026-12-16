@@ -3,7 +3,7 @@ import type { SignalledReplays } from '@replays/application/services/signalled-r
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import { scoresOf } from '@replays/domain/services/search-scores';
+import { changesAmong, scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -65,6 +65,7 @@ export class HoldOutSearch {
         search,
         (await this.replays.ofSearch(search.id)).map((each) => each.outcome()),
         minGain,
+        changesAmong(found),
       );
       const heldOutSearch = search.heldOutFrom(
         changedScoresOf(scores, seed, found),
