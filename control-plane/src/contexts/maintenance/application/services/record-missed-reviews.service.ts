@@ -3,6 +3,7 @@ import type {
   MissedReviewsPort,
   ReviewOnRecord,
 } from '@maintenance/application/ports/missed-reviews.port';
+import type { ReviewsBackfilledPort } from '@maintenance/application/ports/reviews-backfilled.port';
 import type { CorrectionRetractions } from '@maintenance/application/services/correction-retractions.service';
 import {
   type RecordCorrections,
@@ -16,8 +17,12 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 // A review newer than this is left to the webhook's own subscriber, which may not have recorded it yet.
 export const LEFT_TO_THE_WEBHOOK_MS = 60 * 60_000;
 
+// A later pass reads again this far before where the last clean pass got, in case a review was stored late; one already kept is skipped.
+export const BACKFILL_OVERLAP_MS = 60 * 60_000;
+
 // Records the reviews asking for changes that no correction keeps, as those dropped before R11-P3-3, by the rule the webhook's reviews follow now.
 // Every review on record counts, not only those before R11-P3-3 merged, since an install drops them until it runs R11-P3-3; one already kept is skipped.
+// A pass that fails on no review marks how far it got, so later passes read only newer reviews.
 export class RecordMissedReviews {
   constructor(
     private readonly missed: MissedReviewsPort,
@@ -25,6 +30,7 @@ export class RecordMissedReviews {
     private readonly withoutRun: Pick<CorrectionsWithoutRunPort, 'keptIn'>,
     private readonly recording: Pick<RecordCorrections, 'reviewed'>,
     private readonly retractions: Pick<CorrectionRetractions, 'reviewRecorded'>,
+    private readonly backfilled: ReviewsBackfilledPort,
     private readonly wall: Pick<ClockPort, 'now'>,
     private readonly logger: LoggerPort,
   ) {}
@@ -34,8 +40,11 @@ export class RecordMissedReviews {
     readonly recorded: number;
     readonly failed: number;
   }> {
-    const onRecord = await this.missed.requestingChangesBefore(
-      new Date(this.wall.now().getTime() - LEFT_TO_THE_WEBHOOK_MS),
+    const before = new Date(this.wall.now().getTime() - LEFT_TO_THE_WEBHOOK_MS);
+    const through = await this.backfilled.through();
+    const onRecord = await this.missed.requestingChangesBetween(
+      through && new Date(through.getTime() - BACKFILL_OVERLAP_MS),
+      before,
     );
     let recorded = 0;
     let failed = 0;
@@ -59,6 +68,10 @@ export class RecordMissedReviews {
           'Could not record a missed review asking for changes',
         );
       }
+    }
+
+    if (failed === 0) {
+      await this.backfilled.advance(before);
     }
 
     this.logger.info(

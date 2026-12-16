@@ -15,6 +15,7 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import {
+  BACKFILL_OVERLAP_MS,
   LEFT_TO_THE_WEBHOOK_MS,
   RecordMissedReviews,
 } from '@maintenance/application/services/record-missed-reviews.service';
@@ -105,14 +106,18 @@ const ON_RECORD: readonly ReviewOnRecord[] = PULLS.map((number, at) => ({
 
 // The wall clock, as GitHub stamps reviews.
 const WALL_NOW = new Date('2026-12-16T00:00:00Z');
+const CUTOFF = new Date('2026-12-15T23:00:00Z');
 
 const backfill = (
   over: {
     recorded?: readonly number[];
     keptWithoutRun?: readonly number[];
     unreadable?: readonly number[];
+    // How far an earlier pass got, kept between starts.
+    mark?: { through: Date | null };
   } = {},
 ) => {
+  const mark = over.mark ?? { through: null };
   const added: Correction[] = [];
   const read: number[] = [];
   const withoutRun: string[] = (over.keptWithoutRun ?? []).map(
@@ -121,7 +126,7 @@ const backfill = (
   const recordedKeys = new Set(
     (over.recorded ?? []).map((number) => `review:${6_277_538_000 + number}`),
   );
-  const asked: Date[] = [];
+  const asked: (readonly [Date | null, Date])[] = [];
   const numberOf = (pullRequest: string): number =>
     Number(pullRequest.slice(pullRequest.lastIndexOf('/') + 1));
   const recording = new RecordCorrections(
@@ -178,10 +183,12 @@ const backfill = (
   const reviewRecorded = vi.fn(async () => {});
   const service = new RecordMissedReviews(
     partial<MissedReviewsPort>({
-      requestingChangesBefore: async (before) => {
-        asked.push(before);
+      requestingChangesBetween: async (after, before) => {
+        asked.push([after, before]);
 
-        return ON_RECORD;
+        return ON_RECORD.filter(
+          (each) => (after === null || each.at > after) && each.at < before,
+        );
       },
       read: async (review): Promise<SaidReview> => {
         read.push(numberOf(review.pullRequest));
@@ -214,11 +221,18 @@ const backfill = (
     }),
     recording,
     { reviewRecorded },
+    {
+      through: async () => mark.through,
+      advance: async (through) => {
+        mark.through =
+          mark.through && mark.through > through ? mark.through : through;
+      },
+    },
     { now: () => WALL_NOW },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn() }),
   );
 
-  return { service, added, read, reviewRecorded, asked };
+  return { service, added, read, reviewRecorded, asked, mark };
 };
 
 describe('recording reviews missed before R11-P3-3', () => {
@@ -227,10 +241,62 @@ describe('recording reviews missed before R11-P3-3', () => {
 
     await service.recordMissed();
 
-    expect(asked).toEqual([
-      new Date(WALL_NOW.getTime() - LEFT_TO_THE_WEBHOOK_MS),
-    ]);
+    expect(asked).toEqual([[null, CUTOFF]]);
     expect(LEFT_TO_THE_WEBHOOK_MS).toBe(60 * 60_000);
+  });
+
+  it('marks how far a clean pass got, so the next start reads only reviews after it, less the overlap', async () => {
+    const first = backfill();
+
+    await first.service.recordMissed();
+
+    expect(first.mark.through).toEqual(CUTOFF);
+
+    const second = backfill({ mark: first.mark });
+
+    expect(await second.service.recordMissed()).toEqual({
+      recorded: 0,
+      failed: 0,
+    });
+    expect(second.asked).toEqual([
+      [new Date(CUTOFF.getTime() - BACKFILL_OVERLAP_MS), CUTOFF],
+    ]);
+    expect(second.read).toEqual([]);
+  });
+
+  it('leaves the mark where it was after a pass a review failed', async () => {
+    const fresh = backfill({ unreadable: [PULLS[0]] });
+
+    await fresh.service.recordMissed();
+
+    expect(fresh.mark.through).toBeNull();
+
+    const earlier = new Date('2026-12-01T00:00:00Z');
+    const marked = backfill({
+      unreadable: [PULLS[0]],
+      mark: { through: earlier },
+    });
+
+    await marked.service.recordMissed();
+
+    expect(marked.mark.through).toEqual(earlier);
+  });
+
+  it('records a review in the overlap once, reading GitHub for none already kept', async () => {
+    const { service, added, read, mark, asked } = backfill();
+
+    await service.recordMissed();
+    // The last two reviews fall within the overlap of a mark half an hour after the last.
+    mark.through = new Date(
+      reviewedAt(PULLS.length - 1).getTime() + 30 * 60_000,
+    );
+
+    expect(await service.recordMissed()).toEqual({ recorded: 0, failed: 0 });
+    expect(asked[1]?.[0]).toEqual(
+      new Date(reviewedAt(PULLS.length - 1).getTime() - 30 * 60_000),
+    );
+    expect(added).toHaveLength(PULLS.length);
+    expect(read).toHaveLength(PULLS.length);
   });
 
   it('records r11-c’s 13 CHANGELOG reviews on the first Implementation run, whose head each reviewed, though GitHub timed them before it', async () => {

@@ -14,8 +14,11 @@ export class PastReviews implements PastReviewsPort {
     private readonly belonging: AuthorBelonging,
   ) {}
 
-  requestingChangesBefore(before: Date): Promise<readonly PastReviewRef[]> {
-    return this.kept.before(before);
+  requestingChangesBetween(
+    after: Date | null,
+    before: Date,
+  ): Promise<readonly PastReviewRef[]> {
+    return this.kept.between(after, before);
   }
 
   async read(ref: PastReviewRef): Promise<PastReview | null> {

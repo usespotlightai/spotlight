@@ -9,15 +9,18 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 export class MissedReviews implements MissedReviewsPort {
   constructor(private readonly github: PastReviewsPort) {}
 
-  async requestingChangesBefore(
+  async requestingChangesBetween(
+    after: Date | null,
     before: Date,
   ): Promise<readonly ReviewOnRecord[]> {
-    return (await this.github.requestingChangesBefore(before)).map((each) => ({
-      workspaceId: each.workspaceId,
-      pullRequest: each.pullRequest.value,
-      reviewId: each.reviewId,
-      at: each.at,
-    }));
+    return (await this.github.requestingChangesBetween(after, before)).map(
+      (each) => ({
+        workspaceId: each.workspaceId,
+        pullRequest: each.pullRequest.value,
+        reviewId: each.reviewId,
+        at: each.at,
+      }),
+    );
   }
 
   async read(review: ReviewOnRecord): Promise<SaidReview | null> {

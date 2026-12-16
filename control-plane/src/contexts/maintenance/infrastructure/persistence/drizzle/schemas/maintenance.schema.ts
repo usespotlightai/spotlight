@@ -271,6 +271,12 @@ export const reviewToReread = pgTable('review_to_reread', {
   dueAt: timestamptz('due_at'),
 });
 
+// How far the backfill of reviews missed before R11-P3-3 got: one row, every review submitted before its time recorded or found kept (R11-P1-69).
+export const reviewsBackfilled = pgTable('reviews_backfilled', {
+  key: text('key').primaryKey(),
+  through: timestamptz('through').notNull(),
+});
+
 export const correctionWithoutRunReason = pgEnum(
   'correction_without_run_reason',
   WITHOUT_RUN_REASONS,

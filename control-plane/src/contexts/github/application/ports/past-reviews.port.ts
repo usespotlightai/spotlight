@@ -22,8 +22,11 @@ export interface PastReview {
   readonly commitId: string | null;
 }
 
-// Reviews submitted before a time, read again from GitHub for what their record does not keep.
+// Reviews submitted after one time, if any, and before another, read again from GitHub for what their record does not keep.
 export interface PastReviewsPort {
-  requestingChangesBefore(before: Date): Promise<readonly PastReviewRef[]>;
+  requestingChangesBetween(
+    after: Date | null,
+    before: Date,
+  ): Promise<readonly PastReviewRef[]>;
   read(ref: PastReviewRef): Promise<PastReview | null>;
 }

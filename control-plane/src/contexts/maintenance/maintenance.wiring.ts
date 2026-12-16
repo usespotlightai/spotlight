@@ -144,6 +144,10 @@ import {
   type ReviewDismissalsPort,
 } from '@maintenance/application/ports/review-dismissals.port';
 import {
+  REVIEWS_BACKFILLED,
+  type ReviewsBackfilledPort,
+} from '@maintenance/application/ports/reviews-backfilled.port';
+import {
   ROUTES,
   type RoutesPort,
 } from '@maintenance/application/ports/routes.port';
@@ -315,6 +319,7 @@ import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import { MAINTENANCE_PAYLOAD_TYPES } from '@maintenance/infrastructure/events/maintenance-payload-types';
 import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/assist-correction-grouper';
 import { DrizzleCorrectionsWithoutRun } from '@maintenance/infrastructure/persistence/drizzle/ledgers/corrections-without-run.ledger';
+import { DrizzleReviewsBackfilled } from '@maintenance/infrastructure/persistence/drizzle/ledgers/reviews-backfilled.ledger';
 import { DrizzleUsageDigests } from '@maintenance/infrastructure/persistence/drizzle/readers/usage-digests.reader';
 import {
   DrizzleCorrectionRepository,
@@ -644,6 +649,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTIONS_WITHOUT_RUN,
       RecordCorrections,
       CorrectionRetractions,
+      REVIEWS_BACKFILLED,
       WALL_CLOCK,
       LOGGER,
     ],
@@ -653,6 +659,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       withoutRun: CorrectionsWithoutRunPort,
       recording: RecordCorrections,
       retractions: CorrectionRetractions,
+      backfilled: ReviewsBackfilledPort,
       wall: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -662,6 +669,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         withoutRun,
         recording,
         retractions,
+        backfilled,
         wall,
         logger,
       ),
@@ -739,6 +747,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   { provide: CORRECTIONS, useClass: DrizzleCorrectionRepository },
   { provide: REVIEWS_TO_REREAD, useClass: DrizzleReviewsToReread },
   { provide: CORRECTIONS_WITHOUT_RUN, useClass: DrizzleCorrectionsWithoutRun },
+  { provide: REVIEWS_BACKFILLED, useClass: DrizzleReviewsBackfilled },
   {
     provide: PATTERNS,
     useClass: DrizzlePatternRepository,

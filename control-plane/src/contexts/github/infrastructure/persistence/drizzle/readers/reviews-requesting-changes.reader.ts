@@ -13,7 +13,10 @@ const REQUESTING_CHANGES = JSON.stringify([{ state: 'changes-requested' }]);
 export class DrizzleReviewsRequestingChanges implements ReviewsRequestingChangesPort {
   constructor(private readonly context: DrizzleContext) {}
 
-  async before(before: Date): Promise<readonly PastReviewRef[]> {
+  async between(
+    after: Date | null,
+    before: Date,
+  ): Promise<readonly PastReviewRef[]> {
     const rows = await this.context.db
       .select({
         workspaceId: githubPullRequest.workspaceId,
@@ -30,6 +33,7 @@ export class DrizzleReviewsRequestingChanges implements ReviewsRequestingChanges
         return each.state === 'changes-requested' &&
           !each.byBot &&
           at !== null &&
+          (after === null || at.getTime() > after.getTime()) &&
           at.getTime() < before.getTime()
           ? [
               {
