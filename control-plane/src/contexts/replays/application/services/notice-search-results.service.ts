@@ -40,6 +40,7 @@ import { proofFor } from '@replays/domain/services/search-proofs';
 import { nextMonthStartOf } from '@replays/domain/services/search-schedule';
 import {
   type SearchScores,
+  changesAmong,
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -312,7 +313,12 @@ export class NoticeSearchResults {
     );
     const live = await this.healths.standardAt(search.station);
     const stationName = await this.stationNameOf(search);
-    const scores = scoresOf(search, replays, live.minGain);
+    const scores = scoresOf(
+      search,
+      replays,
+      live.minGain,
+      changesAmong(candidate ? [candidate] : []),
+    );
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidateId),
     );
@@ -396,6 +402,9 @@ export class NoticeSearchResults {
   private async scored(search: Search): Promise<Scored> {
     const replays = await this.replays.ofSearch(search.id);
     const live = await this.healths.standardAt(search.station);
+    const candidates = await this.candidates.findMany(
+      search.proposals.map((each) => each.candidateId),
+    );
 
     return {
       search,
@@ -404,10 +413,9 @@ export class NoticeSearchResults {
         search,
         replays.map((each) => each.outcome()),
         live.minGain,
+        changesAmong(candidates),
       ),
-      candidates: await this.candidates.findMany(
-        search.proposals.map((each) => each.candidateId),
-      ),
+      candidates,
     };
   }
 

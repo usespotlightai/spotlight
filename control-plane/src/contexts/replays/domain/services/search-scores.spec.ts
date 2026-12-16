@@ -1,3 +1,4 @@
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
   aSearch,
@@ -16,12 +17,21 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import { frontierOf } from '@replays/domain/services/frontier';
-import { scoresOf } from '@replays/domain/services/search-scores';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import { canaryPickOf } from '@replays/domain/services/pattern-picks';
+import { NO_CONSTRAINTS } from '@replays/domain/services/search-picks';
+import {
+  type ScoredSearch,
+  scoresOf,
+} from '@replays/domain/services/search-scores';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -483,5 +493,143 @@ describe('scoresOf, regressions', () => {
       heldOut: null,
       total: null,
     });
+  });
+});
+
+describe('scoresOf, for a fix that only removes parts its pattern proved unused (R11-P2-70)', () => {
+  const UNUSED_AIM = PatternAim.of({
+    code: '{"mode":"unused-skill"}',
+    shows:
+      'Implementation had the skill deploy-runbook on 60 runs in a row, and none of them read it',
+    gate: 'no',
+    tasks: [],
+    runs: [],
+    proof: 'canary',
+    unused: [{ part: 'skill', name: 'deploy-runbook' }],
+  });
+
+  const removed = (name: string): StationChange => ({
+    part: 'skill',
+    name,
+    kind: 'removed',
+    was: null,
+    now: null,
+  });
+
+  const PROMPT_CHANGED: StationChange = {
+    part: 'prompt',
+    name: null,
+    kind: 'changed',
+    was: 'Build it.',
+    now: 'Build it well.',
+  };
+
+  // Every run succeeds on both sides, each with the tool errors given.
+  const measuredAs = (replay: Replay, errors: number): Replay => {
+    const reserved = replay.reserving(
+      slots(replay.entries.length),
+      runIds(),
+      NOW,
+    );
+    const base = measuresOf(1);
+
+    return reserved.entries.reduce((built, entry) => {
+      const run = present(entry.run);
+
+      return built
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, later(60_000))
+        .measure(
+          run,
+          EntryMeasures.of({
+            ms: base.ms,
+            steps: base.steps,
+            errors,
+            changedLines: base.changedLines,
+            harnessCost: base.harnessCost,
+            metered: base.metered,
+            runSpent: base.runSpent,
+            tokens: base.tokens,
+          }),
+          later(61_000),
+        )
+        .recordVerdict(run, REFERENCE_MET, later(62_000));
+    }, reserved);
+  };
+
+  // As search 34d3f4de: the candidate shows far fewer tool errors than the live config, and succeeds no more often.
+  const scoredWith = (changes?: readonly StationChange[]) => {
+    const search = searchWith();
+    const scored: ScoredSearch = {
+      objective: 'pattern',
+      aim: UNUSED_AIM,
+      budget: search.budget,
+      seed: search.seed,
+      proposals: search.proposals,
+      heldOut: search.heldOut,
+      split: search.split,
+    };
+    const seed = measuredAs(
+      replayFor(SET, 'replay_seed', 'candidate_live', null, true),
+      4,
+    );
+    const terse = measuredAs(
+      replayFor(
+        SET,
+        'replay_terse',
+        'candidate_terse',
+        search.split.searchedRuns,
+      ),
+      2,
+    );
+
+    const replays = [seed.outcome(), terse.outcome()];
+
+    return changes === undefined
+      ? scoresOf(scored, replays, 0.05)
+      : scoresOf(scored, replays, 0.05, (id) =>
+          id.value === 'candidate_terse' ? changes : null,
+        );
+  };
+
+  it('does not leave to a person a removal of the unused skill whose replays show fewer tool errors: it goes on', () => {
+    const scores = scoredWith([removed('deploy-runbook')]);
+    const [terse] = scores.candidates;
+
+    expect(terse.observability).toMatchObject({
+      outcomeUnchanged: true,
+      flagged: false,
+    });
+    expect(terse.observability?.changes).toContainEqual(
+      expect.objectContaining({ measure: 'tool-errors', cut: true }),
+    );
+    expect(leftToAPerson([], terse.observability)).toBe(false);
+    expect(canaryPickOf(scores, null, NO_CONSTRAINTS)).toEqual({
+      outcome: 'picked',
+      candidateId: CandidateId.of('candidate_terse'),
+    });
+  });
+
+  it('still leaves to a person the same drop on a candidate that also changes something else, or removes a skill not proved unused', () => {
+    for (const changes of [
+      [removed('deploy-runbook'), PROMPT_CHANGED],
+      [PROMPT_CHANGED],
+      [removed('tests')],
+      [],
+    ]) {
+      const scores = scoredWith(changes);
+
+      expect(scores.candidates[0].observability?.flagged).toBe(true);
+      expect(canaryPickOf(scores, null, NO_CONSTRAINTS)).toEqual({
+        outcome: 'declined',
+        reason: 'needs-a-person',
+        leftToAPerson: CandidateId.of('candidate_terse'),
+      });
+    }
+  });
+
+  it('gives every check to a candidate whose changes are not known', () => {
+    expect(scoredWith().candidates[0].observability?.flagged).toBe(true);
   });
 });
