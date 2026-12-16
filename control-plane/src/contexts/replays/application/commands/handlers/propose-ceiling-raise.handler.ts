@@ -69,6 +69,7 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
             ceiling: open.ceilingRaise.ceiling,
             to: moneyView(open.ceilingRaise.to),
             proposed: { url: open.url?.value ?? null },
+            failed: null,
           },
         };
       }
@@ -111,6 +112,7 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
           ceiling: raise.ceiling,
           to: moneyView(raise.to),
           proposed: { url: null },
+          failed: null,
         },
       };
     } catch (error) {

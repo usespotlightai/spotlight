@@ -49,8 +49,10 @@ import {
 import type { BorderlineWarning } from '@replays/domain/services/calibration-status';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -60,6 +62,7 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -671,6 +674,52 @@ describe('NoticeSearchResults', () => {
         points: [
           'Candidate one changes the station config.',
           'Reason: Line delivery has no Terraform source. Please add a source block with repository and path to spotlight_line.',
+        ],
+      }),
+    ]);
+  });
+
+  it('tells the team in one sentence why the pull request raising a ceiling could not be opened', async () => {
+    const proposed = ConfigPullRequest.proposeCeiling({
+      id: ConfigPullRequestId.of('pr_ceiling'),
+      raise: present(
+        CeilingRaise.of({
+          ceiling: 'replay_check',
+          onStation: false,
+          written: Money.of(4, 'USD'),
+          needed: Money.of(5.5, 'USD'),
+        }),
+      ),
+      station: STATION,
+      stationKey: 'build',
+      lineKey: 'delivery',
+      source: {
+        repository: Repository.of('acme/infra'),
+        path: 'teams/core.tf',
+      },
+      at: NOW,
+      by: ChangeActor.spotlight(STATION.workspaceId),
+    });
+    const reason = ConfigPullRequestReason.of({
+      code: 'repository-unreachable',
+      message:
+        'Workspace is not connected to GitHub. Please connect it to access repositories.',
+    });
+
+    await pullRequests.add(proposed.failed(reason, NOW));
+    await noticing().pullRequestFailed(
+      new ConfigPullRequestFailed(proposed.id, STATION.workspaceId, reason),
+    );
+
+    expect(noticed).toEqual([]);
+    expect(advised).toEqual([
+      expect.objectContaining({
+        stationId: STATION.stationId,
+        about: 'ceiling raise failed pr_ceiling',
+        headline:
+          'Sorry, the pull request raising the replay_check ceiling of Build could not be opened',
+        points: [
+          'Spotlight could not open the pull request: workspace is not connected to GitHub.',
         ],
       }),
     ]);

@@ -10,6 +10,7 @@ import type {
   SetHealthDto,
   SetNoiseDto,
 } from '@replays/application/dto/replays.dto';
+import { ceilingRaiseFailedText } from '@replays/application/rendering/ceiling-raise-failed.text';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { RateInterval } from '@replays/domain/services/bootstrap';
 import { type GainEstimate } from '@replays/domain/services/gain-estimate';
@@ -27,20 +28,28 @@ export const moneyView = (money: Money): MoneyDto => ({
   currency: money.currency,
 });
 
+// raises: the station's pull requests raising a ceiling, oldest first.
 export const ceilingRaiseView = (
   raise: CeilingRaise | null,
-  open: readonly ConfigPullRequest[] = [],
+  raises: readonly ConfigPullRequest[] = [],
 ): CeilingRaiseDto | null => {
   if (!raise) {
     return null;
   }
 
-  const proposed = open.find((each) => each.raisesWhileOpen(raise.ceiling));
+  const proposed = raises.find((each) => each.raisesWhileOpen(raise.ceiling));
+  const last = [...raises]
+    .reverse()
+    .find((each) => each.ceilingRaise?.ceiling === raise.ceiling);
 
   return {
     ceiling: raise.ceiling,
     to: moneyView(raise.to),
     proposed: proposed ? { url: proposed.url?.value ?? null } : null,
+    failed:
+      !proposed && last?.current === 'failed'
+        ? ceilingRaiseFailedText(last.reason?.message ?? null)
+        : null,
   };
 };
 

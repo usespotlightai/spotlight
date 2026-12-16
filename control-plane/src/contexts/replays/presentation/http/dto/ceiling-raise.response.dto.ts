@@ -89,12 +89,21 @@ export class CeilingRaiseResponseDto {
   })
   readonly proposed: CeilingRaiseProposedPullRequestResponseDto | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Why the last config pull request proposed to raise this ceiling could not be opened, in one sentence; null unless that one failed',
+  })
+  readonly failed: string | null;
+
   constructor(raise: CeilingRaiseDto) {
     this.ceiling = raise.ceiling;
     this.to = new MoneyResponseDto(raise.to);
     this.proposed =
       raise.proposed &&
       new CeilingRaiseProposedPullRequestResponseDto(raise.proposed.url);
+    this.failed = raise.failed;
   }
 }
 

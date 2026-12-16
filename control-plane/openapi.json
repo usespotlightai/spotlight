@@ -54775,12 +54775,18 @@
                 "$ref": "#/components/schemas/CeilingRaiseProposedPullRequestResponseDto"
               }
             ]
+          },
+          "failed": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the last config pull request proposed to raise this ceiling could not be opened, in one sentence; null unless that one failed"
           }
         },
         "required": [
           "ceiling",
           "to",
-          "proposed"
+          "proposed",
+          "failed"
         ]
       },
       "JudgeBudgetWaitResponseDto": {

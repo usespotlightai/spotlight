@@ -178,6 +178,7 @@ class Patterns {
   readonly stored = new Map<string, Pattern>();
   readonly saved: Pattern[] = [];
   failing: Error | null = null;
+  conflicts = 0;
 
   readonly port = partial<PatternRepository>({
     ofLine: async (lineId) =>
@@ -186,6 +187,10 @@ class Patterns {
       this.stored.set(pattern.key, pattern);
     },
     save: async (pattern) => {
+      if (this.conflicts > 0) {
+        this.conflicts -= 1;
+        throw new PatternVersionConflictError();
+      }
       if (this.failing) {
         throw this.failing;
       }
@@ -1209,7 +1214,7 @@ describe('detecting usage patterns', () => {
     ).toBe(42);
   });
 
-  it('swallows a version conflict and reports any other failure, and goes on with the next station', async () => {
+  it('re-reads the patterns and applies the station again when another writer saved one first', async () => {
     const patterns = new Patterns();
     const known = await surfacedAt(patterns);
     const reported: unknown[] = [];
@@ -1218,7 +1223,7 @@ describe('detecting usage patterns', () => {
       ...Array.from({ length: 10 }, (_, index) => run(1.5, 10 - index)),
     ];
 
-    patterns.failing = new PatternVersionConflictError();
+    patterns.conflicts = 1;
     await detection({
       patterns,
       runs: { station_build: costlier, station_review: costly() },
@@ -1226,17 +1231,48 @@ describe('detecting usage patterns', () => {
     }).sweep();
 
     expect(reported).toEqual([]);
+    expect(valueOf(patterns.stored.get(known.key))).not.toBe(valueOf(known));
     expect(patterns.stored.has('usage:cost-outlier:station_review')).toBe(true);
+  });
+
+  it('fails the look at the line, rather than dropping the change, when the conflict outlasts its re-reads', async () => {
+    const patterns = new Patterns();
+    const known = await surfacedAt(patterns);
+    const costlier = [
+      ...costly().slice(0, 30),
+      ...Array.from({ length: 10 }, (_, index) => run(1.5, 10 - index)),
+    ];
+
+    patterns.failing = new PatternVersionConflictError();
+
+    await expect(
+      detection({
+        patterns,
+        runs: { station_build: costlier },
+      }).sweep(),
+    ).rejects.toBeInstanceOf(PatternVersionConflictError);
+    expect(patterns.stored.get(known.key)).toBe(known);
+  });
+
+  it('reports any other failure and goes on with the next station', async () => {
+    const patterns = new Patterns();
+    const known = await surfacedAt(patterns);
+    const reported: unknown[] = [];
+    const costlier = [
+      ...costly().slice(0, 30),
+      ...Array.from({ length: 10 }, (_, index) => run(1.5, 10 - index)),
+    ];
 
     patterns.failing = new Error('the database is down');
     await detection({
       patterns,
-      runs: { station_build: costlier },
+      runs: { station_build: costlier, station_review: costly() },
       reported,
     }).sweep();
 
     expect(reported).toEqual([patterns.failing]);
     expect(valueOf(patterns.stored.get(known.key))).toBe(0.84);
+    expect(patterns.stored.has('usage:cost-outlier:station_review')).toBe(true);
   });
 
   it('withdraws every pattern of a line whose station is no longer on it, whatever its state', async () => {

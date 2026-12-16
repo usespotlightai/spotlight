@@ -7,4 +7,6 @@ export interface CeilingRaiseDto {
   readonly to: MoneyDto;
   // The open pull request raising it, with its link once the host has it; null while none is open.
   readonly proposed: { readonly url: string | null } | null;
+  // Why the last pull request proposed to raise it could not be opened; null unless that one failed.
+  readonly failed: string | null;
 }

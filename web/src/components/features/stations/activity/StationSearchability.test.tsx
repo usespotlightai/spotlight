@@ -142,6 +142,7 @@ describe('StationSearchability', () => {
           ceiling: 'search',
           to: { amount: 21, currency: 'USD' },
           proposed: null,
+          failed: null,
         },
       },
     });
@@ -168,6 +169,7 @@ describe('StationSearchability', () => {
           ceiling: 'search',
           to: { amount: 21, currency: 'USD' },
           proposed: { url: 'https://github.com/acme/infra/pull/600' },
+          failed: null,
         },
       },
     });
@@ -176,6 +178,30 @@ describe('StationSearchability', () => {
     expect(
       screen.getByRole('link', { name: 'Its pull request is open.' }),
     ).toHaveAttribute('href', 'https://github.com/acme/infra/pull/600');
+  });
+
+  it('says why the last pull request raising the ceiling was not opened, and offers to propose again', () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        raise: {
+          ceiling: 'search',
+          to: { amount: 21, currency: 'USD' },
+          proposed: null,
+          failed:
+            'Spotlight could not open the pull request: workspace is not connected to GitHub.',
+        },
+      },
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Spotlight could not open the pull request: workspace is not connected to GitHub.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Propose $21' }),
+    ).toBeInTheDocument();
   });
 
   it('says which monthly ceiling a judge proposal waits on (R11-P3-57)', () => {

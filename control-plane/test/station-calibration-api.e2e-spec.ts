@@ -939,7 +939,12 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
         errorCode: 'repository-unreachable',
       });
       expect(await plan()).toMatchObject({
-        raise: { ceiling: 'replay_check', proposed: null },
+        raise: {
+          ceiling: 'replay_check',
+          proposed: null,
+          failed:
+            'Spotlight could not open the pull request: workspace is not connected to GitHub.',
+        },
       });
     } finally {
       await db
