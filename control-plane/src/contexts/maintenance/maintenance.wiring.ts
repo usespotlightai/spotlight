@@ -176,6 +176,10 @@ import {
   type SearchOutcomesPort as MaintenanceSearchOutcomesPort,
 } from '@maintenance/application/ports/search-outcomes.port';
 import {
+  STATION_ASKS,
+  type StationAsksPort,
+} from '@maintenance/application/ports/station-asks.port';
+import {
   STATION_CALIBRATIONS,
   type StationCalibrationsPort,
 } from '@maintenance/application/ports/station-calibrations.port';
@@ -314,6 +318,7 @@ import { SearchAskTitles } from '@maintenance/infrastructure/acl/search-ask-titl
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
 import { SendBackCauses } from '@maintenance/infrastructure/acl/send-back-causes.adapter';
+import { StationAsks } from '@maintenance/infrastructure/acl/station-asks.adapter';
 import { StationCalibrations } from '@maintenance/infrastructure/acl/station-calibrations.adapter';
 import { StationIcons } from '@maintenance/infrastructure/acl/station-icons.adapter';
 import { StationLiveConfigs } from '@maintenance/infrastructure/acl/station-live-configs.adapter';
@@ -423,6 +428,10 @@ import {
   RUN_TOOL_USES,
   type RunToolUsesPort,
 } from '@work/application/ports/run-tool-uses.port';
+import {
+  STATION_ASKS as WORK_STATION_ASKS,
+  type StationAsksPort as WorkStationAsksPort,
+} from '@work/application/ports/station-asks.port';
 import {
   STATION_RUNS as WORK_STATION_RUNS,
   type StationRunsPort as WorkStationRunsPort,
@@ -534,6 +543,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: HAND_OFFS,
     inject: [LINE_HAND_OFFS],
     useFactory: (runs: LineHandOffsPort) => new HandOffs(runs),
+  },
+  {
+    provide: STATION_ASKS,
+    inject: [WORK_STATION_ASKS],
+    useFactory: (asks: WorkStationAsksPort) => new StationAsks(asks),
   },
   {
     provide: HANDED_OVER_CHECKS,
@@ -1284,6 +1298,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       USAGE_RUNS,
       HAND_OFFS,
       HANDED_OVER_CHECKS,
+      STATION_ASKS,
       USAGE_DIGESTS,
       USAGE_MEMORIES,
       CORRECTIONS,
@@ -1298,6 +1313,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       runs: UsageRunsPort,
       handOffs: HandOffsPort,
       checks: HandedOverChecksPort,
+      asks: StationAsksPort,
       digests: UsageDigestsPort,
       memories: UsageMemoriesPort,
       corrections: CorrectionRepository,
@@ -1312,6 +1328,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         runs,
         handOffs,
         checks,
+        asks,
         digests,
         memories,
         corrections,

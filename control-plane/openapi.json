@@ -43095,6 +43095,7 @@
           "context-pressure",
           "hand-off-bounce",
           "checks-after-hand-over",
+          "needless-ask",
           "failing-tool-call",
           "ineffective-memory",
           "retry-loop",

@@ -105,6 +105,7 @@ const DETECTORS: Record<UsageDetector, string> = {
   'context-pressure': 'Context pressure',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
+  'needless-ask': 'Needless ask',
   'failing-tool-call': 'Failing tool call',
   'ineffective-memory': 'Memory with no effect',
   'retry-loop': 'Retry loop',

@@ -13,6 +13,7 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
+import type { StationAsksPort } from '@maintenance/application/ports/station-asks.port';
 import type {
   UsageDigestsPort,
   UsageDigestsRead,
@@ -45,7 +46,10 @@ import {
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type {
   RunIdentity,
@@ -58,6 +62,7 @@ import type { HandOffRun } from '@maintenance/domain/value-objects/hand-off-run'
 import type { LoopedToolCall } from '@maintenance/domain/value-objects/looped-tool-call';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { SetupTime } from '@maintenance/domain/value-objects/setup-time';
+import type { StationAsk } from '@maintenance/domain/value-objects/station-ask';
 import type {
   MemoryReview,
   UsageMemory,
@@ -219,6 +224,8 @@ const detection = (input: {
   failed?: Readonly<Record<string, readonly FailedCheck[]>>;
   checksCut?: boolean;
   checkReads?: Pick<FailedChecksRead, 'after' | 'until'>[];
+  asks?: Readonly<Record<string, readonly StationAsk[]>>;
+  asksCut?: boolean;
   toolFailures?: Readonly<Record<string, readonly FailedToolCall[]>>;
   digestsCut?: true | Date | 'runs without a digest';
   setupRuns?: Readonly<Record<string, readonly RunIdentity[]>>;
@@ -383,6 +390,19 @@ const detection = (input: {
           };
     },
   };
+  const asks: StationAsksPort = {
+    askedBetween: async (place, read) =>
+      input.asksCut === true
+        ? { kind: 'cut', cap: { most: read.asks, of: 'asks' } }
+        : {
+            kind: 'read',
+            asks: (input.asks?.[place.stationId.value] ?? []).filter(
+              (each) =>
+                each.askedAt.getTime() > read.after.getTime() &&
+                each.askedAt.getTime() <= read.until.getTime(),
+            ),
+          },
+  };
   const digests: UsageDigestsPort = {
     between: async (place, read) => {
       input.digestReads?.push(read);
@@ -502,6 +522,7 @@ const detection = (input: {
     runs,
     handOffs,
     checks,
+    asks,
     digests,
     memories,
     corrections,
@@ -3256,5 +3277,124 @@ describe('detecting a wasted order', () => {
       now: new Date(NOW.getTime() + DAY_MS),
     }).sweep();
     expect(patterns.stored.get(found.key)?.state).toBe('resolved');
+  });
+});
+
+describe('detecting needless asks', () => {
+  const GO_AHEAD = 'Good, finish it; CI and the team review decide the merge.';
+
+  const askAt = (index: number, task: string): StationAsk => {
+    const at = new Date(NOW.getTime() - (10 + index) * HOUR_MS);
+
+    return {
+      runId: RunId.of(`run_ask_${index}`),
+      taskId: TaskId.of(task),
+      position: 8,
+      askedAt: at,
+      stationPosition: 3,
+      suggestsDone: index === 0,
+      answer: { position: 9, at: new Date(at.getTime() + HOUR_MS) },
+      // Handed over as done.
+      next: {
+        runId: RunId.of(`run_ask_${index}`),
+        followUp: { kind: 'passed', move: null },
+      },
+    };
+  };
+
+  const answerTo = (ask: StationAsk, text: string, corrects: boolean) => {
+    const noted = Correction.noted({
+      id: CorrectionId.of(`corr_${ask.runId.value}`),
+      workspaceId: LINE.workspaceId,
+      teamId: LINE.teamId,
+      lineId: LINE.id,
+      stationId: BUILD.id,
+      taskId: ask.taskId,
+      runId: ask.runId,
+      source: 'message',
+      key: `note:${ask.taskId.value}:9`,
+      text,
+      place: null,
+      pair: null,
+      reviewedHead: null,
+      notePosition: 9,
+      author: null,
+      at: ask.askedAt,
+    });
+
+    return noted.classifiedAs(
+      corrects
+        ? patternClassification({
+            key: 'missing-changelog-line',
+            summary: 'Adds no CHANGELOG line',
+            type: 'station',
+          })
+        : NOT_A_PATTERN,
+    );
+  };
+
+  const TASKS = ['task_a', 'task_b', 'task_c', 'task_d', 'task_e'];
+
+  it('adds a station pattern for asks a person only let go on, and none for answers that correct the run', async () => {
+    const asks = TASKS.map((task, index) => askAt(index, task));
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: {},
+      asks: { station_build: asks },
+      corrections: asks.map((each) => answerTo(each, GO_AHEAD, false)),
+    }).sweep();
+
+    const found = [...patterns.stored.values()].filter(
+      (each) =>
+        each.evidence.source === 'usage' &&
+        each.evidence.detector === 'needless-ask',
+    );
+    expect(found.map((each) => [each.type, each.state, each.summary])).toEqual([
+      [
+        'station',
+        'surfaced',
+        'Implementation asks a person to approve what it then does on its own: 5 times on 5 tasks in 14 days',
+      ],
+    ]);
+
+    const corrected = new Patterns();
+    await detection({
+      patterns: corrected,
+      runs: {},
+      asks: { station_build: asks },
+      corrections: asks.map((each) =>
+        answerTo(each, 'Yes, add a CHANGELOG line.', true),
+      ),
+    }).sweep();
+    expect(
+      [...corrected.stored.values()].filter(
+        (each) =>
+          each.evidence.source === 'usage' &&
+          each.evidence.detector === 'needless-ask',
+      ),
+    ).toEqual([]);
+  });
+
+  it('reports an asks read cut at its cap and measures nothing there', async () => {
+    const reported: unknown[] = [];
+
+    await detection({
+      patterns: new Patterns(),
+      runs: {},
+      line: { ...LINE, stations: [BUILD] },
+      asksCut: true,
+      reported,
+    }).sweep();
+
+    expect(reported).toEqual([
+      new UsageReadCutError({
+        detector: 'needless-ask',
+        lineId: 'line_1',
+        stationId: 'station_build',
+        cap: { most: 2000, of: 'asks' },
+      }),
+    ]);
   });
 });

@@ -20,6 +20,7 @@ import { NOTE_FILES } from '@work/application/ports/note-files.port';
 import { NOTICES } from '@work/application/ports/notices.port';
 import { RUN_EVIDENCE } from '@work/application/ports/run-evidence.port';
 import { RUN_TOOL_USES } from '@work/application/ports/run-tool-uses.port';
+import { STATION_ASKS } from '@work/application/ports/station-asks.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
 import { STATION_PLACEMENTS } from '@work/application/ports/station-placements.port';
@@ -84,6 +85,7 @@ const BINDINGS = contextBindings([
     CONNECTION_ASKS,
     TASK_LINKS,
     TASK_HISTORY,
+    STATION_ASKS,
     FILED_TASKS,
     TASK_MESSAGES,
     TASK_RUN_TRAILS,

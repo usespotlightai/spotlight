@@ -254,6 +254,10 @@ export const taskNote = pgTable(
     check('task_note_position_not_negative', sql`${table.position} >= 0`),
     primaryKey({ columns: [table.taskId, table.position] }),
     index('task_note_run_idx').on(table.runId),
+    // Maintenance reads a station's asks over a window.
+    index('task_note_station_ask_idx')
+      .on(table.stationId, table.at)
+      .where(sql`${table.kind} = 'asked'`),
     index('task_note_closing_idx')
       .on(table.taskId, table.at)
       .where(sql`${table.closesConversation}`),

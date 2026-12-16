@@ -440,6 +440,7 @@ import {
   SAVEPOINT,
   type SavepointPort,
 } from '@work/application/ports/savepoint.port';
+import { STATION_ASKS } from '@work/application/ports/station-asks.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
 import {
@@ -789,6 +790,7 @@ import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzl
 import { DrizzleRunToolUseReader } from '@work/infrastructure/persistence/drizzle/readers/run-tool-use.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
 import { DrizzleRunnerTraceReader } from '@work/infrastructure/persistence/drizzle/readers/runner-trace.reader';
+import { DrizzleStationAsks } from '@work/infrastructure/persistence/drizzle/readers/station-asks.reader';
 import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
 import { DrizzleTaskBlocking } from '@work/infrastructure/persistence/drizzle/readers/task-blocking.reader';
 import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
@@ -856,6 +858,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
 
 export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: TASK_HISTORY, useClass: DrizzleTaskHistory },
+  { provide: STATION_ASKS, useClass: DrizzleStationAsks },
   {
     provide: FILED_TASKS,
     inject: [

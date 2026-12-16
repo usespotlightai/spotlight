@@ -29,6 +29,12 @@
       "migration": null
     }
   ],
+  "needless-ask": [
+    {
+      "type": "station",
+      "migration": null
+    }
+  ],
   "failing-tool-call": [
     {
       "type": "codebase",

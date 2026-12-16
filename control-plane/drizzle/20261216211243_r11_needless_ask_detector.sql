@@ -1,0 +1,2 @@
+ALTER TYPE "public"."usage_detector" ADD VALUE 'needless-ask' BEFORE 'failing-tool-call';--> statement-breakpoint
+CREATE INDEX "task_note_station_ask_idx" ON "task_note" USING btree ("station_id","at") WHERE "task_note"."kind" = 'asked';

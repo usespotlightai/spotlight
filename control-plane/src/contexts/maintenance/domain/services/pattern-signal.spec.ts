@@ -56,6 +56,7 @@ const SUBJECTS: Readonly<Record<UsageDetector, string | null>> = {
   'unused-skill': 'skill:release-notes',
   'hand-off-bounce': 'station_review',
   'checks-after-hand-over': JSON.stringify(['acme/api', 'npm test']),
+  'needless-ask': null,
   'ineffective-memory': 'memory_1',
 };
 
