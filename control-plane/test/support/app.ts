@@ -4,7 +4,6 @@ import {
 } from '@identity/application/ports/session-reader.port';
 import { CheckRunFacts } from '@insights/application/services/check-run-facts.service';
 import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
-import { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { INestApplication } from '@nestjs/common';
@@ -59,8 +58,6 @@ const withTimedJobsPaused = (app: INestApplication): void => {
     app.get(AutoSearches),
     app.get(CheckRunFacts),
     app.get(UsageDetectionSchedules),
-    // Its hourly sweep reads the live config, which a test's runs need not match.
-    app.get(OutsideChanges),
     app.get(PurgeRunDigests),
     app.get(PurgeExpiredTombstones),
   ];

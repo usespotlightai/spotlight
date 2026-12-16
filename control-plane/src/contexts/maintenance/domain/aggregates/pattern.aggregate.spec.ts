@@ -4388,6 +4388,36 @@ describe('a station pattern whose run config changed from outside its searches (
     expect(own.verdictDue).not.toBeNull();
   });
 
+  it('takes no change while its own search’s change is live, nor once it opened again on the runs after that change', () => {
+    const own = searched().configChangeMerged({
+      pullRequest: CONFIG_CHANGE,
+      files: null,
+      mergedAt: NOW,
+      basedOn: null,
+      fingerprint: null,
+      liveSince: at(1),
+    });
+
+    expect(own.state).toBe('fixing');
+    expect(own.takesOutsideChange).toBe(false);
+    expect(own.waitsOnOutsideChange).toBe(false);
+    expect(own.outsideChangeFollowed('config_other', at(30))).toBe(own);
+
+    const reopened = own.changeJudged({
+      kind: 'no-effect',
+      confidence: 'medium',
+      before: { count: 8, runs: 40 },
+      after: { count: 9, runs: 40 },
+      pValue: 0.6,
+      at: at(2),
+    });
+
+    expect(reopened.state).toBe('surfaced');
+    expect(reopened.searchFix).not.toBeNull();
+    expect(reopened.takesOutsideChange).toBe(false);
+    expect(reopened.outsideChangeLive(SCHEDULED, [], at(3))).toBe(reopened);
+  });
+
   it('rehydrates no outside change on a pattern about the code', () => {
     expect(() =>
       Pattern.rehydrate({

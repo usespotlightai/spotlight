@@ -1067,13 +1067,14 @@ export class Pattern extends EventRecorder {
     return this.state === 'fixing' && this.outsideFix !== null;
   }
 
-  // It waits for the team or its own search at its station, and an outside change there may fix it: a station pattern no search is being asked for yet. After a revert the team decides, as the live config may be the one it was found on.
+  // It waits for the team or its own search at its station, and an outside change there may fix it: a station pattern no search is being asked for yet. After a revert the team decides, as the live config may be the one it was found on. One that keeps its own search's merged change, as when it opened again on the runs after it, follows that change: its search goes again, whatever replays knows of the pull request.
   get takesOutsideChange(): boolean {
     return (
       this.s.type === 'station' &&
       this.state === 'surfaced' &&
       this.searchClaimedAt === null &&
-      this.fixRevert === null
+      this.fixRevert === null &&
+      this.s.searchFix === null
     );
   }
 
