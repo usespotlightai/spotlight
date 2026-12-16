@@ -21,6 +21,7 @@ import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { canaryPickOf } from '@replays/domain/services/pattern-picks';
 import { NO_CONSTRAINTS } from '@replays/domain/services/search-picks';
 import {
+  changesAmong,
   type ScoredSearch,
   scoresOf,
 } from '@replays/domain/services/search-scores';
@@ -631,5 +632,26 @@ describe('scoresOf, for a fix that only removes parts its pattern proved unused 
 
   it('gives every check to a candidate whose changes are not known', () => {
     expect(scoredWith().candidates[0].observability?.flagged).toBe(true);
+  });
+
+  it('reads each candidate’s own changes, and none for a candidate it does not hold', () => {
+    const changesOf = changesAmong([
+      {
+        id: CandidateId.of('candidate_terse'),
+        changedFrom: { changes: [removed('deploy-runbook')] },
+      },
+      {
+        id: CandidateId.of('candidate_wordy'),
+        changedFrom: { changes: [PROMPT_CHANGED] },
+      },
+    ]);
+
+    expect(changesOf(CandidateId.of('candidate_terse'))).toEqual([
+      removed('deploy-runbook'),
+    ]);
+    expect(changesOf(CandidateId.of('candidate_wordy'))).toEqual([
+      PROMPT_CHANGED,
+    ]);
+    expect(changesOf(CandidateId.of('candidate_gone'))).toBeNull();
   });
 });
