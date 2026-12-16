@@ -802,7 +802,7 @@ describe('a station’s replay calibration', () => {
     try {
       expect(await plan()).toMatchObject({
         runs: 2 * TASKS,
-        ceiling: { amount: 6 },
+        ceiling: { amount: 8 },
         refusal: null,
       });
     } finally {
@@ -822,7 +822,7 @@ describe('a station’s replay calibration', () => {
 });
 
 describe('a calibration that could only read too few tasks twice (DOP-41)', () => {
-  it('is refused when the replay_check ceiling cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
+  it('is refused when the replay_check ceiling cannot replay every task twice at what the live config last cost a run', async () => {
     const refused = bodyOf<{
       type: string;
       detail: string;
@@ -831,20 +831,20 @@ describe('a calibration that could only read too few tasks twice (DOP-41)', () =
 
     expect(refused.type).toBe('urn:spotlight:problem:ceiling-too-low');
     expect(refused.detail).toBe(
-      'A calibration needs about 5.50 USD, over the 4.00 USD replay_check ceiling.',
+      'A calibration needs about 7.50 USD, over the 4.00 USD replay_check ceiling.',
     );
     expect(refused.raise).toEqual({
       ceiling: 'replay_check',
-      to: { amount: 6, currency: 'USD' },
+      to: { amount: 8, currency: 'USD' },
     });
     // The plan says the same before anyone starts it, with the need it is over the ceiling by (R10-7, R11 F11).
     expect(await plan()).toMatchObject({
       runs: 2 * TASKS,
       expected: { amount: 4 },
       judging: null,
-      needed: { amount: 5.5 },
+      needed: { amount: 7.5 },
       refusal: refused.detail,
-      raise: { to: { amount: 6 } },
+      raise: { to: { amount: 8 } },
     });
   });
 });
@@ -857,7 +857,7 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
     expect(await plan()).toMatchObject({
       raise: {
         ceiling: 'replay_check',
-        to: { amount: 6, currency: 'USD' },
+        to: { amount: 8, currency: 'USD' },
         proposed: null,
       },
     });

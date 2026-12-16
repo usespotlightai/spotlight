@@ -14,7 +14,7 @@ import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
-import { plannedRunsCost } from '@replays/domain/value-objects/run-headroom';
+import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 
@@ -34,7 +34,7 @@ export interface SearchNeedInput {
   readonly claimMarks: number;
 }
 
-// Every run a search plans, the seed's and its candidates' at the price every sized ceiling plans runs at (R11-P1-83), with the agent's share beside them, and judging them, the seed's twice when it calibrates, and each mark of the pattern's claim on every one (R11-P1-78).
+// Every run a search plans, the seed's at the live config's observed price and its candidates' with room for dearer runs, as readiness prices them, with the agent's share beside them, and judging them, the seed's twice when it calibrates, and each mark of the pattern's claim on every one (R11-P1-78).
 const plannedSearchCost = (
   budget: SearchBudget,
   split: HeldOutSplit,
@@ -44,7 +44,9 @@ const plannedSearchCost = (
 ): Money => {
   const runs = plannedSearchRuns(budget, split);
   const seedRuns = split.runs * budget.seedRepeats;
-  const replays = plannedRunsCost(price, runs);
+  const replays = price.perRun
+    .scaledUp(seedRuns, 1)
+    .plus(withRunHeadroom(price.perRun, runs - seedRuns));
   const withAgent = budget.runCeilingFor(replays);
   const judging =
     price.judging &&

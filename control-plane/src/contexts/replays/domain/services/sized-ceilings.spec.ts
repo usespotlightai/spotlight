@@ -71,9 +71,13 @@ describe('a ceiling Spotlight sizes', () => {
 });
 
 describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
-  it('prices the seed’s runs and its candidates’ as every sized ceiling does, with the agent’s share beside them, and judging each once (R11-P1-83)', () => {
+  it('prices the seed’s runs like the live config’s and its candidates’ with room for dearer runs, as readiness does, with the agent’s share beside them, and judging each once', () => {
     const runs = plannedSearchRuns(ASKED, SPLIT);
-    const replays = withRunHeadroom(usd(0.1), runs).scaledUp(10, 9);
+    const seedRuns = SPLIT.runs * ASKED.seedRepeats;
+    const replays = usd(0.1)
+      .scaledUp(seedRuns, 1)
+      .plus(withRunHeadroom(usd(0.1), runs - seedRuns))
+      .scaledUp(10, 9);
 
     expect(need(priced(0.1, 0.05))).toEqual(
       replays.plus(usd(0.05 * runs)).roundedUpToCent(),
