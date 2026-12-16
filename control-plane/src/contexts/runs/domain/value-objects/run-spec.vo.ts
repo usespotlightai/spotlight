@@ -59,6 +59,7 @@ interface RunHandover {
 export interface RunAsk {
   readonly next: string;
   readonly suggest?: string;
+  readonly note?: string;
 }
 
 export interface RunResume {
@@ -232,9 +233,10 @@ const setupCopied = (setup: RunHarnessSetup): RunHarnessSetup => ({
   askKinds: [...setup.askKinds],
 });
 
-const askOf = ({ next, suggest }: RunAsk): RunAsk => ({
+const askOf = ({ next, suggest, note }: RunAsk): RunAsk => ({
   next,
   ...(nonEmpty(suggest) ? { suggest } : {}),
+  ...(nonEmpty(note) ? { note } : {}),
 });
 
 const copied = (parts: RunSpecParts): RunSpecParts => ({

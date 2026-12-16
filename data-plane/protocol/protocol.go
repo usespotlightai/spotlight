@@ -284,6 +284,7 @@ type Resume struct {
 type Ask struct {
 	Next    string `json:"next"`
 	Suggest string `json:"suggest,omitempty"`
+	Note    string `json:"note,omitempty"`
 }
 
 type Run struct {

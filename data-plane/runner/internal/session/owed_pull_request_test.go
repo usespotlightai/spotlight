@@ -74,7 +74,7 @@ func TestAResumedRunWhosePullRequestIsOpenIsNeitherToldNorRefused(t *testing.T) 
 func TestAResumedRunIsRefusedOnceTheAskAPersonJustAnswered(t *testing.T) {
 	lines := strings.Split(agentOutput(t, run(t, askingTwice(t), resumedOnAnAnswer, func(o *runOptions) {
 		o.handover = []string{"done", "review"}
-		o.resume.Asked = &protocol.Ask{Next: "review", Suggest: "done"}
+		o.resume.Asked = &protocol.Ask{Next: "review", Suggest: "done", Note: "Approved. Please open the pull request."}
 	})), "\n")
 	if len(lines) != 3 {
 		t.Fatalf("the agent wrote %q", lines)

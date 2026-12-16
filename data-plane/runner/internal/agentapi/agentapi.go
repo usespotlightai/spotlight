@@ -399,7 +399,7 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	if strings.EqualFold(next, protocol.HandoverReview) && s.asksAgain(suggest) {
+	if strings.EqualFold(next, protocol.HandoverReview) && s.asksAgain(suggest, handover.Note) {
 		fail(writer, http.StatusUnprocessableEntity, askedAgain)
 
 		return
@@ -967,18 +967,22 @@ const askedBeforeOpening = "the task has no pull request, and this station opens
 
 const askedAgain = "a person already answered this ask: act on their answer, and hand over to review again only with a new question"
 
-func (s *Server) asksAgain(suggest string) bool {
+func (s *Server) asksAgain(suggest, note string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.answer == nil || !strings.EqualFold(s.answer.Next, protocol.HandoverReview) ||
-		!strings.EqualFold(s.answer.Suggest, suggest) {
+		!strings.EqualFold(s.answer.Suggest, suggest) || !sameWords(s.answer.Note, note) {
 		return false
 	}
 
 	s.answer = nil
 
 	return true
+}
+
+func sameWords(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
 func (s *Server) withoutPullRequest() bool {

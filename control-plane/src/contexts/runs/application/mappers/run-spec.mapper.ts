@@ -348,9 +348,15 @@ const askedOf = (raw: unknown): RunAsk => {
     'what the answered hand-over suggested',
   );
 
+  const note = optionalStringAt(
+    input.note,
+    'what the answered hand-over asked',
+  );
+
   return {
     next: stringAt(input.next, 'where the answered hand-over went'),
     ...(nonEmpty(suggest) ? { suggest } : {}),
+    ...(nonEmpty(note) ? { note } : {}),
   };
 };
 

@@ -152,7 +152,7 @@ describe('RunSpecMapper wire', () => {
       resume: {
         sessionId: 'session_1',
         resumeSession: true,
-        asked: { next: 'review', suggest: 'done' },
+        asked: { next: 'review', suggest: 'done', note: 'Open it?' },
       },
     });
 

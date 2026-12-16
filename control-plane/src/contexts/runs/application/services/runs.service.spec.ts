@@ -483,7 +483,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
     [false, true],
     [true, false],
   ])(
-    'resumes a run that owes its pull request owing it still only while the task has none open (opened: %s)',
+    'resumes a run that owes its pull request owing it still only while the task has opened none (opened: %s)',
     async (opened, owes) => {
       const { runs, stored } = inMemory();
       await runs.enqueue({
@@ -532,6 +532,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       expect(stored.get('run_1')?.spec.value.resume.asked).toEqual({
         next: 'review',
         suggest: 'done',
+        note: 'Open it?',
       });
     },
   );
