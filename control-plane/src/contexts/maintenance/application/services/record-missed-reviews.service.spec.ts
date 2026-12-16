@@ -109,6 +109,7 @@ const backfill = (
   over: {
     recorded?: readonly number[];
     keptWithoutRun?: readonly number[];
+    unreadable?: readonly number[];
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -179,6 +180,10 @@ const backfill = (
       read: async (review): Promise<SaidReview> => {
         read.push(numberOf(review.pullRequest));
 
+        if (over.unreadable?.includes(numberOf(review.pullRequest))) {
+          throw new Error('GitHub is unavailable');
+        }
+
         return {
           workspaceId: review.workspaceId,
           pullRequest: review.pullRequest,
@@ -219,7 +224,7 @@ describe('recording reviews missed before R11-P3-3', () => {
   it('records r11-c’s 13 CHANGELOG reviews on the first Implementation run, whose head each reviewed, though GitHub timed them before it', async () => {
     const { service, added, reviewRecorded } = backfill();
 
-    expect(await service.recordMissed()).toBe(13);
+    expect(await service.recordMissed()).toEqual({ recorded: 13, failed: 0 });
     expect(
       added.map((each) => [each.taskId.value, each.runId.value, each.text]),
     ).toEqual(
@@ -242,10 +247,17 @@ describe('recording reviews missed before R11-P3-3', () => {
     const { service, added, read } = backfill();
 
     await service.recordMissed();
-    expect(await service.recordMissed()).toBe(0);
+    expect(await service.recordMissed()).toEqual({ recorded: 0, failed: 0 });
 
     expect(added).toHaveLength(13);
     expect(read).toHaveLength(13);
+  });
+
+  it('counts a review GitHub would not give as failed, so the worker tries again', async () => {
+    const { service, added } = backfill({ unreadable: [605] });
+
+    expect(await service.recordMissed()).toEqual({ recorded: 12, failed: 1 });
+    expect(added).toHaveLength(12);
   });
 
   it('does not read again a review already recorded or kept without a run', async () => {
@@ -254,7 +266,7 @@ describe('recording reviews missed before R11-P3-3', () => {
       keptWithoutRun: [607],
     });
 
-    expect(await service.recordMissed()).toBe(11);
+    expect(await service.recordMissed()).toEqual({ recorded: 11, failed: 0 });
     expect(read).not.toContain(605);
     expect(read).not.toContain(607);
     expect(added.map((each) => each.taskId.value)).not.toContain('task_605');

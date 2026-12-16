@@ -28,11 +28,16 @@ export class RecordMissedReviews {
     private readonly logger: LoggerPort,
   ) {}
 
-  async recordMissed(): Promise<number> {
+  // How many it recorded, and how many it could not read or record, which a later pass tries again.
+  async recordMissed(): Promise<{
+    readonly recorded: number;
+    readonly failed: number;
+  }> {
     const onRecord = await this.missed.requestingChangesBefore(
       REVIEWS_ATTRIBUTED_BY_COMMIT_SINCE,
     );
     let recorded = 0;
+    let failed = 0;
 
     for (const review of onRecord) {
       if (await this.known(review)) {
@@ -43,6 +48,7 @@ export class RecordMissedReviews {
         await this.record(review);
         recorded += (await this.known(review)) ? 1 : 0;
       } catch (error) {
+        failed += 1;
         this.logger.warn(
           {
             err: error,
@@ -55,11 +61,11 @@ export class RecordMissedReviews {
     }
 
     this.logger.info(
-      { recorded, reviews: onRecord.length },
+      { recorded, failed, reviews: onRecord.length },
       'Recorded reviews missed before R11-P3-3',
     );
 
-    return recorded;
+    return { recorded, failed };
   }
 
   private async record(onRecord: ReviewOnRecord): Promise<void> {

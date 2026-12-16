@@ -7,7 +7,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 const TRY_EVERY_MS = 60_000;
 
-// Records the reviews missed before R11-P3-3 once per start, on the leader; a failed pass tries again.
+// Records the reviews missed before R11-P3-3 once per start, on the leader; a pass with a review it could not record tries again.
 @Injectable()
 export class RecordMissedReviewsWorker implements OnModuleDestroy {
   #ticking: Promise<void> | null = null;
@@ -37,8 +37,8 @@ export class RecordMissedReviewsWorker implements OnModuleDestroy {
     }
 
     this.#ticking = BackgroundWork.run(() => this.recording.recordMissed())
-      .then(() => {
-        this.#done = true;
+      .then(({ failed }) => {
+        this.#done = failed === 0;
       })
       .catch((error: unknown) => {
         this.logger.error(

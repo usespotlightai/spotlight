@@ -1,10 +1,10 @@
-import { submittedReviewOf } from '@github/infrastructure/github/github-submitted-reviews';
+import { pastReviewOf } from '@github/infrastructure/github/github-submitted-reviews';
 import { describe, expect, it } from 'vitest';
 
 describe('a review read again from GitHub', () => {
   it('reads as the webhook reads it', () => {
     expect(
-      submittedReviewOf({
+      pastReviewOf({
         state: 'CHANGES_REQUESTED',
         body: 'Add a CHANGELOG.md line under Unreleased for this change.',
         user: { login: 'leon-liang', type: 'User' },
@@ -24,6 +24,6 @@ describe('a review read again from GitHub', () => {
   });
 
   it('is no submitted review once dismissed', () => {
-    expect(submittedReviewOf({ state: 'DISMISSED', body: 'No' })).toBeNull();
+    expect(pastReviewOf({ state: 'DISMISSED', body: 'No' })).toBeNull();
   });
 });

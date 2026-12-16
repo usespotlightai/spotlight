@@ -1,8 +1,6 @@
+import type { PastReview } from '@github/application/ports/past-reviews.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
-import type {
-  SubmittedReviewDto,
-  SubmittedReviewsPort,
-} from '@github/application/ports/submitted-reviews.port';
+import type { SubmittedReviewsPort } from '@github/application/ports/submitted-reviews.port';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import type { ReviewState } from '@github/domain/value-objects/review-state.vo';
 import { answered, call } from '@github/infrastructure/github/github.rest';
@@ -34,9 +32,7 @@ const dateOf = (raw: string | null | undefined): Date | null => {
 };
 
 // Read as the webhook parser reads a submitted review.
-export const submittedReviewOf = (
-  listed: Listed,
-): SubmittedReviewDto | null => {
+export const pastReviewOf = (listed: Listed): PastReview | null => {
   const state = STATES.get(listed.state?.toUpperCase() ?? '');
 
   return state
@@ -60,7 +56,7 @@ export class GitHubSubmittedReviews implements SubmittedReviewsPort {
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
     reviewId: number,
-  ): Promise<SubmittedReviewDto | null> {
+  ): Promise<PastReview | null> {
     const repository = pullRequest.repository;
     const number = pullRequest.number;
 
@@ -78,7 +74,7 @@ export class GitHubSubmittedReviews implements SubmittedReviewsPort {
       return null;
     }
 
-    return submittedReviewOf(
+    return pastReviewOf(
       await answered<Listed>(
         response,
         `GitHub would not return review ${reviewId} of ${pullRequest.value}`,

@@ -4,14 +4,11 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const SUBMITTED_REVIEWS = Symbol('SUBMITTED_REVIEWS');
 
-// A review as GitHub returns it: outside is GitHub's author_association alone.
-export type SubmittedReviewDto = PastReview;
-
 export interface SubmittedReviewsPort {
-  // Null when GitHub no longer has the review.
+  // Null when GitHub no longer has the review; its outside is GitHub's author_association alone.
   submitted(
     workspaceId: WorkspaceId,
     pullRequest: PullRequestUrl,
     reviewId: number,
-  ): Promise<SubmittedReviewDto | null>;
+  ): Promise<PastReview | null>;
 }
