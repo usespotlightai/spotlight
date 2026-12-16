@@ -40,7 +40,7 @@ function ScrollArea({
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
-      className={cn('relative flex min-h-0 flex-col', className)}
+      className={cn('relative isolate flex min-h-0 flex-col', className)}
       {...props}
     >
       <ScrollAreaPrimitive.Viewport

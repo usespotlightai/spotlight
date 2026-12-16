@@ -53,7 +53,7 @@ function HeadingSkeleton({ tab }: { tab: StationTab }) {
         <SkeletonLine className="w-56 text-sm leading-5" />
       </div>
 
-      <div className="sticky top-0 z-20 mt-3 border-border border-b bg-surface">
+      <div className="mt-3 border-border border-b">
         <div className={cn(STATION_COLUMN, 'flex items-center gap-3')}>
           <div className="-ml-2 flex items-center gap-1">
             {STATION_TABS.map((each) => (
