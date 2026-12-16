@@ -17,6 +17,7 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
+import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -115,8 +116,11 @@ const picking = () =>
     ),
     signalsShowing(),
     suppliers.lines,
-    calibrationsFor(memory, suppliers),
-    memory.setRepository,
+    new SearchThresholds(
+      memory.setRepository,
+      suppliers.lines,
+      calibrationsFor(memory, suppliers),
+    ),
     IDS,
     CLOCK,
     TRANSACTION,

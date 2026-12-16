@@ -12,7 +12,7 @@ const RUNG_TEXT: Readonly<Record<RungState, string>> = {
 };
 
 // What each cheaper model a cost search tried came to, one short sentence each (R11-P2-75).
-export const rungLinesOf = (rungs: readonly LadderRung[]): readonly string[] =>
+const rungLinesOf = (rungs: readonly LadderRung[]): readonly string[] =>
   rungs.map((each) => `\`${each.model}\`: ${RUNG_TEXT[each.state]}`);
 
 export const ladderSectionOf = (rungs: readonly LadderRung[]): string | null =>

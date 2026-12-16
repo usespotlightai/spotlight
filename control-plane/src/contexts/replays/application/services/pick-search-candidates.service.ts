@@ -2,8 +2,7 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
-import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
-import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
+import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
@@ -15,7 +14,6 @@ import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-si
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
-import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
@@ -62,8 +60,6 @@ export class PickSearchCandidates implements PendingJobsPort {
 
   #reconsideredAt: Date | null = null;
 
-  private readonly thresholds: SearchThresholds;
-
   constructor(
     private readonly searches: SearchRepository,
     private readonly replays: ReplayRepository,
@@ -73,15 +69,12 @@ export class PickSearchCandidates implements PendingJobsPort {
     private readonly healths: SetHealths,
     private readonly signalled: SignalledReplays,
     private readonly lines: LinesPort,
-    calibrations: ReplayCalibrations,
-    sets: ReplaySetRepository,
+    private readonly thresholds: SearchThresholds,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
-  ) {
-    this.thresholds = new SearchThresholds(sets, lines, calibrations);
-  }
+  ) {}
 
   async searchEnded(event: SearchEnded): Promise<void> {
     if (event.state === 'finished') {

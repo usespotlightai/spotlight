@@ -7,9 +7,11 @@ import type { ReplayThreshold } from '@replays/domain/value-objects/replay-thres
 import { MAX_PER_ITERATION } from '@replays/domain/value-objects/search-budget.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
-// A model's version, as the numbers in its name; an alias, with none, follows its family's newest model.
+// A model's version, as the numbers in its name, less a snapshot's date; an alias with no version follows its family's newest model.
 const versionOf = (model: string): readonly number[] => {
-  const numbers = (model.match(/\d+/g) ?? []).map(Number);
+  const numbers = (model.match(/\d+/g) ?? [])
+    .filter((each) => each.length < 8)
+    .map(Number);
 
   return numbers.length === 0 ? [Number.POSITIVE_INFINITY] : numbers;
 };
@@ -25,7 +27,8 @@ const newer = (one: string, other: string): boolean => {
     }
   }
 
-  return one < other;
+  // On a tie, the alias over a dated snapshot of it.
+  return one.length < other.length;
 };
 
 /**

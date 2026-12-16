@@ -41,6 +41,15 @@ describe('the cost ladder of a station (R11-P2-75)', () => {
     ]);
   });
 
+  it('prefers an alias over a dated snapshot of the same version', () => {
+    expect(
+      costLadderOf('claude-opus-4-5', [
+        'claude-haiku-4-5-20251001',
+        'claude-haiku-4-5',
+      ]),
+    ).toEqual(['claude-haiku-4-5']);
+  });
+
   it('has no rung below the cheapest model, for an unpriced model, or where the harness reports none', () => {
     expect(costLadderOf('haiku', CLAUDE_CODE)).toEqual([]);
     expect(costLadderOf('claude-fable-5-2', CLAUDE_CODE)).toEqual([]);
