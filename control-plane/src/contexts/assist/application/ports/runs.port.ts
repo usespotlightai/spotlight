@@ -34,7 +34,6 @@ export interface AssistRunOrder {
 export type AssistRunEnqueueing =
   | { readonly outcome: 'enqueued'; readonly on: AssistHarness }
   | { readonly outcome: 'no-harness' }
-  | { readonly outcome: 'no-profile' }
   | { readonly outcome: 'base-run-elsewhere' }
   | { readonly outcome: 'refused' };
 

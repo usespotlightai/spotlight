@@ -20,6 +20,7 @@ import type { AssistFailureReason } from '@assist/domain/value-objects/assist-fa
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
+import type { SessionRunsOn } from '@assist/domain/value-objects/session-runs-on';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -33,6 +34,24 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 const SAVE_TRIES = 3;
 
 const RETIRED = 'Spotlight no longer orders this assist session.';
+
+const sessionRunsOnOf = (runsOn: AssistRunsOn): SessionRunsOn => ({
+  harness: runsOn.harness,
+  profile: {
+    key: runsOn.profile.key,
+    rules: runsOn.profile.rules.map((each) => ({ ...each })),
+    mcpServers: runsOn.profile.mcpServers.map((each) => ({
+      ...each,
+      args: [...each.args],
+      env: { ...each.env },
+    })),
+    native: { ...runsOn.profile.native },
+    secrets: [...runsOn.profile.secrets],
+    sandboxEnv: runsOn.profile.sandboxEnv.map((each) => ({ ...each })),
+  },
+  model: runsOn.model,
+  effort: runsOn.effort,
+});
 
 export interface AssistResultSubmission {
   readonly runId: string;
@@ -66,7 +85,6 @@ const FAILURE_OF: Readonly<
   >
 > = {
   'no-harness': 'no-harness',
-  'no-profile': 'no-profile',
   'base-run-elsewhere': 'base-run-elsewhere',
   refused: 'run-failed',
 };
@@ -118,7 +136,7 @@ export class AssistSessions implements AssistSessionsPort {
       resultSchema: order.resultSchema,
       briefing: order.briefing,
       files: order.files,
-      runsOn: order.runsOn ?? null,
+      runsOn: order.runsOn ? sessionRunsOnOf(order.runsOn) : null,
       at: this.clock.now(),
     });
 
@@ -147,7 +165,7 @@ export class AssistSessions implements AssistSessionsPort {
     }
 
     if (request.pinnedModelsOnly === true) {
-      await this.sessions.save(session.failed('no-profile', this.clock.now()));
+      await this.sessions.save(session.failedOnPinnedModels(this.clock.now()));
       return;
     }
 

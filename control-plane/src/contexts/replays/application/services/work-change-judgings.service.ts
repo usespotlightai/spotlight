@@ -6,6 +6,7 @@ import type { ChangeJudging } from '@replays/domain/aggregates/change-judging.ag
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
+import { judgingWith } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -120,14 +121,16 @@ export class WorkChangeJudgings implements PendingJobsPort {
     const reading = await this.judges.of(judging.teamId);
 
     // Spotlight has no default judge: without one that can judge, the judging is held, never judged by another model.
-    if (reading.status !== 'set') {
+    const usable = judgingWith(reading);
+
+    if (!usable) {
       return judging.holdJob(this.clock.now());
     }
 
     const judgment = await this.judge.judge({
       workspaceId: judging.workspaceId.value,
-      judge: reading.judge,
-      judgeProfile: reading.profile,
+      judge: usable.judge,
+      judgeProfile: usable.profile,
       round: judging.round,
       criteria: judging.criteria,
       reference: judging.reference,

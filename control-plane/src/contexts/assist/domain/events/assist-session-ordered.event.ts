@@ -22,4 +22,11 @@ export class AssistSessionOrdered implements DomainEvent {
     // The harness, profile, model and effort to run on in place of the base run's; null takes the base run's.
     readonly runsOn: SessionRunsOn | null = null,
   ) {}
+
+  // Only on an event stored before sessions named what they run on, when a session pinned its model alone, as judges did.
+  declare readonly models?: unknown;
 }
+
+/** Whether the session pinned only its model, which nothing runs on now that no model is a default: it cannot run. */
+export const pinsModelsOnly = (event: AssistSessionOrdered): boolean =>
+  !event.runsOn && event.models !== undefined;

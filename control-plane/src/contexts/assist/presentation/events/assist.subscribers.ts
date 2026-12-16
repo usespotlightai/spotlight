@@ -1,6 +1,9 @@
 import { ASSIST_OWNER } from '@assist/application/ports/runs.port';
 import type { AssistSessions } from '@assist/application/services/assist-sessions.service';
-import type { AssistSessionOrdered } from '@assist/domain/events/assist-session-ordered.event';
+import {
+  type AssistSessionOrdered,
+  pinsModelsOnly,
+} from '@assist/domain/events/assist-session-ordered.event';
 import {
   RUN_ENDED,
   type RunEndedIntegrationEvent,
@@ -23,11 +26,6 @@ const requestedAnAssist = (event: {
   readonly requester: RunRequesterPublished;
 }): boolean => event.requester.owner === ASSIST_OWNER;
 
-const pinnedModelsOnly = (event: AssistSessionOrdered): boolean =>
-  !event.runsOn &&
-  (event as AssistSessionOrdered & { readonly models?: unknown }).models !==
-    undefined;
-
 export const assistSubscribers = (
   sessions: AssistSessions,
 ): readonly DomainEventSubscriber[] => [
@@ -42,7 +40,7 @@ export const assistSubscribers = (
         // An event published before sessions could name what they run on has none.
         runsOn: event.runsOn ?? null,
         // One published when a session pinned only its model, as judges did, runs on no default: it fails.
-        pinnedModelsOnly: pinnedModelsOnly(event),
+        pinnedModelsOnly: pinsModelsOnly(event),
       }),
   ),
   subscribing<RunEndedIntegrationEvent>(

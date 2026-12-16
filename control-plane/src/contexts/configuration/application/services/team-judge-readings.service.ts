@@ -26,6 +26,8 @@ const settingsOf = (profile: HarnessProfile): JudgeProfileSettings => ({
   })),
 });
 
+const SET_THE_JUDGE = "Set the team's judge in Terraform.";
+
 export class TeamJudgeReadings implements TeamJudgeReadingsPort {
   constructor(
     private readonly judges: TeamJudgeRepository,
@@ -47,22 +49,19 @@ export class TeamJudgeReadings implements TeamJudgeReadingsPort {
       model: choice.model.value,
       effort: choice.effort.value,
     };
-    const profile = (await this.profiles.ofTeam(teamId)).find((each) =>
-      judge.runsWith(each.key),
+    const profiles = await this.profiles.ofTeam(teamId);
+    const problem = judge.problemWith(
+      profiles.map((each) => each.key),
+      this.harnesses,
     );
+    const profile = profiles.find((each) => judge.runsWith(each.key));
 
-    if (!profile) {
-      return {
-        status: 'unusable',
-        judge: setting,
-        reason: `The judge's profile ${choice.profile.value} is missing.`,
-      };
-    }
-
-    const problem = this.harnesses.problemOf(choice);
-
-    return problem
-      ? { status: 'unusable', judge: setting, reason: problem.reason }
+    return problem || !profile
+      ? {
+          status: 'unusable',
+          judge: setting,
+          reason: problem?.reason ?? SET_THE_JUDGE,
+        }
       : { status: 'set', judge: setting, profile: settingsOf(profile) };
   }
 }

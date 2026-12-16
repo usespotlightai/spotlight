@@ -291,7 +291,6 @@ describe('AssistSessions', () => {
 
     it.each([
       [{ outcome: 'no-harness' }, 'no-harness'],
-      [{ outcome: 'no-profile' }, 'no-profile'],
       [{ outcome: 'base-run-elsewhere' }, 'base-run-elsewhere'],
       [{ outcome: 'refused' }, 'run-failed'],
     ] as const)(

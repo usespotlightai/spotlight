@@ -86,7 +86,7 @@ describe('TeamJudgeReadings', () => {
     await expect(reading(JUDGE, [])).resolves.toEqual({
       status: 'unusable',
       judge: SETTING,
-      reason: "The judge's profile careful is missing.",
+      reason: 'The team has no harness profile careful.',
     });
   });
 

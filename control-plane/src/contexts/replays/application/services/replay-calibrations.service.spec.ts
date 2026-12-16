@@ -1,4 +1,8 @@
 import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+} from '@replays/application/ports/judges.fake-spec';
+import {
   calibrationsFor,
   FakeJudgedRuns,
   FakeSuppliers,
@@ -46,6 +50,12 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const JUDGED = {
+  status: 'set',
+  judge: A_JUDGE,
+  profile: A_JUDGE_PROFILE,
+} as const;
 
 const SET = aSet(12);
 
@@ -1385,7 +1395,7 @@ describe('ReplayCalibrations', () => {
         memory,
         suppliers,
         REFUSING,
-      ).planOf(SET);
+      ).planOf(SET, JUDGED);
 
       expect(planning?.plan.needed).toEqual(Money.of(45.76, 'USD'));
       expect(planning?.raise?.to).toEqual(Money.ceiling(46, 'USD'));
@@ -1491,7 +1501,7 @@ describe('ReplayCalibrations', () => {
       }
 
       const plan = (
-        await calibrationsFor(memory, suppliers, REFUSING).planOf(SET)
+        await calibrationsFor(memory, suppliers, REFUSING).planOf(SET, JUDGED)
       )?.plan;
       const expected = present(plan?.expected ?? null).amount;
       const judging = present(plan?.judging ?? null).amount;
@@ -1627,11 +1637,29 @@ describe('ReplayCalibrations', () => {
       await memory.searchRepository.add(aSearch({ set: SET }));
       const calibrations = calibrationsFor(memory, suppliers, REFUSING);
 
-      expect((await calibrations.planOf(SET))?.refusal).toEqual({
+      expect((await calibrations.planOf(SET, JUDGED))?.refusal).toEqual({
         outcome: 'searching',
       });
       expect(await calibrations.start(SET, BY)).toEqual({
         outcome: 'searching',
+      });
+    });
+
+    it('refuses the plan first while the team has no judge, so the calibration judges nothing', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.searchRepository.add(aSearch({ set: SET }));
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect(
+        (await calibrations.planOf(SET, { status: 'unset' }))?.refusal,
+      ).toEqual({
+        outcome: 'judging-held',
+        reason: "Set the team's judge in Terraform.",
       });
     });
 
@@ -1646,7 +1674,7 @@ describe('ReplayCalibrations', () => {
       await memory.setRepository.add(empty);
       const calibrations = calibrationsFor(memory, suppliers, REFUSING);
 
-      expect((await calibrations.planOf(empty))?.refusal).toEqual({
+      expect((await calibrations.planOf(empty, JUDGED))?.refusal).toEqual({
         outcome: 'no-runs-to-replay',
       });
       expect(await calibrations.start(empty, BY)).toEqual({

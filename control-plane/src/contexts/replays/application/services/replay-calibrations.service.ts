@@ -106,6 +106,10 @@ import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import {
+  heldBecause,
+  type JudgeReading,
+} from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -178,9 +182,14 @@ export type PlanRefusal =
   | { readonly outcome: 'no-runs-to-replay' | 'searching' }
   | { readonly outcome: 'measuring'; readonly replayId: ReplayId };
 
+// A plan of a team whose judge cannot judge is refused first: its calibration would judge nothing.
+type CalibrationPlanRefusal =
+  | PlanRefusal
+  | { readonly outcome: 'judging-held'; readonly reason: string };
+
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
-  readonly refusal: PlanRefusal | null;
+  readonly refusal: CalibrationPlanRefusal | null;
   // For a written replay_check ceiling too low to calibrate, the raise that would pay for it.
   readonly raise: CeilingRaise | null;
 }
@@ -1003,7 +1012,11 @@ export class ReplayCalibrations {
   }
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.
-  async planOf(set: ReplaySet): Promise<CalibrationPlanning | null> {
+  // The judge is null for a caller that asks only the ceiling raise, which no judge changes.
+  async planOf(
+    set: ReplaySet,
+    judge: JudgeReading | null,
+  ): Promise<CalibrationPlanning | null> {
     const threshold = (
       await this.configs.live(set.station.lineId, set.station.stationId)
     )?.threshold;
@@ -1016,11 +1029,14 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const refusal = await this.refusalOfStart(
+    const startRefusal = await this.refusalOfStart(
       set,
       { ceiling, threshold: threshold ?? null },
       price,
     );
+    const held = judge ? heldBecause(judge) : null;
+    const refusal: CalibrationPlanRefusal | null =
+      held !== null ? { outcome: 'judging-held', reason: held } : startRefusal;
 
     return {
       plan: calibrationPlanOf({
@@ -1031,10 +1047,13 @@ export class ReplayCalibrations {
         judgingPart: calibrationJudgingPart(ceiling, price),
         ceiling,
         startNeed:
-          refusal?.outcome === 'ceiling-too-low' ? refusal.needed : null,
+          startRefusal?.outcome === 'ceiling-too-low'
+            ? startRefusal.needed
+            : null,
       }),
       refusal,
-      raise: refusal?.outcome === 'ceiling-too-low' ? refusal.raise : null,
+      raise:
+        startRefusal?.outcome === 'ceiling-too-low' ? startRefusal.raise : null,
     };
   }
 

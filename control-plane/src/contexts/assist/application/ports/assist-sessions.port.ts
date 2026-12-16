@@ -1,5 +1,4 @@
 import type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
-import type { SessionRunsOn as AssistRunsOn } from '@assist/domain/value-objects/session-runs-on';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 
 export type { AssistFailureReason } from '@assist/domain/value-objects/assist-failure-reason.vo';
@@ -7,7 +6,35 @@ export type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
 
 export const ASSIST_SESSIONS = Symbol('ASSIST_SESSIONS');
 
-export type { SessionRunsOn as AssistRunsOn } from '@assist/domain/value-objects/session-runs-on';
+/** A harness profile as the ordering context read it: permissions, MCP servers, each harness's own settings and secrets. */
+interface AssistProfile {
+  readonly key: string;
+  readonly rules: readonly {
+    readonly decision: 'allow' | 'ask' | 'deny';
+    readonly kind: 'read' | 'edit' | 'execute';
+    readonly pattern: string | null;
+  }[];
+  readonly mcpServers: readonly {
+    readonly name: string;
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly env: Readonly<Record<string, string>>;
+  }[];
+  readonly native: Readonly<Record<string, unknown>>;
+  readonly secrets: readonly string[];
+  readonly sandboxEnv: readonly {
+    readonly variable: string;
+    readonly secret: string;
+  }[];
+}
+
+/** The harness, harness profile, model and effort a session runs on in place of its base run's. */
+export interface AssistRunsOn {
+  readonly harness: string;
+  readonly profile: AssistProfile;
+  readonly model: string;
+  readonly effort: string;
+}
 
 /** What the session is for, named by the context that orders it: `<context>.<name>`, such as `replays.change-judge`. */
 type PurposeName = string;

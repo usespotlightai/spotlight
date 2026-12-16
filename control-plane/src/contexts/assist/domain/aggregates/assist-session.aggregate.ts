@@ -11,7 +11,10 @@ import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import type { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
 import type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
-import type { SessionRunsOn } from '@assist/domain/value-objects/session-runs-on';
+import {
+  assertRunnable,
+  type SessionRunsOn,
+} from '@assist/domain/value-objects/session-runs-on';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import {
@@ -81,6 +84,10 @@ export class AssistSession extends EventRecorder {
     runsOn?: SessionRunsOn | null;
     at: Date;
   }): AssistSession {
+    if (input.runsOn) {
+      assertRunnable(input.runsOn);
+    }
+
     const ordered = AssistSession.rehydrate({
       id: input.id,
       workspaceId: input.workspaceId,
@@ -242,6 +249,11 @@ export class AssistSession extends EventRecorder {
         settledAt: at,
       },
     });
+  }
+
+  /** Fails a session that pinned only its model: no model is a default, so it has nothing to run on. */
+  failedOnPinnedModels(at: Date): AssistSession {
+    return this.failed('no-profile', at);
   }
 
   failed(reason: AssistFailureReason, at: Date): AssistSession {

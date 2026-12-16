@@ -257,21 +257,6 @@ describe('queuing the run of an assist session', () => {
     expect(enqueued[0]?.spec.command.env).toHaveProperty('TRACEPARENT');
   });
 
-  it('queues nothing for a profile that names no secret it could get', async () => {
-    const { adapter, enqueued } = adapting({ harnesses: ['codex'] });
-
-    await expect(
-      adapter.enqueue({
-        ...ORDER,
-        runsOn: {
-          ...JUDGE_ON_CODEX,
-          profile: { ...CAREFUL, secrets: ['not a secret'] },
-        },
-      }),
-    ).resolves.toEqual({ outcome: 'no-profile' });
-    expect(enqueued).toEqual([]);
-  });
-
   it('queues nothing when no runner can start the harness', async () => {
     const { adapter, enqueued } = adapting({ harnesses: ['codex'] });
 

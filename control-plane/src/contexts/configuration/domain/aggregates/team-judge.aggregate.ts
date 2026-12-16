@@ -1,7 +1,10 @@
 import { TeamJudgeCreated } from '@configuration/domain/events/team-judge-created.event';
 import { TeamJudgeDeleted } from '@configuration/domain/events/team-judge-deleted.event';
 import { TeamJudgeUpdated } from '@configuration/domain/events/team-judge-updated.event';
-import { InvalidTeamJudgeError } from '@configuration/domain/exceptions/invalid-team-judge.error';
+import {
+  InvalidTeamJudgeError,
+  type TeamJudgeField,
+} from '@configuration/domain/exceptions/invalid-team-judge.error';
 import { TeamJudgeVersionConflictError } from '@configuration/domain/exceptions/team-judge-version-conflict.error';
 import type { JudgeHarnessCheck } from '@configuration/domain/services/judge-harness-check';
 import type { JudgeChoice } from '@configuration/domain/value-objects/judge-choice.vo';
@@ -31,19 +34,26 @@ export interface JudgeSetting {
   readonly harnesses: JudgeHarnessCheck;
 }
 
-const rejectUnusable = ({
+/** Why the judge cannot judge, or null when it can. */
+export interface JudgeProblem {
+  readonly field: TeamJudgeField;
+  readonly reason: string;
+}
+
+const problemOf = ({
   choice,
   profiles,
   harnesses,
-}: JudgeSetting): void => {
-  if (!profiles.some((each) => each.equals(choice.profile))) {
-    throw new InvalidTeamJudgeError(
-      'profile',
-      `The team has no harness profile ${choice.profile.value}.`,
-    );
-  }
+}: JudgeSetting): JudgeProblem | null =>
+  profiles.some((each) => each.equals(choice.profile))
+    ? harnesses.problemOf(choice)
+    : {
+        field: 'profile',
+        reason: `The team has no harness profile ${choice.profile.value}.`,
+      };
 
-  const problem = harnesses.problemOf(choice);
+const rejectUnusable = (setting: JudgeSetting): void => {
+  const problem = problemOf(setting);
 
   if (problem) {
     throw new InvalidTeamJudgeError(problem.field, problem.reason);
@@ -132,6 +142,14 @@ export class TeamJudge extends EventRecorder {
     );
 
     return deleted;
+  }
+
+  /** Why the judge cannot judge with the team's profiles and runners as they are now, or null when it can. */
+  problemWith(
+    profiles: readonly ProfileKey[],
+    harnesses: JudgeHarnessCheck,
+  ): JudgeProblem | null {
+    return problemOf({ choice: this.choice, profiles, harnesses });
   }
 
   /** Whether the judge runs with this harness profile. */

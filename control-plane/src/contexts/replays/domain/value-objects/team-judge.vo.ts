@@ -85,6 +85,14 @@ export const judgingSaid = (reading: JudgeReading): string =>
     ? reading.judge.described
     : (heldBecause(reading) ?? SET_THE_JUDGE);
 
+/** The judge and profile a session runs on, or null while judging is held. */
+export const judgingWith = (
+  reading: JudgeReading,
+): { readonly judge: TeamJudge; readonly profile: JudgeProfile } | null =>
+  reading.status === 'set'
+    ? { judge: reading.judge, profile: reading.profile }
+    : null;
+
 /** Why judging is held for the team, in one sentence, or null when its judge can judge. */
 export const heldBecause = (reading: JudgeReading): string | null => {
   switch (reading.status) {

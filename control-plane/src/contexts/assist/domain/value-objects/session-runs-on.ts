@@ -1,3 +1,5 @@
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
+
 /** A harness profile as a session runs with it, as the context that orders the session read it. */
 interface SessionProfile {
   readonly key: string;
@@ -30,3 +32,13 @@ export interface SessionRunsOn {
   readonly model: string;
   readonly effort: string;
 }
+
+/** Refuses what the session would run on when its profile names a secret by no secret name: such a profile cannot run. */
+export const assertRunnable = (runsOn: SessionRunsOn): void => {
+  for (const secret of [
+    ...runsOn.profile.secrets,
+    ...runsOn.profile.sandboxEnv.map((each) => each.secret),
+  ]) {
+    SecretName.of(secret);
+  }
+};

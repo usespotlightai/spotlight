@@ -4,6 +4,7 @@ import type { SettledSession } from '@replays/application/ports/session-outcomes
 import type { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
+import { judgingWith } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -110,14 +111,16 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
     const reading = await this.judges.of(judging.teamId);
 
     // Spotlight has no default judge: without one that can judge, the judging is held, never judged by another model.
-    if (reading.status !== 'set') {
+    const usable = judgingWith(reading);
+
+    if (!usable) {
       return judging.holdJob(this.clock.now());
     }
 
     const judgment = await this.judge.judge({
       workspaceId: judging.workspaceId.value,
-      judge: reading.judge,
-      judgeProfile: reading.profile,
+      judge: usable.judge,
+      judgeProfile: usable.profile,
       round: judging.round,
       reference: judging.reference,
       referenceStacks: judging.referenceStacks,

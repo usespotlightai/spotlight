@@ -28,7 +28,6 @@ import type {
 } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
-import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
@@ -49,27 +48,15 @@ const RUN_POLICY: RunPolicyContract = {
   waitsOutHolds: true,
 };
 
-// The profile as runs take it, or null when a secret it names is no secret name at all: such a profile cannot run.
-const shapeOf = (
-  profile: AssistRunsOn['profile'],
-): HarnessProfileShape | null => {
-  try {
-    return {
-      ...profile,
-      secrets: profile.secrets.map((each) => SecretName.of(each)),
-      sandboxEnv: profile.sandboxEnv.map(({ variable, secret }) => ({
-        variable,
-        secret: SecretName.of(secret),
-      })),
-    };
-  } catch (error) {
-    if (error instanceof DomainError) {
-      return null;
-    }
-
-    throw error;
-  }
-};
+// The profile as runs take it; the session refused any secret it names by no secret name when it was ordered.
+const shapeOf = (profile: AssistRunsOn['profile']): HarnessProfileShape => ({
+  ...profile,
+  secrets: profile.secrets.map((each) => SecretName.of(each)),
+  sandboxEnv: profile.sandboxEnv.map(({ variable, secret }) => ({
+    variable,
+    secret: SecretName.of(secret),
+  })),
+});
 
 type Launched =
   | {
@@ -80,8 +67,7 @@ type Launched =
         'command' | 'harnessSetup' | 'injectedSecrets' | 'sandboxEnv'
       >;
     }
-  | { readonly outcome: 'no-harness' }
-  | { readonly outcome: 'no-profile' };
+  | { readonly outcome: 'no-harness' };
 
 /** After task runs, ahead of searches and trials. */
 const ASSIST_PRIORITY = 0;
@@ -201,13 +187,7 @@ export class Runs implements RunsPort {
       return { outcome: 'no-harness' };
     }
 
-    const shape = shapeOf(runsOn.profile);
-
-    if (!shape) {
-      return { outcome: 'no-profile' };
-    }
-
-    const profile = this.launch.readyProfile(shape);
+    const profile = this.launch.readyProfile(shapeOf(runsOn.profile));
     const prepared = this.launch.preparedFor(HarnessId.of(runsOn.harness), {
       model: HarnessModel.of(runsOn.model),
       effort: Effort.of(runsOn.effort),
