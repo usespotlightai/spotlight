@@ -61,6 +61,7 @@ const (
 	egressPoll      = 250 * time.Millisecond
 	mirrorLongest   = 30 * time.Minute
 	probeLongest    = 2 * time.Minute
+	inspectLongest  = 10 * time.Second
 	cleanupBudget   = time.Minute
 	sweepEvery      = 5 * time.Minute
 	deliverWait     = 5 * time.Minute

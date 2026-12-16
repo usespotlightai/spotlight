@@ -128,13 +128,14 @@ func (h *Host) refresh(ctx, claiming, serving context.Context, stop func(error))
 	return nil
 }
 
-// moved finds the served images whose tag now names another image on this host, as after a rebuild, so the host
-// reports the new digest and Spotlight moves the image's live sandboxes to it.
 func (h *Host) moved(ctx context.Context, kept []*served) []*served {
 	var moved []*served
 	for _, each := range kept {
-		local, err := h.engine.Inspect(ctx, each.image)
+		inspecting, cancel := context.WithTimeout(ctx, inspectLongest)
+		local, err := h.engine.Inspect(inspecting, each.image)
+		cancel()
 		if err != nil {
+			h.log.Debug("could not look whether the image's tag moved", "image", each.image, "error", err)
 			continue
 		}
 

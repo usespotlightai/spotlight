@@ -521,7 +521,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     }
 
     if (await this.madeFromAnOlderImage(command)) {
-      await this.replacedOnceARunWaits(registered.workspaceId, into, until);
+      await this.replacedOnceARunWaits(claimant, into, until);
       return null;
     }
 
@@ -570,30 +570,34 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     );
   }
 
-  // A sandbox made from an image its host has since updated takes no more runs. Once a run waits for it, it drains and
-  // archives its workspace, and the run starts in a new sandbox of the same working copy key that restores it.
   private async replacedOnceARunWaits(
-    workspaceId: WorkspaceId,
+    claimant: Claimant,
     into: { readonly id: string; readonly key: string },
     until: Date,
   ): Promise<void> {
-    const key = WorkingCopyKey.parse(into.key);
-    const waiting = await this.polls.polled(
-      async () => {
-        const queued = await this.runs.queuedWithKey(workspaceId, key);
-
-        return queued.length > 0 ? queued : null;
-      },
+    const { workspaceId } = claimant;
+    const waits = await this.polls.polled(
+      async () =>
+        (await this.claims.waitsFor(claimant, this.clock.now()))
+          ? 'waits'
+          : null,
       [workIn(workspaceId.value)],
       until,
     );
 
-    if (waiting === null) {
+    if (waits === null) {
       return;
     }
 
     await this.sandboxes.drain(into.id);
-    await this.runnerUpdates.moved(waiting, into.id, this.clock.now());
+    await this.runnerUpdates.moved(
+      await this.runs.queuedWithKey(
+        workspaceId,
+        WorkingCopyKey.parse(into.key),
+      ),
+      into.id,
+      this.clock.now(),
+    );
   }
 
   private async claimedIntoWarm(

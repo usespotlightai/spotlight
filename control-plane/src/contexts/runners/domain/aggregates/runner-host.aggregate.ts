@@ -137,7 +137,6 @@ export class RunnerHost extends EventRecorder {
     return this.state.report.supportedImage(image);
   }
 
-  // A sandbox made from madeFrom runs a stale runner once the host serves image at another digest.
   updatedImageSince(image: RunnerImage, madeFrom: RunnerImage): boolean {
     return this.supportedImage(image)?.updatedSince(madeFrom) ?? false;
   }

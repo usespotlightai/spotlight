@@ -639,12 +639,13 @@ describe('ClaimHostWorkHandler', () => {
         );
 
       it('drains the sandbox once a run of its key waits, and the run starts in a new sandbox of the same key', async () => {
-        const waiting = queued();
+        const waiting = taken().timedOut(POOLED, NOW);
         const { handler, claimNext, sandboxes, marked } = pulling({
           run: taken(),
           taking: live,
           queuedForKey: [waiting],
           updated: true,
+          waits: true,
         });
 
         expect(await handler.execute(madeFrom(OLD))).toEqual({
@@ -658,6 +659,7 @@ describe('ClaimHostWorkHandler', () => {
         expect(sandboxes.drain).toHaveBeenCalledWith('sandbox_7');
         expect(claimNext).not.toHaveBeenCalled();
         expect(sandboxes.holdInSandbox).not.toHaveBeenCalled();
+        expect(waiting.attempt.number).toBe(2);
         expect(marked).toHaveBeenCalledWith(
           waiting.attempt,
           { type: 'runner.updated', at: NOW },
@@ -678,9 +680,10 @@ describe('ClaimHostWorkHandler', () => {
         );
       });
 
-      it('keeps the sandbox until a run of its key waits', async () => {
+      it('keeps the sandbox until a run of its key that it can take waits', async () => {
         const { handler, sandboxes, marked } = pulling({
           taking: live,
+          queuedForKey: [queued()],
           updated: true,
         });
 
