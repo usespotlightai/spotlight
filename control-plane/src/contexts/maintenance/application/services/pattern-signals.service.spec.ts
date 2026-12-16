@@ -113,8 +113,12 @@ const setup = (input: {
       return input.trails[runId.value] ?? { kind: 'missing' };
     },
   });
+  const measured: string[][] = [];
   const measures: RunMeasuresPort = {
-    of: async () => new Map(Object.entries(input.measures ?? {})),
+    of: async (runIds) => {
+      measured.push(runIds.map((each) => each.value));
+      return new Map(Object.entries(input.measures ?? {}));
+    },
   };
 
   const windows: unknown[] = [];
@@ -128,6 +132,7 @@ const setup = (input: {
   return {
     read,
     windows,
+    measured,
     signals: new PatternSignals(
       trails,
       measures,
@@ -234,7 +239,7 @@ describe('scoring runs on a pattern signal', () => {
       context: null,
       cost: { amount, currency: 'USD' },
     });
-    const { signals } = setup({
+    const { signals, measured } = setup({
       attempts: {},
       trails: {},
       measures: {
@@ -269,6 +274,10 @@ describe('scoring runs on a pattern signal', () => {
       unpaired: null,
       live: true,
     });
+    // Runs compared with the same live runs measure each once (R11-P2-71).
+    expect(measured).toEqual([
+      ['cheaper', 'alike', 'unpaired', 'live', 'seed_1', 'seed_2'],
+    ]);
   });
 
   it('shows a pattern of corrections on a live run once one of its own corrections faults it, and tells nothing of the others, as one may still come', async () => {

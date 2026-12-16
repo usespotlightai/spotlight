@@ -2,6 +2,7 @@ import {
   CANARY_LEAST_SETTLED,
   type CanaryRun,
   type CanaryTerms,
+  canaryPatternRunsOf,
   canaryReadingOf,
 } from '@replays/domain/services/canary-reading';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -424,5 +425,26 @@ describe('the canary reading', () => {
           .kind,
       ).not.toBe('pass');
     });
+  });
+});
+
+describe('canaryPatternRunsOf (R11-P2-71)', () => {
+  it('holds a variant run to the live arm’s settled runs, and a live run to none', () => {
+    expect(
+      canaryPatternRunsOf([
+        { runId: 'live_1', taskId: 'task_1', arm: 'live', settled: true },
+        { runId: 'live_2', taskId: 'task_2', arm: 'live', settled: false },
+        {
+          runId: 'variant_1',
+          taskId: 'task_3',
+          arm: 'variant',
+          settled: false,
+        },
+      ]),
+    ).toEqual([
+      { runId: 'live_1', taskId: 'task_1' },
+      { runId: 'live_2', taskId: 'task_2' },
+      { runId: 'variant_1', taskId: 'task_3', against: ['live_1'] },
+    ]);
   });
 });

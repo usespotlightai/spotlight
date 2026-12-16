@@ -17,6 +17,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import { canaryCutShortBy } from '@replays/domain/services/canary-cut-short';
 import {
   type CanaryRun,
+  canaryPatternRunsOf,
   canaryReadingOf,
   type PatternSource,
 } from '@replays/domain/services/canary-reading';
@@ -120,7 +121,13 @@ export class ReadCanaries implements PendingJobsPort {
   }> {
     const refs = await this.runs.of(canary.id);
     const settled = await this.settlements.of(refs.map((each) => each.runId));
-    const pattern = await this.patternOf(canary, refs);
+    const pattern = await this.patternOf(
+      canary,
+      refs.map((ref) => ({
+        ...ref,
+        settled: settled.get(ref.runId)?.settled === true,
+      })),
+    );
 
     const runs = refs.map((ref) => {
       const outcome = settled.get(ref.runId);
@@ -163,10 +170,10 @@ export class ReadCanaries implements PendingJobsPort {
     return { runs, patternFrom: pattern?.from ?? null };
   }
 
-  // The pattern its search was asked for, read on each run; null for a search no pattern asked for.
+  // The pattern its search was asked for, read on each run, a variant run held to the live arm's; null for a search no pattern asked for.
   private async patternOf(
     canary: Canary,
-    refs: readonly CanaryRunRef[],
+    refs: readonly (CanaryRunRef & { readonly settled: boolean })[],
   ): Promise<CanaryPatternReading | null> {
     const search = await this.searches.find(canary.searchId);
     const askNames = search?.asks.map((each) => each.name.value) ?? [];
@@ -177,10 +184,7 @@ export class ReadCanaries implements PendingJobsPort {
           workspaceId: canary.station.workspaceId.value,
           teamId: canary.station.teamId.value,
           askNames,
-          runs: refs.map((each) => ({
-            runId: each.runId,
-            taskId: each.taskId,
-          })),
+          runs: canaryPatternRunsOf(refs),
         });
   }
 }

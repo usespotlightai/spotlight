@@ -49,6 +49,37 @@ export interface CanaryRun {
   readonly cost: number | null;
 }
 
+/**
+ * The runs of a canary to read on its pattern: a variant run held to the live
+ * arm's settled runs where the signal compares, so a cost pattern shows until
+ * it costs clearly less than the live arm, not a fixed amount; a live run held
+ * to none.
+ */
+export const canaryPatternRunsOf = <
+  Run extends {
+    readonly runId: string;
+    readonly taskId: string;
+    readonly arm: CanaryArm;
+    readonly settled: boolean;
+  },
+>(
+  runs: readonly Run[],
+): {
+  readonly runId: string;
+  readonly taskId: string;
+  readonly against?: readonly string[];
+}[] => {
+  const live = runs.flatMap((each) =>
+    each.arm === 'live' && each.settled ? [each.runId] : [],
+  );
+
+  return runs.map((each) => ({
+    runId: each.runId,
+    taskId: each.taskId,
+    ...(each.arm === 'variant' ? { against: live } : {}),
+  }));
+};
+
 export interface CanaryTerms {
   readonly aim: CanaryAim;
   // The strict margin, and the wider one a pattern canary's quality guards may pass on at medium confidence.

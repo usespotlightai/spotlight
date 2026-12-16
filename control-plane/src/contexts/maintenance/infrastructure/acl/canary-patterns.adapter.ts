@@ -28,6 +28,9 @@ export class MaintenanceCanaryPatterns implements CanaryPatternsPort {
           runs: request.runs.map((each) => ({
             runId: RunId.of(each.runId),
             taskId: TaskId.of(each.taskId),
+            ...(each.against
+              ? { against: each.against.map((run) => RunId.of(run)) }
+              : {}),
           })),
         })
       : null;
