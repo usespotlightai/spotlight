@@ -5,7 +5,7 @@ import {
   type CalibrationOriginals,
   calibrationOriginalsOf,
 } from '@replays/domain/services/replay-calibration';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class UncorrectedRuns {
   constructor(
@@ -23,20 +23,34 @@ export class UncorrectedRuns {
       };
     }
 
-    // A run is on the sent-back side only when its station failed it and a correction faults its own change; one sent back only for a conflict with its base, by a correction or by the line, or one nothing faults, as a person's send-back with no note, is on neither side (R11-P3-47, R11-P3-49).
-    const { faulted, awaiting, conflictOnly } =
-      await this.corrections.correctedAmong(runs);
+    const laterRuns = await this.insights.laterRunsOf(runs);
+    const acceptedChanges = await this.insights.acceptedChangesOf(runs);
+    // A run is on the sent-back side only when its station failed it and a correction faults its own change, or a person sent its station's work on the task back later; one sent back only for a conflict with its base, by a correction or by the line, or one nothing faults, as a person's send-back with no note, is on neither side (R11-P3-47, R11-P3-49, R11-P1-76).
+    const { faulted, awaiting, conflictOnly, sentBackByPerson } =
+      await this.corrections.correctedAmong(
+        [
+          ...new Set([
+            ...runs.map((each) => each.value),
+            ...[...laterRuns.values()].flat(),
+          ]),
+        ].map((each) => RunId.of(each)),
+      );
 
     // Station failure is Insights' station-success answer: a task its station kept the work of, and the runs whose work came back or a correction faults.
     return calibrationOriginalsOf(
       runs,
-      new Set((await this.insights.acceptedChangesOf(runs)).keys()),
+      new Set(acceptedChanges.keys()),
       firstRunsOf(await this.insights.runNumbersOf(runs)),
       {
         cameBack: await this.insights.cameBackOf(runs),
         faulted,
         awaiting,
         conflictOnly,
+        laterRuns,
+        sentBackByPerson,
+        keptWork: new Map(
+          [...acceptedChanges].map(([run, kept]) => [run, kept.value]),
+        ),
       },
     );
   }

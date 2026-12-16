@@ -102,17 +102,35 @@ const wordsOf = (text: string): ReadonlySet<string> =>
       .map(stemOf),
   );
 
+const sharedWordsOf = (one: string, other: string): number => {
+  const words = wordsOf(other);
+
+  return [...wordsOf(one)].filter((each) => words.has(each)).length;
+};
+
 // Whether a claim checks what a text names: they share at least two words, and half the words of the shorter one.
 export const claimCovers = (claim: string, text: string): boolean => {
-  const one = wordsOf(claim);
-  const other = wordsOf(text);
-  const shared = [...one].filter((each) => other.has(each)).length;
+  const shared = sharedWordsOf(claim, text);
 
   return (
     shared >= COVERED_WORDS &&
-    shared / Math.min(one.size, other.size) >= COVERED_SHARE
+    shared / Math.min(wordsOf(claim).size, wordsOf(text).size) >= COVERED_SHARE
   );
 };
+
+// The judge's own claim that checks a pattern's claim, worded as the judge words it: the same claim, or the one covering it that shares the most words; the pattern's claim when none does (R11-P1-76).
+export const judgeClaimOf = (
+  claim: string,
+  claims: readonly string[],
+): string =>
+  claims.includes(claim)
+    ? claim
+    : (claims
+        .filter((each) => claimCovers(each, claim))
+        .sort(
+          (one, other) =>
+            sharedWordsOf(other, claim) - sharedWordsOf(one, claim),
+        )[0] ?? claim);
 
 const PRESENT: Readonly<Record<string, string>> = {
   running: 'runs',

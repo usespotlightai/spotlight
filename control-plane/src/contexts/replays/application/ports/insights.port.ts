@@ -17,4 +17,9 @@ export interface InsightsPort {
 
   // Each run's number among its task's runs at its station; 1 for the first.
   runNumbersOf(runs: readonly RunId[]): Promise<ReadonlyMap<string, number>>;
+
+  // Each run's later runs of its task at its station.
+  laterRunsOf(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, readonly string[]>>;
 }

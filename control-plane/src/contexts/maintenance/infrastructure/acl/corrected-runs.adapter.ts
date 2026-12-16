@@ -2,6 +2,7 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import { conflictOnlyRunsOf } from '@maintenance/domain/services/conflict-only';
 import { correctingRepliesOf } from '@maintenance/domain/services/correcting-replies';
+import { sentBackByPersonOf } from '@maintenance/domain/services/person-send-backs';
 import { sendBackNotesOn } from '@maintenance/domain/services/send-back-notes';
 import type {
   CorrectedRunsDto,
@@ -21,6 +22,7 @@ export class CorrectedRuns implements CorrectedRunsPort {
         faulted: new Set(),
         awaiting: new Set(),
         conflictOnly: new Set(),
+        sentBackByPerson: new Set(),
       };
     }
 
@@ -55,6 +57,7 @@ export class CorrectedRuns implements CorrectedRunsPort {
         corrections,
         await this.work.lineReturnsOf(runs),
       ),
+      sentBackByPerson: sentBackByPersonOf(corrections),
     };
   }
 

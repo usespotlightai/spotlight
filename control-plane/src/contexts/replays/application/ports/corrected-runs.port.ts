@@ -9,6 +9,8 @@ export interface CorrectedRunsDto {
   readonly awaiting: ReadonlySet<string>;
   // The runs sent back only because the branch conflicts with its base: every correction faulting them names only that, or none faults them and the line moved their work back for it. No replay or judge of the run's own change meets that, so calibration leaves them out.
   readonly conflictOnly: ReadonlySet<string>;
+  // The runs a person sent back for their own change: not an agent's review, nor a correction only about a conflict with the base or one an outside cause explains.
+  readonly sentBackByPerson: ReadonlySet<string>;
 }
 
 // Which runs a correction faults for their own work, and which wait for one to be classified; maintenance owns corrections and provides this port.

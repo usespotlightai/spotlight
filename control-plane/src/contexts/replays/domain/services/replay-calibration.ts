@@ -8,6 +8,7 @@ import { neverReachedTheAgent } from '@replays/domain/services/failure-blame';
 import {
   type CorrectionTheme,
   enforcementOf,
+  judgeClaimOf,
 } from '@replays/domain/services/judge-claim-themes';
 import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { ScoredCandidate } from '@replays/domain/services/set-noise';
@@ -310,16 +311,38 @@ export interface CalibrationVerdicts {
   readonly awaiting: ReadonlySet<string>;
   // Runs sent back only for a conflict with their base, by a correction or by the line.
   readonly conflictOnly: ReadonlySet<string>;
+  // Each run's later runs of its task at its station, by Insights.
+  readonly laterRuns: ReadonlyMap<string, readonly string[]>;
+  // Maintenance's answer: the runs a person sent back for their own change, not for a conflict with the base or an outside cause.
+  readonly sentBackByPerson: ReadonlySet<string>;
+  // For each run, the run of its task at its station whose work the station kept in the end, by Insights.
+  readonly keptWork: ReadonlyMap<string, string>;
 }
 
-// The first runs of tasks whose work their station kept. A run is sent back only when its station failed it and a correction faults its own change: a person's send-back with a note, a push or revert over the work, or words grouping classified as a mistake, with no cause outside the run. A send-back with none of these, as one with no note, names no fault in the work. One that came back for a conflict with its base alone is conflict-only, and one that came back with nothing faulting its change, as when the line moved it back for checks that failed or a person sent it back with no note, is unattributed: both are off the reading (R11-P3-47, R11-P3-49). The rest are accepted. One with a correction grouping has yet to classify is on neither side until it does.
+// A first run is accepted as it was only when no person sent its station's work on the task back later. A person's send-back of a later run at the station, for its own change, sends the first run's work back too, unless its station kept the first run's own work in the end (R11-P1-76).
+const sentBackLaterOf = (
+  run: string,
+  {
+    laterRuns,
+    sentBackByPerson,
+    keptWork,
+  }: Pick<CalibrationVerdicts, 'laterRuns' | 'sentBackByPerson' | 'keptWork'>,
+): boolean =>
+  keptWork.get(run) !== run &&
+  (laterRuns.get(run) ?? []).some((each) => sentBackByPerson.has(each));
+
+// The first runs of tasks whose work their station kept. A run is sent back only when its station failed it and a correction faults its own change: a person's send-back with a note, a push or revert over the work, or words grouping classified as a mistake, with no cause outside the run. A person's send-back of a later run of its task at the station sends it back too (R11-P1-76). A send-back with none of these, as one with no note, names no fault in the work. One that came back for a conflict with its base alone is conflict-only, and one that came back with nothing faulting its change, as when the line moved it back for checks that failed or a person sent it back with no note, is unattributed: both are off the reading (R11-P3-47, R11-P3-49). The rest are accepted. One with a correction grouping has yet to classify is on neither side until it does.
 export const calibrationOriginalsOf = (
   originals: readonly RunId[],
   accepted: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
-  { cameBack, faulted, awaiting, conflictOnly }: CalibrationVerdicts,
+  verdicts: CalibrationVerdicts,
 ): CalibrationOriginals => {
-  const ownFault = (run: string): boolean => faulted.has(run);
+  const { cameBack, faulted, awaiting, conflictOnly } = verdicts;
+  const sentBackLater = (run: string): boolean =>
+    sentBackLaterOf(run, verdicts);
+  const ownFault = (run: string): boolean =>
+    faulted.has(run) || sentBackLater(run);
   // A run no correction faults yet, with one grouping has to classify, may yet be faulted or not, even when its work came back: it is on no side, and not yet unattributed.
   const known = originals
     .map((each) => each.value)
@@ -329,13 +352,18 @@ export const calibrationOriginalsOf = (
         accepted.has(each) &&
         (ownFault(each) || !awaiting.has(each)),
     );
-  const failed = known.filter((each) => cameBack.has(each));
-  const conflicted = failed.filter((each) => conflictOnly.has(each));
-  const read = failed.filter((each) => !conflictOnly.has(each));
+  const failed = known.filter(
+    (each) => cameBack.has(each) || sentBackLater(each),
+  );
+  const back = new Set(failed);
+  const onlyConflict = (run: string): boolean =>
+    conflictOnly.has(run) && !sentBackLater(run);
+  const conflicted = failed.filter(onlyConflict);
+  const read = failed.filter((each) => !onlyConflict(each));
 
   return {
     firstRuns,
-    uncorrected: new Set(known.filter((each) => !cameBack.has(each))),
+    uncorrected: new Set(known.filter((each) => !back.has(each))),
     sentBack: new Set(read.filter(ownFault)),
     conflictOnly: new Set(conflicted),
     unattributed: new Set(read.filter((each) => !ownFault(each))),
@@ -1017,15 +1045,21 @@ export const patternClaimOf = (
   question: ReferenceQuestion,
 ): PatternClaim | null => {
   const { entries, verdictAt } = grownEntriesOf(reading.readings.flat());
+  // The pattern words its claim its own way: the judge's claim that covers it is the one its verdicts mark (R11-P1-76).
+  const claim = judgeClaimOf(reading.claim, [
+    ...new Set(
+      entries.flatMap((each) => verdictAt(each.position)?.claims ?? []),
+    ),
+  ]);
   // The claim's kept claim: people send work back for it since then.
   const enforced = enforcementOf(
-    reading.claim,
+    claim,
     reading.themes,
     failingAcceptedRunsEndedAtOf(
       entries,
       verdictAt,
       reading.originals,
-      reading.claim,
+      claim,
       reading.endedAt,
     ),
   );
@@ -1038,7 +1072,7 @@ export const patternClaimOf = (
     entries,
     verdictAt,
     reading.originals,
-    reading.claim,
+    claim,
     enforced.since,
     reading.endedAt,
   );
@@ -1063,7 +1097,7 @@ export const patternClaimOf = (
     missesClearly(figures, standard, question)
     ? null
     : {
-        claim: reading.claim,
+        claim,
         since: enforced.since,
         olderRuns: older.size,
         figures,

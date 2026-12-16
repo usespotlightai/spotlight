@@ -285,6 +285,18 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
     });
   });
 
+  it("gates on the judge's claim that covers the pattern's, worded as maintenance words it (R11-P1-76)", () => {
+    const reading = {
+      ...r11c(new Set(), LATER),
+      claim: `The run does the work its task asks for, without this mistake people kept correcting in this station's work: ${SUMMARY}`,
+    };
+
+    expect(patternClaimOf(reading, STANDARD, 'change')).toMatchObject({
+      claim: CHANGELOG,
+      olderRuns: 13,
+    });
+  });
+
   it('keeps the gate shut when too few accepted runs are left to read that side', () => {
     expect(
       patternClaimOf(r11c(new Set(), LATER.slice(0, 4)), STANDARD, 'change'),
@@ -352,6 +364,9 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
         faulted: new Set(all),
         awaiting: new Set(),
         conflictOnly: new Set(),
+        laterRuns: new Map(),
+        sentBackByPerson: new Set(),
+        keptWork: new Map(),
       },
     );
     const before = calibrationOriginalsOf(
@@ -363,6 +378,9 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
         faulted: new Set(SENT_BACK),
         awaiting: new Set(),
         conflictOnly: new Set(),
+        laterRuns: new Map(),
+        sentBackByPerson: new Set(),
+        keptWork: new Map(),
       },
     );
     const accepted = (originals: CalibrationOriginals) =>

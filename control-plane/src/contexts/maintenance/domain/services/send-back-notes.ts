@@ -5,7 +5,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 // A correction as it bears on one run's own work.
 export type CorrectionOfRun = Pick<
   Correction,
-  'faultsItsRun' | 'classification' | 'awaitsClassification'
+  'source' | 'faultsItsRun' | 'classification' | 'awaitsClassification'
 > & { readonly runId: RunId };
 
 // Where a note sits: its task and its position there.
@@ -48,6 +48,7 @@ export const sendBackNotesOn = (
       })
       .map((each) => ({
         runId: RunId.of(run),
+        source: each.source,
         faultsItsRun: each.faultsItsRun,
         classification: each.classification,
         awaitsClassification: each.awaitsClassification,
