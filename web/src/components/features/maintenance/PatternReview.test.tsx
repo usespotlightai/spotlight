@@ -678,6 +678,7 @@ describe('PatternReview', () => {
           expected: { amount: 6.71, currency: 'USD' },
         },
         pattern: null,
+        ladder: [],
       },
       calibration: null,
       checks: [],

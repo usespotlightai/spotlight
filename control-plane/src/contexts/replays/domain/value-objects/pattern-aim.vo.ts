@@ -1,4 +1,9 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import {
+  costLadderOf,
+  fundedRungsOf,
+  ladderCandidatesOf,
+} from '@replays/domain/services/cost-ladder';
 import { upperTailOf } from '@replays/domain/services/sign-test';
 import type { Block } from '@replays/domain/value-objects/block-shape';
 import {
@@ -13,6 +18,7 @@ import {
   stillConfigured,
   type UnusedPart,
 } from '@replays/domain/value-objects/unused-part';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -131,6 +137,10 @@ export class PatternAim {
     readonly quiet: boolean,
     // The station's replays do not track live work, so only a low-risk change is tried, and only a canary of live work proves it.
     readonly replaysUntrusted: boolean,
+    // Its signal is a run's cost, so its fix is a cheaper config.
+    readonly lowersCost: boolean,
+    // The cheaper models its search tries, one candidate each, cheapest first (R11-P2-75).
+    readonly ladder: readonly string[],
   ) {}
 
   static of(input: {
@@ -148,8 +158,11 @@ export class PatternAim {
     claimMarks?: ClaimMarks;
     quiet?: boolean;
     replaysUntrusted?: boolean;
+    lowersCost?: boolean;
+    ladder?: readonly string[];
   }): PatternAim {
     const proof = input.proof ?? 'replay';
+    const ladder = input.ladder ?? [];
     const recent = input.recent ?? null;
 
     if (
@@ -192,6 +205,17 @@ export class PatternAim {
     ) {
       throw new InvalidSearchError(
         'goes on without trusted replays only for a low-risk change a canary proves',
+      );
+    }
+    if (
+      ladder.length > 0 &&
+      (input.lowersCost !== true ||
+        proof !== 'replay' ||
+        new Set(ladder).size !== ladder.length ||
+        !ladder.every((each) => nonEmpty(each.trim())))
+    ) {
+      throw new InvalidSearchError(
+        'steps down to cheaper models, each once, only for a cost pattern it proves by replay',
       );
     }
     if (proof === 'replay' && input.gate === 'no') {
@@ -248,6 +272,8 @@ export class PatternAim {
       input.claimMarks ?? ONE_CLAIM_MARK,
       input.quiet ?? false,
       input.replaysUntrusted ?? false,
+      input.lowersCost ?? false,
+      [...ladder],
     );
   }
 
@@ -256,6 +282,7 @@ export class PatternAim {
     proof?: PatternProof;
     quiet?: boolean;
     replaysUntrusted?: boolean;
+    ladder?: readonly string[];
   }): PatternAim {
     return PatternAim.of({
       code: this.code,
@@ -272,8 +299,71 @@ export class PatternAim {
       claimMarks: this.claimMarks,
       quiet: this.quiet,
       replaysUntrusted: this.replaysUntrusted,
+      lowersCost: this.lowersCost,
+      ladder: this.ladder,
       ...changes,
     });
+  }
+
+  // Its search tries these cheaper models, cheapest first, and stops at the first that passes (R11-P2-75).
+  steppingDown(ladder: readonly string[]): PatternAim {
+    return this.with({ ladder });
+  }
+
+  // Whether its search, which an agent runs for Spotlight's ask, steps down a cost ladder: a cost pattern proven by replay (R11-P2-75).
+  mayStepDown(input: {
+    readonly askedBySpotlight: boolean;
+    readonly agentless: boolean;
+  }): boolean {
+    return (
+      this.lowersCost &&
+      this.proof === 'replay' &&
+      input.askedBySpotlight &&
+      !input.agentless
+    );
+  }
+
+  // Steps down the cheaper models the station's harness runs, from the live model.
+  climbingDownFrom(live: unknown, models: readonly string[]): PatternAim {
+    return this.lowersCost &&
+      this.proof === 'replay' &&
+      typeof live === 'string'
+      ? this.steppingDown(costLadderOf(live, models))
+      : this;
+  }
+
+  // The rungs its plan funds: the nearest the live model, when the plan holds fewer candidates than the ladder.
+  fundedBy(perIteration: number): PatternAim {
+    return this.stepsDownTheLadder
+      ? this.steppingDown(fundedRungsOf(this.ladder, perIteration))
+      : this;
+  }
+
+  get stepsDownTheLadder(): boolean {
+    return this.ladder.length > 0;
+  }
+
+  // One agent iteration proposes the change a canary tries, or a candidate per rung of a cost ladder.
+  get searchesInOneIteration(): boolean {
+    return this.provesOnCanary || this.stepsDownTheLadder;
+  }
+
+  // The candidates its one iteration proposes: one per rung; null off a ladder.
+  get ladderCandidates(): number | null {
+    return this.stepsDownTheLadder ? ladderCandidatesOf(this.ladder) : null;
+  }
+
+  // The rung of its ladder: the model changed to that one, and at most the effort with it.
+  isRung(changes: readonly StationChange[], rung: string): boolean {
+    const models = changes.filter((each) => each.part === 'model');
+    const model = firstOf(models);
+
+    return (
+      models.length === 1 &&
+      model?.kind === 'changed' &&
+      model.now === rung &&
+      changes.every((each) => each.part === 'model' || each.part === 'effort')
+    );
   }
 
   get provesOnCanary(): boolean {
@@ -314,7 +404,7 @@ export class PatternAim {
 
   // Replay could show it, but neither new tasks nor, at a quiet station, the tasks its seed held out could gate a fix: a canary proves it instead.
   forCanary(): PatternAim {
-    return this.with({ proof: 'canary' });
+    return this.with({ proof: 'canary', ladder: [] });
   }
 
   /**

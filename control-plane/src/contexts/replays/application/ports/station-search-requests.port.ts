@@ -31,6 +31,8 @@ export interface SearchedPattern {
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   // Its signal is a failing tool call, so a fix shows as fewer tool errors.
   readonly countsToolErrors?: boolean;
+  // Its signal is a run's cost, so a fix is a cheaper config.
+  readonly lowersCost?: boolean;
   // A claim the judge marks on every replayed run, which then shows the pattern where its mark fails it; the code then scores live runs only.
   readonly claim?: string | null;
 }

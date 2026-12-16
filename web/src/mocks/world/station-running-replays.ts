@@ -44,6 +44,7 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
         },
         failureKind: 'task-bound',
       },
+      ladder: [],
     },
     calibration: null,
     lastCalibration: {

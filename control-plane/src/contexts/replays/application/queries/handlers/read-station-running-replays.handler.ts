@@ -155,6 +155,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
         ),
       ),
       pattern: searchPatternStandingOf(search),
+      ladder: search.ladderRungs,
     };
   }
 

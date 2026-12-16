@@ -411,6 +411,9 @@ export interface StoredPatternAim {
   readonly quiet?: boolean;
   // Absent on aims kept before R11-P2-61.
   readonly replaysUntrusted?: boolean;
+  // Absent on aims kept before R11-P2-75.
+  readonly lowersCost?: boolean;
+  readonly ladder?: readonly string[];
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;

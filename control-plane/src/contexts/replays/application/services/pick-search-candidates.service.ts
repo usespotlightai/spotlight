@@ -2,7 +2,7 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
-import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
@@ -14,7 +14,6 @@ import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-si
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
-import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
@@ -35,19 +34,14 @@ import {
 import { proofsOf } from '@replays/domain/services/search-proofs';
 import { changesAmong, scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
-import type {
-  CandidateProof,
-  ControlSizing,
-} from '@replays/domain/value-objects/candidate-proof';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
-import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import {
   DEFAULT_GATE_TASKS,
   DEFAULT_GATE_WAIT_DAYS,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
-import { DEFAULT_CATASTROPHE_MARGIN } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -75,8 +69,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     private readonly healths: SetHealths,
     private readonly signalled: SignalledReplays,
     private readonly lines: LinesPort,
-    private readonly calibrations: ReplayCalibrations,
-    private readonly sets: ReplaySetRepository,
+    private readonly thresholds: SearchThresholds,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -187,11 +180,11 @@ export class PickSearchCandidates implements PendingJobsPort {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
 
-    const sizing = await this.sizingOf(seen);
-    const threshold = this.sizedThresholdOf(
+    const sizing = await this.thresholds.sizingOf(seen);
+    const threshold = this.thresholds.thresholdOf(
       seen,
       standard.threshold,
-      sizing.assumed ? null : sizing.discordance,
+      sizing,
     );
     const regressionLimit = threshold?.limit ?? null;
     const gateTerms = await this.gateTermsOf(seen);
@@ -236,7 +229,13 @@ export class PickSearchCandidates implements PendingJobsPort {
         : search.aim?.provesOnCanary
           ? canaryPickOf(scores, threshold, constraints)
           : gated
-            ? patternPickOf(scores, gated.screens, threshold, constraints)
+            ? patternPickOf(
+                scores,
+                gated.screens,
+                threshold,
+                constraints,
+                search.stepsDownTheLadder,
+              )
             : autoPickOf(scores, search.objective, threshold, constraints);
 
       const kept =
@@ -300,43 +299,6 @@ export class PickSearchCandidates implements PendingJobsPort {
       needed: policy?.gateTasks ?? DEFAULT_GATE_TASKS,
       waitDays: policy?.gateWaitDays ?? DEFAULT_GATE_WAIT_DAYS,
     };
-  }
-
-  // The threshold the pick holds candidates to: a written limit, else what the measured A/A noise allows on the split's tasks, else none.
-  private sizedThresholdOf(
-    search: Search,
-    threshold: ReplayThreshold | null,
-    discordance: number | null,
-  ): ReplayThreshold | null {
-    return (
-      threshold?.sizedOn(
-        search.split.searchedTasks + search.split.heldOutTasks,
-        discordance === null
-          ? null
-          : {
-              discordance,
-              repeats: {
-                candidate: search.budget.repeats,
-                seed: search.budget.seedRepeats,
-              },
-            },
-      ) ?? null
-    );
-  }
-
-  // Sized when the search picks: the A/A reading of the live config, the line's margin and the search's repeats.
-  private async sizingOf(search: Search): Promise<ControlSizing> {
-    const { lineId, stationId } = search.station;
-    const set = await this.sets.find(search.setId);
-    const margin =
-      (await this.lines.stationSettings(lineId, stationId))?.search
-        ?.catastropheMargin ?? DEFAULT_CATASTROPHE_MARGIN;
-
-    return this.calibrations.controlSizingOf(
-      set ? await this.calibrations.statusOf(set) : null,
-      margin,
-      { candidate: search.budget.repeats, seed: search.budget.seedRepeats },
-    );
   }
 
   private async pickConstraintsOf(

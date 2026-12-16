@@ -58,7 +58,6 @@ describe('looking again at declines from before gate (a) told an undecided gate 
       partial({}),
       partial({}),
       partial({}),
-      partial({}),
       IDS,
       CLOCK,
       TRANSACTION,

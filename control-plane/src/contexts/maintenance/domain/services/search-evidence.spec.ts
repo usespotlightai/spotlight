@@ -86,6 +86,20 @@ describe('what a station search compares on for a pattern', () => {
     });
   });
 
+  it('tells a search that a cost pattern lowers cost, and no other pattern (R11-P2-75)', () => {
+    expect(searchEvidenceOf(found())?.lowersCost).toBe(false);
+    expect(
+      searchEvidenceOf(
+        found({
+          detector: 'cost-outlier',
+          subject: null,
+          measure: { value: 6, threshold: 3, unit: 'USD', currency: 'USD' },
+          runs: 6,
+        }),
+      )?.lowersCost,
+    ).toBe(true);
+  });
+
   it('proposes a pattern of a mode no replay shows for a canary, with its tasks to leave out of the control tasks', () => {
     expect(
       searchEvidenceOf(
@@ -108,6 +122,7 @@ describe('what a station search compares on for a pattern', () => {
       runs: [],
       recent: null,
       countsToolErrors: false,
+      lowersCost: false,
       claim: null,
     });
   });
@@ -269,6 +284,7 @@ describe('what a station search compares on for a pattern', () => {
       gate: 'conditional',
       proof: 'replay',
       countsToolErrors: false,
+      lowersCost: false,
       tasks: [TaskId.of('task_a'), TaskId.of('task_b'), TaskId.of('task_old')],
       runs: [runs[0]],
       recent: { tasks: 2, days: 4 },

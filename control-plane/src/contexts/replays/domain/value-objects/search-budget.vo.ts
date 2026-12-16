@@ -137,10 +137,11 @@ export class SearchBudget {
     ceiling: Money;
     iterations: number | null;
     repeats: number | null;
+    perIteration?: number | null;
   }): SearchBudget {
     return SearchBudget.of({
       iterations: input.iterations ?? AUTOMATIC_ITERATIONS,
-      perIteration: AUTOMATIC_PER_ITERATION,
+      perIteration: input.perIteration ?? AUTOMATIC_PER_ITERATION,
       ceiling: input.ceiling,
       ...(input.repeats === null ? {} : { repeats: input.repeats }),
     });

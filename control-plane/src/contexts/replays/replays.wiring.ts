@@ -120,6 +120,10 @@ import {
   type CorrectedRunsPort,
 } from '@replays/application/ports/corrected-runs.port';
 import { DEPENDENCY_FACTS } from '@replays/application/ports/dependency-facts.port';
+import {
+  HARNESS_MODELS,
+  type HarnessModelsPort,
+} from '@replays/application/ports/harness-models.port';
 import { HASH, type HashPort } from '@replays/application/ports/hash.port';
 import {
   INSIGHTS,
@@ -302,6 +306,7 @@ import { SearchOutcomes } from '@replays/application/services/search-outcomes.se
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { SearchRunDispatch } from '@replays/application/services/search-run-dispatch.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
+import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
@@ -333,6 +338,7 @@ import { TestStationChangeExtension } from '@replays/infrastructure/acl/chat-too
 import { ConfigRepository } from '@replays/infrastructure/acl/config-repository.adapter';
 import { ConfigurationStationSourceEditor } from '@replays/infrastructure/acl/configuration-station-source.editor';
 import { DependencyFactsReader } from '@replays/infrastructure/acl/dependency-facts.adapter';
+import { HarnessModels } from '@replays/infrastructure/acl/harness-models.adapter';
 import { Insights } from '@replays/infrastructure/acl/insights.adapter';
 import { JudgedRuns } from '@replays/infrastructure/acl/judged-runs.adapter';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
@@ -391,6 +397,10 @@ import { RunnerSearchViewController } from '@replays/presentation/http/controlle
 import { SearchesController } from '@replays/presentation/http/controllers/searches.controller';
 import { StationCalibrationsController } from '@replays/presentation/http/controllers/station-calibrations.controller';
 import { StationRunningReplaysController } from '@replays/presentation/http/controllers/station-running-replays.controller';
+import {
+  RUNNER_READER,
+  type RunnerReaderPort,
+} from '@runners/application/ports/runner-reader.port';
 import {
   RUNNER_READINESS,
   type RunnerReadinessPort,
@@ -577,6 +587,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: RUNNER_SLOTS,
     inject: [RUNNER_READINESS],
     useFactory: (readiness: RunnerReadinessPort) => new RunnerSlots(readiness),
+  },
+  {
+    provide: HARNESS_MODELS,
+    inject: [RUNNER_READER],
+    useFactory: (runners: RunnerReaderPort) => new HarnessModels(runners),
   },
   {
     provide: REPLAY_START_HOOKS,
@@ -1837,6 +1852,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       ReplayCalibrations,
       SignalledReplays,
+      SearchThresholds,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1847,6 +1863,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       calibrations: ReplayCalibrations,
       signalled: SignalledReplays,
+      thresholds: SearchThresholds,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1857,6 +1874,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         calibrations,
         signalled,
+        thresholds,
         ids,
         clock,
         transaction,
@@ -2412,6 +2430,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SourceDrifts,
       CancelSearch,
       SetUsage,
+      HARNESS_MODELS,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -2434,6 +2453,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       drifts: SourceDrifts,
       cancelling: CancelSearch,
       usage: SetUsage,
+      models: HarnessModelsPort,
     ) =>
       new StationChangeTests(
         lines,
@@ -2456,6 +2476,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         drifts,
         cancelling,
         usage,
+        models,
       ),
   },
   {
@@ -2545,8 +2566,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       SignalledReplays,
       REPLAYS_LINES,
-      ReplayCalibrations,
-      DrizzleReplaySetRepository,
+      SearchThresholds,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -2561,8 +2581,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       signalled: SignalledReplays,
       lines: ReplaysLinesPort,
-      calibrations: ReplayCalibrations,
-      sets: DrizzleReplaySetRepository,
+      thresholds: SearchThresholds,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -2577,13 +2596,21 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         signalled,
         lines,
-        calibrations,
-        sets,
+        thresholds,
         ids,
         clock,
         transaction,
         logger,
       ),
+  },
+  {
+    provide: SearchThresholds,
+    inject: [DrizzleReplaySetRepository, REPLAYS_LINES, ReplayCalibrations],
+    useFactory: (
+      sets: DrizzleReplaySetRepository,
+      lines: ReplaysLinesPort,
+      calibrations: ReplayCalibrations,
+    ) => new SearchThresholds(sets, lines, calibrations),
   },
   {
     provide: SearchFindings,

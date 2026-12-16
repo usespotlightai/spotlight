@@ -1,4 +1,5 @@
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -27,11 +28,13 @@ import {
   type SeenRun,
   searchRunEnding,
 } from '@replays/domain/services/search-reconciliation';
+import { scoresOf } from '@replays/domain/services/search-scores';
 import { unstartedTasksOf } from '@replays/domain/services/started-runs';
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -75,6 +78,7 @@ export class RecordSearchProgress {
     private readonly healths: SetHealths,
     private readonly calibrations: ReplayCalibrations,
     private readonly signalled: SignalledReplays,
+    private readonly thresholds: SearchThresholds,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -92,8 +96,14 @@ export class RecordSearchProgress {
       async (search, read) => {
         const replays = await this.replays.ofSearch(search.id);
         const replay = replays.find((each) => each.id.equals(event.replayId));
-        const { minGain } = await this.healths.standardAt(search.station);
+        const { minGain, threshold } = await this.healths.standardAt(
+          search.station,
+        );
         const outcomes = replays.map((each) => each.outcome());
+        const improved =
+          search.aim === null || search.aim.provesOnCanary
+            ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
+            : this.cutPattern(search, event.replayId, read.drops);
 
         return search.recordReplayEndState(
           event.replayId,
@@ -106,9 +116,14 @@ export class RecordSearchProgress {
               },
           this.clock.now(),
           this.runIds,
-          search.aim === null || search.aim.provesOnCanary
-            ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
-            : this.cutPattern(search, event.replayId, read.drops),
+          search.improvedBy(event.replayId, {
+            cut: improved,
+            scores: () => scoresOf(search, outcomes, minGain),
+            // Read only for a rung that cut the pattern, which alone may pass.
+            threshold: improved
+              ? await this.ladderThresholdOf(search, threshold)
+              : null,
+          }),
           seedJudgedNone(search, event.replayId, outcomes),
           await this.seedUncalibrated(search, event.replayId, replays),
         );
@@ -211,6 +226,20 @@ export class RecordSearchProgress {
   }
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());
+
+  // The regression limit a rung of a cost ladder is held to; none off a ladder, which needs none.
+  private async ladderThresholdOf(
+    search: Search,
+    threshold: ReplayThreshold | null,
+  ): Promise<ReplayThreshold | null> {
+    return search.stepsDownTheLadder
+      ? this.thresholds.thresholdOf(
+          search,
+          threshold,
+          await this.thresholds.sizingOf(search),
+        )
+      : null;
+  }
 
   // In a pattern search, a candidate improved when its searched replays cut the pattern against the seed's.
   private cutPattern(

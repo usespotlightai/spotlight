@@ -23,6 +23,7 @@ import {
   openWorkAt,
   searchDetailOf,
   searchPatternOf,
+  searchLadderOf,
   searchPlanOf,
   searchTitleOf,
   shownOpenWork,
@@ -149,6 +150,7 @@ function OpenWorkRow({
           detail={searchDetailOf(work.search)}
           notes={[
             searchPlanOf(work.search),
+            ...nonNull(searchLadderOf(work.search)),
             ...nonNull(searchPatternOf(work.search)),
           ]}
           action={

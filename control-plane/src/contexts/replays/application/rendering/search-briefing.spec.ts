@@ -53,6 +53,27 @@ describe('SearchBriefing', () => {
     expect(briefed('success')).not.toContain('The pattern, and how');
   });
 
+  it('tells the agent of a cost pattern to propose one candidate per cheaper model, cheapest first (R11-P2-75)', () => {
+    const pattern = {
+      shows: 'Runs cost more than they used to',
+      reproduction: null,
+      runs: [],
+      provesOnCanary: false,
+    };
+    const brief = briefed('pattern', [], [], {
+      ...pattern,
+      ladder: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+    });
+
+    expect(brief).toContain('## The models to try');
+    expect(brief).toContain(
+      'one candidate each: `claude-haiku-5-5`, `claude-sonnet-5-5`. Propose them in that order, cheapest first.',
+    );
+    expect(briefed('pattern', [], [], pattern)).not.toContain(
+      'The models to try',
+    );
+  });
+
   it('tells the agent of a pattern no replay can show that it proposes one change for a canary', () => {
     const brief = briefed('pattern', [], [], {
       shows: 'The station never loads the skill release-notes',

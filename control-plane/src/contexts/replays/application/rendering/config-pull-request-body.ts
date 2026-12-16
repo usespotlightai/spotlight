@@ -9,6 +9,7 @@ import {
   observabilityLine,
 } from '@replays/application/rendering/candidate-checks.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
+import { ladderSectionOf } from '@replays/application/rendering/cost-ladder.text';
 import {
   cutHunk,
   type DiffHunk,
@@ -20,6 +21,7 @@ import {
   clippedText,
   markdownText,
 } from '@replays/application/rendering/markdown-text';
+import type { LadderRung } from '@replays/domain/services/cost-ladder';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
@@ -162,6 +164,8 @@ export interface ConfigPullRequestFacts {
   readonly judgedClaim?: string | null;
   // How many times it marked each run; two on searches started before R11-P1-78.
   readonly claimMarks?: ClaimMarks | null;
+  // The cheaper models a cost search tried, cheapest first (R11-P2-75).
+  readonly ladder?: readonly LadderRung[];
 }
 
 const daysOf = (days: number | null): string =>
@@ -814,6 +818,9 @@ export const ConfigPullRequestBody = {
         describeRegressionLimit(facts),
       ].flatMap((each) => (nonEmpty(each) ? [each] : [])),
       describeChanges(facts.changes),
+      ...[ladderSectionOf(facts.ladder ?? [])].flatMap((each) =>
+        nonEmpty(each) ? [each] : [],
+      ),
       ...(nonEmpty(facts.hypothesis)
         ? [
             `## Why it should be better\n\nThe agent that proposed it wrote:\n\n${fenced(capped(facts.hypothesis, MAX_VALUE))}`,

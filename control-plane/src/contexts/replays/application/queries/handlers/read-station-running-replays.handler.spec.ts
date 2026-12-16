@@ -113,6 +113,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       askedFor: [],
       spent: { amount: 0, currency: 'USD' },
       ceiling: { amount: 100, currency: 'USD' },
+      ladder: [],
       plan: {
         patternTasks: 0,
         otherTasks: 10,

@@ -19,6 +19,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { describe, expect, it } from 'vitest';
 
 const TWO_A_SIDE = { candidate: 2, seed: 2 };
@@ -372,6 +373,58 @@ describe('picking a change to propose for a canary', () => {
     expect(canaryPickOf(scoresOf(), null, NO_CONSTRAINTS)).toEqual({
       outcome: 'declined',
       reason: 'no-candidate',
+    });
+  });
+});
+
+describe('picking down the cost ladder, as search fd61b050 needed (R11-P2-75)', () => {
+  const NO_REGRESSIONS_ALLOWED = ReplayThreshold.of({
+    maxRegressions: 0,
+    ceiling: 10,
+    currency: 'USD',
+    minGain: 0.05,
+    ceilingSized: false,
+  });
+
+  it('passes over the cheaper model that regresses past the limit and picks the next one that holds', () => {
+    const scores = scoresOf(
+      heldOut('haiku', { costPerRun: 0.3, regressions: regressionsOf(2, 0) }),
+      heldOut('sonnet', { costPerRun: 0.9 }),
+    );
+    const screens = new Map([
+      ['haiku', drop(4, 0)],
+      ['sonnet', drop(4, 1)],
+    ]);
+
+    expect(
+      patternPickOf(
+        scores,
+        screens,
+        NO_REGRESSIONS_ALLOWED,
+        gated(proof('haiku', 7), proof('sonnet', 6)),
+        true,
+      ),
+    ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('sonnet') });
+  });
+
+  it('picks the cheapest model that passes, even over a stronger sign test', () => {
+    const scores = scoresOf(
+      heldOut('haiku', { costPerRun: 0.3 }),
+      heldOut('sonnet', { costPerRun: 0.9 }),
+    );
+    const screens = new Map([
+      ['haiku', drop(4, 1)],
+      ['sonnet', drop(4, 0)],
+    ]);
+    const constraints = gated(proof('haiku', 5), proof('sonnet', 7));
+
+    expect(patternPickOf(scores, screens, null, constraints, true)).toEqual({
+      outcome: 'picked',
+      candidateId: CandidateId.of('haiku'),
+    });
+    expect(patternPickOf(scores, screens, null, constraints)).toEqual({
+      outcome: 'picked',
+      candidateId: CandidateId.of('sonnet'),
     });
   });
 });

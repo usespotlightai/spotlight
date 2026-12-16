@@ -40,6 +40,7 @@ import {
   signalsShowing,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
+import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
@@ -233,6 +234,11 @@ const progress = () =>
     healthsFor(),
     calibrationsFor(memory, suppliers, standard),
     signalsShowing(),
+    new SearchThresholds(
+      memory.setRepository,
+      suppliers.lines,
+      calibrationsFor(memory, suppliers, standard),
+    ),
     IDS,
     CLOCK,
     TRANSACTION,

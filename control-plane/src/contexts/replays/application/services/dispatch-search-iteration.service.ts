@@ -223,6 +223,7 @@ export class DispatchSearchIteration {
         onlyRemoves: search.aim.replaysUntrusted
           ? search.aim.unused.map((each) => `${each.part} ${each.name}`)
           : null,
+        ladder: search.aim.ladder,
         runs: search.aim.runs
           .filter(
             (run) =>

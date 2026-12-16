@@ -31,6 +31,11 @@ import {
   calibrationCost,
   type PricedRuns,
 } from '@replays/domain/services/comparable-sample';
+import {
+  type LadderRung,
+  ladderRungsOf,
+  rungPasses,
+} from '@replays/domain/services/cost-ladder';
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
@@ -68,6 +73,7 @@ import type { ReflectionResult } from '@replays/domain/value-objects/reflection-
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type {
@@ -259,7 +265,8 @@ export class Search extends EventRecorder {
   }): Search {
     const { set, seed } = input;
     const asks = input.asks ?? [];
-    const aim = input.aim ?? null;
+    // A cost ladder tries the rungs its plan funds, nearest the live model (R11-P2-75).
+    const aim = input.aim?.fundedBy(input.budget.perIteration) ?? null;
     const gate = input.gate ? SearchGate.of(input.gate) : null;
 
     if (gate !== null && (aim === null || aim.provesOnCanary)) {
@@ -1568,7 +1575,7 @@ export class Search extends EventRecorder {
       );
     }
 
-    return this.changingIteration(run, () =>
+    const accepted = this.changingIteration(run, () =>
       iteration.acceptProposal(
         SearchProposal.of({
           candidateId: proposal.candidateId,
@@ -1578,7 +1585,104 @@ export class Search extends EventRecorder {
           requestedBy: null,
         }),
       ),
-    ).planning([proposal.replayId]);
+    );
+
+    // A cost ladder replays one rung at a time: a rung waits for the one before it, and goes untried once one passed (R11-P2-75).
+    if (this.stepsDownTheLadder) {
+      if (this.proposals.some((each) => each.improved === true)) {
+        return accepted.untried([proposal.replayId]);
+      }
+      if (this.proposals.some((each) => !each.replay.hasEnded)) {
+        return accepted;
+      }
+    }
+
+    return accepted.planning([proposal.replayId]);
+  }
+
+  get stepsDownTheLadder(): boolean {
+    return this.state.aim?.stepsDownTheLadder === true;
+  }
+
+  // Whether the candidate the replay tried improved: off a ladder, as the caller read it; on a cost ladder, a rung passes only when it cut the pattern within the regression limit, so that a dearer rung is tried after it (R11-P2-75).
+  improvedBy(
+    replayId: ReplayId,
+    read: {
+      readonly cut: boolean;
+      // Read only on a ladder.
+      readonly scores: () => SearchScores;
+      readonly threshold: ReplayThreshold | null;
+    },
+  ): boolean {
+    if (!this.stepsDownTheLadder) {
+      return read.cut;
+    }
+
+    const proposal = this.proposals.find((each) => each.replay.is(replayId));
+    const scored =
+      proposal &&
+      read
+        .scores()
+        .candidates.find((each) =>
+          each.candidateId.equals(proposal.candidateId),
+        );
+
+    return rungPasses({
+      cut: read.cut,
+      regressions: scored?.regressions.searched ?? null,
+      threshold: read.threshold,
+    });
+  }
+
+  // The model its next candidate must try, on a cost ladder; null past its last rung or off a ladder.
+  get nextRung(): string | null {
+    return this.state.aim?.ladder[this.proposals.length] ?? null;
+  }
+
+  get ladderRungs(): readonly LadderRung[] {
+    return ladderRungsOf(
+      this.state.aim?.ladder ?? [],
+      this.proposals.map((each) => ({
+        improved: each.improved,
+        ended: each.replay.hasEnded,
+      })),
+    );
+  }
+
+  // The rung that just ended passed: the dearer rungs go untried, as nothing cheaper remains. Else the next rung replays.
+  private ladderStepped(passed: boolean): Search {
+    const waiting = this.proposals.filter((each) => !each.replay.hasEnded);
+    const next = firstOf(waiting);
+
+    if (
+      !this.stepsDownTheLadder ||
+      next === undefined ||
+      waiting.some((each) => each.replay.started)
+    ) {
+      return this;
+    }
+
+    return passed
+      ? this.untried(waiting.map((each) => each.replay.replayId))
+      : this.planning([next.replay.replayId]);
+  }
+
+  // Rungs never replayed end stopped, having spent nothing.
+  private untried(replayIds: readonly ReplayId[]): Search {
+    const none = {
+      spent: Money.none(this.state.budget.ceiling.currency),
+      unpriced: 0,
+    };
+
+    return this.with({
+      iterations: this.state.iterations.map((iteration) =>
+        replayIds.reduce(
+          (each, replayId) =>
+            each.replayEnded(replayId, 'stopped', none, false),
+          iteration,
+        ),
+      ),
+    });
   }
 
   request(request: SearchRequest): Search {
@@ -1813,7 +1917,9 @@ export class Search extends EventRecorder {
       (each, place) => each === this.state.iterations[place],
     )
       ? this
-      : this.with({ iterations }).advancedAt(at, runIds);
+      : this.with({ iterations })
+          .ladderStepped(improved)
+          .advancedAt(at, runIds);
   }
 
   replaySpent(replayId: ReplayId, charge: ReplayCharge): Search {
@@ -1923,7 +2029,9 @@ export class Search extends EventRecorder {
           'success',
         )
       : objective === 'pattern'
-        ? patternHeldOutOf(scores, drops ?? new Map(), finished)
+        ? this.ladderPassed(
+            patternHeldOutOf(scores, drops ?? new Map(), finished),
+          )
         : rankedOf(
             frontierOf([scores.seed, ...scores.candidates], objective).filter(
               (each) =>
@@ -1949,6 +2057,20 @@ export class Search extends EventRecorder {
     })
       .planning(heldOut.map((each) => each.replay.replayId))
       .heldOutAt(at);
+  }
+
+  // On a cost ladder, only the rung that passed is held out: a rung over the regression limit cannot pass, and holding it out would split the gate's alpha.
+  private ladderPassed<Ranked extends { readonly candidateId: CandidateId }>(
+    ranked: readonly Ranked[],
+  ): readonly Ranked[] {
+    const passed = (each: Ranked) =>
+      this.proposals.some(
+        (proposal) =>
+          proposal.candidateId.equals(each.candidateId) &&
+          proposal.improved === true,
+      );
+
+    return this.stepsDownTheLadder ? ranked.filter(passed) : ranked;
   }
 
   // It waits for new tasks to gate its candidates on: before it finished, or after, when its own tasks could not decide gate (a).
