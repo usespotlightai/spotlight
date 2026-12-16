@@ -270,9 +270,12 @@ describe('a station people keep correcting for the same mistake', () => {
       firstOf((await searchRow(started.id))?.pick?.proofs ?? [])?.pattern,
     ).toMatchObject({ wins: 6, losses: 0, passes: true });
 
-    // Each judged run of the search had the claim marked twice.
+    // Each judged run of the search had the claim marked once (R11-P1-78).
     const marks = await db
-      .select({ claimJudgings: schema.replayEntry.claimJudgings })
+      .select({
+        claimJudgings: schema.replayEntry.claimJudgings,
+        claimMarks: schema.replay.claimMarks,
+      })
       .from(schema.replayEntry)
       .innerJoin(
         schema.replay,
@@ -280,11 +283,12 @@ describe('a station people keep correcting for the same mistake', () => {
       )
       .where(eq(schema.replay.searchId, started.id));
 
-    expect(marks.some((each) => each.claimJudgings.length === 2)).toBe(true);
+    expect(marks.some((each) => each.claimJudgings.length === 1)).toBe(true);
     expect(
       marks.every(
         (each) =>
-          each.claimJudgings.length === 0 || each.claimJudgings.length === 2,
+          each.claimMarks === 1 &&
+          (each.claimJudgings.length === 0 || each.claimJudgings.length === 1),
       ),
     ).toBe(true);
 

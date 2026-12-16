@@ -405,15 +405,27 @@ describe('ConfigPullRequestBody', () => {
     expect(cost).not.toContain('did better');
   });
 
-  it('says a fix for a pattern of corrections was picked on the judge’s agreeing marks of its claim, and that the corrections are compared after the merge', () => {
+  it('says a fix for a pattern of corrections was picked on the judge’s mark of its claim, and that the corrections are compared after the merge', () => {
     const judged = ConfigPullRequestBody.of({
       ...FACTS,
       objective: 'pattern',
       judgedClaim: 'The run does the work without @leaving the RUNBOOK stale.',
+      claimMarks: 1,
     });
 
     expect(judged).toContain(
-      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
+      'Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config.',
+    );
+    expect(judged).not.toContain('twice');
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        objective: 'pattern',
+        judgedClaim: 'The run does the work without leaving the RUNBOOK stale.',
+        claimMarks: 2,
+      }),
+    ).toContain(
+      'a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
     );
     expect(judged).toContain(
       'After the merge, Spotlight compares how often this mistake is corrected at the station before and after it.',

@@ -33,3 +33,23 @@ describe('a stored pattern aim (R11-P3-25)', () => {
     expect(aimOf(STORED)?.unused).toEqual([]);
   });
 });
+
+describe('a stored pattern aim’s claim marks (R11-P1-78)', () => {
+  const CLAIMED: StoredPatternAim = {
+    ...STORED,
+    gate: 'conditional',
+    proof: 'replay',
+    claim: 'The run does the work without the mistake people corrected.',
+  };
+
+  it('reads an aim kept before the cut as marking its claim twice, so its search reads every run on both marks', () => {
+    expect(aimOf(CLAIMED)?.claimMarksPerRun).toBe(2);
+  });
+
+  it('keeps a new aim’s single mark', () => {
+    const stored = storedAim(aimOf({ ...CLAIMED, claimMarks: 1 }));
+
+    expect(stored?.claimMarks).toBe(1);
+    expect(aimOf(stored)?.claimMarksPerRun).toBe(1);
+  });
+});

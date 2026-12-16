@@ -19,6 +19,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { TWO_CLAIM_MARKS } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -117,7 +118,7 @@ describe('searchPlanOf (R7-5)', () => {
     });
   });
 
-  it('judges every run of a search that marks its pattern’s claim three times, and none more for a canary (R11-P1-78)', () => {
+  it('judges every run of a search that marks its pattern’s claim twice: the run once and the claim once, and none more for a canary (R11-P1-78)', () => {
     const claimed = PatternAim.of({
       code: '{"mode":"retry-loop","loop":"[\\"Bash\\",\\"npm test\\"]","k":3}',
       shows: 'The run retries npm test three times in a row',
@@ -136,9 +137,36 @@ describe('searchPlanOf (R7-5)', () => {
     const plain = searchPlanOf(patternSearch(budget), session, null);
     const marked = searchPlanOf(patternSearch(budget, claimed), session, null);
 
-    expect(claimed.claimMarksPerRun).toBe(2);
+    expect(claimed.claimMarksPerRun).toBe(1);
     expect(claimed.forCanary().claimMarksPerRun).toBe(0);
     expect(aim.claimMarksPerRun).toBe(0);
+    expect(marked.judging?.amount).toBeCloseTo(
+      (plain.judging?.amount ?? 0) * 2,
+      2,
+    );
+  });
+
+  it('keeps planning three sessions a run for a search that asked two marks of its claim before R11-P1-78', () => {
+    const claimed = PatternAim.of({
+      code: '{"mode":"retry-loop","loop":"[\\"Bash\\",\\"npm test\\"]","k":3}',
+      shows: 'The run retries npm test three times in a row',
+      gate: 'yes',
+      tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+      runs: [],
+      claim: 'The run reads why npm test failed before it runs it again.',
+      claimMarks: TWO_CLAIM_MARKS,
+    });
+    const budget = SearchBudget.of({
+      iterations: 1,
+      perIteration: 1,
+      repeats: 1,
+      ceiling: Money.of(1_000, 'USD'),
+    });
+    const session = Money.of(0.3, 'USD');
+    const plain = searchPlanOf(patternSearch(budget), session, null);
+    const marked = searchPlanOf(patternSearch(budget, claimed), session, null);
+
+    expect(claimed.claimMarksPerRun).toBe(2);
     expect(marked.judging?.amount).toBeCloseTo(
       (plain.judging?.amount ?? 0) * 3,
       2,

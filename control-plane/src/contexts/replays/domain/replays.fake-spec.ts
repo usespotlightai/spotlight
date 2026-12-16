@@ -23,6 +23,7 @@ import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import type { ClaimMarks } from '@replays/domain/value-objects/judging-attempt';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -264,6 +265,7 @@ export const aReplay = (
     pairwiseReferenceId?: string;
     unpricedRate?: number;
     patternClaim?: string;
+    claimMarks?: ClaimMarks;
     grows?: string;
     judgingPart?: number;
     plannedRate?: number;
@@ -282,6 +284,7 @@ export const aReplay = (
     ...(nonEmpty(input.patternClaim)
       ? { patternClaim: input.patternClaim }
       : {}),
+    ...(input.claimMarks ? { claimMarks: input.claimMarks } : {}),
     ...(input.repeats === undefined ? {} : { repeats: input.repeats }),
     ...(input.calibration ? { calibration: true } : {}),
     ...(input.unpricedRate === undefined

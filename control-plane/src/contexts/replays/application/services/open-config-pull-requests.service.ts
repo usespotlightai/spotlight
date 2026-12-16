@@ -364,6 +364,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
             }
           : null,
         judgedClaim: search.aim?.judgedClaim ?? null,
+        ...(search.aim ? { claimMarks: search.aim.claimMarks } : {}),
       }),
     });
 

@@ -1,7 +1,11 @@
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
-import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
+import {
+  type ClaimMarks,
+  claimAttemptsOf,
+  ONE_CLAIM_MARK,
+} from '@replays/domain/value-objects/judging-attempt';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -15,8 +19,9 @@ export interface ChangeJudgingRequest {
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
   readonly reference: AcceptedReference;
-  // The claim of the pattern the run's search aims at, which the judge marks on its own as well.
+  // The claim of the pattern the run's search aims at, which the judge marks on its own as well, as many times as the search asks.
   readonly claim?: string | null;
+  readonly claimMarks?: ClaimMarks;
 }
 
 export type ChangeJudgingAnswer = 'requested';
@@ -52,7 +57,9 @@ export class RequestChangeJudging {
       if (claim === null) {
         return;
       }
-      for (const attempt of CLAIM_ATTEMPTS) {
+      for (const attempt of claimAttemptsOf(
+        request.claimMarks ?? ONE_CLAIM_MARK,
+      )) {
         if (!(await this.judgings.of(request.run, attempt))) {
           await this.judgings.add(
             ChangeJudging.claimMarking({

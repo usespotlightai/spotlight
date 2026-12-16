@@ -35,6 +35,7 @@ export class RequestReplayJudging {
           criteria: judging.criteria,
           reference: judging.reference,
           claim: nonEmpty(claim) ? claim : null,
+          ...(replay?.claimMarks ? { claimMarks: replay.claimMarks } : {}),
         })
       : judging.failure;
 

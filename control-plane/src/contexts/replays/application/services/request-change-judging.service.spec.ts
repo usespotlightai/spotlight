@@ -5,6 +5,7 @@ import {
   sideBySideJudgingRequestsFor,
 } from '@replays/application/services/judgings.fake-spec';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { TWO_CLAIM_MARKS } from '@replays/domain/value-objects/judging-attempt';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -43,10 +44,37 @@ describe('RequestChangeJudging', () => {
     expect(stored?.referenceStacks).toEqual(['cs_1']);
   });
 
-  it('asks with the judging for each mark of a search’s pattern claim once, on the claim alone and against the same reference, with no guidance', async () => {
+  it('asks with the judging for one mark of a search’s pattern claim, once, on the claim alone and against the same reference, with no guidance (R11-P1-78)', async () => {
     const judgings = new InMemoryChangeJudgings();
     const requests = changeJudgingRequestsFor(judgings);
     const asked = { ...requestOf('candidate_1'), claim: 'It skips no step.' };
+
+    await requests.request(asked);
+    await requests.request(asked);
+
+    expect(
+      [...judgings.stored.values()].map((each) => [
+        each.attempt,
+        each.criteria.claims,
+        each.reference,
+      ]),
+    ).toEqual([
+      [1, ['It drains.'], RunId.of('accepted_1')],
+      [3, ['It skips no step.'], RunId.of('accepted_1')],
+    ]);
+    expect(
+      (await judgings.of(RunId.of('candidate_1'), 3))?.guidanceRequested,
+    ).toBe(false);
+  });
+
+  it('asks for both marks on a search that asked two before R11-P1-78', async () => {
+    const judgings = new InMemoryChangeJudgings();
+    const requests = changeJudgingRequestsFor(judgings);
+    const asked = {
+      ...requestOf('candidate_1'),
+      claim: 'It skips no step.',
+      claimMarks: TWO_CLAIM_MARKS,
+    };
 
     await requests.request(asked);
     await requests.request(asked);

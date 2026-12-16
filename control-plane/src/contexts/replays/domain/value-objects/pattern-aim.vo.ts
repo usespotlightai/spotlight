@@ -1,7 +1,11 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { upperTailOf } from '@replays/domain/services/sign-test';
 import type { Block } from '@replays/domain/value-objects/block-shape';
-import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
+import {
+  type ClaimMarks,
+  isClaimMarks,
+  ONE_CLAIM_MARK,
+} from '@replays/domain/value-objects/judging-attempt';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import {
@@ -119,8 +123,10 @@ export class PatternAim {
     readonly recent: PatternRecent | null,
     // Its signal is a failing tool call: a fix shows as fewer tool errors.
     readonly countsToolErrors: boolean,
-    // A judge marks this claim twice on each of the search's replayed runs: a run shows the pattern where both marks fail it, and tells nothing where they disagree.
+    // A judge marks this claim on each of the search's replayed runs: a run shows the pattern where its marks fail it, and tells nothing where two disagree.
     readonly claim: string | null,
+    // How many times: once, or twice on a search started before R11-P1-78, which keeps reading both so its runs all read alike.
+    readonly claimMarks: ClaimMarks,
     // Too few new tasks would come in time to gate a fix: its seed tells whether the tasks it holds out can, before a canary must.
     readonly quiet: boolean,
     // The station's replays do not track live work, so only a low-risk change is tried, and only a canary of live work proves it.
@@ -139,6 +145,7 @@ export class PatternAim {
     recent?: PatternRecent | null;
     countsToolErrors?: boolean;
     claim?: string | null;
+    claimMarks?: ClaimMarks;
     quiet?: boolean;
     replaysUntrusted?: boolean;
   }): PatternAim {
@@ -170,6 +177,9 @@ export class PatternAim {
       throw new InvalidSearchError(
         'aims at a pattern only with its signal, what it shows, and any claim as a judge can mark it',
       );
+    }
+    if (input.claimMarks !== undefined && !isClaimMarks(input.claimMarks)) {
+      throw new InvalidSearchError('marks its claim once or twice a run');
     }
     if (proof === 'canary' && input.reproduction && input.quiet !== true) {
       throw new InvalidSearchError(
@@ -235,6 +245,7 @@ export class PatternAim {
       recent && { ...recent },
       input.countsToolErrors ?? false,
       input.claim ?? null,
+      input.claimMarks ?? ONE_CLAIM_MARK,
       input.quiet ?? false,
       input.replaysUntrusted ?? false,
     );
@@ -258,6 +269,7 @@ export class PatternAim {
       recent: this.recent,
       countsToolErrors: this.countsToolErrors,
       claim: this.claim,
+      claimMarks: this.claimMarks,
       quiet: this.quiet,
       replaysUntrusted: this.replaysUntrusted,
       ...changes,
@@ -275,7 +287,7 @@ export class PatternAim {
 
   // The judge marks that claim on every run of the search's replays, each mark a judging session beside the run's own (R11-P1-78).
   get claimMarksPerRun(): number {
-    return nonEmpty(this.judgedClaim) ? CLAIM_ATTEMPTS.length : 0;
+    return nonEmpty(this.judgedClaim) ? this.claimMarks : 0;
   }
 
   // The set entries a search splits: all of them, or, proposing for a canary, those outside the pattern's tasks, which no replay can show it on.

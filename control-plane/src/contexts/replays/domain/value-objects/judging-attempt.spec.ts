@@ -1,4 +1,5 @@
 import {
+  claimAttemptsOf,
   claimMarkOf,
   isJudgingAttempt,
   isProposalAttempt,
@@ -22,6 +23,7 @@ describe('judging attempts', () => {
     ]);
     expect(OWN_WORK_ATTEMPT).toBe(7);
     expect([claimMarkOf(3), claimMarkOf(4)]).toEqual([0, 1]);
+    expect([claimAttemptsOf(1), claimAttemptsOf(2)]).toEqual([[3], [3, 4]]);
     expect([4, 5, 6].map(isProposalAttempt)).toEqual([false, true, true]);
     expect([proposalMarkOf(5), proposalMarkOf(6)]).toEqual([0, 1]);
   });

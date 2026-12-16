@@ -98,6 +98,7 @@ export class StartSearchReplays {
           searchId: search.id,
           firstTasks: search.firstTasksOf(replayId, calibrationOrder),
           patternClaim: search.aim?.judgedClaim ?? null,
+          ...(search.aim ? { claimMarks: search.aim.claimMarks } : {}),
           at: this.clock.now(),
           by: ChangeActor.spotlight(search.workspaceId),
         }),

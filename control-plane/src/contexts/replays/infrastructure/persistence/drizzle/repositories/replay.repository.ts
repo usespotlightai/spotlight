@@ -28,6 +28,11 @@ import {
   reasonOf,
 } from '@replays/domain/value-objects/entry-reason';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import {
+  type ClaimMarks,
+  isClaimMarks,
+  TWO_CLAIM_MARKS,
+} from '@replays/domain/value-objects/judging-attempt';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -303,6 +308,24 @@ const toEntry = (row: EntryRow): ReplayEntry =>
     dueAt: row.dueAt,
   });
 
+// A replay of a pattern search started before R11-P1-78 has no count kept: it marked the claim twice, as the code that started it during the deploy does.
+const claimMarksOf = (row: ReplayRow): ClaimMarks | null => {
+  if (!nonEmpty(row.patternClaim)) {
+    return null;
+  }
+  if (row.claimMarks === null) {
+    return TWO_CLAIM_MARKS;
+  }
+  if (!isClaimMarks(row.claimMarks)) {
+    throw new InconsistentStateError(
+      'replay',
+      'marks a pattern claim other than once or twice',
+    );
+  }
+
+  return row.claimMarks;
+};
+
 const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
   Replay.rehydrate({
     id: ReplayId.of(row.id),
@@ -348,6 +371,7 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
       : null,
     searchId: nonEmpty(row.searchId) ? SearchId.of(row.searchId) : null,
     patternClaim: nonEmpty(row.patternClaim) ? row.patternClaim : null,
+    claimMarks: claimMarksOf(row),
     grows: nonEmpty(row.growsReplayId) ? ReplayId.of(row.growsReplayId) : null,
     entries: entries
       .filter((each) => each.replayId === row.id)
@@ -692,6 +716,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       pairwiseReferenceId: aggregate.pairwiseReferenceId?.value ?? null,
       searchId: aggregate.searchId?.value ?? null,
       patternClaim: aggregate.patternClaim,
+      claimMarks: aggregate.claimMarks,
       growsReplayId: aggregate.grows?.value ?? null,
       state: aggregate.current,
       startedAt: aggregate.startedAt,

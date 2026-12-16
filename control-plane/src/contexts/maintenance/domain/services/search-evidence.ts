@@ -30,7 +30,7 @@ export interface SearchEvidence {
   readonly recent: PatternRecent | null;
   // Its signal is a failing tool call, so a fix shows as fewer tool errors.
   readonly countsToolErrors: boolean;
-  // The claim a judge marks twice on every replayed run of the search, for a pattern of corrections.
+  // The claim a judge marks on every replayed run of the search, for a pattern of corrections.
   readonly claim: string | null;
 }
 
@@ -120,9 +120,9 @@ const recentCorrectionsOf = (
 
 /**
  * A pattern of corrections at the searched station: a judge marks a claim made
- * from it on each replayed run, twice, and a run counts only where both marks
- * agree. That noise is weighed as a conditional signal's, against the other
- * tasks. The runs are those its corrections fault.
+ * from it once on each replayed run. The judge's noise is weighed as a
+ * conditional signal's, against the other tasks. The runs are those its
+ * corrections fault.
  */
 const correctionEvidenceOf = (
   pattern: Pattern,

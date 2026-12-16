@@ -76,6 +76,11 @@ import {
   type StackStatus,
 } from '@replays/domain/value-objects/change-checks.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import {
+  type ClaimMarks,
+  ONE_CLAIM_MARK,
+  TWO_CLAIM_MARKS,
+} from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -1126,43 +1131,8 @@ describe('scoring a replayed task', () => {
     expect(judging.reference).toEqual(RunId.of('accepted_original_0'));
   });
 
-  it('has the judge mark the pattern claim of its search twice beside judging the run, and reads the run on the claim once both marks are in', async () => {
+  describe('marking the pattern claim of its search', () => {
     const CLAIM = 'The run does the work without the mistake people corrected.';
-    await memory.candidateRepository.add(
-      candidateOf('searched', JUDGED, JUDGE),
-    );
-    await memory.setRepository.add(aSet(1));
-    await memory.replayRepository.add(
-      aReplay({
-        count: 1,
-        candidate: candidateOf('searched', JUDGED, JUDGE),
-        searchId: SEARCH_ID,
-        patternClaim: CLAIM,
-      }).reserving(slots(1), () => RunId.of('replay_run_0'), new Date()),
-    );
-    memory.events.length = 0;
-
-    await completed('replay_run_0');
-    await requestingJudging().requested(
-      present(
-        memory.events.find(
-          (each): each is ReplayJudgingRequested =>
-            each.kind === 'replay.judging-requested',
-        ),
-      ),
-    );
-
-    expect(
-      [...changeJudgings.stored.values()].map((each) => [
-        each.attempt,
-        each.criteria.claims.length,
-      ]),
-    ).toEqual([
-      [1, JUDGE.claims.length],
-      [3, 1],
-      [4, 1],
-    ]);
-
     const marked = (met: boolean) =>
       JudgeVerdict.of({
         reference: true,
@@ -1173,15 +1143,69 @@ describe('scoring a replayed task', () => {
         reasons: [],
         guidance: null,
       });
+    const judgedWith = async (claimMarks: ClaimMarks) => {
+      await memory.candidateRepository.add(
+        candidateOf('searched', JUDGED, JUDGE),
+      );
+      await memory.setRepository.add(aSet(1));
+      await memory.replayRepository.add(
+        aReplay({
+          count: 1,
+          candidate: candidateOf('searched', JUDGED, JUDGE),
+          searchId: SEARCH_ID,
+          patternClaim: CLAIM,
+          claimMarks,
+        }).reserving(slots(1), () => RunId.of('replay_run_0'), new Date()),
+      );
+      memory.events.length = 0;
 
-    await judging().changeJudged(3, RunId.of('replay_run_0'), marked(false));
-    expect(entry()?.claimShown).toBeNull();
-    await judging().changeJudgingFailed(4, RunId.of('replay_run_0'), 'errored');
-    expect(entry()?.claimJudgings.map((each) => each.unjudged)).toEqual([
-      null,
-      'errored',
-    ]);
-    expect(entry()?.claimShown).toBeNull();
+      await completed('replay_run_0');
+      await requestingJudging().requested(
+        present(
+          memory.events.find(
+            (each): each is ReplayJudgingRequested =>
+              each.kind === 'replay.judging-requested',
+          ),
+        ),
+      );
+
+      return [...changeJudgings.stored.values()].map((each) => [
+        each.attempt,
+        each.criteria.claims.length,
+      ]);
+    };
+
+    it('has the judge mark it once beside judging the run, two sessions in all, and reads the run on that mark (R11-P1-78)', async () => {
+      expect(await judgedWith(ONE_CLAIM_MARK)).toEqual([
+        [1, JUDGE.claims.length],
+        [3, 1],
+      ]);
+
+      await judging().changeJudged(3, RunId.of('replay_run_0'), marked(false));
+      expect(entry()?.claimMarking).toBe(false);
+      expect(entry()?.claimShown).toBe(true);
+    });
+
+    it('has the judge mark it twice on a search that asked two before R11-P1-78, and reads the run once both marks are in', async () => {
+      expect(await judgedWith(TWO_CLAIM_MARKS)).toEqual([
+        [1, JUDGE.claims.length],
+        [3, 1],
+        [4, 1],
+      ]);
+
+      await judging().changeJudged(3, RunId.of('replay_run_0'), marked(false));
+      expect(entry()?.claimShown).toBeNull();
+      await judging().changeJudgingFailed(
+        4,
+        RunId.of('replay_run_0'),
+        'errored',
+      );
+      expect(entry()?.claimJudgings.map((each) => each.unjudged)).toEqual([
+        null,
+        'errored',
+      ]);
+      expect(entry()?.claimShown).toBeNull();
+    });
   });
 
   it('judges every run of a search against the reference its set pinned, even after a later push', async () => {

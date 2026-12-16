@@ -405,6 +405,8 @@ export interface StoredPatternAim {
   readonly countsToolErrors?: boolean;
   // Absent on aims kept before a pattern of corrections could be searched for.
   readonly claim?: string | null;
+  // Absent on aims kept before R11-P1-78, whose searches mark their claim twice.
+  readonly claimMarks?: 1 | 2;
   // Absent on aims kept before DOP-59.
   readonly quiet?: boolean;
   // Absent on aims kept before R11-P2-61.
@@ -666,6 +668,8 @@ export const replay = pgTable(
     pairwiseReferenceId: text('pairwise_reference_id'),
     searchId: text('search_id'),
     patternClaim: text('pattern_claim'),
+    // How many judge sessions mark the pattern claim on each run; null on replays started before R11-P1-78, which marked it twice.
+    claimMarks: integer('claim_marks'),
     growsReplayId: text('grows_replay_id'),
     state: replayState('state').notNull(),
     startedAt: timestamptz('started_at').notNull(),
@@ -678,6 +682,10 @@ export const replay = pgTable(
     check(
       'replay_ceiling_currency_code',
       isCurrencyCode(table.ceilingCurrency),
+    ),
+    check(
+      'replay_claim_marks',
+      sql`${table.claimMarks} IS NULL OR (${table.claimMarks} IN (1, 2) AND ${table.patternClaim} IS NOT NULL)`,
     ),
     index('replay_set_idx').on(table.setId),
     index('replay_candidate_idx').on(table.candidateId),
