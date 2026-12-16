@@ -50,6 +50,7 @@ export interface RunsPort {
     because: ResumedBecause,
     checkouts: readonly RunCheckoutShape[],
     tools: RunToolChangeShape,
+    pullRequestOpened: boolean,
   ): Promise<RunResumption>;
   finish(runId: RunId, attempt: number): Promise<void>;
 }

@@ -212,17 +212,21 @@ describe('what a station search compares on for a pattern', () => {
     }
   });
 
-  it('keeps the live-only refusal in the error kind a failing handover is digested to', () => {
-    const refusal =
-      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again. If nothing needs to land, hand over with --next review --suggest done instead';
-    const { kind } = errorOf({
-      head: refusal,
-      omittedLines: 0,
-      tail: '',
-      failureLines: [],
-    });
+  it('keeps each live-only refusal in the error kind a failing handover is digested to', () => {
+    const refusals = [
+      'the task has no pull request, and this station opens it: open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again',
+      'a person already answered this ask: act on their answer, and hand over to review again only with a new question',
+    ];
 
     for (const live of LIVE_ONLY_REFUSALS) {
+      const refusal = refusals.find((each) => each.startsWith(live)) ?? '';
+      const { kind } = errorOf({
+        head: refusal,
+        omittedLines: 0,
+        tail: '',
+        failureLines: [],
+      });
+
       expect(kind).toContain(live);
     }
   });
@@ -237,7 +241,10 @@ describe('what a station search compares on for a pattern', () => {
     ).replace(/\s+/g, ' ');
 
     expect(session).toMatch(
-      /if run\.Spec\.Handover\.OwesPullRequest [^{]*!replays\(run\) && !searches\(run\)[^{]*\{ channel\.OwePullRequest\(\) \}/,
+      /func owesPullRequest\(run protocol\.Run\) bool \{ return run\.Spec\.Handover\.OwesPullRequest [^}]*!replays\(run\) && !searches\(run\)[^}]*\}/,
+    );
+    expect(session).toMatch(
+      /if owesPullRequest\(run\) \{ channel\.OwePullRequest\(\) \}/,
     );
   });
 

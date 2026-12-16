@@ -1319,7 +1319,7 @@ export class Run extends EventRecorder {
         started: stage.started,
         stopRequestedAt: stage.stopRequestedAt,
       },
-      spec: this.spec.resumingIn(report.session),
+      spec: this.spec.resumingIn(report.session, report.handover),
       suspendedAttempts: [...this.suspendedAttempts, this.attempt],
       spent: this.spentUntil(now),
       ...this.headsIn(report),
@@ -1393,6 +1393,7 @@ export class Run extends EventRecorder {
     joining: readonly RunCheckout[],
     now: Date,
     tools: RunToolChange = NO_TOOL_CHANGE,
+    pullRequestOpened = false,
   ): Run {
     const turn = attempt === null ? this.turn : this.turnAt(attempt);
 
@@ -1412,11 +1413,12 @@ export class Run extends EventRecorder {
       );
     }
 
-    const spec = this.spec
+    const joined = this.spec
       .join(joining)
       .withToolChange(
         this.ordered.policy.actsBeyondItself ? tools : NO_TOOL_CHANGE,
       );
+    const spec = pullRequestOpened ? joined.withPullRequestOpened() : joined;
     const resumed = this.with({ spec }).backOnTheQueue('resume', now);
 
     resumed.record(new RunResumed(this.id, this.workspaceId));

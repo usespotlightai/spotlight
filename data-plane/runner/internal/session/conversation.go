@@ -44,6 +44,9 @@ type conversation struct {
 
 const resumeAfterLostRunner = "The runner working on this was lost before your turn ended. Carry on where you left off."
 
+const owedPullRequest = "The task still has no pull request: open it with " +
+	"`spotlight tools call pull-request --title \"…\" --body \"…\"`, and hand over to review only for a real question."
+
 const turnEndedWithoutHandover = "Your turn ended without a handover. The run ends when your next turn ends. " +
 	"Hand over with `spotlight handover`. To ask a person, hand over to `review`."
 
@@ -96,11 +99,11 @@ func (c *conversation) request(ctx context.Context) string {
 	message, received := c.pollMessages(ctx)
 	switch {
 	case received && resumed:
-		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + message
+		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + message
 	case received:
 		return briefing + "\n\n" + changedToolsNote(c.run.Spec.ChangedTools) + message
 	case resumed:
-		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + resumeAfterLostRunner
+		return newRepositoriesNote(c.joined) + changedToolsNote(c.run.Spec.ChangedTools) + owedPullRequestNote(c.run) + resumeAfterLostRunner
 	default:
 		return strings.TrimSuffix(briefing+"\n\n"+changedToolsNote(c.run.Spec.ChangedTools), "\n\n")
 	}
@@ -118,6 +121,13 @@ func newRepositoriesNote(folders []string) string {
 		return ""
 	}
 	return "The workspace has repositories that it did not have before: " + strings.Join(folders, ", ") + ". Each is a folder in the workspace.\n\n"
+}
+
+func owedPullRequestNote(run protocol.Run) string {
+	if !owesPullRequest(run) {
+		return ""
+	}
+	return owedPullRequest + "\n\n"
 }
 
 func changedToolsNote(changed *protocol.ChangedTools) string {

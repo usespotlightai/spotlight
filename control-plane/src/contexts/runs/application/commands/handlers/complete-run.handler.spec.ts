@@ -156,6 +156,7 @@ describe('CompleteRunHandler', () => {
     expect(run.spec.value.resume).toEqual({
       sessionId: 'session_1',
       resumeSession: true,
+      asked: { next: 'review', note: 'Which queue should I drain?' },
     });
     expect(files.asked).toEqual([['run_1@ws_1', ['file_light']]]);
     expect(files.taken).toEqual([]);

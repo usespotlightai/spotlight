@@ -467,15 +467,75 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       ],
     };
 
-    expect(await runs.resume(runId, 1, 'answered', [], change)).toBe('resumed');
+    expect(await runs.resume(runId, 1, 'answered', [], change, false)).toBe(
+      'resumed',
+    );
     expect(stored.get('run_1')?.spec.value.changedTools).toEqual({
       added: ['sentry.get-issue'],
       removed: [],
     });
-    expect(await runs.resume(runId, 1, 'answered', [], change)).toBe(
+    expect(await runs.resume(runId, 1, 'answered', [], change, false)).toBe(
       'not-resumed',
     );
   });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])(
+    'resumes a run that owes its pull request owing it still only while the task has opened none (opened: %s)',
+    async (opened, owes) => {
+      const { runs, stored } = inMemory();
+      await runs.enqueue({
+        ...ORDER,
+        spec: {
+          ...ORDER.spec,
+          handover: { ...ORDER.spec.handover, owesPullRequest: true },
+        },
+      });
+      const runId = RunId.of('run_1');
+      const runner = RunnerId.of('runner_1');
+      const queued = stored.get('run_1');
+      if (!queued) {
+        throw new Error('The order made no run');
+      }
+      stored.set(
+        'run_1',
+        queued
+          .claim(claimer(runner), NOW)
+          .reportTurn(
+            runner,
+            RunOutcome.of({ exitCode: ExitCode.of(0), failed: false }),
+            HandoverReport.of({
+              handover: Handover.of({
+                next: 'review',
+                note: 'Open it?',
+                suggest: 'done',
+              }),
+              session: HarnessSession.of('session_1'),
+            }),
+            NOW,
+          )
+          .keep(RunAttempt.of(runId, 1), NOW),
+      );
+
+      await runs.resume(
+        runId,
+        1,
+        'answered',
+        [],
+        { removed: [], added: [] },
+        opened,
+      );
+
+      expect(stored.get('run_1')?.spec.owesPullRequest).toBe(owes);
+      expect(stored.get('run_1')?.spec.value.resume.asked).toEqual({
+        next: 'review',
+        suggest: 'done',
+        note: 'Open it?',
+      });
+    },
+  );
 
   it('cancels a queued run and says what it was', async () => {
     const { runs, stored } = inMemory();

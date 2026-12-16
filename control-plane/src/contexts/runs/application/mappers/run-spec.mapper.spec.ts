@@ -147,6 +147,18 @@ describe('RunSpecMapper wire', () => {
     ).toEqual({ options: ['done'], noteLimit: 0 });
   });
 
+  it('keeps the ask a person’s answer resumes', () => {
+    const asked = parts({
+      resume: {
+        sessionId: 'session_1',
+        resumeSession: true,
+        asked: { next: 'review', suggest: 'done', note: 'Open it?' },
+      },
+    });
+
+    expect(RunSpecPersistence.fromRow(asked).value).toEqual(asked);
+  });
+
   it('rejects what is not a spec as a stored run that no longer reads', () => {
     for (const raw of [
       null,

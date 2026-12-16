@@ -30,6 +30,7 @@ const takingUp = (takesUp = true) => {
       find: async () =>
         partial<Task>({
           takesUp: () => takesUp,
+          openedAPullRequest: false,
           stationId: StationId.of('station_1'),
         }),
     }),
@@ -56,6 +57,7 @@ describe('TakeUpAnsweredRun', () => {
       'answered',
       [],
       NO_TOOL_CHANGE,
+      false,
     );
   });
 
@@ -70,6 +72,7 @@ describe('TakeUpAnsweredRun', () => {
       'answered',
       [],
       NO_TOOL_CHANGE,
+      false,
     );
   });
 
@@ -84,6 +87,7 @@ describe('TakeUpAnsweredRun', () => {
       'answered',
       [],
       NO_TOOL_CHANGE,
+      false,
     );
   });
 

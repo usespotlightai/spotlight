@@ -201,6 +201,7 @@ export class Runs implements RunsPort {
     because: ResumedBecause,
     checkouts: readonly RunCheckout[],
     tools: RunToolChangeShape,
+    pullRequestOpened: boolean,
   ): Promise<RunResumption> {
     const toolChange = RunSpecMapper.toolChange(tools);
     const decided = await this.decided(runId, (run) => {
@@ -210,6 +211,7 @@ export class Runs implements RunsPort {
         checkouts,
         this.clock.now(),
         toolChange,
+        pullRequestOpened,
       );
 
       return {

@@ -638,7 +638,7 @@ func owingAPullRequest(t *testing.T, opens func() error) *agentapi.Server {
 	return server
 }
 
-func TestRefusesDoneUntilTheRunCallsThePullRequestTool(t *testing.T) {
+func TestRefusesDoneUntilTheRunCallsThePullRequestToolWithoutOfferingReview(t *testing.T) {
 	server := owingAPullRequest(t, func() error { return nil })
 
 	status, body := post(t, server, server.Token(), `{"next":"done","note":"Sound."}`)
@@ -646,6 +646,9 @@ func TestRefusesDoneUntilTheRunCallsThePullRequestTool(t *testing.T) {
 	if status != http.StatusUnprocessableEntity || !strings.HasPrefix(body, "the task has no pull request") ||
 		!strings.Contains(body, "spotlight tools call pull-request") {
 		t.Fatalf("status %d: %s", status, body)
+	}
+	if strings.Contains(body, "review") {
+		t.Errorf("the refusal offers review: %s", body)
 	}
 	if handover := server.TakeHandover(); handover != nil {
 		t.Fatalf("expected no handover, got %+v", handover)
@@ -734,6 +737,50 @@ func TestTakesDoneFromARunThatOwesNoPullRequest(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close() })
 
 	if status, body := post(t, server, server.Token(), `{"next":"done"}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestRefusesOnceTheAskAPersonJustAnswered(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.Answered(protocol.Ask{Next: "review", Suggest: "done", Note: "Ready  to close."})
+	asked := `{"next":"review","suggest":"done","note":"ready to close."}`
+
+	if status, body := post(t, server, server.Token(), asked); status != http.StatusUnprocessableEntity ||
+		!strings.HasPrefix(body, "a person already answered this ask") {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	if status, body := post(t, server, server.Token(), asked); status != http.StatusNoContent {
+		t.Fatalf("asked again: status %d: %s", status, body)
+	}
+}
+
+func TestTakesANewQuestionAfterAnAnsweredAskAtOnce(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.Answered(protocol.Ask{Next: "review", Suggest: "done"})
+
+	if status, body := post(t, server, server.Token(), `{"next":"review","note":"Which queue?"}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestTakesADifferentQuestionWithTheSameSuggestionAfterAnAnsweredAsk(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.Answered(protocol.Ask{Next: "review", Note: "Which queue?"})
+
+	if status, body := post(t, server, server.Token(), `{"next":"review","note":"Is the migration safe?"}`); status != http.StatusNoContent {
 		t.Fatalf("status %d: %s", status, body)
 	}
 }

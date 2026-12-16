@@ -62,8 +62,11 @@ export const FAILURE_MODES = {
 
 export const CORRECTION_MODE: FailureModeRule = { gate: 'judge-stable' };
 
-// The runner gives these only on live runs: a replay owes no pull request.
-export const LIVE_ONLY_REFUSALS = ['the task has no pull request'] as const;
+// The runner gives these only on live runs: a replay owes no pull request and answers no ask.
+export const LIVE_ONLY_REFUSALS = [
+  'the task has no pull request',
+  'a person already answered this ask',
+] as const;
 
 export const failsOnlyLive = (signal: PatternSignal): boolean =>
   signal.mode === 'failing-tool-call' &&

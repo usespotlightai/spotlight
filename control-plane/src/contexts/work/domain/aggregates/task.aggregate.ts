@@ -1499,6 +1499,10 @@ export class Task extends EventRecorder {
     return this.ownedPullRequests.map((each) => each.url);
   }
 
+  get openedAPullRequest(): boolean {
+    return this.ownedPullRequests.length > 0;
+  }
+
   get openPullRequests(): readonly PullRequestUrl[] {
     return this.ownedPullRequests
       .filter((each) => each.open)

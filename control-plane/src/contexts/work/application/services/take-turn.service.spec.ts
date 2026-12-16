@@ -450,6 +450,7 @@ describe('TakeTurn', () => {
         'messages',
         expect.any(Array),
         NO_TOOL_CHANGE,
+        false,
       );
       expect(turn.tasks).toEqual([]);
     });

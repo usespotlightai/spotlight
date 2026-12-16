@@ -203,5 +203,5 @@ export const taskOrderedAt = (task: Task, line: LineMap): OrderedAt => ({
   resume: task.resume(),
   checkouts: checkoutsOf(task, line),
   needsCheckout: true,
-  withoutPullRequest: task.pullRequests.length === 0,
+  withoutPullRequest: !task.openedAPullRequest,
 });

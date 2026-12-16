@@ -80,6 +80,7 @@ const resuming = ({
   resumption = 'resumed',
   lookupFails = false,
   conflictsOnce = false,
+  openedAPullRequest = false,
 }: {
   before?: readonly Tool[];
   onMarks?: readonly Tool[];
@@ -87,6 +88,7 @@ const resuming = ({
   resumption?: RunResumption;
   lookupFails?: boolean;
   conflictsOnce?: boolean;
+  openedAPullRequest?: boolean;
 } = {}) => {
   let conflicts = conflictsOnce ? 1 : 0;
   let reads = 0;
@@ -156,6 +158,7 @@ const resuming = ({
   const task = partial<Task>({
     id: TaskId.of('task_1'),
     marks: [Mark.of('sentry.issue', '158744890')],
+    openedAPullRequest,
   });
   const resume = (line: LineMap | null = LINE) =>
     service.resume({
@@ -180,15 +183,22 @@ describe('ResumeTaskRun', () => {
     await resume();
 
     expect(asked).toEqual([['sentry.issue']]);
-    expect(runs.resume).toHaveBeenCalledWith(RUN, 1, 'answered', [], {
-      removed: ['linear.get-issue'],
-      added: [
-        expect.objectContaining({
-          name: 'sentry.get-issue',
-          description: 'Reads with sentry.get-issue.',
-        }),
-      ],
-    });
+    expect(runs.resume).toHaveBeenCalledWith(
+      RUN,
+      1,
+      'answered',
+      [],
+      {
+        removed: ['linear.get-issue'],
+        added: [
+          expect.objectContaining({
+            name: 'sentry.get-issue',
+            description: 'Reads with sentry.get-issue.',
+          }),
+        ],
+      },
+      false,
+    );
     expect(saved.map((each) => each.toolsOnMarks)).toEqual([[ISSUE]]);
   });
 
@@ -237,10 +247,17 @@ describe('ResumeTaskRun', () => {
 
     await resume();
 
-    expect(runs.resume).toHaveBeenCalledWith(RUN, 1, 'answered', [], {
-      removed: [],
-      added: [expect.objectContaining({ name: 'sentry.get-issue' })],
-    });
+    expect(runs.resume).toHaveBeenCalledWith(
+      RUN,
+      1,
+      'answered',
+      [],
+      {
+        removed: [],
+        added: [expect.objectContaining({ name: 'sentry.get-issue' })],
+      },
+      false,
+    );
     expect(saved.map((each) => each.toolsOnMarks)).toEqual([[ISSUE]]);
   });
 
@@ -252,10 +269,17 @@ describe('ResumeTaskRun', () => {
 
     await resume();
 
-    expect(runs.resume).toHaveBeenCalledWith(RUN, 1, 'answered', [], {
-      removed: [],
-      added: [],
-    });
+    expect(runs.resume).toHaveBeenCalledWith(
+      RUN,
+      1,
+      'answered',
+      [],
+      {
+        removed: [],
+        added: [],
+      },
+      false,
+    );
     expect(saved).toEqual([]);
     expect(warned).toHaveLength(1);
   });
@@ -268,10 +292,17 @@ describe('ResumeTaskRun', () => {
 
     await resume();
 
-    expect(runs.resume).toHaveBeenCalledWith(RUN, 1, 'answered', [], {
-      removed: [],
-      added: [],
-    });
+    expect(runs.resume).toHaveBeenCalledWith(
+      RUN,
+      1,
+      'answered',
+      [],
+      {
+        removed: [],
+        added: [],
+      },
+      false,
+    );
     expect(saved).toEqual([]);
   });
 
@@ -292,9 +323,31 @@ describe('ResumeTaskRun', () => {
     await resume(null);
 
     expect(asked).toEqual([]);
-    expect(runs.resume).toHaveBeenCalledWith(RUN, 1, 'answered', [], {
-      removed: [],
-      added: [],
-    });
+    expect(runs.resume).toHaveBeenCalledWith(
+      RUN,
+      1,
+      'answered',
+      [],
+      {
+        removed: [],
+        added: [],
+      },
+      false,
+    );
+  });
+
+  it('tells a resumed run its task opened its pull request, so it owes none', async () => {
+    const { resume, runs } = resuming({ openedAPullRequest: true });
+
+    await resume();
+
+    expect(runs.resume).toHaveBeenCalledWith(
+      RUN,
+      1,
+      'answered',
+      [],
+      { removed: [], added: [] },
+      true,
+    );
   });
 });

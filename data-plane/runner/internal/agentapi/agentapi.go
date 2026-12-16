@@ -102,6 +102,7 @@ type Server struct {
 	owesPR     bool
 	openedPR   bool
 	toldPR     bool
+	answer     *protocol.Ask
 }
 
 func Serve(options []string, noteLimit int, reply ReviewCommentReplier) (*Server, error) {
@@ -209,6 +210,13 @@ func (s *Server) OwePullRequest() {
 	defer s.mu.Unlock()
 
 	s.owesPR = true
+}
+
+func (s *Server) Answered(ask protocol.Ask) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.answer = &ask
 }
 
 func (s *Server) Attachments(attach Attacher) {
@@ -387,6 +395,12 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	if strings.EqualFold(next, protocol.HandoverReview) && s.asksBeforeOpening() {
 		fail(writer, http.StatusUnprocessableEntity, askedBeforeOpening)
+
+		return
+	}
+
+	if strings.EqualFold(next, protocol.HandoverReview) && s.asksAgain(suggest, handover.Note) {
+		fail(writer, http.StatusUnprocessableEntity, askedAgain)
 
 		return
 	}
@@ -944,13 +958,32 @@ func (s *Server) answered(writer http.ResponseWriter, call func() (json.RawMessa
 	_, _ = writer.Write(answer)
 }
 
-const unopenedPullRequest = "the task has no pull request, and this station opens it. " +
-	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. " +
-	"If nothing needs to land, hand over with --next review --suggest done instead"
+const unopenedPullRequest = "the task has no pull request, and this station opens it: " +
+	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again"
 
 const askedBeforeOpening = "the task has no pull request, and this station opens it: " +
 	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"` and hand over as done, " +
 	"or hand over to review again if a person must decide first"
+
+const askedAgain = "a person already answered this ask: act on their answer, and hand over to review again only with a new question"
+
+func (s *Server) asksAgain(suggest, note string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.answer == nil || !strings.EqualFold(s.answer.Next, protocol.HandoverReview) ||
+		!strings.EqualFold(s.answer.Suggest, suggest) || !sameWords(s.answer.Note, note) {
+		return false
+	}
+
+	s.answer = nil
+
+	return true
+}
+
+func sameWords(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+}
 
 func (s *Server) withoutPullRequest() bool {
 	s.mu.Lock()
