@@ -215,6 +215,7 @@ describe('where a station search request is', () => {
           repository: 'acme/config',
           path: 'teams/core/delivery.tf',
           mergedAt: later(9),
+          proposing: 'e'.repeat(64),
           revert: null,
           canary: null,
         },

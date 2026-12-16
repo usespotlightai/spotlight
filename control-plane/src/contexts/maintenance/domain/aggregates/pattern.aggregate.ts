@@ -219,6 +219,8 @@ export interface PatternHandBack {
 export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
   readonly mergedAt: Date;
+  // The config fingerprint the change proposed: only runs on it show the fix, whatever any clock says (R11-P1-73). Null on a fix merged before Spotlight kept it.
+  readonly fingerprint: string | null;
   readonly verdict: ChangeVerdict | null;
   // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
   readonly before?: Recurrences;
@@ -241,6 +243,8 @@ export interface MergedConfigChange {
   readonly pullRequest: PullRequestUrl;
   readonly files: readonly string[] | null;
   readonly mergedAt: Date;
+  // The config fingerprint it proposed, when known.
+  readonly fingerprint: string | null;
 }
 
 // Spotlight's verdict on the head of an open pull request of the pattern's fix: whether it shows that the fix removes the cause. Kept while the fix is filed or fixing.
@@ -1501,7 +1505,7 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  // configTookEffectAt: when the first run since its search's config change merged began on another config than the one it was found on, null while none did.
+  // configTookEffectAt: when the first run on its search's config change began, or, with no fingerprint kept, the first run since the merge on another config than the one it was found on; null while none did.
   settledBy(
     settling: UsageSettling,
     now: Date,
@@ -1549,8 +1553,7 @@ export class Pattern extends EventRecorder {
         ensureMeetsItsRule(settling.finding);
 
         if (
-          !this.measuresAfterFix(settling.finding) ||
-          this.measuresBeforeConfigChange(
+          !this.measuresOnItsFix(
             evidence.finding,
             settling.finding,
             configTookEffectAt,
@@ -1995,6 +1998,7 @@ export class Pattern extends EventRecorder {
       searchFix: {
         pullRequest: change.pullRequest,
         mergedAt: change.mergedAt,
+        fingerprint: change.fingerprint,
         verdict: null,
       },
       history: { ...history, merged: history.merged + 1 },
@@ -2723,6 +2727,25 @@ export class Pattern extends EventRecorder {
       this.s.searchFix === null;
 
     return unrouted ? usagePatternTypeOf(finding) : this.s.type;
+  }
+
+  // A config change whose fingerprint is kept fails only on runs of that config, from its first one on: both times are the runs' own, never GitHub's merge time (R11-P1-73).
+  private measuresOnItsFix(
+    found: UsageFinding,
+    finding: UsageFinding,
+    tookEffectAt: Date | null,
+  ): boolean {
+    if (this.fixedByConfigChange && nonEmpty(this.s.searchFix?.fingerprint)) {
+      return (
+        tookEffectAt !== null &&
+        finding.from.getTime() >= tookEffectAt.getTime()
+      );
+    }
+
+    return (
+      this.measuresAfterFix(finding) &&
+      !this.measuresBeforeConfigChange(found, finding, tookEffectAt)
+    );
   }
 
   // A run on the config it was found on before its config change took effect never shows that the change failed. One after it does: the change was rolled back.

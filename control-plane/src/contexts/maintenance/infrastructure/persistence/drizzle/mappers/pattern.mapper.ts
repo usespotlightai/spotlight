@@ -453,6 +453,7 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
         ? {
             pullRequest: PullRequestUrl.of(row.searchFixPullRequest),
             mergedAt: row.searchFixMergedAt,
+            fingerprint: row.searchFixFingerprint,
             verdict: row.searchFixVerdict && {
               ...row.searchFixVerdict,
               at: new Date(row.searchFixVerdict.at),

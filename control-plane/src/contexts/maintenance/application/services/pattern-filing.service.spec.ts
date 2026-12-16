@@ -1250,7 +1250,12 @@ describe('filing station patterns to searches by itself', () => {
   it('asks again for the revert of its worse change before it searches again, as the first ask may meet another open pull request (R11-P3-45)', async () => {
     const change = PullRequestUrl.of('https://github.com/acme/api/pull/41');
     const pattern = searched(missingBash())
-      .configChangeMerged({ pullRequest: change, files: null, mergedAt: NOW })
+      .configChangeMerged({
+        pullRequest: change,
+        files: null,
+        mergedAt: NOW,
+        fingerprint: null,
+      })
       .changeJudged({
         kind: 'worse',
         confidence: 'medium',

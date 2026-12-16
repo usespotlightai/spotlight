@@ -1389,12 +1389,15 @@ export class DetectUsagePatterns {
     }
 
     const now = this.clock.now();
+    const fingerprint = pattern.searchFix?.fingerprint ?? null;
     const configChange = pattern.fixedByConfigChange
       ? {
+          fingerprint,
           tookEffectAt: await this.configTookEffectAt({
             place,
             finding: evidence.finding,
             fixingSince,
+            fingerprint,
           }),
         }
       : null;
@@ -1431,26 +1434,40 @@ export class DetectUsagePatterns {
     );
   }
 
-  // When the first run since the merge began on another config than the one the pattern was found on.
+  // When the first run on the change's own config began. Without its fingerprint, when the first run since the merge began on another config than the one the pattern was found on.
   private async configTookEffectAt(input: {
     place: UsageRunsPlace;
     finding: UsageFinding;
     fixingSince: Date;
+    fingerprint: string | null;
   }): Promise<Date | null> {
     const found = input.finding.agentFingerprint;
 
-    if (found === null) {
+    if (input.fingerprint === null && found === null) {
       return null;
     }
 
     const first = itemAt(
-      await this.runs.firstAfter(input.place, {
-        count: 1,
-        kept: 'any',
-        undecided: 'left-out',
-        after: input.fixingSince,
-        otherThan: found,
-      }),
+      await this.runs.firstAfter(
+        input.place,
+        input.fingerprint === null
+          ? {
+              count: 1,
+              kept: 'any',
+              undecided: 'left-out',
+              after: input.fixingSince,
+              otherThan: found,
+              on: null,
+            }
+          : {
+              count: 1,
+              kept: 'any',
+              undecided: 'left-out',
+              after: null,
+              otherThan: null,
+              on: input.fingerprint,
+            },
+      ),
       0,
     );
 
@@ -1474,6 +1491,7 @@ export class DetectUsagePatterns {
         undecided: read.undecided ?? 'left-out',
         after: input.scope.after,
         otherThan: input.scope.otherThan,
+        on: input.scope.on,
       });
       const settling = input.detection.settling({
         station: input.station,

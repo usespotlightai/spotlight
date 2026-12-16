@@ -480,6 +480,8 @@ const REASONS: Readonly<
   'awaiting-live-runs':
     'The live config of the station changed and has too few runs of its own yet. Runs of an earlier config do not tell what replaying this one costs, so the next search calibrates the station once more of its own have ended.',
   'station-gone': 'The station is no longer on the line.',
+  'pattern-parts-removed':
+    'The live config no longer has the unused parts this pattern names, so there is nothing left to remove.',
   'pattern-tasks-unreplayable':
     'None of the pattern’s tasks has a run Spotlight can replay: a finished run at the station whose change the team accepted. A replay cannot tell whether the pattern recurs on its tasks.',
   'not-replayable': 'The station has no live config that Spotlight can replay.',

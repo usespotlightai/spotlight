@@ -98,6 +98,7 @@ describe('the routes of a pattern', () => {
           repository: 'acme/config',
           path: 'delivery.tf',
           mergedAt: at,
+          proposing: 'f'.repeat(64),
           revert: { at, by: null, reason: null },
           canary: null,
         },
@@ -157,6 +158,7 @@ describe('the routes of a pattern', () => {
         repository: 'acme/config',
         path: 'delivery.tf',
         mergedAt: at,
+        fingerprint: 'f'.repeat(64),
         revert: { at, by: null, reason: null },
       },
     });

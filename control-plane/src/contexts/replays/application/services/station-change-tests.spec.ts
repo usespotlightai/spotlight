@@ -1077,6 +1077,7 @@ describe('StationChangeTests', () => {
     });
 
     it('proposes the removal of an unused skill for a canary of live work', async () => {
+      liveBlock = { ...liveBlock, skills: ['deploy-runbook'] };
       unchanged();
 
       expect(
@@ -1101,6 +1102,27 @@ describe('StationChangeTests', () => {
         proof: 'canary',
         replaysUntrusted: true,
       });
+    });
+
+    it('refuses removing an unused part the live config no longer has, whatever the newest run had (R11-P1-73)', async () => {
+      unchanged();
+
+      expect(
+        await asked(
+          patternAsk(
+            PatternAim.of({
+              code: '{"mode":"unused-skill"}',
+              shows: 'The tool checks never runs',
+              gate: 'no',
+              proof: 'canary',
+              tasks: [],
+              runs: [],
+              unused: [{ part: 'tool', name: 'checks' }],
+            }),
+          ),
+        ),
+      ).toMatchObject({ outcome: 'refused', code: 'pattern-parts-removed' });
+      expect(searches()).toEqual([]);
     });
 
     it('still refuses a fix that is not low risk', async () => {

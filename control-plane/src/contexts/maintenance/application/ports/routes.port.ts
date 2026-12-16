@@ -68,6 +68,8 @@ export type SearchPullRequest = (
       readonly repository: string;
       readonly path: string;
       readonly mergedAt: Date;
+      // The config fingerprint the change proposed: its runs are the ones on the fix.
+      readonly fingerprint: string | null;
       readonly revert: SearchChangeRevert | null;
     }
   | { readonly state: 'closed'; readonly reason: string }

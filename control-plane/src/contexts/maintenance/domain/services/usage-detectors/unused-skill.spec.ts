@@ -306,6 +306,7 @@ describe('settling an unused skill after its fix', () => {
     expect(scope).toEqual({
       onAnyConfig: true,
       otherThan: null,
+      on: null,
       after: FIXED,
     });
     expect(settled(unread(29), scope)).toEqual({
@@ -322,7 +323,7 @@ describe('settling an unused skill after its fix', () => {
         finding: unused(),
         fixingSince: FIXED,
         now,
-        configChange: { tookEffectAt: null },
+        configChange: { fingerprint: null, tookEffectAt: null },
       });
 
     for (const days of [0, 14, 60]) {
@@ -331,6 +332,7 @@ describe('settling an unused skill after its fix', () => {
       expect(scope).toEqual({
         onAnyConfig: false,
         otherThan: 'config_old',
+        on: null,
         after: FIXED,
       });
       expect(settled(unread(40), scope)).toEqual({
@@ -346,6 +348,25 @@ describe('settling an unused skill after its fix', () => {
     }
   });
 
+  it('counts only the runs on a config change’s own fingerprint, with no time cutoff, however long after the merge (R11-P1-73)', () => {
+    for (const days of [0, 14, 60]) {
+      expect(
+        settleScopeOf({
+          window: USAGE_DETECTOR_RULES['unused-skill'].settle,
+          finding: unused(),
+          fixingSince: FIXED,
+          now: new Date(FIXED.getTime() + days * DAY_MS),
+          configChange: { fingerprint: 'config_fix', tookEffectAt: null },
+        }),
+      ).toEqual({
+        onAnyConfig: false,
+        otherThan: null,
+        on: 'config_fix',
+        after: null,
+      });
+    }
+  });
+
   it('counts the runs of any config from when a config change took effect once the bound from then passed, so a rollback to the found config counts (R11-P3-50)', () => {
     const tookEffectAt = new Date(FIXED.getTime() + 20 * DAY_MS);
     const configScope = (now: Date) =>
@@ -354,11 +375,11 @@ describe('settling an unused skill after its fix', () => {
         finding: unused(),
         fixingSince: FIXED,
         now,
-        configChange: { tookEffectAt },
+        configChange: { fingerprint: null, tookEffectAt },
       });
 
     expect(configScope(new Date(tookEffectAt.getTime() + 13 * DAY_MS))).toEqual(
-      { onAnyConfig: false, otherThan: 'config_old', after: FIXED },
+      { onAnyConfig: false, otherThan: 'config_old', on: null, after: FIXED },
     );
 
     const scope = configScope(new Date(tookEffectAt.getTime() + 14 * DAY_MS));
@@ -366,6 +387,7 @@ describe('settling an unused skill after its fix', () => {
     expect(scope).toEqual({
       onAnyConfig: true,
       otherThan: null,
+      on: null,
       after: new Date(tookEffectAt.getTime() - 1),
     });
     expect(settled(unread(30), scope).kind).toBe('over');
@@ -551,6 +573,7 @@ describe('the unused skill detector on a tool', () => {
     const scope = {
       onAnyConfig: false,
       otherThan: 'config_old',
+      on: null,
       after: NOW,
     };
     const settled = (afterFix: readonly UsageRun[]) =>

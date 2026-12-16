@@ -380,6 +380,8 @@ export const pattern = pgTable(
     // The config pull request of the pattern's search that merged, when, and Spotlight's before/after verdict on it, until the pattern is filed again.
     searchFixPullRequest: text('search_fix_pull_request'),
     searchFixMergedAt: timestamptz('search_fix_merged_at'),
+    // The config fingerprint the merged change proposed: only runs on it show the fix.
+    searchFixFingerprint: text('search_fix_fingerprint'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     searchFixBefore: jsonb('search_fix_before').$type<{
       readonly count: number;

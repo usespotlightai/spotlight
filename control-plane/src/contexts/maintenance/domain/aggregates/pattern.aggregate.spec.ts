@@ -1113,6 +1113,7 @@ const searchMerged = () =>
     pullRequest: CONFIG_CHANGE,
     files: null,
     mergedAt: NOW,
+    fingerprint: null,
   });
 
 const findingIn = (pattern: Pattern): UsageFinding | null =>
@@ -3455,6 +3456,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     pullRequest: CONFIG_CHANGE,
     files: ['delivery.tf'],
     mergedAt: at(3),
+    fingerprint: null,
   };
   const searching = () => surfacedStation().filed({ kind: 'search' }, NOW);
   const merged = () => searching().configChangeMerged(MERGE);
@@ -3934,6 +3936,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         searchFix: {
           pullRequest: MERGE.pullRequest,
           mergedAt: MERGE.mergedAt,
+          fingerprint: null,
           verdict: null,
         },
       }),

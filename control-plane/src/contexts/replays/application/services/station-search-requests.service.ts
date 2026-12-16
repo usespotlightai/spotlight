@@ -71,6 +71,7 @@ const pullRequestOf = (
         repository: repository.value,
         path,
         mergedAt,
+        proposing: pullRequest.proposing?.value ?? null,
         revert: revert && {
           at: revert.at,
           by: revert.by?.value ?? null,

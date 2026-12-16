@@ -581,6 +581,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         ),
         files: null,
         mergedAt,
+        fingerprint: null,
       });
 
     await patterns().add(merged);
@@ -662,6 +663,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         ),
         files: null,
         mergedAt,
+        fingerprint: null,
       });
 
     await patterns().add(merged);
@@ -746,7 +748,12 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
     const merged = surfaced
       .claimedForSearch(now)
       .filedToSearch(now, new Date(now.getTime() + 1))
-      .configChangeMerged({ pullRequest, files: null, mergedAt });
+      .configChangeMerged({
+        pullRequest,
+        files: null,
+        mergedAt,
+        fingerprint: null,
+      });
 
     await patterns().add(merged);
 
@@ -889,6 +896,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         ),
         files: null,
         mergedAt,
+        fingerprint: null,
       });
 
     await patterns().add(merged);

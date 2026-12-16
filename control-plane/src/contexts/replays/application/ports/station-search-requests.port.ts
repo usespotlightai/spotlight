@@ -82,6 +82,8 @@ export type StationSearchPullRequest = (
       readonly repository: string;
       readonly path: string;
       readonly mergedAt: Date;
+      // The config fingerprint the change proposed: its runs are the ones on the fix.
+      readonly proposing: string | null;
       readonly revert: StationSearchRevert | null;
     }
   | {

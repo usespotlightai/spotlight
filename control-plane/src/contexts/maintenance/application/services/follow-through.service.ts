@@ -467,6 +467,7 @@ export class FollowThrough implements PendingJobsPort {
                 pullRequest.path,
               ),
               mergedAt: pullRequest.mergedAt,
+              fingerprint: pullRequest.fingerprint,
             })
           : pattern;
         const { revert } = pullRequest;

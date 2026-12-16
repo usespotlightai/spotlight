@@ -7,6 +7,7 @@ import {
 } from '@replays/domain/value-objects/hiding-finding';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import {
+  keysOf,
   provedUnused,
   type UnusedPart,
 } from '@replays/domain/value-objects/unused-part';
@@ -100,20 +101,6 @@ const quoted = (text: string): string =>
   text.length > MAX_QUOTE ? `${text.slice(0, MAX_QUOTE - 1)}…` : text;
 
 const textOf = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
-
-const keysOf = (raw: unknown): readonly string[] =>
-  Array.isArray(raw)
-    ? raw.flatMap((each: unknown) => {
-        if (typeof each === 'string') {
-          return [each];
-        }
-        if (typeof each === 'object' && each !== null && 'key' in each) {
-          return typeof each.key === 'string' ? [each.key] : [];
-        }
-
-        return [];
-      })
-    : [];
 
 const namedIn = (key: string, texts: readonly string[]): boolean => {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
