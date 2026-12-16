@@ -237,7 +237,10 @@ describe('what a station search compares on for a pattern', () => {
     ).replace(/\s+/g, ' ');
 
     expect(session).toMatch(
-      /if run\.Spec\.Handover\.OwesPullRequest [^{]*!replays\(run\) && !searches\(run\)[^{]*\{ channel\.OwePullRequest\(\) \}/,
+      /func owesPullRequest\(run protocol\.Run\) bool \{ return run\.Spec\.Handover\.OwesPullRequest [^}]*!replays\(run\) && !searches\(run\)[^}]*\}/,
+    );
+    expect(session).toMatch(
+      /if owesPullRequest\(run\) \{ channel\.OwePullRequest\(\) \}/,
     );
   });
 
