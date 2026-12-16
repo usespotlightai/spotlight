@@ -17,12 +17,15 @@ const STATES: Record<ReplayState, string> = {
   finished: 'Finished',
   stopped: 'Stopped',
   'ceiling-reached': 'Ceiling reached',
+  paused: 'Paused',
 };
 
 const STATE_NOTES: Partial<Record<ReplayState, string>> = {
   queued: 'The replay waits for a runner.',
   stopped: 'Spotlight stopped the replay. No more runs start.',
   'ceiling-reached': 'The replay reached its ceiling. No more runs start.',
+  paused:
+    'The calibration paused at its ceiling. It resumes once its budget allows.',
 };
 
 const sentence = (words: string): string =>
@@ -192,6 +195,7 @@ const LOST = {
   finished: false,
   stopped: true,
   'ceiling-reached': true,
+  paused: false,
   gone: true,
 } satisfies Record<ReferenceState, boolean>;
 
