@@ -10,6 +10,13 @@ import {
 } from '@replays/application/rendering/candidate-checks.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import {
+  cutHunk,
+  type DiffHunk,
+  type DiffLine,
+  diffHunks,
+  lineDiff,
+} from '@replays/application/rendering/line-diff';
+import {
   clippedText,
   markdownText,
 } from '@replays/application/rendering/markdown-text';
@@ -17,6 +24,10 @@ import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
+import {
+  type ClaimMarks,
+  ONE_CLAIM_MARK,
+} from '@replays/domain/value-objects/judging-attempt';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -149,6 +160,8 @@ export interface ConfigPullRequestFacts {
   } | null;
   // The claim a judge marked on the replays, when the pattern is one of corrections.
   readonly judgedClaim?: string | null;
+  // How many times it marked each run; two on searches started before R11-P1-78.
+  readonly claimMarks?: ClaimMarks | null;
 }
 
 const daysOf = (days: number | null): string =>
@@ -215,9 +228,14 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   pattern: `Spotlight picked it because its replays showed the pattern it was asked to fix on significantly fewer of the pattern’s held-out tasks than the live config, and the bound on its loss in success on the control tasks stayed below the line’s margin. ${CONFIRMED_AFTER_MERGE}`,
 };
 
+const MARKED: Readonly<Record<ClaimMarks, string>> = {
+  1: 'marking every replayed run on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config.',
+  2: 'marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
+};
+
 const pickedBecause = (facts: ConfigPullRequestFacts): string =>
   facts.objective === 'pattern' && nonEmpty(facts.judgedClaim)
-    ? `Spotlight picked it because the same mistake kept being corrected at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often this mistake is corrected at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
+    ? `Spotlight picked it because the same mistake kept being corrected at this station, and a judge, ${MARKED[facts.claimMarks ?? ONE_CLAIM_MARK]} The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often this mistake is corrected at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
     : PICKED_BECAUSE[facts.objective];
 
 const BODY_LIMIT = 65_536;
@@ -233,6 +251,12 @@ const MAX_INLINE = 80;
 const MAX_VALUE = 1_000;
 
 const MAX_FOLDED = 8;
+
+const MAX_DIFF_LINES = 60;
+
+const MAX_DIFF = 4_000;
+
+const MAX_DIFF_LINE = 1_000;
 
 const MAX_TITLE = 120;
 
@@ -357,12 +381,17 @@ const describeRegressions = (facts: ConfigPullRequestFacts): string => {
 const cost = (amount: number | null, currency: string): string =>
   amount === null ? NOT_SCORED : `${amount.toFixed(2)} ${currency}`;
 
-const fenced = (text: string): string => {
+const fenceFor = (text: string): string => {
   const longest = Math.max(
     0,
     ...[...text.matchAll(/`+/g)].map((each) => each[0].length),
   );
-  const fence = '`'.repeat(Math.max(3, longest + 1));
+
+  return '`'.repeat(Math.max(3, longest + 1));
+};
+
+const fenced = (text: string): string => {
+  const fence = fenceFor(text);
 
   return `${fence}text\n${text.trim()}\n${fence}`;
 };
@@ -409,7 +438,89 @@ const listedChange = (change: ShownChange): string =>
     ? `- ${changeName(change)}: ${change.kind}. The value is too long to show here.`
     : `- ${changeName(change)}: ${shownChange(change)}`;
 
+const MARKS: Readonly<Record<DiffLine['kind'], string>> = {
+  same: ' ',
+  removed: '-',
+  added: '+',
+};
+
+// The changed lines of a multi-line value, with three lines around each, so a
+// one-line edit deep in a long prompt shows in the description.
+const diffedChange = (change: ShownChange): string | null => {
+  if (
+    change.kind !== 'changed' ||
+    change.was === null ||
+    change.now === null ||
+    (!change.was.includes('\n') && !change.now.includes('\n'))
+  ) {
+    return null;
+  }
+
+  const hunks = diffHunks(lineDiff(change.was, change.now));
+
+  if (hunks.length === 0) {
+    return null;
+  }
+
+  const total = hunks.reduce((sum, hunk) => sum + 1 + hunk.lines.length, 0);
+  const bodyOf = (hunk: DiffHunk): string[] =>
+    hunk.lines.map(
+      (each) =>
+        `${MARKS[each.kind]}${clippedText(defused(each.text), MAX_DIFF_LINE)}`,
+    );
+  const headerOf = (hunk: DiffHunk): string =>
+    `@@ -${hunk.wasStart},${hunk.wasCount} +${hunk.nowStart},${hunk.nowCount} @@`;
+  const shown: string[] = [];
+  let size = 0;
+
+  // Cut at a hunk's end where it can, else inside the last hunk with its
+  // header recounted, so every header matches the lines under it.
+  for (const hunk of hunks) {
+    const body = bodyOf(hunk);
+    let keep = 0;
+    let used = headerOf(hunk).length + 1;
+
+    while (
+      keep < body.length &&
+      shown.length + 1 + keep < MAX_DIFF_LINES &&
+      size + used + body[keep].length + 1 <= MAX_DIFF
+    ) {
+      used += body[keep].length + 1;
+      keep += 1;
+    }
+
+    if (keep === 0) {
+      break;
+    }
+
+    shown.push(headerOf(cutHunk(hunk, keep)), ...body.slice(0, keep));
+    size += used;
+
+    if (keep < body.length) {
+      break;
+    }
+  }
+
+  const text = shown.join('\n');
+  const fence = fenceFor(text);
+
+  return [
+    `**${changeName(change)}**: changed`,
+    '',
+    `${fence}diff\n${text}\n${fence}`,
+    ...(shown.length < total
+      ? ['', `Spotlight cut this diff at ${shown.length} of ${total} lines.`]
+      : []),
+  ].join('\n');
+};
+
 const foldedChange = (change: ShownChange): string => {
+  const diffed = diffedChange(change);
+
+  if (diffed !== null) {
+    return diffed;
+  }
+
   const shown = (label: string, value: string | null): string =>
     value === null
       ? `${label}: not set`

@@ -13,7 +13,10 @@ import {
 } from '@replays/domain/value-objects/entry-pairing.vo';
 import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
+import {
+  type ClaimMarks,
+  isClaimMarks,
+} from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEnding } from '@replays/domain/value-objects/replay-ending';
@@ -32,9 +35,6 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export const MAX_QUEUE_ATTEMPTS = 10;
-
-// A judge marks a search's pattern claim on a run this many times; the run counts on it only where all marks agree.
-const CLAIM_MARKS = CLAIM_ATTEMPTS.length;
 
 // A pattern claim must hold; met where the judge found it does not apply to the task: the run did not make the mistake.
 const claimMet = (verdict: JudgeVerdict): boolean =>
@@ -172,12 +172,12 @@ export class ReplayEntry {
     }
     if (
       (state.claimJudgings.length !== 0 &&
-        state.claimJudgings.length !== CLAIM_MARKS) ||
+        !isClaimMarks(state.claimJudgings.length)) ||
       (state.claimJudgings.length > 0 && state.judging === null)
     ) {
       throw new InconsistentStateError(
         'replay entry',
-        'marked a pattern claim other than twice, or without being judged',
+        'marked a pattern claim other than once or twice, or without being judged',
       );
     }
     if (state.pairing !== null && state.run === null) {
@@ -428,7 +428,7 @@ export class ReplayEntry {
     return this.state.claimJudgings;
   }
 
-  // Whether the run shows the search's pattern: the judge failed the claim in every mark. Null when no mark was asked, one is still due or failed, or the marks disagree.
+  // Whether the run shows the search's pattern: the judge failed the claim in its mark, or in both of a search's that asked two. Null when no mark was asked, one is still due or failed, or two marks disagree.
   get claimShown(): boolean | null {
     const marks = this.state.claimJudgings.map((each) => each.verdict);
 
@@ -449,11 +449,11 @@ export class ReplayEntry {
     return this.state.claimJudgings.some((each) => each.pending);
   }
 
-  claimJudgingRequested(): ReplayEntry {
+  claimJudgingRequested(marks: ClaimMarks): ReplayEntry {
     return this.state.claimJudgings.length > 0 || this.state.judging === null
       ? this
       : this.with({
-          claimJudgings: Array.from({ length: CLAIM_MARKS }, () =>
+          claimJudgings: Array.from({ length: marks }, () =>
             EntryJudging.requested(),
           ),
         });

@@ -45,6 +45,11 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import {
+  type ClaimMarks,
+  ONE_CLAIM_MARK,
+  TWO_CLAIM_MARKS,
+} from '@replays/domain/value-objects/judging-attempt';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -101,6 +106,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   pairwiseReferenceId: replay.pairwiseReferenceId,
   searchId: replay.searchId,
   patternClaim: replay.patternClaim,
+  claimMarks: replay.claimMarks,
   stage: replay.stage,
   entries: replay.entries,
   startedAt: replay.startedAt,
@@ -1805,7 +1811,7 @@ describe('Replay', () => {
           reasons: [],
           guidance: null,
         });
-      const searched = () =>
+      const searched = (claimMarks: ClaimMarks = TWO_CLAIM_MARKS) =>
         done(
           reserved(
             aReplay({
@@ -1813,12 +1819,76 @@ describe('Replay', () => {
               candidate: candidateOf('searched', 'candidate_judged', JUDGE),
               searchId: SEARCH_ID,
               patternClaim: CLAIM,
+              claimMarks,
             }),
             1,
           ),
         ).recordReview(run(0), passed, null, later(62_000));
 
-      it('asks for two marks with the run’s judging, and concludes the run only once both are in', () => {
+      it('asks for one mark with the run’s judging, reads the run on it alone, and concludes the run once it is in (R11-P1-78)', () => {
+        const judged = searched(ONE_CLAIM_MARK).recordVerdict(
+          run(0),
+          REFERENCE_MET,
+          later(63_000),
+        );
+
+        expect(judged.claimMarks).toBe(1);
+        expect(
+          judged.entries[0]?.claimJudgings.map((each) => each.pending),
+        ).toEqual([true]);
+        expect(judged.current).toBe('running');
+
+        const marked = (verdict: JudgeVerdict | null) => {
+          const once = verdict
+            ? judged.recordClaimMark(run(0), 0, verdict, later(64_000))
+            : judged.recordClaimMarkFailure(
+                run(0),
+                0,
+                'stopped-before-judging',
+                later(64_000),
+              );
+
+          return [once.current, once.outcome().entries[0]?.claimShown];
+        };
+
+        expect(marked(claimMarked(false))).toEqual(['finished', true]);
+        expect(marked(claimMarked(true))).toEqual(['finished', false]);
+        expect(marked(claimMarked(false, true))).toEqual(['finished', false]);
+        expect(marked(null)).toEqual(['finished', null]);
+        expect(
+          judged.recordClaimMark(run(0), 1, claimMarked(true), later(64_000))
+            .entries[0]?.claimMarking,
+        ).toBe(true);
+      });
+
+      it('keeps reading a search that asked two marks before R11-P1-78 on both, never on one', () => {
+        const rehydrated = Replay.rehydrate(
+          stateOf(
+            searched().recordVerdict(run(0), REFERENCE_MET, later(63_000)),
+          ),
+        );
+
+        expect(rehydrated.claimMarks).toBe(2);
+        expect(
+          rehydrated.entries[0]?.claimJudgings.map((each) => each.pending),
+        ).toEqual([true, true]);
+        expect(() =>
+          Replay.rehydrate({
+            ...stateOf(searched()),
+            claimMarks: null,
+          }),
+        ).toThrow(InconsistentStateError);
+        expect(() =>
+          Replay.rehydrate({
+            ...stateOf(
+              searched().recordVerdict(run(0), REFERENCE_MET, later(63_000)),
+            ),
+            claimMarks: ONE_CLAIM_MARK,
+          }),
+        ).toThrow(InconsistentStateError);
+      });
+
+      it('asks for two marks with the run’s judging on a search that asked two, and concludes the run only once both are in', () => {
         const judged = searched().recordVerdict(
           run(0),
           REFERENCE_MET,
@@ -1943,6 +2013,9 @@ describe('Replay', () => {
         expect(searched().entries[0]?.claimJudgings).toHaveLength(2);
         expect(
           reserved(aReplay({ count: 1, searchId: SEARCH_ID }), 1).patternClaim,
+        ).toBeNull();
+        expect(
+          reserved(aReplay({ count: 1, searchId: SEARCH_ID }), 1).claimMarks,
         ).toBeNull();
       });
     });

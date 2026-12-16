@@ -1,0 +1,2 @@
+ALTER TABLE "replay" ADD COLUMN "claim_marks" integer;--> statement-breakpoint
+ALTER TABLE "replay" ADD CONSTRAINT "replay_claim_marks" CHECK ("replay"."claim_marks" IS NULL OR ("replay"."claim_marks" IN (1, 2) AND "replay"."pattern_claim" IS NOT NULL));

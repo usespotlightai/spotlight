@@ -35,6 +35,11 @@ import type {
 } from '@replays/domain/value-objects/entry-pairing.vo';
 import { HealthSampleGroup } from '@replays/domain/value-objects/health-sample-group.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import {
+  type ClaimMarking,
+  type ClaimMarks,
+  ONE_CLAIM_MARK,
+} from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { OracleReference } from '@replays/domain/value-objects/oracle-reference.vo';
@@ -136,6 +141,8 @@ interface State {
   readonly searchId: SearchId | null;
   // The claim of the pattern its search aims at, which the judge marks on each run besides judging it.
   readonly patternClaim: string | null;
+  // How many times the judge marks that claim on each run, as its search asks; none without a claim.
+  readonly claimMarks: ClaimMarks | null;
   // The replay whose calibration reading this one grows with more of the set's tasks.
   readonly grows?: ReplayId | null;
   readonly stage: ReplayStage;
@@ -229,6 +236,7 @@ export class Replay extends EventRecorder {
     // Tasks to replay before the others, in this order, as a search's are.
     firstTasks?: readonly TaskId[];
     patternClaim?: string | null;
+    claimMarks?: ClaimMarks | null;
     grows?: ReplayId | null;
   }): Replay {
     const { set } = input;
@@ -385,6 +393,10 @@ export class Replay extends EventRecorder {
       pairwiseReferenceId,
       searchId: input.searchId ?? null,
       patternClaim: input.patternClaim ?? null,
+      claimMarks:
+        (input.patternClaim ?? null) === null
+          ? null
+          : (input.claimMarks ?? ONE_CLAIM_MARK),
       grows: input.grows ?? null,
       stage: { kind: 'queued' },
       entries: repeatsOf(
@@ -477,6 +489,12 @@ export class Replay extends EventRecorder {
       (!(state.baseline || state.calibration) || state.liveCandidate) &&
       !(state.liveCandidate && state.answers !== null) &&
       (state.patternClaim === null || state.searchId !== null) &&
+      (state.patternClaim === null) === (state.claimMarks === null) &&
+      state.entries.every(
+        (each) =>
+          each.claimJudgings.length === 0 ||
+          each.claimJudgings.length === state.claimMarks,
+      ) &&
       (!state.grows ||
         (state.liveCandidate &&
           state.runSubset !== null &&
@@ -818,6 +836,19 @@ export class Replay extends EventRecorder {
 
   get patternClaim(): string | null {
     return this.state.patternClaim;
+  }
+
+  get claimMarks(): ClaimMarks | null {
+    return this.state.claimMarks;
+  }
+
+  // The claim the judge marks on each run, and how many times; none outside a pattern search.
+  get claimMarking(): ClaimMarking | null {
+    const { patternClaim, claimMarks } = this.state;
+
+    return patternClaim === null || claimMarks === null
+      ? null
+      : { text: patternClaim, marks: claimMarks };
   }
 
   get entries(): readonly ReplayEntry[] {
@@ -1416,9 +1447,9 @@ export class Replay extends EventRecorder {
       const requested = changed.judgingRequested();
 
       entry = (
-        this.state.patternClaim === null
+        this.state.claimMarks === null
           ? requested
-          : requested.claimJudgingRequested()
+          : requested.claimJudgingRequested(this.state.claimMarks)
       ).scored(scoring);
     }
 
