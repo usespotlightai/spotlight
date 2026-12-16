@@ -1,0 +1,19 @@
+import type { SaidReview } from '@maintenance/application/services/record-corrections.service';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export const MISSED_REVIEWS = Symbol('MAINTENANCE_MISSED_REVIEWS');
+
+// A person's review asking for changes, as the pull request's record keeps it.
+export interface ReviewOnRecord {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: string;
+  readonly reviewId: number;
+  readonly at: Date;
+}
+
+// Reviews submitted before a time, read again from GitHub as the webhook gave them.
+export interface MissedReviewsPort {
+  requestingChangesBefore(before: Date): Promise<readonly ReviewOnRecord[]>;
+  // Null when GitHub no longer has it as submitted, as when it was dismissed.
+  read(review: ReviewOnRecord): Promise<SaidReview | null>;
+}

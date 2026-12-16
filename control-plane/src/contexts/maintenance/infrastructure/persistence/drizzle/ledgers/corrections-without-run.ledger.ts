@@ -8,6 +8,7 @@ import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, count, eq, gte, lt } from 'drizzle-orm';
 
 @Injectable()
@@ -44,6 +45,21 @@ export class DrizzleCorrectionsWithoutRun implements CorrectionsWithoutRunPort {
       );
 
     return firstOf(rows)?.corrections ?? 0;
+  }
+
+  async keptIn(workspaceId: WorkspaceId, key: string): Promise<boolean> {
+    const rows = await this.context.db
+      .select({ key: correctionWithoutRun.key })
+      .from(correctionWithoutRun)
+      .where(
+        and(
+          eq(correctionWithoutRun.workspaceId, workspaceId.value),
+          eq(correctionWithoutRun.key, key),
+        ),
+      )
+      .limit(1);
+
+    return rows.length > 0;
   }
 
   async remove(of: CorrectionsWithoutRunOf): Promise<void> {

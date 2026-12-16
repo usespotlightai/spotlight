@@ -15,6 +15,10 @@ import {
   type CheckRunsPort,
 } from '@github/application/ports/check-runs.port';
 import {
+  PAST_REVIEWS,
+  type PastReviewsPort,
+} from '@github/application/ports/past-reviews.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -119,6 +123,10 @@ import {
   LINES,
   type LinesPort,
 } from '@maintenance/application/ports/lines.port';
+import {
+  MISSED_REVIEWS,
+  type MissedReviewsPort,
+} from '@maintenance/application/ports/missed-reviews.port';
 import {
   PATTERN_NOTICES,
   type PatternNoticesPort,
@@ -229,6 +237,7 @@ import { PatternViews } from '@maintenance/application/services/pattern-views.se
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { ReadOutsideCauses } from '@maintenance/application/services/read-outside-causes.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { RecordMissedReviews } from '@maintenance/application/services/record-missed-reviews.service';
 import { ReviewsInOwnWords } from '@maintenance/application/services/reviews-in-own-words.service';
 import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { TeamCorrections } from '@maintenance/application/services/team-corrections.service';
@@ -278,6 +287,7 @@ import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
 import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
+import { MissedReviews } from '@maintenance/infrastructure/acl/missed-reviews.adapter';
 import { PatternAims } from '@maintenance/infrastructure/acl/pattern-aims.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
@@ -321,6 +331,7 @@ import { AdminRunDigestsController } from '@maintenance/presentation/http/contro
 import { AdminUsageDetectionController } from '@maintenance/presentation/http/controllers/admin-usage-detection.controller';
 import { MaintenanceController } from '@maintenance/presentation/http/controllers/maintenance.controller';
 import { RunnerMaintenanceController } from '@maintenance/presentation/http/controllers/runner-maintenance.controller';
+import { RecordMissedReviewsWorker } from '@maintenance/presentation/workers/record-missed-reviews.worker';
 import {
   PROPOSED_MEMORIES,
   type ProposedMemoriesPort,
@@ -339,6 +350,7 @@ import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { Leadership } from '@platform/redis/leadership';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import {
   CALIBRATION_REREADS,
@@ -612,6 +624,47 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       new MaintenanceCanaryPatterns(
         new CanaryPatternReadings(patterns, corrections, signals),
       ),
+  },
+  {
+    provide: MISSED_REVIEWS,
+    inject: [PAST_REVIEWS],
+    useFactory: (github: PastReviewsPort) => new MissedReviews(github),
+  },
+  {
+    provide: RecordMissedReviews,
+    inject: [
+      MISSED_REVIEWS,
+      CORRECTIONS,
+      CORRECTIONS_WITHOUT_RUN,
+      RecordCorrections,
+      CorrectionRetractions,
+      LOGGER,
+    ],
+    useFactory: (
+      missed: MissedReviewsPort,
+      corrections: CorrectionRepository,
+      withoutRun: CorrectionsWithoutRunPort,
+      recording: RecordCorrections,
+      retractions: CorrectionRetractions,
+      logger: LoggerPort,
+    ) =>
+      new RecordMissedReviews(
+        missed,
+        corrections,
+        withoutRun,
+        recording,
+        retractions,
+        logger,
+      ),
+  },
+  {
+    provide: RecordMissedReviewsWorker,
+    inject: [RecordMissedReviews, Leadership, LOGGER],
+    useFactory: (
+      recording: RecordMissedReviews,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) => new RecordMissedReviewsWorker(recording, leadership, logger),
   },
   {
     provide: REVIEW_DISMISSALS,
