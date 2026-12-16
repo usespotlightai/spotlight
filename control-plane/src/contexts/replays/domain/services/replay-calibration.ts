@@ -1007,8 +1007,9 @@ const olderThanClaimOf = (
 /**
  * A pattern's own claim, which people began to send work back for after they
  * accepted runs that miss it: the reading read again with those runs off the
- * accepted side clears every bar, or misses one only within its sampling error.
- * Null otherwise, or when no run is that old.
+ * accepted side still reads that side and meets its bar, and clears every other
+ * bar, or misses one only within its sampling error. Null otherwise, or when no
+ * run is that old.
  */
 export const patternClaimOf = (
   reading: PatternClaimReading,
@@ -1058,7 +1059,8 @@ export const patternClaimOf = (
     reading.ownWork,
   );
 
-  return missesClearly(figures, standard, question)
+  return !meetsAcceptedBar(figures, standard) ||
+    missesClearly(figures, standard, question)
     ? null
     : {
         claim: reading.claim,
@@ -1067,6 +1069,15 @@ export const patternClaimOf = (
         figures,
       };
 };
+
+// Whether the accepted side, with the older runs set aside, still has enough tasks to read and meets its bar: a judge too strict on the claim shows there.
+const meetsAcceptedBar = (
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean =>
+  sidesReadOf(figures, standard).includes('accepted') &&
+  figures.success !== null &&
+  figures.success >= standard.minSuccess;
 
 // Whether a reading cannot decide, or misses a bar beyond its sampling error; on the handover question, missing the sent-back side is never within error.
 const missesClearly = (

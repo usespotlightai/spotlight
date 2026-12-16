@@ -51,9 +51,12 @@ const SENT_BACK = Array.from({ length: 13 }, (_, at) => `run_sent_back_${at}`);
 // GitHub stamped those reviews on 12-10; Spotlight's clock runs 29 days ahead, so the runs ended on 01-08 by it.
 const endedAt = (at: number): Date =>
   new Date(Date.UTC(2027, 0, 8, 9, 58) + at * 25 * 60_000);
+// Accepted runs that ended after people began to ask for CHANGELOG.md, as a station keeps taking work.
+const LATER = Array.from({ length: 6 }, (_, at) => `run_later_${at}`);
 const ENDED = new Map([
   ...ACCEPTED.map((run, at) => [run, endedAt(at)] as const),
   ...SENT_BACK.map((run, at) => [run, endedAt(14 + at)] as const),
+  ...LATER.map((run, at) => [run, endedAt(30 + at)] as const),
 ]);
 
 // The ten later reviews asking for CHANGELOG.md, read on Spotlight's clock: the first came after every accepted run.
@@ -169,17 +172,35 @@ const ownWorkOf = (runs: readonly string[], from: number): ScoredRun[] =>
 
 const OWN_WORK = ownWorkOf(SENT_BACK, 1000);
 
-const ORIGINALS: CalibrationOriginals = {
-  firstRuns: new Set([...ACCEPTED, ...SENT_BACK]),
-  uncorrected: new Set(ACCEPTED),
+const originalsOf = (later: readonly string[]): CalibrationOriginals => ({
+  firstRuns: new Set([...ACCEPTED, ...SENT_BACK, ...later]),
+  uncorrected: new Set([...ACCEPTED, ...later]),
   sentBack: new Set(SENT_BACK),
-};
+});
+
+const ORIGINALS = originalsOf([]);
+
+// Each later run twice, as the judge reads it.
+const laterReplays = (
+  later: readonly string[],
+  verdict: JudgeVerdict,
+): readonly Replayed[] =>
+  later.flatMap((run): Replayed[] => [
+    [run, verdict],
+    [run, verdict],
+  ]);
 
 const r11c = (
   alsoMissing: ReadonlySet<string> = new Set(),
+  later: readonly string[] = [],
+  laterVerdict: JudgeVerdict = PASSES,
 ): PatternClaimReading => ({
-  readings: readingOf([...acceptedReplays(alsoMissing), ...SENT_BACK_REPLAYS]),
-  originals: ORIGINALS,
+  readings: readingOf([
+    ...acceptedReplays(alsoMissing),
+    ...SENT_BACK_REPLAYS,
+    ...laterReplays(later, laterVerdict),
+  ]),
+  originals: originalsOf(later),
   ownWork: OWN_WORK,
   claim: CHANGELOG,
   themes: [CHANGELOG_THEME],
@@ -230,22 +251,30 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
     });
   });
 
-  it("lets the pattern's search go once the 13 accepted runs older than the CHANGELOG.md claim are read off the accepted side", () => {
-    const claim = patternClaimOf(r11c(), STANDARD, 'change');
+  it('keeps the gate shut when setting aside the 13 accepted runs older than the CHANGELOG.md claim leaves no accepted side to read', () => {
+    expect(patternClaimOf(r11c(), STANDARD, 'change')).toBeNull();
+    expect(patternClaimGateOf(offLiveGateOf(r11c()), null)).toMatchObject({
+      kind: 'refused',
+    });
+  });
+
+  it("lets the pattern's search go once the older runs are set aside and the later accepted runs still meet the accepted bar", () => {
+    const reading = r11c(new Set(), LATER);
+    const claim = patternClaimOf(reading, STANDARD, 'change');
 
     expect(claim).toMatchObject({
       claim: CHANGELOG,
       since: new Date('2027-01-08T19:42:44.000Z'),
       olderRuns: 13,
       figures: {
-        runs: 0,
+        runs: 12,
+        succeeded: 12,
+        uncorrectedTasks: 6,
         sentBackRuns: 13,
         sentBackSucceeded: 0,
-        pairedTasks: 13,
-        discordantTasks: 1,
       },
     });
-    expect(patternClaimGateOf(offLiveGateOf(r11c()), claim)).toEqual({
+    expect(patternClaimGateOf(offLiveGateOf(reading), claim)).toEqual({
       kind: 'go',
       warning: {
         kind: 'replay-claim-on-pattern',
@@ -256,8 +285,24 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
     });
   });
 
+  it('keeps the gate shut when too few accepted runs are left to read that side', () => {
+    expect(
+      patternClaimOf(r11c(new Set(), LATER.slice(0, 4)), STANDARD, 'change'),
+    ).toBeNull();
+  });
+
+  it('keeps the gate shut when the accepted runs left miss the accepted bar', () => {
+    expect(
+      patternClaimOf(
+        r11c(new Set(), LATER, MISSES_SPEC_ALONE),
+        STANDARD,
+        'change',
+      ),
+    ).toBeNull();
+  });
+
   it('still counts an accepted run against the success bar when its replays miss another claim too', () => {
-    const reading = r11c(new Set(ACCEPTED.slice(6)));
+    const reading = r11c(new Set(ACCEPTED.slice(6)), LATER);
 
     expect(patternClaimOf(reading, STANDARD, 'change')).toBeNull();
     expect(patternClaimGateOf(offLiveGateOf(reading), null)).toMatchObject({
@@ -275,7 +320,11 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
     };
 
     expect(
-      patternClaimOf({ ...r11c(), themes: [asked] }, STANDARD, 'change'),
+      patternClaimOf(
+        { ...r11c(new Set(), LATER), themes: [asked] },
+        STANDARD,
+        'change',
+      ),
     ).toBeNull();
   });
 
@@ -287,7 +336,7 @@ describe("a pattern's search on r11-c's calibration (R11-P1-69)", () => {
     expect(
       patternClaimGateOf(
         calibrating,
-        patternClaimOf(r11c(), STANDARD, 'change'),
+        patternClaimOf(r11c(new Set(), LATER), STANDARD, 'change'),
       ),
     ).toBe(calibrating);
   });
