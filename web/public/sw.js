@@ -58,6 +58,20 @@ const shellFor = async (event) => {
   return cached;
 };
 
+self.addEventListener('message', (event) => {
+  if (event.data !== 'refresh-shell') {
+    return;
+  }
+
+  const [answer] = event.ports;
+
+  event.waitUntil(
+    refreshedShell()
+      .catch(() => undefined)
+      .then(() => answer?.postMessage('refreshed')),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   if (servedByTheApp(event.request)) {
     event.respondWith(shellFor(event));

@@ -75,7 +75,14 @@ type SessionState = ReturnType<typeof useSession>;
 const signedIn = () =>
   mockSession.mockReturnValue(
     partial<SessionState>({
-      data: { user: partial<SessionUser>({ email: 'dev@example.com' }) },
+      data: {
+        user: {
+          id: 'u_dev',
+          name: 'Dev Person',
+          email: 'dev@example.com',
+          image: null,
+        } satisfies SessionUser,
+      },
       isPending: false,
     }),
   );
