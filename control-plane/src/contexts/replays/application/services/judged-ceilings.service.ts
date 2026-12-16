@@ -85,15 +85,22 @@ export class JudgedCeilings {
     if (!replay) {
       return false;
     }
+    if (ceilingStopsJudging(replay, null, null)) {
+      return true;
+    }
 
     const search = replay.searchId
       ? await this.searches.find(replay.searchId)
       : null;
 
-    return ceilingStopsJudging(
-      replay,
-      search,
-      replay.isDispatching ? await this.spentSoFarOf(replay) : null,
+    // What was spent is read only when the replay and its search do not already say.
+    if (ceilingStopsJudging(replay, search, null)) {
+      return true;
+    }
+
+    return (
+      replay.isDispatching &&
+      ceilingStopsJudging(replay, search, await this.spentSoFarOf(replay))
     );
   }
 
