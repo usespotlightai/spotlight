@@ -297,7 +297,8 @@ export const pervadesSet = (
   aim: PatternAim | null | undefined,
   entries: readonly { readonly taskId: TaskId }[],
 ): boolean => {
-  if (!aim || aim.provesOnCanary) {
+  // A quiet station's gate (a) counts its held-out own tasks, so they stay off gate (b).
+  if (!aim || aim.provesOnCanary || aim.quiet) {
     return false;
   }
 

@@ -857,7 +857,10 @@ describe('a pattern on nearly every task of the set (R11-P1-77)', () => {
       false,
     );
     expect(pervadesSet(changelog().forCanary(), SET)).toBe(false);
-    expect(pervadesSet(changelog().atQuietStation(), SET)).toBe(true);
+    expect(pervadesSet(changelog().atQuietStation(), SET)).toBe(false);
+    expect(controlTasksOf(changelog().atQuietStation(), SET)(OWN[0])).toBe(
+      false,
+    );
     expect(
       gatedTasksOf(changelog().atQuietStation(), SET).map((each) => each.value),
     ).toEqual(['t0', 't1']);
