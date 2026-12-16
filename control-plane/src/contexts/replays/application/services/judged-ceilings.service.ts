@@ -9,6 +9,8 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
   ceilingStopsJudging,
+  type JudgingAtCeiling,
+  judgingAtCeilingOf,
   replaySpentSoFar,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
@@ -74,19 +76,22 @@ export class JudgedCeilings {
     );
   }
 
-  // Whether a judging of the run would start a judge session for a replay, or a search, already at its ceiling (R11-P1-78); a judge proposal's marks spend its own budget.
-  async stopsJudging(run: RunId, attempt: JudgingAttempt): Promise<boolean> {
+  // What a judging of the run does for a replay, or a search, already at its ceiling (R11-P1-78): a paused calibration holds it; a judge proposal's marks spend their own budget.
+  async judgingAtCeiling(
+    run: RunId,
+    attempt: JudgingAttempt,
+  ): Promise<JudgingAtCeiling> {
     if (isProposalAttempt(attempt)) {
-      return false;
+      return 'judges';
     }
 
     const replay = await this.replayJudging(run, attempt);
 
     if (!replay) {
-      return false;
+      return 'judges';
     }
     if (ceilingStopsJudging(replay, null, null)) {
-      return true;
+      return judgingAtCeilingOf(replay, null, null);
     }
 
     const search = replay.searchId
@@ -95,13 +100,13 @@ export class JudgedCeilings {
 
     // What was spent is read only when the replay and its search do not already say.
     if (ceilingStopsJudging(replay, search, null)) {
-      return true;
+      return judgingAtCeilingOf(replay, search, null);
     }
 
-    return (
-      replay.isDispatching &&
-      ceilingStopsJudging(replay, search, await this.spentSoFarOf(replay))
-    );
+    // A calibration stopped while paused stays bound by the ceiling it paused at.
+    return replay.isDispatching || replay.isPaused || replay.stoppedWhilePausing
+      ? judgingAtCeilingOf(replay, search, await this.spentSoFarOf(replay))
+      : 'judges';
   }
 
   // The replay whose ceiling pays for judging the run: the calibration whose original it is, for its own work, else the one that ran it.

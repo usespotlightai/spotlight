@@ -1,6 +1,7 @@
 import {
   CircleAlert,
   CircleDashed,
+  CirclePause,
   CircleStop,
   LoaderCircle,
   type LucideIcon,
@@ -26,6 +27,7 @@ const ICONS: Record<ShownState, { icon: LucideIcon; className: string }> = {
   },
   stopped: { icon: CircleStop, className: 'text-muted-foreground' },
   'ceiling-reached': { icon: CircleAlert, className: 'text-destructive' },
+  paused: { icon: CirclePause, className: 'text-muted-foreground' },
 };
 
 export function ReplayStateIcon({

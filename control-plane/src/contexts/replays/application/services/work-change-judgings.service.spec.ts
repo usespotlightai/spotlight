@@ -62,7 +62,9 @@ const working = async (
   const work = new WorkChangeJudgings(
     judgings,
     judge,
-    { stopsJudging: async () => atCeiling() },
+    {
+      judgingAtCeiling: async () => (atCeiling() ? 'stops' : 'judges'),
+    },
     judgesReading(reading),
     refusals,
     { now: at, sleep: async () => {} },

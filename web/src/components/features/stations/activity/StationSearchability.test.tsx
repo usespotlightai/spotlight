@@ -86,6 +86,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     sentBackLack: null,
     raise: null,
     judgeWait: null,
+    paused: null,
     judge: {
       judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
       heldBecause: null,
@@ -253,6 +254,65 @@ describe('StationSearchability', () => {
     expect(only).toHaveTextContent(
       'raise monthly_ceiling to at least 181.20 USD to prove it.',
     );
+  });
+
+  it('says what a calibration paused at a written ceiling needs, in one sentence, and offers to propose the raise', async () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        paused: {
+          replayId: 'replay_1',
+          kind: 'ceiling',
+          needed: { amount: 19, currency: 'USD' },
+          note: 'Paused: raise its ceiling to $19.00.',
+          todo: 'It resumes once the replay_check ceiling is raised.',
+          raise: {
+            ceiling: 'replay_check',
+            to: { amount: 19, currency: 'USD' },
+            proposed: null,
+            failed: null,
+          },
+        },
+      },
+    });
+
+    const [only] = reasons();
+    expect(only).toHaveTextContent('Paused: raise its ceiling to $19.00.');
+    expect(only).toHaveTextContent(
+      'It resumes once the replay_check ceiling is raised.',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Propose $19' }));
+
+    expect(propose).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      stationId: 'station_1',
+      ceiling: 'replay_check',
+    });
+  });
+
+  it('says what a calibration paused on the line’s month needs, with nothing to propose', () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        paused: {
+          replayId: 'replay_1',
+          kind: 'month',
+          needed: { amount: 12.4, currency: 'USD' },
+          note: 'Paused: needs $12.40 more.',
+          todo: 'It resumes once the line’s search month has room.',
+          raise: null,
+        },
+      },
+    });
+
+    const [only] = reasons();
+    expect(only).toHaveTextContent('Paused: needs $12.40 more.');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('shows nothing for a searchable station', () => {

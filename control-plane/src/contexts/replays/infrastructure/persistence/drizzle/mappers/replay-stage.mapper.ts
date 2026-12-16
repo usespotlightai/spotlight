@@ -6,6 +6,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 interface StoredReplayStage {
   readonly state: ReplayState;
   readonly endedAt: Date | null;
+  readonly pausedAt: Date | null;
   readonly stoppedAt: Date | null;
   readonly stoppedBecause: ReplayStopCause | null;
 }
@@ -14,10 +15,13 @@ const inconsistent = (problem: string): InconsistentStateError =>
   new InconsistentStateError('replay', problem);
 
 export const replayStageOf = (stored: StoredReplayStage): ReplayStage => {
-  const { state, endedAt, stoppedAt, stoppedBecause } = stored;
+  const { state, endedAt, pausedAt, stoppedAt, stoppedBecause } = stored;
 
   if (stoppedAt === null && stoppedBecause !== null) {
     throw inconsistent('says why it was stopped but not when');
+  }
+  if (pausedAt !== null && state !== 'paused') {
+    throw inconsistent(`says when it paused while it is ${state}`);
   }
 
   const stop =
@@ -43,6 +47,15 @@ export const replayStageOf = (stored: StoredReplayStage): ReplayStage => {
       }
 
       return { kind: state, endedAt, stop };
+    case 'paused':
+      if (pausedAt === null) {
+        throw inconsistent('is paused without saying since when');
+      }
+      if (endedAt !== null || stop !== null) {
+        throw inconsistent('ended or was stopped while it is paused');
+      }
+
+      return { kind: state, pausedAt };
     case 'finished':
     case 'ceiling-reached':
       if (endedAt === null) {

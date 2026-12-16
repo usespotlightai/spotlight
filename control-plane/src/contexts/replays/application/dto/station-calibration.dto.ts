@@ -65,7 +65,10 @@ export interface StationCalibrationDto {
 }
 
 export type StationCalibrationStarted =
-  | { readonly outcome: 'started' | 'measuring'; readonly id: string }
+  | {
+      readonly outcome: 'started' | 'measuring' | 'resumed';
+      readonly id: string;
+    }
   | {
       readonly outcome: 'no-replay-check' | 'no-runs-to-replay' | 'searching';
     }
@@ -75,7 +78,8 @@ export type StationCalibrationStarted =
         | 'too-few-sent-back'
         | 'ceiling-too-low'
         | 'over-month'
-        | 'awaiting-live-runs';
+        | 'awaiting-live-runs'
+        | 'paused';
       readonly detail: string;
       // The raise a config pull request would propose, for a written replay_check ceiling Spotlight may raise.
       readonly raise: CeilingRaise | null;

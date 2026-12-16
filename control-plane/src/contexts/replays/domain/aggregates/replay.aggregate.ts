@@ -9,6 +9,7 @@ import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-re
 import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
+import { ReplayResumed } from '@replays/domain/events/replay-resumed.event';
 import { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
 import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import { ReplayStarted } from '@replays/domain/events/replay-started.event';
@@ -19,6 +20,7 @@ import { NotACalibrationError } from '@replays/domain/exceptions/not-a-calibrati
 import { ReplayEndedError } from '@replays/domain/exceptions/replay-ended.error';
 import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
+import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import type { Scoring } from '@replays/domain/services/entry-result';
 import type {
   OracleAnswer,
@@ -84,7 +86,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
-import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -109,6 +111,8 @@ export type ReplayStage = StateOf<
     finished: ReplayEnd;
     stopped: ReplayEnd & { readonly stop: ReplayStop };
     'ceiling-reached': ReplayEnd;
+    // Since when it waits for its budget to allow the rest.
+    paused: { readonly pausedAt: Date };
   }
 >;
 
@@ -119,6 +123,14 @@ type DispatchingStage = Extract<
 
 const isDispatchingStage = (stage: ReplayStage): stage is DispatchingStage =>
   stage.kind === 'queued' || stage.kind === 'running';
+
+type EndStage = Exclude<
+  ReplayStage,
+  { readonly kind: 'queued' | 'running' | 'paused' }
+>;
+
+const isEndStage = (stage: ReplayStage): stage is EndStage =>
+  !isDispatchingStage(stage) && stage.kind !== 'paused';
 
 interface State {
   readonly id: ReplayId;
@@ -785,9 +797,9 @@ export class Replay extends EventRecorder {
     );
   }
 
-  // A calibration of the station started outside a search, while it still replays.
+  // A calibration of the station started outside a search, while it still replays or is paused at its ceiling.
   get calibratesOutsideSearchNow(): boolean {
-    return this.isStationCalibration && this.isDispatching;
+    return this.isStationCalibration && (this.isDispatching || this.isPaused);
   }
 
   // A calibration of the station started outside a search, once it ended.
@@ -906,7 +918,7 @@ export class Replay extends EventRecorder {
   private get end(): ReplayEnd | null {
     const { stage } = this.state;
 
-    return isDispatchingStage(stage) ? null : stage;
+    return isEndStage(stage) ? stage : null;
   }
 
   get version(): number {
@@ -1078,7 +1090,155 @@ export class Replay extends EventRecorder {
   }
 
   get isStoppable(): boolean {
-    return this.isDispatching;
+    return this.isDispatching || this.isPaused;
+  }
+
+  get isPaused(): boolean {
+    return this.state.stage.kind === 'paused';
+  }
+
+  get pausedAt(): Date | null {
+    const { stage } = this.state;
+
+    return stage.kind === 'paused' ? stage.pausedAt : null;
+  }
+
+  // A calibration of the station outside a search pauses at its ceiling rather than end, so the runs it read are not thrown away.
+  get pausesAtCeiling(): boolean {
+    return this.isStationCalibration;
+  }
+
+  // A paused calibration, or one that ended at its ceiling before pausing existed, may resume once nothing of it is still in flight.
+  get isResumable(): boolean {
+    return (
+      this.pausesAtCeiling &&
+      REPLAY_LIFECYCLE.can('resume', this.state.stage.kind) &&
+      this.occupying.length === 0 &&
+      this.hasRest
+    );
+  }
+
+  // Runs to take up again, or runs it has yet to conclude, such as one whose judging waits.
+  private get hasRest(): boolean {
+    return this.state.entries.some(
+      (each) =>
+        each.runsOnResume ||
+        each.judgedOnResume ||
+        !(each.hasEnded && each.concludedFor(this.scoring)),
+    );
+  }
+
+  // The runs a resume replays: those waiting, and those its ceiling skipped or cancelled.
+  // A calibration still to resume holds a judging its ceiling cannot pay for; any other replay ends it unjudged.
+  get holdsJudgingAtCeiling(): boolean {
+    return this.pausesAtCeiling && (this.isDispatching || this.isPaused);
+  }
+
+  // A calibration that pauses at its ceiling but was stopped: what its ceiling pays for still bounds its judging.
+  get stoppedWhilePausing(): boolean {
+    return this.pausesAtCeiling && this.wasStopped;
+  }
+
+  get runsLeft(): number {
+    return this.state.entries.filter((each) => each.runsOnResume).length;
+  }
+
+  // The runs the judge already judged once.
+  get judgedRuns(): number {
+    return this.state.entries.filter((each) => each.verdict !== null).length;
+  }
+
+  /**
+   * Takes a paused calibration up again under a ceiling that pays for the rest: the runs it skipped or cancelled run
+   * again and the runs its ceiling left unjudged are judged, while every run it finished and judged stays.
+   */
+  resumed(input: {
+    readonly at: Date;
+    readonly ceiling: Money;
+    readonly judgingPart: Money;
+    readonly by: ChangeActor;
+  }): Replay {
+    const { ceiling, judgingPart } = input;
+
+    if (!this.isResumable) {
+      throw new InvalidReplayError(
+        'resumes only as a paused calibration with nothing in flight',
+      );
+    }
+    if (
+      !ceiling.sameCurrencyAs(this.state.ceiling) ||
+      !judgingPart.sameCurrencyAs(ceiling) ||
+      !judgingPart.isWithin(ceiling)
+    ) {
+      throw new InvalidReplayError(
+        'resumes under a ceiling in its currency that holds its judging part',
+      );
+    }
+
+    const entries = this.state.entries.map((each) => each.resumed());
+    const resumed = this.with({
+      stage: {
+        kind: REPLAY_LIFECYCLE.next('resume', this.state.stage.kind),
+      },
+      ceiling,
+      judgingPart,
+      entries,
+    });
+
+    for (const [place, entry] of this.state.entries.entries()) {
+      const run = entry.run;
+
+      if (
+        run &&
+        entry.judgedOnResume &&
+        !itemAt(entries, place)?.judgedOnResume
+      ) {
+        resumed.record(
+          new ReplayJudgingRequested(
+            this.id,
+            this.workspaceId,
+            this.state.candidateId,
+            run,
+            entry.original,
+          ),
+        );
+      }
+    }
+    resumed.record(
+      new ReplayResumed(
+        this.id,
+        this.workspaceId,
+        this.teamId,
+        ConfigurationChange.updated(this.whatChanged, input.by),
+      ),
+    );
+
+    return resumed;
+  }
+
+  /**
+   * Takes a paused calibration up as its budget, config and judge now allow: resumed under the ceiling that pays for
+   * the rest, ended when its config or judge changed so its reading never mixes them, or left as it is while it waits.
+   * One that ended at its ceiling before pausing existed is only resumed, never ended again.
+   */
+  takenUp(resume: CalibrationResume, at: Date, by: ChangeActor): Replay {
+    switch (resume.kind) {
+      case 'resumes':
+        return this.resumed({
+          at,
+          ceiling: resume.ceiling,
+          judgingPart: resume.judgingPart,
+          by,
+        });
+      case 'stale':
+      case 'judge-changed':
+        return this.isPaused
+          ? this.stop(at, ChangeActor.spotlight(this.workspaceId), resume.kind)
+          : this;
+      case 'waits':
+      case 'paused':
+        return this;
+    }
   }
 
   get isInProgress(): boolean {
@@ -1302,7 +1462,7 @@ export class Replay extends EventRecorder {
   }
 
   stop(at: Date, by: ChangeActor, because: ReplayStopCause): Replay {
-    if (this.wasStopped || !this.isInProgress) {
+    if (this.wasStopped || !(this.isInProgress || this.isPaused)) {
       throw new ReplayEndedError(this.id.value);
     }
 
@@ -1310,9 +1470,13 @@ export class Replay extends EventRecorder {
     const stop: ReplayStop = { at, because };
     const toCancel = this.runsInFlight;
     const stopped = this.with({
-      stage: isDispatchingStage(stage)
-        ? { kind: REPLAY_LIFECYCLE.next('stop', stage.kind), endedAt: at, stop }
-        : { ...stage, stop },
+      stage: isEndStage(stage)
+        ? { ...stage, stop }
+        : {
+            kind: REPLAY_LIFECYCLE.next('stop', stage.kind),
+            endedAt: at,
+            stop,
+          },
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
@@ -1321,7 +1485,7 @@ export class Replay extends EventRecorder {
     stopped.record(
       new ReplayStopped(this.id, this.workspaceId, this.teamId, toCancel),
     );
-    if (this.isDispatching) {
+    if (this.isDispatching || this.isPaused) {
       stopped.record(this.endedAs('stopped'));
     }
     stopped.record(
@@ -1344,7 +1508,7 @@ export class Replay extends EventRecorder {
     deleted.record(
       new ReplayDeleted(this.id, this.workspaceId, this.teamId, toCancel),
     );
-    if (this.isDispatching) {
+    if (this.isDispatching || this.isPaused) {
       deleted.record(this.endedAs('deleted'));
     }
     if (this.isInProgress) {
@@ -1450,12 +1614,15 @@ export class Replay extends EventRecorder {
     let entry: ReplayEntry;
     let wanted = false;
 
-    if (this.isDispatching && changed.wantsAnotherRun) {
+    // A paused calibration keeps a run that ends meanwhile as a running one would: judged, or waiting to run again.
+    const takesRuns = this.isDispatching || this.isPaused;
+
+    if (takesRuns && changed.wantsAnotherRun) {
       return { entry: changed.anotherRun(), wanted: false, newly: false };
     }
     if (!changed.wantsJudging) {
       entry = changed.scored(scoring);
-    } else if (!this.isDispatching) {
+    } else if (!takesRuns) {
       entry = changed.judgingFailed(STOPPED_BEFORE_JUDGING).scored(scoring);
     } else {
       wanted = true;
@@ -1500,13 +1667,28 @@ export class Replay extends EventRecorder {
   private stoppedAtCeiling(reached: boolean, at: Date): Replay {
     if (
       !REPLAY_LIFECYCLE.can('reachCeiling', this.state.stage.kind) ||
-      !reached ||
-      this.state.entries.every((each) => each.hasEnded)
+      !reached
     ) {
       return this;
     }
 
     const toCancel = this.runsInFlight;
+
+    // One whose runs all ended pauses too while a judging is left: its ceiling holds that judging, which only a resume releases.
+    if (
+      this.pausesAtCeiling &&
+      REPLAY_LIFECYCLE.can('pause', this.state.stage.kind)
+    ) {
+      return this.state.entries.every(
+        (each) => each.hasEnded && each.concludedFor(this.scoring),
+      )
+        ? this
+        : this.pausedAtCeiling(at, toCancel);
+    }
+    if (this.state.entries.every((each) => each.hasEnded)) {
+      return this;
+    }
+
     const over = this.with({
       stage: {
         kind: REPLAY_LIFECYCLE.next('reachCeiling', this.state.stage.kind),
@@ -1524,12 +1706,33 @@ export class Replay extends EventRecorder {
     return over;
   }
 
+  // Waiting entries stay waiting and a run a runner already took finishes; only runs no runner took yet are cancelled.
+  private pausedAtCeiling(at: Date, toCancel: readonly RunId[]): Replay {
+    const paused = this.with({
+      stage: {
+        kind: REPLAY_LIFECYCLE.next('pause', this.state.stage.kind),
+        pausedAt: at,
+      },
+    });
+
+    paused.record(
+      new ReplayCeilingReached(this.id, this.workspaceId, toCancel),
+    );
+
+    return paused;
+  }
+
   private finishedAt(at: Date): Replay {
     if (
       !REPLAY_LIFECYCLE.can('finish', this.state.stage.kind) ||
       !this.state.entries.every(
         (each) => each.hasEnded && each.concludedFor(this.scoring),
-      )
+      ) ||
+      // A paused calibration with runs to take up again finishes only once it has.
+      (this.isPaused &&
+        this.state.entries.some(
+          (each) => each.runsOnResume || each.judgedOnResume,
+        ))
     ) {
       return this;
     }

@@ -283,6 +283,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       startedAt: NOW.toISOString(),
       spent: { amount: 0.63, currency: 'USD' },
       ceiling: { amount: 6, currency: 'USD' },
+      pausedAt: null,
     });
 
     await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
@@ -406,7 +407,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   });
 
   // r11-a Code Review (R11-P3-16): 01f62479 stopped at its ceiling with no reading, yet read "Calibrated the station".
-  it('says a calibration stopped at its ceiling short of a reading, and one that read too few tasks, and one whose runs read the station since it ended (R11-P3-16)', async () => {
+  it('says a calibration paused at its ceiling, then stopped short of a reading, and one that read too few tasks, and one whose runs read the station since it ended (R11-P3-16)', async () => {
     const atCeiling = reserved(
       aReplay({
         id: 'replay_calibration',
@@ -419,9 +420,15 @@ describe('ReadStationRunningReplaysHandler', () => {
     ).measure(RunId.of('replay_run_0'), measuresOf(0.4), NOW);
     await memory.replayRepository.add(atCeiling);
 
-    expect(atCeiling.current).toBe('ceiling-reached');
+    // A calibration pauses at its ceiling, showing as the station's running calibration until it ends.
+    expect(atCeiling.current).toBe('paused');
+    expect((await read()).calibration?.pausedAt).toBe(NOW.toISOString());
+
+    // Stopped while paused, it ended short of a reading.
+    await memory.replayRepository.save(atCeiling.stop(NOW, BY, 'requested'));
+    expect((await read()).calibration).toBeNull();
     expect((await read()).lastCalibration).toMatchObject({
-      outcome: 'ceiling',
+      outcome: 'unread',
       rates: null,
     });
 
@@ -432,7 +439,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       calibration: partial<StationCalibration>({ measuredAt: NOW }),
     });
 
-    expect((await read()).lastCalibration?.outcome).toBe('ceiling');
+    expect((await read()).lastCalibration?.outcome).toBe('unread');
 
     status = partial<CalibrationStatus>({
       kind: 'tracks-live',

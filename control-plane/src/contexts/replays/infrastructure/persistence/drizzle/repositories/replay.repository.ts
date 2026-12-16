@@ -596,6 +596,40 @@ export class DrizzleReplayRepository implements ReplayRepository {
     );
   }
 
+  paused(): Promise<readonly Replay[]> {
+    return this.withEntries(eq(replay.state, 'paused'));
+  }
+
+  pausedAtStation(stationId: StationId): Promise<readonly Replay[]> {
+    return this.withEntries(
+      and(eq(replay.state, 'paused'), eq(replay.stationId, stationId.value)),
+    );
+  }
+
+  async newestJudgedElsewhere(
+    teamId: TeamId,
+    judgedBy: string,
+    station: StationId,
+    limit: number,
+  ): Promise<readonly Replay[]> {
+    const rows = await this.context.db
+      .select()
+      .from(replay)
+      .where(
+        and(
+          eq(replay.teamId, teamId.value),
+          eq(replay.judgedBy, judgedBy),
+          ne(replay.stationId, station.value),
+        ),
+      )
+      .orderBy(desc(replay.startedAt), desc(replay.id))
+      .limit(limit);
+
+    return [...(await this.hydrated(rows))].sort(
+      (one, other) => other.startedAt.getTime() - one.startedAt.getTime(),
+    );
+  }
+
   dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]> {
     return this.withEntries(
       and(
@@ -723,6 +757,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       state: aggregate.current,
       startedAt: aggregate.startedAt,
       endedAt: aggregate.endedAt,
+      pausedAt: aggregate.pausedAt,
       stoppedAt: aggregate.stoppedAt,
       stoppedBecause: aggregate.stoppedBecause,
     };

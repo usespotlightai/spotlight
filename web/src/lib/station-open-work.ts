@@ -156,7 +156,13 @@ export const searchLadderOf = (search: RunningSearch): string | null =>
     ? null
     : `Trying cheaper models, cheapest first: ${search.ladder.map((each) => `${each.model} ${RUNG_TEXT[each.state]}`).join(', ')}.`;
 
-export const CALIBRATION_TITLE = 'Calibrating the station';
+const CALIBRATION_TITLE = 'Calibrating the station';
+
+// A calibration paused at its ceiling keeps its runs until its budget allows the rest.
+export const calibrationTitleOf = (calibration: RunningCalibration): string =>
+  calibration.pausedAt === null
+    ? CALIBRATION_TITLE
+    : 'Calibration paused at its ceiling';
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
   `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;

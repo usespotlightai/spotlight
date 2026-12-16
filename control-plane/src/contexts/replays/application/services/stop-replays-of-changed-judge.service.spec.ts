@@ -2,7 +2,16 @@ import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
-import { aReplay, aSearch, NOW } from '@replays/domain/replays.fake-spec';
+import {
+  aReplay,
+  aSearch,
+  candidateOf,
+  FINGERPRINT,
+  NOW,
+  ranToEnd,
+  runIds,
+  slots,
+} from '@replays/domain/replays.fake-spec';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { isWithoutAVerdict } from '@replays/domain/value-objects/search-stop-reason';
@@ -11,6 +20,7 @@ import {
   type JudgeReading,
   TeamJudge,
 } from '@replays/domain/value-objects/team-judge.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const ANOTHER = TeamJudge.of({
@@ -20,10 +30,13 @@ const ANOTHER = TeamJudge.of({
   effort: 'high',
 });
 
-const stopping = async (reading: JudgeReading, search?: Search) => {
-  const replay = aReplay(
-    search ? { id: 'replay_seed', searchId: search.id } : {},
-  );
+const stopping = async (
+  reading: JudgeReading,
+  search?: Search,
+  given?: Replay,
+) => {
+  const replay =
+    given ?? aReplay(search ? { id: 'replay_seed', searchId: search.id } : {});
   const kept = new Map<string, Replay>([[replay.id.value, replay]]);
   const searched = new Map<string, Search>(
     search ? [[search.id.value, search]] : [],
@@ -36,15 +49,18 @@ const stopping = async (reading: JudgeReading, search?: Search) => {
       searched.set(saved.id.value, saved);
     },
   };
-  const replays: Pick<ReplayRepository, 'inProgressOfTeam' | 'find' | 'save'> =
-    {
-      inProgressOfTeam: async () =>
-        [...kept.values()].filter((each) => each.isInProgress),
-      find: async (id) => kept.get(id.value) ?? null,
-      save: async (saved) => {
-        kept.set(saved.id.value, saved);
-      },
-    };
+  const replays: Pick<
+    ReplayRepository,
+    'inProgressOfTeam' | 'paused' | 'find' | 'save'
+  > = {
+    inProgressOfTeam: async () =>
+      [...kept.values()].filter((each) => each.isInProgress),
+    paused: async () => [...kept.values()].filter((each) => each.isPaused),
+    find: async (id) => kept.get(id.value) ?? null,
+    save: async (saved) => {
+      kept.set(saved.id.value, saved);
+    },
+  };
 
   await new StopReplaysOfChangedJudge(
     replays,
@@ -77,6 +93,35 @@ describe('StopReplaysOfChangedJudge', () => {
       profile: PROFILE,
     });
 
+    expect(replay?.stoppedBecause).toBe('judge-changed');
+  });
+
+  it('ends a calibration paused at its ceiling under the replaced judge, so it never resumes with two judges’ verdicts', async () => {
+    const run = RunId.of('replay_run_0');
+    const paused = ranToEnd(
+      aReplay({
+        candidate: candidateOf('live'),
+        calibration: true,
+        count: 2,
+        repeats: 2,
+        ceiling: 2,
+      })
+        .reserving(slots(1), runIds(), NOW)
+        .confirm(run, FINGERPRINT, NOW),
+      run,
+      'completed',
+      2.5,
+    );
+
+    expect(paused.current).toBe('paused');
+
+    const { replay } = await stopping(
+      { status: 'set', judge: ANOTHER, profile: PROFILE },
+      undefined,
+      paused,
+    );
+
+    expect(replay?.current).toBe('stopped');
     expect(replay?.stoppedBecause).toBe('judge-changed');
   });
 

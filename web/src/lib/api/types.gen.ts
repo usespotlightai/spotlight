@@ -10083,7 +10083,7 @@ export type ReplayCheckSideResponseDto = {
   /**
    * The replay’s state; null once it is gone
    */
-  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | null;
+  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused' | null;
   entries: number;
   scored: number;
   succeeded: number | null;
@@ -10561,7 +10561,7 @@ export type OracleReadingResponseDto = {
   replayId: string;
   candidateId: string;
   repeats: number;
-  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached';
+  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused';
   /**
    * The replay of the live config it is compared with: the one whose finishing started it
    */
@@ -10569,7 +10569,7 @@ export type OracleReadingResponseDto = {
   /**
    * The state of the replay that it is compared with: finished once they can be compared; stopped, ceiling-reached or gone means they never will be
    */
-  referenceState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'gone' | null;
+  referenceState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused' | 'gone' | null;
   /**
    * Runs it replayed: those the live replay replayed whose original was accepted with a change, or sent back with a note from a person. Others have no answer to hand over
    */
@@ -10641,7 +10641,7 @@ export type ReplaySetHealthResponseDto = {
 
 export type ReplayedBaselineResponseDto = {
   replayId: string;
-  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached';
+  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused';
   /**
    * The fingerprint of the live config it replayed
    */
@@ -10689,7 +10689,7 @@ export type StationChangeResponseDto = {
 
 export type ReplayedHeldOutResponseDto = {
   replayId: string;
-  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | null;
+  state: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused' | null;
   /**
    * Its success rate on the held-out tasks, 0 to 1, once its held-out replay finished
    */
@@ -11030,7 +11030,7 @@ export type ReplayedCandidateResponseDto = {
    * Its replay on the searched tasks
    */
   replayId: string;
-  replayState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | null;
+  replayState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | 'paused' | null;
   /**
    * Why Spotlight stopped its replay, when it did
    */
@@ -11523,6 +11523,33 @@ export type JudgeBudgetWaitResponseDto = {
   note: string;
 };
 
+export type CalibrationPausedResponseDto = {
+  /**
+   * The paused calibration
+   */
+  replayId: string;
+  /**
+   * What it waits for: room in the line’s search month for a ceiling Spotlight sizes, a raised written replay_check ceiling, or a priced run of the live config
+   */
+  kind: 'month' | 'ceiling' | 'unpriced';
+  /**
+   * What the rest needs of the month, or what the written ceiling must be raised to; none while unpriced
+   */
+  needed: MoneyResponseDto | null;
+  /**
+   * The pause as one sentence to show
+   */
+  note: string;
+  /**
+   * When it resumes, as one sentence
+   */
+  todo: string;
+  /**
+   * Set while it waits on the written replay_check ceiling: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   */
+  raise: CeilingRaiseResponseDto | null;
+};
+
 export type StationSearchabilityResponseDto = {
   stationId: string;
   /**
@@ -11553,7 +11580,26 @@ export type StationSearchabilityResponseDto = {
    * Set while a judge proposal, or judging the newest reading twice, waits on the line’s monthly search ceiling. Spotlight looks again once the line changes, and hourly
    */
   judgeWait: JudgeBudgetWaitResponseDto | null;
+  /**
+   * Set while a calibration of the station paused at its ceiling waits for its budget. It keeps the runs it read and resumes by itself once its budget allows
+   */
+  paused: CalibrationPausedResponseDto | null;
   judge: JudgeStatusResponseDto;
+};
+
+export type PausedRestResponseDto = {
+  /**
+   * The paused calibration a start resumes
+   */
+  replayId: string;
+  /**
+   * The runs it has left to replay
+   */
+  runs: number;
+  /**
+   * What the rest needs beyond what it spent, runs and judging together; none while that waits on a raised written ceiling or a price
+   */
+  needed: MoneyResponseDto | null;
 };
 
 export type CalibrationPlanResponseDto = {
@@ -11602,6 +11648,10 @@ export type CalibrationPlanResponseDto = {
    * Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises
    */
   raise: CeilingRaiseResponseDto | null;
+  /**
+   * Set when the station has a calibration paused at its ceiling: a start resumes it, paying only for the runs and judging it has left
+   */
+  resumes: PausedRestResponseDto | null;
   judge: JudgeStatusResponseDto;
 };
 
@@ -11762,6 +11812,10 @@ export type RunningCalibrationResponseDto = {
    * The most it may spend: the line’s replay_check ceiling
    */
   ceiling: MoneyResponseDto;
+  /**
+   * Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays
+   */
+  pausedAt: string | null;
 };
 
 export type CalibrationRatesResponseDto = {
@@ -26085,7 +26139,7 @@ export type StartStationCalibrationErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running
+   * The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the station’s paused calibration still waits for its budget (paused), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running
    */
   409: CeilingTooLowProblemResponseDto;
 };
@@ -26098,7 +26152,7 @@ export type StartStationCalibrationResponses = {
    */
   200: StationCalibrationResponseDto;
   /**
-   * The calibration replay started; measuringReplayId names it
+   * The calibration replay started, or the paused one resumed; measuringReplayId names it
    */
   201: StationCalibrationResponseDto;
 };

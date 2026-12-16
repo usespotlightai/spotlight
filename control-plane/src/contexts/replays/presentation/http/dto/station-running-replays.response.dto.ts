@@ -345,11 +345,20 @@ export class RunningCalibrationResponseDto {
   })
   readonly ceiling: MoneyResponseDto;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays',
+  })
+  readonly pausedAt: string | null;
+
   constructor(calibration: RunningCalibrationDto) {
     this.replayId = calibration.replayId;
     this.startedAt = calibration.startedAt;
     this.spent = new MoneyResponseDto(calibration.spent);
     this.ceiling = new MoneyResponseDto(calibration.ceiling);
+    this.pausedAt = calibration.pausedAt;
   }
 }
 

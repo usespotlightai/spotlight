@@ -491,13 +491,14 @@ describe('configPriceOf (DOP-43)', () => {
         { perRun: usd(0.32), p90: usd(0.32), at: NOW },
         runs(0, 0, []),
         'USD',
-        usd(0.23),
+        { perSession: usd(0.23), mean: usd(0.2) },
       ),
     ).toEqual({
       kind: 'priced',
       perRun: usd(0.32),
       p90: usd(0.32),
       from: 'replay',
+      judgingMean: usd(0.2),
       judging: usd(0.23),
     });
   });

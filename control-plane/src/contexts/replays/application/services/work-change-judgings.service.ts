@@ -35,7 +35,7 @@ export class WorkChangeJudgings implements PendingJobsPort {
   constructor(
     private readonly judgings: ChangeJudgingRepository,
     private readonly judge: ChangeJudgePort,
-    private readonly ceilings: Pick<JudgedCeilings, 'stopsJudging'>,
+    private readonly ceilings: Pick<JudgedCeilings, 'judgingAtCeiling'>,
     private readonly judges: JudgesPort,
     private readonly refusals: Pick<JudgeRefusalRepository, 'record'>,
     private readonly clock: ClockPort,
@@ -115,12 +115,16 @@ export class WorkChangeJudgings implements PendingJobsPort {
   }
 
   private async judged(judging: ChangeJudging): Promise<ChangeJudging> {
-    // A session already asked for may finish; none is asked for a replay or search at its ceiling (R11-P1-78).
-    if (
-      !judging.awaitsSession &&
-      (await this.ceilings.stopsJudging(judging.runId, judging.attempt))
-    ) {
+    // A session already asked for may finish; none is asked for a replay or search at its ceiling (R11-P1-78), and a paused calibration's waits for it to resume.
+    const atCeiling = judging.awaitsSession
+      ? 'judges'
+      : await this.ceilings.judgingAtCeiling(judging.runId, judging.attempt);
+
+    if (atCeiling === 'stops') {
       return judging.stoppedAtCeiling(this.clock.now());
+    }
+    if (atCeiling === 'holds') {
+      return judging.holdJob(this.clock.now());
     }
 
     const reading = await this.judges.of(judging.teamId);

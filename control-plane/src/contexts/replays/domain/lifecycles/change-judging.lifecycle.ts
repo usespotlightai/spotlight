@@ -11,6 +11,8 @@ export const CHANGE_JUDGING_LIFECYCLE = lifecycle(
       judge: { from: ['pending'], to: 'judged' },
       fail: { from: ['pending'], to: 'failed' },
       requeue: { from: ['judged'], to: 'pending' },
+      // A judging its replay's ceiling stopped before any session, asked for again once the replay resumes.
+      reopen: { from: ['failed'], to: 'pending' },
     },
   },
   ({ event, from }) =>

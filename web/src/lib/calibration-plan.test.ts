@@ -18,6 +18,7 @@ describe('calibrationPlanText', () => {
         judging: usd(18),
         ceiling: usd(40),
         needed: null,
+        resumes: null,
         refusal: null,
         raise: null,
         judge: {
@@ -44,6 +45,7 @@ describe('calibrationPlanText', () => {
         judging: usd(6.43),
         ceiling: usd(11),
         needed: null,
+        resumes: null,
         refusal: null,
         raise: null,
         judge: {
@@ -69,6 +71,7 @@ describe('calibrationPlanText', () => {
         judging: usd(2.27),
         ceiling: usd(8),
         needed: usd(31.82),
+        resumes: null,
         refusal:
           'A calibration needs about 31.82 USD, over the 8.00 USD replay_check ceiling.',
         raise: null,
@@ -95,6 +98,7 @@ describe('calibrationPlanText', () => {
         judging: null,
         ceiling: usd(6),
         needed: null,
+        resumes: null,
         refusal: null,
         raise: null,
         judge: {
@@ -103,5 +107,37 @@ describe('calibrationPlanText', () => {
         },
       }),
     ).toBe('Plan: 1 task, 2 repeats: 2 runs, up to the $6.00 ceiling.');
+  });
+
+  it('says a start resumes the paused calibration, with the runs it has left and what they need', () => {
+    const paused = {
+      stationId: 's',
+      tasks: 10,
+      repeats: 2,
+      runs: 20,
+      expected: usd(5),
+      perRun: null,
+      paidRuns: null,
+      judging: null,
+      ceiling: usd(3),
+      needed: null,
+      resumes: { replayId: 'replay_1', runs: 9, needed: usd(2.6) },
+      refusal: null,
+      raise: null,
+      judge: {
+        judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+        heldBecause: null,
+      },
+    };
+
+    expect(calibrationPlanText(paused)).toBe(
+      'Resumes the paused calibration: 9 runs left, about $2.60.',
+    );
+    expect(
+      calibrationPlanText({
+        ...paused,
+        resumes: { replayId: 'replay_1', runs: 1, needed: null },
+      }),
+    ).toBe('Resumes the paused calibration: 1 run left.');
   });
 });

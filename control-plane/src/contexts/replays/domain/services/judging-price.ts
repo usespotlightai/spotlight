@@ -25,11 +25,17 @@ export interface JudgeSession {
 // Sessions vary as runs do: a session is priced at the dearest but the top tenth, as a run is, never below the mean (R11-P1-83).
 const SESSION_PRICE_QUANTILE = 0.9;
 
+// What a session of a judge costs as a ceiling plans it, and on average, as an estimate expects it.
+export interface JudgePrice {
+  readonly perSession: Money;
+  readonly mean: Money;
+}
+
 // What one judging session of the station's judge costs, from the sessions that judged one replay's runs.
 const judgingPerSessionOf = (
   sessions: readonly Money[],
   currency: string,
-): Money | null => {
+): JudgePrice | null => {
   const priced = sessions
     .filter((each) => each.currency === currency)
     .sort((one, other) => one.amount - other.amount);
@@ -48,7 +54,7 @@ const judgingPerSessionOf = (
 
   const mean = spent.scaled(1, priced.length);
 
-  return mean.isWithin(dear) ? dear : mean;
+  return { perSession: mean.isWithin(dear) ? dear : mean, mean };
 };
 
 // The station's replays a judge's price may be read from.
@@ -61,6 +67,8 @@ export interface JudgePricing {
   readonly judge: RubricVersion | null;
   // Who the team's judge is: a replay another judged prices it only until it has judged one here (R11-P1-83).
   readonly judgedBy: string | null;
+  // The team's newest replays elsewhere that judge judged: a judge new to the station is priced by its own sessions there before another judge's here.
+  readonly team?: readonly Replay[];
 }
 
 const newestFew = (replays: readonly Replay[]): readonly Replay[] =>
@@ -73,13 +81,15 @@ const newestFew = (replays: readonly Replay[]): readonly Replay[] =>
  * newest of the live config, then the newest of the station's other configs
  * judged by the same judge, so a new config's first calibration is priced too
  * (R10-13). Those the team's judge judged come first, so a changed judge is
- * priced by its own sessions once it has any (R11-P1-83).
+ * priced by its own sessions once it has any (R11-P1-83), then its sessions
+ * elsewhere on the team, before another judge's sessions here.
  */
 export const replaysPricingJudge = ({
   live,
   station,
   judge,
   judgedBy,
+  team = [],
 }: JudgePricing): readonly Replay[] => {
   const ofLive = new Set(live.map((each) => each.id.value));
   const ofJudge = (replays: readonly Replay[]): readonly Replay[] =>
@@ -92,6 +102,9 @@ export const replaysPricingJudge = ({
   const tried = [
     ...newestFew(ofJudge(live)),
     ...newestFew(ofJudge(others)),
+    ...(judgedBy === null
+      ? []
+      : newestFew(team.filter((each) => each.judgedBy === judgedBy))),
     ...newestFew(live),
     ...newestFew(others),
   ];
@@ -112,7 +125,7 @@ export const judgingPriceOf = (
   pricing: JudgePricing,
   sessionsOf: (replay: Replay) => readonly JudgeSession[],
   currency: string,
-): Money | null => {
+): JudgePrice | null => {
   for (const replay of replaysPricingJudge(pricing)) {
     const runs = new Set(
       replay.entries.flatMap((each) => (each.run ? [each.run.value] : [])),

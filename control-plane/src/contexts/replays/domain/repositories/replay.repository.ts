@@ -49,6 +49,20 @@ export interface ReplayRepository {
 
   unconfirmed(): Promise<readonly Replay[]>;
 
+  /** The calibrations paused at their ceiling, oldest first. */
+  paused(): Promise<readonly Replay[]>;
+
+  /** The calibrations of a station paused at their ceiling, oldest first. */
+  pausedAtStation(stationId: StationId): Promise<readonly Replay[]>;
+
+  /** The team's newest replays at other stations that this judge judged, newest first, at most limit of them. */
+  newestJudgedElsewhere(
+    teamId: TeamId,
+    judgedBy: string,
+    station: StationId,
+    limit: number,
+  ): Promise<readonly Replay[]>;
+
   add(replay: Replay): Promise<void>;
 
   save(replay: Replay): Promise<void>;

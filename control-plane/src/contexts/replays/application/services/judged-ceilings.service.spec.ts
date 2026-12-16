@@ -12,6 +12,7 @@ import {
   candidateOf,
   FINGERPRINT,
   measuresOf,
+  BY,
   NOW,
   runIds,
   slots,
@@ -77,7 +78,7 @@ const judgedAt = (memory: InMemoryReplays, replay: Replay, amount: number) =>
   });
 
 describe('JudgedCeilings (R10-21)', () => {
-  it('stops a calibration once its runs and judging them reach its ceiling', async () => {
+  it('pauses a calibration once its runs and judging them reach its ceiling', async () => {
     const memory = new InMemoryReplays();
     const { replay, run } = await calibrating(memory);
     const session = {
@@ -95,7 +96,7 @@ describe('JudgedCeilings (R10-21)', () => {
     await judgedAt(memory, replay, 0.01);
     await ceilingsFor(memory).judged(session);
     expect((await memory.replayRepository.find(replay.id))?.current).toBe(
-      'ceiling-reached',
+      'paused',
     );
   });
 
@@ -142,23 +143,43 @@ describe('JudgedCeilings (R10-21)', () => {
   });
 });
 
-describe('JudgedCeilings.stopsJudging (R11-P1-78)', () => {
+// A check's replay of a 10 USD ceiling, whose first run cost 3 USD and is judged.
+const checking = async (
+  memory: InMemoryReplays,
+): Promise<{ replay: Replay; run: RunId }> => {
+  const reserved = aReplay({
+    count: 4,
+    ceiling: 10,
+    repeats: 1,
+    candidate: candidateOf('searched'),
+  }).reserving(slots(2), runIds(), NOW);
+  const run = present(reserved.entries[0]?.run);
+  const replay = reserved
+    .confirm(run, FINGERPRINT, NOW)
+    .measure(run, measuresOf(3), NOW);
+
+  await memory.replayRepository.add(replay);
+
+  return { replay, run };
+};
+
+describe('JudgedCeilings.judgingAtCeiling (R11-P1-78)', () => {
   it('starts no judge session once a replay’s runs and judging them met its ceiling', async () => {
     const memory = new InMemoryReplays();
-    const { replay, run } = await calibrating(memory);
+    const { replay, run } = await checking(memory);
     const ceilings = ceilingsFor(memory);
 
     await judgedAt(memory, replay, 6.99);
-    expect(await ceilings.stopsJudging(run, 1)).toBe(false);
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('judges');
 
     await judgedAt(memory, replay, 0.01);
-    expect(await ceilings.stopsJudging(run, 1)).toBe(true);
-    expect(await ceilings.stopsJudging(run, 3)).toBe(true);
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('stops');
+    expect(await ceilings.judgingAtCeiling(run, 3)).toBe('stops');
   });
 
   it('starts none for a replay that ended at its ceiling, but leaves a judge proposal’s marks and a run of no replay alone', async () => {
     const memory = new InMemoryReplays();
-    const { replay, run } = await calibrating(memory);
+    const { replay, run } = await checking(memory);
     const ceilings = ceilingsFor(memory);
 
     await judgedAt(memory, replay, 7);
@@ -171,10 +192,53 @@ describe('JudgedCeilings.stopsJudging (R11-P1-78)', () => {
     expect((await memory.replayRepository.find(replay.id))?.current).toBe(
       'ceiling-reached',
     );
-    expect(await ceilings.stopsJudging(run, 1)).toBe(true);
-    expect(await ceilings.stopsJudging(run, 5)).toBe(false);
-    expect(await ceilings.stopsJudging(RunId.of('run_elsewhere'), 1)).toBe(
-      false,
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('stops');
+    expect(await ceilings.judgingAtCeiling(run, 5)).toBe('judges');
+    expect(await ceilings.judgingAtCeiling(RunId.of('run_elsewhere'), 1)).toBe(
+      'judges',
     );
+  });
+
+  it('holds a paused calibration’s judging at its ceiling, so the run it paid for is judged once it resumes', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run } = await calibrating(memory);
+    const ceilings = ceilingsFor(memory);
+
+    await judgedAt(memory, replay, 6.99);
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('judges');
+
+    await judgedAt(memory, replay, 0.01);
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('holds');
+
+    await ceilings.judged({
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: run.value,
+    });
+
+    expect((await memory.replayRepository.find(replay.id))?.current).toBe(
+      'paused',
+    );
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('holds');
+  });
+
+  it('ends unjudged a held judging of a paused calibration that was stopped, as its ceiling still pays for nothing more', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run } = await calibrating(memory);
+    const ceilings = ceilingsFor(memory);
+
+    await judgedAt(memory, replay, 7);
+    await ceilings.judged({
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: run.value,
+    });
+
+    const paused = present(await memory.replayRepository.find(replay.id));
+
+    expect(paused.current).toBe('paused');
+    await memory.replayRepository.save(paused.stop(NOW, BY, 'stale'));
+
+    expect(await ceilings.judgingAtCeiling(run, 1)).toBe('stops');
   });
 });

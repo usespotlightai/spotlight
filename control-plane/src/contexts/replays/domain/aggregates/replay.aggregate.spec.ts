@@ -2402,3 +2402,266 @@ describe('Replay', () => {
     });
   });
 });
+
+describe('a calibration paused at its ceiling', () => {
+  const calibrating = (ceiling: number) =>
+    reserved(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        calibration: true,
+        count: 2,
+        repeats: 2,
+        ceiling,
+      }),
+      2,
+    )
+      .confirm(run(0), FINGERPRINT, NOW)
+      .confirm(run(1), FINGERPRINT, NOW);
+
+  // Its first run spends its ceiling while its second still runs.
+  const pausedHalfway = () => {
+    const paused = ranToEnd(calibrating(2), run(0), 'completed', 2.5);
+
+    paused.pullEvents();
+
+    return paused;
+  };
+
+  const resumedUnder = (replay: Replay, ceiling: number) =>
+    replay.resumed({
+      at: later(120_000),
+      ceiling: Money.ceiling(ceiling, 'USD'),
+      judgingPart: Money.none('USD'),
+      by: BY,
+    });
+
+  it('pauses rather than ends, keeping its finished runs, cancelling only runs no runner took, and holding no runner', () => {
+    const replay = ranToEnd(calibrating(2), run(0), 'completed', 2.5);
+
+    expect(replay.current).toBe('paused');
+    expect(replay.pausedAt).toEqual(later(61_000));
+    expect(replay.endedAt).toBeNull();
+    expect(replay.isDispatching).toBe(false);
+    expect(replay.entries.map((each) => each.ending)).toEqual([
+      'completed',
+      null,
+      null,
+      null,
+    ]);
+    expect(replay.entries[0]?.verdict).not.toBeNull();
+    expect(
+      replay.pullEvents().filter((each) => each instanceof ReplayEnded),
+    ).toEqual([]);
+    expect(replay.reserving(slots(2), runIds(), NOW)).toBe(replay);
+    // Its second run still occupies a runner, so it waits for it before it resumes.
+    expect(replay.isResumable).toBe(false);
+  });
+
+  it('judges a run that ends while it is paused, and then resumes paying only for the runs left', () => {
+    const paused = ranToEnd(pausedHalfway(), run(1), 'completed', 0.5);
+
+    expect(paused.current).toBe('paused');
+    expect(paused.entries[2]?.verdict).not.toBeNull();
+    expect(paused.isResumable).toBe(true);
+    expect(paused.runsLeft).toBe(2);
+    expect(paused.judgedRuns).toBe(2);
+
+    const resumed = resumedUnder(paused, 8);
+
+    expect(resumed.current).toBe('queued');
+    expect(resumed.ceiling).toEqual(Money.ceiling(8, 'USD'));
+    expect(resumed.entries.map((each) => each.ending)).toEqual([
+      'completed',
+      null,
+      'completed',
+      null,
+    ]);
+    expect(resumed.spent).toEqual(paused.spent);
+
+    const reserving = resumed.reserving(slots(2), runIds(), NOW);
+
+    expect(reserving.runsInFlight).toHaveLength(2);
+  });
+
+  it('finishes with every run, those before the pause and after it, read together', () => {
+    let replay = resumedUnder(
+      ranToEnd(pausedHalfway(), run(1), 'completed', 0.5),
+      8,
+    );
+    const next = runIds();
+
+    // Two runs already ran, so the next two reserved are new.
+    next();
+    next();
+    replay = replay.reserving(slots(2), next, NOW);
+
+    for (const each of replay.runsInFlight) {
+      replay = ranToEnd(replay, each, 'completed', 0.5);
+    }
+
+    expect(replay.current).toBe('finished');
+    expect(replay.entries.every((each) => each.verdict !== null)).toBe(true);
+    expect(replay.spent).toEqual(Money.of(4, 'USD'));
+  });
+
+  it('refuses to resume under a ceiling in another currency or one smaller than its judging part', () => {
+    const paused = ranToEnd(pausedHalfway(), run(1), 'completed', 0.5);
+
+    expect(() =>
+      paused.resumed({
+        at: NOW,
+        ceiling: Money.ceiling(5, 'EUR'),
+        judgingPart: Money.none('EUR'),
+        by: BY,
+      }),
+    ).toThrow(InvalidReplayError);
+    expect(() =>
+      paused.resumed({
+        at: NOW,
+        ceiling: Money.ceiling(5, 'USD'),
+        judgingPart: Money.of(6, 'USD'),
+        by: BY,
+      }),
+    ).toThrow(InvalidReplayError);
+  });
+
+  it('ends for good when stopped while paused, as when its config or judge changed', () => {
+    const paused = ranToEnd(pausedHalfway(), run(1), 'completed', 0.5);
+    const stopped = paused.stop(NOW, BY, 'judge-changed');
+
+    expect(stopped.current).toBe('stopped');
+    expect(stopped.stoppedBecause).toBe('judge-changed');
+    expect(stopped.isResumable).toBe(false);
+    expect(
+      stopped.pullEvents().some((each) => each instanceof ReplayEnded),
+    ).toBe(true);
+    expect(() => resumedUnder(stopped, 5)).toThrow(InvalidReplayError);
+  });
+
+  it('pauses only a station calibration outside a search: a check or a search replay still ends at its ceiling', () => {
+    const check = ranToEnd(
+      reserved(aReplay({ count: 4, ceiling: 2 }), 2).confirm(
+        run(0),
+        FINGERPRINT,
+        NOW,
+      ),
+      run(0),
+      'completed',
+      2.5,
+    );
+
+    expect(check.current).toBe('ceiling-reached');
+    expect(check.isResumable).toBe(false);
+  });
+
+  it('pauses when judging reaches its ceiling after every run ended, so the judging it holds is not left waiting for good', () => {
+    const runs = [run(0), run(1), run(2), run(3)];
+    let replay = reserved(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        calibration: true,
+        count: 2,
+        repeats: 2,
+        ceiling: 100,
+      }),
+      4,
+    );
+
+    for (const each of runs) {
+      replay = replay
+        .confirm(each, FINGERPRINT, NOW)
+        .recordRunEnd(each, endOf('completed'))
+        .recordReview(each, ChangeChecks.of([]), null, later(60_000))
+        .measure(each, measuresOf(1), later(61_000));
+    }
+
+    expect(replay.current).toBe('running');
+    expect(replay.entries.every((each) => each.hasEnded)).toBe(true);
+
+    const paused = replay.spentSoFarAt(
+      Money.of(100, 'USD'),
+      Money.of(100, 'USD'),
+      later(62_000),
+    );
+
+    expect(paused.current).toBe('paused');
+    expect(paused.isResumable).toBe(true);
+    expect(paused.runsLeft).toBe(0);
+
+    let judged = resumedUnder(paused, 200);
+
+    for (const each of runs) {
+      judged = judged.recordVerdict(each, REFERENCE_MET, later(63_000));
+    }
+
+    expect(judged.current).toBe('finished');
+  });
+
+  it('is taken up as its resume says: resumed, ended once its config or judge changed, or left waiting', () => {
+    const paused = ranToEnd(pausedHalfway(), run(1), 'completed', 0.5);
+
+    expect(
+      paused.takenUp(
+        {
+          kind: 'resumes',
+          ceiling: Money.ceiling(8, 'USD'),
+          judgingPart: Money.none('USD'),
+          needed: Money.of(4, 'USD'),
+        },
+        NOW,
+        BY,
+      ).current,
+    ).toBe('queued');
+    expect(paused.takenUp({ kind: 'judge-changed' }, NOW, BY).current).toBe(
+      'stopped',
+    );
+    expect(paused.takenUp({ kind: 'stale' }, NOW, BY).stoppedBecause).toBe(
+      'stale',
+    );
+    expect(paused.takenUp({ kind: 'waits' }, NOW, BY)).toBe(paused);
+    expect(
+      paused.takenUp({ kind: 'paused', pause: { kind: 'unpriced' } }, NOW, BY),
+    ).toBe(paused);
+  });
+
+  it('resumes a calibration that ended at its ceiling before pausing existed, judging the runs its ceiling left unjudged', () => {
+    // Its second run ended unjudged.
+    const paused = pausedHalfway()
+      .recordRunEnd(run(1), endOf('completed'))
+      .recordReview(run(1), ChangeChecks.of([]), null, later(60_000))
+      .measure(run(1), measuresOf(0.5), later(61_000));
+    const stored = stateOf(paused);
+    const legacy = Replay.rehydrate({
+      ...stored,
+      stage: { kind: 'ceiling-reached', endedAt: NOW, stop: null },
+      entries: paused.entries.map((each, place) =>
+        place === 2
+          ? each.judgingFailed('stopped-before-judging')
+          : each.skipped(),
+      ),
+    });
+
+    expect(legacy.current).toBe('ceiling-reached');
+    expect(legacy.isResumable).toBe(true);
+
+    const resumed = resumedUnder(legacy, 5);
+
+    expect(resumed.current).toBe('queued');
+    expect(resumed.entries[2]?.verdict).toBeNull();
+    expect(
+      resumed
+        .pullEvents()
+        .filter((each) => each instanceof ReplayJudgingRequested),
+    ).toEqual([
+      new ReplayJudgingRequested(
+        resumed.id,
+        resumed.workspaceId,
+        resumed.candidateId,
+        run(1),
+        RunId.of('original_0'),
+      ),
+    ]);
+  });
+});

@@ -300,7 +300,7 @@ stateDiagram-v2
 
 ## replays: change judging
 
-`CHANGE_JUDGING_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/change-judging.lifecycle.ts`. Terminal: `failed`.
+`CHANGE_JUDGING_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/change-judging.lifecycle.ts`. Terminal: none.
 
 ```mermaid
 stateDiagram-v2
@@ -308,7 +308,7 @@ stateDiagram-v2
   pending --> judged: judge
   pending --> failed: fail
   judged --> pending: requeue
-  failed --> [*]
+  failed --> pending: reopen
 ```
 
 ## replays: config pull request
@@ -341,7 +341,7 @@ stateDiagram-v2
 
 ## replays: replay
 
-`REPLAY_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/replay.lifecycle.ts`. Terminal: `finished`, `stopped`, `ceiling-reached`.
+`REPLAY_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/replay.lifecycle.ts`. Terminal: `finished`, `stopped`.
 
 ```mermaid
 stateDiagram-v2
@@ -351,13 +351,18 @@ stateDiagram-v2
   running --> running: reserve
   queued --> finished: finish
   running --> finished: finish
+  paused --> finished: finish
   queued --> ceiling_reached: reachCeiling
   running --> ceiling_reached: reachCeiling
+  queued --> paused: pause
+  running --> paused: pause
+  paused --> queued: resume
+  ceiling_reached --> queued: resume
   queued --> stopped: stop
   running --> stopped: stop
+  paused --> stopped: stop
   finished --> [*]
   stopped --> [*]
-  ceiling_reached --> [*]
 ```
 
 ## replays: search iteration

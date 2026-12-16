@@ -86,6 +86,7 @@ const UNREADABLE = {
   'ceiling-too-low': 'Replay_check ceiling cannot pay for a calibration',
   'over-month': 'Line search month cannot pay for judging a calibration',
   'awaiting-live-runs': 'The live config has too few live runs of its own',
+  paused: 'The station’s paused calibration waits for its budget',
 } as const;
 
 @InAudience('automation')
@@ -237,11 +238,12 @@ export class StationCalibrationsController {
     summary:
       'Measure the calibration again: replay the whole set with the live config, each run twice, under the ceiling of the line’s replay_check',
     description:
-      'A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged.',
+      'A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged. A calibration that paused at its ceiling is resumed instead, keeping the runs it read.',
   })
   @ApiResponse({
     status: HttpStatus.CREATED,
-    description: 'The calibration replay started; measuringReplayId names it',
+    description:
+      'The calibration replay started, or the paused one resumed; measuringReplayId names it',
     type: StationCalibrationResponseDto,
   })
   @ApiOkResponse({
@@ -251,7 +253,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
+    'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the station’s paused calibration still waits for its budget (paused), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
     CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(
@@ -273,6 +275,7 @@ export class StationCalibrationsController {
       case 'forbidden':
         throw ProblemException.forbidden(KIND, started.act);
       case 'started':
+      case 'resumed':
         response.status(HttpStatus.CREATED);
         break;
       case 'measuring':
@@ -295,6 +298,7 @@ export class StationCalibrationsController {
       case 'ceiling-too-low':
       case 'over-month':
       case 'awaiting-live-runs':
+      case 'paused':
         throw ProblemException.of({
           slug: started.outcome,
           title: UNREADABLE[started.outcome],

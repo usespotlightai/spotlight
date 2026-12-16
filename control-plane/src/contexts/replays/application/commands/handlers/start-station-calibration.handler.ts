@@ -1,5 +1,6 @@
 import type { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import type { StationCalibrationStarted } from '@replays/application/dto/station-calibration.dto';
+import { calibrationPauseText } from '@replays/application/rendering/calibration-pause.text';
 import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -38,6 +39,13 @@ export class StartStationCalibrationHandler implements CommandHandlerPort<
 
       if ('replayId' in started) {
         return { outcome: started.outcome, id: started.replayId.value };
+      }
+      if (started.outcome === 'paused') {
+        return {
+          outcome: 'paused',
+          detail: calibrationPauseText(started.pause),
+          raise: started.pause.kind === 'ceiling' ? started.pause.raise : null,
+        };
       }
 
       return started.outcome === 'too-few-tasks' ||

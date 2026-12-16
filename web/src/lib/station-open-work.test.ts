@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
+  calibrationTitleOf,
   capsOpenWork,
   endedCalibrationDetailOf,
   endedCalibrationTitleOf,
@@ -145,6 +146,7 @@ const CALIBRATION: RunningCalibration = {
   startedAt: '2026-12-03T00:15:00.000Z',
   spent: { amount: 4.53, currency: 'USD' },
   ceiling: { amount: 6, currency: 'USD' },
+  pausedAt: null,
 };
 
 describe('a running calibration', () => {
@@ -152,6 +154,16 @@ describe('a running calibration', () => {
     expect(calibrationDetailOf(CALIBRATION)).toMatch(
       /^Started .+, \$4\.53 of \$6\.00 spent$/,
     );
+    expect(calibrationTitleOf(CALIBRATION)).toBe('Calibrating the station');
+  });
+
+  it('says a calibration paused at its ceiling is paused, keeping what it spent', () => {
+    expect(
+      calibrationTitleOf({
+        ...CALIBRATION,
+        pausedAt: '2026-12-03T00:30:00.000Z',
+      }),
+    ).toBe('Calibration paused at its ceiling');
   });
 });
 

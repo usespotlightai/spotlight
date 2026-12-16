@@ -35,6 +35,7 @@ import type { RequestReplayJudging } from '@replays/application/services/request
 import type { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
 import type { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
 import type { RequestReplaySideBySideJudging } from '@replays/application/services/request-replay-side-by-side-judging.service';
+import type { ResumePausedCalibrations } from '@replays/application/services/resume-paused-calibrations.service';
 import type { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import type { SizeSeedCalibrations } from '@replays/application/services/size-seed-calibrations.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -67,6 +68,7 @@ import type { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-c
 import type { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
 import type { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import type { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
+import type { ReplayResumed } from '@replays/domain/events/replay-resumed.event';
 import type { ReplaySetCreated } from '@replays/domain/events/replay-set-created.event';
 import type { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted.event';
 import type { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
@@ -235,6 +237,7 @@ export interface ReplaysReactions {
   readonly releasingHeldJudgings: ReleaseHeldJudgings;
   readonly stoppingReplaysOfChangedJudge: StopReplaysOfChangedJudge;
   readonly judgingOwnWork: JudgeOwnWork;
+  readonly resumingPaused: ResumePausedCalibrations;
 }
 
 const requestedAReplay = (event: {
@@ -677,6 +680,21 @@ export const replaysSubscribers = (
         event.deleted,
       ),
     { callsOut: true },
+  ),
+  subscribing<LineChangedIntegrationEvent>(
+    'replays.resume-paused-calibrations-of-changed-line',
+    [LINE_CHANGED],
+    async (event) => {
+      if (!event.deleted) {
+        await reactions.resumingPaused.lineChanged(LineId.of(event.lineId));
+      }
+    },
+    { callsOut: true },
+  ),
+  subscribing<ReplayResumed>(
+    'replays.release-judgings-held-for-a-resumed-calibration',
+    ['replay.resumed'],
+    (event) => reactions.releasingHeldJudgings.replayResumed(event.teamId),
   ),
   subscribing<ReplaySpendChanged>(
     'replays.record-search-replay-spend',
