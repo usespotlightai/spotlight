@@ -8,12 +8,17 @@ import {
   heldOutCouldGate,
   heldOutGateOf,
   patternGateOf,
+  pervadesSet,
   provenAimOf,
   requestedAimOf,
   signalDropOf,
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
+import {
+  controlDrawOf,
+  controlTasksOf,
+} from '@replays/domain/services/search-proofs';
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -735,5 +740,129 @@ describe('whether gate (a) could decide', () => {
     expect(gateDecides({ wins: 6, losses: 0, ties: 0, candidates: 2 })).toBe(
       true,
     );
+  });
+});
+
+describe('a pattern on nearly every task of the set (R11-P1-77)', () => {
+  // r11-c Implementation: 30 tasks in the set, 29 of them the CHANGELOG pattern's own, 14 searched by earlier searches, and none spent by an earlier gate for it.
+  const SET = entriesOf(Array.from({ length: 30 }, (_, at) => `t${at}`));
+  const OWN = SET.slice(0, 29).map((each) => each.taskId);
+  const SEARCHED_BEFORE = SET.slice(0, 14).map((each) => each.taskId);
+  const changelog = (tasks: readonly TaskId[] = OWN) =>
+    PatternAim.of({
+      code: '{"mode":"judged-claim","claim":"c"}',
+      shows: 'The agent left out the CHANGELOG line',
+      gate: 'conditional',
+      tasks,
+      runs: [],
+    });
+  const drawFor = (
+    aim: PatternAim,
+    entries: readonly ReplaySetEntry[],
+    spent: readonly TaskId[] = [],
+  ) =>
+    HeldOutSplit.tryDraw({
+      searchId: SEARCH_ID,
+      entries,
+      hash: sha256,
+      excluding: [...gatedTasksOf(aim, entries), ...spent],
+      keptIfRoom: classingTasksOf(aim, entries),
+      searchedBefore: SEARCHED_BEFORE,
+      control: controlDrawOf(
+        aim,
+        { needed: 6, discordance: 0.1, margin: 0.1, nullVariance: 0.1 },
+        entries,
+      ),
+    });
+  const drawn = (
+    aim: PatternAim,
+    entries: readonly ReplaySetEntry[],
+    spent: readonly TaskId[] = [],
+  ): HeldOutSplit => {
+    const split = drawFor(aim, entries, spent);
+
+    if (!(split instanceof HeldOutSplit)) {
+      throw new Error(`refused: ${split}`);
+    }
+
+    return split;
+  };
+  const tasksOf = (entries: readonly { readonly taskId: TaskId }[]) =>
+    new Set(entries.map((each) => each.taskId.value));
+
+  it('holds out enough of its own tasks to start, where withholding them all left 1 of the 9 needed', () => {
+    const aim = changelog();
+
+    expect(pervadesSet(aim, SET)).toBe(true);
+    expect(
+      HeldOutSplit.tryDraw({
+        searchId: SEARCH_ID,
+        entries: SET,
+        hash: sha256,
+        excluding: aim.tasks,
+        searchedBefore: SEARCHED_BEFORE,
+      }),
+    ).toBe('no-fresh');
+
+    const split = drawn(aim, SET);
+
+    expect(split.heldOutTasks).toBeGreaterThanOrEqual(9);
+    expect(
+      split.heldOut.filter((each) => aim.isPatternTask(each.taskId)).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('never holds out a task the search agent sees', () => {
+    const split = drawn(changelog(), SET);
+    const heldOut = tasksOf(split.heldOut);
+
+    expect(
+      [...tasksOf(split.searched)].filter((each) => heldOut.has(each)),
+    ).toEqual([]);
+  });
+
+  it('holds out no task an earlier gate for the pattern used', () => {
+    const aim = changelog();
+    const first = drawn(aim, SET);
+    const spent = spentGateTasksOf(
+      [{ aim, heldOut: ['held'], split: first, gate: null }],
+      aim,
+    );
+    const again = tasksOf(drawn(aim, SET, spent).heldOut);
+
+    expect(spent.length).toBeGreaterThan(0);
+    expect(spent.filter((each) => again.has(each.value))).toEqual([]);
+    // A search that never replayed its held-out tasks spent none.
+    expect(
+      spentGateTasksOf([{ aim, heldOut: [], split: first, gate: null }], aim),
+    ).toEqual([]);
+  });
+
+  it('bounds gate (b) on every held-out task, and on those outside the pattern’s for one that leaves enough others', () => {
+    expect(controlTasksOf(changelog(), SET)(OWN[0])).toBe(true);
+
+    const half = changelog(SET.slice(0, 15).map((each) => each.taskId));
+
+    expect(controlTasksOf(half, SET)(OWN[0])).toBe(false);
+    expect(controlTasksOf(half, SET)(SET[20].taskId)).toBe(true);
+  });
+
+  it('keeps today’s rule for a pattern that leaves enough other tasks to hold out', () => {
+    const half = changelog(SET.slice(0, 15).map((each) => each.taskId));
+    const split = drawn(half, SET);
+
+    expect(pervadesSet(half, SET)).toBe(false);
+    expect(gatedTasksOf(half, SET)).toEqual(half.tasks);
+    expect(split.heldOut.some((each) => half.isPatternTask(each.taskId))).toBe(
+      false,
+    );
+    expect(pervadesSet(changelog().forCanary(), SET)).toBe(false);
+    expect(pervadesSet(changelog().atQuietStation(), SET)).toBe(false);
+    expect(controlTasksOf(changelog().atQuietStation(), SET)(OWN[0])).toBe(
+      false,
+    );
+    expect(
+      gatedTasksOf(changelog().atQuietStation(), SET).map((each) => each.value),
+    ).toEqual(['t0', 't1']);
   });
 });

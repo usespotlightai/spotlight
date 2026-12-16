@@ -30,6 +30,9 @@ const tasksOf = (entries: readonly SplitEntry[]): readonly string[] => [
 
 const heldOutOf = (tasks: number): number => Math.ceil(HELD_OUT_RATE * tasks);
 
+// The tasks a split of so many holds out.
+export const heldOutShareOf = heldOutOf;
+
 const splits = (tasks: number): boolean =>
   heldOutOf(tasks) >= MIN_HELD_OUT && tasks - heldOutOf(tasks) >= MIN_SEARCHED;
 
