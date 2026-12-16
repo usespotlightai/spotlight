@@ -2,6 +2,7 @@ import type { ChangeJudgePort } from '@replays/application/ports/change-judge.po
 import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import {
+  type JudgePrice,
   type JudgePricing,
   type JudgeSession,
   judgingPriceOf,
@@ -34,7 +35,7 @@ export class JudgingPrices {
   async perSessionOf(
     pricing: JudgePricing,
     currency: string,
-  ): Promise<Money | null> {
+  ): Promise<JudgePrice | null> {
     const replays = replaysPricingJudge(pricing);
     const searches = replays.flatMap((each) =>
       each.searchId ? [each.searchId] : [],

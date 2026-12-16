@@ -59,6 +59,11 @@ const inEuros = () =>
     minGain: 0.05,
   });
 
+const monthOf = (ceiling: number, left: number) => ({
+  ceiling: USD(ceiling),
+  left: USD(left),
+});
+
 const terms = (more: Partial<ResumeTerms> = {}): ResumeTerms => ({
   paused: PAUSED,
   sameConfig: true,
@@ -66,7 +71,7 @@ const terms = (more: Partial<ResumeTerms> = {}): ResumeTerms => ({
   judging: true,
   threshold: written(3),
   price: PRICE,
-  monthLeft: null,
+  month: null,
   searching: false,
   ...more,
 });
@@ -144,18 +149,11 @@ describe('calibrationResumeOf', () => {
     expect(raised?.judgingPart).toEqual(USD(0.5).plus(REST_JUDGING));
   });
 
-  it('raises a sized ceiling itself once the line’s month holds the rest, and waits on the month until it does', () => {
-    const short = calibrationResumeOf(
-      terms({ threshold: sized(), monthLeft: USD(1) }),
-    );
-
-    expect(short).toEqual({
-      kind: 'paused',
-      pause: { kind: 'month', needed: NEEDED, left: USD(1) },
-    });
-
+  it('raises a sized ceiling itself once the line’s month holds the rest', () => {
     const roomy = resumed(
-      calibrationResumeOf(terms({ threshold: sized(), monthLeft: USD(50) })),
+      calibrationResumeOf(
+        terms({ threshold: sized(), month: monthOf(100, 50) }),
+      ),
     );
 
     // What it spent and the rest, as a whole amount: one full calibration, not one and a half.
@@ -163,6 +161,42 @@ describe('calibrationResumeOf', () => {
       Money.ceiling(Math.ceil(USD(3).plus(NEEDED).amount - 1e-9), 'USD'),
     );
     expect(roomy?.needed).toEqual(NEEDED);
+  });
+
+  it('takes up the share of the rest whose judging the month holds now, and pauses there for the month to renew', () => {
+    // Forty judgings at 0.05 USD need 2 USD; the month holds half of it.
+    const part = resumed(
+      calibrationResumeOf(
+        terms({ threshold: sized(), month: monthOf(100, 1) }),
+      ),
+    );
+
+    expect(part?.judgingPart).toEqual(USD(0.5).plus(USD(1)));
+    expect(part?.ceiling).toEqual(
+      Money.ceiling(
+        Math.ceil(
+          USD(3)
+            .plus(Money.of(Math.floor(REST_RUNS.amount * 50) / 100, 'USD'))
+            .plus(USD(1)).amount - 1e-9,
+        ),
+        'USD',
+      ),
+    );
+  });
+
+  it('waits on the month while what is left holds no task’s judging, or the whole month never holds what the rest expects', () => {
+    expect(
+      calibrationResumeOf(
+        terms({ threshold: sized(), month: monthOf(100, 0.1) }),
+      ),
+    ).toEqual({
+      kind: 'paused',
+      pause: { kind: 'month', needed: REST_JUDGING, left: USD(0.1) },
+    });
+    expect(
+      calibrationResumeOf(terms({ threshold: sized(), month: monthOf(1, 1) }))
+        .kind,
+    ).toBe('paused');
   });
 
   it('prices no judging for a judge with no session priced yet', () => {

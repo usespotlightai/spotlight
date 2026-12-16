@@ -1584,9 +1584,72 @@ describe('ReplayCalibrations', () => {
       // The month counts a calibration's judging, not its runs: a month that holds the 15 USD judging starts its 27 USD ceiling.
       suppliers.lines.search = monthOf(20);
 
-      expect(await calibrations.start(SET, BY)).toMatchObject({
-        outcome: 'started',
+      const whole = present(
+        await (async () => {
+          const started = await calibrations.start(SET, BY);
+
+          return started.outcome === 'started'
+            ? memory.replayRepository.find(started.replayId)
+            : null;
+        })(),
+      );
+
+      expect(whole.ceiling).toEqual(Money.ceiling(27, 'USD'));
+
+      // Once judging it took 10 USD of the month, a start holds the share of the set whose judging the 10 USD left pays for, and pauses there for the month to renew.
+      await memory.replaySpendRepository.record({
+        workspaceId: WorkspaceId.of('workspace_1'),
+        purpose: 'replays.change-judge',
+        key: 'judged_month',
+        replayId: whole.id,
+        lineId: whole.station.lineId,
+        stationId: whole.station.stationId,
+        spent: Money.of(10, 'USD'),
+        at: NOW,
       });
+      await memory.replayRepository.save(whole.stop(NOW, BY, 'requested'));
+
+      const started = await calibrations.start(SET, BY);
+      const part = present(
+        started.outcome === 'started'
+          ? await memory.replayRepository.find(started.replayId)
+          : null,
+      );
+
+      expect(part.judgingPart.isWithin(Money.of(10, 'USD'))).toBe(true);
+      expect(part.ceiling.isWithin(Money.ceiling(26, 'USD'))).toBe(true);
+    });
+
+    // r11-d's written 90 USD ceiling read a station for 58.70 USD, but its whole plan at the dearest prices needs about 105 USD.
+    it('starts under a written ceiling that holds what a calibration costs on average, though not its whole plan, and refuses one that holds less', async () => {
+      const writtenAt = (ceiling: number) =>
+        ReplayThreshold.of({
+          maxRegressions: 0,
+          ceiling,
+          currency: 'USD',
+          minGain: 0.05,
+        });
+      // Runs of 0.10 USD on average, a tenth of them 0.40 USD: the plan prices each at 0.40 USD.
+      memory.liveRunsOfConfig = {
+        onConfig: 20,
+        onOtherConfigs: 0,
+        latestCosts: Array.from({ length: 20 }, (_, at) =>
+          Money.of(at < 3 ? 0.4 : 0.1, 'USD'),
+        ),
+        newestAt: null,
+      };
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      // 24 runs: about 3.40 USD on average, 9.60 USD as planned.
+      suppliers.lines.threshold = writtenAt(2);
+      expect((await calibrations.start(SET, BY)).outcome).toBe(
+        'ceiling-too-low',
+      );
+
+      suppliers.lines.threshold = writtenAt(5);
+      expect((await calibrations.planOf(SET))?.refusal).toBeNull();
+      expect((await calibrations.start(SET, BY)).outcome).toBe('started');
     });
 
     // Lab / Pricey: the plan said about 6.71 USD; judging the calibration's runs cost 5.29 USD more.

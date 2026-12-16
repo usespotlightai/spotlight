@@ -65,6 +65,11 @@ const liveOnly = (live: readonly Replay[]): JudgePricing => ({
   judgedBy: null,
 });
 
+// What a session costs as a ceiling plans it.
+const sessionPriceOf = (
+  ...args: Parameters<typeof judgingPriceOf>
+): Money | null => judgingPriceOf(...args)?.perSession ?? null;
+
 describe('judgingPriceOf (R10-13)', () => {
   it('prices a session of the judge from the newest replay whose own runs it judged', () => {
     const older = replayAt('replay_older', 0);
@@ -75,7 +80,7 @@ describe('judgingPriceOf (R10-13)', () => {
     ]);
 
     expect(
-      judgingPriceOf(
+      sessionPriceOf(
         liveOnly([older, newer]),
         (replay) => sessions.get(replay.id.value) ?? [],
         'USD',
@@ -87,7 +92,7 @@ describe('judgingPriceOf (R10-13)', () => {
     const replay = replayAt('replay_live', 0);
 
     expect(
-      judgingPriceOf(
+      sessionPriceOf(
         liveOnly([replay]),
         () => [
           ...sessionsOn(replay, 0.2),
@@ -105,16 +110,16 @@ describe('judgingPriceOf (R10-13)', () => {
       replay.id.value === id ? sessionsOn(replay, spent) : [];
 
     expect(
-      judgingPriceOf(liveOnly(replays), judgedOnly('replay_10', 0.3), 'USD'),
+      sessionPriceOf(liveOnly(replays), judgedOnly('replay_10', 0.3), 'USD'),
     ).toEqual(usd(0.3));
     expect(
       replaysPricingJudge(liveOnly(replays)).map((each) => each.id.value),
     ).toEqual(['replay_30', 'replay_20', 'replay_10']);
     expect(
-      judgingPriceOf(liveOnly(replays), judgedOnly('replay_0', 0.3), 'USD'),
+      sessionPriceOf(liveOnly(replays), judgedOnly('replay_0', 0.3), 'USD'),
     ).toBe(null);
     expect(
-      judgingPriceOf(liveOnly(replays), judgedOnly('replay_10', 0.3), 'EUR'),
+      sessionPriceOf(liveOnly(replays), judgedOnly('replay_10', 0.3), 'EUR'),
     ).toBeNull();
   });
 
@@ -133,7 +138,7 @@ describe('judgingPriceOf (R10-13)', () => {
       replay === before ? sessionsOn(before, 0.23) : [];
 
     it('prices the judge from the newest replay of another config with the same judge', () => {
-      const price = judgingPriceOf(
+      const price = sessionPriceOf(
         { live: [notYetJudged], station, judge: JUDGE_VERSION, judgedBy: null },
         judgedOnly,
         'USD',
@@ -156,7 +161,7 @@ describe('judgingPriceOf (R10-13)', () => {
 
     it('never prices it from a replay another judge judged', () => {
       expect(
-        judgingPriceOf(
+        sessionPriceOf(
           {
             live: [notYetJudged],
             station,
@@ -168,7 +173,7 @@ describe('judgingPriceOf (R10-13)', () => {
         ),
       ).toBeNull();
       expect(
-        judgingPriceOf(
+        sessionPriceOf(
           {
             live: [notYetJudged],
             station,
@@ -211,14 +216,61 @@ describe('pricing the team’s judge (R11-P1-83)', () => {
 
   it('prices the team’s judge from replays it judged, before newer ones another judged', () => {
     expect(
-      judgingPriceOf(pricing(NEW_JUDGE.identity), sessions, 'USD'),
+      sessionPriceOf(pricing(NEW_JUDGE.identity), sessions, 'USD'),
     ).toEqual(usd(0.19));
     expect(
       replaysPricingJudge(pricing(NEW_JUDGE.identity)).map(
         (each) => each.id.value,
       ),
     ).toEqual(['replay_new_judge', 'replay_old_judge']);
-    expect(judgingPriceOf(pricing(null), sessions, 'USD')).toEqual(usd(0.08));
+    expect(sessionPriceOf(pricing(null), sessions, 'USD')).toEqual(usd(0.08));
+  });
+
+  // r11-a's code-review stations had no session by the team's new judge, which costs about 2.35 times the old one there.
+  it('prices a judge new to the station by its sessions elsewhere on the team before the old judge’s here', () => {
+    const elsewhere = replayAt(
+      'replay_elsewhere',
+      5,
+      JUDGE,
+      'candidate_live',
+      NEW_JUDGE,
+    );
+    const onlyOld = {
+      ...liveOnly([oldJudged]),
+      judgedBy: NEW_JUDGE.identity,
+      team: [elsewhere],
+    };
+    const priced = (replay: Replay): readonly JudgeSession[] =>
+      replay === elsewhere
+        ? sessionsOn(elsewhere, 0.19)
+        : sessionsOn(oldJudged, 0.08);
+
+    expect(replaysPricingJudge(onlyOld).map((each) => each.id.value)).toEqual([
+      'replay_elsewhere',
+      'replay_old_judge',
+    ]);
+    expect(sessionPriceOf(onlyOld, priced, 'USD')).toEqual(usd(0.19));
+    // Without its sessions anywhere, the old judge's here still price it.
+    expect(sessionPriceOf({ ...onlyOld, team: [] }, priced, 'USD')).toEqual(
+      usd(0.08),
+    );
+  });
+
+  it('reads the mean session beside the planned one, so an estimate expects the mean', () => {
+    const replay = replayAt('replay_mean', 0);
+    const spread = [0.1, 0.12, 0.14, 0.4];
+
+    expect(
+      judgingPriceOf(
+        liveOnly([replay]),
+        () =>
+          runsOf(replay).map((runId, place) => ({
+            runId,
+            spent: usd(spread[place % spread.length] ?? 0),
+          })),
+        'USD',
+      )?.mean.amount,
+    ).toBeLessThan(0.4);
   });
 
   it('prices a session at the dearest but the top tenth, not the mean', () => {
@@ -227,7 +279,7 @@ describe('pricing the team’s judge (R11-P1-83)', () => {
     const spread = [0.1, 0.12, 0.14, 0.4];
 
     expect(
-      judgingPriceOf(
+      sessionPriceOf(
         liveOnly([replay]),
         () =>
           runsOf(replay).map((runId, place) => ({

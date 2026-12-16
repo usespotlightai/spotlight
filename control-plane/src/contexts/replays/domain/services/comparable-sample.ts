@@ -3,6 +3,7 @@ import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import {
   calibrationJudgingsOf,
+  type JudgePrice,
   judgingCost,
   judgingPartOf,
   judgingShareOf,
@@ -141,6 +142,8 @@ export type ConfigPrice =
       readonly from: PricedFrom;
       // A judging session of the station's judge, from the newest replay of the live config it judged; null until one has.
       readonly judging: Money | null;
+      // What such a session costs on average, which an estimate expects rather than plans for; the planned price where unread.
+      readonly judgingMean?: Money | null;
     }
   | { readonly kind: 'unpriced' }
   | {
@@ -154,8 +157,11 @@ export const configPriceOf = (
   replayed: ReplayedRunPrices | null,
   live: LiveRunsOfConfig,
   currency: string,
-  judging: Money | null = null,
+  judgePrice: JudgePrice | null = null,
 ): ConfigPrice => {
+  const judging = judgePrice?.perSession ?? null;
+  // Only a read mean is carried; unread, an estimate expects the planned price.
+  const judgingMean = judgePrice ? { judgingMean: judgePrice.mean } : {};
   const lived =
     live.onConfig >= MIN_LIVE_RUNS_OF_CONFIG || live.onOtherConfigs === 0
       ? runPricesOf(live.latestCosts, currency)
@@ -175,10 +181,23 @@ export const configPriceOf = (
   if (replayed && (!liveIsNewer || replayIsDearer)) {
     const { perRun, p90 } = replayed;
 
-    return { kind: 'priced', perRun, p90, from: 'replay', judging };
+    return {
+      kind: 'priced',
+      perRun,
+      p90,
+      from: 'replay',
+      judging,
+      ...judgingMean,
+    };
   }
   if (lived) {
-    return { kind: 'priced', ...lived, from: 'live-runs', judging };
+    return {
+      kind: 'priced',
+      ...lived,
+      from: 'live-runs',
+      judging,
+      ...judgingMean,
+    };
   }
   if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
     return {
@@ -308,6 +327,10 @@ export interface CalibrationNeed {
   // Null until the station's judge is priced.
   readonly judging: Money | null;
   readonly total: Money;
+  // What it costs on average, its runs and sessions at their mean price: a written ceiling below this one refuses it, as it would pause short of a reading most of the time.
+  readonly expected: Money;
+  // The judging part of that, null until the judge is priced.
+  readonly expectedJudging: Money | null;
 }
 
 /**
@@ -319,17 +342,31 @@ export interface CalibrationNeed {
 export const calibrationNeedOf = (
   price: Pick<
     Extract<ConfigPrice, { readonly kind: 'priced' }>,
-    'perRun' | 'p90' | 'judging'
+    'perRun' | 'p90' | 'judging' | 'judgingMean'
   >,
   tasks: number,
 ): CalibrationNeed => {
   const runs = plannedRunsCost(price, PAIRED_REPEATS * tasks).roundedUpToCent();
   const judging = calibrationJudging(price.judging, tasks);
+  const expectedRuns = price.perRun
+    .scaledUp(PAIRED_REPEATS * tasks, 1)
+    .roundedUpToCent();
+  const meanJudging = calibrationJudging(
+    price.judgingMean ?? price.judging,
+    tasks,
+  );
+  const expectedJudging = meanJudging?.sameCurrencyAs(expectedRuns)
+    ? meanJudging
+    : null;
 
   return {
     runs,
     judging: judging?.sameCurrencyAs(runs) ? judging : null,
     total: judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs,
+    expected: expectedJudging
+      ? expectedRuns.plus(expectedJudging)
+      : expectedRuns,
+    expectedJudging,
   };
 };
 

@@ -890,6 +890,16 @@ export class InMemoryReplays {
       [...this.replays.values()].filter((each) => each.unconfirmed.length > 0),
     paused: async () =>
       [...this.replays.values()].filter((each) => each.isPaused),
+    newestJudgedElsewhere: async (teamId, judgedBy, station, limit) =>
+      [...this.replays.values()]
+        .filter(
+          (each) =>
+            each.teamId.equals(teamId) &&
+            each.judgedBy === judgedBy &&
+            !each.station.stationId.equals(station),
+        )
+        .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
+        .slice(0, limit),
     add: async (replay) => {
       this.events.push(...replay.pullEvents());
       this.replays.set(replay.id.value, replay);

@@ -99,8 +99,12 @@ import {
 import { calibratingSeedOrderOf } from '@replays/domain/services/seed-order';
 import {
   type CalibrationCeiling,
+  type CalibrationMonthShare,
   calibrationCeilingOf,
+  calibrationMonthShareOf,
   calibrationOverMonthOf,
+  calibrationShareCeilingOf,
+  type SearchMonthLeft,
 } from '@replays/domain/services/sized-ceilings';
 import { endedCalibrationsShownSince } from '@replays/domain/services/spent-so-far';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -125,12 +129,16 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const TRACKING_REPEATS = 2;
+
+// The newest replays elsewhere on the team a judge's price is read from, as many as a station's own.
+const JUDGED_ELSEWHERE = 3;
 
 interface LiveKey {
   readonly fingerprint: StationFingerprint;
@@ -1025,6 +1033,28 @@ export class ReplayCalibrations {
 
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
+      const month = await this.monthShareOf(
+        locked,
+        config?.threshold ?? null,
+        config?.search ?? null,
+        price,
+      );
+      const need =
+        price?.kind === 'priced'
+          ? calibrationNeedOf(price, locked.entries.length)
+          : null;
+      // The share of the set whose judging the month holds now; the calibration pauses there until the month renews.
+      const under =
+        month.kind === 'part' && need?.judging
+          ? calibrationShareCeilingOf(
+              {
+                total: Money.none(need.runs.currency),
+                judging: Money.none(need.runs.currency),
+              },
+              { runs: need.runs, judging: need.judging },
+              month.share,
+            )
+          : sized;
       // The side with fewer runs first: a ceiling that stops it early then cuts the other (R10-22).
       const firstTasks = calibrationOrderOf(
         locked.entries,
@@ -1038,9 +1068,9 @@ export class ReplayCalibrations {
           set: locked.snapshot,
           candidate: candidate.asReplayed,
           baseline: false,
-          ceiling: sized.ceiling,
+          ceiling: under.ceiling,
           // The ceiling pays for judging its runs too (R10-21).
-          judgingPart: sized.judgingPart,
+          judgingPart: under.judgingPart,
           plannedRate: perRunOf(price),
           repeats: TRACKING_REPEATS,
           // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
@@ -1140,8 +1170,8 @@ export class ReplayCalibrations {
       judging: judgeIfSet(reading) !== null,
       threshold,
       price: await this.priceOf(set, currency),
-      monthLeft: threshold?.ceilingSized
-        ? await this.searchMonthLeftOf(set, config?.search ?? null)
+      month: threshold?.ceilingSized
+        ? await this.searchMonthOf(set, config?.search ?? null)
         : null,
       searching: (await this.searches.activeAtStation(stationId)) !== null,
     });
@@ -1412,10 +1442,10 @@ export class ReplayCalibrations {
       return null;
     }
 
-    // The ceiling pays for every run it plans and for judging them all (R10-21, R11-P1-83).
+    // A ceiling refuses a calibration only when it cannot pay for what one costs on average; below its whole plan, it starts and pauses if its runs cost more (R11-P1-83).
     const need = calibrationNeedOf(price, tasks);
 
-    if (!need.total.isWithin(ceiling)) {
+    if (!need.expected.isWithin(ceiling)) {
       return {
         outcome: 'ceiling-too-low',
         perRun: price.perRun,
@@ -1428,18 +1458,12 @@ export class ReplayCalibrations {
       };
     }
 
-    const over =
-      threshold &&
-      need.judging &&
-      calibrationOverMonthOf(
-        threshold,
-        need.judging,
-        threshold.ceilingSized
-          ? await this.searchMonthLeftOf(set, search)
-          : null,
-      );
+    // What the month cannot pay for now waits for it to renew; only a month that never can refuses it.
+    const month = await this.monthShareOf(set, threshold, search, price);
 
-    return over && { outcome: 'over-month', ...over };
+    return month.kind === 'over-month'
+      ? { outcome: 'over-month', needed: month.needed, left: month.left }
+      : null;
   }
 
   // What is left of the line's search month, which judging calibrations draws from; null without a search policy.
@@ -1447,6 +1471,14 @@ export class ReplayCalibrations {
     set: ReplaySet,
     search: SearchPolicy | null,
   ): Promise<Money | null> {
+    return (await this.searchMonthOf(set, search))?.left ?? null;
+  }
+
+  // The line's search month, which judging calibrations draws from, and what is left of it; null without a search policy.
+  private async searchMonthOf(
+    set: ReplaySet,
+    search: SearchPolicy | null,
+  ): Promise<SearchMonthLeft | null> {
     if (!search) {
       return null;
     }
@@ -1457,7 +1489,33 @@ export class ReplayCalibrations {
       this.clock.now(),
     );
 
-    return tally.search.leftUnder(ceilings.search);
+    return {
+      ceiling: ceilings.search,
+      left: tally.search.leftUnder(ceilings.search),
+    };
+  }
+
+  // What of a sized calibration of the whole set the line's month pays for now.
+  private async monthShareOf(
+    set: ReplaySet,
+    threshold: ReplayThreshold | null,
+    search: SearchPolicy | null,
+    price: ConfigPrice | null,
+  ): Promise<CalibrationMonthShare> {
+    if (!threshold?.ceilingSized || price?.kind !== 'priced') {
+      return { kind: 'whole' };
+    }
+
+    const need = calibrationNeedOf(price, set.entries.length);
+
+    return calibrationMonthShareOf(
+      threshold,
+      need.judging && need.expectedJudging
+        ? { planned: need.judging, expected: need.expectedJudging }
+        : null,
+      set.entries.length,
+      await this.searchMonthOf(set, search),
+    );
   }
 
   // What a run of the live config costs, from runs of that config only; null when the station has none.
@@ -1479,6 +1537,9 @@ export class ReplayCalibrations {
       currency,
     );
 
+    const judgedBy =
+      judgeOf(await this.judges.of(set.station.teamId))?.identity ?? null;
+
     return configPriceOf(
       replayed,
       // Live runs of the same agent price it: a judge-only change leaves runs as they were.
@@ -1489,8 +1550,16 @@ export class ReplayCalibrations {
           live: replaysOfConfig(replays, candidates, key.fingerprint),
           station: replays,
           judge: key.rubricVersion,
-          judgedBy:
-            judgeOf(await this.judges.of(set.station.teamId))?.identity ?? null,
+          judgedBy,
+          // A judge new to the station is priced by its own sessions elsewhere on the team before the previous judge's here.
+          team: nonEmpty(judgedBy)
+            ? await this.replays.newestJudgedElsewhere(
+                set.station.teamId,
+                judgedBy,
+                set.station.stationId,
+                JUDGED_ELSEWHERE,
+              )
+            : [],
         },
         currency,
       ),

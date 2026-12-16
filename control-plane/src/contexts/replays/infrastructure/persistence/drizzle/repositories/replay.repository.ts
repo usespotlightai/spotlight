@@ -600,6 +600,30 @@ export class DrizzleReplayRepository implements ReplayRepository {
     return this.withEntries(eq(replay.state, 'paused'));
   }
 
+  async newestJudgedElsewhere(
+    teamId: TeamId,
+    judgedBy: string,
+    station: StationId,
+    limit: number,
+  ): Promise<readonly Replay[]> {
+    const rows = await this.context.db
+      .select()
+      .from(replay)
+      .where(
+        and(
+          eq(replay.teamId, teamId.value),
+          eq(replay.judgedBy, judgedBy),
+          ne(replay.stationId, station.value),
+        ),
+      )
+      .orderBy(desc(replay.startedAt), desc(replay.id))
+      .limit(limit);
+
+    return [...(await this.hydrated(rows))].sort(
+      (one, other) => other.startedAt.getTime() - one.startedAt.getTime(),
+    );
+  }
+
   dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]> {
     return this.withEntries(
       and(

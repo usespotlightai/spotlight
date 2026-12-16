@@ -8,7 +8,9 @@ import {
 import {
   calibrationCeilingOf,
   canaryMonthCeilingOf,
+  calibrationMonthShareOf,
   calibrationOverMonthOf,
+  calibrationShareCeilingOf,
   checkThresholdOf,
   searchBudgetOf,
   searchNeedOf,
@@ -437,5 +439,51 @@ describe('judging a calibration under a sized ceiling against the line’s searc
     expect(
       calibrationOverMonthOf(thresholdOf(true), usd(41), Money.of(30, 'EUR')),
     ).toBeNull();
+  });
+});
+
+// r11-a's sized month could not hold its implementation calibration's judging, so it was refused outright.
+describe('what of a sized calibration the line’s month pays for now (R11)', () => {
+  const judging = { planned: usd(40), expected: usd(30) };
+  const month = (ceiling: number, left: number) => ({
+    ceiling: usd(ceiling),
+    left: usd(left),
+  });
+
+  it('pays for all of it while what is left holds its judging, or the line writes its ceiling', () => {
+    expect(
+      calibrationMonthShareOf(thresholdOf(true), judging, 20, month(100, 40)),
+    ).toEqual({ kind: 'whole' });
+    expect(
+      calibrationMonthShareOf(thresholdOf(false), judging, 20, month(100, 1)),
+    ).toEqual({ kind: 'whole' });
+    expect(
+      calibrationMonthShareOf(thresholdOf(true), null, 20, month(100, 1)),
+    ).toEqual({ kind: 'whole' });
+  });
+
+  it('starts the share of its tasks whose judging what is left holds, to wait for the month to renew for the rest', () => {
+    expect(
+      calibrationMonthShareOf(thresholdOf(true), judging, 20, month(100, 10)),
+    ).toEqual({ kind: 'part', share: 0.25 });
+  });
+
+  it('is refused while what is left holds no task’s judging, or the whole month never holds what it expects', () => {
+    expect(
+      calibrationMonthShareOf(thresholdOf(true), judging, 20, month(100, 1)),
+    ).toEqual({ kind: 'over-month', needed: usd(40), left: usd(1) });
+    expect(
+      calibrationMonthShareOf(thresholdOf(true), judging, 20, month(25, 10)),
+    ).toEqual({ kind: 'over-month', needed: usd(40), left: usd(10) });
+  });
+
+  it('replays under what it spent and that share of the runs and judging left', () => {
+    expect(
+      calibrationShareCeilingOf(
+        { total: usd(3), judging: usd(1) },
+        { runs: usd(20), judging: usd(10) },
+        0.25,
+      ),
+    ).toEqual({ ceiling: Money.ceiling(11, 'USD'), judgingPart: usd(3.5) });
   });
 });

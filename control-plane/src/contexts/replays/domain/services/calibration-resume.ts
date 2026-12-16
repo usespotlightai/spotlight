@@ -3,6 +3,11 @@ import {
   calibrationJudgingsOf,
   judgingCost,
 } from '@replays/domain/services/judging-price';
+import {
+  calibrationMonthShareOf,
+  calibrationShareCeilingOf,
+  type SearchMonthLeft,
+} from '@replays/domain/services/sized-ceilings';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
@@ -72,26 +77,34 @@ export interface ResumeTerms {
     'ceiling' | 'ceilingSized' | 'raiseTo'
   > | null;
   readonly price: ConfigPrice | null;
-  // What is left of the line's search month; null without a search policy.
-  readonly monthLeft: Money | null;
+  // The line's search month and what is left of it; null without a search policy.
+  readonly month: SearchMonthLeft | null;
   // A search measures the station now.
   readonly searching: boolean;
 }
 
-// What the rest of a paused calibration needs: the runs it replays again, and every judging it has not had yet.
+// What the rest of a paused calibration needs: the runs it replays again, and every judging it has not had yet, as planned and as expected on average.
 const restOf = (
   paused: PausedCalibration,
   price: Extract<ConfigPrice, { readonly kind: 'priced' }>,
-): { readonly runs: Money; readonly judging: Money } => {
+): {
+  readonly runs: Money;
+  readonly judging: Money;
+  readonly expectedJudging: Money;
+} => {
   const runs = plannedRunsCost(price, paused.runsLeft).roundedUpToCent();
-  const judging = price.judging?.sameCurrencyAs(runs)
-    ? judgingCost(
-        price.judging,
-        calibrationJudgingsOf(paused.runs, paused.tasks) - paused.judgedRuns,
-      )
-    : Money.none(runs.currency);
+  const sessions =
+    calibrationJudgingsOf(paused.runs, paused.tasks) - paused.judgedRuns;
+  const judgingAt = (perSession: Money | null | undefined): Money =>
+    perSession?.sameCurrencyAs(runs)
+      ? judgingCost(perSession, sessions)
+      : Money.none(runs.currency);
 
-  return { runs, judging };
+  return {
+    runs,
+    judging: judgingAt(price.judging),
+    expectedJudging: judgingAt(price.judgingMean ?? price.judging),
+  };
 };
 
 /**
@@ -128,11 +141,46 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
   );
 
   if (threshold.ceilingSized) {
-    const left = terms.monthLeft;
+    // The month pays for judging, not runs: the rest takes up the share of it the month holds now, and waits for the renewal for the rest.
+    const month = calibrationMonthShareOf(
+      threshold,
+      rest.judging.amount > 0
+        ? { planned: rest.judging, expected: rest.expectedJudging }
+        : null,
+      Math.max(1, Math.ceil(paused.runsLeft / 2)),
+      terms.month,
+    );
 
-    return left?.sameCurrencyAs(needed) && !needed.isWithin(left)
-      ? { kind: 'paused', pause: { kind: 'month', needed, left } }
-      : { kind: 'resumes', ceiling: total, judgingPart, needed };
+    switch (month.kind) {
+      case 'whole':
+        return { kind: 'resumes', ceiling: total, judgingPart, needed };
+      case 'over-month':
+        return {
+          kind: 'paused',
+          pause: { kind: 'month', needed: month.needed, left: month.left },
+        };
+      case 'part': {
+        const spentSoFar = paused.runsSpent.plus(paused.judgingSpent);
+        const part = calibrationShareCeilingOf(
+          {
+            total: spentSoFar,
+            judging: paused.judgingSpent,
+          },
+          rest,
+          month.share,
+        );
+
+        return {
+          kind: 'resumes',
+          ...part,
+          // What the share takes up beyond what it spent.
+          needed: Money.of(
+            Math.max(0, part.ceiling.amount - spentSoFar.amount),
+            part.ceiling.currency,
+          ),
+        };
+      }
+    }
   }
 
   return total.isWithin(threshold.ceiling)

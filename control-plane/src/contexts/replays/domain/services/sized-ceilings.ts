@@ -230,6 +230,68 @@ export const calibrationCeilingOf = (
   };
 };
 
+// How much of a sized calibration's judging the line's search month pays for now: all of it, a share while the month renews, or none.
+export type CalibrationMonthShare =
+  | { readonly kind: 'whole' }
+  | { readonly kind: 'part'; readonly share: number }
+  | {
+      readonly kind: 'over-month';
+      readonly needed: Money;
+      readonly left: Money;
+    };
+
+/**
+ * What of a sized calibration the line's search month pays for. The month
+ * counts its judging, not its runs (MonthSpending.calibrationJudging), so the
+ * calibration takes up the share of its tasks whose judging what is left
+ * holds, and pauses there until the month renews. It is refused only while
+ * what is left holds no task's judging, or while even a whole month cannot
+ * hold the judging it expects. A ceiling the line writes is its own.
+ */
+export const calibrationMonthShareOf = (
+  threshold: Pick<ReplayThreshold, 'ceilingSized'>,
+  judging: { readonly planned: Money; readonly expected: Money } | null,
+  tasks: number,
+  month: SearchMonthLeft | null,
+): CalibrationMonthShare => {
+  if (
+    !threshold.ceilingSized ||
+    !judging ||
+    !month ||
+    !judging.planned.sameCurrencyAs(month.left) ||
+    judging.planned.isWithin(month.left)
+  ) {
+    return { kind: 'whole' };
+  }
+
+  const oneTask = judging.planned.scaledUp(1, Math.max(1, tasks));
+
+  return judging.expected.isWithin(month.ceiling) &&
+    oneTask.isWithin(month.left)
+    ? { kind: 'part', share: month.left.amount / judging.planned.amount }
+    : { kind: 'over-month', needed: judging.planned, left: month.left };
+};
+
+/**
+ * The ceiling a sized calibration replays under when the month pays for a
+ * share of what it has left: what it spent, and that share of the runs and
+ * judging left, judging kept to the share the month holds.
+ */
+export const calibrationShareCeilingOf = (
+  spent: { readonly total: Money; readonly judging: Money },
+  rest: { readonly runs: Money; readonly judging: Money },
+  share: number,
+): CalibrationCeiling => {
+  const part = (of: Money): Money =>
+    Money.of(Math.floor(of.amount * share * 100) / 100, of.currency);
+  const judging = part(rest.judging);
+
+  return {
+    ceiling: wholeCeilingOf(spent.total.plus(part(rest.runs)).plus(judging)),
+    judgingPart: spent.judging.plus(judging),
+  };
+};
+
 /**
  * Whether judging a calibration under a sized ceiling needs more than what is
  * left of the line's search month. The month counts a calibration's judging,
