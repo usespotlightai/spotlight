@@ -277,6 +277,13 @@ type Resume struct {
 	SessionID     string `json:"sessionId,omitempty"`
 	ResumeSession bool   `json:"resumeSession,omitempty"`
 	FollowUp      string `json:"followUp,omitempty"`
+	// Asked is the handover the last turn ended on, which a person's answer resumes.
+	Asked *Ask `json:"asked,omitempty"`
+}
+
+type Ask struct {
+	Next    string `json:"next"`
+	Suggest string `json:"suggest,omitempty"`
 }
 
 type Run struct {

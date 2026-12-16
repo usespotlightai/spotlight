@@ -740,3 +740,34 @@ func TestTakesDoneFromARunThatOwesNoPullRequest(t *testing.T) {
 		t.Fatalf("status %d: %s", status, body)
 	}
 }
+
+func TestRefusesOnceTheAskAPersonJustAnswered(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.Answered(protocol.Ask{Next: "review", Suggest: "done"})
+	asked := `{"next":"review","suggest":"done","note":"Ready to close."}`
+
+	if status, body := post(t, server, server.Token(), asked); status != http.StatusUnprocessableEntity ||
+		!strings.HasPrefix(body, "a person already answered this ask") {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	if status, body := post(t, server, server.Token(), asked); status != http.StatusNoContent {
+		t.Fatalf("asked again: status %d: %s", status, body)
+	}
+}
+
+func TestTakesANewQuestionAfterAnAnsweredAskAtOnce(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	server.Answered(protocol.Ask{Next: "review", Suggest: "done"})
+
+	if status, body := post(t, server, server.Token(), `{"next":"review","note":"Which queue?"}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}

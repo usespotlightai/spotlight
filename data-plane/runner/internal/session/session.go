@@ -344,6 +344,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	if owesPullRequest(run) {
 		channel.OwePullRequest()
 	}
+	if asked := run.Spec.Resume.Asked; asked != nil && run.Spec.Resume.ResumeSession && !replays(run) && !searches(run) && !assists(run) {
+		channel.Answered(*asked)
+	}
 
 	if !replays(run) && !searches(run) && !assists(run) {
 		channel.Attachments(attaching(opts.Journal, opts.Transport, run.ID))

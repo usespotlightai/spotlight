@@ -102,6 +102,7 @@ type Server struct {
 	owesPR     bool
 	openedPR   bool
 	toldPR     bool
+	answer     *protocol.Ask
 }
 
 func Serve(options []string, noteLimit int, reply ReviewCommentReplier) (*Server, error) {
@@ -209,6 +210,13 @@ func (s *Server) OwePullRequest() {
 	defer s.mu.Unlock()
 
 	s.owesPR = true
+}
+
+func (s *Server) Answered(ask protocol.Ask) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.answer = &ask
 }
 
 func (s *Server) Attachments(attach Attacher) {
@@ -387,6 +395,12 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	if strings.EqualFold(next, protocol.HandoverReview) && s.asksBeforeOpening() {
 		fail(writer, http.StatusUnprocessableEntity, askedBeforeOpening)
+
+		return
+	}
+
+	if strings.EqualFold(next, protocol.HandoverReview) && s.asksAgain(suggest) {
+		fail(writer, http.StatusUnprocessableEntity, askedAgain)
 
 		return
 	}
@@ -950,6 +964,22 @@ const unopenedPullRequest = "the task has no pull request, and this station open
 const askedBeforeOpening = "the task has no pull request, and this station opens it: " +
 	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"` and hand over as done, " +
 	"or hand over to review again if a person must decide first"
+
+const askedAgain = "a person already answered this ask: act on their answer, and hand over to review again only with a new question"
+
+func (s *Server) asksAgain(suggest string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.answer == nil || !strings.EqualFold(s.answer.Next, protocol.HandoverReview) ||
+		!strings.EqualFold(s.answer.Suggest, suggest) {
+		return false
+	}
+
+	s.answer = nil
+
+	return true
+}
 
 func (s *Server) withoutPullRequest() bool {
 	s.mu.Lock()

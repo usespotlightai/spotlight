@@ -56,10 +56,17 @@ interface RunHandover {
   readonly owesPullRequest?: boolean;
 }
 
+export interface RunAsk {
+  readonly next: string;
+  readonly suggest?: string;
+}
+
 export interface RunResume {
   readonly sessionId?: string;
   readonly resumeSession?: boolean;
   readonly followUp?: string;
+  /** The hand-over its last turn ended on, which a person's answer resumes. */
+  readonly asked?: RunAsk;
 }
 
 export interface RunToolInput {
@@ -225,6 +232,11 @@ const setupCopied = (setup: RunHarnessSetup): RunHarnessSetup => ({
   askKinds: [...setup.askKinds],
 });
 
+const askOf = ({ next, suggest }: RunAsk): RunAsk => ({
+  next,
+  ...(nonEmpty(suggest) ? { suggest } : {}),
+});
+
 const copied = (parts: RunSpecParts): RunSpecParts => ({
   ...(parts.checkouts
     ? {
@@ -281,6 +293,7 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
     ...(nonEmpty(parts.resume.followUp)
       ? { followUp: parts.resume.followUp }
       : {}),
+    ...(parts.resume.asked ? { asked: askOf(parts.resume.asked) } : {}),
   },
   ...(parts.skills
     ? { skills: parts.skills.map(({ path, text }) => ({ path, text })) }
@@ -651,7 +664,7 @@ export class RunSpec {
     return this.parts.resume.resumeSession === true;
   }
 
-  resumingIn(session: HarnessSession | null): RunSpec {
+  resumingIn(session: HarnessSession | null, asked: RunAsk | null): RunSpec {
     return new RunSpec(
       copied({
         ...this.parts,
@@ -665,6 +678,7 @@ export class RunSpec {
           ...(nonEmpty(this.parts.resume.followUp)
             ? { followUp: this.parts.resume.followUp }
             : {}),
+          ...(asked ? { asked: askOf(asked) } : {}),
         },
       }),
     );

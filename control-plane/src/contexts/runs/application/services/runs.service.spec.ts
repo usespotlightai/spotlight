@@ -507,7 +507,11 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
             runner,
             RunOutcome.of({ exitCode: ExitCode.of(0), failed: false }),
             HandoverReport.of({
-              handover: Handover.of({ next: 'review', note: 'Open it?' }),
+              handover: Handover.of({
+                next: 'review',
+                note: 'Open it?',
+                suggest: 'done',
+              }),
               session: HarnessSession.of('session_1'),
             }),
             NOW,
@@ -525,6 +529,10 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       );
 
       expect(stored.get('run_1')?.spec.owesPullRequest).toBe(owes);
+      expect(stored.get('run_1')?.spec.value.resume.asked).toEqual({
+        next: 'review',
+        suggest: 'done',
+      });
     },
   );
 

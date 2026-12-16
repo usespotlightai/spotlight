@@ -10,6 +10,7 @@ import {
   type RunFile,
   type RunHarnessSetup,
   type RunMcpServer,
+  type RunAsk,
   type RunResume,
   type RunSandboxVariable,
   type RunToolChange,
@@ -336,6 +337,20 @@ const parsedResume = (raw: unknown): RunResume => {
     ...(sessionId !== undefined ? { sessionId } : {}),
     ...(resumeSession ? { resumeSession } : {}),
     ...(nonEmpty(followUp) ? { followUp } : {}),
+    ...(input.asked === undefined ? {} : { asked: askedOf(input.asked) }),
+  };
+};
+
+const askedOf = (raw: unknown): RunAsk => {
+  const input = objectAt(raw, 'the hand-over a person answered');
+  const suggest = optionalStringAt(
+    input.suggest,
+    'what the answered hand-over suggested',
+  );
+
+  return {
+    next: stringAt(input.next, 'where the answered hand-over went'),
+    ...(nonEmpty(suggest) ? { suggest } : {}),
   };
 };
 

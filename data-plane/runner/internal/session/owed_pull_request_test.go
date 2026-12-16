@@ -70,3 +70,20 @@ func TestAResumedRunWhosePullRequestIsOpenIsNeitherToldNorRefused(t *testing.T) 
 		t.Errorf("the first ask got %q", asked)
 	}
 }
+
+func TestAResumedRunIsRefusedOnceTheAskAPersonJustAnswered(t *testing.T) {
+	lines := strings.Split(agentOutput(t, run(t, askingTwice(t), resumedOnAnAnswer, func(o *runOptions) {
+		o.handover = []string{"done", "review"}
+		o.resume.Asked = &protocol.Ask{Next: "review", Suggest: "done"}
+	})), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("the agent wrote %q", lines)
+	}
+
+	if refused := lines[1]; !strings.HasPrefix(refused, "422 a person already answered this ask") {
+		t.Errorf("the repeated ask got %q", refused)
+	}
+	if asked := lines[2]; asked != "204" {
+		t.Errorf("the ask after the refusal got %q", asked)
+	}
+}

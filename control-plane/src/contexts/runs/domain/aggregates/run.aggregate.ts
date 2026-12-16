@@ -1319,7 +1319,7 @@ export class Run extends EventRecorder {
         started: stage.started,
         stopRequestedAt: stage.stopRequestedAt,
       },
-      spec: this.spec.resumingIn(report.session),
+      spec: this.spec.resumingIn(report.session, report.handover),
       suspendedAttempts: [...this.suspendedAttempts, this.attempt],
       spent: this.spentUntil(now),
       ...this.headsIn(report),
