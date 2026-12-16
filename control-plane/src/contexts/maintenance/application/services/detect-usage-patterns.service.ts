@@ -822,14 +822,14 @@ export class DetectUsagePatterns {
       return [];
     }
 
+    const keys = new Set(
+      wanted.map((each) => `${each.taskId.value}:${each.position}`),
+    );
+
     return (await this.corrections.ofTasks(taskIds)).flatMap((each) =>
       each.source === 'message' &&
       each.classified &&
-      wanted.some(
-        (answer) =>
-          answer.taskId.equals(each.taskId) &&
-          answer.position === each.notePosition,
-      )
+      keys.has(`${each.taskId.value}:${each.notePosition}`)
         ? [
             {
               taskId: each.taskId,
