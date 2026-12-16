@@ -1,3 +1,5 @@
+import { onSpotlightClock } from '@shared-kernel/domain/clock-lead';
+
 export const CORRECTION_SOURCES = [
   'message',
   'sent-back',
@@ -29,3 +31,12 @@ export const reviewKeyOf = (reviewId: number): string => `review:${reviewId}`;
 // Whether GitHub stamped when it was made, as a review's submission: a send-back, a hold or an agent's review takes Spotlight's clock, which need not agree with GitHub's.
 export const stampedByGitHub = (source: CorrectionSource): boolean =>
   source === 'review-comment';
+
+// When a correction was made, on Spotlight's clock: a time GitHub stamped moves by Spotlight's clock's lead (R11-P1-69).
+export const spotlightTimeOf = (
+  correction: { readonly at: Date; readonly source: CorrectionSource },
+  leadMs: number,
+): Date =>
+  stampedByGitHub(correction.source)
+    ? onSpotlightClock(correction.at, leadMs)
+    : correction.at;

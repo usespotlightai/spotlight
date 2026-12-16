@@ -378,6 +378,7 @@ import { STATION_THEMES } from '@replays/application/ports/station-themes.port';
 import {
   CLOCK,
   type ClockPort,
+  WALL_CLOCK,
 } from '@shared-kernel/application/ports/clock.port';
 import {
   ERROR_REPORTS,
@@ -605,8 +606,13 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: STATION_THEMES,
-    inject: [PATTERNS],
-    useFactory: (patterns: PatternRepository) => new StationThemes(patterns),
+    inject: [PATTERNS, CORRECTIONS, CLOCK, WALL_CLOCK],
+    useFactory: (
+      patterns: PatternRepository,
+      corrections: CorrectionRepository,
+      clock: ClockPort,
+      wall: ClockPort,
+    ) => new StationThemes(patterns, corrections, clock, wall),
   },
   {
     provide: SEARCH_ASK_TITLES,
