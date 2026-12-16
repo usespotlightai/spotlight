@@ -117,6 +117,34 @@ describe('searchPlanOf (R7-5)', () => {
     });
   });
 
+  it('judges every run of a search that marks its pattern’s claim three times, and none more for a canary (R11-P1-78)', () => {
+    const claimed = PatternAim.of({
+      code: '{"mode":"retry-loop","loop":"[\\"Bash\\",\\"npm test\\"]","k":3}',
+      shows: 'The run retries npm test three times in a row',
+      gate: 'yes',
+      tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+      runs: [],
+      claim: 'The run reads why npm test failed before it runs it again.',
+    });
+    const budget = SearchBudget.of({
+      iterations: 1,
+      perIteration: 1,
+      repeats: 1,
+      ceiling: Money.of(1_000, 'USD'),
+    });
+    const session = Money.of(0.3, 'USD');
+    const plain = searchPlanOf(patternSearch(budget), session, null);
+    const marked = searchPlanOf(patternSearch(budget, claimed), session, null);
+
+    expect(claimed.claimMarksPerRun).toBe(2);
+    expect(claimed.forCanary().claimMarksPerRun).toBe(0);
+    expect(aim.claimMarksPerRun).toBe(0);
+    expect(marked.judging?.amount).toBeCloseTo(
+      (plain.judging?.amount ?? 0) * 3,
+      2,
+    );
+  });
+
   it('never expects more than the ceiling', () => {
     const plan = searchPlanOf(aSearch(), null);
 

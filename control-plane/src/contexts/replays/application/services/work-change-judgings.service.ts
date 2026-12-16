@@ -1,5 +1,6 @@
 import type { ChangeJudgePort } from '@replays/application/ports/change-judge.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
+import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import type { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
@@ -28,6 +29,7 @@ export class WorkChangeJudgings implements PendingJobsPort {
   constructor(
     private readonly judgings: ChangeJudgingRepository,
     private readonly judge: ChangeJudgePort,
+    private readonly ceilings: Pick<JudgedCeilings, 'stopsJudging'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     logger: LoggerPort,
@@ -105,6 +107,14 @@ export class WorkChangeJudgings implements PendingJobsPort {
   }
 
   private async judged(judging: ChangeJudging): Promise<ChangeJudging> {
+    // A session already asked for may finish; none is asked for a replay or search at its ceiling (R11-P1-78).
+    if (
+      !judging.awaitsSession &&
+      (await this.ceilings.stopsJudging(judging.runId, judging.attempt))
+    ) {
+      return judging.stoppedAtCeiling(this.clock.now());
+    }
+
     const judgment = await this.judge.judge({
       workspaceId: judging.workspaceId.value,
       round: judging.round,

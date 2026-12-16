@@ -30,6 +30,16 @@ export const replaySpentSoFar = (
   judging: readonly Money[],
 ): Money => replay.charged.plus(inCurrency(judging, replay.ceiling.currency));
 
+// A replay that reached its ceiling, or whose search did or spent it so far, starts no new judge session; one already asked for may finish (R11-P1-78).
+export const ceilingStopsJudging = (
+  replay: Pick<Replay, 'current'>,
+  search: Pick<Search, 'stopReason'> | null,
+  soFar: { readonly spent: Money; readonly ceiling: Money } | null,
+): boolean =>
+  replay.current === 'ceiling-reached' ||
+  search?.stopReason === 'ceiling-reached' ||
+  (soFar?.spent.meets(soFar.ceiling) ?? false);
+
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
 // How long a station shows what its last calibration cost once it ended.

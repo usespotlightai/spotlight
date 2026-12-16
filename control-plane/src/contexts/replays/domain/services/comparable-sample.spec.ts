@@ -333,6 +333,7 @@ describe('searchShortfall (DOP-54)', () => {
       price: live(0.82),
       calibrationTasks,
       patternTasks: 0,
+      claimMarks: 0,
     });
 
   it('names one ceiling that pays for calibrating first as well as comparing, so the next refusal does not ask for more', () => {
@@ -365,6 +366,7 @@ describe('searchShortfall (DOP-54)', () => {
         price: null,
         calibrationTasks: 10,
         patternTasks: 0,
+        claimMarks: 0,
       }),
     ).toBeNull();
   });
@@ -378,6 +380,7 @@ describe('searchShortfall (DOP-54)', () => {
         price: live(0.82),
         calibrationTasks: null,
         patternTasks,
+        claimMarks: 0,
       });
     const without = present(withPattern(5, 0));
     const pattern = present(withPattern(5, 20));
@@ -525,10 +528,10 @@ describe('judging on top of the ceiling (R10-13)', () => {
   });
 
   it('judges the pattern’s pairs once each, and twice when the seed calibrates the station', () => {
-    expect(patternSeedJudging(usd(0.25), 6, false, 3)).toEqual(usd(1.5));
+    expect(patternSeedJudging(usd(0.25), 6, false, 3, 0)).toEqual(usd(1.5));
     // Calibrating, it also judges the work of each of the 3 originals once (R11-P3-18).
-    expect(patternSeedJudging(usd(0.25), 6, true, 3)).toEqual(usd(3.75));
-    expect(patternSeedJudging(null, 6, true, 3)).toBeNull();
+    expect(patternSeedJudging(usd(0.25), 6, true, 3, 0)).toEqual(usd(3.75));
+    expect(patternSeedJudging(null, 6, true, 3, 0)).toBeNull();
   });
 });
 
@@ -566,7 +569,7 @@ describe('judging inside the ceiling (R10-21)', () => {
 
   it('starts a search that keeps part of its ceiling for judging, so runs and judging stay within it', () => {
     const asked = aBudget({ ceiling: 30, iterations: 1 });
-    const kept = judgedSearchBudget(asked, SPLIT, true, pricey(0.23));
+    const kept = judgedSearchBudget(asked, SPLIT, true, pricey(0.23), 0);
 
     expect(kept.ceiling).toEqual(usd(30));
     expect(kept.judgingPart.amount).toBeGreaterThan(12);
@@ -578,7 +581,7 @@ describe('judging inside the ceiling (R10-21)', () => {
     ).toBeCloseTo(kept.runCeiling.amount / 30, 2);
     // Unpriced, it keeps nothing and judging is only caught as it is spent.
     expect(
-      judgedSearchBudget(asked, SPLIT, true, pricey(null)).judgingPart,
+      judgedSearchBudget(asked, SPLIT, true, pricey(null), 0).judgingPart,
     ).toEqual(usd(0));
   });
 
@@ -589,12 +592,13 @@ describe('judging inside the ceiling (R10-21)', () => {
       calibrates: true,
       calibrationTasks: 10,
       patternTasks: 0,
+      claimMarks: 0,
     };
     const runsOnly = present(
       searchShortfall({ ...input, price: pricey(null) }),
     );
     const judged = present(searchShortfall({ ...input, price: pricey(0.23) }));
-    const kept = judgedSearchBudget(input.budget, SPLIT, true, pricey(0.23));
+    const kept = judgedSearchBudget(input.budget, SPLIT, true, pricey(0.23), 0);
 
     expect(runsOnly.judging).toBeNull();
     expect(judged.needed.amount).toBeCloseTo(
@@ -720,5 +724,85 @@ describe('the seed’s calibration (R11-P3-15)', () => {
         'USD',
       ),
     ).toBeNull();
+  });
+});
+
+describe('the marks of a pattern’s claim (R11-P1-78)', () => {
+  // Search 4c91781f: 30 tasks, each replayed 3 times by the seed, a 57 USD ceiling, a run about 0.134 USD and a session of its judge about 0.34 USD.
+  const SPLIT_30 = HeldOutSplit.drawn({
+    searchId: SearchId.of('search_1'),
+    entries: aSet(30).entries,
+    hash: sha256,
+  });
+  const ASKED = aBudget({
+    ceiling: 57,
+    iterations: 1,
+    perIteration: 1,
+    repeats: 1,
+  });
+  const PRICE: ConfigPrice = {
+    kind: 'priced',
+    perRun: usd(0.134),
+    p90: usd(0.2),
+    from: 'replay',
+    judging: usd(0.34),
+  };
+  const kept = (claimMarks: number) =>
+    judgedSearchBudget(ASKED, SPLIT_30, false, PRICE, claimMarks);
+  const shortOf = (budget: typeof ASKED, claimMarks: number) =>
+    searchShortfall({
+      budget,
+      split: SPLIT_30,
+      calibrates: false,
+      price: PRICE,
+      calibrationTasks: null,
+      patternTasks: 30,
+      claimMarks,
+    });
+  // What the seed's runs and every judging of them cost, at three sessions a run.
+  const seedSpend = (budget: typeof ASKED) => {
+    const runs = Math.floor(
+      budget.splitCeiling(SPLIT_30, false).seedReplay.amount / 0.134,
+    );
+
+    return runs * (0.134 + 3 * 0.34);
+  };
+
+  it('keeps three judging sessions for every run of a pattern search of 30 tasks, each replayed 3 times', () => {
+    expect(SPLIT_30.runs * ASKED.seedRepeats).toBe(90);
+    expect(kept(2).judgingPart).toEqual(
+      judgingPartOf(
+        usd(57),
+        judgingShareOf({
+          perRun: usd(0.134),
+          perSession: usd(0.34),
+          sessionsPerRun: 3,
+          unjudged: ASKED.unjudgedShare,
+        }),
+      ),
+    );
+    expect(patternSeedJudging(usd(0.25), 6, false, 3, 2)).toEqual(usd(4.5));
+  });
+
+  it('refuses 4c91781f before its seed, naming a ceiling whose seed and all its judging fit, where it once planned a seed past its ceiling', () => {
+    // Planning one session a run, its seed's runs judged three times took more than the whole ceiling.
+    expect(shortOf(ASKED, 0)).toBeNull();
+    expect(seedSpend(kept(0))).toBeGreaterThan(57);
+
+    const short = present(shortOf(ASKED, 2));
+    const raised = judgedSearchBudget(
+      ASKED.withCeiling(short.needed),
+      SPLIT_30,
+      false,
+      PRICE,
+      2,
+    );
+
+    expect(short.needed.amount).toBeGreaterThan(57);
+    expect(short.judging?.amount).toBeGreaterThan(short.needed.amount / 2);
+    expect(shortOf(ASKED.withCeiling(short.needed), 2)).toBeNull();
+    expect(seedSpend(raised)).toBeLessThanOrEqual(short.needed.amount);
+    // At 57 USD the seed it would plan is smaller, and fits with its judging.
+    expect(seedSpend(kept(2))).toBeLessThanOrEqual(57);
   });
 });

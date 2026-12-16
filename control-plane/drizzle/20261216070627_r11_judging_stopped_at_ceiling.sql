@@ -1,0 +1,1 @@
+ALTER TYPE "public"."replay_judging_failure" ADD VALUE 'stopped-before-judging';

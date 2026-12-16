@@ -1,6 +1,7 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { upperTailOf } from '@replays/domain/services/sign-test';
 import type { Block } from '@replays/domain/value-objects/block-shape';
+import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import {
@@ -270,6 +271,11 @@ export class PatternAim {
   // The claim the search's replays have the judge mark: none when it proposes for a canary, which replays none of the pattern's tasks.
   get judgedClaim(): string | null {
     return this.provesOnCanary ? null : this.claim;
+  }
+
+  // The judge marks that claim on every run of the search's replays, each mark a judging session beside the run's own (R11-P1-78).
+  get claimMarksPerRun(): number {
+    return nonEmpty(this.judgedClaim) ? CLAIM_ATTEMPTS.length : 0;
   }
 
   // The set entries a search splits: all of them, or, proposing for a canary, those outside the pattern's tasks, which no replay can show it on.

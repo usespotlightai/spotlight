@@ -1366,6 +1366,13 @@
       "when": 1797389872941,
       "tag": "20261216025752_r11_reviews_backfilled",
       "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1797404787394,
+      "tag": "20261216070627_r11_judging_stopped_at_ceiling",
+      "breakpoints": true
     }
   ]
 }

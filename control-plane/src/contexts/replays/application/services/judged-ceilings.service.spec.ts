@@ -141,3 +141,40 @@ describe('JudgedCeilings (R10-21)', () => {
     );
   });
 });
+
+describe('JudgedCeilings.stopsJudging (R11-P1-78)', () => {
+  it('starts no judge session once a replay’s runs and judging them met its ceiling', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run } = await calibrating(memory);
+    const ceilings = ceilingsFor(memory);
+
+    await judgedAt(memory, replay, 6.99);
+    expect(await ceilings.stopsJudging(run, 1)).toBe(false);
+
+    await judgedAt(memory, replay, 0.01);
+    expect(await ceilings.stopsJudging(run, 1)).toBe(true);
+    expect(await ceilings.stopsJudging(run, 3)).toBe(true);
+  });
+
+  it('starts none for a replay that ended at its ceiling, but leaves a judge proposal’s marks and a run of no replay alone', async () => {
+    const memory = new InMemoryReplays();
+    const { replay, run } = await calibrating(memory);
+    const ceilings = ceilingsFor(memory);
+
+    await judgedAt(memory, replay, 7);
+    await ceilings.judged({
+      workspaceId: 'workspace_1',
+      purpose: 'replays.change-judge',
+      key: run.value,
+    });
+
+    expect((await memory.replayRepository.find(replay.id))?.current).toBe(
+      'ceiling-reached',
+    );
+    expect(await ceilings.stopsJudging(run, 1)).toBe(true);
+    expect(await ceilings.stopsJudging(run, 5)).toBe(false);
+    expect(await ceilings.stopsJudging(RunId.of('run_elsewhere'), 1)).toBe(
+      false,
+    );
+  });
+});

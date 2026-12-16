@@ -1900,6 +1900,22 @@ describe('Replay', () => {
         expect(markedAs(null, claimMarked(false))).toEqual(['finished', null]);
       });
 
+      it('reads a run whose second mark stopped at the ceiling as telling nothing, not as a miss of the claim (R11-P1-78)', () => {
+        const once = searched()
+          .recordVerdict(run(0), REFERENCE_MET, later(63_000))
+          .recordClaimMark(run(0), 0, claimMarked(false), later(64_000));
+        const stopped = once.recordClaimMarkFailure(
+          run(0),
+          1,
+          'stopped-before-judging',
+          later(65_000),
+        );
+
+        expect(stopped.entries[0]?.claimJudgings).toHaveLength(2);
+        expect(stopped.entries[0]?.claimMarking).toBe(false);
+        expect(stopped.outcome().entries[0]?.claimShown).toBeNull();
+      });
+
       it('fails the marks with a judging that failed, so the run concludes without waiting for them', () => {
         const failed = searched().recordJudgingFailure(
           run(0),

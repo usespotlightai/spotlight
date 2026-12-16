@@ -8,16 +8,19 @@ import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/re
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
+  ceilingStopsJudging,
   replaySpentSoFar,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
 import {
   isProposalAttempt,
+  type JudgingAttempt,
   OWN_WORK_ATTEMPT,
 } from '@replays/domain/value-objects/judging-attempt';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 interface SpentSoFar {
   readonly spent: Money;
@@ -48,13 +51,7 @@ export class JudgedCeilings {
     }
 
     const run = round?.runId ?? this.pairJudge.roundOf(session)?.runId;
-    const judgment =
-      round?.judging === OWN_WORK_ATTEMPT
-        ? await this.ownWork.newestOf(round.runId)
-        : null;
-    const ran = judgment
-      ? await this.replays.find(judgment.replayId)
-      : run && (await this.replays.ranAs(run));
+    const ran = run && (await this.replayJudging(run, round?.judging ?? null));
 
     if (!ran || !ran.isDispatching) {
       return;
@@ -75,6 +72,50 @@ export class JudgedCeilings {
           : replay;
       },
     );
+  }
+
+  // Whether a judging of the run would start a judge session for a replay, or a search, already at its ceiling (R11-P1-78); a judge proposal's marks spend its own budget.
+  async stopsJudging(run: RunId, attempt: JudgingAttempt): Promise<boolean> {
+    if (isProposalAttempt(attempt)) {
+      return false;
+    }
+
+    const replay = await this.replayJudging(run, attempt);
+
+    if (!replay) {
+      return false;
+    }
+    if (ceilingStopsJudging(replay, null, null)) {
+      return true;
+    }
+
+    const search = replay.searchId
+      ? await this.searches.find(replay.searchId)
+      : null;
+
+    // What was spent is read only when the replay and its search do not already say.
+    if (ceilingStopsJudging(replay, search, null)) {
+      return true;
+    }
+
+    return (
+      replay.isDispatching &&
+      ceilingStopsJudging(replay, search, await this.spentSoFarOf(replay))
+    );
+  }
+
+  // The replay whose ceiling pays for judging the run: the calibration whose original it is, for its own work, else the one that ran it.
+  private async replayJudging(
+    run: RunId,
+    attempt: JudgingAttempt | null,
+  ): Promise<Replay | null> {
+    if (attempt === OWN_WORK_ATTEMPT) {
+      const judgment = await this.ownWork.newestOf(run);
+
+      return judgment ? this.replays.find(judgment.replayId) : null;
+    }
+
+    return this.replays.ranAs(run);
   }
 
   private async spentSoFarOf(replay: Replay): Promise<SpentSoFar | null> {

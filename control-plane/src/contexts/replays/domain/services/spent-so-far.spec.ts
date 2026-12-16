@@ -9,6 +9,7 @@ import {
   slots,
 } from '@replays/domain/replays.fake-spec';
 import {
+  ceilingStopsJudging,
   replaySpentSoFar,
   endedCalibrationsShownSince,
   searchSpentSoFar,
@@ -71,6 +72,42 @@ describe('endedCalibrationsShownSince (F10)', () => {
   it('shows a calibration that ended within the week', () => {
     expect(endedCalibrationsShownSince(NOW)).toEqual(
       new Date(NOW.getTime() - 7 * 24 * 60 * 60 * 1_000),
+    );
+  });
+});
+
+describe('ceilingStopsJudging (R11-P1-78)', () => {
+  const usd = (amount: number) => Money.of(amount, 'USD');
+  const running = { current: 'running' } as const;
+
+  it('stops judging a replay at its ceiling, or one of a search that stopped at its own', () => {
+    expect(
+      ceilingStopsJudging({ current: 'ceiling-reached' }, null, null),
+    ).toBe(true);
+    expect(
+      ceilingStopsJudging(running, { stopReason: 'ceiling-reached' }, null),
+    ).toBe(true);
+  });
+
+  it('stops judging once what was spent so far meets the ceiling, and not before', () => {
+    expect(
+      ceilingStopsJudging(
+        running,
+        { stopReason: null },
+        {
+          spent: usd(57),
+          ceiling: usd(57),
+        },
+      ),
+    ).toBe(true);
+    expect(
+      ceilingStopsJudging(running, null, {
+        spent: usd(56.99),
+        ceiling: usd(57),
+      }),
+    ).toBe(false);
+    expect(ceilingStopsJudging({ current: 'finished' }, null, null)).toBe(
+      false,
     );
   });
 });

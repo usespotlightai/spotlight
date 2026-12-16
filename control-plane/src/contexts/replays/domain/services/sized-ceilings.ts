@@ -29,14 +29,17 @@ export interface SearchNeedInput {
   readonly price: ConfigPrice | null;
   readonly calibrationTasks: number | null;
   readonly patternTasks: number;
+  // The marks of the pattern's claim the judge makes on every run beside judging it.
+  readonly claimMarks: number;
 }
 
-// Every run a search plans, the seed's at the live config's observed price and its candidates' with room for dearer runs, as readiness prices them, with the agent's share beside them, and judging them, the seed's twice when it calibrates.
+// Every run a search plans, the seed's at the live config's observed price and its candidates' with room for dearer runs, as readiness prices them, with the agent's share beside them, and judging them, the seed's twice when it calibrates, and each mark of the pattern's claim on every one (R11-P1-78).
 const plannedSearchCost = (
   budget: SearchBudget,
   split: HeldOutSplit,
   calibrates: boolean,
   price: Priced,
+  claimMarks: number,
 ): Money => {
   const runs = plannedSearchRuns(budget, split);
   const seedRuns = split.runs * budget.seedRepeats;
@@ -48,7 +51,7 @@ const plannedSearchCost = (
     price.judging &&
     judgingCost(
       price.judging,
-      runs +
+      runs * (1 + claimMarks) +
         (calibrates
           ? calibrationJudgingsOf(seedRuns, split.runs) - seedRuns
           : 0),
@@ -77,6 +80,7 @@ export const searchNeedOf = (input: SearchNeedInput): Money | null => {
     input.split,
     input.calibrates,
     price,
+    input.claimMarks,
   );
   const sized = input.budget.withCeiling(wholeCeilingOf(planned));
   const short = sized.affords(input.split, input.calibrates)
