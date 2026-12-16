@@ -26,6 +26,7 @@ const requestOf = (run: string) => ({
   teamId: TeamId.of('team_1'),
   criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
   reference: PINNED,
+  judgedBy: 'judge_1',
 });
 
 describe('RequestChangeJudging', () => {

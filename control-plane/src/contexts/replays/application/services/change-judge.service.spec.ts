@@ -1,7 +1,13 @@
 import type { ChangeJudgeRequest } from '@replays/application/ports/change-judge-sessions.port';
 import type { JudgedRun } from '@replays/application/ports/judged-runs.port';
 import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+} from '@replays/application/ports/judges.fake-spec';
+import {
+  SESSION_REFUSED,
   SESSION_WAITING,
+  type SessionRefused,
   type SessionFailed,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
@@ -79,7 +85,7 @@ const ROUND = ChangeJudgingRound.of({
 const judging = async (
   answer: (
     request: ChangeJudgeRequest,
-  ) => Promise<Verdict | SessionFailed | SessionWaiting>,
+  ) => Promise<Verdict | SessionFailed | SessionWaiting | SessionRefused>,
   options: {
     criteria?: JudgeCriteria;
     accepted?: JudgedRun | null;
@@ -137,6 +143,8 @@ const judging = async (
   );
   const judged = await judge.judge({
     workspaceId: 'workspace_1',
+    judge: A_JUDGE,
+    judgeProfile: A_JUDGE_PROFILE,
     round: ROUND,
     criteria: options.criteria ?? CRITERIA,
     reference: RunId.of('original_1'),
@@ -155,7 +163,9 @@ const judging = async (
   };
 };
 
-const settled = (answer: ChangeJudgment | SessionWaiting): ChangeJudgment => {
+const settled = (
+  answer: ChangeJudgment | SessionWaiting | SessionRefused,
+): ChangeJudgment => {
   if ('status' in answer) {
     throw new Error('expected a settled judgment');
   }
@@ -440,6 +450,12 @@ describe('ChangeJudge', () => {
     const { answered: waiting } = await judging(async () => SESSION_WAITING);
 
     expect(waiting).toEqual(SESSION_WAITING);
+  });
+
+  it('answers refused when runs refused the judge’s run, so the judging is held rather than failed', async () => {
+    const { answered } = await judging(async () => SESSION_REFUSED);
+
+    expect(answered).toEqual(SESSION_REFUSED);
   });
 
   it('says why a judgment failed', async () => {

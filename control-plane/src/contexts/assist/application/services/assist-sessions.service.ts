@@ -1,6 +1,6 @@
 import type { AssistResultSubmitted } from '@assist/application/dto/assist-result.dto';
 import type {
-  AssistModel,
+  AssistRunsOn,
   AssistOrder,
   AssistSessionsPort,
   AssistState,
@@ -20,6 +20,7 @@ import type { AssistFailureReason } from '@assist/domain/value-objects/assist-fa
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
+import type { SessionRunsOn } from '@assist/domain/value-objects/session-runs-on';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -34,6 +35,24 @@ const SAVE_TRIES = 3;
 
 const RETIRED = 'Spotlight no longer orders this assist session.';
 
+const sessionRunsOnOf = (runsOn: AssistRunsOn): SessionRunsOn => ({
+  harness: runsOn.harness,
+  profile: {
+    key: runsOn.profile.key,
+    rules: runsOn.profile.rules.map((each) => ({ ...each })),
+    mcpServers: runsOn.profile.mcpServers.map((each) => ({
+      ...each,
+      args: [...each.args],
+      env: { ...each.env },
+    })),
+    native: { ...runsOn.profile.native },
+    secrets: [...runsOn.profile.secrets],
+    sandboxEnv: runsOn.profile.sandboxEnv.map((each) => ({ ...each })),
+  },
+  model: runsOn.model,
+  effort: runsOn.effort,
+});
+
 export interface AssistResultSubmission {
   readonly runId: string;
   readonly runnerId: string;
@@ -44,7 +63,8 @@ export interface AssistRunRequest {
   readonly runId: string;
   readonly briefing: string;
   readonly files: Readonly<Record<string, string>>;
-  readonly models: Readonly<Record<string, AssistModel>> | null;
+  readonly runsOn: AssistRunsOn | null;
+  readonly pinnedModelsOnly?: boolean;
 }
 
 export interface AssistRunEnding {
@@ -66,7 +86,7 @@ const FAILURE_OF: Readonly<
 > = {
   'no-harness': 'no-harness',
   'base-run-elsewhere': 'base-run-elsewhere',
-  refused: 'run-failed',
+  refused: 'run-refused',
 };
 
 const problemOf = (issue: ResultIssue): ConfigurationProblem =>
@@ -116,7 +136,7 @@ export class AssistSessions implements AssistSessionsPort {
       resultSchema: order.resultSchema,
       briefing: order.briefing,
       files: order.files,
-      models: order.models ?? null,
+      runsOn: order.runsOn ? sessionRunsOnOf(order.runsOn) : null,
       at: this.clock.now(),
     });
 
@@ -144,6 +164,11 @@ export class AssistSessions implements AssistSessionsPort {
       return;
     }
 
+    if (request.pinnedModelsOnly === true) {
+      await this.sessions.save(session.failedOnPinnedModels(this.clock.now()));
+      return;
+    }
+
     const enqueued = await this.runs.enqueue({
       run: session.run,
       session: session.id,
@@ -152,7 +177,7 @@ export class AssistSessions implements AssistSessionsPort {
       basedOn: session.basedOn,
       briefing: request.briefing,
       files: request.files,
-      models: request.models,
+      runsOn: request.runsOn,
     });
 
     await this.sessions.save(

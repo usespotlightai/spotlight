@@ -2,6 +2,7 @@ import type {
   StationChangeTestOutcome,
   StationChangeTestRequest,
 } from '@replays/application/contracts/station-change-tests.contract';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import {
@@ -64,6 +65,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -181,6 +183,7 @@ const tests = () => {
       IDS,
       clock,
       TRANSACTION,
+      judgesReading(),
     ),
     memory.months(),
     snapshotsFor(memory, suppliers),
@@ -291,6 +294,7 @@ const judgedTwice = async (
     LIVE_FINGERPRINT,
   );
   const started = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of('replay_calibration'),
     set: aSet(10).snapshot,
     candidate: live.asReplayed,
@@ -642,6 +646,7 @@ describe('StationChangeTests', () => {
     await memory.replayRepository.add(
       replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_pricey'),
           set: aSet(10).snapshot,
           candidate: live.asReplayed,
@@ -807,6 +812,7 @@ describe('StationChangeTests', () => {
     );
     const replayed = replayedAs(
       Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_pricey'),
         set: aSet(10).snapshot,
         candidate: live.asReplayed,

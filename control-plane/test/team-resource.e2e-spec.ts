@@ -360,6 +360,7 @@ describe('a team, created through the resource API (e2e)', () => {
       'replays.delete-search-schedules-of-deleted-team',
       'replays.delete-searches-of-deleted-team',
       'replays.delete-side-by-side-judgings-of-deleted-team',
+      'replays.forget-judge-refusals-of-deleted-team',
       'work.delete-chats-of-deleted-team',
       'work.delete-notices-of-deleted-team',
       'work.forget-welcome-of-deleted-team',

@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
@@ -10,6 +11,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import { needsBaseline } from '@replays/domain/services/baseline';
 import { checkJudgingPart } from '@replays/domain/services/replay-check-plan';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { judgeIfSet } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -32,6 +34,7 @@ export class EnsureCheckBaselines implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async processDue(): Promise<void> {
@@ -120,8 +123,16 @@ export class EnsureCheckBaselines implements PendingJobsPort {
           return false;
         }
 
+        // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+        const judge = judgeIfSet(await this.judges.of(locked.station.teamId));
+
+        if (!judge) {
+          return false;
+        }
+
         await this.replays.add(
           Replay.start({
+            judge,
             id: ReplayId.of(this.ids.generate()),
             set: locked.snapshot,
             candidate: snapshot.asReplayed,

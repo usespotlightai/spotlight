@@ -1,4 +1,4 @@
-import type { AssistModel } from '@assist/application/ports/assist-sessions.port';
+import type { AssistRunsOn } from '@assist/application/ports/assist-sessions.port';
 import type { AssistHarness } from '@assist/domain/aggregates/assist-session.aggregate';
 import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
@@ -27,8 +27,8 @@ export interface AssistRunOrder {
   readonly basedOn: RunId;
   readonly briefing: string;
   readonly files: Readonly<Record<string, string>>;
-  // By harness, in place of the base run's model and effort; null takes the base run's.
-  readonly models: Readonly<Record<string, AssistModel>> | null;
+  // In place of the base run's harness, model and effort, with a harness profile; null takes the base run's.
+  readonly runsOn: AssistRunsOn | null;
 }
 
 export type AssistRunEnqueueing =

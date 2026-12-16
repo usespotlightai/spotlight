@@ -21,6 +21,7 @@ import {
   type JudgeBudgetWaitKind,
 } from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
+import { JudgeStatusResponseDto } from '@replays/presentation/http/dto/judge-status.response.dto';
 
 export class NotSearchableResponseDto {
   @ApiProperty({ enum: NOT_SEARCHABLE_KINDS })
@@ -185,6 +186,9 @@ export class StationSearchabilityResponseDto {
   })
   readonly judgeWait: JudgeBudgetWaitResponseDto | null;
 
+  @ApiProperty({ type: JudgeStatusResponseDto })
+  readonly judge: JudgeStatusResponseDto;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -201,5 +205,6 @@ export class StationSearchabilityResponseDto {
     this.judgeWait =
       searchability.judgeWait &&
       new JudgeBudgetWaitResponseDto(searchability.judgeWait);
+    this.judge = new JudgeStatusResponseDto(searchability.judge);
   }
 }

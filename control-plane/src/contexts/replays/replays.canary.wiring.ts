@@ -37,6 +37,10 @@ import {
   type ConfigRepositoryPort,
 } from '@replays/application/ports/config-repository.port';
 import {
+  JUDGES,
+  type JudgesPort,
+} from '@replays/application/ports/judges.port';
+import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
 } from '@replays/application/ports/lines.port';
@@ -154,6 +158,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       CLOCK,
       LOGGER,
+      JUDGES,
     ],
     useFactory: (
       canaries: DrizzleCanaryRepository,
@@ -168,6 +173,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
+      judges: JudgesPort,
     ) =>
       new StartCanary(
         canaries,
@@ -182,6 +188,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
         ids,
         clock,
         logger,
+        judges,
       ),
   },
   {

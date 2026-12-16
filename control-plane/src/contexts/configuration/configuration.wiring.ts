@@ -7,15 +7,26 @@ import { CreateSkillHandler } from '@configuration/application/commands/handlers
 import { DeleteHarnessProfileHandler } from '@configuration/application/commands/handlers/delete-harness-profile.handler';
 import { DeleteSkillHandler } from '@configuration/application/commands/handlers/delete-skill.handler';
 import { LockTerraformStateHandler } from '@configuration/application/commands/handlers/lock-terraform-state.handler';
+import {
+  CreateTeamJudgeHandler,
+  DeleteTeamJudgeHandler,
+  UpdateTeamJudgeHandler,
+} from '@configuration/application/commands/handlers/team-judge.handlers';
 import { UnlockTerraformStateHandler } from '@configuration/application/commands/handlers/unlock-terraform-state.handler';
 import { UpdateHarnessProfileHandler } from '@configuration/application/commands/handlers/update-harness-profile.handler';
 import { UpdateSkillHandler } from '@configuration/application/commands/handlers/update-skill.handler';
 import { WriteTerraformStateHandler } from '@configuration/application/commands/handlers/write-terraform-state.handler';
 import { LockTerraformStateCommand } from '@configuration/application/commands/lock-terraform-state.command';
+import {
+  CreateTeamJudgeCommand,
+  DeleteTeamJudgeCommand,
+  UpdateTeamJudgeCommand,
+} from '@configuration/application/commands/team-judge.commands';
 import { UnlockTerraformStateCommand } from '@configuration/application/commands/unlock-terraform-state.command';
 import { UpdateHarnessProfileCommand } from '@configuration/application/commands/update-harness-profile.command';
 import { UpdateSkillCommand } from '@configuration/application/commands/update-skill.command';
 import { WriteTerraformStateCommand } from '@configuration/application/commands/write-terraform-state.command';
+import { CONFIGURATION_EVENT_MAPPERS } from '@configuration/application/integration-events/configuration.event-mappers';
 import {
   EXPORTABLE_MEMORY_SETS,
   type ExportableMemorySetsPort,
@@ -64,6 +75,7 @@ import {
 } from '@configuration/application/ports/skill-resources.port';
 import { STATION_SOURCE_EDITS } from '@configuration/application/ports/station-source-edits.port';
 import { TEAM_CONFIGURATION } from '@configuration/application/ports/team-configuration.port';
+import { TEAM_JUDGE_READINGS } from '@configuration/application/ports/team-judge-readings.port';
 import { TEAM_SKILL_KEYS } from '@configuration/application/ports/team-skill-keys.port';
 import {
   TERRAFORM_PROVIDER_PIN,
@@ -82,6 +94,11 @@ import { ReadHarnessProfileHandler } from '@configuration/application/queries/ha
 import { ReadSkillHandler } from '@configuration/application/queries/handlers/read-skill.handler';
 import { ReadTerraformStateHandler } from '@configuration/application/queries/handlers/read-terraform-state.handler';
 import { ResourceConfigurationHandler } from '@configuration/application/queries/handlers/resource-configuration.handler';
+import {
+  ImportTeamJudgeHandler,
+  ListTeamJudgesHandler,
+  ReadTeamJudgeHandler,
+} from '@configuration/application/queries/handlers/team-judge.handlers';
 import { TeamSkillsHandler } from '@configuration/application/queries/handlers/team-skills.handler';
 import { WorkspaceConfigurationHandler } from '@configuration/application/queries/handlers/workspace-configuration.handler';
 import { ImportHarnessProfileQuery } from '@configuration/application/queries/import-harness-profile.query';
@@ -92,6 +109,11 @@ import { ReadHarnessProfileQuery } from '@configuration/application/queries/read
 import { ReadSkillQuery } from '@configuration/application/queries/read-skill.query';
 import { ReadTerraformStateQuery } from '@configuration/application/queries/read-terraform-state.query';
 import { ResourceConfigurationQuery } from '@configuration/application/queries/resource-configuration.query';
+import {
+  ImportTeamJudgeQuery,
+  ListTeamJudgesQuery,
+  ReadTeamJudgeQuery,
+} from '@configuration/application/queries/team-judge.queries';
 import { TeamSkillsQuery } from '@configuration/application/queries/team-skills.query';
 import { WorkspaceConfigurationQuery } from '@configuration/application/queries/workspace-configuration.query';
 import { DeleteTeamProfiles } from '@configuration/application/services/delete-team-profiles.service';
@@ -105,6 +127,7 @@ import { ReadySkills } from '@configuration/application/services/ready-skills.se
 import { SkillViews } from '@configuration/application/services/skill-views.service';
 import { StationReferences } from '@configuration/application/services/station-references.service';
 import { TeamConfiguration } from '@configuration/application/services/team-configuration.service';
+import { TeamJudgeReadings } from '@configuration/application/services/team-judge-readings.service';
 import { TeamSkillKeys } from '@configuration/application/services/team-skill-keys.service';
 import { TeamSkillReading } from '@configuration/application/services/team-skill-reading.service';
 import { TerraformStates } from '@configuration/application/services/terraform-states.service';
@@ -115,11 +138,20 @@ import {
 import type { SkillDefinitionRepository } from '@configuration/domain/repositories/skill-definition.repository';
 import { SKILL_DEFINITIONS } from '@configuration/domain/repositories/skill-definition.repository';
 import {
+  TEAM_JUDGES,
+  type TeamJudgeRepository,
+} from '@configuration/domain/repositories/team-judge.repository';
+import {
   TERRAFORM_STATES,
   type TerraformStateRepository,
 } from '@configuration/domain/repositories/terraform-state.repository';
+import type { JudgeHarnessCheck } from '@configuration/domain/services/judge-harness-check';
 import { BuiltInSkills } from '@configuration/infrastructure/acl/built-in-skills.adapter';
 import { HarnessReviewOfRuns } from '@configuration/infrastructure/acl/harness-review.adapter';
+import {
+  JUDGE_HARNESS_CHECK,
+  JudgeHarnesses,
+} from '@configuration/infrastructure/acl/judge-harness-check.adapter';
 import { StationProfiles } from '@configuration/infrastructure/acl/station-profiles.adapter';
 import { StationSkillTools } from '@configuration/infrastructure/acl/station-skill-tools.adapter';
 import { TeamSkills } from '@configuration/infrastructure/acl/team-skills.adapter';
@@ -131,10 +163,12 @@ import { DrizzleHarnessProfileDependents } from '@configuration/infrastructure/p
 import { DrizzleHarnessProfileResources } from '@configuration/infrastructure/persistence/drizzle/readers/harness-profile-resources.reader';
 import { DrizzleSkillDependents } from '@configuration/infrastructure/persistence/drizzle/readers/skill-dependents.reader';
 import { DrizzleSkillResources } from '@configuration/infrastructure/persistence/drizzle/readers/skill-resources.reader';
+import { DrizzleTeamJudgeDependents } from '@configuration/infrastructure/persistence/drizzle/readers/team-judge-dependents.reader';
 import { DrizzleTeamSkillFolders } from '@configuration/infrastructure/persistence/drizzle/readers/team-skill-folders.reader';
 import { DrizzleTerraformStateReader } from '@configuration/infrastructure/persistence/drizzle/readers/terraform-state.reader';
 import { DrizzleHarnessProfiles } from '@configuration/infrastructure/persistence/drizzle/repositories/harness-profiles.repository';
 import { DrizzleSkillDefinitions } from '@configuration/infrastructure/persistence/drizzle/repositories/skill-definitions.repository';
+import { DrizzleTeamJudges } from '@configuration/infrastructure/persistence/drizzle/repositories/team-judges.repository';
 import { DrizzleTerraformStates } from '@configuration/infrastructure/persistence/drizzle/repositories/terraform-states.repository';
 import { HarnessProfileCompiler } from '@configuration/infrastructure/profiles/harness-profile.compile';
 import { BuiltInSkillFiles } from '@configuration/infrastructure/skills/built-in-skill-files';
@@ -148,6 +182,7 @@ import { HarnessProfileResourceController } from '@configuration/presentation/ht
 import { LocalSkillController } from '@configuration/presentation/http/controllers/local-skill.controller';
 import { SkillResourceController } from '@configuration/presentation/http/controllers/skill-resource.controller';
 import { SkillController } from '@configuration/presentation/http/controllers/skill.controller';
+import { TeamJudgeResourceController } from '@configuration/presentation/http/controllers/team-judge-resource.controller';
 import { TerraformStateController } from '@configuration/presentation/http/controllers/terraform-state.controller';
 import { TerraformController } from '@configuration/presentation/http/controllers/terraform.controller';
 import {
@@ -180,12 +215,21 @@ import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
+import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { s3ClientsOf } from '@platform/storage/s3-clients';
 import {
   RUNNER_CONFIGURATION,
   type RunnerConfigurationPort,
 } from '@runners/application/ports/runner-configuration.port';
+import {
+  HARNESS_COMMANDS,
+  type HarnessCommandsPort,
+} from '@runs/application/ports/harness-commands.port';
+import {
+  HARNESS_LAUNCH,
+  type HarnessLaunchPort,
+} from '@runs/application/ports/harness-launch.port';
 import {
   HARNESS_PROFILE_REVIEW,
   type HarnessProfileReviewPort,
@@ -236,6 +280,7 @@ export const CONFIGURATION_CONTROLLERS: readonly Type[] = [
   LocalSkillController,
   SkillResourceController,
   HarnessProfileResourceController,
+  TeamJudgeResourceController,
   TerraformController,
   TerraformStateController,
 ];
@@ -308,6 +353,13 @@ const adapters: Provider[] = [
       new HarnessProfileCompiler(review),
   },
   { provide: HARNESS_PROFILES, useClass: DrizzleHarnessProfiles },
+  { provide: TEAM_JUDGES, useClass: DrizzleTeamJudges },
+  {
+    provide: JUDGE_HARNESS_CHECK,
+    inject: [HARNESS_COMMANDS, HARNESS_LAUNCH],
+    useFactory: (commands: HarnessCommandsPort, launch: HarnessLaunchPort) =>
+      new JudgeHarnesses(commands, launch),
+  },
   {
     provide: HARNESS_PROFILE_RESOURCES,
     useClass: DrizzleHarnessProfileResources,
@@ -332,6 +384,7 @@ const adapters: Provider[] = [
       HOOK_CONFIGS,
       HARNESS_PROFILE_RESOURCES,
       HarnessProfileViews,
+      TEAM_JUDGES,
       SECRET_CONFIGURATION,
       RUNNER_CONFIGURATION,
       OIDC_TRUST_CONFIGURATION,
@@ -347,6 +400,7 @@ const adapters: Provider[] = [
       hooks: HookConfigsPort,
       profiles: HarnessProfileResourcesPort,
       profileViews: HarnessProfileViews,
+      judges: TeamJudgeRepository,
       secrets: SecretConfigurationPort,
       runners: RunnerConfigurationPort,
       oidcTrusts: OidcTrustConfigurationPort,
@@ -362,6 +416,7 @@ const adapters: Provider[] = [
         hooks,
         profiles,
         profileViews,
+        judges,
         secrets,
         runners,
         oidcTrusts,
@@ -465,8 +520,51 @@ const handlers: Provider[] = [
   ...bindCommandHandler(
     DeleteHarnessProfileCommand,
     DeleteHarnessProfileHandler,
-    [WORKSPACE_ACCESS, HARNESS_PROFILES, StationReferences, TRANSACTION],
+    [
+      WORKSPACE_ACCESS,
+      HARNESS_PROFILES,
+      StationReferences,
+      TEAM_JUDGES,
+      TRANSACTION,
+    ],
   ),
+  ...bindCommandHandler(CreateTeamJudgeCommand, CreateTeamJudgeHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    HARNESS_PROFILES,
+    JUDGE_HARNESS_CHECK,
+    TEAM_JUDGES,
+    IDEMPOTENT_CREATES,
+    ID_GENERATOR,
+    TRANSACTION,
+  ]),
+  ...bindCommandHandler(UpdateTeamJudgeCommand, UpdateTeamJudgeHandler, [
+    WORKSPACE_ACCESS,
+    HARNESS_PROFILES,
+    JUDGE_HARNESS_CHECK,
+    TEAM_JUDGES,
+    TRANSACTION,
+  ]),
+  ...bindCommandHandler(DeleteTeamJudgeCommand, DeleteTeamJudgeHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_JUDGES,
+    TRANSACTION,
+  ]),
+  ...bindQueryHandler(ReadTeamJudgeQuery, ReadTeamJudgeHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    TEAM_JUDGES,
+  ]),
+  ...bindQueryHandler(ImportTeamJudgeQuery, ImportTeamJudgeHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    TEAM_JUDGES,
+  ]),
+  ...bindQueryHandler(ListTeamJudgesQuery, ListTeamJudgesHandler, [
+    WORKSPACE_ACCESS,
+    TEAM_DIRECTORY,
+    TEAM_JUDGES,
+  ]),
   ...bindQueryHandler(ReadHarnessProfileQuery, ReadHarnessProfileHandler, [
     WORKSPACE_ACCESS,
     HARNESS_PROFILE_RESOURCES,
@@ -515,6 +613,7 @@ const handlers: Provider[] = [
       RUNNER_CONFIGURATION,
       OIDC_TRUST_CONFIGURATION,
       ExportableConfigurations,
+      TEAM_JUDGES,
     ],
   ),
   ...bindQueryHandler(ImportSkillQuery, ImportSkillHandler, [
@@ -541,22 +640,35 @@ const published: Provider[] = [
   },
   DrizzleSkillDependents,
   DrizzleHarnessProfileDependents,
+  DrizzleTeamJudgeDependents,
   {
     provide: CONFIGURATION_DEPENDENTS,
     inject: [
       TEAM_DEPENDENTS,
       DrizzleSkillDependents,
       DrizzleHarnessProfileDependents,
+      DrizzleTeamJudgeDependents,
     ],
     useFactory: (
       dependents: TeamDependentsPort,
       skills: DrizzleSkillDependents,
       profiles: DrizzleHarnessProfileDependents,
+      judges: DrizzleTeamJudgeDependents,
     ) => {
       dependents.register(skills);
       dependents.register(profiles);
+      dependents.register(judges);
       return true;
     },
+  },
+  {
+    provide: TEAM_JUDGE_READINGS,
+    inject: [TEAM_JUDGES, HARNESS_PROFILES, JUDGE_HARNESS_CHECK],
+    useFactory: (
+      judges: TeamJudgeRepository,
+      profiles: HarnessProfileRepository,
+      harnesses: JudgeHarnessCheck,
+    ) => new TeamJudgeReadings(judges, profiles, harnesses),
   },
   {
     provide: PROFILE_SECRET_USES,
@@ -614,6 +726,7 @@ export const CONFIGURATION_PROVIDERS: readonly Provider[] = [
     provide: CONFIGURATION_EVENTS,
     inject: [
       PayloadTypes,
+      IntegrationEventMappers,
       EventSubscribers,
       SKILL_DEFINITIONS,
       HARNESS_PROFILES,
@@ -623,6 +736,7 @@ export const CONFIGURATION_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       types: PayloadTypes,
+      mappers: IntegrationEventMappers,
       subscribers: EventSubscribers,
       skills: SkillDefinitionRepository,
       profiles: HarnessProfileRepository,
@@ -631,6 +745,7 @@ export const CONFIGURATION_PROVIDERS: readonly Provider[] = [
       bodies: TerraformStateBodiesPort,
     ) => {
       types.register('configuration', CONFIGURATION_PAYLOAD_TYPES);
+      mappers.register(CONFIGURATION_EVENT_MAPPERS);
       subscribers.register(
         configurationSubscribers(
           new DeleteTeamSkills(skills, transaction),

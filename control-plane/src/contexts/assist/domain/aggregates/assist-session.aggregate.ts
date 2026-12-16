@@ -11,7 +11,10 @@ import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import type { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
 import type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
-import type { SessionModel } from '@assist/domain/value-objects/session-model';
+import {
+  assertRunnable,
+  type SessionRunsOn,
+} from '@assist/domain/value-objects/session-runs-on';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import {
@@ -78,9 +81,13 @@ export class AssistSession extends EventRecorder {
     resultSchema: JsonObject;
     briefing: string;
     files: Readonly<Record<string, string>>;
-    models?: Readonly<Record<string, SessionModel>> | null;
+    runsOn?: SessionRunsOn | null;
     at: Date;
   }): AssistSession {
+    if (input.runsOn) {
+      assertRunnable(input.runsOn);
+    }
+
     const ordered = AssistSession.rehydrate({
       id: input.id,
       workspaceId: input.workspaceId,
@@ -106,7 +113,7 @@ export class AssistSession extends EventRecorder {
         input.run,
         input.briefing,
         { ...input.files },
-        input.models ? { ...input.models } : null,
+        input.runsOn ? { ...input.runsOn } : null,
       ),
     );
 
@@ -242,6 +249,11 @@ export class AssistSession extends EventRecorder {
         settledAt: at,
       },
     });
+  }
+
+  /** Fails a session ordered before sessions named their judge, as a failed run, so its requester asks again on the team's judge. */
+  failedOnPinnedModels(at: Date): AssistSession {
+    return this.failed('run-failed', at);
   }
 
   failed(reason: AssistFailureReason, at: Date): AssistSession {

@@ -2,6 +2,7 @@ import type {
   CanarySettings,
   CanaryStationsPort,
 } from '@replays/application/ports/canary-stations.port';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
@@ -29,6 +30,7 @@ import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { heldBecause } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -42,6 +44,7 @@ const DAY_MS = 24 * 60 * 60_000;
 
 const CANARY_REFUSALS = [
   'pull-request-not-open',
+  'judging-held',
   'canary-off',
   'live-changed',
   'station-has-canary',
@@ -112,6 +115,7 @@ export class StartCanary {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   // Whether a canary of the pull request could run and decide in the line's window, asked before it opens.
@@ -149,6 +153,13 @@ export class StartCanary {
 
     if (pullRequest?.current !== 'opened' || !basedOn || !proposing) {
       return refused('pull-request-not-open');
+    }
+
+    // A canary's runs are judged, so none starts while judging is held: nothing is spent that cannot be judged.
+    const held = heldBecause(await this.judges.of(pullRequest.teamId));
+
+    if (held !== null) {
+      return refused('judging-held', held);
     }
 
     const { searchId, candidateId } = pullRequest;

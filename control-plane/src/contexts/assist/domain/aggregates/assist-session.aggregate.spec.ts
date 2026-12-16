@@ -9,6 +9,7 @@ import { AssistResultNotAcceptedError } from '@assist/domain/exceptions/assist-r
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
+import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -59,6 +60,43 @@ const settledEvents = (session: AssistSession) =>
 
 describe('AssistSession', () => {
   describe('ordering', () => {
+    it('refuses to run on a profile that names a secret by no secret name', () => {
+      expect(() =>
+        AssistSession.order({
+          id: AssistSessionId.of('assist_1'),
+          workspaceId: WorkspaceId.of('ws_1'),
+          purpose: AssistPurpose.of('replays.change-judge'),
+          key: AssistSessionKey.of('judging:run_1:1'),
+          basedOn: RunId.of('run_1'),
+          run: RunId.of('run_2'),
+          resultSchema: SCHEMA,
+          briefing: 'Judge the run.',
+          files: {},
+          runsOn: {
+            harness: 'codex',
+            profile: {
+              key: 'careful',
+              rules: [],
+              mcpServers: [],
+              native: {},
+              secrets: ['not a secret'],
+              sandboxEnv: [],
+            },
+            model: 'gpt-5',
+            effort: 'xhigh',
+          },
+          at: at(0),
+        }),
+      ).toThrow(InvalidIdentifierError);
+    });
+
+    it('fails a session that pinned only its model as a failed run, so it is asked again', () => {
+      expect(order().failedOnPinnedModels(at(1)).progress).toMatchObject({
+        kind: 'failed',
+        reason: 'run-failed',
+      });
+    });
+
     it('waits from the moment it is ordered, and asks for its run to be queued', () => {
       const session = order();
       const [event] = session.pullEvents();

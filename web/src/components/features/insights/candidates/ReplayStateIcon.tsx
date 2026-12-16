@@ -8,7 +8,12 @@ import {
 
 import { WithTooltip } from '@/components/shared/WithTooltip';
 import { nonEmpty } from '@/lib/non-empty';
-import { formatState, type ReplayState, stateNote } from '@/lib/replay-words';
+import {
+  formatState,
+  type ReplayState,
+  type ReplayStopCause,
+  stateNote,
+} from '@/lib/replay-words';
 import { cn } from '@/lib/utils';
 
 type ShownState = Exclude<ReplayState, 'finished'>;
@@ -23,9 +28,15 @@ const ICONS: Record<ShownState, { icon: LucideIcon; className: string }> = {
   'ceiling-reached': { icon: CircleAlert, className: 'text-destructive' },
 };
 
-export function ReplayStateIcon({ state }: { state: ShownState }) {
+export function ReplayStateIcon({
+  state,
+  stoppedBecause = null,
+}: {
+  state: ShownState;
+  stoppedBecause?: ReplayStopCause | null;
+}) {
   const { icon: Icon, className } = ICONS[state];
-  const note = stateNote(state);
+  const note = stateNote(state, stoppedBecause);
 
   return (
     <WithTooltip

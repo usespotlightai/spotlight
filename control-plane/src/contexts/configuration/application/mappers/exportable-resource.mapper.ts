@@ -3,6 +3,7 @@ import type {
   ExportableWorkingCopies,
 } from '@configuration/application/dto/exportable-configuration.dto';
 import type { HarnessProfileResourceDto } from '@configuration/application/dto/harness-profile-resource.dto';
+import type { TeamJudgeResourceDto } from '@configuration/application/dto/team-judge-resource.dto';
 import type { ExportableMemorySet } from '@configuration/application/ports/exportable-memory-sets.port';
 import type { HookConfig } from '@configuration/application/ports/hook-configs.port';
 import type { IntegrationConfig } from '@configuration/application/ports/integration-configs.port';
@@ -173,6 +174,20 @@ export const ExportableResourceMapper = {
         path: set.source.path,
       },
       files: set.files,
+    };
+  },
+
+  judge(teamKey: string, judge: TeamJudgeResourceDto): ExportableResourceDto {
+    return {
+      kind: 'team-judge',
+      ownedBy: 'team',
+      id: judge.id,
+      address: judge.address,
+      teamKey,
+      harness: judge.harness,
+      profile: judge.profile,
+      model: judge.model,
+      effort: judge.effort,
     };
   },
 

@@ -39,7 +39,10 @@ import {
   REPLAY_STATES,
   type ReplayEndState,
 } from '@replays/domain/value-objects/replay-state';
-import { REPLAY_STOP_CAUSES } from '@replays/domain/value-objects/replay-stop-cause';
+import {
+  REPLAY_STOP_CAUSES,
+  type ReplayStopCause,
+} from '@replays/domain/value-objects/replay-stop-cause';
 import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -514,6 +517,8 @@ export interface StoredOutcomeEntry {
 
 export interface StoredReplayOutcome {
   readonly repeats: number;
+  // Why Spotlight stopped it; absent on outcomes stored before judge-changed stops.
+  readonly stoppedBecause?: ReplayStopCause | null;
   readonly calibration: boolean;
   readonly rubricVersion: string | null;
   readonly currency: string;
@@ -654,6 +659,8 @@ export const replay = pgTable(
     checked: boolean('checked').notNull(),
     rubricVersion: text('rubric_version'),
     scoringHash: text('scoring_hash').notNull(),
+    // The team judge the replay was started under, whose verdicts alone count for it; null before team judges.
+    judgedBy: text('judged_by'),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
     // The part of the ceiling kept for judging its runs, in its currency (R10-21).
@@ -1276,6 +1283,8 @@ export const changeJudging = pgTable(
     mustHold: jsonb('must_hold').$type<string[]>().notNull().default([]),
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
+    // The team judge whose sessions alone judge it; null until its first session when no reading names one.
+    judgedBy: text('judged_by'),
     queuedAt: timestamptz('queued_at').notNull(),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
@@ -1340,6 +1349,8 @@ export const sideBySideJudging = pgTable(
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
     shownOrder: pairOrder('shown_order').notNull(),
+    // The team judge whose sessions alone judge it; null until its first session when no reading names one.
+    judgedBy: text('judged_by'),
     queuedAt: timestamptz('queued_at').notNull(),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
@@ -1552,6 +1563,13 @@ export const judgeBudgetWaitKind = pgEnum(
 );
 
 // The judging a station waits to do on the line's monthly search ceiling, one row a station, so a raised ceiling wakes it and the station says what would let it go ahead.
+// The latest refusal of each team's judge by runs, by the judge's stamp: a judge stamped otherwise is not refused.
+export const judgeRefusal = pgTable('judge_refusal', {
+  teamId: text('team_id').primaryKey(),
+  stamp: text('stamp').notNull(),
+  refusedAt: timestamptz('refused_at').notNull(),
+});
+
 export const judgeBudgetWait = pgTable(
   'judge_budget_wait',
   {

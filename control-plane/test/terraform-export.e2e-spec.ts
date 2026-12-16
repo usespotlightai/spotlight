@@ -250,6 +250,16 @@ describe('a workspace exported as Terraform (e2e)', () => {
       ['integration', `teams/${workspaceId}/integrations`, LINEAR],
       ['hook', `teams/${workspaceId}/hooks`, AUDIT],
       ['harness-profile', `teams/${workspaceId}/harness-profiles`, CAREFUL],
+      [
+        'team-judge',
+        `teams/${workspaceId}/team-judges`,
+        {
+          harness: 'claude-code',
+          profile: CAREFUL.key,
+          model: 'claude-opus-5-5',
+          effort: 'high',
+        },
+      ],
       ['line', `teams/${workspaceId}/lines`, DELIVERY],
     ] as const) {
       const created = await as(seat.owner).post(
@@ -266,6 +276,9 @@ describe('a workspace exported as Terraform (e2e)', () => {
   });
 
   afterEach(async () => {
+    await db
+      .delete(schema.teamJudge)
+      .where(eq(schema.teamJudge.teamId, workspaceId));
     await db
       .delete(schema.hookDefinition)
       .where(eq(schema.hookDefinition.teamId, workspaceId));
@@ -553,6 +566,7 @@ describe('a workspace exported as Terraform (e2e)', () => {
         made['harness-profile'],
         'spotlight_harness_profile',
       ],
+      ['team-judges', made['team-judge'], 'spotlight_team_judge'],
       ['secrets', made.secret, 'spotlight_secret'],
       ['runner-trusts', made['runner-trust'], 'spotlight_runner_trust'],
       ['runner-pools', made['runner-pool'], 'spotlight_runner_pool'],
@@ -739,6 +753,13 @@ const resourceBodyOf = (
         secrets: resource.secrets,
         env: resource.env,
       };
+    case 'team-judge':
+      return {
+        harness: resource.harness,
+        profile: resource.profile,
+        model: resource.model,
+        effort: resource.effort,
+      };
     case 'memory-set':
       return {
         line: resource.line,
@@ -763,6 +784,7 @@ const COLLECTIONS: Readonly<
   integration: 'integrations',
   hook: 'hooks',
   'harness-profile': 'harness-profiles',
+  'team-judge': 'team-judges',
   line: 'lines',
   'memory-set': 'memory-sets',
 };

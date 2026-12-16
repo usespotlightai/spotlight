@@ -85,6 +85,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -128,6 +129,7 @@ beforeEach(async () => {
 
 const handedTheAnswer = (oracle: Candidate) => {
   const replay = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of('replay_oracle'),
     set: aSet(3).snapshot,
     candidate: oracle.asReplayed,

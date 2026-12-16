@@ -19,6 +19,7 @@ const requested = (run: string) =>
     criteria: JudgeCriteria.of({ claims: ['It retries.'] }),
     reference: RunId.of('run_accepted'),
     referenceStacks: ['cs_1'],
+    judgedBy: null,
     now: NOW,
   });
 

@@ -32,6 +32,8 @@ interface State {
   readonly criteria: JudgeCriteria;
   readonly reference: RunId;
   readonly referenceStacks: readonly string[];
+  // The team judge whose sessions alone judge it; null until its first session when no reading named one.
+  readonly judgedBy: string | null;
   readonly order: PairOrder;
   readonly queuedAt: Date;
   readonly progress: JudgingProgress;
@@ -57,6 +59,8 @@ export class SideBySideJudging
     criteria: JudgeCriteria;
     reference: RunId;
     referenceStacks: readonly string[];
+    // The judge its reading was started under; null when no reading names one.
+    judgedBy: string | null;
     now: Date;
   }): SideBySideJudging {
     if (
@@ -77,11 +81,31 @@ export class SideBySideJudging
       criteria: input.criteria,
       reference: input.reference,
       referenceStacks: input.referenceStacks,
+      judgedBy: input.judgedBy,
       order: pairOrderOf(input.runId, input.otherRunId),
       queuedAt: input.now,
       progress: { kind: 'pending', job: PendingJob.fresh() },
       version: 0,
     });
+  }
+
+  /** The team judge whose sessions alone judge it, once one has; null until its first session when no reading named one. */
+  get judgedBy(): string | null {
+    return this.state.judgedBy;
+  }
+
+  /**
+   * Asks the judge it is judged by, as the team's judge now is. Still unnamed, it takes that judge; named, a judging
+   * whose judge changed ends, so no verdict of another judge counts for the reading it belongs to.
+   */
+  judgedOn(judge: string, now: Date): SideBySideJudging {
+    if (this.state.judgedBy === null) {
+      return this.with({ judgedBy: judge });
+    }
+
+    return this.state.judgedBy === judge
+      ? this
+      : this.ended(JudgingFailure.of('judge-changed', now));
   }
 
   static rehydrate(state: State): SideBySideJudging {
@@ -186,6 +210,30 @@ export class SideBySideJudging
 
   scheduleRetry(now: Date): SideBySideJudging {
     return this.failed(JudgingFailure.of('errored', now));
+  }
+
+  // Held while the team's judge cannot judge: no session is asked for, and the try it leased is handed back.
+  holdJob(now: Date): SideBySideJudging {
+    const { progress } = this.state;
+
+    return progress.kind === 'pending'
+      ? this.with({ progress: { ...progress, job: progress.job.hold(now) } })
+      : this;
+  }
+
+  /** Looks again now at a judging held for its team's judge, as that judge changed. */
+  released(now: Date): SideBySideJudging {
+    const { progress } = this.state;
+
+    if (progress.kind !== 'pending') {
+      return this;
+    }
+
+    const job = progress.job.release(now);
+
+    return job === progress.job
+      ? this
+      : this.with({ progress: { ...progress, job } });
   }
 
   waitJob(now: Date): SideBySideJudging {

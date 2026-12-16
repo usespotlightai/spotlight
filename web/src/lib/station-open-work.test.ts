@@ -5,6 +5,7 @@ import {
   calibrationDetailOf,
   capsOpenWork,
   endedCalibrationDetailOf,
+  endedCalibrationTitleOf,
   checkPlanOf,
   notKnownHealthy,
   checkTitleOf,
@@ -406,5 +407,18 @@ describe('an ended calibration', () => {
         rates: null,
       }),
     ).toMatch(/^Ended .+, \$9\.16 of \$21\.00 spent$/);
+  });
+
+  it('says the team’s judge changed when that stopped it', () => {
+    expect(
+      endedCalibrationTitleOf({
+        replayId: 'replay_calibration',
+        endedAt: '2026-12-03T00:45:00.000Z',
+        spent: { amount: 9.16, currency: 'USD' },
+        ceiling: { amount: 21, currency: 'USD' },
+        outcome: 'judge-changed',
+        rates: null,
+      }),
+    ).toBe("Calibration stopped with no reading: the team's judge changed");
   });
 });

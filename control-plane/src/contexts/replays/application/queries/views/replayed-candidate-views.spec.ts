@@ -43,6 +43,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -350,6 +351,7 @@ describe('replayedCandidatesView', () => {
   it('shows the baseline’s cost in its own currency, apart from the candidate’s', () => {
     const euros = replayedAs(
       Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_euros'),
         set: world.set.snapshot,
         candidate: candidateOf('live').asReplayed,

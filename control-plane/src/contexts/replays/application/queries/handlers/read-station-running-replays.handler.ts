@@ -229,6 +229,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
           status.kind !== 'stale'
           ? status.calibration
           : null,
+        replay.stoppedBecause,
       ),
       rates:
         stop?.kind === 'mispriced'

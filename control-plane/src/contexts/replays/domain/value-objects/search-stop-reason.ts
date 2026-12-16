@@ -11,6 +11,7 @@ export const SEARCH_STOP_REASONS = [
   'pattern-unmeasured',
   'superseded',
   'requested',
+  'judge-changed',
 ] as const;
 
 export type SearchStopReason = (typeof SEARCH_STOP_REASONS)[number];
@@ -30,7 +31,7 @@ export const isCutShort = (
 ): reason is SearchCutShort =>
   !(RAN_ITS_COURSE as readonly SearchStopReason[]).includes(reason);
 
-// Stopped before it could say anything of what it was asked: by a person, by turning searches off, for a pattern's search, or because its seed could not be measured.
+// Stopped before it could say anything of what it was asked: by a person, by turning searches off, for a pattern's search, because its seed could not be measured, or because the team's judge changed.
 const WITHOUT_A_VERDICT = [
   'requested',
   'superseded',
@@ -38,6 +39,7 @@ const WITHOUT_A_VERDICT = [
   'seed-failed',
   'replay-uncalibrated',
   'pattern-unmeasured',
+  'judge-changed',
 ] as const satisfies readonly SearchCutShort[];
 
 export const isWithoutAVerdict = (reason: SearchStopReason): boolean =>

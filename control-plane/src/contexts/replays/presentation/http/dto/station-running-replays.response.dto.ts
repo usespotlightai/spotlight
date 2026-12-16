@@ -386,9 +386,9 @@ export class EndedCalibrationResponseDto {
   readonly ceiling: MoneyResponseDto;
 
   @ApiProperty({
-    enum: ['read', 'ceiling', 'mispriced', 'unread'],
+    enum: ['read', 'ceiling', 'mispriced', 'judge-changed', 'unread'],
     description:
-      'How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading',
+      'How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, stopped as the team’s judge changed, or with no reading',
   })
   readonly outcome: CalibrationOutcome;
 

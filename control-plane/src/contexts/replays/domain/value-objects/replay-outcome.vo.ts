@@ -9,6 +9,7 @@ import type { ReplayEnding } from '@replays/domain/value-objects/replay-ending';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
+import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -84,6 +85,8 @@ export interface ReplayOutcomeState {
   readonly candidateId: CandidateId;
   readonly searchId: SearchId | null;
   readonly current: ReplayState;
+  // Why Spotlight stopped it, when it did.
+  readonly stoppedBecause?: ReplayStopCause | null;
   readonly startedAt: Date;
   readonly endedAt: Date | null;
   readonly repeats: number;
@@ -172,6 +175,10 @@ export class ReplayOutcome {
 
   get current(): ReplayState {
     return this.state.current;
+  }
+
+  get stoppedBecause(): ReplayStopCause | null {
+    return this.state.stoppedBecause ?? null;
   }
 
   get startedAt(): Date {

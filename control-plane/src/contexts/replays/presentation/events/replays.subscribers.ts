@@ -29,6 +29,7 @@ import type { RecordReplayRunUsage } from '@replays/application/services/record-
 import type { RecordReplayVerdict } from '@replays/application/services/record-replay-verdict.service';
 import type { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import type { RecordSkippedHooks } from '@replays/application/services/record-skipped-hooks.service';
+import type { ReleaseHeldJudgings } from '@replays/application/services/release-held-judgings.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { RequestReplayJudging } from '@replays/application/services/request-replay-judging.service';
 import type { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
@@ -42,6 +43,7 @@ import type { StartSearchReplays } from '@replays/application/services/start-sea
 import type { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
 import type { StopFailedChecks } from '@replays/application/services/stop-failed-checks.service';
 import type { StopMispricedCalibrations } from '@replays/application/services/stop-mispriced-calibrations.service';
+import type { StopReplaysOfChangedJudge } from '@replays/application/services/stop-replays-of-changed-judge.service';
 import type { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import type { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import type { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
@@ -155,6 +157,10 @@ import {
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
 import {
+  TEAM_JUDGE_CHANGED,
+  type TeamJudgeChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/team-judge-changed.integration-event';
+import {
   TRIAL_CHANGE_CHECKED,
   type TrialChangeCheckedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/trial-change-checked.integration-event';
@@ -226,6 +232,8 @@ export interface ReplaysReactions {
   readonly judgedCeilings: JudgedCeilings;
   readonly proposingJudgeClaims: JudgeProposals;
   readonly wakingJudgesOnMonth: JudgeBudgetWakes;
+  readonly releasingHeldJudgings: ReleaseHeldJudgings;
+  readonly stoppingReplaysOfChangedJudge: StopReplaysOfChangedJudge;
   readonly judgingOwnWork: JudgeOwnWork;
 }
 
@@ -634,6 +642,32 @@ export const replaysSubscribers = (
     (event) => reactions.proposingJudgeClaims.replayEnded(event),
     { callsOut: true },
   ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.start-search-replays-held-for-the-team-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.startingSearchReplays.judgeChanged(TeamId.of(event.teamId)),
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.start-check-replays-held-for-the-team-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.startingCheckReplays.judgeChanged(TeamId.of(event.teamId)),
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.stop-replays-of-a-changed-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.stoppingReplaysOfChangedJudge.judgeChanged(
+        TeamId.of(event.teamId),
+      ),
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.release-judgings-held-for-the-team-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.releasingHeldJudgings.judgeChanged(TeamId.of(event.teamId)),
+  ),
   subscribing<LineChangedIntegrationEvent>(
     'replays.wake-judge-waiting-on-month-of-changed-line',
     [LINE_CHANGED],
@@ -855,6 +889,12 @@ export const replaysSubscribers = (
     'replays.delete-search-schedule-of-gone-set',
     ['replay-set.deleted', 'replay-set.station-gone'],
     (event) => reactions.schedules.setGone(event.setId),
+  ),
+  subscribing<TeamDeletedIntegrationEvent>(
+    'replays.forget-judge-refusals-of-deleted-team',
+    [TEAM_DELETED],
+    (event) =>
+      reactions.releasingHeldJudgings.teamDeleted(TeamId.of(event.teamId)),
   ),
   subscribing<TeamDeletedIntegrationEvent>(
     'replays.delete-search-schedules-of-deleted-team',

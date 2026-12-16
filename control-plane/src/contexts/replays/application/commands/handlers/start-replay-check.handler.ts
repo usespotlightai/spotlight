@@ -6,6 +6,7 @@ import type {
 } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
 import type { HashPort } from '@replays/application/ports/hash.port';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { StationView } from '@replays/application/ports/lines.port';
 import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
@@ -69,6 +70,7 @@ import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
+import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import {
   forbiddenTo,
   type Invalid,
@@ -92,6 +94,7 @@ import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { IdempotencyKey } from '@shared-kernel/domain/value-objects/idempotency-key.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 interface Opened {
   readonly station: StationView;
@@ -194,6 +197,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     private readonly refreshing: RefreshReplaySets,
     private readonly calibrations: ReplayCalibrations,
     private readonly aims: PatternAimsPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async execute(
@@ -213,6 +217,9 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       if (!access.mayPlan) {
         return forbiddenTo('plan');
       }
+
+      // A check's replays are judged, so none starts while judging is held: nothing is spent that cannot be judged.
+      judgeToStart(await this.judges.of(TeamId.of(command.teamId)));
 
       const planned: Planned = {
         station: command.change.station,

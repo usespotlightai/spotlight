@@ -31,6 +31,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
@@ -164,6 +165,7 @@ export const startedReplay = async (
 
       await replays.add(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id,
           set: set.snapshot,
           candidate: (requested ?? present(live)).asReplayed,

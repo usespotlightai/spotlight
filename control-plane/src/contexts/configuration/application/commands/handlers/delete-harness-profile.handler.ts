@@ -1,8 +1,10 @@
 import type { DeleteHarnessProfileCommand } from '@configuration/application/commands/delete-harness-profile.command';
 import type { StationReferences } from '@configuration/application/services/station-references.service';
 import { HarnessProfileInUseError } from '@configuration/domain/exceptions/harness-profile-in-use.error';
+import { HarnessProfileJudgesError } from '@configuration/domain/exceptions/harness-profile-judges.error';
 import { HarnessProfileVersionConflictError } from '@configuration/domain/exceptions/harness-profile-version-conflict.error';
 import type { HarnessProfileRepository } from '@configuration/domain/repositories/harness-profile.repository';
+import type { TeamJudgeRepository } from '@configuration/domain/repositories/team-judge.repository';
 import { HarnessProfileId } from '@configuration/domain/value-objects/harness-profile-id.vo';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import {
@@ -22,6 +24,7 @@ export class DeleteHarnessProfileHandler implements CommandHandlerPort<
     private readonly access: WorkspaceAccessPort,
     private readonly profiles: HarnessProfileRepository,
     private readonly stationReferences: StationReferences,
+    private readonly judges: TeamJudgeRepository,
     private readonly transaction: TransactionPort,
   ) {}
 
@@ -50,11 +53,13 @@ export class DeleteHarnessProfileHandler implements CommandHandlerPort<
       existing.assertVersion(command.expectedVersion);
 
       const named = await this.stationReferences.profilesOn(existing.teamId);
+      const judge = await this.judges.ofTeam(existing.teamId);
 
       await this.transaction.inTransaction(() =>
         this.profiles.save(
           existing.delete(
             named,
+            judge?.choice.profile ?? null,
             ChangeActor.of(command.actor, permissions.workspaceId),
           ),
         ),
@@ -70,7 +75,10 @@ export class DeleteHarnessProfileHandler implements CommandHandlerPort<
           : null;
       }
 
-      if (error instanceof HarnessProfileInUseError) {
+      if (
+        error instanceof HarnessProfileInUseError ||
+        error instanceof HarnessProfileJudgesError
+      ) {
         return { outcome: 'in-use', reason: error.message };
       }
 

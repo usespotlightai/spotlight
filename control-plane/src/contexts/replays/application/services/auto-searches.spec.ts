@@ -1,3 +1,4 @@
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import { AutoSearches } from '@replays/application/services/auto-searches.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import {
@@ -64,6 +65,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -121,6 +123,7 @@ const judgedTwice = async (
     LIVE_FINGERPRINT,
   );
   const started = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of('replay_calibration'),
     set: aSet(10).snapshot,
     candidate: live.asReplayed,
@@ -227,6 +230,7 @@ const auto = () =>
       IDS,
       clock,
       TRANSACTION,
+      judgesReading(),
     ),
     suppliers.configs,
     clock,
@@ -680,6 +684,7 @@ describe('AutoSearches', () => {
         await memory.replayRepository.add(
           replayedAs(
             Replay.start({
+              judge: A_TEAM_JUDGE,
               id: ReplayId.of('replay_priced'),
               set: aSet(10).snapshot,
               candidate: live.asReplayed,
@@ -722,6 +727,7 @@ describe('AutoSearches', () => {
       await memory.replayRepository.add(
         replayedAs(
           Replay.start({
+            judge: A_TEAM_JUDGE,
             id: ReplayId.of('replay_priced'),
             set: aSet(10).snapshot,
             candidate: live.asReplayed,
@@ -758,6 +764,7 @@ describe('AutoSearches', () => {
       await memory.replayRepository.add(
         replayedAs(
           Replay.start({
+            judge: A_TEAM_JUDGE,
             id: ReplayId.of('replay_priced'),
             set: aSet(10).snapshot,
             candidate: live.asReplayed,
@@ -835,6 +842,7 @@ describe('AutoSearches', () => {
       await memory.replayRepository.add(
         replayedAs(
           Replay.start({
+            judge: A_TEAM_JUDGE,
             id: ReplayId.of('replay_priced'),
             set: aSet(10).snapshot,
             candidate: live.asReplayed,
@@ -876,6 +884,7 @@ describe('AutoSearches', () => {
       await memory.replayRepository.add(
         replayedAs(
           Replay.start({
+            judge: A_TEAM_JUDGE,
             id: ReplayId.of('replay_priced'),
             set: aSet(10).snapshot,
             candidate: live.asReplayed,
@@ -965,6 +974,7 @@ describe('AutoSearches', () => {
       await memory.candidateRepository.add(live);
       await memory.replayRepository.add(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_measuring'),
           set: aSet(10).snapshot,
           candidate: live.asReplayed,
@@ -1005,6 +1015,7 @@ describe('AutoSearches', () => {
     await memory.replayRepository.add(
       replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_pricey'),
           set: aSet(10).snapshot,
           candidate: live.asReplayed,
@@ -1037,6 +1048,7 @@ describe('AutoSearches', () => {
     await memory.replayRepository.add(
       replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_cheap'),
           set: aSet(10).snapshot,
           candidate: live.asReplayed,

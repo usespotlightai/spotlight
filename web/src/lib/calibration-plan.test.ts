@@ -20,6 +20,10 @@ describe('calibrationPlanText', () => {
         needed: null,
         refusal: null,
         raise: null,
+        judge: {
+          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          heldBecause: null,
+        },
       }),
     ).toBe(
       'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 plus $18.00 to judge, within the $40.00 ceiling.',
@@ -42,6 +46,10 @@ describe('calibrationPlanText', () => {
         needed: null,
         refusal: null,
         raise: null,
+        judge: {
+          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          heldBecause: null,
+        },
       }),
     ).toBe(
       'Plan: 30 tasks, 2 repeats: 60 runs at about $0.18 each; the $11.00 ceiling pays for 24 of them and judging.',
@@ -64,6 +72,10 @@ describe('calibrationPlanText', () => {
         refusal:
           'A calibration needs about 31.82 USD, over the 8.00 USD replay_check ceiling.',
         raise: null,
+        judge: {
+          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          heldBecause: null,
+        },
       }),
     ).toBe(
       'Plan: 26 tasks, 2 repeats: 52 runs, about $31.82 with judging, over the $8.00 ceiling.',
@@ -85,6 +97,10 @@ describe('calibrationPlanText', () => {
         needed: null,
         refusal: null,
         raise: null,
+        judge: {
+          judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+          heldBecause: null,
+        },
       }),
     ).toBe('Plan: 1 task, 2 repeats: 2 runs, up to the $6.00 ceiling.');
   });

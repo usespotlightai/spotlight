@@ -1,4 +1,5 @@
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
 import {
   ceilingRaiseView,
@@ -9,6 +10,7 @@ import type { ReplayCalibrations } from '@replays/application/services/replay-ca
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplayCheckUnconfiguredError } from '@replays/domain/exceptions/replay-check-unconfigured.error';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import { judgeStatusOf } from '@replays/domain/value-objects/team-judge.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -23,6 +25,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
       ConfigPullRequestRepository,
       'raisesAt'
     >,
+    private readonly judges: JudgesPort,
   ) {}
 
   async execute(query: ReadCalibrationPlanQuery): Promise<CalibrationPlanDto> {
@@ -30,6 +33,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
       const access = await this.access.forTeam(query.teamId, query.principal);
       const station = await this.access.stationAt(access, query.stationId);
       const set = await this.access.setOfStationOn(access, query.stationId);
+      const judge = await this.judges.of(set.station.teamId);
       const planning = await this.calibrations.planOf(set);
 
       if (!planning) {
@@ -54,6 +58,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         needed: plan.needed && moneyView(plan.needed),
         refusal: refusal && calibrationPlanRefusal(refusal),
         raise: ceilingRaiseView(raise, open),
+        judge: judgeStatusOf(judge),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

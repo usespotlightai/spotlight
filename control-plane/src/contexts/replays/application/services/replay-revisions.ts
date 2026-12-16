@@ -18,7 +18,7 @@ export const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
 };
 
 export const reviseReplay = async (
-  replays: ReplayRepository,
+  replays: Pick<ReplayRepository, 'save'>,
   transaction: TransactionPort,
   clock: ClockPort,
   load: () => Promise<Replay | null>,

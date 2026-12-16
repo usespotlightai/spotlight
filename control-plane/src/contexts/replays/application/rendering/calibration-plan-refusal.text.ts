@@ -3,11 +3,15 @@ import {
   CALIBRATION_SEARCHING,
   calibrationStartRefusal,
 } from '@replays/application/rendering/station-change-refusals';
-import type { PlanRefusal } from '@replays/application/services/replay-calibrations.service';
+import type { CalibrationPlanning } from '@replays/application/services/replay-calibrations.service';
 
 // Why a calibration started now would not start, in the words its start answers.
-export const calibrationPlanRefusal = (refusal: PlanRefusal): string => {
+export const calibrationPlanRefusal = (
+  refusal: NonNullable<CalibrationPlanning['refusal']>,
+): string => {
   switch (refusal.outcome) {
+    case 'judging-held':
+      return refusal.reason;
     case 'no-runs-to-replay':
       return CALIBRATION_HAS_NO_RUNS;
     case 'searching':

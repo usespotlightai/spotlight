@@ -1,3 +1,4 @@
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import {
   calibrationsFor,
   FakeJudgedRuns,
@@ -41,6 +42,7 @@ import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -787,6 +789,7 @@ describe('ReplayCalibrations', () => {
       const growth = await grownAs(calibrations, []);
       const again = replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_grown_again'),
           set: SET.snapshot,
           candidate: LIVE.asReplayed,
@@ -1633,6 +1636,32 @@ describe('ReplayCalibrations', () => {
       expect(await calibrations.start(SET, BY)).toEqual({
         outcome: 'searching',
       });
+    });
+
+    it('refuses the plan first while the team has no judge, so the calibration judges nothing', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.searchRepository.add(aSearch({ set: SET }));
+      const calibrations = calibrationsFor(
+        memory,
+        suppliers,
+        REFUSING,
+        undefined,
+        judgesReading(() => ({ status: 'unset' })),
+      );
+
+      expect((await calibrations.planOf(SET))?.refusal).toEqual({
+        outcome: 'judging-held',
+        reason: "Set the team's judge in Terraform.",
+      });
+      await expect(calibrations.start(SET, BY)).rejects.toThrow(
+        "Set the team's judge in Terraform.",
+      );
+      expect(await memory.replayRepository.ofSet(SET.id)).toEqual([]);
     });
 
     it('plans no calibration of a set without runs, as its start refuses it (R10-7)', async () => {

@@ -2,6 +2,11 @@ import {
   CHANGE_JUDGE,
   type ChangeJudgePort,
 } from '@replays/application/ports/change-judge.port';
+import {
+  JUDGES,
+  type JudgesPort,
+} from '@replays/application/ports/judges.port';
+import { LINES, type LinesPort } from '@replays/application/ports/lines.port';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
@@ -128,12 +133,25 @@ export const judgeStoredRun = async (
     return unjudged(run, side, readSide, 'no-station');
   }
 
+  const station = await app
+    .get<LinesPort>(LINES)
+    .station(LineId.of(run.lineId), StationId.of(run.stationId));
+  const reading = station
+    ? await app.get<JudgesPort>(JUDGES).of(station.teamId)
+    : null;
+
+  if (reading?.status !== 'set') {
+    return unjudged(run, side, readSide, 'no-judge');
+  }
+
   const criteria = live.scoring.judge;
   const judged = async (
     attempt: number,
   ): Promise<{ judgment: ChangeJudgment | null; attempts: number }> => {
     const judgment = await judge.judge({
       workspaceId: run.workspaceId,
+      judge: reading.judge,
+      judgeProfile: reading.profile,
       round: ChangeJudgingRound.of({
         runId,
         judging: OWN_WORK_ATTEMPT,

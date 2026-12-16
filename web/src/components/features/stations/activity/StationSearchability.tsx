@@ -62,8 +62,14 @@ export function StationSearchability({
   const reasons = shownReasons(searchability.data);
   const raise = searchability.data?.raise ?? null;
   const judgeWait = searchability.data?.judgeWait ?? null;
+  const held = searchability.data?.judge.heldBecause ?? null;
 
-  if (reasons.length === 0 && raise === null && judgeWait === null) {
+  if (
+    reasons.length === 0 &&
+    raise === null &&
+    judgeWait === null &&
+    held === null
+  ) {
     return null;
   }
 
@@ -72,6 +78,21 @@ export function StationSearchability({
       aria-label={SEARCHABILITY_LABEL}
       className="flex flex-col gap-3 text-sm"
     >
+      {held !== null && (
+        <AttentionRow
+          icon={
+            <TriangleAlert
+              aria-hidden
+              className={cn(
+                ATTENTION_ICON,
+                'text-amber-600 dark:text-amber-400',
+              )}
+            />
+          }
+          title={held}
+          detail="Searches, calibrations and checks wait until then."
+        />
+      )}
       {reasons.map((reason) => (
         <Reason
           key={reason.kind}

@@ -13,6 +13,7 @@ const UNJUDGED_BECAUSE = [
   'errored',
   'interrupted',
   'stopped-before-judging',
+  'judge-changed',
 ] as const;
 
 export type Unjudged = (typeof UNJUDGED_BECAUSE)[number];

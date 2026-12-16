@@ -7,6 +7,16 @@ export interface SessionWaiting {
 
 export const SESSION_WAITING: SessionWaiting = { status: 'waiting' };
 
+/**
+ * What a port answers when runs refused the judging session's run as ordered: the team's judge cannot run as set, so
+ * the judging is held until it changes, never answered by no one.
+ */
+export interface SessionRefused {
+  readonly status: 'refused';
+}
+
+export const SESSION_REFUSED: SessionRefused = { status: 'refused' };
+
 /** How a judging session that failed counts for the judging: never retried when it had nowhere to run. */
 export type SessionFailureCode = Extract<
   JudgingFailureCode,

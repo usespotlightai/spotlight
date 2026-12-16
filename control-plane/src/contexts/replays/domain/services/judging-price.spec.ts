@@ -16,6 +16,7 @@ import {
 } from '@replays/domain/services/judging-price';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -33,6 +34,7 @@ const replayAt = (
 ): Replay =>
   replayedAs(
     Replay.start({
+      judge: A_TEAM_JUDGE,
       id: ReplayId.of(id),
       set: SET.snapshot,
       candidate: candidateOf('live', candidate, judge).asReplayed,

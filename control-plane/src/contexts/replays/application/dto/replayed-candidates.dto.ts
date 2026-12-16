@@ -13,6 +13,7 @@ import type { ChartStatus } from '@replays/application/queries/views/replayed-ch
 import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { ShownOverLive } from '@replays/domain/services/shown-over-live';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
+import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
 import type { ReplayedPeriodName } from '@replays/domain/value-objects/replayed-period.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 
@@ -133,6 +134,7 @@ export interface ReplayedCandidateDto {
   readonly changes: readonly StationChangeDto[];
   readonly replayId: string;
   readonly replayState: string | null;
+  readonly replayStoppedBecause: ReplayStopCause | null;
   readonly replayedAt: string | null;
   readonly tasks: number;
   readonly runs: number;

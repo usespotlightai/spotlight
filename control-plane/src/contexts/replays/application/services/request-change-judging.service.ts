@@ -18,6 +18,8 @@ export interface ChangeJudgingRequest {
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
   readonly reference: AcceptedReference;
+  // The judge the run's reading was started under, whose sessions alone judge it.
+  readonly judgedBy: string;
   // The claim of the pattern the run's search aims at, which the judge marks on its own as well, as many times as the search asks.
   readonly claim?: ClaimMarking | null;
 }
@@ -45,6 +47,7 @@ export class RequestChangeJudging {
             criteria: request.criteria,
             reference: request.reference.run,
             referenceStacks: request.reference.stacks,
+            judgedBy: request.judgedBy,
             now: this.clock.now(),
           }),
         );
@@ -66,6 +69,7 @@ export class RequestChangeJudging {
               claim: claim.text,
               reference: request.reference.run,
               referenceStacks: request.reference.stacks,
+              judgedBy: request.judgedBy,
               now: this.clock.now(),
             }),
           );

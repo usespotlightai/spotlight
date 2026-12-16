@@ -28,6 +28,7 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -71,6 +72,7 @@ const started = (
   against: Replay | null = null,
 ) => {
   const replay = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of(id),
     set: SET.snapshot,
     candidate: candidate.asReplayed,

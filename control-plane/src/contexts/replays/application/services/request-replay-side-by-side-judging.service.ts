@@ -34,6 +34,7 @@ export class RequestReplaySideBySideJudging {
           teamId: replay.teamId,
           criteria: judging.criteria,
           reference: judging.reference,
+          judgedBy: replay.judgedBy,
         })
       : judging.failure;
 

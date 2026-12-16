@@ -8,6 +8,8 @@ import type {
   JudgedRun,
   JudgedRunsPort,
 } from '@replays/application/ports/judged-runs.port';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type {
   LinesPort,
   NamedStation,
@@ -267,6 +269,7 @@ export class InMemoryReplays {
           this.sides,
           CLOCK,
           TRANSACTION,
+          judgesReading(),
         ).planned(each);
       }
     }
@@ -1565,6 +1568,7 @@ export const calibrationsFor = (
   refreshing: Pick<RefreshReplaySets, 'refreshBefore'> = {
     refreshBefore: async () => false,
   },
+  judges: JudgesPort = judgesReading(),
 ): ReplayCalibrations =>
   new ReplayCalibrations(
     memory.calibrationRepository,
@@ -1592,6 +1596,7 @@ export const calibrationsFor = (
     TRANSACTION,
     memory.ownWorkRepository,
     { at: async () => memory.stationThemes },
+    judges,
   );
 
 // Reads a judging session keyed `change-judging:<run>:…`, as the change judge publishes them, back to its run.

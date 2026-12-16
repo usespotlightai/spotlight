@@ -10078,6 +10078,7 @@
               "check-failed",
               "requested",
               "mispriced",
+              "judge-changed",
               null
             ],
             "nullable": true,
@@ -11354,6 +11355,7 @@
               "pattern-unmeasured",
               "superseded",
               "requested",
+              "judge-changed",
               null
             ],
             "description": "Why the search stopped searching; null while it searches"
@@ -11771,6 +11773,22 @@
               null
             ]
           },
+          "replayStoppedBecause": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "superseded",
+              "insufficient-credits",
+              "search-ended",
+              "stale",
+              "check-failed",
+              "requested",
+              "mispriced",
+              "judge-changed",
+              null
+            ],
+            "description": "Why Spotlight stopped its replay, when it did"
+          },
           "replayedAt": {
             "type": "string",
             "nullable": true,
@@ -11953,6 +11971,7 @@
           "changes",
           "replayId",
           "replayState",
+          "replayStoppedBecause",
           "replayedAt",
           "tasks",
           "runs",
@@ -12497,6 +12516,27 @@
           "passRule"
         ]
       },
+      "JudgeStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "judgedBy": {
+            "type": "string",
+            "nullable": true,
+            "example": "Judged by claude-opus-5-5 (high) on profile careful.",
+            "description": "Who judges the team's readings; null while judging is held"
+          },
+          "heldBecause": {
+            "type": "string",
+            "nullable": true,
+            "example": "Set the team's judge in Terraform.",
+            "description": "Why judging is held, so searches, calibrations, canaries and checks do not start; null while the judge can judge"
+          }
+        },
+        "required": [
+          "judgedBy",
+          "heldBecause"
+        ]
+      },
       "StationCalibrationResponseDto": {
         "type": "object",
         "properties": {
@@ -12591,6 +12631,9 @@
           "minSideTasks": {
             "type": "number",
             "example": 5
+          },
+          "judge": {
+            "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
         },
         "required": [
@@ -12608,7 +12651,8 @@
           "maxSentBackSuccess",
           "maxDiscordance",
           "minTasks",
-          "minSideTasks"
+          "minSideTasks",
+          "judge"
         ]
       },
       "NotSearchableResponseDto": {
@@ -12846,6 +12890,9 @@
                 "$ref": "#/components/schemas/JudgeBudgetWaitResponseDto"
               }
             ]
+          },
+          "judge": {
+            "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
         },
         "required": [
@@ -12856,7 +12903,8 @@
           "caveat",
           "sentBackLack",
           "raise",
-          "judgeWait"
+          "judgeWait",
+          "judge"
         ]
       },
       "CalibrationPlanResponseDto": {
@@ -12944,6 +12992,9 @@
                 "$ref": "#/components/schemas/CeilingRaiseResponseDto"
               }
             ]
+          },
+          "judge": {
+            "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
         },
         "required": [
@@ -12958,7 +13009,8 @@
           "ceiling",
           "needed",
           "refusal",
-          "raise"
+          "raise",
+          "judge"
         ]
       },
       "ProposeCeilingRaiseRequestDto": {
@@ -13339,9 +13391,10 @@
               "read",
               "ceiling",
               "mispriced",
+              "judge-changed",
               "unread"
             ],
-            "description": "How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading"
+            "description": "How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, stopped as the team’s judge changed, or with no reading"
           },
           "rates": {
             "nullable": true,

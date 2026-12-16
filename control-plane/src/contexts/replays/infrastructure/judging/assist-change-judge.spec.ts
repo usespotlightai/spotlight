@@ -1,4 +1,8 @@
 import type { ChangeJudgeRequest } from '@replays/application/ports/change-judge-sessions.port';
+import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+} from '@replays/application/ports/judges.fake-spec';
 import { SESSION_WAITING } from '@replays/application/ports/session-outcomes';
 import { MAX_REASONS_PER_CRITERION } from '@replays/domain/services/grounded-verdict';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
@@ -34,6 +38,8 @@ const HUNKS = [HUNK];
 
 const REQUEST: ChangeJudgeRequest = {
   workspaceId: 'workspace_1',
+  judge: A_JUDGE,
+  judgeProfile: A_JUDGE_PROFILE,
   round: roundOf(1),
   claims: [],
   title: 'Retry uploads',
@@ -81,10 +87,10 @@ describe('judging a replay’s change in an assist session', () => {
     await judging(sessions);
 
     const order = firstOf(sessions.orders);
+    expect(order?.key).toMatch(/^change-judging:replay_1:1:1:/);
     expect(order).toMatchObject({
       workspaceId: 'workspace_1',
       purpose: 'replays.change-judge',
-      key: 'change-judging:replay_1:1:1',
       basedOnRun: 'replay_1',
     });
     expect(order?.briefing).toContain(CHANGE_QUESTION);

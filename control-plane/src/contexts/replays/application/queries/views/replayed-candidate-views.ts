@@ -334,6 +334,7 @@ const searchedOf = (
         changes: changesOf(candidate),
         replayId: each.replayId.value,
         replayState: replay?.current ?? null,
+        replayStoppedBecause: replay?.stoppedBecause ?? null,
         replayedAt: iso(replay?.startedAt ?? null),
         tasks: search.split.searchedTasks,
         runs: search.split.searched.length,

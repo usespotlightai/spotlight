@@ -35,6 +35,10 @@ import {
   type KeptFinding,
 } from '@replays/domain/value-objects/hiding-finding';
 import { REPLAY_STATES } from '@replays/domain/value-objects/replay-state';
+import {
+  REPLAY_STOP_CAUSES,
+  type ReplayStopCause,
+} from '@replays/domain/value-objects/replay-stop-cause';
 import { REPLAYED_PERIODS } from '@replays/domain/value-objects/replayed-period.vo';
 import {
   SEARCH_OBJECTIVES,
@@ -776,6 +780,14 @@ export class ReplayedCandidateResponseDto {
 
   @ApiProperty({
     nullable: true,
+    enum: [...REPLAY_STOP_CAUSES, null],
+    type: String,
+    description: 'Why Spotlight stopped its replay, when it did',
+  })
+  readonly replayStoppedBecause: ReplayStopCause | null;
+
+  @ApiProperty({
+    nullable: true,
     type: String,
     example: '2026-09-30T08:05:00.000Z',
     description:
@@ -947,6 +959,7 @@ export class ReplayedCandidateResponseDto {
     );
     this.replayId = candidate.replayId;
     this.replayState = candidate.replayState;
+    this.replayStoppedBecause = candidate.replayStoppedBecause;
     this.replayedAt = candidate.replayedAt;
     this.tasks = candidate.tasks;
     this.runs = candidate.runs;

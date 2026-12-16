@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
 import type { StationThemesPort } from '@replays/application/ports/station-themes.port';
 import type { JudgingPrices } from '@replays/application/services/judging-prices.service';
@@ -106,6 +107,11 @@ import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import {
+  heldBecause,
+  judgeIfSet,
+  judgeToStart,
+} from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -178,9 +184,14 @@ export type PlanRefusal =
   | { readonly outcome: 'no-runs-to-replay' | 'searching' }
   | { readonly outcome: 'measuring'; readonly replayId: ReplayId };
 
+// A plan of a team whose judge cannot judge is refused first: its calibration would judge nothing.
+type CalibrationPlanRefusal =
+  | PlanRefusal
+  | { readonly outcome: 'judging-held'; readonly reason: string };
+
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
-  readonly refusal: PlanRefusal | null;
+  readonly refusal: CalibrationPlanRefusal | null;
   // For a written replay_check ceiling too low to calibrate, the raise that would pay for it.
   readonly raise: CeilingRaise | null;
 }
@@ -241,6 +252,7 @@ export class ReplayCalibrations {
     private readonly transaction: TransactionPort,
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
     private readonly themes: StationThemesPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async replayEnded(event: ReplayEnded): Promise<void> {
@@ -749,11 +761,19 @@ export class ReplayCalibrations {
         return null;
       }
 
+      // Held judging leaves the reading as it is: it grows once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(locked.station.teamId));
+
+      if (!judge) {
+        return null;
+      }
+
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
 
       await this.replays.add(
         Replay.start({
+          judge,
           id: replayId,
           set: locked.snapshot,
           candidate: candidate.asReplayed,
@@ -878,6 +898,9 @@ export class ReplayCalibrations {
 
   // A calibration decides on the set as a refresh leaves it, so each entry is asked the question the judge asks now (R10).
   async start(seen: ReplaySet, by: ChangeActor): Promise<CalibrationStart> {
+    // Refused before the set refreshes or anything runs: a calibration nothing can judge spends for nothing.
+    judgeToStart(await this.judges.of(seen.station.teamId));
+
     const config = await this.configs.live(
       seen.station.lineId,
       seen.station.stationId,
@@ -922,6 +945,7 @@ export class ReplayCalibrations {
 
       await this.replays.add(
         Replay.start({
+          judge: judgeToStart(await this.judges.of(locked.station.teamId)),
           id: replayId,
           set: locked.snapshot,
           candidate: candidate.asReplayed,
@@ -1016,11 +1040,14 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const refusal = await this.refusalOfStart(
+    const startRefusal = await this.refusalOfStart(
       set,
       { ceiling, threshold: threshold ?? null },
       price,
     );
+    const held = heldBecause(await this.judges.of(set.station.teamId));
+    const refusal: CalibrationPlanRefusal | null =
+      held !== null ? { outcome: 'judging-held', reason: held } : startRefusal;
 
     return {
       plan: calibrationPlanOf({
@@ -1031,10 +1058,13 @@ export class ReplayCalibrations {
         judgingPart: calibrationJudgingPart(ceiling, price),
         ceiling,
         startNeed:
-          refusal?.outcome === 'ceiling-too-low' ? refusal.needed : null,
+          startRefusal?.outcome === 'ceiling-too-low'
+            ? startRefusal.needed
+            : null,
       }),
       refusal,
-      raise: refusal?.outcome === 'ceiling-too-low' ? refusal.raise : null,
+      raise:
+        startRefusal?.outcome === 'ceiling-too-low' ? startRefusal.raise : null,
     };
   }
 

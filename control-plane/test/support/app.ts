@@ -12,6 +12,8 @@ import { ENV } from '@platform/config/config.constants';
 import { parseEnv } from '@platform/config/env';
 import type { Env } from '@platform/config/env.schema';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import { JUDGES } from '@replays/application/ports/judges.port';
 import { AutoSearches } from '@replays/application/services/auto-searches.service';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import request, { type Agent, type Response } from 'supertest';
@@ -104,6 +106,8 @@ export const openApp = async (
   options: {
     readonly env?: Partial<Env>;
     readonly sharingDatabaseOf?: INestApplication;
+    // Reads each team's own judge, as Terraform sets it, rather than seating every team on one.
+    readonly teamJudges?: boolean;
   } = {},
 ): Promise<INestApplication> => {
   const shared = options.sharingDatabaseOf
@@ -119,12 +123,16 @@ export const openApp = async (
     ...options.env,
     DATABASE_URL: shared ?? (await clonedDatabase('app')),
   };
+  const module = Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(SESSION_READER)
+    .useValue(sessionsFromHeader)
+    .overrideProvider(ENV)
+    .useValue(env);
   const compiled = await overriding(
-    Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(SESSION_READER)
-      .useValue(sessionsFromHeader)
-      .overrideProvider(ENV)
-      .useValue(env),
+    options.teamJudges === true
+      ? module
+      : // Every team the e2e tests seat judges on one judge, unless a test reads the teams' own.
+        module.overrideProvider(JUDGES).useValue(judgesReading()),
     env,
   ).compile();
   const app = configureApp(compiled.createNestApplication(APP_OPTIONS));

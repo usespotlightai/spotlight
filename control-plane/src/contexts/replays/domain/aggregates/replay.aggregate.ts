@@ -75,6 +75,10 @@ import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
 import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import {
+  JUDGED_BEFORE_TEAM_JUDGES,
+  type TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -126,6 +130,8 @@ interface State {
   readonly checked: boolean;
   readonly rubricVersion: RubricVersion | null;
   readonly scoringHash: ScoringHash;
+  // The team judge it was started under, whose verdicts alone count for it; null for a replay from before team judges.
+  readonly judgedBy: string | null;
   readonly ceiling: Money;
   // The part of the ceiling kept for judging its runs, outside a search (R10-21); runs spend the rest.
   readonly judgingPart: Money;
@@ -218,6 +224,8 @@ export class Replay extends EventRecorder {
     id: ReplayId;
     set: SetSnapshot;
     candidate: ReplayedCandidate;
+    // The team's judge, which can judge: no replay starts while judging is held, so nothing is spent unjudged.
+    judge: TeamJudge;
     baseline: boolean;
     ceiling: Money;
     at: Date;
@@ -379,6 +387,7 @@ export class Replay extends EventRecorder {
       checked: input.candidate.checksChanges,
       rubricVersion: input.candidate.rubricVersion,
       scoringHash: input.candidate.scoringHash,
+      judgedBy: input.judge.identity,
       ceiling: input.ceiling,
       judgingPart: input.judgingPart ?? Money.none(input.ceiling.currency),
       unpricedRate: input.unpricedRate ?? null,
@@ -625,6 +634,11 @@ export class Replay extends EventRecorder {
 
   get scoringHash(): ScoringHash {
     return this.state.scoringHash;
+  }
+
+  /** The judge whose verdicts alone count for the replay; a judging of its runs asks no other. */
+  get judgedBy(): string {
+    return this.state.judgedBy ?? JUDGED_BEFORE_TEAM_JUDGES;
   }
 
   get scoring(): Scoring {
@@ -938,6 +952,7 @@ export class Replay extends EventRecorder {
       candidateId: this.state.candidateId,
       searchId: this.state.searchId,
       current: this.state.stage.kind,
+      stoppedBecause: this.stoppedBecause,
       startedAt: this.state.startedAt,
       endedAt: this.endedAt,
       repeats: this.state.repeats,

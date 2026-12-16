@@ -1,13 +1,19 @@
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import { Runs } from '@assist/infrastructure/acl/runs.adapter';
+import type { HarnessProfileShape } from '@runs/application/contracts/harness-profile.contract';
 import type { RunOrderContract } from '@runs/application/contracts/run-order.contract';
 import type { HarnessCommandsPort } from '@runs/application/ports/harness-commands.port';
+import type {
+  Chosen,
+  HarnessLaunchPort,
+} from '@runs/application/ports/harness-launch.port';
 import type { RunFacts } from '@runs/application/ports/run-facts.port';
 import type { RunLeasesPort } from '@runs/application/ports/run-leases.port';
 import type { RunsPort as RunQueuePort } from '@runs/application/ports/runs.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
@@ -43,7 +49,23 @@ const ORDER = {
   basedOn: RunId.of('run_1'),
   briefing: 'Read .spotlight/assist/diff.patch.',
   files: { 'diff.patch': '+ fixed' },
-  models: null,
+  runsOn: null,
+};
+
+const CAREFUL = {
+  key: 'careful',
+  rules: [],
+  mcpServers: [],
+  native: {},
+  secrets: ['JUDGE_KEY'],
+  sandboxEnv: [],
+};
+
+const JUDGE_ON_CODEX = {
+  harness: 'codex',
+  profile: CAREFUL,
+  model: 'gpt-5',
+  effort: 'xhigh',
 };
 
 const adapting = ({
@@ -89,6 +111,26 @@ const adapting = ({
       harnessChoiceOf: async () => choice,
     }),
     commands,
+    partial<HarnessLaunchPort>({
+      readyProfile: (shape: HarnessProfileShape) => ({
+        ...shape,
+        key: ProfileKey.of(shape.key),
+        injectedSecrets: [...shape.secrets],
+      }),
+      preparedFor: (id: HarnessId, picked: Chosen) => {
+        chosen.push({
+          harness: id.value,
+          model: picked.model?.value,
+          effort: picked.effort?.value,
+        });
+        return harnesses.includes(id.value)
+          ? {
+              command: { executable: id.value, args: [], env: {} },
+              setup: { files: [], mcpServers: [], askKinds: ['execute'] },
+            }
+          : null;
+      },
+    }),
   );
 
   return { adapter, enqueued, chosen, restoredFrom };
@@ -190,50 +232,69 @@ describe('queuing the run of an assist session', () => {
     ]);
   });
 
-  it('runs on the model the order names for the base run’s harness, whatever model that run ran on', async () => {
-    const onOpus = adapting();
-    const onHaiku = adapting({
-      choice: {
-        harness: 'claude-code',
-        model: 'claude-haiku-4-5',
-        effort: null,
+  it('runs on the harness, profile, model and effort the order names, whatever the base run ran on', async () => {
+    const { adapter, enqueued, chosen } = adapting({
+      harnesses: ['claude-code', 'codex'],
+    });
+
+    await expect(
+      adapter.enqueue({ ...ORDER, runsOn: JUDGE_ON_CODEX }),
+    ).resolves.toEqual({
+      outcome: 'enqueued',
+      on: { harness: 'codex', model: 'gpt-5' },
+    });
+    expect(chosen).toEqual([
+      { harness: 'codex', model: 'gpt-5', effort: 'xhigh' },
+    ]);
+    expect(enqueued[0]).toMatchObject({
+      harness: 'codex',
+      restore: { archive: 'archive_ended' },
+      spec: {
+        harnessSetup: { askKinds: ['execute'] },
+        injectedSecrets: ['JUDGE_KEY'],
       },
     });
-    const pinned = {
-      ...ORDER,
-      models: { 'claude-code': { model: 'opus', effort: 'high' } },
-    };
-
-    await onOpus.adapter.enqueue(pinned);
-    await onHaiku.adapter.enqueue(pinned);
-
-    expect([...onOpus.chosen, ...onHaiku.chosen]).toEqual([
-      {
-        harness: 'claude-code',
-        model: 'opus',
-        effort: 'high',
-        trail: 'session:assist_1',
-      },
-      {
-        harness: 'claude-code',
-        model: 'opus',
-        effort: 'high',
-        trail: 'session:assist_1',
-      },
-    ]);
+    expect(enqueued[0]?.spec.command.env).toHaveProperty('TRACEPARENT');
   });
 
-  it('runs a harness the order names no model for on its default model, not the base run’s', async () => {
-    const { adapter, chosen } = adapting();
-
-    await adapter.enqueue({
-      ...ORDER,
-      models: { codex: { model: 'gpt-5', effort: 'high' } },
+  it('places a codex run judged by claude-code on any claude-code runner, not where the codex run ran', async () => {
+    const { adapter, enqueued } = adapting({
+      harnesses: ['claude-code', 'codex'],
+      facts: [
+        {
+          ...BASED_ON,
+          harness: HarnessId.of('codex'),
+          placement: RunnerPlacement.of(['codex-only']).in(
+            RunnerImage.of('ghcr.io/acme/codex:1'),
+          ),
+        },
+      ],
     });
 
-    expect(chosen).toMatchObject([
-      { harness: 'claude-code', model: null, effort: null },
-    ]);
+    await expect(
+      adapter.enqueue({
+        ...ORDER,
+        runsOn: {
+          harness: 'claude-code',
+          profile: CAREFUL,
+          model: 'claude-opus-5-5',
+          effort: 'high',
+        },
+      }),
+    ).resolves.toEqual({
+      outcome: 'enqueued',
+      on: { harness: 'claude-code', model: 'claude-opus-5-5' },
+    });
+    expect(enqueued[0]).toMatchObject({
+      harness: 'claude-code',
+      restore: { archive: 'archive_ended' },
+      placement: {
+        labelGroups: [],
+        image: null,
+        storeFollows: null,
+        workingCopies: { kind: 'any' },
+      },
+    });
   });
 
   it('queues nothing when no runner can start the harness', async () => {

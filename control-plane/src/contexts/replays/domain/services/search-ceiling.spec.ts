@@ -26,6 +26,7 @@ import {
   isReplayEndState,
   type ReplayEndState,
 } from '@replays/domain/value-objects/replay-state';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -89,6 +90,7 @@ const started = (
   runSubset?: readonly RunId[],
 ): Replay =>
   Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of(id),
     set: SET.snapshot,
     candidate: candidateOf(id === SEED ? 'live' : 'searched', candidate)

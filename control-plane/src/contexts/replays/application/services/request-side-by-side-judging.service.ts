@@ -16,6 +16,8 @@ export interface SideBySideJudgingRequest {
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
   readonly reference: AcceptedReference;
+  // The judge the runs' reading was started under, whose sessions alone judge them.
+  readonly judgedBy: string;
 }
 
 export type SideBySideJudgingAnswer = 'requested';
@@ -41,6 +43,7 @@ export class RequestSideBySideJudging {
             criteria: request.criteria,
             reference: request.reference.run,
             referenceStacks: request.reference.stacks,
+            judgedBy: request.judgedBy,
             now: this.clock.now(),
           }),
         ),

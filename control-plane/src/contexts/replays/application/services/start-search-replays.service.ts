@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
@@ -9,10 +10,12 @@ import { runShareOf } from '@replays/domain/services/model-price-share';
 import { calibrationOrderOf } from '@replays/domain/services/replay-calibration';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { judgeIfSet } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export class StartSearchReplays {
   constructor(
@@ -23,11 +26,21 @@ export class StartSearchReplays {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async planned(event: SearchReplaysPlanned): Promise<void> {
     for (const replayId of event.replayIds) {
       await this.start(event.searchId, replayId);
+    }
+  }
+
+  // A replay held for want of a judge starts once the team's judge is set.
+  async judgeChanged(teamId: TeamId): Promise<void> {
+    for (const search of await this.searches.activeOfTeam(teamId)) {
+      for (const replayId of search.unendedReplays) {
+        await this.start(search.id, replayId);
+      }
     }
   }
 
@@ -83,8 +96,16 @@ export class StartSearchReplays {
           )
         : [];
 
+      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+      const judge = judgeIfSet(await this.judges.of(set.station.teamId));
+
+      if (!judge) {
+        return;
+      }
+
       await this.replays.add(
         Replay.start({
+          judge,
           id: replayId,
           set: set.snapshot,
           candidate: candidate.asReplayed,

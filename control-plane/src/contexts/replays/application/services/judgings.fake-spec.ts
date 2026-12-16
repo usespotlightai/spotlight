@@ -7,7 +7,9 @@ import type {
   PairJudgePort,
 } from '@replays/application/ports/pair-judge.port';
 import {
+  SESSION_REFUSED,
   SESSION_WAITING,
+  type SessionRefused,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
 import { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
@@ -45,10 +47,15 @@ export class FakeChangeJudge implements ChangeJudgePort {
     failure: 'unavailable',
   };
 
+  refusing = false;
+
   async judge(
     order: ChangeJudgeOrder,
-  ): Promise<ChangeJudgment | SessionWaiting> {
+  ): Promise<ChangeJudgment | SessionWaiting | SessionRefused> {
     this.orders.push(order);
+    if (this.refusing) {
+      return SESSION_REFUSED;
+    }
     return this.awaiting ? SESSION_WAITING : this.answer;
   }
 
@@ -119,6 +126,7 @@ export class InMemoryChangeJudgings implements ChangeJudgingRepository {
         criteria: judging.criteria,
         reference: judging.reference,
         referenceStacks: judging.referenceStacks,
+        judgedBy: judging.judgedBy,
         queuedAt: judging.queuedAt,
         progress: judging.progress,
         version: judging.version + 1,
@@ -194,6 +202,7 @@ export class InMemorySideBySideJudgings implements SideBySideJudgingRepository {
         criteria: judging.criteria,
         reference: judging.reference,
         referenceStacks: judging.referenceStacks,
+        judgedBy: judging.judgedBy,
         order: judging.order,
         queuedAt: judging.queuedAt,
         progress: judging.progress,
@@ -249,6 +258,7 @@ export const judgedOnce = async (
     criteria: input.criteria,
     reference: RunId.of('run_accepted'),
     referenceStacks: [],
+    judgedBy: null,
     now: NOW,
   })
     .leaseJob(NOW)

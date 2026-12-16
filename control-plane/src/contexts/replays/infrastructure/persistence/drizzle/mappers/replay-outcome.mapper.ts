@@ -167,6 +167,7 @@ const storedEntry = (entry: EntryOutcome): StoredOutcomeEntry => ({
 
 export const storedOutcome = (outcome: ReplayOutcome): StoredReplayOutcome => ({
   repeats: outcome.repeats,
+  stoppedBecause: outcome.stoppedBecause,
   calibration: outcome.calibration,
   rubricVersion: outcome.rubricVersion,
   currency: outcome.currency,
@@ -187,6 +188,7 @@ export const outcomeFrom = (row: OutcomeRow): ReplayOutcome =>
     startedAt: row.startedAt,
     endedAt: row.endedAt,
     repeats: row.outcome.repeats,
+    stoppedBecause: row.outcome.stoppedBecause ?? null,
     calibration: row.outcome.calibration,
     servesAsBaseline: row.servesAsBaseline,
     healthSampleGroup: optionalId(

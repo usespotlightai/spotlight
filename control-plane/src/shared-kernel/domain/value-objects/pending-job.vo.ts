@@ -9,6 +9,9 @@ export const JOB_BACKOFF_MS = 30_000;
 /** How long a waiting job sleeps before its loop looks again, unless something wakes it sooner. */
 export const WAIT_MS = 60_000;
 
+/** How long a held job sleeps before its loop looks again at what holds it. */
+export const HOLD_MS = 10 * 60 * 1000;
+
 /** How long a job may keep waiting before it is exhausted. */
 export const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
 
@@ -88,6 +91,18 @@ export class PendingJob {
   }
 
   /**
+   * Hands back the attempt the lease counted and looks again in `HOLD_MS`. Unlike waiting, holding never exhausts
+   * the job: it is held for as long as what holds it lasts, such as a team with no judge.
+   */
+  hold(now: Date): PendingJob {
+    return new PendingJob(
+      Math.max(0, this.attempts - 1),
+      new Date(now.getTime() + HOLD_MS),
+      null,
+    );
+  }
+
+  /**
    * Whether the job sleeps between two looks at what it waits for. A leased job also keeps `waitingSince`, but
    * its next attempt is a lease away (`JOB_LEASE_MS`), never within `WAIT_MS`.
    */
@@ -104,6 +119,21 @@ export class PendingJob {
     return this.isWaiting(now)
       ? new PendingJob(this.attempts, now, this.waitingSince)
       : this;
+  }
+
+  /**
+   * Makes a held job due now, because what held it changed, such as the team's judge being set. Any other job
+   * stays as it is: a held job alone looks again within `HOLD_MS` and is not waiting.
+   */
+  release(now: Date): PendingJob {
+    const { nextAttemptAt } = this;
+    const held =
+      this.waitingSince === null &&
+      nextAttemptAt !== null &&
+      nextAttemptAt.getTime() > now.getTime() &&
+      nextAttemptAt.getTime() - now.getTime() <= HOLD_MS;
+
+    return held ? new PendingJob(this.attempts, now, null) : this;
   }
 
   scheduleRetryAt(at: Date): PendingJob {

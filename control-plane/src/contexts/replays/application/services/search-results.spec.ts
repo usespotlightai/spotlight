@@ -60,6 +60,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SEARCH_SKIP_REASONS } from '@replays/domain/value-objects/search-skip-reason';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -277,6 +278,7 @@ const ceilingReachedOnCalibration = async (): Promise<Search> => {
       false,
     );
   const seed = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of('replay_seed'),
     set: set.snapshot,
     candidate: candidateOf('live', 'candidate_live', JUDGE, 'npm test')
@@ -290,6 +292,7 @@ const ceilingReachedOnCalibration = async (): Promise<Search> => {
     calibration: true,
   });
   const asked = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of('replay_asked'),
     set: set.snapshot,
     candidate: candidateOf('searched', 'candidate_asked', JUDGE, 'npm test')

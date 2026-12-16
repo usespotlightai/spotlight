@@ -59,6 +59,7 @@ import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayStartDetail } from '@replays/domain/value-objects/replay-start-detail.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -95,6 +96,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   checked: replay.checked,
   rubricVersion: replay.rubricVersion,
   scoringHash: replay.scoringHash,
+  judgedBy: replay.judgedBy,
   ceiling: replay.ceiling,
   unpricedRate: replay.unpricedRate,
   plannedRate: replay.plannedRate,
@@ -377,6 +379,7 @@ describe('Replay', () => {
 
       expect(() =>
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_1'),
           set: set.snapshot,
           candidate: candidateOf('searched').asReplayed,
@@ -391,6 +394,7 @@ describe('Replay', () => {
     it('starts nothing of a set whose station is gone', () => {
       expect(() =>
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_1'),
           set: aSet(1).stationLeft(NOW).snapshot,
           candidate: candidateOf('searched').asReplayed,
@@ -581,6 +585,7 @@ describe('Replay', () => {
       const set = aSet(5);
       const last = set.entries.slice(3).map((each) => each.taskId);
       const replay = Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_first'),
         set: set.snapshot,
         candidate: candidateOf('live').asReplayed,
@@ -616,6 +621,7 @@ describe('Replay', () => {
       const tasks = set.entries.map((each) => each.taskId);
       const order = [tasks[4], tasks[2], tasks[0]];
       const replay = Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_ordered'),
         set: set.snapshot,
         candidate: candidateOf('live').asReplayed,
@@ -647,6 +653,7 @@ describe('Replay', () => {
   describe('wanting a baseline', () => {
     it('says it wants one under a reserved id, against the live config, with the terms decided for it', () => {
       const replay = Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_1'),
         set: aSet(1).snapshot,
         candidate: candidateOf('searched').asReplayed,
@@ -701,6 +708,7 @@ describe('Replay', () => {
       ] as const) {
         expect(() =>
           Replay.start({
+            judge: A_TEAM_JUDGE,
             id: ReplayId.of('replay_1'),
             set: aSet(1).snapshot,
             candidate: candidateOf('live').asReplayed,
@@ -746,6 +754,7 @@ describe('Replay', () => {
       more: Partial<Parameters<typeof Replay.start>[0]> = {},
     ) =>
       Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_oracle'),
         set: aSet(3).snapshot,
         candidate: oracle().asReplayed,
@@ -845,6 +854,7 @@ describe('Replay', () => {
     for (const terms of [{ repeats: 0 }, { repeats: MAX_REPEATS + 1 }]) {
       expect(() =>
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_1'),
           set: aSet(1).snapshot,
           candidate: candidateOf('searched').asReplayed,
@@ -2139,6 +2149,7 @@ describe('Replay', () => {
       ).toThrow(InvalidReplayError);
       expect(() =>
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_1'),
           set: aSet(3).snapshot,
           candidate: candidateOf('searched').asReplayed,

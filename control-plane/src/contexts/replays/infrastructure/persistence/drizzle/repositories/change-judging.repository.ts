@@ -62,6 +62,7 @@ const toChangeJudging = (row: Row): ChangeJudging =>
     }),
     reference: RunId.of(row.referenceRunId),
     referenceStacks: row.referenceStacks,
+    judgedBy: row.judgedBy,
     queuedAt: row.queuedAt,
     progress: judgingProgressOf('change judging', {
       job: row.pending

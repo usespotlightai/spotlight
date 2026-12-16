@@ -3,6 +3,7 @@ import type {
   ExportableResourceDto,
 } from '@configuration/application/dto/exportable-configuration.dto';
 import { ExportableResourceMapper } from '@configuration/application/mappers/exportable-resource.mapper';
+import { TeamJudgeMapper } from '@configuration/application/mappers/team-judge.mapper';
 import type { ExportableMemorySetsPort } from '@configuration/application/ports/exportable-memory-sets.port';
 import type { HarnessProfileResourcesPort } from '@configuration/application/ports/harness-profile-resources.port';
 import type { HookConfigsPort } from '@configuration/application/ports/hook-configs.port';
@@ -10,6 +11,7 @@ import type { IntegrationConfigsPort } from '@configuration/application/ports/in
 import type { SkillResourcesPort } from '@configuration/application/ports/skill-resources.port';
 import type { TerraformProviderPinPort } from '@configuration/application/ports/terraform-provider-pin.port';
 import type { HarnessProfileViews } from '@configuration/application/services/harness-profile-views.service';
+import type { TeamJudgeRepository } from '@configuration/domain/repositories/team-judge.repository';
 import type { OidcTrustConfigurationPort } from '@identity/application/ports/oidc-trust-configuration.port';
 import type {
   TeamDirectoryPort,
@@ -31,6 +33,7 @@ export class ExportableConfigurations {
     private readonly hooks: HookConfigsPort,
     private readonly profiles: HarnessProfileResourcesPort,
     private readonly profileViews: HarnessProfileViews,
+    private readonly judges: TeamJudgeRepository,
     private readonly secrets: SecretConfigurationPort,
     private readonly runners: RunnerConfigurationPort,
     private readonly oidcTrusts: OidcTrustConfigurationPort,
@@ -78,7 +81,7 @@ export class ExportableConfigurations {
   private async ownedByTeam(
     team: TeamProfile,
   ): Promise<readonly ExportableResourceDto[]> {
-    const [lines, skills, memorySets, integrations, hooks, profiles] =
+    const [lines, skills, memorySets, integrations, hooks, profiles, judge] =
       await Promise.all([
         this.lines.ofTeam(team.id),
         this.skills.ofTeam(team.id),
@@ -86,6 +89,7 @@ export class ExportableConfigurations {
         this.integrations.ofTeam(team.id),
         this.hooks.ofTeam(team.id),
         this.profiles.ofTeam(team.id),
+        this.judges.ofTeam(team.id),
       ]);
 
     return [
@@ -105,6 +109,14 @@ export class ExportableConfigurations {
           this.profileViews.exported(each, team.key),
         ),
       ),
+      ...(judge
+        ? [
+            ExportableResourceMapper.judge(
+              team.key,
+              TeamJudgeMapper.toResource(judge, team.key),
+            ),
+          ]
+        : []),
     ];
   }
 }

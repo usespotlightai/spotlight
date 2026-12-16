@@ -23,6 +23,9 @@ describe('replay words', () => {
       'The replay reached its ceiling. No more runs start.',
     );
     expect(stateNote('finished')).toBeNull();
+    expect(stateNote('stopped', 'judge-changed')).toBe(
+      "The team's judge changed. No more runs start.",
+    );
   });
 
   it('shows a gain in points', () => {

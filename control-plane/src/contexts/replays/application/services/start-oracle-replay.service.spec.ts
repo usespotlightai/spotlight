@@ -1,3 +1,4 @@
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import {
   CLOCK,
   FakeInsights,
@@ -42,6 +43,7 @@ const oracles = () =>
     IDS,
     CLOCK,
     TRANSACTION,
+    judgesReading(),
   );
 
 const finishedLive = async (
