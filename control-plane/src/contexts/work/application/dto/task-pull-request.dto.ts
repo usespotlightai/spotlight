@@ -36,3 +36,7 @@ export interface TaskPullRequestDto {
   readonly url: string;
   readonly summary: TaskPullRequestSummary | null;
 }
+
+export interface BoardPullRequestDto extends TaskPullRequestDto {
+  readonly taskId: string;
+}

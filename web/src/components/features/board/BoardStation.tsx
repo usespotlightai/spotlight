@@ -10,6 +10,7 @@ import type { Landing } from '@/lib/dragging';
 import { landsOnEmptyStation, rowLanding } from '@/lib/drop-landing';
 import { holdPathOf } from '@/lib/hold';
 import { inboxItemPath } from '@/lib/inbox';
+import type { TaskPullRequest } from '@/lib/pull-request-state';
 import { stationPath, stationShare } from '@/lib/station';
 import { type Task, taskPath, tasksAt } from '@/lib/task';
 import { entryStationOf } from '@/lib/task-create';
@@ -21,6 +22,7 @@ type BoardStationProps = {
   station: StationResponseDto;
   place: number;
   tasks: readonly Task[];
+  pullRequests: ReadonlyMap<string, readonly TaskPullRequest[]>;
   selected: ReadonlySet<string>;
   landing: Landing | null;
   open: boolean;
@@ -36,6 +38,7 @@ export function BoardStation({
   station,
   place,
   tasks,
+  pullRequests,
   selected,
   landing,
   open,
@@ -75,6 +78,7 @@ export function BoardStation({
           <TaskRow
             key={task.id}
             task={task}
+            pullRequests={pullRequests.get(task.id) ?? []}
             teamId={teamId}
             to={taskPath(slug, teamId, task.id)}
             stateTo={

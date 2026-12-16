@@ -581,7 +581,10 @@ import {
 import { ListTaskJournalRunsHandler } from '@work/application/queries/handlers/list-task-journal-runs.handler';
 import { ListTaskMovesHandler } from '@work/application/queries/handlers/list-task-moves.handler';
 import { ListTaskProposalsHandler } from '@work/application/queries/handlers/list-task-proposals.handler';
-import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
+import {
+  ListBoardPullRequestsHandler,
+  ListTaskPullRequestsHandler,
+} from '@work/application/queries/handlers/list-task-pull-requests.handler';
 import { ListTaskRunsHandler } from '@work/application/queries/handlers/list-task-runs.handler';
 import { ListTaskServersHandler } from '@work/application/queries/handlers/list-task-servers.handler';
 import {
@@ -614,7 +617,10 @@ import {
 } from '@work/application/queries/list-inbox.query';
 import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
 import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
-import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
+import {
+  ListBoardPullRequestsQuery,
+  ListTaskPullRequestsQuery,
+} from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
 import { ListTaskServersQuery } from '@work/application/queries/list-task-servers.query';
 import {
@@ -2538,6 +2544,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
     LINE_MAPS,
   ]),
+
+  ...bindQueryHandler(
+    ListBoardPullRequestsQuery,
+    ListBoardPullRequestsHandler,
+    [TASK_READER, TASK_PULL_REQUEST_SUMMARIES, WorkAccess],
+  ),
 
   ...bindQueryHandler(ListTaskPullRequestsQuery, ListTaskPullRequestsHandler, [
     TASK_READER,

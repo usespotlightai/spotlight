@@ -79,6 +79,7 @@ const tasks = [
     blockedBy: [],
     blocks: [],
     related: [],
+    pullRequests: [],
   },
   {
     id: 'task_2',
@@ -90,6 +91,7 @@ const tasks = [
     blockedBy: [],
     blocks: [],
     related: [],
+    pullRequests: [],
   },
   {
     id: 'task_3',
@@ -101,6 +103,7 @@ const tasks = [
     blockedBy: [],
     blocks: [],
     related: [],
+    pullRequests: [],
   },
   {
     id: 'task_4',
@@ -112,6 +115,7 @@ const tasks = [
     blockedBy: [],
     blocks: [],
     related: [],
+    pullRequests: [],
   },
 ];
 
@@ -138,6 +142,10 @@ vi.mock('@/hooks/api/useTasks', () => ({
     more: { available: false, loading: false, load: vi.fn() },
   }),
 }));
+vi.mock('@/hooks/api/useTaskPullRequests', () => ({
+  useBoardPullRequests: () => new Map(),
+}));
+
 vi.mock('@/hooks/api/useAddTask', () => ({
   useAddTask: () => ({ mutateAsync: added }),
 }));

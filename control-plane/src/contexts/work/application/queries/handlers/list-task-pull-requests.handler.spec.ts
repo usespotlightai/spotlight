@@ -5,12 +5,19 @@ import type {
   TaskReaderPort,
   TaskSummary,
 } from '@work/application/ports/task-reader.port';
-import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
-import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
+import {
+  ListBoardPullRequestsHandler,
+  ListTaskPullRequestsHandler,
+} from '@work/application/queries/handlers/list-task-pull-requests.handler';
+import {
+  ListBoardPullRequestsQuery,
+  ListTaskPullRequestsQuery,
+} from '@work/application/queries/list-task-pull-requests.query';
 import type {
   SeenTeam,
   WorkAccess,
 } from '@work/application/services/work-access.service';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const MERGED = 'https://github.com/acme/api/pull/7';
@@ -97,5 +104,66 @@ describe('ListTaskPullRequestsHandler', () => {
 
   it('answers with nothing for a task that is not in the team', async () => {
     await expect(handle(reader(null))).resolves.toBeNull();
+  });
+});
+
+const board = (...items: TaskSummary[]): TaskReaderPort => ({
+  listForTeam: vi.fn().mockResolvedValue({ items, next: null }),
+  findInTeam: vi.fn(),
+});
+
+const seeingBoard = (seesTasks = true): WorkAccess =>
+  partial<WorkAccess>({
+    standingOn: vi.fn(async () =>
+      TeamStanding.of({
+        seesTeam: seesTasks,
+        actsOnTeam: seesTasks,
+        memberOfTeam: seesTasks,
+      }),
+    ),
+    seenTeam: vi.fn(async () => partial<SeenTeam>({ workspaceId: WORKSPACE })),
+  });
+
+const handleBoard = (tasks: TaskReaderPort, access = seeingBoard()) =>
+  new ListBoardPullRequestsHandler(tasks, summaries, access).execute(
+    new ListBoardPullRequestsQuery('team_1', 'user_1'),
+  );
+
+describe('ListBoardPullRequestsHandler', () => {
+  it('hands back each pull request of the board tasks with its task and summary', async () => {
+    const other = { ...task, id: 'task_2', pullRequests: [MERGED] };
+
+    await expect(handleBoard(board(task, other))).resolves.toEqual([
+      { taskId: 'task_1', url: MERGED, summary: MERGED_SUMMARY },
+      { taskId: 'task_1', url: UNSEEN, summary: null },
+      { taskId: 'task_2', url: MERGED, summary: MERGED_SUMMARY },
+    ]);
+  });
+
+  it('reads only the board, not the tasks at completed stations', async () => {
+    const tasks = board(task);
+
+    await handleBoard(tasks);
+
+    expect(tasks.listForTeam).toHaveBeenCalledWith(
+      expect.objectContaining({ value: 'team_1' }),
+      { state: 'board', search: null },
+    );
+  });
+
+  it('asks GitHub for nothing when no board task has a pull request', async () => {
+    vi.mocked(summaries.of).mockClear();
+
+    await expect(
+      handleBoard(board({ ...task, pullRequests: [] })),
+    ).resolves.toEqual([]);
+    expect(summaries.of).not.toHaveBeenCalled();
+  });
+
+  it('answers with nothing for a caller who does not see the tasks of the team', async () => {
+    const tasks = board(task);
+
+    await expect(handleBoard(tasks, seeingBoard(false))).resolves.toBeNull();
+    expect(tasks.listForTeam).not.toHaveBeenCalled();
   });
 });

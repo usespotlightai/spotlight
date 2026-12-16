@@ -102,6 +102,22 @@ export const shellHandlers = [
     json(runsOfAnyTask(String(params.taskId))),
   ),
 
+  api.get('/teams/:teamId/board/pull-requests', ({ params }) => {
+    const teamId = String(params.teamId);
+    const completed = completedStationsOf(teamId, null);
+
+    return json(
+      (world().tasks[teamId] ?? [])
+        .filter((task) => !completed.has(task.stationId))
+        .flatMap((task) =>
+          task.pullRequests.map((url) => ({
+            ...pullRequestSummaryOf(url, task),
+            taskId: task.id,
+          })),
+        ),
+    );
+  }),
+
   api.get('/teams/:teamId/tasks/:taskId/pull-requests', ({ params }) => {
     const task = world().tasks[String(params.teamId)]?.find(
       (each) => each.id === String(params.taskId),
