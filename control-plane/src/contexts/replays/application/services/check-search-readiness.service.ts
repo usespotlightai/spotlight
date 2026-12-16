@@ -540,6 +540,7 @@ export class CheckSearchReadiness {
       control < sizing.needed
       ? {
           tasks: control,
+          outsidePattern: set.entries.some((each) => !isControl(each.taskId)),
           needed: sizing.needed,
           discordance: sizing.discordance,
           margin: sizing.margin,

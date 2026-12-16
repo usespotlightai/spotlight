@@ -73,9 +73,11 @@ export interface PendingRevert {
   readonly url: string | null;
 }
 
-// The control tasks gate (b) has outside the pattern, against what bounding a loss within the line's margin needs at the measured A/A discordance.
+// The control tasks gate (b) has, against what bounding a loss within the line's margin needs at the measured A/A discordance.
 export interface ControlShortfall {
   readonly tasks: number;
+  // Gate (b) leaves out the pattern's own tasks.
+  readonly outsidePattern: boolean;
   readonly needed: number;
   readonly discordance: number;
   readonly margin: number;
@@ -279,7 +281,7 @@ const controlUnderpowered = (
   const [said, fix] = SKIP_ADVICE['control-underpowered'];
 
   return control
-    ? `The replay set has ${tasksOf(control.tasks)} outside the pattern; bounding how much a candidate could lose within the line's margin of ${percent(control.margin)} needs ${control.needed}, at the live config's A/A discordance of ${percent(control.discordance)} (gate (b)). ${fix}`
+    ? `The replay set has ${tasksOf(control.tasks)}${control.outsidePattern ? ' outside the pattern' : ''}; bounding how much a candidate could lose within the line's margin of ${percent(control.margin)} needs ${control.needed}, at the live config's A/A discordance of ${percent(control.discordance)} (gate (b)). ${fix}`
     : `${said} ${fix}`;
 };
 

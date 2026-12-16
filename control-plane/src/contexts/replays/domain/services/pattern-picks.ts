@@ -82,7 +82,7 @@ const otherDeclineOf = (
 ): SearchPickDecline | null => {
   const proof = proofOf(constraints, candidate.candidateId);
 
-  // The bootstrap stays a guard: gate (b) leaves out the pattern's own tasks.
+  // The bootstrap stays a guard: gate (b) may leave out the pattern's own tasks.
   if (
     (candidate.heldOutSignificance ?? candidate.searchedSignificance) ===
     'worse'
