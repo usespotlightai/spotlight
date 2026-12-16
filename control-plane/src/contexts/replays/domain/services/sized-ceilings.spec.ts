@@ -49,7 +49,7 @@ const thresholdOf = (ceilingSized: boolean) =>
     ceilingSized,
   });
 
-const need = (price: ConfigPrice | null, calibrates = false) =>
+const need = (price: ConfigPrice | null, calibrates = false, claimMarks = 0) =>
   searchNeedOf({
     budget: ASKED,
     split: SPLIT,
@@ -57,6 +57,7 @@ const need = (price: ConfigPrice | null, calibrates = false) =>
     price,
     calibrationTasks: null,
     patternTasks: 0,
+    claimMarks,
   });
 
 describe('a ceiling Spotlight sizes', () => {
@@ -94,6 +95,17 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
     );
   });
 
+  it('judges every run of a search that marks its pattern’s claim three times: once, and each of the two marks (R11-P1-78)', () => {
+    const runs = plannedSearchRuns(ASKED, SPLIT);
+    const once = need(priced(0.1, 0.05));
+    const marked = need(priced(0.1, 0.05), false, 2);
+
+    expect(marked?.amount).toBeCloseTo(
+      (once?.amount ?? 0) + 0.05 * 2 * runs,
+      2,
+    );
+  });
+
   it('is unknown until a run of the live config is priced', () => {
     expect(need(null)).toBeNull();
     expect(need({ kind: 'unpriced' })).toBeNull();
@@ -108,6 +120,7 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
       price,
       calibrationTasks: 10,
       patternTasks: 0,
+      claimMarks: 0,
       month: { ceiling: usd(1_000), left: usd(1_000) },
     });
 
@@ -121,6 +134,7 @@ describe('what a search’s plan needs of its ceiling (R11 F1)', () => {
           price,
           calibrationTasks: 10,
           patternTasks: 0,
+          claimMarks: 0,
         }),
     ).toBeNull();
   });
@@ -140,6 +154,7 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
       price,
       calibrationTasks: null,
       patternTasks: 0,
+      claimMarks: 0,
       month: { ceiling: usd(month.ceiling), left: usd(month.left) },
     });
   const planOf = (iterations: number, perIteration = ASKED.perIteration) =>
@@ -153,6 +168,7 @@ describe('the budget of a search, against what its month has left (R11-P3-28)', 
         price: PRICE,
         calibrationTasks: null,
         patternTasks: 0,
+        claimMarks: 0,
       }) ?? usd(0),
     );
   const full = needAt(3);

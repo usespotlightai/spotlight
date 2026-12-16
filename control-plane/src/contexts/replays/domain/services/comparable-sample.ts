@@ -369,15 +369,17 @@ export const plannedSearchRuns = (
  * The budget a search starts with: its ceiling pays for its runs and for
  * judging them (R10-21), so it keeps the part judging takes, priced by the
  * live config's observed run price, the one its plan forecasts runs by until
- * the seed measures one (R10-24). Each run is judged once, and the seed's a second time when it
- * calibrates. Unpriced, it keeps nothing, and judging is only caught as it is
- * spent.
+ * the seed measures one (R10-24). Each run is judged once, the seed's a
+ * second time when it calibrates, and every run claimMarks more times when the
+ * search has the judge mark its pattern's claim (R11-P1-78). Unpriced, it
+ * keeps nothing, and judging is only caught as it is spent.
  */
 export const judgedSearchBudget = (
   budget: SearchBudget,
   split: HeldOutSplit,
   calibrates: boolean,
   price: ConfigPrice | null,
+  claimMarks: number,
 ): SearchBudget => {
   if (price?.kind !== 'priced') {
     return budget;
@@ -388,10 +390,11 @@ export const judgedSearchBudget = (
   const sessionsPerRun =
     runs > 0
       ? 1 +
+        claimMarks +
         (calibrates
           ? (calibrationJudgingsOf(seedRuns, split.runs) - seedRuns) / runs
           : 0)
-      : 1;
+      : 1 + claimMarks;
 
   return budget.keepingForJudging(
     judgingPartOf(
@@ -493,17 +496,19 @@ const PATTERN_PAIR = 2;
 export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
   tasks * Math.min(PATTERN_PAIR, seedRepeats);
 
-// Judging the pattern's pairs, once each, and as a calibration judges them when the seed calibrates the station; the search ceiling pays for it beside the seed's share (R10-21).
+// Judging the pattern's pairs, once each, and as a calibration judges them when the seed calibrates the station, with each mark of the claim on every pair; the search ceiling pays for it beside the seed's share (R10-21).
 export const patternSeedJudging = (
   perSession: Money | null,
   runs: number,
   calibrates: boolean,
   tasks: number,
+  claimMarks: number,
 ): Money | null =>
   perSession &&
   judgingCost(
     perSession,
-    calibrates ? calibrationJudgingsOf(runs, tasks) : runs,
+    (calibrates ? calibrationJudgingsOf(runs, tasks) : runs) +
+      runs * claimMarks,
   );
 
 const RAISES = 5;
@@ -582,6 +587,8 @@ export const searchShortfall = (input: {
   readonly price: ConfigPrice | null;
   readonly calibrationTasks: number | null;
   readonly patternTasks: number;
+  // The marks of the pattern's claim the judge makes on every run beside judging it.
+  readonly claimMarks: number;
 }): SearchShortfall | null => {
   const { split, calibrates, price, calibrationTasks } = input;
 
@@ -590,7 +597,13 @@ export const searchShortfall = (input: {
   }
 
   // The ceiling pays for the runs and for judging them (R10-21).
-  const budget = judgedSearchBudget(input.budget, split, calibrates, price);
+  const budget = judgedSearchBudget(
+    input.budget,
+    split,
+    calibrates,
+    price,
+    input.claimMarks,
+  );
 
   const patternCost = price.perRun.scaled(
     patternSeedRuns(input.patternTasks, budget.seedRepeats),

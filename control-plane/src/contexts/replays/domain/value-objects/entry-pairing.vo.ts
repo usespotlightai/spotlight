@@ -17,6 +17,7 @@ const UNPAIRED_BECAUSE = [
   'ungrounded',
   'errored',
   'interrupted',
+  'stopped-before-judging',
   'other-rubric',
 ] as const;
 

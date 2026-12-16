@@ -1067,6 +1067,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleChangeJudgingRepository,
       CHANGE_JUDGE,
+      JudgedCeilings,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1076,6 +1077,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       judgings: DrizzleChangeJudgingRepository,
       judge: ChangeJudgePort,
+      ceilings: JudgedCeilings,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1085,6 +1087,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new WorkChangeJudgings(
         judgings,
         judge,
+        ceilings,
         clock,
         transaction,
         logger,

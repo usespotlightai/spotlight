@@ -21,7 +21,8 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
  * the search (R10-24), and never says more than the ceiling. Only when neither
  * is known does it fall back to the ceiling's planned share of a run.
  * Judging prices a session of the station's judge on the runs that expected
- * pays for, and the calibration's runs once more (R10-13). The ceiling covers
+ * pays for, the calibration's runs once more (R10-13), and each mark of the
+ * pattern's claim on every run (R11-P1-78). The ceiling covers
  * both (R10-21): runs spend it but what it keeps for judging, and the two
  * together never say more than it.
  */
@@ -97,7 +98,7 @@ export const searchPlanOf = (
     judgingPerSession &&
     judgingCost(
       judgingPerSession,
-      judged +
+      judged * (1 + (aim?.claimMarksPerRun ?? 0)) +
         (search.calibrates
           ? calibrationJudgingsOf(Math.min(seedRuns, judged), split.runs) -
             Math.min(seedRuns, judged)

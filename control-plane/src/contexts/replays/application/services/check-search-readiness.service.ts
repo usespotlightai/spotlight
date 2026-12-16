@@ -218,6 +218,8 @@ export class CheckSearchReadiness {
       aim && !aim.provesOnCanary
         ? set.entries.filter((each) => aim.isPatternTask(each.taskId)).length
         : 0;
+    // Each run of the search is judged that many more times, marking the pattern's claim (R11-P1-78).
+    const claimMarks = aim?.claimMarksPerRun ?? 0;
     const month =
       typeof split === 'string' ? null : await this.monthOf(set, policy, aim);
     const sizedSearch =
@@ -232,6 +234,7 @@ export class CheckSearchReadiness {
               price: priced,
               calibrationTasks,
               patternTasks,
+              claimMarks,
               month: month.left,
             }),
           };
@@ -244,7 +247,7 @@ export class CheckSearchReadiness {
     const budget =
       typeof split === 'string'
         ? ceilinged
-        : judgedSearchBudget(ceilinged, split, calibrates, priced);
+        : judgedSearchBudget(ceilinged, split, calibrates, priced, claimMarks);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
     const price = affords ? priced : null;
@@ -257,6 +260,7 @@ export class CheckSearchReadiness {
           price,
           calibrationTasks,
           patternTasks,
+          claimMarks,
         })
       : null;
     const recheckAfter = refusedRecheckAfter(

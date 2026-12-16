@@ -287,6 +287,16 @@ export class ChangeJudging
       : this.with({ progress: { ...progress, job: woken } });
   }
 
+  // Its try already asked the judge for a session it waits on: that session may still finish.
+  get awaitsSession(): boolean {
+    return (this.job?.waitingSince ?? null) !== null;
+  }
+
+  // Its replay or that replay's search reached its ceiling before a session was asked for, so none is (R11-P1-78).
+  stoppedAtCeiling(now: Date): ChangeJudging {
+    return this.ended(JudgingFailure.of('stopped-before-judging', now));
+  }
+
   deadLetter(now: Date): ChangeJudging {
     return this.ended(JudgingFailure.of('interrupted', now));
   }

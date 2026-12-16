@@ -27,7 +27,11 @@ const SESSION = {
   key: 'any',
 };
 
-const working = async (judge: FakeChangeJudge, at: () => Date = () => NOW) => {
+const working = async (
+  judge: FakeChangeJudge,
+  at: () => Date = () => NOW,
+  atCeiling: () => boolean = () => false,
+) => {
   const judgings = new InMemoryChangeJudgings();
   await judgings.add(
     ChangeJudging.requested({
@@ -43,6 +47,7 @@ const working = async (judge: FakeChangeJudge, at: () => Date = () => NOW) => {
   const work = new WorkChangeJudgings(
     judgings,
     judge,
+    { stopsJudging: async () => atCeiling() },
     { now: at, sleep: async () => {} },
     { inTransaction: (run) => run() },
     logger,
@@ -93,6 +98,53 @@ describe('WorkChangeJudgings', () => {
     );
     expect(woken?.job?.nextAttemptAt).toEqual(later);
     expect(woken?.version).toBe((untouched?.version ?? 0) + 1);
+  });
+
+  it('starts no judge session once its replay or search reached its ceiling, and ends the judging stopped (R11-P1-78)', async () => {
+    const judge = new FakeChangeJudge();
+
+    const { judging } = await working(
+      judge,
+      () => NOW,
+      () => true,
+    );
+
+    expect(judge.orders).toHaveLength(0);
+    expect(judging?.hasPendingJob).toBe(false);
+    expect(judging?.failure?.code).toBe('stopped-before-judging');
+  });
+
+  it('lets a session already asked for finish after the ceiling is reached (R11-P1-78)', async () => {
+    const judge = new FakeChangeJudge();
+    judge.awaiting = true;
+    let now = NOW;
+    let atCeiling = false;
+    const { work, judgings } = await working(
+      judge,
+      () => now,
+      () => atCeiling,
+    );
+    judge.settledRound = judge.orders[0]?.round ?? null;
+    judge.awaiting = false;
+    judge.answer = {
+      judged: true,
+      reference: true,
+      claimResults: [true],
+      inapplicable: [],
+      reasons: [],
+      guidance: null,
+      model: 'opus',
+      question: 'change',
+    };
+    atCeiling = true;
+    now = new Date(NOW.getTime() + 1_000);
+
+    await work.sessionSettled(SESSION);
+    await work.processDue();
+    await work.idle();
+
+    expect(judge.orders).toHaveLength(2);
+    expect((await judgings.of(RunId.of('replay_1'), 1))?.judgedAt).toEqual(now);
   });
 
   it('waits for the judging session without spending the attempt', async () => {

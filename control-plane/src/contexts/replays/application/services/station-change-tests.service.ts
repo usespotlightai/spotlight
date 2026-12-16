@@ -980,6 +980,7 @@ export class StationChangeTests {
               runs,
               ready.calibrates,
               tasks,
+              aim.claimMarksPerRun,
             ),
             ceiling,
             searchCeiling,
