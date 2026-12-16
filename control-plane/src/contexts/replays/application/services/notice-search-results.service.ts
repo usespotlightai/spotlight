@@ -12,6 +12,7 @@ import {
   type SpentShare,
   type TaskScore,
 } from '@replays/application/rendering/search-result-notice';
+import { shownReasonOf } from '@replays/application/rendering/shown-reason.text';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
@@ -137,7 +138,7 @@ export class NoticeSearchResults {
     await this.ofPullRequest(event.pullRequestId, (search, picked) =>
       this.notified(
         search,
-        SearchResultWording.failed(picked, event.reason.message),
+        SearchResultWording.failed(picked, shownReasonOf(event.reason)),
         null,
         null,
       ),
@@ -160,12 +161,7 @@ export class NoticeSearchResults {
       lineId,
       stationId,
       about: `ceiling raise failed ${pullRequest.id.value}`,
-      ...ceilingRaiseFailedNotice({
-        ceiling: raise.ceiling,
-        stationName:
-          (await this.lines.station(lineId, stationId))?.name ?? null,
-        message: event.reason.message,
-      }),
+      ...ceilingRaiseFailedNotice(raise.ceiling),
     });
   }
 

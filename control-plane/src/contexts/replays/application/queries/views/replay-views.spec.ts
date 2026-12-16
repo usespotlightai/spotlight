@@ -50,6 +50,21 @@ describe('the raise a refused start offers', () => {
     });
   });
 
+  it('says only that it could not open the pull request when the reason is a raw error', () => {
+    const raw = proposed('pr_1').failed(
+      ConfigPullRequestReason.of({
+        code: 'github-error',
+        message: "Cannot read properties of undefined (reading 'sha')",
+      }),
+      NOW,
+    );
+
+    expect(ceilingRaiseView(RAISE, [raw])).toMatchObject({
+      proposed: null,
+      failed: 'Spotlight could not open the pull request.',
+    });
+  });
+
   it('shows the open pull request instead of an earlier failure', () => {
     expect(
       ceilingRaiseView(RAISE, [failed('pr_1'), proposed('pr_2')]),

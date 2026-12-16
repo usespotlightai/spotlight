@@ -489,10 +489,14 @@ export const SearchResultWording = {
     };
   },
 
-  failed(picked: PickedResult, reason: string): NoticeWords {
+  // reason: null when it is not one a person may read.
+  failed(picked: PickedResult, reason: string | null): NoticeWords {
     return {
       headline: `Sorry, the config pull request for ${stationOf(picked.stationName)} could not be opened`,
-      points: [changeOf(picked), `Reason: ${reason}`],
+      points: [
+        changeOf(picked),
+        ...(reason === null ? [] : [`Reason: ${reason}`]),
+      ],
     };
   },
 

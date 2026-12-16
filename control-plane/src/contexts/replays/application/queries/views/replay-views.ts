@@ -48,7 +48,7 @@ export const ceilingRaiseView = (
     proposed: proposed ? { url: proposed.url?.value ?? null } : null,
     failed:
       !proposed && last?.current === 'failed'
-        ? ceilingRaiseFailedText(last.reason?.message ?? null)
+        ? ceilingRaiseFailedText(last.reason)
         : null,
   };
 };

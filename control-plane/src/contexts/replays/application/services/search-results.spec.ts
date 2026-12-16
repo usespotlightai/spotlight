@@ -679,7 +679,7 @@ describe('NoticeSearchResults', () => {
     ]);
   });
 
-  it('tells the team in one sentence why the pull request raising a ceiling could not be opened', async () => {
+  it('tells the team in one short sentence that the pull request raising a ceiling could not be opened', async () => {
     const proposed = ConfigPullRequest.proposeCeiling({
       id: ConfigPullRequestId.of('pr_ceiling'),
       raise: present(
@@ -717,10 +717,29 @@ describe('NoticeSearchResults', () => {
         stationId: STATION.stationId,
         about: 'ceiling raise failed pr_ceiling',
         headline:
-          'Sorry, the pull request raising the replay_check ceiling of Build could not be opened',
-        points: [
-          'Spotlight could not open the pull request: workspace is not connected to GitHub.',
-        ],
+          'Spotlight could not open the pull request to raise the replay check ceiling.',
+        points: [],
+      }),
+    ]);
+  });
+
+  it('keeps the raw error of a failed config pull request out of the notice', async () => {
+    const search = finishedWithNothing();
+    const failed = pullRequestOf(search, false);
+    const reason = ConfigPullRequestReason.of({
+      code: 'github-error',
+      message: 'connect ECONNREFUSED 10.0.0.7:5432',
+    });
+
+    await memory.searchRepository.add(search);
+    await pullRequests.add(failed);
+    await noticing().pullRequestFailed(
+      new ConfigPullRequestFailed(failed.id, STATION.workspaceId, reason),
+    );
+
+    expect(noticed).toEqual([
+      expect.objectContaining({
+        points: ['Candidate one changes the station config.'],
       }),
     ]);
   });
