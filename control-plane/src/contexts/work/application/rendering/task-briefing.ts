@@ -34,7 +34,10 @@ import type {
   BriefedTask,
   DecisionOnRecord,
 } from '@work/domain/value-objects/briefed-task.vo';
-import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
+import {
+  opensPullRequests,
+  PROPOSE_TASK,
+} from '@work/domain/value-objects/built-in-tools';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { MAX_HANDOVER_ATTACHMENTS } from '@work/domain/value-objects/handover.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -244,6 +247,14 @@ const workflowsOf = (grants: AppGrants): string | null =>
       ].join('\n\n')
     : null;
 
+const openingOf = (tools: readonly DeclaredTool[]): string | null =>
+  opensPullRequests(tools.map((each) => each.tool))
+    ? [
+        '## Opening the pull request',
+        'This station opens the task’s pull request: open it yourself with `spotlight tools call pull-request --title "…" --body "…"`, not by asking a person.',
+      ].join('\n\n')
+    : null;
+
 export interface ProposingFrom {
   readonly taskId: TaskId;
   readonly lines: readonly LineMap[];
@@ -322,6 +333,7 @@ export const TaskBriefing = {
       listing(input.skills, input.listedIn),
       input.task.reviewsAgain ? REVIEWING_AGAIN : null,
       replying(input.task),
+      driven ? null : openingOf(input.tools),
       driven ? null : closing(input.line, input.task.stationId),
     ]
       .filter(Boolean)

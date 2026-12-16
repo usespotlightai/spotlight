@@ -101,6 +101,7 @@ type Server struct {
 	once       sync.Once
 	owesPR     bool
 	openedPR   bool
+	toldPR     bool
 }
 
 func Serve(options []string, noteLimit int, reply ReviewCommentReplier) (*Server, error) {
@@ -378,7 +379,14 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	if strings.EqualFold(next, protocol.HandoverDone) && s.withoutPullRequest() {
+		s.tellPullRequest()
 		fail(writer, http.StatusUnprocessableEntity, unopenedPullRequest)
+
+		return
+	}
+
+	if strings.EqualFold(next, protocol.HandoverReview) && s.asksBeforeOpening() {
+		fail(writer, http.StatusUnprocessableEntity, askedBeforeOpening)
 
 		return
 	}
@@ -940,11 +948,35 @@ const unopenedPullRequest = "the task has no pull request, and this station open
 	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. " +
 	"If nothing needs to land, hand over with --next review --suggest done instead"
 
+const askedBeforeOpening = "the task has no pull request, and this station opens it: " +
+	"open it with `spotlight tools call pull-request --title \"…\" --body \"…\"` and hand over as done, " +
+	"or hand over to review again if a person must decide first"
+
 func (s *Server) withoutPullRequest() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	return s.owesPR && !s.openedPR
+}
+
+func (s *Server) tellPullRequest() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.toldPR = true
+}
+
+func (s *Server) asksBeforeOpening() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.owesPR || s.openedPR || s.toldPR {
+		return false
+	}
+
+	s.toldPR = true
+
+	return true
 }
 
 func (s *Server) option(next string) (string, bool) {
