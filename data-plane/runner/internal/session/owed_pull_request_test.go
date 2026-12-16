@@ -9,7 +9,6 @@ import (
 	"usespotlight.ai/data-plane/protocol"
 )
 
-// askingTwice hands over to review twice and writes what it was told, then the status and answer of each handover.
 func askingTwice(t *testing.T) string {
 	t.Helper()
 
@@ -40,8 +39,7 @@ func resumedOnAnAnswer(o *runOptions) {
 	o.messages = [][]protocol.Message{{{Position: 1, Body: "Good, finish it."}}}
 }
 
-// The 981f0c56 shape: a person's answer resumes Code Review, which asks again to have its pull request opened.
-func TestAResumedRunThatOwesItsPullRequestIsToldTheToolAndAsksAPersonOnlyOnceRefused(t *testing.T) {
+func TestAResumedRunThatOwesItsPullRequestIsToldTheToolAndAsksAPersonOnlyOnceRefusedWithTheTaskHasNoPullRequest(t *testing.T) {
 	lines := strings.Split(agentOutput(t, run(t, askingTwice(t), openingPullRequests, resumedOnAnAnswer)), "\n")
 	if len(lines) != 3 {
 		t.Fatalf("the agent wrote %q", lines)
@@ -50,7 +48,6 @@ func TestAResumedRunThatOwesItsPullRequestIsToldTheToolAndAsksAPersonOnlyOnceRef
 	if told := lines[0]; !strings.Contains(told, "spotlight tools call pull-request") || !strings.Contains(told, "Good, finish it.") {
 		t.Errorf("the resumed run was told %s", told)
 	}
-	// Maintenance reads "the task has no pull request" as a run that missed the pull-request tool.
 	if refused := lines[1]; !strings.HasPrefix(refused, "422 the task has no pull request") || !strings.Contains(refused, "spotlight tools call pull-request") {
 		t.Errorf("the first ask got %q", refused)
 	}
@@ -59,7 +56,6 @@ func TestAResumedRunThatOwesItsPullRequestIsToldTheToolAndAsksAPersonOnlyOnceRef
 	}
 }
 
-// The 110468ba shape: the run opened its pull request, so its resumed attempt owes none.
 func TestAResumedRunWhosePullRequestIsOpenIsNeitherToldNorRefused(t *testing.T) {
 	lines := strings.Split(agentOutput(t, run(t, askingTwice(t), openingPullRequests, resumedOnAnAnswer,
 		func(o *runOptions) { o.owesPR = false })), "\n")

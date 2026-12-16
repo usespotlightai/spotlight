@@ -45,7 +45,7 @@ type conversation struct {
 const resumeAfterLostRunner = "The runner working on this was lost before your turn ended. Carry on where you left off."
 
 const owedPullRequest = "The task still has no pull request: open it with " +
-	"`spotlight tools call pull-request --title \"…\" --body \"…\"`, not by asking a person."
+	"`spotlight tools call pull-request --title \"…\" --body \"…\"`, and hand over to review only for a real question."
 
 const turnEndedWithoutHandover = "Your turn ended without a handover. The run ends when your next turn ends. " +
 	"Hand over with `spotlight handover`. To ask a person, hand over to `review`."
