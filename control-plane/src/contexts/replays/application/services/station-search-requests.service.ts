@@ -42,9 +42,6 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// How long ago a merged config pull request may have merged to still be named as the one that made a station's live config.
-const LIVE_CHANGE_NAMED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
-
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
@@ -235,33 +232,31 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       return null;
     }
 
-    const proposed = (
-      await this.pullRequests.mergedOnLine(
-        lineId,
-        new Date(this.clock.now().getTime() - LIVE_CHANGE_NAMED_FOR_MS),
-      )
-    )
-      .filter(
-        (each) =>
-          each.station.stationId.equals(stationId) &&
-          each.proposing?.equals(live) === true &&
-          each.url !== null,
-      )
-      .sort(
-        (one, other) =>
-          (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
-      );
-    const newest = firstOf(proposed);
+    const newest = firstOf(
+      (await this.pullRequests.mergedProposing(stationId, live))
+        .filter((each) => each.url !== null)
+        .sort(
+          (one, other) =>
+            (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
+        ),
+    );
+    const url = newest?.url ?? null;
+    const searchId = newest?.searchId ?? null;
+    const search = searchId && (await this.searches.find(searchId));
 
     return {
       fingerprint: live.value,
-      pullRequest: newest?.url
-        ? {
-            url: newest.url.value,
-            searchId: newest.searchId?.value ?? null,
-            appliedAt: newest.appliedAt,
-          }
-        : null,
+      pullRequest:
+        newest && url
+          ? {
+              url: url.value,
+              searchId: searchId?.value ?? null,
+              askedFor: search
+                ? search.asks.map((each) => each.name.value)
+                : [],
+              appliedAt: newest.appliedAt,
+            }
+          : null,
     };
   }
 

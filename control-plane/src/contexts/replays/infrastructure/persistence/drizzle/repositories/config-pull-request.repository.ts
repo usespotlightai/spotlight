@@ -383,6 +383,20 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     );
   }
 
+  mergedProposing(
+    stationId: StationId,
+    proposing: StationFingerprint,
+  ): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.stationId, stationId.value),
+        eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.revertedAt),
+        eq(configPullRequest.proposing, proposing.value),
+      ),
+    );
+  }
+
   mergedOnLine(
     lineId: LineId,
     since: Date,

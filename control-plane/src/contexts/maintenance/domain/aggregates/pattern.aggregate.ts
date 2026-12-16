@@ -2097,12 +2097,17 @@ export class Pattern extends EventRecorder {
   }
 
   // Its station took an outside change after its evidence: its own search is held, and it settles on that change as on its search's. A recurrence on the runs after it opens it again, and its search with it.
-  outsideChangeLive(change: PatternOutsideChange): Pattern {
+  // askedBy: the patterns that asked the search whose pull request made the change; one of its own is no outside change, and follows its search.
+  outsideChangeLive(
+    change: PatternOutsideChange,
+    askedBy: readonly PatternId[] = [],
+  ): Pattern {
     const { stage } = this.s;
 
     if (
       stage.kind !== 'surfaced' ||
       !this.takesOutsideChange ||
+      askedBy.some((each) => each.equals(this.searchAsk)) ||
       !nonEmpty(change.fingerprint) ||
       change.basedOn === change.fingerprint ||
       change.liveSince.getTime() <= this.lastSeenAt.getTime()

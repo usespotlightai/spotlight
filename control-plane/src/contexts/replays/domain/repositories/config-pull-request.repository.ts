@@ -3,6 +3,7 @@ import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo'
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { ConfigPullRequestState } from '@replays/domain/value-objects/config-pull-request-state';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -53,6 +54,12 @@ export interface ConfigPullRequestRepository {
   blockedIn(
     workspaceId: WorkspaceId,
     repository: string,
+  ): Promise<readonly ConfigPullRequest[]>;
+
+  // Merged at the station, proposing this config, and not undone: the newest last.
+  mergedProposing(
+    stationId: StationId,
+    proposing: StationFingerprint,
   ): Promise<readonly ConfigPullRequest[]>;
 
   // Merged since a moment and not undone.

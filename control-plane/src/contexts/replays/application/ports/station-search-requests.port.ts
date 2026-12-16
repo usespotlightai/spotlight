@@ -141,12 +141,13 @@ export interface StationLiveAsk {
   readonly stationId: string;
 }
 
-// A station's live config, and the newest merged config pull request that proposed it, when one did: appliedAt says, on Spotlight's clock, when it saw the station take it, null until it did.
+// A station's live config, and the newest merged config pull request that proposed it, when one did: the candidate names its search was asked for, and on Spotlight's clock when it saw the station take it, null until it did.
 export interface StationLiveConfig {
   readonly fingerprint: string;
   readonly pullRequest: {
     readonly url: string;
     readonly searchId: string | null;
+    readonly askedFor: readonly string[];
     readonly appliedAt: Date | null;
   } | null;
 }

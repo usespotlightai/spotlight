@@ -4296,7 +4296,7 @@ describe('a station pattern an outside change may have fixed (R11-P2-82)', () =>
     expect(reopened.searchesAutomatically(at(3))).toBe(true);
   });
 
-  it('takes no change seen before its evidence, nor one on the config it was found on, nor while its search is asked for, nor for a pattern about the code', () => {
+  it('takes no change seen before its evidence, nor one on the config it was found on, nor its own search’s, nor while its search is asked for, nor for a pattern about the code', () => {
     const pattern = refused();
 
     expect(pattern.outsideChangeLive({ ...SCHEDULED, liveSince: NOW })).toBe(
@@ -4305,6 +4305,10 @@ describe('a station pattern an outside change may have fixed (R11-P2-82)', () =>
     expect(
       pattern.outsideChangeLive({ ...SCHEDULED, basedOn: 'config_scheduled' }),
     ).toBe(pattern);
+
+    expect(pattern.outsideChangeLive(SCHEDULED, [pattern.searchAsk])).toBe(
+      pattern,
+    );
 
     const claimed = surfacedStation().claimedForSearch(at(1));
 

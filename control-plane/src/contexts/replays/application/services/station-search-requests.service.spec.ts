@@ -207,9 +207,23 @@ describe('where a station search request is', () => {
       const liveOf = (live: StationFingerprint | null) =>
         new StationSearchRequests(
           partial<StationChangeTests>({ liveFingerprint: async () => live }),
-          partial<SearchRepository>({}),
+          partial<SearchRepository>({
+            find: async () =>
+              partial<Search>({
+                asks: [
+                  SearchAsk.of({
+                    id: CandidateId.of('cand_x'),
+                    name: CandidateName.rehydrate(NAME),
+                    hypothesis: Hypothesis.of('Add the CHANGELOG line.'),
+                    requestedBy: null,
+                    from: 1,
+                  }),
+                ],
+              }),
+          }),
           partial<ConfigPullRequestRepository>({
-            mergedOnLine: async () => [applied],
+            mergedProposing: async (_, fingerprint) =>
+              applied.proposing?.equals(fingerprint) === true ? [applied] : [],
           }),
           partial<CanaryRepository>({}),
           partial<CandidateRepository>({}),
@@ -219,7 +233,12 @@ describe('where a station search request is', () => {
 
       expect(await liveOf(proposing)).toEqual({
         fingerprint: 'e'.repeat(64),
-        pullRequest: { url: URL, searchId: 'search_1', appliedAt: later(10) },
+        pullRequest: {
+          url: URL,
+          searchId: 'search_1',
+          askedFor: [NAME],
+          appliedAt: later(10),
+        },
       });
       expect(await liveOf(StationFingerprint.of('f'.repeat(64)))).toEqual({
         fingerprint: 'f'.repeat(64),
