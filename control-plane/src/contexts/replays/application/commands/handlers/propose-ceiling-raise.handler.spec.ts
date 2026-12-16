@@ -206,7 +206,7 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
 
     // Another station of the line paused on the same month finds that pull request rather than opening a second.
     openedElsewhere = true;
-    planning = planning && {
+    planning = {
       ...planning,
       raise: CeilingRaise.ofMonth({ written: null, needed: usd(80) }),
     };
