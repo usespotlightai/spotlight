@@ -503,6 +503,11 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     }
 
     if ('warmFor' in into) {
+      if (await this.madeFromAnOlderImage(command)) {
+        await this.sandboxes.drain(into.id);
+        return null;
+      }
+
       return this.claimedIntoWarm(runner, registered, host, into, until);
     }
 

@@ -1222,6 +1222,35 @@ describe('ClaimHostWorkHandler', () => {
       expect(warmSlots.drainIdleOn).not.toHaveBeenCalled();
     });
 
+    it('is drained before it takes a first run when its host has updated the image it was made from', async () => {
+      const { handler, claimNext, sandboxes } = pulling({
+        run: taken(),
+        taking: keeping,
+        updated: true,
+      });
+      const old = `ghcr.io/acme/runner@sha256:${'a'.repeat(64)}`;
+
+      expect(
+        await handler.execute(
+          new ClaimHostWorkCommand(
+            { bearer: 'pool-token', trust: undefined },
+            HOST,
+            IMAGE,
+            'sandbox_w',
+            old,
+          ),
+        ),
+      ).toEqual({ outcome: 'nothing' });
+      expect(sandboxes.imageUpdatedSince).toHaveBeenCalledWith(
+        HOST,
+        IMAGE,
+        old,
+      );
+      expect(sandboxes.drain).toHaveBeenCalledWith('sandbox_w');
+      expect(claimNext).not.toHaveBeenCalled();
+      expect(sandboxes.adoptForRun).not.toHaveBeenCalled();
+    });
+
     it('puts the run back and releases the runner when adopting the warm sandbox fails', async () => {
       const { handler, runners, saved, sandboxes } = pulling({
         run: taken(),
