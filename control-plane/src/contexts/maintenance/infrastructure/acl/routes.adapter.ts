@@ -69,6 +69,9 @@ const stateOf = (pullRequest: StationSearchPullRequest): SearchPullRequest => {
         repository: pullRequest.repository,
         path: pullRequest.path,
         mergedAt: pullRequest.mergedAt,
+        basedOn: pullRequest.basedOn,
+        fingerprint: pullRequest.proposing,
+        appliedAt: pullRequest.appliedAt,
         revert: revert && {
           at: revert.at,
           by: nonEmpty(revert.by) ? PullRequestUrl.of(revert.by) : null,

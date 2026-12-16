@@ -199,6 +199,10 @@ export class StationChangeTests {
     if (!live.search?.enabled) {
       return this.refused('search-off');
     }
+    // Read on the live config, not the newest run.
+    if (request.pattern?.leavesNothingToRemove(live.block.value) === true) {
+      return this.refused('pattern-parts-removed');
+    }
 
     const active = await this.searches.activeAtStation(stationId);
     const givesWay = request.pattern ? active?.givesWayToPattern : null;
