@@ -15,8 +15,8 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import {
+  LEFT_TO_THE_WEBHOOK_MS,
   RecordMissedReviews,
-  REVIEWS_ATTRIBUTED_BY_COMMIT_SINCE,
 } from '@maintenance/application/services/record-missed-reviews.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -103,6 +103,9 @@ const ON_RECORD: readonly ReviewOnRecord[] = PULLS.map((number, at) => ({
   at: reviewedAt(at),
 }));
 
+// The wall clock, as GitHub stamps reviews.
+const WALL_NOW = new Date('2026-12-16T00:00:00Z');
+
 const backfill = (
   over: {
     recorded?: readonly number[];
@@ -118,6 +121,7 @@ const backfill = (
   const recordedKeys = new Set(
     (over.recorded ?? []).map((number) => `review:${6_277_538_000 + number}`),
   );
+  const asked: Date[] = [];
   const numberOf = (pullRequest: string): number =>
     Number(pullRequest.slice(pullRequest.lastIndexOf('/') + 1));
   const recording = new RecordCorrections(
@@ -174,7 +178,11 @@ const backfill = (
   const reviewRecorded = vi.fn(async () => {});
   const service = new RecordMissedReviews(
     partial<MissedReviewsPort>({
-      requestingChangesBefore: async () => ON_RECORD,
+      requestingChangesBefore: async (before) => {
+        asked.push(before);
+
+        return ON_RECORD;
+      },
       read: async (review): Promise<SaidReview> => {
         read.push(numberOf(review.pullRequest));
 
@@ -206,17 +214,23 @@ const backfill = (
     }),
     recording,
     { reviewRecorded },
+    { now: () => WALL_NOW },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn() }),
   );
 
-  return { service, added, read, reviewRecorded };
+  return { service, added, read, reviewRecorded, asked };
 };
 
 describe('recording reviews missed before R11-P3-3', () => {
-  it('reads only reviews submitted before R11-P3-3 merged', () => {
-    expect(REVIEWS_ATTRIBUTED_BY_COMMIT_SINCE.toISOString()).toBe(
-      '2026-12-10T19:24:23.000Z',
-    );
+  it('reads every review on record up to an hour ago, since an install drops them until it runs R11-P3-3, and leaves newer ones to the webhook', async () => {
+    const { service, asked } = backfill();
+
+    await service.recordMissed();
+
+    expect(asked).toEqual([
+      new Date(WALL_NOW.getTime() - LEFT_TO_THE_WEBHOOK_MS),
+    ]);
+    expect(LEFT_TO_THE_WEBHOOK_MS).toBe(60 * 60_000);
   });
 
   it('records r11-c’s 13 CHANGELOG reviews on the first Implementation run, whose head each reviewed, though GitHub timed them before it', async () => {

@@ -644,6 +644,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTIONS_WITHOUT_RUN,
       RecordCorrections,
       CorrectionRetractions,
+      WALL_CLOCK,
       LOGGER,
     ],
     useFactory: (
@@ -652,6 +653,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       withoutRun: CorrectionsWithoutRunPort,
       recording: RecordCorrections,
       retractions: CorrectionRetractions,
+      wall: ClockPort,
       logger: LoggerPort,
     ) =>
       new RecordMissedReviews(
@@ -660,6 +662,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         withoutRun,
         recording,
         retractions,
+        wall,
         logger,
       ),
   },

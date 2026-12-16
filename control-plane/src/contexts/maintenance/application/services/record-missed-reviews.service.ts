@@ -10,14 +10,14 @@ import {
 } from '@maintenance/application/services/record-corrections.service';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import { reviewKeyOf } from '@maintenance/domain/value-objects/correction-source';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
-// R11-P3-3 (#1340) merged then: before it, a review GitHub timed before its run on Spotlight's clock found no run and was dropped.
-export const REVIEWS_ATTRIBUTED_BY_COMMIT_SINCE = new Date(
-  '2026-12-10T19:24:23Z',
-);
+// A review newer than this is left to the webhook's own subscriber, which may not have recorded it yet.
+export const LEFT_TO_THE_WEBHOOK_MS = 60 * 60_000;
 
-// Records, once, the reviews asking for changes that were dropped before R11-P3-3, by the rule the webhook's reviews follow now.
+// Records the reviews asking for changes that no correction keeps, as those dropped before R11-P3-3, by the rule the webhook's reviews follow now.
+// Every review on record counts, not only those before R11-P3-3 merged, since an install drops them until it runs R11-P3-3; one already kept is skipped.
 export class RecordMissedReviews {
   constructor(
     private readonly missed: MissedReviewsPort,
@@ -25,6 +25,7 @@ export class RecordMissedReviews {
     private readonly withoutRun: Pick<CorrectionsWithoutRunPort, 'keptIn'>,
     private readonly recording: Pick<RecordCorrections, 'reviewed'>,
     private readonly retractions: Pick<CorrectionRetractions, 'reviewRecorded'>,
+    private readonly wall: Pick<ClockPort, 'now'>,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -34,7 +35,7 @@ export class RecordMissedReviews {
     readonly failed: number;
   }> {
     const onRecord = await this.missed.requestingChangesBefore(
-      REVIEWS_ATTRIBUTED_BY_COMMIT_SINCE,
+      new Date(this.wall.now().getTime() - LEFT_TO_THE_WEBHOOK_MS),
     );
     let recorded = 0;
     let failed = 0;
@@ -55,14 +56,14 @@ export class RecordMissedReviews {
             pullRequest: review.pullRequest,
             reviewId: review.reviewId,
           },
-          'Could not record a review missed before R11-P3-3',
+          'Could not record a missed review asking for changes',
         );
       }
     }
 
     this.logger.info(
       { recorded, failed, reviews: onRecord.length },
-      'Recorded reviews missed before R11-P3-3',
+      'Recorded missed reviews asking for changes',
     );
 
     return { recorded, failed };

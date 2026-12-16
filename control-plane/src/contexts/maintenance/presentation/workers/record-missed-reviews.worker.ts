@@ -10,7 +10,7 @@ const TRY_EVERY_MS = 60_000;
 // A review that keeps failing, as one whose workspace lost GitHub, waits twice as long each pass, up to an hour.
 const MOST_TICKS_WAITED = 59;
 
-// Records the reviews missed before R11-P3-3 once per start, on the leader; a pass with a review it could not record tries again later.
+// Records the reviews no correction keeps once per start, on the leader; a pass with a review it could not record tries again later.
 @Injectable()
 export class RecordMissedReviewsWorker implements OnModuleDestroy {
   #ticking: Promise<void> | null = null;
@@ -57,7 +57,7 @@ export class RecordMissedReviewsWorker implements OnModuleDestroy {
       .catch((error: unknown) => {
         this.logger.error(
           { err: error },
-          'Recording reviews missed before R11-P3-3',
+          'Recording missed reviews asking for changes',
         );
         this.#waitLonger();
       });
