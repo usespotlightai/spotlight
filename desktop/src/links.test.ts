@@ -8,11 +8,11 @@ import {
   workspacePageOf,
 } from './links';
 
-const ORIGIN = 'https://app.usespotlight.ai';
+const ORIGIN = 'https://app.usespotlight.tech';
 
 describe('originOf', () => {
   it.each([
-    ['https://app.usespotlight.ai/w/acme', 'https://app.usespotlight.ai'],
+    ['https://app.usespotlight.tech/w/acme', 'https://app.usespotlight.tech'],
     [' https://spotlight.example.com ', 'https://spotlight.example.com'],
     ['http://localhost:5173', 'http://localhost:5173'],
   ])('takes the origin of %s', (address, origin) => {
@@ -82,7 +82,7 @@ describe('pageOf', () => {
   it.each([
     'spotlight://open//evil.example.com/x',
     'spotlight://evil.example.com/w/acme',
-    'https://app.usespotlight.ai/w/acme',
+    'https://app.usespotlight.tech/w/acme',
     'spotlight:open',
     'spotlight://open/api/auth/sign-out',
     'spotlight://open/device?user_code=ABCD',

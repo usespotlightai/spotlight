@@ -29,6 +29,7 @@ import type {
   ReplayOutcome,
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 interface CandidateScores {
@@ -64,7 +65,10 @@ interface SearchedReplay {
 
 export interface ScoredSearch {
   readonly objective: SearchObjective;
-  readonly aim: { readonly countsToolErrors: boolean } | null;
+  readonly aim: {
+    readonly countsToolErrors: boolean;
+    isLowRisk(changes: readonly StationChange[]): boolean;
+  } | null;
   readonly budget: { readonly ceiling: { readonly currency: string } };
   readonly seed: SearchedReplay;
   readonly proposals: readonly SearchedReplay[];
@@ -74,6 +78,24 @@ export interface ScoredSearch {
     readonly heldOutRuns: readonly RunId[];
   };
 }
+
+// What a proposed candidate changes from the seed; null when it is not known, so the candidate gets every check.
+export type CandidateChangesOf = (
+  candidateId: CandidateId,
+) => readonly StationChange[] | null;
+
+const UNKNOWN_CHANGES: CandidateChangesOf = () => null;
+
+export const changesAmong =
+  (
+    candidates: readonly {
+      readonly id: CandidateId;
+      readonly changedFrom: { readonly changes: readonly StationChange[] };
+    }[],
+  ): CandidateChangesOf =>
+  (candidateId) =>
+    candidates.find((each) => each.id.equals(candidateId))?.changedFrom
+      .changes ?? null;
 
 export interface SearchScores {
   readonly seed: CandidateScores;
@@ -147,10 +169,17 @@ const pairsOf = (
   runSubset: readonly RunId[],
 ): PairTally | null => (replay ? pairTallyOf(replay, runSubset) : null);
 
+const removesOnlyUnused = (
+  search: ScoredSearch,
+  changes: readonly StationChange[] | null,
+): boolean =>
+  changes !== null && search.aim !== null && search.aim.isLowRisk(changes);
+
 export const scoresOf = (
   search: ScoredSearch,
   replays: readonly ReplayOutcome[],
   minGain: number,
+  changesOf: CandidateChangesOf = UNKNOWN_CHANGES,
 ): SearchScores => {
   const currency = search.budget.ceiling.currency;
   const gains = searchGainsOf(search, replays, minGain);
@@ -241,6 +270,10 @@ export const scoresOf = (
           ]),
           objective: search.objective,
           signalCountsToolErrors: search.aim?.countsToolErrors === true,
+          removesOnlyUnused: removesOnlyUnused(
+            search,
+            changesOf(proposal.candidateId),
+          ),
         }),
         replayId: proposal.replay.replayId,
         heldOutReplayId: heldOutId,

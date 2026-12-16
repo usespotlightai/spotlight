@@ -1,9 +1,11 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { upperTailOf } from '@replays/domain/services/sign-test';
+import type { Block } from '@replays/domain/value-objects/block-shape';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import {
   provedUnused,
+  stillConfigured,
   type UnusedPart,
 } from '@replays/domain/value-objects/unused-part';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -316,6 +318,14 @@ export class PatternAim {
           each.kind === 'removed' &&
           provedUnused(this.unused, each.part, each.name),
       )
+    );
+  }
+
+  // The config has none of the unused parts it names.
+  leavesNothingToRemove(config: Block): boolean {
+    return (
+      this.unused.length > 0 &&
+      stillConfigured(this.unused, config).length === 0
     );
   }
 

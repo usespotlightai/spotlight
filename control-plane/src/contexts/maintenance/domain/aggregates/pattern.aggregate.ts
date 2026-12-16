@@ -219,6 +219,11 @@ export interface PatternHandBack {
 export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
   readonly mergedAt: Date;
+  // The config fingerprints the change was based on and proposed; null when not kept.
+  readonly basedOn: string | null;
+  readonly fingerprint: string | null;
+  // On Spotlight's clock, when it saw the station take the change, or until then, the merge; null when not kept.
+  readonly liveSince: Date | null;
   readonly verdict: ChangeVerdict | null;
   // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
   readonly before?: Recurrences;
@@ -241,6 +246,10 @@ export interface MergedConfigChange {
   readonly pullRequest: PullRequestUrl;
   readonly files: readonly string[] | null;
   readonly mergedAt: Date;
+  // The config fingerprints it was based on and proposed, and on Spotlight's clock when the station took it, or else when Spotlight saw the merge.
+  readonly basedOn: string | null;
+  readonly fingerprint: string | null;
+  readonly liveSince: Date | null;
 }
 
 // Spotlight's verdict on the head of an open pull request of the pattern's fix: whether it shows that the fix removes the cause. Kept while the fix is filed or fixing.
@@ -957,6 +966,13 @@ export class Pattern extends EventRecorder {
     return this.s.searchFix;
   }
 
+  // On Spotlight's clock, from when the runs of its search's config change count: a fix with no kept fingerprint has none.
+  get fixRunsSince(): Date | null {
+    const fix = this.s.searchFix;
+
+    return fix !== null && nonEmpty(fix.fingerprint) ? fix.liveSince : null;
+  }
+
   // Its fix is the merged config change of its search: the fix shows only on runs of another station config than the one it was found on, however long ago the change merged (R11-P3-50).
   get fixedByConfigChange(): boolean {
     return (
@@ -1501,7 +1517,7 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  // configTookEffectAt: when the first run since its search's config change merged began on another config than the one it was found on, null while none did.
+  // configTookEffectAt: when the first run on its search's config change began; null while none did.
   settledBy(
     settling: UsageSettling,
     now: Date,
@@ -1549,8 +1565,7 @@ export class Pattern extends EventRecorder {
         ensureMeetsItsRule(settling.finding);
 
         if (
-          !this.measuresAfterFix(settling.finding) ||
-          this.measuresBeforeConfigChange(
+          !this.measuresOnItsFix(
             evidence.finding,
             settling.finding,
             configTookEffectAt,
@@ -1995,6 +2010,9 @@ export class Pattern extends EventRecorder {
       searchFix: {
         pullRequest: change.pullRequest,
         mergedAt: change.mergedAt,
+        basedOn: change.basedOn,
+        fingerprint: change.fingerprint,
+        liveSince: change.liveSince,
         verdict: null,
       },
       history: { ...history, merged: history.merged + 1 },
@@ -2003,6 +2021,18 @@ export class Pattern extends EventRecorder {
           ? { ...evidence, settling: null }
           : evidence,
     });
+  }
+
+  // Spotlight saw the station take its search's merged config change: its runs count from then.
+  configChangeLive(pullRequest: PullRequestUrl, appliedAt: Date): Pattern {
+    const fix = this.s.searchFix;
+
+    return fix !== null &&
+      fix.pullRequest.equals(pullRequest) &&
+      fix.fingerprint !== null &&
+      fix.liveSince?.getTime() !== appliedAt.getTime()
+      ? this.with({ searchFix: { ...fix, liveSince: appliedAt } })
+      : this;
   }
 
   // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one has Spotlight propose reverting the change, which it never merges by itself.
@@ -2723,6 +2753,25 @@ export class Pattern extends EventRecorder {
       this.s.searchFix === null;
 
     return unrouted ? usagePatternTypeOf(finding) : this.s.type;
+  }
+
+  // A config change with a kept fingerprint fails only on runs of that config.
+  private measuresOnItsFix(
+    found: UsageFinding,
+    finding: UsageFinding,
+    tookEffectAt: Date | null,
+  ): boolean {
+    if (this.fixedByConfigChange && this.fixRunsSince !== null) {
+      return (
+        tookEffectAt !== null &&
+        finding.from.getTime() >= tookEffectAt.getTime()
+      );
+    }
+
+    return (
+      this.measuresAfterFix(finding) &&
+      !this.measuresBeforeConfigChange(found, finding, tookEffectAt)
+    );
   }
 
   // A run on the config it was found on before its config change took effect never shows that the change failed. One after it does: the change was rolled back.

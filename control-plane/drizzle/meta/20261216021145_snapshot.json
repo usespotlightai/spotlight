@@ -1,5 +1,5 @@
 {
-  "id": "6d37b0b0-8e9f-4e56-85e7-81a1408ffbfd",
+  "id": "32672228-8f44-48df-baea-ba48cc9013ce",
   "prevId": "f7d88625-4505-4828-b0e2-e65d005c0858",
   "version": "7",
   "dialect": "postgresql",
@@ -11851,6 +11851,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "search_fix_fingerprint": {
+          "name": "search_fix_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_based_on": {
+          "name": "search_fix_based_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_live_since": {
+          "name": "search_fix_live_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "search_fix_verdict": {
           "name": "search_fix_verdict",
           "type": "jsonb",
@@ -12284,31 +12302,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.reviews_backfilled": {
-      "name": "reviews_backfilled",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "through": {
-          "name": "through",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

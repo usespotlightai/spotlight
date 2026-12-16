@@ -298,7 +298,7 @@ func TestLogsInWhenThereIsNoLogin(t *testing.T) {
 		t.Fatalf("view:\n%s", screenText(m))
 	}
 	m, _ = press(m, "a")
-	if m.mode != loggingIn || !strings.Contains(screenText(m), "address     app.usespotlight.ai") {
+	if m.mode != loggingIn || !strings.Contains(screenText(m), "address     app.usespotlight.tech") {
 		t.Fatalf("mode %v view:\n%s", m.mode, screenText(m))
 	}
 }
@@ -333,17 +333,17 @@ func TestLogsInInsideTheDashboard(t *testing.T) {
 }
 
 func TestAFailedLoginKeepsTheAddressToCorrect(t *testing.T) {
-	host := &fakeHost{status: notInstalled(), editors: EditorSetup{Configured: true}, loginErr: errors.New("Spotlight at https://app.usespotlight.ai did not give a device code. It answered 404, so it may not be a Spotlight address.")}
+	host := &fakeHost{status: notInstalled(), editors: EditorSetup{Configured: true}, loginErr: errors.New("Spotlight at https://app.usespotlight.tech did not give a device code. It answered 404, so it may not be a Spotlight address.")}
 	m, cmd := press(sized(started(host), 80, 30), "a", "enter")
 	m = settle(m, cmd)
 	view := screenText(m)
-	if m.login.step != addressStep || !strings.Contains(view, "✗ Spotlight at https://app.usespotlight.ai did not give a device") || !strings.Contains(view, "may not be a Spotlight address.") {
+	if m.login.step != addressStep || !strings.Contains(view, "✗ Spotlight at https://app.usespotlight.tech did not give a device") || !strings.Contains(view, "may not be a Spotlight address.") {
 		t.Fatalf("view:\n%s", view)
 	}
 
 	host.loginErr = nil
 	m, _ = press(m, "esc", "a")
-	for range len("app.usespotlight.ai") {
+	for range len("app.usespotlight.tech") {
 		m, _ = press(m, "backspace")
 	}
 	m, cmd = press(m, "s", "t", "a", "g", "i", "n", "g", "enter")
@@ -368,28 +368,28 @@ func TestEscStopsTheLoginAndALateApprovalIsIgnored(t *testing.T) {
 }
 
 func TestAsksBeforeItLogsOut(t *testing.T) {
-	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.ai", User: "leon@example.com"}}}
+	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.tech", User: "leon@example.com"}}}
 	m := started(host)
-	if view := screenText(m); !strings.Contains(view, "● leon@example.com · app.usespotlight.ai") {
+	if view := screenText(m); !strings.Contains(view, "● leon@example.com · app.usespotlight.tech") {
 		t.Fatalf("view:\n%s", view)
 	}
 
 	m, _ = press(m, "a")
-	if m.mode != asking || m.question.text != "Log out of app.usespotlight.ai?" {
+	if m.mode != asking || m.question.text != "Log out of app.usespotlight.tech?" {
 		t.Fatalf("mode %v question %+v", m.mode, m.question)
 	}
 	m, cmd := press(m, "y")
-	if m.running != "spotlight logout --url https://app.usespotlight.ai" {
+	if m.running != "spotlight logout --url https://app.usespotlight.tech" {
 		t.Fatalf("running = %q", m.running)
 	}
 	settle(m, cmd)
-	if got := host.ranWith("logout"); !slices.Equal(got, []string{"logout --url https://app.usespotlight.ai"}) {
+	if got := host.ranWith("logout"); !slices.Equal(got, []string{"logout --url https://app.usespotlight.tech"}) {
 		t.Fatalf("ran %v", got)
 	}
 }
 
 func TestChoosesWhichLoginToEnd(t *testing.T) {
-	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.ai"}, {Address: "http://localhost:3000", User: "dev"}}}
+	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.tech"}, {Address: "http://localhost:3000", User: "dev"}}}
 	m, _ := press(started(host), "a")
 	if m.mode != commanding || m.palette.input.Value() != "log out of " {
 		t.Fatalf("mode %v query %q", m.mode, m.palette.input.Value())
@@ -399,7 +399,7 @@ func TestChoosesWhichLoginToEnd(t *testing.T) {
 		names = append(names, each.name)
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"log out of app.usespotlight.ai", "log out of localhost:3000"}) {
+	if !slices.Equal(names, []string{"log out of app.usespotlight.tech", "log out of localhost:3000"}) {
 		t.Fatalf("found %v", names)
 	}
 	m, _ = press(m, "enter", "y")
@@ -826,7 +826,7 @@ func TestLastLineDropsTheMarkAndPrefix(t *testing.T) {
 
 func TestAMachineWithoutAHostShowsOneCalmLine(t *testing.T) {
 	host := &fakeHost{status: Status{Name: "Leon-MBP.fritz.box", Checks: []Check{{Name: "settings", Level: console.Failed, Message: "There are no settings."}}}}
-	host.logins = []Login{{Address: "https://app.usespotlight.ai", User: "leon@example.com"}}
+	host.logins = []Login{{Address: "https://app.usespotlight.tech", User: "leon@example.com"}}
 	m := sized(started(host), 80, 30)
 	view := screenText(m)
 	for _, want := range []string{"host        ○ not set up on this computer", "editors     ○ not set up for VS Code or Cursor"} {
@@ -869,8 +869,8 @@ func TestEditorsShowWhatSshSetupSetUp(t *testing.T) {
 func TestEditorsSetUpAsksForTheTimeoutOfSlowEditors(t *testing.T) {
 	host := &fakeHost{
 		status:  serving(0),
-		address: "https://app.usespotlight.ai",
-		logins:  []Login{{Address: "https://app.usespotlight.ai", User: "leon@example.com"}},
+		address: "https://app.usespotlight.tech",
+		logins:  []Login{{Address: "https://app.usespotlight.tech", User: "leon@example.com"}},
 		editors: EditorSetup{Configured: true, Editors: []Editor{{Name: "VS Code", Ready: true}, {Name: "Cursor"}}},
 	}
 	m, _ := press(started(host), "e")
@@ -882,14 +882,14 @@ func TestEditorsSetUpAsksForTheTimeoutOfSlowEditors(t *testing.T) {
 	}
 
 	m, cmd := press(sized(m, 160, 30), "n")
-	if m.running != "spotlight ssh setup --url https://app.usespotlight.ai --no-editor-timeout" {
+	if m.running != "spotlight ssh setup --url https://app.usespotlight.tech --no-editor-timeout" {
 		t.Fatalf("running %q", m.running)
 	}
 	m = settle(m, cmd)
-	if !slices.Equal(host.ranWith("ssh", "setup"), []string{"ssh setup --url https://app.usespotlight.ai --no-editor-timeout"}) {
+	if !slices.Equal(host.ranWith("ssh", "setup"), []string{"ssh setup --url https://app.usespotlight.tech --no-editor-timeout"}) {
 		t.Fatalf("ran %v", host.ran)
 	}
-	if view := screenText(m); !strings.Contains(view, "✓ spotlight ssh setup --url https://app.usespotlight.ai --no-editor-timeout   Open a task in VS Code or Cursor from Spotlight.") {
+	if view := screenText(m); !strings.Contains(view, "✓ spotlight ssh setup --url https://app.usespotlight.tech --no-editor-timeout   Open a task in VS Code or Cursor from Spotlight.") {
 		t.Errorf("view:\n%s", view)
 	}
 
@@ -907,7 +907,7 @@ func TestTheEditorsChoiceLogsInThenSetsUpSsh(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m = settle(m, cmd)
-	if !slices.Equal(host.ranWith("ssh", "setup"), []string{"ssh setup --url https://app.usespotlight.ai --no-editor-timeout"}) {
+	if !slices.Equal(host.ranWith("ssh", "setup"), []string{"ssh setup --url https://app.usespotlight.tech --no-editor-timeout"}) {
 		t.Fatalf("ran %v", host.ran)
 	}
 	if m.mode != browsing || m.firstRun() {
@@ -1068,7 +1068,7 @@ func TestAnAttachedCommandWaitsForEnterAfterItEnds(t *testing.T) {
 }
 
 func TestOneLoginCanLogInToAnotherAddress(t *testing.T) {
-	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.ai", User: "leon@example.com"}}}
+	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.tech", User: "leon@example.com"}}}
 	m, _ := press(started(host), ":")
 	var names []string
 	for _, each := range search(m.paletteActions(), "log in") {
@@ -1101,13 +1101,13 @@ func TestAStaleLoginsReloadDoesNotDropANewLogin(t *testing.T) {
 	m, wait := loginStarted(t, m, cmd)
 	m = settle(m, wait)
 	m, _ = update(m, stale)
-	if !m.loggedIn("https://app.usespotlight.ai") {
+	if !m.loggedIn("https://app.usespotlight.tech") {
 		t.Fatalf("logins %v", m.logins.all)
 	}
 }
 
 func TestSeveralLoginsChooseTheAddressForTheEditors(t *testing.T) {
-	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.ai"}, {Address: "http://localhost:3000"}}}
+	host := &fakeHost{status: serving(0), logins: []Login{{Address: "https://app.usespotlight.tech"}, {Address: "http://localhost:3000"}}}
 	m, _ := press(started(host), "e")
 	if m.mode != commanding || m.palette.input.Value() != "set up editors for " {
 		t.Fatalf("mode %v query %q", m.mode, m.palette.input.Value())

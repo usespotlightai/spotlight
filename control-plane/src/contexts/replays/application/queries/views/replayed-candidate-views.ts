@@ -292,7 +292,12 @@ const searchedOf = (
   baseline: ReplayOutcome | null,
   minGain: number,
 ): readonly CandidateWithoutChartStatus[] => {
-  const scores = scoresOf(search, searchReplays, minGain);
+  const scores = scoresOf(
+    search,
+    searchReplays,
+    minGain,
+    (id) => candidates.find((each) => each.id.equals(id))?.changes ?? null,
+  );
   const frontier = frontierOf(
     [scores.seed, ...scores.candidates],
     search.objective,

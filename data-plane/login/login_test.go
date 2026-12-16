@@ -464,7 +464,7 @@ func TestLoginAsksForTheAddressWhenNoneIsKnown(t *testing.T) {
 	if err != nil || address != "https://app.staging.usespotlight.ai" {
 		t.Fatalf("address %q, %v", address, err)
 	}
-	if len(asked) != 1 || asked[0] != "Spotlight address [https://app.usespotlight.ai]" {
+	if len(asked) != 1 || asked[0] != "Spotlight address [https://app.usespotlight.tech]" {
 		t.Errorf("asked %v", asked)
 	}
 }
@@ -559,8 +559,8 @@ func TestAStoppedWaitKeepsNoLogin(t *testing.T) {
 func TestSeveralLoginsAskForTheAddressOnATerminalAndFailWithoutOne(t *testing.T) {
 	dir := t.TempDir()
 	putLogins(t, dir, map[string]credentials.Login{
-		"https://app.usespotlight.ai": {Token: "a"},
-		"http://localhost:3000":       {Token: "b"},
+		"https://app.usespotlight.tech": {Token: "a"},
+		"http://localhost:3000":         {Token: "b"},
 	})
 
 	c, _, _, _ := testClient(t, map[string]string{credentials.DirVar: dir})

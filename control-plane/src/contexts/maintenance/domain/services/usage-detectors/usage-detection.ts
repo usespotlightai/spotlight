@@ -15,12 +15,16 @@ import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/us
 export interface SettleScope {
   readonly onAnyConfig: boolean;
   readonly otherThan: string | null;
+  // The runs that count ran on a known station config other than this one.
+  readonly notOn: string | null;
   // The runs that count began after this.
   readonly after: Date;
 }
 
-// A fix by its search's config change. tookEffectAt: when the first run since the merge began on another config than the one the pattern was found on; null while none did.
+// A fix by its search's config change. since: on Spotlight's clock, when the station took it, null when not kept. basedOn: the config it replaced. tookEffectAt: when the first run that counts began.
 export interface SettlingConfigChange {
+  readonly since: Date | null;
+  readonly basedOn: string | null;
   readonly tookEffectAt: Date | null;
 }
 
@@ -57,7 +61,7 @@ export interface UsageDetection {
   removed(input: { finding: UsageFinding; newest: UsageRun }): boolean;
 }
 
-// Which runs since the fix count. A fix by a config change shows only once it took effect: until a run on another config than the one the pattern was found on, only such runs count, however long ago the change merged (R11-P3-50). The bound then counts from when it took effect, and only the runs from then on, so that a later run on the found config counts as the change rolled back. Any other fix counts every run since it once the bound passes, since it may leave the config as it was.
+// Which runs since the fix count. A config change the station took counts every run since, on its config or a later one, but never on the config it replaced. Without that, a fix by a config change shows only once it took effect: until a run on another config than the one the pattern was found on, only such runs count, however long ago the change merged (R11-P3-50). The bound then counts from when it took effect, and only the runs from then on, so that a later run on the found config counts as the change rolled back. Any other fix counts every run since it once the bound passes, since it may leave the config as it was.
 export const settleScopeOf = (input: {
   window: RunsSettleWindow;
   finding: UsageFinding;
@@ -70,8 +74,18 @@ export const settleScopeOf = (input: {
   const onNewConfig = (otherThan: string): SettleScope => ({
     onAnyConfig: false,
     otherThan,
+    notOn: null,
     after: fixingSince,
   });
+
+  if (configChange !== null && configChange.since !== null) {
+    return {
+      onAnyConfig: false,
+      otherThan: null,
+      notOn: configChange.basedOn,
+      after: configChange.since,
+    };
+  }
 
   if (configChange !== null && agentFingerprint !== null) {
     const { tookEffectAt } = configChange;
@@ -82,6 +96,7 @@ export const settleScopeOf = (input: {
       ? {
           onAnyConfig: true,
           otherThan: null,
+          notOn: null,
           after: new Date(tookEffectAt.getTime() - 1),
         }
       : onNewConfig(agentFingerprint);
@@ -90,7 +105,12 @@ export const settleScopeOf = (input: {
   if (
     input.now.getTime() >= everyRunCountsAt(input.window, fixingSince).getTime()
   ) {
-    return { onAnyConfig: true, otherThan: null, after: fixingSince };
+    return {
+      onAnyConfig: true,
+      otherThan: null,
+      notOn: null,
+      after: fixingSince,
+    };
   }
 
   return agentFingerprint === null ? null : onNewConfig(agentFingerprint);

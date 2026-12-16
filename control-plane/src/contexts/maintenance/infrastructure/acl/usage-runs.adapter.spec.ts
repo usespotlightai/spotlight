@@ -69,6 +69,7 @@ describe('the usage runs of a station, as maintenance reads them', () => {
       undecided: 'left-out',
       after: new Date(0),
       otherThan: null,
+      notOn: null,
     });
 
     expect(asked).toEqual([['run_1', 'run_2'], ['run_1'], ['run_2']]);

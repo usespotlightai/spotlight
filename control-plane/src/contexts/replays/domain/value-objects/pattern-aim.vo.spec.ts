@@ -33,6 +33,34 @@ const seen = (
 });
 
 describe('the pattern a search aims at', () => {
+  it('leaves nothing to remove once the live config has none of the unused parts it names (R11-P1-73)', () => {
+    const unused = PatternAim.of({
+      code: '{"mode":"unused-skill"}',
+      shows: 'The tool checks never runs',
+      gate: 'no',
+      proof: 'canary',
+      tasks: [],
+      runs: [],
+      unused: [{ part: 'tool', name: 'checks' }],
+    });
+
+    expect(unused.leavesNothingToRemove({ key: 'build', tools: [] })).toBe(
+      true,
+    );
+    expect(
+      unused.leavesNothingToRemove({ key: 'build', tools: ['checks'] }),
+    ).toBe(false);
+    expect(
+      unused.leavesNothingToRemove({
+        key: 'build',
+        tools: [{ key: 'checks' }],
+      }),
+    ).toBe(false);
+    expect(aim().leavesNothingToRemove({ key: 'build', tools: [] })).toBe(
+      false,
+    );
+  });
+
   it('is task-bound when the seed shows it in at least half its replays of the pattern’s tasks, and a rate failure below', () => {
     expect(aim().failureKind).toBeNull();
     expect(aim().reproducedAs(seen(2, 4)).failureKind).toBe('task-bound');

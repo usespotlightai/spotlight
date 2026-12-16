@@ -45,7 +45,7 @@ var initHelp = help.Command{
 		"spotlight host init --trust <id> --oidc-token-file <path> [flags]",
 	},
 	Flags: []help.Flag{
-		{Name: "url", Value: "<address>", Usage: "The Spotlight address. Default: https://app.usespotlight.ai."},
+		{Name: "url", Value: "<address>", Usage: "The Spotlight address. Default: https://app.usespotlight.tech."},
 		{Name: "token", Value: "<token>", Usage: "The pool's token, from the Runners page. Without it, init reads SPOTLIGHT_POOL_TOKEN."},
 		{Name: "token-stdin", Usage: "Read the pool's token from stdin."},
 		{Name: "trust", Value: "<id>", Usage: "A runner trust. Use it in place of --token."},

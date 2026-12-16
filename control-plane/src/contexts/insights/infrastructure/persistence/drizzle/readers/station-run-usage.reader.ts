@@ -217,6 +217,12 @@ export class DrizzleStationRunUsage implements StationRunUsagePort {
       undecided: read.undecided,
       where: and(
         gt(runFact.beganAt, read.after),
+        read.notOn === null
+          ? undefined
+          : and(
+              isNotNull(runFact.fingerprint),
+              ne(runFact.fingerprint, read.notOn),
+            ),
         read.otherThan === null
           ? undefined
           : and(

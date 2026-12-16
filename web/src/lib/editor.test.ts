@@ -27,17 +27,17 @@ describe('editorLink', () => {
 describe('editorSetupSteps', () => {
   it('names the editor whose settings take the connect timeout', () => {
     expect(
-      editorSetupSteps('https://app.usespotlight.ai', 'cursor').at(-1)?.title,
+      editorSetupSteps('https://app.usespotlight.tech', 'cursor').at(-1)?.title,
     ).toBe('Add to the Cursor settings');
   });
 
   it('uses the plain commands for the hosted Spotlight', () => {
     expect(
-      editorSetupSteps('https://app.usespotlight.ai', 'vscode').map(
+      editorSetupSteps('https://app.usespotlight.tech', 'vscode').map(
         (each) => each.command,
       ),
     ).toEqual([
-      'curl -fsSL https://app.usespotlight.ai/api/install.sh | sh',
+      'curl -fsSL https://app.usespotlight.tech/api/install.sh | sh',
       'spotlight login',
       'spotlight ssh setup',
       '"remote.SSH.connectTimeout": 600',

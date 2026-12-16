@@ -54,6 +54,7 @@ import {
 } from '@replays/domain/services/search-regressions';
 import {
   heldOutPendingFor,
+  changesAmong,
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
@@ -809,7 +810,12 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const set = await this.sets.find(search.setId);
     const found = await this.findings.findingsOf(search);
     const outcomes = replays.map((each) => each.outcome());
-    const scores = scoresOf(search, outcomes, live.minGain);
+    const scores = scoresOf(
+      search,
+      outcomes,
+      live.minGain,
+      changesAmong([candidate]),
+    );
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidate.id),
     );

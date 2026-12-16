@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { grants } from './permissions';
 
-const ORIGIN = 'https://app.usespotlight.ai';
+const ORIGIN = 'https://app.usespotlight.tech';
 
 describe('grants', () => {
   it.each(['notifications', 'clipboard-sanitized-write'])(

@@ -35,6 +35,7 @@ export type StationChangeRefusal =
   | 'replay-set-in-use'
   | 'pattern-unaffordable'
   | 'source-drifted'
+  | 'pattern-parts-removed'
   | RequestRefusal
   | SetSkipReason;
 
@@ -49,6 +50,7 @@ export const STATION_CHANGE_REFUSALS = [
   'replay-set-in-use',
   'pattern-unaffordable',
   'source-drifted',
+  'pattern-parts-removed',
   'request-limit',
   'pull-request-open',
   'monthly-ceiling',

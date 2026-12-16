@@ -33,7 +33,7 @@ import {
   type PickConstraints,
 } from '@replays/domain/services/search-picks';
 import { proofsOf } from '@replays/domain/services/search-proofs';
-import { scoresOf } from '@replays/domain/services/search-scores';
+import { changesAmong, scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
 import type {
   CandidateProof,
@@ -206,7 +206,12 @@ export class PickSearchCandidates implements PendingJobsPort {
       const outcomes = (await this.replays.ofSearch(search.id)).map((each) =>
         each.outcome(),
       );
-      const all = scoresOf(search, outcomes, standard.minGain);
+      const all = scoresOf(
+        search,
+        outcomes,
+        standard.minGain,
+        changesAmong(found),
+      );
       const scores = changedScoresOf(all, seed, found);
       const proofs = proofsOf({
         search,
