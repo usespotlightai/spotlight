@@ -22,7 +22,7 @@ export interface SettleScope {
   readonly after: Date | null;
 }
 
-// A fix by its search's config change: the config fingerprint it proposed, null on one merged before Spotlight kept it. tookEffectAt: when the first run on that config began, or without it, the first run since the merge on another config than the one the pattern was found on; null while none did.
+// A fix by its search's config change: the fingerprint it proposed, and when the first run on it began.
 export interface SettlingConfigChange {
   readonly fingerprint: string | null;
   readonly tookEffectAt: Date | null;
@@ -61,7 +61,7 @@ export interface UsageDetection {
   removed(input: { finding: UsageFinding; newest: UsageRun }): boolean;
 }
 
-// Which runs since the fix count. A config change whose fingerprint is known shows only on runs of that config, with no time cutoff: the merge time is GitHub's and the runs' times are the control plane's, which may differ (R11-P1-73). With none, a fix by a config change shows only once it took effect: until a run on another config than the one the pattern was found on, only such runs count, however long ago the change merged (R11-P3-50). The bound then counts from when it took effect, and only the runs from then on, so that a later run on the found config counts as the change rolled back. Any other fix counts every run since it once the bound passes, since it may leave the config as it was.
+// Which runs since the fix count. A config change with a known fingerprint counts only runs on it. Without one, a fix by a config change shows only once it took effect: until a run on another config than the one the pattern was found on, only such runs count, however long ago the change merged (R11-P3-50). The bound then counts from when it took effect, and only the runs from then on, so that a later run on the found config counts as the change rolled back. Any other fix counts every run since it once the bound passes, since it may leave the config as it was.
 export const settleScopeOf = (input: {
   window: RunsSettleWindow;
   finding: UsageFinding;

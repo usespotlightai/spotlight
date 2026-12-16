@@ -1434,7 +1434,7 @@ export class DetectUsagePatterns {
     );
   }
 
-  // When the first run on the change's own config began. Without its fingerprint, when the first run since the merge began on another config than the one the pattern was found on.
+  // When the first run on the change's config began; without its fingerprint, the first on another config than the found one since the merge.
   private async configTookEffectAt(input: {
     place: UsageRunsPlace;
     finding: UsageFinding;

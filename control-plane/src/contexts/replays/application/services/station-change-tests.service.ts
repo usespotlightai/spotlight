@@ -199,7 +199,7 @@ export class StationChangeTests {
     if (!live.search?.enabled) {
       return this.refused('search-off');
     }
-    // Read on the live config, not the newest run: a merged change may have removed them before any run took it (R11-P1-73).
+    // Read on the live config, not the newest run.
     if (request.pattern?.leavesNothingToRemove(live.block.value) === true) {
       return this.refused('pattern-parts-removed');
     }

@@ -219,7 +219,7 @@ export interface PatternHandBack {
 export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
   readonly mergedAt: Date;
-  // The config fingerprint the change proposed: only runs on it show the fix, whatever any clock says (R11-P1-73). Null on a fix merged before Spotlight kept it.
+  // The config fingerprint the change proposed; null when not kept.
   readonly fingerprint: string | null;
   readonly verdict: ChangeVerdict | null;
   // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
@@ -1505,7 +1505,7 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
-  // configTookEffectAt: when the first run on its search's config change began, or, with no fingerprint kept, the first run since the merge on another config than the one it was found on; null while none did.
+  // configTookEffectAt: when the first run on its search's config change began; null while none did.
   settledBy(
     settling: UsageSettling,
     now: Date,
@@ -2729,7 +2729,7 @@ export class Pattern extends EventRecorder {
     return unrouted ? usagePatternTypeOf(finding) : this.s.type;
   }
 
-  // A config change whose fingerprint is kept fails only on runs of that config, from its first one on: both times are the runs' own, never GitHub's merge time (R11-P1-73).
+  // A config change with a kept fingerprint fails only on runs of that config.
   private measuresOnItsFix(
     found: UsageFinding,
     finding: UsageFinding,

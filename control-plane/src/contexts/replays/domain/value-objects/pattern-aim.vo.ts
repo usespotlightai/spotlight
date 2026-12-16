@@ -321,7 +321,7 @@ export class PatternAim {
     );
   }
 
-  // It names unused parts the given config no longer has any of: a change already removed them, so a search has nothing left to remove (R11-P1-73).
+  // The config has none of the unused parts it names.
   leavesNothingToRemove(config: Block): boolean {
     return (
       this.unused.length > 0 &&

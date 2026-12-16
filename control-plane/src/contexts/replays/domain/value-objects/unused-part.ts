@@ -31,7 +31,7 @@ export const keysOf = (raw: unknown): readonly string[] =>
 
 const FIELD_OF = { tool: 'tools', skill: 'skills' } as const;
 
-// The parts a pattern proved unused that the station's config still has: once none is left, a change already removed them, and a search would have nothing to remove (R11-P1-73).
+// The unused parts the config still has.
 export const stillConfigured = (
   unused: readonly UnusedPart[],
   config: Block,
