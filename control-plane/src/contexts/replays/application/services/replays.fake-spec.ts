@@ -1735,16 +1735,12 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
-  async mergedProposing(
-    stationId: StationId,
-    proposing: StationFingerprint,
-  ): Promise<ConfigPullRequest[]> {
+  async mergedAt(stationId: StationId): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
       (each) =>
         each.station.stationId.equals(stationId) &&
         each.current === 'merged' &&
-        each.revert === null &&
-        each.proposing?.equals(proposing) === true,
+        each.revert === null,
     );
   }
 

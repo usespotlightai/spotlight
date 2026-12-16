@@ -1391,15 +1391,18 @@ export class DetectUsagePatterns {
     const now = this.clock.now();
     const since = pattern.fixRunsSince;
     const basedOn = pattern.fixBasedOn;
+    const basedOnRunConfig = pattern.fixBasedOnRunConfig;
     const configChange = pattern.fixedByConfigChange
       ? {
           since,
           basedOn,
+          basedOnRunConfig,
           tookEffectAt: await this.configTookEffectAt({
             place,
             finding: evidence.finding,
             fixingSince,
-            fix: since === null ? null : { since, basedOn },
+            fix:
+              since === null ? null : { since, basedOn, basedOnRunConfig },
           }),
         }
       : null;
@@ -1441,7 +1444,11 @@ export class DetectUsagePatterns {
     place: UsageRunsPlace;
     finding: UsageFinding;
     fixingSince: Date;
-    fix: { since: Date; basedOn: string | null } | null;
+    fix: {
+      since: Date;
+      basedOn: string | null;
+      basedOnRunConfig: string | null;
+    } | null;
   }): Promise<Date | null> {
     const found = input.finding.agentFingerprint;
 
@@ -1466,7 +1473,7 @@ export class DetectUsagePatterns {
               kept: 'any',
               undecided: 'left-out',
               after: input.fix.since,
-              otherThan: null,
+              otherThan: input.fix.basedOnRunConfig,
               notOn: input.fix.basedOn,
             },
       ),

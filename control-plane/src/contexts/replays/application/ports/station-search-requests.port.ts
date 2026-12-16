@@ -141,15 +141,16 @@ export interface StationLiveAsk {
   readonly stationId: string;
 }
 
-// A station's live config, and the newest merged config pull request that proposed it, when one did: the candidate names its search was asked for, and on Spotlight's clock when it saw the station take it, null until it did.
+// A station's live config, with and without its judge, and the newest merged config pull request that proposed it, when one did: on Spotlight's clock when it saw the station take it, null until it did. searchedFor: the candidate names asked of every search whose merged config pull request at the station stands.
 export interface StationLiveConfig {
   readonly fingerprint: string;
+  readonly agentFingerprint: string;
   readonly pullRequest: {
     readonly url: string;
     readonly searchId: string | null;
-    readonly askedFor: readonly string[];
     readonly appliedAt: Date | null;
   } | null;
+  readonly searchedFor: readonly string[];
 }
 
 export interface StationSearchRequestsPort {

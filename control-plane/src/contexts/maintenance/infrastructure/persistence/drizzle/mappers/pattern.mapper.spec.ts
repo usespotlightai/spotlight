@@ -77,6 +77,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   outsideChangeFingerprint: null,
   outsideChangeBasedOn: null,
   outsideChangeLiveSince: null,
+  outsideChangeUntil: null,
   outsideChangePullRequest: null,
   outsideChangeSearchId: null,
   searchFixVerdict: null,

@@ -396,10 +396,11 @@ export const pattern = pgTable(
       readonly count: number;
       readonly runs: number;
     }>(),
-    // An outside change it settles on: the live config's fingerprint, the config its evidence ran on, on Spotlight's clock when the station took it, and the pull request and search that made it, when known.
+    // An outside change its search waits on, that resolved it, or that it waited on: the live run config, the run config its evidence ran on, on Spotlight's clock when the station took it and until when its search waits, and the pull request and search that made it, when known.
     outsideChangeFingerprint: text('outside_change_fingerprint'),
     outsideChangeBasedOn: text('outside_change_based_on'),
     outsideChangeLiveSince: timestamptz('outside_change_live_since'),
+    outsideChangeUntil: timestamptz('outside_change_until'),
     outsideChangePullRequest: text('outside_change_pull_request'),
     outsideChangeSearchId: text('outside_change_search_id'),
     canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
@@ -494,7 +495,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_outside_change_whole',
-      sql`(${table.outsideChangeFingerprint} is null) = (${table.outsideChangeBasedOn} is null) and (${table.outsideChangeFingerprint} is null) = (${table.outsideChangeLiveSince} is null) and (${table.outsideChangeFingerprint} is not null or (${table.outsideChangePullRequest} is null and ${table.outsideChangeSearchId} is null))`,
+      sql`(${table.outsideChangeFingerprint} is null) = (${table.outsideChangeBasedOn} is null) and (${table.outsideChangeFingerprint} is null) = (${table.outsideChangeLiveSince} is null) and (${table.outsideChangeFingerprint} is null) = (${table.outsideChangeUntil} is null) and (${table.outsideChangeFingerprint} is not null or (${table.outsideChangePullRequest} is null and ${table.outsideChangeSearchId} is null))`,
     ),
     check(
       'pattern_usage_whole',

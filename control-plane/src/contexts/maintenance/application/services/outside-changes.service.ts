@@ -1,23 +1,29 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   StationLiveConfig,
   StationLiveConfigsPort,
 } from '@maintenance/application/ports/station-live-configs.port';
 import type { StationRunsPort } from '@maintenance/application/ports/station-runs.port';
-import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import type {
   Pattern,
   PatternOutsideChange,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  CHANGE_VERDICT_WINDOW_MS,
+  type ChangeVerdict,
+  earlyChangeVerdictOf,
+  earlyWindowsOf,
+} from '@maintenance/domain/services/config-change-verdict';
 import { CONFIG_BEFORE_FIX_WITHIN_MS } from '@maintenance/domain/services/config-fix';
-import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { firstRunOn } from '@maintenance/domain/services/outside-change';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
@@ -25,7 +31,7 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 const RUNS_READ_FOR_LIVE_SINCE = 200;
 
-// A station pattern its station's live config changed for from outside its own search, after its evidence, settles on that outside change instead of searching (R11-P2-82).
+// A station pattern whose station's run config changed from outside its own searches, after its evidence, has its search wait until the runs on the change measure it, for a week at most (R11-P2-82).
 export class OutsideChanges implements PendingJobsPort {
   readonly name = 'Pattern outside changes';
 
@@ -36,12 +42,13 @@ export class OutsideChanges implements PendingJobsPort {
     private readonly lines: LinesPort,
     private readonly live: StationLiveConfigsPort,
     private readonly runs: StationRunsPort,
+    private readonly runCounts: RunCountsPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
   ) {}
 
-  // A change Spotlight did not hear as it happened is caught at the next sweep.
+  // A change Spotlight did not hear as it happened, and the end of a wait, are caught at the next sweep.
   async processDue(): Promise<void> {
     const now = this.clock.now();
 
@@ -67,12 +74,12 @@ export class OutsideChanges implements PendingJobsPort {
   }
 
   async lineChanged(lineId: LineId): Promise<void> {
-    const taking = (await this.patterns.ofLine(lineId, 'skip')).filter(
-      (each) => each.takesOutsideChange,
+    const following = (await this.patterns.ofLine(lineId, 'skip')).filter(
+      (each) => each.takesOutsideChange || each.waitsOnOutsideChange,
     );
     const lives = new Map<string, StationLiveConfig | null>();
 
-    for (const pattern of taking) {
+    for (const pattern of following) {
       const stationId = pattern.searchedStation;
 
       if (!lives.has(stationId.value)) {
@@ -82,21 +89,45 @@ export class OutsideChanges implements PendingJobsPort {
         );
       }
 
-      const live = lives.get(stationId.value) ?? null;
-      const change = live && (await this.changeOf(pattern, live));
-      const askedBy = live?.change?.askedBy ?? [];
+      const next = await this.followed(
+        pattern,
+        lives.get(stationId.value) ?? null,
+      );
 
-      if (change && pattern.outsideChangeLive(change, askedBy) !== pattern) {
-        await this.followed(pattern, change, askedBy);
+      if (next !== pattern) {
+        await this.saved(next);
       }
     }
   }
 
-  // The live config as an outside change of the pattern: based on the config of the station's last run before its evidence, which says what the evidence ran on. Without such a run Spotlight cannot tell that the config changed.
+  private async followed(
+    pattern: Pattern,
+    live: StationLiveConfig | null,
+  ): Promise<Pattern> {
+    const now = this.clock.now();
+
+    if (pattern.waitsOnOutsideChange) {
+      const measured = pattern.outsideChangeMeasured(
+        await this.verdictOf(pattern, now),
+        now,
+      );
+
+      return measured.outsideChangeFollowed(live?.runFingerprint ?? null, now);
+    }
+
+    const change = live && (await this.changeOf(pattern, live, now));
+
+    return change
+      ? pattern.outsideChangeLive(change, live.searchedBy, now)
+      : pattern;
+  }
+
+  // The live run config as an outside change of the pattern: based on the run config of the station's last run before its evidence, which says what the evidence ran on. Without such a run Spotlight cannot tell that the run config changed.
   private async changeOf(
     pattern: Pattern,
     live: StationLiveConfig,
-  ): Promise<PatternOutsideChange | null> {
+    now: Date,
+  ): Promise<Omit<PatternOutsideChange, 'until'> | null> {
     const seenAt = pattern.lastSeenAt;
     const place = {
       workspaceId: pattern.workspaceId,
@@ -110,64 +141,77 @@ export class OutsideChanges implements PendingJobsPort {
         count: 1,
       }),
     );
-    const basedOn = evidence?.fingerprint;
+    const basedOn = evidence?.agentFingerprint;
 
-    if (!nonEmpty(basedOn)) {
+    if (!nonEmpty(basedOn) || basedOn === live.runFingerprint) {
       return null;
     }
 
-    const now = this.clock.now();
+    const byPullRequest = live.change?.liveSince ?? null;
+    const liveSince =
+      byPullRequest ??
+      firstRunOn(
+        await this.runs.between(place, {
+          after: seenAt,
+          until: now,
+          count: RUNS_READ_FOR_LIVE_SINCE,
+        }),
+        live.runFingerprint,
+      ) ??
+      now;
 
     return {
-      fingerprint: live.fingerprint,
+      fingerprint: live.runFingerprint,
       basedOn,
-      liveSince:
-        live.change?.liveSince ??
-        (await this.firstRunOn(place, live.fingerprint, seenAt, now)) ??
-        now,
+      liveSince,
       pullRequest: live.change?.pullRequest ?? null,
       searchId: live.change?.searchId ?? null,
     };
   }
 
-  // Without a pull request that says when the station took it, a change is live since the first of the runs on it since the evidence that no run on another config followed.
-  private async firstRunOn(
-    place: UsageRunsPlace,
-    fingerprint: string,
-    after: Date,
+  // A corrections pattern's corrections per run before the change and since, by the early test of its search's change; null for a usage pattern, which its detector measures on the runs since.
+  private async verdictOf(
+    pattern: Pattern,
     now: Date,
-  ): Promise<Date | null> {
-    const newestFirst = await this.runs.between(place, {
-      after,
-      until: now,
-      count: RUNS_READ_FOR_LIVE_SINCE,
-    });
-    const onIt = newestFirst.findIndex(
-      (each) => each.fingerprint !== fingerprint,
-    );
-    const run = itemAt(
-      newestFirst,
-      (onIt === -1 ? newestFirst.length : onIt) - 1,
-    );
+  ): Promise<ChangeVerdict | null> {
+    const since = pattern.outsideFix?.liveSince;
 
-    return run?.beganAt ?? null;
+    if (!since || pattern.evidence.source !== 'corrections') {
+      return null;
+    }
+
+    const before = pattern.recurrencesBetween(
+      new Date(since.getTime() - CHANGE_VERDICT_WINDOW_MS),
+      since,
+    );
+    const after = pattern.recurrencesBetween(since, now);
+
+    if (before === null || after === null) {
+      return null;
+    }
+
+    const [beforeRuns, settledRuns, reachingRuns] =
+      await this.runCounts.atStation(
+        pattern.searchedStation,
+        earlyWindowsOf(since, now),
+      );
+
+    return earlyChangeVerdictOf(
+      { count: before, runs: beforeRuns ?? 0 },
+      {
+        count: after,
+        settledRuns: settledRuns ?? 0,
+        reachingRuns: reachingRuns ?? 0,
+      },
+      since,
+      now,
+    );
   }
 
-  // A pattern a person or a search changed meanwhile is read again; one that no longer takes the change is left.
-  private async followed(
-    pattern: Pattern,
-    change: PatternOutsideChange,
-    askedBy: readonly PatternId[],
-  ): Promise<void> {
+  // A pattern a person or a search changed meanwhile is left as they left it.
+  private async saved(next: Pattern): Promise<void> {
     try {
-      await this.transaction.inTransaction(async () => {
-        const current = await this.patterns.find(pattern.id);
-        const next = current?.outsideChangeLive(change, askedBy);
-
-        if (current && next && next !== current) {
-          await this.patterns.save(next);
-        }
-      });
+      await this.transaction.inTransaction(() => this.patterns.save(next));
     } catch (error) {
       if (!(error instanceof PatternVersionConflictError)) {
         throw error;

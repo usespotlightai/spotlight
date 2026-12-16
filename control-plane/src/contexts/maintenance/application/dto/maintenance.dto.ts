@@ -130,7 +130,7 @@ export interface PatternSearchPullRequestDto {
   readonly number: number | null;
 }
 
-// The outside change the pattern settles on, or that fixed it, and who to credit for it.
+// The outside change the pattern's search waits on, or that fixed it, and who to credit for it.
 export interface PatternOutsideChangeDto {
   readonly pullRequest: string | null;
   readonly number: number | null;

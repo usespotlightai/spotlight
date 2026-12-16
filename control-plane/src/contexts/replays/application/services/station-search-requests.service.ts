@@ -226,37 +226,51 @@ export class StationSearchRequests implements StationSearchRequestsPort {
   async liveConfig(at: StationLiveAsk): Promise<StationLiveConfig | null> {
     const lineId = LineId.of(at.lineId);
     const stationId = StationId.of(at.stationId);
-    const live = await this.tests.liveFingerprint(lineId, stationId);
+    const live = await this.tests.liveFingerprints(lineId, stationId);
 
     if (!live) {
       return null;
     }
 
+    const merged = await this.pullRequests.mergedAt(stationId);
     const newest = firstOf(
-      (await this.pullRequests.mergedProposing(stationId, live))
-        .filter((each) => each.url !== null)
+      merged
+        .filter(
+          (each) =>
+            each.url !== null &&
+            each.proposing?.equals(live.fingerprint) === true,
+        )
         .sort(
           (one, other) =>
             (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
         ),
     );
     const url = newest?.url ?? null;
-    const searchId = newest?.searchId ?? null;
-    const search = searchId && (await this.searches.find(searchId));
+    const searchIds = [
+      ...new Map(
+        merged.flatMap((each) =>
+          each.searchId ? [[each.searchId.value, each.searchId] as const] : [],
+        ),
+      ).values(),
+    ];
+    const searches = await Promise.all(
+      searchIds.map((each) => this.searches.find(each)),
+    );
 
     return {
-      fingerprint: live.value,
+      fingerprint: live.fingerprint.value,
+      agentFingerprint: live.agentFingerprint.value,
       pullRequest:
         newest && url
           ? {
               url: url.value,
-              searchId: searchId?.value ?? null,
-              askedFor: search
-                ? search.asks.map((each) => each.name.value)
-                : [],
+              searchId: newest.searchId?.value ?? null,
               appliedAt: newest.appliedAt,
             }
           : null,
+      searchedFor: searches.flatMap((search) =>
+        search ? search.asks.map((each) => each.name.value) : [],
+      ),
     };
   }
 

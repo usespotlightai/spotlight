@@ -165,6 +165,7 @@ const columnsOf = (written: Pattern) => {
     outsideChangeFingerprint: written.outsideChange?.fingerprint ?? null,
     outsideChangeBasedOn: written.outsideChange?.basedOn ?? null,
     outsideChangeLiveSince: written.outsideChange?.liveSince ?? null,
+    outsideChangeUntil: written.outsideChange?.until ?? null,
     outsideChangePullRequest: written.outsideChange?.pullRequest?.value ?? null,
     outsideChangeSearchId: written.outsideChange?.searchId ?? null,
     canaryVerdict: written.canaryVerdict && {

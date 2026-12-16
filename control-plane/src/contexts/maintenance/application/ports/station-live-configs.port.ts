@@ -5,17 +5,19 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 
 export const STATION_LIVE_CONFIGS = Symbol('MAINTENANCE_STATION_LIVE_CONFIGS');
 
-// The merged config pull request that made a station's live config, its search when a search proposed it, and the patterns that asked that search. liveSince: on Spotlight's clock, when it saw the station take it; null until it did.
+// The newest merged config pull request that made a station's live config, and its search when a search proposed it. liveSince: on Spotlight's clock, when it saw the station take it; null until it did.
 interface LiveConfigChange {
   readonly pullRequest: PullRequestUrl;
   readonly searchId: string | null;
-  readonly askedBy: readonly PatternId[];
   readonly liveSince: Date | null;
 }
 
 export interface StationLiveConfig {
-  readonly fingerprint: string;
+  // The live config without its judge: a judge-only change leaves it, and how runs behave, as they were.
+  readonly runFingerprint: string;
   readonly change: LiveConfigChange | null;
+  // The patterns that asked the searches whose merged config pull requests at the station stand.
+  readonly searchedBy: readonly PatternId[];
 }
 
 export interface StationLiveConfigsPort {

@@ -178,12 +178,19 @@ export class StationChangeTests {
     private readonly usage: SetUsage,
   ) {}
 
-  // The fingerprint of the station's live config, which a request is tested against; null while it has none.
-  async liveFingerprint(
+  // The fingerprints of the station's live config, which a request is tested against, with and without its judge; null while it has none.
+  async liveFingerprints(
     lineId: LineId,
     stationId: StationId,
-  ): Promise<StationFingerprint | null> {
-    return (await this.configs.live(lineId, stationId))?.fingerprint ?? null;
+  ): Promise<{
+    readonly fingerprint: StationFingerprint;
+    readonly agentFingerprint: StationFingerprint;
+  } | null> {
+    const live = await this.configs.live(lineId, stationId);
+
+    return live
+      ? { fingerprint: live.fingerprint, agentFingerprint: live.agentFingerprint }
+      : null;
   }
 
   async request(

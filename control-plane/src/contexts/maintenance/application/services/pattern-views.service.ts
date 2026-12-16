@@ -231,11 +231,11 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
   };
 };
 
-// Credits the search or pull request that made the change when known, else a config change.
+// While its search waits on an outside change, or once that resolved it: credits the search or pull request that made the change when known, else a config change.
 const outsideChangeViewOf = (
   pattern: Pattern,
 ): PatternOutsideChangeDto | null => {
-  const change = pattern.outsideChange;
+  const change = pattern.outsideFix;
 
   if (!change) {
     return null;

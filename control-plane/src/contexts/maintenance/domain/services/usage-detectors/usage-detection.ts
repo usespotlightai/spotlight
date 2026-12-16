@@ -25,6 +25,8 @@ export interface SettleScope {
 export interface SettlingConfigChange {
   readonly since: Date | null;
   readonly basedOn: string | null;
+  // The run config an outside change replaced, which a judge-only change leaves as it was; null for its search's change.
+  readonly basedOnRunConfig?: string | null;
   readonly tookEffectAt: Date | null;
 }
 
@@ -81,7 +83,7 @@ export const settleScopeOf = (input: {
   if (configChange !== null && configChange.since !== null) {
     return {
       onAnyConfig: false,
-      otherThan: null,
+      otherThan: configChange.basedOnRunConfig ?? null,
       notOn: configChange.basedOn,
       after: configChange.since,
     };

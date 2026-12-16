@@ -27,17 +27,17 @@ export class StationLiveConfigs implements StationLiveConfigsPort {
     const { pullRequest } = live;
 
     return {
-      fingerprint: live.fingerprint,
+      runFingerprint: live.agentFingerprint,
       change: pullRequest && {
         pullRequest: PullRequestUrl.of(pullRequest.url),
         searchId: pullRequest.searchId,
-        askedBy: pullRequest.askedFor.flatMap((name) => {
-          const asker = patternAskingAs(name);
-
-          return asker ? [asker] : [];
-        }),
         liveSince: pullRequest.appliedAt,
       },
+      searchedBy: live.searchedFor.flatMap((name) => {
+        const asker = patternAskingAs(name);
+
+        return asker ? [asker] : [];
+      }),
     };
   }
 }
