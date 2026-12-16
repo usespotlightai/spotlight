@@ -11,6 +11,7 @@ import {
   calibrationShortfallsOf,
   decidesFor,
   isEnoughToCalibrate,
+  type PatternClaim,
   type PatternNoise,
   type SideTasks,
   setLackOf,
@@ -212,13 +213,19 @@ export type CalibrationCaveat = Extract<
       | 'replay-borderline'
       | 'replay-previous-judge'
       | 'replay-unread'
-      | 'replay-noise-on-pattern';
+      | 'replay-noise-on-pattern'
+      | 'replay-claim-on-pattern';
   }
 >;
 
 type NoiseOnPatternWarning = Extract<
   SearchWarning,
   { readonly kind: 'replay-noise-on-pattern' }
+>;
+
+type ClaimOnPatternWarning = Extract<
+  SearchWarning,
+  { readonly kind: 'replay-claim-on-pattern' }
 >;
 
 export interface LiveConfigKey {
@@ -316,6 +323,28 @@ export const patternNoiseGateOf = (
   gate.warning.shortfalls[0] === 'discordance' &&
   noise !== null
     ? { kind: 'go', warning: noiseOnPatternOf(noise, standard) }
+    : gate;
+
+export const claimOnPatternOf = ({
+  claim,
+  since,
+  olderRuns,
+}: PatternClaim): ClaimOnPatternWarning => ({
+  kind: 'replay-claim-on-pattern',
+  claim,
+  since,
+  olderRuns,
+});
+
+// A reading off live whose shortfall is only accepted runs older than the team's standard on the pattern's own claim lets that pattern's search go, the caveat stated (R11-P1-69).
+export const patternClaimGateOf = (
+  gate: CalibrationGate,
+  claim: PatternClaim | null,
+): CalibrationGate =>
+  gate.kind === 'refused' &&
+  gate.warning.kind === 'replay-off-live' &&
+  claim !== null
+    ? { kind: 'go', warning: claimOnPatternOf(claim) }
     : gate;
 
 const warningOf = (

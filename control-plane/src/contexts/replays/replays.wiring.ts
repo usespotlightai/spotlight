@@ -733,6 +733,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       DrizzleOwnWorkJudgmentRepository,
+      STATION_THEMES,
     ],
     useFactory: (
       calibrations: DrizzleStationCalibrationRepository,
@@ -751,6 +752,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       ownWork: DrizzleOwnWorkJudgmentRepository,
+      themes: StationThemesPort,
     ) =>
       new ReplayCalibrations(
         calibrations,
@@ -775,6 +777,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         ownWork,
+        themes,
       ),
   },
   {

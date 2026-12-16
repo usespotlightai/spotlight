@@ -87,6 +87,13 @@ export type SearchWarning =
       readonly maxDiscordance: number;
     }
   | {
+      // The reading misses its bars only on accepted runs older than the team's standard, whose replays fail the pattern's own claim alone: the pattern's search reads them off the accepted side (R11-P1-69).
+      readonly kind: 'replay-claim-on-pattern';
+      readonly claim: string;
+      readonly since: Date;
+      readonly olderRuns: number;
+    }
+  | {
       // The station's judge changed since its last calibration, which read the config before it.
       readonly kind: 'replay-previous-judge';
       readonly measuredAt: Date;

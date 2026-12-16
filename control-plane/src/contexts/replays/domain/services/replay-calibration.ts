@@ -5,6 +5,10 @@ import {
 } from '@replays/domain/services/accepted-pass-rule';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import { neverReachedTheAgent } from '@replays/domain/services/failure-blame';
+import {
+  type CorrectionTheme,
+  enforcementOf,
+} from '@replays/domain/services/judge-claim-themes';
 import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { ScoredCandidate } from '@replays/domain/services/set-noise';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -395,6 +399,14 @@ const tasksOf = (entries: readonly ScoredRun[]): number =>
 const succeededOf = (entries: readonly ScoredRun[]): number =>
   entries.filter((each) => each.succeeded === true).length;
 
+// The claims a verdict fails: those it marked false and found applicable.
+const missedOf = (
+  verdict: Pick<JudgeVerdict, 'claims' | 'claimResults' | 'inapplicable'>,
+): readonly string[] =>
+  verdict.claims.filter(
+    (_, at) => !verdict.claimResults[at] && !verdict.inapplicable.includes(at),
+  );
+
 const missedClaimsOf = (
   judged: readonly ScoredRun[],
   verdictAt: (position: number) => JudgeVerdict | null,
@@ -403,12 +415,7 @@ const missedClaimsOf = (
 
   for (const entry of judged.filter((each) => each.succeeded === false)) {
     const verdict = verdictAt(entry.position);
-    const missed = new Set(
-      verdict?.claims.filter(
-        (_, at) =>
-          !verdict.claimResults[at] && !verdict.inapplicable.includes(at),
-      ),
-    );
+    const missed = new Set(verdict ? missedOf(verdict) : []);
 
     for (const claim of missed) {
       const was = failed.get(claim);
@@ -899,6 +906,181 @@ export const patternNoiseOf = (
     discordanceReadingOf(outside, standard) !== 'misses'
     ? { inside: countedOf(inside), outside: countedOf(outside) }
     : null;
+};
+
+// A pattern's own claim the team began to enforce, and the accepted first runs older than that whose failed replays miss it alone.
+export interface PatternClaim {
+  readonly claim: string;
+  readonly since: Date;
+  readonly olderRuns: number;
+  // The reading with those runs off the accepted side: the sent-back side and A/A discordance read the rest as before.
+  readonly figures: CalibrationFigures;
+}
+
+// What a pattern's search reads of a reading off live (R11-P1-69).
+export interface PatternClaimReading {
+  readonly readings: readonly ReadingReplays[];
+  readonly originals: CalibrationOriginals;
+  readonly ownWork: readonly ScoredRun[];
+  // The pattern's own claim, and what people correct the station's work for, on the runs' clock.
+  readonly claim: string;
+  readonly themes: readonly CorrectionTheme[];
+  // When each of the set's first runs ended.
+  readonly endedAt: ReadonlyMap<string, Date>;
+}
+
+// When the accepted first runs ended whose replays the judge failed on the claim.
+const failingAcceptedRunsEndedAtOf = (
+  entries: readonly EntryOutcome[],
+  verdictAt: (position: number) => JudgeVerdict | null,
+  { uncorrected }: CalibrationOriginals,
+  claim: string,
+  endedAt: ReadonlyMap<string, Date>,
+): readonly Date[] =>
+  [
+    ...new Set(
+      entries
+        .filter((each) => {
+          const verdict = verdictAt(each.position);
+
+          return (
+            scored(each) &&
+            uncorrected.has(each.original.value) &&
+            verdict !== null &&
+            missedOf(verdict).includes(claim)
+          );
+        })
+        .map((each) => each.original.value),
+    ),
+  ].flatMap((run) => {
+    const ended = endedAt.get(run);
+
+    return ended ? [ended] : [];
+  });
+
+// An accepted first run is older than the team's standard when it ended before people began to send work back for the claim, and every failed replay of it misses that claim alone; one that also misses another claim, or the reference, still counts.
+const olderThanClaimOf = (
+  entries: readonly EntryOutcome[],
+  verdictAt: (position: number) => JudgeVerdict | null,
+  { uncorrected }: CalibrationOriginals,
+  claim: string,
+  since: Date,
+  endedAt: ReadonlyMap<string, Date>,
+): ReadonlySet<string> => {
+  const failedOf = new Map<string, (JudgeVerdict | null)[]>();
+
+  for (const entry of entries.filter(
+    (each) => scored(each) && each.succeeded === false,
+  )) {
+    const run = entry.original.value;
+
+    failedOf.set(run, [
+      ...(failedOf.get(run) ?? []),
+      verdictAt(entry.position),
+    ]);
+  }
+
+  return new Set(
+    [...failedOf]
+      .filter(([run, verdicts]) => {
+        const ended = endedAt.get(run);
+
+        return (
+          uncorrected.has(run) &&
+          ended !== undefined &&
+          ended.getTime() < since.getTime() &&
+          verdicts.every((verdict) => {
+            const missed = verdict ? missedOf(verdict) : [];
+
+            return (
+              verdict?.reference !== false &&
+              missed.length === 1 &&
+              missed[0] === claim
+            );
+          })
+        );
+      })
+      .map(([run]) => run),
+  );
+};
+
+/**
+ * A pattern's own claim, which people began to send work back for after they
+ * accepted runs that miss it: the reading read again with those runs off the
+ * accepted side clears every bar, or misses one only within its sampling error.
+ * Null otherwise, or when no run is that old.
+ */
+export const patternClaimOf = (
+  reading: PatternClaimReading,
+  standard: CalibrationStandard,
+  question: ReferenceQuestion,
+): PatternClaim | null => {
+  const { entries, verdictAt } = grownEntriesOf(reading.readings.flat());
+  // The claim's kept claim: people send work back for it since then.
+  const enforced = enforcementOf(
+    reading.claim,
+    reading.themes,
+    failingAcceptedRunsEndedAtOf(
+      entries,
+      verdictAt,
+      reading.originals,
+      reading.claim,
+      reading.endedAt,
+    ),
+  );
+
+  if (!enforced.keep) {
+    return null;
+  }
+
+  const older = olderThanClaimOf(
+    entries,
+    verdictAt,
+    reading.originals,
+    reading.claim,
+    enforced.since,
+    reading.endedAt,
+  );
+
+  if (older.size === 0) {
+    return null;
+  }
+
+  const without = (runs: ReadonlySet<string>): ReadonlySet<string> =>
+    new Set([...runs].filter((each) => !older.has(each)));
+  const { figures } = pooledReadingOf(
+    reading.readings,
+    {
+      ...reading.originals,
+      firstRuns: without(reading.originals.firstRuns),
+      uncorrected: without(reading.originals.uncorrected),
+    },
+    reading.ownWork,
+  );
+
+  return missesClearly(figures, standard, question)
+    ? null
+    : {
+        claim: reading.claim,
+        since: enforced.since,
+        olderRuns: older.size,
+        figures,
+      };
+};
+
+// Whether a reading cannot decide, or misses a bar beyond its sampling error; on the handover question, missing the sent-back side is never within error.
+export const missesClearly = (
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+  question: ReferenceQuestion,
+): boolean => {
+  const shortfalls = calibrationShortfallsOf(figures, standard, question);
+
+  return (
+    !decidesFor(question, figures, standard) ||
+    borderlinesOf(figures, standard, question).length !== shortfalls.length ||
+    (question === 'handover' && shortfalls.includes('sent-back'))
+  );
 };
 
 // The figures that miss their bar but whose bar lies within one standard error

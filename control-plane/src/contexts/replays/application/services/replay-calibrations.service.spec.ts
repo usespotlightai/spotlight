@@ -945,6 +945,112 @@ describe('ReplayCalibrations', () => {
     });
   });
 
+  // R11-P1-69: a pattern search may try a fix when replays of accepted work miss only the pattern's own claim, on runs people accepted before they began to send work back for it.
+  describe("the pattern's own claim", () => {
+    const CLAIM_SET = aSet(18);
+    const CHANGELOG =
+      "The run avoids what this station's work was sent back for: The agent left out the CHANGELOG line under Unreleased for a user-visible change.";
+    const OLDER = Array.from({ length: 8 }, (_, at) => `original_${at}`);
+    const missing = (claims: readonly string[]) =>
+      JudgeVerdict.of({
+        reference: true,
+        claimResults: [true, !claims.includes(CHANGELOG)],
+        claims: ['The change does what the spec describes.', CHANGELOG],
+        passThreshold: 1,
+        model: 'judge/model',
+        reasons: [],
+        guidance: null,
+        mustHold: [CHANGELOG],
+      });
+    const aim = (claim: string | null) =>
+      PatternAim.of({
+        code: 'code',
+        shows: 'The run leaves CHANGELOG.md out',
+        gate: 'yes',
+        tasks: OLDER.map((each) =>
+          TaskId.of(each.replace('original_', 'task_')),
+        ),
+        runs: [],
+        claim,
+      });
+
+    beforeEach(async () => {
+      await memory.setRepository.add(CLAIM_SET);
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(
+            CLAIM_SET,
+            'replay_live',
+            LIVE.id.value,
+            null,
+            true,
+            2,
+            null,
+          ),
+          (original) => (OLDER.includes(original) ? 'failed' : 'completed'),
+          1,
+          'USD',
+          (original) => missing(OLDER.includes(original) ? [CHANGELOG] : []),
+        ),
+      );
+      memory.stationThemes = [
+        {
+          key: 'missing-changelog-entry',
+          summary:
+            'The agent left out the CHANGELOG line under Unreleased for a user-visible change.',
+          surfaced: true,
+          corrections: ['task_a', 'task_b'].map((taskId) => ({
+            taskId,
+            at: new Date(NOW.getTime() + 60 * 60_000),
+          })),
+        },
+      ];
+    });
+
+    it("lets that pattern's search go with the caveat, and leaves a search with no pattern or no claim refused", async () => {
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const status = present(await calibrations.statusOf(CLAIM_SET));
+      const caveat = {
+        kind: 'replay-claim-on-pattern',
+        claim: CHANGELOG,
+        since: new Date(NOW.getTime() + 60 * 60_000),
+        olderRuns: 8,
+      };
+
+      expect(status).toMatchObject({
+        kind: 'off-live',
+        shortfalls: ['success'],
+      });
+      expect(await calibrations.gateOf(CLAIM_SET, status)).toMatchObject({
+        kind: 'refused',
+        warning: { kind: 'replay-off-live' },
+      });
+      expect(
+        await calibrations.gateOf(CLAIM_SET, status, aim(null)),
+      ).toMatchObject({ kind: 'refused' });
+      expect(
+        await calibrations.gateOf(CLAIM_SET, status, aim(CHANGELOG)),
+      ).toEqual({ kind: 'go', warning: caveat });
+      expect(await calibrations.caveatAt(CLAIM_SET.id, aim(CHANGELOG))).toEqual(
+        caveat,
+      );
+      expect(await calibrations.caveatAt(CLAIM_SET.id)).toEqual({
+        kind: 'replay-unread',
+      });
+    });
+
+    it('keeps it refused while people ask for no such claim', async () => {
+      memory.stationThemes = [];
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const status = present(await calibrations.statusOf(CLAIM_SET));
+
+      expect(
+        await calibrations.gateOf(CLAIM_SET, status, aim(CHANGELOG)),
+      ).toMatchObject({ kind: 'refused' });
+    });
+  });
+
   // DOP-72: a pattern search may try a fix when the A/A noise that refuses others sits on the pattern's own tasks.
   describe('noise on a pattern', () => {
     const NOISY = ['original_0', 'original_1', 'original_2', 'original_3'];
