@@ -9,7 +9,7 @@ import { parse } from 'smol-toml';
 
 export const JUDGE_HARNESS_CHECK = Symbol('JUDGE_HARNESS_CHECK');
 
-// The native settings of each harness that start something beside the model: MCP servers, hooks, or commands.
+// The native settings of each harness that start something beside the model: MCP servers, hooks, plugins, or commands.
 const TOOL_KEYS: Readonly<Record<string, readonly string[]>> = {
   codex: ['mcp_servers', 'hooks', 'notify'],
   'claude-code': [
@@ -18,7 +18,12 @@ const TOOL_KEYS: Readonly<Record<string, readonly string[]>> = {
     'enableAllProjectMcpServers',
     'hooks',
     'statusLine',
+    'apiKeyHelper',
+    'awsAuthRefresh',
+    'awsCredentialExport',
+    'otelHeadersHelper',
   ],
+  opencode: ['mcp', 'plugin', 'formatter', 'lsp'],
 };
 
 // Codex takes its native settings as config.toml text, other harnesses as an object.

@@ -32,6 +32,38 @@ describe('JudgeHarnesses.toolsIn', () => {
     ).toEqual(['hooks', 'mcpServers']);
   });
 
+  it('names the commands claude-code runs for credentials and telemetry', () => {
+    expect(
+      harnesses.toolsIn('claude-code', {
+        'claude-code': {
+          apiKeyHelper: '/bin/key',
+          awsAuthRefresh: 'aws sso login',
+          awsCredentialExport: '/bin/creds',
+          otelHeadersHelper: '/bin/headers',
+        },
+      }),
+    ).toEqual([
+      'apiKeyHelper',
+      'awsAuthRefresh',
+      'awsCredentialExport',
+      'otelHeadersHelper',
+    ]);
+  });
+
+  it('names the MCP servers, plugins, formatters and language servers in an opencode config', () => {
+    expect(
+      harnesses.toolsIn('opencode', {
+        opencode: {
+          model: 'anthropic/claude-opus-5-5',
+          mcp: {},
+          plugin: [],
+          formatter: {},
+          lsp: {},
+        },
+      }),
+    ).toEqual(['mcp', 'plugin', 'formatter', 'lsp']);
+  });
+
   it('finds nothing in settings that start nothing, or in another harness’s settings', () => {
     expect(
       harnesses.toolsIn('claude-code', {
