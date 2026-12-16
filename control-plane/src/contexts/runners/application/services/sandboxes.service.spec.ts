@@ -16,6 +16,7 @@ import {
 } from '@runners/domain/aggregates/sandbox.fake-spec';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
+import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import {
@@ -418,6 +419,57 @@ describe('Sandboxes', () => {
         service.takingRuns('sandbox_1', OTHER_HOST),
       ).resolves.toBeNull();
       await expect(service.takingRuns('sandbox_9', HOST)).resolves.toBeNull();
+    });
+
+    it('is replaced when its host has updated the image the sandbox was made from', async () => {
+      const IMAGE = 'ghcr.io/acme/runner:main';
+      const made = `ghcr.io/acme/runner@sha256:${'a'.repeat(64)}`;
+      const { service, hosts } = serving({ known: [idle()] });
+
+      await expect(service.imageUpdatedSince(HOST, IMAGE, made)).resolves.toBe(
+        false,
+      );
+
+      const before = hosts.get(HOST);
+      if (!before) {
+        throw new Error('no host');
+      }
+      hosts.set(
+        HOST,
+        RunnerHost.fromHeartbeat({
+          id: before.id,
+          workspaceId: before.workspaceId,
+          source: before.source,
+          bootId: before.bootId,
+          report: HostReport.of({
+            name: 'build-box',
+            release: '0.9.0',
+            containerRuntime: 'docker',
+            capacity: 4,
+            running: [],
+            images: [
+              {
+                image: IMAGE,
+                digest: `ghcr.io/acme/runner@sha256:${'b'.repeat(64)}`,
+                isDefault: true,
+                harnesses: [{ id: 'claude-code', models: [] }],
+              },
+            ],
+          }),
+          sandboxes: before.sandboxes,
+          at: STARTED_AT,
+        }),
+      );
+
+      await expect(service.imageUpdatedSince(HOST, IMAGE, made)).resolves.toBe(
+        true,
+      );
+      await expect(
+        service.imageUpdatedSince(OTHER_HOST, IMAGE, made),
+      ).resolves.toBe(false);
+      await expect(
+        service.imageUpdatedSince(HOST, IMAGE, 'not a digest!'),
+      ).resolves.toBe(false);
     });
 
     it('is taken by no sandbox that has a run in it, or that drains', async () => {

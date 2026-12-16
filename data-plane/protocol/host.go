@@ -49,6 +49,9 @@ type HostClaim struct {
 	Host    string `json:"host"`
 	Image   string `json:"image"`
 	Sandbox string `json:"sandbox,omitempty"`
+	// SandboxDigest is the image, by digest, that Sandbox was made from. Spotlight replaces a sandbox whose image
+	// the host has since updated.
+	SandboxDigest string `json:"sandboxDigest,omitempty"`
 }
 
 type HostImage struct {

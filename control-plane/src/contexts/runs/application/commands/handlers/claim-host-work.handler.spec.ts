@@ -16,6 +16,7 @@ import type { WarmSlotsPort } from '@runners/application/ports/warm-slots.port';
 import { ClaimHostWorkHandler } from '@runs/application/commands/handlers/claim-host-work.handler';
 import { ClaimHostWorkCommand } from '@runs/application/commands/runner.commands';
 import type { ClaimedCheck } from '@runs/application/ports/review-work.port';
+import type { RunJournalPort } from '@runs/application/ports/run-journal.port';
 import type {
   ClaimGate,
   RunStart,
@@ -23,6 +24,7 @@ import type {
 import { ClaimsTaken } from '@runs/application/services/claims-taken.service';
 import { LongPoll } from '@runs/application/services/long-poll';
 import type { RunClaims } from '@runs/application/services/run-claims.service';
+import { RunnerUpdateMarks } from '@runs/application/services/runner-update-marks.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import {
   claimer,
@@ -110,6 +112,7 @@ const pulling = (
     adopts?: boolean;
     waits?: boolean;
     roomForWarm?: boolean;
+    updated?: boolean;
   } = {},
 ) => {
   let now = NOW;
@@ -214,6 +217,7 @@ const pulling = (
     })),
     takingRuns: vi.fn(async () => over.taking ?? null),
     holdInSandbox: vi.fn(async () => over.holds ?? true),
+    imageUpdatedSince: vi.fn(async () => over.updated ?? false),
     liveKeysIn: vi.fn(async () => over.liveKeys ?? []),
     releaseRun: vi.fn(async () => {}),
     retireRun: vi.fn(async () => {}),
@@ -260,6 +264,12 @@ const pulling = (
       },
     ),
   } satisfies WarmSlotsPort;
+  const marked = vi.fn(async () => ({
+    seq: -1_000_000,
+    type: 'runner.updated',
+    at: now,
+    inserted: true,
+  }));
   const handler = new ClaimHostWorkHandler(
     authenticator,
     partial<RunnersPort>(runners),
@@ -280,6 +290,9 @@ const pulling = (
     { hosts: () => ['archives.example.com'] },
     archives,
     warmSlots,
+    new RunnerUpdateMarks(
+      partial<RunJournalPort>({ appendControlPlaneEntry: marked }),
+    ),
   );
 
   return {
@@ -298,6 +311,7 @@ const pulling = (
     warmSlots,
     roomForWarmOn,
     drained,
+    marked,
   };
 };
 
@@ -611,6 +625,92 @@ describe('ClaimHostWorkHandler', () => {
         outcome: 'claimed',
       });
       expect(sandboxes.drain).not.toHaveBeenCalled();
+    });
+
+    describe('made from an image its host has since updated', () => {
+      const OLD = `ghcr.io/acme/runner@sha256:${'a'.repeat(64)}`;
+      const madeFrom = (digest: string) =>
+        new ClaimHostWorkCommand(
+          { bearer: 'pool-token', trust: undefined },
+          HOST,
+          IMAGE,
+          'sandbox_7',
+          digest,
+        );
+
+      it('drains the sandbox once a run of its key waits, and the run starts in a new sandbox of the same key', async () => {
+        const waiting = queued();
+        const { handler, claimNext, sandboxes, marked } = pulling({
+          run: taken(),
+          taking: live,
+          queuedForKey: [waiting],
+          updated: true,
+        });
+
+        expect(await handler.execute(madeFrom(OLD))).toEqual({
+          outcome: 'nothing',
+        });
+        expect(sandboxes.imageUpdatedSince).toHaveBeenCalledWith(
+          HOST,
+          IMAGE,
+          OLD,
+        );
+        expect(sandboxes.drain).toHaveBeenCalledWith('sandbox_7');
+        expect(claimNext).not.toHaveBeenCalled();
+        expect(sandboxes.holdInSandbox).not.toHaveBeenCalled();
+        expect(marked).toHaveBeenCalledWith(
+          waiting.attempt,
+          { type: 'runner.updated', at: NOW },
+          'runner.updated:sandbox_7',
+        );
+
+        expect(await handler.execute(pull())).toMatchObject({
+          outcome: 'claimed',
+          sandboxId: 'sandbox_1',
+          reused: false,
+        });
+        expect(sandboxes.holdForRun).toHaveBeenCalledWith(
+          expect.objectContaining({
+            key: 'requester/subject-task_1',
+            runId: 'run_1',
+          }),
+          NOW,
+        );
+      });
+
+      it('keeps the sandbox until a run of its key waits', async () => {
+        const { handler, sandboxes, marked } = pulling({
+          taking: live,
+          updated: true,
+        });
+
+        expect(await handler.execute(madeFrom(OLD))).toEqual({
+          outcome: 'nothing',
+        });
+        expect(sandboxes.drain).not.toHaveBeenCalled();
+        expect(marked).not.toHaveBeenCalled();
+      });
+
+      it('reuses a sandbox made from the image its host serves', async () => {
+        const { handler, sandboxes, marked } = pulling({
+          run: taken(),
+          taking: live,
+          queuedForKey: [queued()],
+        });
+
+        expect(await handler.execute(madeFrom(OLD))).toMatchObject({
+          outcome: 'claimed',
+          sandboxId: 'sandbox_7',
+          reused: true,
+        });
+        expect(sandboxes.imageUpdatedSince).toHaveBeenCalledWith(
+          HOST,
+          IMAGE,
+          OLD,
+        );
+        expect(sandboxes.drain).not.toHaveBeenCalled();
+        expect(marked).not.toHaveBeenCalled();
+      });
     });
 
     it('asks its host to drain an idle sandbox when it finds no run of its key and a fresh sandbox would take a waiting run', async () => {

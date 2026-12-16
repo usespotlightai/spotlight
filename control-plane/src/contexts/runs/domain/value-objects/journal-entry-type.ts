@@ -24,6 +24,8 @@ export const HOOK_BRIEFED = 'hook.briefed';
 
 export const HOOK_UNBRIEFED = 'hook.unbriefed';
 
+export const RUNNER_UPDATED = 'runner.updated';
+
 export const HARNESS_CONNECTED = 'harness.connected';
 
 export const AGENT_REMINDED = 'agent.reminded';
@@ -41,6 +43,7 @@ const CONTROL_PLANE_TYPES: ReadonlySet<string> = new Set([
   TOOL_METERED,
   HOOK_BRIEFED,
   HOOK_UNBRIEFED,
+  RUNNER_UPDATED,
 ]);
 
 export const isControlPlaneType = (type: string): boolean =>

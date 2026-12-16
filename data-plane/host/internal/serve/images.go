@@ -72,11 +72,13 @@ func (h *Host) refresh(ctx, claiming, serving context.Context, stop func(error))
 		}
 	}
 	judging := judgedUnder(required)
-	var fresh, stale []*served
+	var fresh, stale, kept []*served
 	for _, want := range wanted {
 		if each, ok := h.served[want.Image]; ok {
 			if each.unavailableReason != "" || each.judged != judging {
 				stale = append(stale, each)
+			} else {
+				kept = append(kept, each)
 			}
 			continue
 		}
@@ -85,6 +87,8 @@ func (h *Host) refresh(ctx, claiming, serving context.Context, stop func(error))
 		fresh = append(fresh, each)
 	}
 	h.mu.Unlock()
+
+	stale = append(stale, h.moved(ctx, kept)...)
 
 	for _, each := range gone {
 		h.log.Info("no line names the image any more, so the host stops serving it", "image", each.image)
@@ -122,6 +126,26 @@ func (h *Host) refresh(ctx, claiming, serving context.Context, stop func(error))
 	}
 
 	return nil
+}
+
+// moved finds the served images whose tag now names another image on this host, as after a rebuild, so the host
+// reports the new digest and Spotlight moves the image's live sandboxes to it.
+func (h *Host) moved(ctx context.Context, kept []*served) []*served {
+	var moved []*served
+	for _, each := range kept {
+		local, err := h.engine.Inspect(ctx, each.image)
+		if err != nil {
+			continue
+		}
+
+		h.mu.Lock()
+		changed := each.id != "" && local.ID != each.id
+		h.mu.Unlock()
+		if changed {
+			moved = append(moved, each)
+		}
+	}
+	return moved
 }
 
 func (h *Host) removeUnusedImages(ctx context.Context) {

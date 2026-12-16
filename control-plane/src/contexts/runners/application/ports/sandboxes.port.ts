@@ -83,6 +83,12 @@ export interface SandboxesPort {
     at: Date,
   ): Promise<boolean>;
 
+  imageUpdatedSince(
+    hostId: string,
+    image: string,
+    madeFrom: string,
+  ): Promise<boolean>;
+
   liveKeysIn(workspaceId: string, at: Date): Promise<readonly string[]>;
 
   releaseRun(runId: string, at: Date): Promise<void>;

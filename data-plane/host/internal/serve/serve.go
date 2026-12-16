@@ -1100,7 +1100,9 @@ func (h *Host) nextRuns(
 	for {
 		claimedAt := time.Now()
 		trace := telemetry.NewTrace()
-		next, err := h.pool.Claim(telemetry.WithTrace(taking, trace), protocol.HostClaim{Image: live.image, Sandbox: live.sandboxID})
+		next, err := h.pool.Claim(telemetry.WithTrace(taking, trace), protocol.HostClaim{
+			Image: live.image, Sandbox: live.sandboxID, SandboxDigest: live.digest,
+		})
 		switch {
 		case taking.Err() != nil:
 			return nil

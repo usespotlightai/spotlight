@@ -20,4 +20,12 @@ export class ClaimHostWorkRequestDto {
       'A live sandbox of this host that has no run in it. The claim then takes only a queued run of the working copy key that sandbox keeps, and delivers it into that sandbox. The sandbox already holds a capacity slot.',
   })
   readonly sandbox?: string;
+
+  @ApiPropertyOptional({
+    example:
+      'ghcr.io/acme/api-runner@sha256:4f2a9c0e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a19',
+    description:
+      'The image, by digest, that `sandbox` was made from. When the host now serves `image` at another digest, a run that waits for the sandbox moves to a new sandbox from the updated image, with the same working copy.',
+  })
+  readonly sandboxDigest?: string;
 }

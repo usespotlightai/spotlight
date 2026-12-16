@@ -8,6 +8,7 @@ import {
   HOOK_UNBRIEFED,
   PROVISION_FAILED,
   RUN_PAUSED,
+  RUNNER_UPDATED,
   TOOL_METERED,
 } from '@runs/domain/value-objects/journal-entry-type';
 
@@ -29,6 +30,8 @@ export const controlPlaneEntryText = (
       return `Hook ${facts.hook} added to the briefing`;
     case HOOK_UNBRIEFED:
       return `Hook ${facts.hook} no longer adds to the briefing`;
+    case RUNNER_UPDATED:
+      return 'Moved to the updated runner.';
     case 'unreadable':
       return `Unreadable journal entry · ${facts.entryType}`;
   }

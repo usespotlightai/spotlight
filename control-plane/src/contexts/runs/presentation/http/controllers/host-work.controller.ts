@@ -464,6 +464,7 @@ export class HostWorkController {
         body?.host ?? '',
         body?.image ?? '',
         nonEmpty(body?.sandbox) ? body.sandbox : null,
+        nonEmpty(body?.sandboxDigest) ? body.sandboxDigest : null,
       ),
     );
 

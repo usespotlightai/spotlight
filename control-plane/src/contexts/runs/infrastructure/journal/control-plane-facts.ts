@@ -11,6 +11,7 @@ import {
   isControlPlaneType,
   PROVISION_FAILED,
   RUN_PAUSED,
+  RUNNER_UPDATED,
   TOOL_METERED,
 } from '@runs/domain/value-objects/journal-entry-type';
 import { decoded } from '@runs/infrastructure/journal/journalled';
@@ -40,6 +41,8 @@ export const encodedFacts = (entry: ControlPlaneEntry): string => {
       return encoded({ hook: entry.hook, text: entry.text });
     case HOOK_UNBRIEFED:
       return encoded({ hook: entry.hook });
+    case RUNNER_UPDATED:
+      return encoded({});
   }
 };
 
@@ -194,6 +197,8 @@ const readFacts = (type: string, stored: Stored): ControlPlaneFacts | null => {
 
       return hook === null ? null : { type: HOOK_UNBRIEFED, hook };
     }
+    case RUNNER_UPDATED:
+      return { type: RUNNER_UPDATED };
     default:
       return null;
   }
