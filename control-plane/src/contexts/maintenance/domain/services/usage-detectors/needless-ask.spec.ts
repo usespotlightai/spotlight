@@ -126,6 +126,37 @@ describe('needless asks', () => {
     ).toEqual([]);
   });
 
+  // As seen live on qa-tidepool: answers the classification found corrected nothing, since they ask for something new, yet each gave the run work to do.
+  it.each([
+    'Fix the README wording, rerun the typecheck and tests without pipes, then finish it.',
+    'Rebase on main and keep both CHANGELOG lines, yours and theirs.',
+    "It isn't done: there's no pull request. Open it, then hand it over.",
+    'Give the CSV endpoint include_loadtest too, hiding loadtest- services by default like the other reports, so the CSV matches the screen.',
+    'Yes, update RUNBOOK.md and README.md for this change: the station rule about documentation does not cover what a person asks for on a task.',
+    'Good, but squash the commits first.',
+  ])(
+    'does not count an answer that corrects nothing but gives an instruction: %s',
+    (answer) => {
+      const asked = askOf({ run: 'run_q', task: 'task_q', hoursAgo: 2 });
+
+      expect(needlessAsksOf([asked], [readingOf(asked, answer)])).toEqual([]);
+    },
+  );
+
+  it.each([
+    GO_AHEAD,
+    'Good; hand it over to Code Review.',
+    'Fine as it is; pass it on and CI will judge the web tests.',
+    'LGTM 👍',
+    'Go ahead.',
+  ])('counts a go-ahead: %s', (answer) => {
+    const asked = askOf({ run: 'run_g', task: 'task_g', hoursAgo: 2 });
+
+    expect(needlessAsksOf([asked], [readingOf(asked, answer)])).toEqual([
+      { ask: asked, answer },
+    ]);
+  });
+
   it('waits for the classification of an answer before it counts the ask', () => {
     const asked = askOf({ run: 'run_q', task: 'task_q', hoursAgo: 2 });
 

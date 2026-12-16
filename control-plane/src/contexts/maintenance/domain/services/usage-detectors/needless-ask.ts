@@ -46,8 +46,76 @@ const PROPOSAL =
 // An ask a person had to answer, though the answer only let the run go on and the run then passed its work on itself.
 export interface NeedlessAsk {
   readonly ask: StationAsk;
-  readonly answer: string | null;
+  readonly answer: string;
 }
+
+// A go-ahead is short and opens with an approval; a longer answer, or one that hedges, likely carries an instruction.
+const MAX_GO_AHEAD_WORDS = 15;
+
+const APPROVALS: readonly string[] = [
+  'yes',
+  'yep',
+  'yeah',
+  'ok',
+  'okay',
+  'good',
+  'great',
+  'fine',
+  'sure',
+  'approved',
+  'agreed',
+  'lgtm',
+  'perfect',
+  'proceed',
+  'go ahead',
+  'looks good',
+  'sounds good',
+  'ship it',
+  'thanks',
+  'thank you',
+  '👍',
+  '✅',
+];
+
+const HEDGES = new Set([
+  'but',
+  'except',
+  'instead',
+  'unless',
+  'however',
+  'though',
+  'although',
+  'first',
+  'before',
+  'only',
+]);
+
+const wordsOf = (answer: string): string[] =>
+  answer
+    .toLowerCase()
+    .split(/\s+/)
+    .map((each) =>
+      each.replace(
+        /^[^\p{L}\p{N}\p{Extended_Pictographic}]+|[^\p{L}\p{N}\p{Extended_Pictographic}]+$/gu,
+        '',
+      ),
+    )
+    .filter((each) => each.length > 0);
+
+// The answer only lets the run go on: an approval with no instruction of its own. "Corrects nothing" is not enough, since an answer that asks for something new corrects nothing either.
+const isGoAhead = (answer: string): boolean => {
+  const words = wordsOf(answer);
+  const opening = words.slice(0, 2).join(' ');
+
+  return (
+    words.length > 0 &&
+    words.length <= MAX_GO_AHEAD_WORDS &&
+    APPROVALS.some(
+      (each) => opening === each || opening.startsWith(`${each} `),
+    ) &&
+    !words.some((each) => HEDGES.has(each))
+  );
+};
 
 type AsksFindings =
   | { readonly kind: 'measured'; readonly findings: readonly UsageFinding[] }
@@ -74,7 +142,7 @@ const passesOnward = (ask: StationAsk): boolean => {
   );
 };
 
-// The answer adds nothing when maintenance's classification finds it corrects nothing; the run then does what it asked to do when the same run passes the work onward.
+// The answer adds nothing when maintenance's classification finds it corrects nothing and it is a go-ahead; the run then does what it asked to do when the same run passes the work onward.
 const needlessOf = (
   ask: StationAsk,
   answers: ReadonlyMap<string, AnswerReading>,
@@ -85,7 +153,9 @@ const needlessOf = (
       : answers.get(answerKeyOf(ask.taskId.value, ask.answer.position));
 
   return answer !== undefined &&
+    answer.text !== null &&
     !answer.corrects &&
+    isGoAhead(answer.text) &&
     ask.next?.runId?.equals(ask.runId) === true &&
     passesOnward(ask)
     ? { ask, answer: answer.text }
@@ -133,10 +203,7 @@ const exampleOf = (each: NeedlessAsk): UsageExample => ({
   runId: each.ask.runId,
   taskId: each.ask.taskId,
   beganAt: each.ask.askedAt,
-  note:
-    each.answer === null
-      ? 'A person let it go on, then it passed the work on'
-      : `A person answered “${cut(each.answer.replace(/\s+/g, ' ').trim(), MAX_QUOTED_ANSWER)}”, then it passed the work on`,
+  note: `A person answered “${cut(each.answer.replace(/\s+/g, ' ').trim(), MAX_QUOTED_ANSWER)}”, then it passed the work on`,
   output: null,
   steps: [],
 });
