@@ -22,11 +22,12 @@ import { OpenConfigPullRequests } from '@replays/application/services/open-confi
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import type { StoredStationChange } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
 import { bodyOf } from './support/body';
@@ -126,6 +127,13 @@ openSearchFlow((module) =>
     .overrideProvider(CanaryBaselines)
     .useValue({ of: async () => baseline.current }),
 );
+
+// This world's build station lists no skills, so its unused-skill patterns stand for one it has: the live config still has what they name.
+beforeAll(() => {
+  vi.spyOn(PatternAim.prototype, 'leavesNothingToRemove').mockReturnValue(
+    false,
+  );
+});
 
 const briefingOf = (spec: unknown): string =>
   typeof spec === 'object' &&
