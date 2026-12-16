@@ -76,7 +76,8 @@ export const canaryPatternRunsOf = <
   return runs.map((each) => ({
     runId: each.runId,
     taskId: each.taskId,
-    ...(each.arm === 'variant' ? { against: live } : {}),
+    // Until the live arm settled a run, a variant run is held to the absolute bar.
+    ...(each.arm === 'variant' && live.length > 0 ? { against: live } : {}),
   }));
 };
 

@@ -447,4 +447,16 @@ describe('canaryPatternRunsOf (R11-P2-71)', () => {
       { runId: 'variant_1', taskId: 'task_3', against: ['live_1'] },
     ]);
   });
+
+  it('holds a variant run to the absolute bar until the live arm settled a run', () => {
+    expect(
+      canaryPatternRunsOf([
+        { runId: 'live_1', taskId: 'task_1', arm: 'live', settled: false },
+        { runId: 'variant_1', taskId: 'task_3', arm: 'variant', settled: true },
+      ]),
+    ).toEqual([
+      { runId: 'live_1', taskId: 'task_1' },
+      { runId: 'variant_1', taskId: 'task_3' },
+    ]);
+  });
 });

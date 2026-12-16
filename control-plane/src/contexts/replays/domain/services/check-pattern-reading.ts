@@ -89,16 +89,18 @@ export const checkPatternComparisonsOf = (
 ): {
   readonly run: RunId;
   readonly taskId: TaskId;
-  readonly against: readonly RunId[];
+  readonly against?: readonly RunId[];
 }[] => {
   const liveRuns = checkPatternRunsOf(aim, live);
 
-  return checkPatternRunsOf(aim, change).map((each) => ({
-    ...each,
-    against: liveRuns
+  return checkPatternRunsOf(aim, change).map((each) => {
+    const against = liveRuns
       .filter((other) => other.taskId.equals(each.taskId))
-      .map((other) => other.run),
-  }));
+      .map((other) => other.run);
+
+    // With no live run of its task to compare with, the run is held to the absolute bar.
+    return against.length > 0 ? { ...each, against } : each;
+  });
 };
 
 // ended: both the change's and the live config's replays ended, so every run of the pattern's tasks that will be scored was. liveUnstarted: the tasks of the live config's runs whose agent never started.
