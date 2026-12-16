@@ -1,7 +1,7 @@
 import {
   clockLeadMsOf,
   onSpotlightClock,
-} from '@shared-kernel/domain/clock-lead';
+} from '@maintenance/domain/value-objects/clock-lead';
 import { describe, expect, it } from 'vitest';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;

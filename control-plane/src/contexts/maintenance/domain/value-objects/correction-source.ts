@@ -1,4 +1,4 @@
-import { onSpotlightClock } from '@shared-kernel/domain/clock-lead';
+import { onSpotlightClock } from '@maintenance/domain/value-objects/clock-lead';
 
 export const CORRECTION_SOURCES = [
   'message',

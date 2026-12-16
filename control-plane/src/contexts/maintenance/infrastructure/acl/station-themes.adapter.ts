@@ -1,12 +1,12 @@
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { clockLeadMsOf } from '@maintenance/domain/value-objects/clock-lead';
 import { spotlightTimeOf } from '@maintenance/domain/value-objects/correction-source';
 import type {
   StationTheme,
   StationThemesPort,
 } from '@replays/application/ports/station-themes.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
-import { clockLeadMsOf } from '@shared-kernel/domain/clock-lead';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 

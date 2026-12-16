@@ -21,7 +21,7 @@ const clockAt = (now: Date): ClockPort => ({
 });
 
 const themesWith = (
-  sources: Readonly<Record<string, CorrectionSource>>,
+  sources: ReadonlyMap<string, CorrectionSource>,
   leadMs: number,
 ) =>
   new StationThemes(
@@ -30,26 +30,25 @@ const themesWith = (
     }),
     {
       find: async (ids) =>
-        ids
-          .filter((each) => sources[each.value] !== undefined)
-          .map((each) =>
-            partial<Correction>({
-              id: CorrectionId.of(each.value),
-              source: sources[each.value],
-            }),
-          ),
+        ids.flatMap((each) => {
+          const source = sources.get(each.value);
+
+          return source
+            ? [partial<Correction>({ id: CorrectionId.of(each.value), source })]
+            : [];
+        }),
     },
     clockAt(new Date(WALL_NOW.getTime() + leadMs)),
     clockAt(WALL_NOW),
   );
 
 const timesOf = async (themes: StationThemes): Promise<readonly Date[]> => {
-  const [theme] = await themes.at(
+  const found = await themes.at(
     LineId.of('line_1'),
     StationId.of('station_build'),
   );
 
-  return theme?.corrections.map((each) => each.at) ?? [];
+  return found.flatMap((theme) => theme.corrections.map((each) => each.at));
 };
 
 describe('the corrections a station theme reads (R11-P1-69)', () => {
@@ -57,7 +56,11 @@ describe('the corrections a station theme reads (R11-P1-69)', () => {
     expect(
       await timesOf(
         themesWith(
-          { pat_1: 'review-comment', pat_2: 'sent-back', pat_3: 'message' },
+          new Map([
+            ['pat_1', 'review-comment'],
+            ['pat_2', 'sent-back'],
+            ['pat_3', 'message'],
+          ]),
           29 * DAY_MS,
         ),
       ),
@@ -67,7 +70,13 @@ describe('the corrections a station theme reads (R11-P1-69)', () => {
   it('keeps every time where both clocks agree', async () => {
     expect(
       await timesOf(
-        themesWith({ pat_1: 'review-comment', pat_2: 'message' }, 0),
+        themesWith(
+          new Map([
+            ['pat_1', 'review-comment'],
+            ['pat_2', 'message'],
+          ]),
+          0,
+        ),
       ),
     ).toEqual([ON_GITHUB, ON_GITHUB, ON_GITHUB]);
   });
