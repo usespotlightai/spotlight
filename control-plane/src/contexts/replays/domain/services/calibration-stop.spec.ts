@@ -33,28 +33,32 @@ const tenAt = (cost: number) => Array.from({ length: 10 }, () => cost);
 
 describe('a calibration whose runs cost well above its plan (R11-P3-16)', () => {
   it('stops after ten priced runs that cost more than half again its plan’s price, when its calibration no longer fits what its runs may spend', () => {
-    expect(outpricedPlanOf(calibration(tenAt(0.22)), 10)?.perRun).toEqual(
+    // Its 60 runs at $0.22 with room for dearer runs cost $19.80, past the $4.57 its runs may spend.
+    expect(outpricedPlanOf(calibration(tenAt(0.22)))?.perRun).toEqual(
       usd(0.22),
     );
-    expect(outpricedPlanOf(calibration(tenAt(0.22).slice(1)), 10)).toBeNull();
-    expect(outpricedPlanOf(calibration(tenAt(0.11)), 10)).toBeNull();
-    // Ten tasks twice and two in flight at $0.22 cost $4.84, past the $4.57 its runs may spend; five tasks fit.
-    expect(outpricedPlanOf(calibration(tenAt(0.22)), 5)).toBeNull();
+    expect(outpricedPlanOf(calibration(tenAt(0.22).slice(1)))).toBeNull();
+    expect(outpricedPlanOf(calibration(tenAt(0.11)))).toBeNull();
+    // Twelve runs at $0.22 with room for dearer runs cost $3.96, within the $4.57 its runs may spend.
+    expect(outpricedPlanOf(calibration(tenAt(0.22), 12))).toBeNull();
+    // Every run it plans counts, not only the fewest tasks a reading needs (R11-P1-83): at $0.15, ten tasks twice fit the $4.57, its 60 runs do not.
+    expect(
+      outpricedPlanOf({
+        ...calibration(tenAt(0.15)),
+        plannedRate: usd(0.09),
+      })?.perRun,
+    ).toEqual(usd(0.15));
   });
 
   it('leaves a search’s seed, a replay that calibrates nothing, and one started on no plan to their ceilings', () => {
     const outpriced = calibration(tenAt(0.22));
 
     expect(
-      outpricedPlanOf({ ...outpriced, searchId: SearchId.of('search_1') }, 10),
+      outpricedPlanOf({ ...outpriced, searchId: SearchId.of('search_1') }),
     ).toBeNull();
-    expect(
-      outpricedPlanOf({ ...outpriced, calibration: false }, 10),
-    ).toBeNull();
-    expect(outpricedPlanOf({ ...outpriced, plannedRate: null }, 10)).toBeNull();
-    expect(
-      outpricedPlanOf({ ...outpriced, plannedRate: usd(0) }, 10),
-    ).toBeNull();
+    expect(outpricedPlanOf({ ...outpriced, calibration: false })).toBeNull();
+    expect(outpricedPlanOf({ ...outpriced, plannedRate: null })).toBeNull();
+    expect(outpricedPlanOf({ ...outpriced, plannedRate: usd(0) })).toBeNull();
   });
 
   it('tells a stop for its price from one at its ceiling', () => {

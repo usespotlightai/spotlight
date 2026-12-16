@@ -1,6 +1,7 @@
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 // A calibration judges every run twice, to read the judge's agreement with itself (DOP-76); other replays judge a run once.
@@ -21,20 +22,33 @@ export interface JudgeSession {
   readonly spent: Money;
 }
 
-// What one judging session of the station's judge cost: the mean of the sessions that judged one replay's runs.
+// Sessions vary as runs do: a session is priced at the dearest but the top tenth, as a run is, never below the mean (R11-P1-83).
+const SESSION_PRICE_QUANTILE = 0.9;
+
+// What one judging session of the station's judge costs, from the sessions that judged one replay's runs.
 const judgingPerSessionOf = (
   sessions: readonly Money[],
   currency: string,
 ): Money | null => {
-  const priced = sessions.filter((each) => each.currency === currency);
+  const priced = sessions
+    .filter((each) => each.currency === currency)
+    .sort((one, other) => one.amount - other.amount);
   const spent = priced.reduce(
     (sum, each) => sum.plus(each),
     Money.none(currency),
   );
+  const dear = itemAt(
+    priced,
+    Math.ceil(SESSION_PRICE_QUANTILE * priced.length) - 1,
+  );
 
-  return priced.length > 0 && spent.amount > 0
-    ? spent.scaled(1, priced.length)
-    : null;
+  if (!dear || spent.amount <= 0) {
+    return null;
+  }
+
+  const mean = spent.scaled(1, priced.length);
+
+  return mean.isWithin(dear) ? dear : mean;
 };
 
 // The station's replays a judge's price may be read from.
@@ -45,6 +59,8 @@ export interface JudgePricing {
   readonly station: readonly Replay[];
   // The live config's judge: what a session costs depends on it, not on the rest of the config.
   readonly judge: RubricVersion | null;
+  // Who the team's judge is: a replay another judged prices it only until it has judged one here (R11-P1-83).
+  readonly judgedBy: string | null;
 }
 
 const newestFew = (replays: readonly Replay[]): readonly Replay[] =>
@@ -56,23 +72,34 @@ const newestFew = (replays: readonly Replay[]): readonly Replay[] =>
  * The replays a judge's price is read from, in the order they are tried: the
  * newest of the live config, then the newest of the station's other configs
  * judged by the same judge, so a new config's first calibration is priced too
- * (R10-13).
+ * (R10-13). Those the team's judge judged come first, so a changed judge is
+ * priced by its own sessions once it has any (R11-P1-83).
  */
 export const replaysPricingJudge = ({
   live,
   station,
   judge,
+  judgedBy,
 }: JudgePricing): readonly Replay[] => {
   const ofLive = new Set(live.map((each) => each.id.value));
-
-  return [
+  const ofJudge = (replays: readonly Replay[]): readonly Replay[] =>
+    judgedBy === null
+      ? replays
+      : replays.filter((each) => each.judgedBy === judgedBy);
+  const others = station.filter(
+    (each) => !ofLive.has(each.id.value) && each.rubricVersion === judge,
+  );
+  const tried = [
+    ...newestFew(ofJudge(live)),
+    ...newestFew(ofJudge(others)),
     ...newestFew(live),
-    ...newestFew(
-      station.filter(
-        (each) => !ofLive.has(each.id.value) && each.rubricVersion === judge,
-      ),
-    ),
+    ...newestFew(others),
   ];
+
+  return tried.filter(
+    (each, index) =>
+      tried.findIndex((other) => other.id.equals(each.id)) === index,
+  );
 };
 
 /**

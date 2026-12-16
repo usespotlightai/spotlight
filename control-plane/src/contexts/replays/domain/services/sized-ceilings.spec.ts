@@ -8,6 +8,7 @@ import {
 import {
   calibrationCeilingOf,
   canaryMonthCeilingOf,
+  calibrationOverMonthOf,
   checkThresholdOf,
   searchBudgetOf,
   searchNeedOf,
@@ -309,18 +310,77 @@ describe('the canary month of a line (R11 F19)', () => {
 });
 
 describe('the ceiling of a calibration or check whose line leaves the replay_check ceiling out (R11 F1)', () => {
-  it('sizes a calibration from its runs at the p90 price and judging each twice', () => {
+  it('sizes a calibration from every run it plans and judging them all', () => {
     const price = priced(0.2, 0.1);
+    const sized = calibrationCeilingOf(thresholdOf(true), price, 10);
 
-    expect(calibrationCeilingOf(thresholdOf(true), price, 10)).toEqual(
+    expect(sized.ceiling).toEqual(
       wholeCeilingOf(
-        calibrationStartNeed({ p90: usd(0.3), judging: usd(0.1) }, 10),
+        calibrationStartNeed(
+          { perRun: usd(0.2), p90: usd(0.3), judging: usd(0.1) },
+          10,
+        ),
       ),
     );
-    expect(calibrationCeilingOf(thresholdOf(true), null, 10)).toEqual(usd(10));
-    expect(calibrationCeilingOf(thresholdOf(false), price, 10)).toEqual(
+    // 20 runs judged twice and 10 originals’ own work once, at 0.10 USD a session.
+    expect(sized.judgingPart).toEqual(usd(5));
+    expect(calibrationCeilingOf(thresholdOf(true), null, 10).ceiling).toEqual(
       usd(10),
     );
+    expect(calibrationCeilingOf(thresholdOf(false), price, 10).ceiling).toEqual(
+      usd(10),
+    );
+  });
+
+  // r11-b Implementation’s 3d050660: sized at 9 USD for 10 tasks, it replayed all 30 twice on the new team judge and stopped at its ceiling after 33 runs (4.02 USD) and 35 judge sessions (6.75 USD), reading nothing.
+  describe('a calibration of every task, as 3d050660 replayed (R11-P1-83)', () => {
+    const TASKS = 30;
+    // Its 33 runs: 0.122 USD a run on average, 0.196 USD the dearest but the top tenth; a session of the new judge about 0.193 USD.
+    const price: ConfigPrice = {
+      kind: 'priced',
+      perRun: usd(0.122),
+      p90: usd(0.196),
+      from: 'replay',
+      judging: usd(0.193),
+    };
+
+    it('covers all 60 runs and judging them all', () => {
+      const { ceiling, judgingPart } = calibrationCeilingOf(
+        thresholdOf(true),
+        price,
+        TASKS,
+      );
+      // 60 runs at its dearest but the top tenth; 60 runs judged twice and 30 originals’ own work once.
+      const runs = 60 * 0.196;
+      const judging = (60 * 2 + 30) * 0.193;
+
+      expect(ceiling.amount).toBeGreaterThanOrEqual(runs + judging);
+      expect(judgingPart.amount).toBeCloseTo(judging, 2);
+      expect(ceiling.amount - judgingPart.amount).toBeGreaterThanOrEqual(runs);
+      expect(ceiling).toEqual(usd(41));
+    });
+
+    it('is never sized below the plan when runs spread wider than their mean', () => {
+      const spread: ConfigPrice = { ...price, perRun: usd(0.1), p90: usd(0.4) };
+      const { ceiling, judgingPart } = calibrationCeilingOf(
+        thresholdOf(true),
+        spread,
+        TASKS,
+      );
+
+      // Each run at the dearest but the top tenth, never at the mean with headroom (0.15 USD).
+      expect(ceiling.amount - judgingPart.amount).toBeGreaterThanOrEqual(
+        60 * 0.4,
+      );
+    });
+
+    it('keeps the plan’s judging part only where a written ceiling pays for the plan', () => {
+      const written = calibrationCeilingOf(thresholdOf(false), price, TASKS);
+
+      // The line’s 10 USD cannot pay for it: judging keeps its share, and a start refuses it as too low.
+      expect(written.ceiling).toEqual(usd(10));
+      expect(written.judgingPart.amount).toBeLessThan(10);
+    });
   });
 
   const checkCeiling = (
@@ -356,5 +416,26 @@ describe('the ceiling of a calibration or check whose line leaves the replay_che
     expect(checkCeiling(thresholdOf(true), priced(0.25, 0.1), 0)).toEqual(
       usd(10),
     );
+  });
+});
+
+describe('judging a calibration under a sized ceiling against the line’s search month (R11-P1-83)', () => {
+  it('is over the month only when Spotlight sized the ceiling and its judging is past what is left', () => {
+    expect(calibrationOverMonthOf(thresholdOf(true), usd(41), usd(30))).toEqual(
+      {
+        needed: usd(41),
+        left: usd(30),
+      },
+    );
+    expect(
+      calibrationOverMonthOf(thresholdOf(true), usd(41), usd(41)),
+    ).toBeNull();
+    expect(
+      calibrationOverMonthOf(thresholdOf(false), usd(41), usd(30)),
+    ).toBeNull();
+    expect(calibrationOverMonthOf(thresholdOf(true), usd(41), null)).toBeNull();
+    expect(
+      calibrationOverMonthOf(thresholdOf(true), usd(41), Money.of(30, 'EUR')),
+    ).toBeNull();
   });
 });

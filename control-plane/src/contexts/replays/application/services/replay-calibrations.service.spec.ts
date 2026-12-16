@@ -1,4 +1,5 @@
 import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
 import {
   calibrationsFor,
   FakeJudgedRuns,
@@ -40,6 +41,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
@@ -737,6 +739,63 @@ describe('ReplayCalibrations', () => {
       expect(await calibrations.grow(SET)).toBeNull();
     });
 
+    it('sizes a growth for its own tasks twice, and waits while the line’s month cannot pay for it (R11-P1-83)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+        ceilingSized: true,
+      });
+      suppliers.lines.search = SearchPolicy.of({
+        enabled: true,
+        monthlyCeiling: 1,
+        currency: 'USD',
+        ceiling: 10,
+        ceilingOnStation: false,
+        periodMilliseconds: 1,
+        onAlert: true,
+        cooldownMilliseconds: 1,
+        agent: null,
+        iterations: null,
+        repeats: null,
+        objective: null,
+        requestsPerDay: 3,
+      });
+      await borderline();
+      for (const replay of memory.replays.values()) {
+        for (const entry of replay.entries) {
+          if (entry.run) {
+            // Judged before this month, so the month has all its 1 USD left.
+            await memory.replaySpendRepository.record({
+              workspaceId: WorkspaceId.of('workspace_1'),
+              purpose: 'replays.change-judge',
+              key: `change-judging:${entry.run.value}:1:1`,
+              replayId: replay.id,
+              lineId: replay.station.lineId,
+              stationId: replay.station.stationId,
+              spent: Money.of(0.25, 'USD'),
+              at: new Date(0),
+            });
+          }
+        }
+      }
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      // Its two tasks twice, each run judged twice and each original once: 10 sessions at 0.25 USD, more than the 1 USD month.
+      expect(await calibrations.grow(SET)).toBeNull();
+
+      suppliers.lines.search = null;
+
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+
+      // 4 runs at 1 USD with room for dearer runs, 6 USD, and 2.50 USD judging them.
+      expect(growth.ceiling).toEqual(Money.ceiling(9, 'USD'));
+    });
+
     it('refreshes the set before it grows a reading on it (R10)', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();
@@ -1226,8 +1285,8 @@ describe('ReplayCalibrations', () => {
         measured: Money.of(0.22, 'USD'),
         planned: Money.of(0.08, 'USD'),
       });
-      // Ten tasks twice and the runs in flight, at the $0.22 its own runs cost.
-      expect(retry?.needed).toEqual(Money.ceiling(5, 'USD'));
+      // The set's 12 tasks twice, at the $0.22 its own runs cost with room for dearer runs.
+      expect(retry?.needed).toEqual(Money.ceiling(8, 'USD'));
       expect(retry?.retryCeiling).toEqual(Money.ceiling(11, 'USD'));
       expect(
         await calibrations.retryOf(SET, { kind: 'missing', measuring: ran.id }),
@@ -1349,7 +1408,7 @@ describe('ReplayCalibrations', () => {
       ]);
     });
 
-    it('refuses a replay_check ceiling that cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
+    it('refuses a replay_check ceiling that cannot replay every task twice at what the live config last cost a run', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
         ceiling: 5,
@@ -1370,16 +1429,16 @@ describe('ReplayCalibrations', () => {
         outcome: 'ceiling-too-low',
         perRun: Money.of(2.08, 'USD'),
         pricedFrom: 'replay',
-        // 10 tasks twice and the 2 runs in flight, each at the dearest run but the top tenth.
-        needed: Money.of(45.76, 'USD'),
+        // The set's 12 tasks twice, each at the mean with room for dearer runs, dearer than the dearest run but the top tenth.
+        needed: Money.of(74.88, 'USD'),
         judging: null,
         ceiling: Money.ceiling(5, 'USD'),
-        minTasks: 10,
+        tasks: 12,
         raise: CeilingRaise.of({
           ceiling: 'replay_check',
           onStation: false,
           written: Money.ceiling(5, 'USD'),
-          needed: Money.of(45.76, 'USD'),
+          needed: Money.of(74.88, 'USD'),
         }),
       });
       expect(memory.replays.size).toBe(1);
@@ -1390,8 +1449,8 @@ describe('ReplayCalibrations', () => {
         REFUSING,
       ).planOf(SET);
 
-      expect(planning?.plan.needed).toEqual(Money.of(45.76, 'USD'));
-      expect(planning?.raise?.to).toEqual(Money.ceiling(46, 'USD'));
+      expect(planning?.plan.needed).toEqual(Money.of(74.88, 'USD'));
+      expect(planning?.raise?.to).toEqual(Money.ceiling(75, 'USD'));
     });
 
     it('sizes the calibration’s ceiling from what it needs when the line leaves the replay_check ceiling out (R11 F1)', async () => {
@@ -1419,8 +1478,110 @@ describe('ReplayCalibrations', () => {
           ? await memory.replayRepository.find(started.replayId)
           : null;
 
-      // The 45.76 USD it needs, as a whole amount.
-      expect(replay?.ceiling).toEqual(Money.ceiling(46, 'USD'));
+      // The 74.88 USD it needs, as a whole amount.
+      expect(replay?.ceiling).toEqual(Money.ceiling(75, 'USD'));
+    });
+
+    // r11-b Implementation’s 3d050660: sized for 10 of its 30 tasks, it stopped at its 9 USD ceiling reading nothing.
+    it('sizes the calibration’s ceiling for every task it replays and judging them all, keeping that judging for judging (R11-P1-83)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 10,
+        currency: 'USD',
+        minGain: 0.05,
+        ceilingSized: true,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 20,
+        onOtherConfigs: 0,
+        latestCosts: Array.from({ length: 20 }, () => Money.of(0.1, 'USD')),
+        newestAt: null,
+      };
+
+      const started = await calibrationsFor(memory, suppliers, REFUSING).start(
+        SET,
+        BY,
+      );
+      const replay =
+        started.outcome === 'started'
+          ? await memory.replayRepository.find(started.replayId)
+          : null;
+
+      // The set’s 12 tasks twice: 24 runs at 0.10 USD with room for dearer runs.
+      expect(replay?.ceiling).toEqual(Money.ceiling(4, 'USD'));
+      expect(replay?.runsPart.amount).toBeGreaterThanOrEqual(3.6);
+    });
+
+    it('refuses a sized calibration whose judging is more than what is left of the line’s search month, naming the amount and the setting (R11-P1-83)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 10,
+        currency: 'USD',
+        minGain: 0.05,
+        ceilingSized: true,
+      });
+      const monthOf = (monthlyCeiling: number) =>
+        SearchPolicy.of({
+          enabled: true,
+          monthlyCeiling,
+          currency: 'USD',
+          ceiling: 10,
+          ceilingOnStation: false,
+          periodMilliseconds: 1,
+          onAlert: true,
+          cooldownMilliseconds: 1,
+          agent: null,
+          iterations: null,
+          repeats: null,
+          objective: null,
+          requestsPerDay: 3,
+        });
+      const replay = replayedAs(
+        replayFor(SET, 'replay_pricey', LIVE.id.value, null, true, 2),
+        () => 'completed',
+        0.32,
+      );
+
+      await memory.replayRepository.add(replay);
+      for (const entry of replay.entries) {
+        await memory.judgeSpendRepository.record({
+          workspaceId: WorkspaceId.of('workspace_1'),
+          purpose: 'replays.change-judge',
+          key: `change-judging:${present(entry.run).value}:1:1`,
+          searchId: SEARCH_ID,
+          spent: Money.of(0.25, 'USD'),
+          at: NOW,
+        });
+      }
+      suppliers.lines.search = monthOf(10);
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const refused = await calibrations.start(SET, BY);
+
+      // 12 tasks twice, each run judged twice and each original's own work once, at 0.25 USD a session.
+      expect(refused).toEqual({
+        outcome: 'over-month',
+        needed: Money.of(15, 'USD'),
+        left: Money.of(10, 'USD'),
+      });
+      expect(memory.replays.size).toBe(1);
+      expect(
+        refused.outcome === 'over-month'
+          ? calibrationStartRefusal(refused)
+          : null,
+      ).toBe(
+        'Judging a calibration needs about 15.00 USD, more than the 10.00 USD left of the line’s monthly_ceiling this month; raise monthly_ceiling or wait for the next month.',
+      );
+      expect((await calibrations.planOf(SET))?.refusal?.outcome).toBe(
+        'over-month',
+      );
+
+      // The month counts a calibration's judging, not its runs: a month that holds the 15 USD judging starts its 27 USD ceiling.
+      suppliers.lines.search = monthOf(20);
+
+      expect(await calibrations.start(SET, BY)).toMatchObject({
+        outcome: 'started',
+      });
     });
 
     // Lab / Pricey: the plan said about 6.71 USD; judging the calibration's runs cost 5.29 USD more.
@@ -1461,10 +1622,10 @@ describe('ReplayCalibrations', () => {
         await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
       ).toMatchObject({
         outcome: 'ceiling-too-low',
-        // 7.04 USD of runs and their judging, which the ceiling pays for too (R10-21).
-        needed: Money.of(19.54, 'USD'),
-        // 10 tasks twice, each run judged twice, and each original's own work once (R11-P3-18), at 0.25 USD a session.
-        judging: Money.of(12.5, 'USD'),
+        // 11.52 USD of runs and their judging, which the ceiling pays for too (R10-21).
+        needed: Money.of(29.52, 'USD'),
+        // 12 tasks twice, each run judged twice, and each original's own work once (R11-P3-18), at 0.30 USD a session, the dearest but the top tenth (R11-P1-83).
+        judging: Money.of(18, 'USD'),
       });
     });
 
@@ -1543,7 +1704,7 @@ describe('ReplayCalibrations', () => {
       });
       expect(
         refused.outcome === 'ceiling-too-low' ? refused.needed.amount : null,
-      ).toBeCloseTo(48.4);
+      ).toBeCloseTo(74.88);
     });
 
     it('reads the live runs of the config’s agent, so a judge-only change waits for no runs (DOP-69)', async () => {
@@ -1554,7 +1715,7 @@ describe('ReplayCalibrations', () => {
         live && { ...live, agentFingerprint: agent };
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
-        ceiling: 5,
+        ceiling: 8,
         currency: 'USD',
         minGain: 0.05,
       });
@@ -1575,7 +1736,7 @@ describe('ReplayCalibrations', () => {
     it('prices from a replay of the live config once there is one, whatever its live runs', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
-        ceiling: 5,
+        ceiling: 8,
         currency: 'USD',
         minGain: 0.05,
       });
@@ -1602,7 +1763,7 @@ describe('ReplayCalibrations', () => {
     it('starts when the live config last cost little enough a run', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
-        ceiling: 5,
+        ceiling: 8,
         currency: 'USD',
         minGain: 0.05,
       });

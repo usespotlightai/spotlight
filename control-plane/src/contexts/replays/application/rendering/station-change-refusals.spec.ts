@@ -162,11 +162,11 @@ describe('stationChangeRefusalReason', () => {
         needed: Money.of(15, 'USD'),
         judging: Money.of(10, 'USD'),
         ceiling: Money.of(4, 'USD'),
-        minTasks: 10,
+        tasks: 10,
         raise: null,
       }),
     ).toBe(
-      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice and judges each run twice, which needs about 15.00 USD with room for dearer runs, 10.00 USD of it for judging; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform.',
+      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays the set’s 10 tasks twice and judges each run twice, which needs about 15.00 USD with room for dearer runs, 10.00 USD of it for judging; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform.',
     );
   });
 
@@ -179,7 +179,7 @@ describe('stationChangeRefusalReason', () => {
         needed: Money.of(31.82, 'USD'),
         judging: null,
         ceiling: Money.of(8, 'USD'),
-        minTasks: 10,
+        tasks: 10,
         raise: CeilingRaise.of({
           ceiling: 'replay_check',
           onStation: false,
@@ -201,7 +201,7 @@ describe('stationChangeRefusalReason', () => {
         needed: Money.of(5, 'USD'),
         judging: null,
         ceiling: Money.of(4, 'USD'),
-        minTasks: 10,
+        tasks: 10,
         raise: null,
       }),
     ).toMatch(/Please raise it in Terraform\. Judging isn’t priced yet\.$/);

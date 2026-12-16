@@ -8,7 +8,10 @@ import { judgingCost } from '@replays/domain/services/judging-price';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
-import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
+import {
+  plannedRunsCost,
+  withRunHeadroom,
+} from '@replays/domain/value-objects/run-headroom';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -108,13 +111,18 @@ export const checkShortfallOf = (input: {
   return needed === null || needed.isWithin(input.ceiling) ? null : needed;
 };
 
-// What these runs of a check cost with room for dearer runs, and judging each once inside the same ceiling.
+// What these runs of a check cost, at the price every sized ceiling plans runs at where their spread is known (R11-P1-83), and judging each once inside the same ceiling.
 export const checkCostOf = (input: {
   readonly perRun: Money;
+  readonly p90?: Money | null;
   readonly perSession: Money | null;
   readonly runs: number;
 }): Money => {
-  const replays = withRunHeadroom(input.perRun, input.runs).roundedUpToCent();
+  const replays = (
+    input.p90
+      ? plannedRunsCost({ perRun: input.perRun, p90: input.p90 }, input.runs)
+      : withRunHeadroom(input.perRun, input.runs)
+  ).roundedUpToCent();
   const judging = input.perSession && judgingCost(input.perSession, input.runs);
 
   return judging?.sameCurrencyAs(replays) ? replays.plus(judging) : replays;

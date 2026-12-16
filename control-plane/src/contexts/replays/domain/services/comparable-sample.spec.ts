@@ -29,7 +29,6 @@ import {
   perRunOf,
   runPricesOf,
   searchShortfall,
-  calibrationStartCost,
   calibrationJudgingPart,
   calibrationStartNeed,
   judgedSearchBudget,
@@ -616,9 +615,9 @@ describe('judging inside the ceiling (R10-21)', () => {
   });
 
   it('needs a calibration’s runs and judging them, each twice, and each original’s own work once, within the replay_check ceiling', () => {
-    // Pricey: 22 runs at 0.376 USD and 50 judgings at 0.23 USD, 10 of them of the originals’ own work (R11-P3-18).
-    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.28 + 11.5));
-    expect(calibrationStartNeed(pricey(null), 10)).toEqual(usd(8.28));
+    // Pricey: 20 runs at 0.28 USD with room for dearer runs, dearer than 0.376 USD, and 50 judgings at 0.23 USD, 10 of them of the originals’ own work (R11-P3-18).
+    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.4 + 11.5));
+    expect(calibrationStartNeed(pricey(null), 10)).toEqual(usd(8.4));
     // Each run judged twice and every other one's original once: 0.575 / 0.28 against 1 + that.
     expect(calibrationJudgingPart(usd(20), pricey(0.23))).toEqual(usd(13.45));
     expect(calibrationJudgingPart(usd(20), null)).toEqual(usd(0));
@@ -640,17 +639,6 @@ describe('a calibration ceiling with a margin (R10-12)', () => {
     expect(runPricesOf([usd(0.5)], 'USD')?.p90).toEqual(usd(0.5));
     expect(runPricesOf(PRICEY_RUNS, 'EUR')).toBeNull();
     expect(runPricesOf([], 'USD')).toBeNull();
-  });
-
-  it('sizes a calibration for its paired runs and the runs in flight at the p90 price, never the mean', () => {
-    const price = present(runPricesOf(PRICEY_RUNS, 'USD'));
-
-    // A hand-started calibration replays 2 runs at once: 22 runs at 0.376 USD.
-    expect(calibrationStartCost(price, 10)).toEqual(usd(8.28));
-    // The mean alone, as before, paid for 20 runs at 0.29 USD: what stopped Pricey a pair short.
-    expect(calibrationStartCost(price, 10).amount).toBeGreaterThan(
-      price.perRun.scaled(20, 1).amount + 2 * price.p90.amount,
-    );
   });
 
   it('refuses a calibrating search whose seed share pays for the mean but not the margin, and names the ceiling that does', () => {

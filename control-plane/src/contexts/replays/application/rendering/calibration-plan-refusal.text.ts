@@ -21,6 +21,7 @@ export const calibrationPlanRefusal = (
     case 'too-few-tasks':
     case 'too-few-sent-back':
     case 'ceiling-too-low':
+    case 'over-month':
     case 'awaiting-live-runs':
       return calibrationStartRefusal(refusal);
   }

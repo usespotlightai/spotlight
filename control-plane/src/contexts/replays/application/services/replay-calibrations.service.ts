@@ -4,6 +4,7 @@ import type { StationThemesPort } from '@replays/application/ports/station-theme
 import type { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ownWorkReadOf } from '@replays/domain/aggregates/own-work-judgment.aggregate';
@@ -57,9 +58,8 @@ import {
 } from '@replays/domain/services/catastrophe-bound';
 import {
   type ConfigPrice,
-  calibrationJudging,
+  calibrationNeedOf,
   perRunOf,
-  calibrationJudgingPart,
   configPriceOf,
   liveRunPricesOf,
   type PricedFrom,
@@ -91,7 +91,11 @@ import {
   sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
 import { calibratingSeedOrderOf } from '@replays/domain/services/seed-order';
-import { calibrationCeilingOf } from '@replays/domain/services/sized-ceilings';
+import {
+  type CalibrationCeiling,
+  calibrationCeilingOf,
+  calibrationOverMonthOf,
+} from '@replays/domain/services/sized-ceilings';
 import { endedCalibrationsShownSince } from '@replays/domain/services/spent-so-far';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
@@ -106,10 +110,12 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import {
   heldBecause,
   judgeIfSet,
+  judgeOf,
   judgeToStart,
 } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -161,9 +167,16 @@ export type CalibrationStart =
       // The part of needed that judging its runs takes; null until the station's judge is priced.
       readonly judging: Money | null;
       readonly ceiling: Money;
-      readonly minTasks: number;
+      // The tasks it replays twice.
+      readonly tasks: number;
       // The raise a config pull request would propose, for a written ceiling Spotlight may raise.
       readonly raise: CeilingRaise | null;
+    }
+  | {
+      // Judging a calibration under a sized ceiling needs more than what is left of the line's search month (R11-P1-83).
+      readonly outcome: 'over-month';
+      readonly needed: Money;
+      readonly left: Money;
     };
 
 // A start the set or the price of its runs refuses, which a plan says before anyone starts it.
@@ -174,6 +187,7 @@ export type UnreadableStart = Extract<
       | 'too-few-tasks'
       | 'too-few-sent-back'
       | 'ceiling-too-low'
+      | 'over-month'
       | 'awaiting-live-runs';
   }
 >;
@@ -200,6 +214,8 @@ export interface CalibrationPlanning {
 interface Under {
   readonly ceiling: Money;
   readonly threshold: ReplayThreshold | null;
+  // The line's search policy, whose month a sized ceiling must fit.
+  readonly search: SearchPolicy | null;
 }
 
 const newestFirst = (one: Replay, other: Replay): number =>
@@ -253,6 +269,7 @@ export class ReplayCalibrations {
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
     private readonly themes: StationThemesPort,
     private readonly judges: JudgesPort,
+    private readonly months: Pick<SearchMonths, 'of'>,
   ) {}
 
   async replayEnded(event: ReplayEnded): Promise<void> {
@@ -739,9 +756,7 @@ export class ReplayCalibrations {
   // refresh leaves it. Null when nothing was started: the reading does not
   // grow, or a search or replay is on.
   async grow(set: ReplaySet): Promise<ReplayId | null> {
-    const ceiling = await this.ceilingOf(set);
-
-    if (!ceiling) {
+    if (!(await this.ceilingOf(set))) {
       return null;
     }
 
@@ -768,6 +783,28 @@ export class ReplayCalibrations {
         return null;
       }
 
+      // Each first run is one task the growth replays twice, as a calibration does.
+      const sized = await this.ceilingOf(locked, undefined, runs.length);
+      const config = await this.configs.live(
+        locked.station.lineId,
+        locked.station.stationId,
+      );
+
+      // A growth the line's month cannot pay for would stop short too, so it waits (R11-P1-83).
+      if (
+        !sized ||
+        !config?.threshold ||
+        calibrationOverMonthOf(
+          config.threshold,
+          sized.judgingPart,
+          config.threshold.ceilingSized
+            ? await this.searchMonthLeftOf(locked, config.search)
+            : null,
+        )
+      ) {
+        return null;
+      }
+
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
 
@@ -778,8 +815,8 @@ export class ReplayCalibrations {
           set: locked.snapshot,
           candidate: candidate.asReplayed,
           baseline: false,
-          ceiling,
-          judgingPart: await this.judgingPartOf(locked, ceiling),
+          ceiling: sized.ceiling,
+          judgingPart: sized.judgingPart,
           repeats: TRACKING_REPEATS,
           runSubset: runs,
           grows: status.calibration.replayId,
@@ -792,19 +829,12 @@ export class ReplayCalibrations {
     });
   }
 
-  // The part of a calibration's ceiling kept for judging its runs, priced like the live config (R10-21).
-  private async judgingPartOf(set: ReplaySet, ceiling: Money): Promise<Money> {
-    return calibrationJudgingPart(
-      ceiling,
-      await this.priceOf(set, ceiling.currency),
-    );
-  }
-
-  // A calibration replays under the line's replay_check ceiling, sized from what it needs when the line leaves it out.
+  // A calibration of these tasks, every task of the set unless it grows a reading, replays under the line's replay_check ceiling, sized from its whole plan when the line leaves it out (R11-P1-83).
   private async ceilingOf(
     set: ReplaySet,
     price?: ConfigPrice | null,
-  ): Promise<Money | null> {
+    tasks: number = set.entries.length,
+  ): Promise<CalibrationCeiling | null> {
     const threshold = (
       await this.configs.live(set.station.lineId, set.station.stationId)
     )?.threshold;
@@ -818,7 +848,7 @@ export class ReplayCalibrations {
       price === undefined
         ? await this.priceOf(set, threshold.ceiling.currency)
         : price,
-      this.standard.minTasks,
+      tasks,
     );
   }
 
@@ -919,15 +949,19 @@ export class ReplayCalibrations {
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
       const price = await this.priceOf(locked, currency);
-      const ceiling = await this.ceilingOf(locked, price);
+      const sized = await this.ceilingOf(locked, price);
 
-      if (!ceiling) {
+      if (!sized) {
         return { outcome: 'no-replay-check' };
       }
 
       const refusal = await this.refusalOfStart(
         locked,
-        { ceiling, threshold: config?.threshold ?? null },
+        {
+          ceiling: sized.ceiling,
+          threshold: config?.threshold ?? null,
+          search: config?.search ?? null,
+        },
         price,
       );
 
@@ -950,9 +984,9 @@ export class ReplayCalibrations {
           set: locked.snapshot,
           candidate: candidate.asReplayed,
           baseline: false,
-          ceiling,
+          ceiling: sized.ceiling,
           // The ceiling pays for judging its runs too (R10-21).
-          judgingPart: calibrationJudgingPart(ceiling, price),
+          judgingPart: sized.judgingPart,
           plannedRate: perRunOf(price),
           repeats: TRACKING_REPEATS,
           // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
@@ -1012,37 +1046,40 @@ export class ReplayCalibrations {
     }
 
     const price = await this.priceOf(set, last.ceiling.currency);
-    const ceiling = await this.ceilingOf(set, price);
+    const sized = await this.ceilingOf(set, price);
 
     return (
-      ceiling &&
+      sized &&
       calibrationRetryOf(
         stop,
         price?.kind === 'priced'
-          ? wholeCeilingOf(calibrationStartNeed(price, this.standard.minTasks))
+          ? wholeCeilingOf(calibrationStartNeed(price, set.entries.length))
           : null,
-        ceiling,
+        sized.ceiling,
       )
     );
   }
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.
   async planOf(set: ReplaySet): Promise<CalibrationPlanning | null> {
-    const threshold = (
-      await this.configs.live(set.station.lineId, set.station.stationId)
-    )?.threshold;
+    const config = await this.configs.live(
+      set.station.lineId,
+      set.station.stationId,
+    );
+    const threshold = config?.threshold;
     const currency = threshold?.ceiling.currency;
     const price =
       currency === undefined ? null : await this.priceOf(set, currency);
-    const ceiling = await this.ceilingOf(set, price);
+    const sized = await this.ceilingOf(set, price);
 
-    if (!ceiling) {
+    if (!sized) {
       return null;
     }
 
+    const { ceiling } = sized;
     const startRefusal = await this.refusalOfStart(
       set,
-      { ceiling, threshold: threshold ?? null },
+      { ceiling, threshold: threshold ?? null, search: config?.search ?? null },
       price,
     );
     const held = heldBecause(await this.judges.of(set.station.teamId));
@@ -1055,7 +1092,7 @@ export class ReplayCalibrations {
         repeats: TRACKING_REPEATS,
         perRun: perRunOf(price),
         judgingPerSession: price?.kind === 'priced' ? price.judging : null,
-        judgingPart: calibrationJudgingPart(ceiling, price),
+        judgingPart: sized.judgingPart,
         ceiling,
         startNeed:
           startRefusal?.outcome === 'ceiling-too-low'
@@ -1092,7 +1129,7 @@ export class ReplayCalibrations {
 
   private async refusalOfUnreadableStart(
     set: ReplaySet,
-    { ceiling, threshold }: Under,
+    { ceiling, threshold, search }: Under,
     price: ConfigPrice | null,
   ): Promise<UnreadableStart | null> {
     const { minTasks, minSideTasks } = this.standard;
@@ -1130,21 +1167,52 @@ export class ReplayCalibrations {
       return null;
     }
 
-    // The ceiling pays for the runs and for judging them (R10-21).
-    const needed = calibrationStartNeed(price, minTasks);
+    // The ceiling pays for every run it plans and for judging them all (R10-21, R11-P1-83).
+    const need = calibrationNeedOf(price, tasks);
 
-    return needed.isWithin(ceiling)
-      ? null
-      : {
-          outcome: 'ceiling-too-low',
-          perRun: price.perRun,
-          pricedFrom: price.from,
-          needed,
-          judging: calibrationJudging(price.judging, minTasks),
-          ceiling,
-          minTasks,
-          raise: threshold?.raiseTo(needed) ?? null,
-        };
+    if (!need.total.isWithin(ceiling)) {
+      return {
+        outcome: 'ceiling-too-low',
+        perRun: price.perRun,
+        pricedFrom: price.from,
+        needed: need.total,
+        judging: need.judging,
+        ceiling,
+        tasks,
+        raise: threshold?.raiseTo(need.total) ?? null,
+      };
+    }
+
+    const over =
+      threshold &&
+      need.judging &&
+      calibrationOverMonthOf(
+        threshold,
+        need.judging,
+        threshold.ceilingSized
+          ? await this.searchMonthLeftOf(set, search)
+          : null,
+      );
+
+    return over && { outcome: 'over-month', ...over };
+  }
+
+  // What is left of the line's search month, which judging calibrations draws from; null without a search policy.
+  private async searchMonthLeftOf(
+    set: ReplaySet,
+    search: SearchPolicy | null,
+  ): Promise<Money | null> {
+    if (!search) {
+      return null;
+    }
+
+    const { ceilings, tally } = await this.months.of(
+      set.station.lineId,
+      search,
+      this.clock.now(),
+    );
+
+    return tally.search.leftUnder(ceilings.search);
   }
 
   // What a run of the live config costs, from runs of that config only; null when the station has none.
@@ -1176,6 +1244,8 @@ export class ReplayCalibrations {
           live: replaysOfConfig(replays, candidates, key.fingerprint),
           station: replays,
           judge: key.rubricVersion,
+          judgedBy:
+            judgeOf(await this.judges.of(set.station.teamId))?.identity ?? null,
         },
         currency,
       ),

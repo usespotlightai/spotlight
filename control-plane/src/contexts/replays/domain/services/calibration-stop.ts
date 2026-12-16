@@ -1,11 +1,11 @@
 import {
-  calibrationStartCost,
   type PricedRuns,
   replayRunPricesOf,
 } from '@replays/domain/services/comparable-sample';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import type { ReplayStopCause } from '@replays/domain/value-objects/replay-stop-cause';
+import { plannedRunsCost } from '@replays/domain/value-objects/run-headroom';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 
 // The priced runs a calibration reads its plan's price against before it stops for it.
@@ -14,17 +14,14 @@ const MISPRICED_AFTER_RUNS = 10;
 // How far above its plan's price a calibration's runs may cost (R11-P3-16).
 const MISPRICED_RATIO = 1.5;
 
-// What a calibration a person started measured its runs at, once they cost well above its plan's price and its calibration no longer fits what its runs may spend; null while not.
-export const outpricedPlanOf = (
-  replay: {
-    readonly calibration: boolean;
-    readonly searchId: SearchId | null;
-    readonly plannedRate: Money | null;
-    readonly runsPart: Money;
-    readonly entries: readonly { readonly totalCost: Money | null }[];
-  },
-  minTasks: number,
-): PricedRuns | null => {
+// What a calibration a person started measured its runs at, once they cost well above its plan's price and every run it plans, at that price as a sized ceiling plans runs (R11-P1-83), no longer fits what its runs may spend; null while not.
+export const outpricedPlanOf = (replay: {
+  readonly calibration: boolean;
+  readonly searchId: SearchId | null;
+  readonly plannedRate: Money | null;
+  readonly runsPart: Money;
+  readonly entries: readonly { readonly totalCost: Money | null }[];
+}): PricedRuns | null => {
   const planned = replay.plannedRate;
 
   if (
@@ -41,7 +38,7 @@ export const outpricedPlanOf = (
   return prices &&
     prices.runs >= MISPRICED_AFTER_RUNS &&
     prices.perRun.amount > MISPRICED_RATIO * planned.amount &&
-    !calibrationStartCost(prices, minTasks).isWithin(replay.runsPart)
+    !plannedRunsCost(prices, replay.entries.length).isWithin(replay.runsPart)
     ? prices
     : null;
 };

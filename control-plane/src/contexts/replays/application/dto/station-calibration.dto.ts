@@ -74,6 +74,7 @@ export type StationCalibrationStarted =
         | 'too-few-tasks'
         | 'too-few-sent-back'
         | 'ceiling-too-low'
+        | 'over-month'
         | 'awaiting-live-runs';
       readonly detail: string;
       // The raise a config pull request would propose, for a written replay_check ceiling Spotlight may raise.

@@ -17,6 +17,7 @@ import {
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
+import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -31,10 +32,11 @@ const replayAt = (
   minutes: number,
   judge: JudgeCriteria = JUDGE,
   candidate = 'candidate_live',
+  teamJudge: TeamJudge = A_TEAM_JUDGE,
 ): Replay =>
   replayedAs(
     Replay.start({
-      judge: A_TEAM_JUDGE,
+      judge: teamJudge,
       id: ReplayId.of(id),
       set: SET.snapshot,
       candidate: candidateOf('live', candidate, judge).asReplayed,
@@ -60,6 +62,7 @@ const liveOnly = (live: readonly Replay[]): JudgePricing => ({
   live,
   station: live,
   judge: JUDGE_VERSION,
+  judgedBy: null,
 });
 
 describe('judgingPriceOf (R10-13)', () => {
@@ -131,7 +134,7 @@ describe('judgingPriceOf (R10-13)', () => {
 
     it('prices the judge from the newest replay of another config with the same judge', () => {
       const price = judgingPriceOf(
-        { live: [notYetJudged], station, judge: JUDGE_VERSION },
+        { live: [notYetJudged], station, judge: JUDGE_VERSION, judgedBy: null },
         judgedOnly,
         'USD',
       );
@@ -146,6 +149,7 @@ describe('judgingPriceOf (R10-13)', () => {
           live: [notYetJudged],
           station,
           judge: JUDGE_VERSION,
+          judgedBy: null,
         }).map((each) => each.id.value),
       ).toEqual(['replay_v30', 'replay_v29']);
     });
@@ -153,19 +157,85 @@ describe('judgingPriceOf (R10-13)', () => {
     it('never prices it from a replay another judge judged', () => {
       expect(
         judgingPriceOf(
-          { live: [notYetJudged], station, judge: otherJudge.rubricVersion },
+          {
+            live: [notYetJudged],
+            station,
+            judge: otherJudge.rubricVersion,
+            judgedBy: null,
+          },
           (replay) => (replay === before ? sessionsOn(before, 0.23) : []),
           'USD',
         ),
       ).toBeNull();
       expect(
         judgingPriceOf(
-          { live: [notYetJudged], station, judge: JUDGE_VERSION },
+          {
+            live: [notYetJudged],
+            station,
+            judge: JUDGE_VERSION,
+            judgedBy: null,
+          },
           (replay) =>
             replay === otherJudge ? sessionsOn(otherJudge, 0.9) : [],
           'USD',
         ),
       ).toBeNull();
     });
+  });
+});
+
+// r11-b Implementation’s 3d050660 was the first calibration on the team’s new judge: priced at the old judge’s sessions, about 0.08 USD, the new judge’s cost about 0.19 USD.
+describe('pricing the team’s judge (R11-P1-83)', () => {
+  const NEW_JUDGE = TeamJudge.of({
+    harness: 'claude-code',
+    profile: 'careful',
+    model: 'claude-opus-5-5',
+    effort: 'medium',
+  });
+  const oldJudged = replayAt('replay_old_judge', 20);
+  const newJudged = replayAt(
+    'replay_new_judge',
+    10,
+    JUDGE,
+    'candidate_live',
+    NEW_JUDGE,
+  );
+  const sessions = (replay: Replay): readonly JudgeSession[] =>
+    replay === oldJudged
+      ? sessionsOn(oldJudged, 0.08)
+      : sessionsOn(newJudged, 0.19);
+  const pricing = (judgedBy: string | null): JudgePricing => ({
+    ...liveOnly([oldJudged, newJudged]),
+    judgedBy,
+  });
+
+  it('prices the team’s judge from replays it judged, before newer ones another judged', () => {
+    expect(
+      judgingPriceOf(pricing(NEW_JUDGE.identity), sessions, 'USD'),
+    ).toEqual(usd(0.19));
+    expect(
+      replaysPricingJudge(pricing(NEW_JUDGE.identity)).map(
+        (each) => each.id.value,
+      ),
+    ).toEqual(['replay_new_judge', 'replay_old_judge']);
+    expect(judgingPriceOf(pricing(null), sessions, 'USD')).toEqual(usd(0.08));
+  });
+
+  it('prices a session at the dearest but the top tenth, not the mean', () => {
+    const replay = replayAt('replay_spread', 0);
+    // About 0.19 USD a session on average.
+    const spread = [0.1, 0.12, 0.14, 0.4];
+
+    expect(
+      judgingPriceOf(
+        liveOnly([replay]),
+        () =>
+          runsOf(replay).map((runId, place) => ({
+            runId,
+            spent: usd(spread[place % spread.length] ?? 0),
+          })),
+        'USD',
+      ),
+    ).toEqual(usd(0.4));
   });
 });

@@ -43,6 +43,7 @@ describe('the judging prices of a station', () => {
             live: [searched, calibrated],
             station: [searched, calibrated],
             judge: searched.rubricVersion,
+            judgedBy: null,
           },
           'USD',
         ),

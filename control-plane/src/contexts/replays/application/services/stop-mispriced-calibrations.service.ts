@@ -2,7 +2,6 @@ import { reviseReplay } from '@replays/application/services/replay-revisions';
 import type { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { outpricedPlanOf } from '@replays/domain/services/calibration-stop';
-import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -11,7 +10,6 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 export class StopMispricedCalibrations {
   constructor(
     private readonly replays: ReplayRepository,
-    private readonly standard: Pick<CalibrationStandard, 'minTasks'>,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -19,7 +17,7 @@ export class StopMispricedCalibrations {
   async entryConcluded(event: ReplayEntryConcluded): Promise<void> {
     const seen = await this.replays.find(event.replayId);
 
-    if (!seen?.isStoppable || !outpricedPlanOf(seen, this.standard.minTasks)) {
+    if (!seen?.isStoppable || !outpricedPlanOf(seen)) {
       return;
     }
 
@@ -29,7 +27,7 @@ export class StopMispricedCalibrations {
       this.clock,
       () => this.replays.find(seen.id),
       (replay) =>
-        replay.isStoppable && outpricedPlanOf(replay, this.standard.minTasks)
+        replay.isStoppable && outpricedPlanOf(replay)
           ? replay.stop(
               this.clock.now(),
               ChangeActor.spotlight(replay.workspaceId),
