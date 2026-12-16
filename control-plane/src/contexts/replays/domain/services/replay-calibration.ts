@@ -1069,7 +1069,7 @@ export const patternClaimOf = (
 };
 
 // Whether a reading cannot decide, or misses a bar beyond its sampling error; on the handover question, missing the sent-back side is never within error.
-export const missesClearly = (
+const missesClearly = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
   question: ReferenceQuestion,
