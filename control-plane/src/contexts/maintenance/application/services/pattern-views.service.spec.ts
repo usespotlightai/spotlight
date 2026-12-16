@@ -236,7 +236,7 @@ describe('why a pattern waits for the team (R11-P3-22)', () => {
   });
 });
 
-describe('the outside change a pattern watches (R11-P2-82)', () => {
+describe('the outside change a pattern’s search waits on (R11-P2-82)', () => {
   const watching = (
     pullRequest: PullRequestUrl | null,
     searchId: string | null,
@@ -254,13 +254,17 @@ describe('the outside change a pattern watches (R11-P2-82)', () => {
     })
       .joined(memberOf('corr_2', 'task_1', NOW), true)
       .joined(memberOf('corr_3', 'task_2', NOW), true)
-      .outsideChangeLive({
-        fingerprint: 'config_scheduled',
-        basedOn: 'config_found',
-        liveSince: new Date(NOW.getTime() + 60_000),
-        pullRequest,
-        searchId,
-      });
+      .outsideChangeLive(
+        {
+          fingerprint: 'config_scheduled',
+          basedOn: 'config_found',
+          liveSince: new Date(NOW.getTime() + 60_000),
+          pullRequest,
+          searchId,
+        },
+        [],
+        NOW,
+      );
 
   it('credits the search and pull request that changed the config, else a config change', async () => {
     const scheduled = watching(
@@ -283,5 +287,36 @@ describe('the outside change a pattern watches (R11-P2-82)', () => {
     expect(ofPerson.outsideChange?.says).toBe(
       'Watching runs since a config change.',
     );
+  });
+
+  it('says what fixed it once the runs measured it lower, and nothing once the wait ended without that', async () => {
+    const waiting = watching(
+      PullRequestUrl.of('https://github.com/acme/config/pull/970'),
+      '8a64e4bb-91fd-41fc-be6f-4d4363552c2e',
+    );
+    const fixed = waiting.outsideChangeMeasured(
+      {
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 3, runs: 6 },
+        after: { count: 0, runs: 300 },
+        pValue: null,
+        at: NOW,
+      },
+      NOW,
+    );
+    const ended = waiting.outsideChangeFollowed(
+      'config_scheduled',
+      new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000),
+    );
+    const [ofFixed, ofEnded] = await viewsOf([fixed, ended]).views.summaries([
+      fixed,
+      ended,
+    ]);
+
+    expect(ofFixed.outsideChange?.says).toBe(
+      'Fixed by search 8a64e4bb’s change in #970.',
+    );
+    expect(ofEnded.outsideChange).toBeNull();
   });
 });

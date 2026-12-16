@@ -197,11 +197,11 @@ export class OutsideChanges implements PendingJobsPort {
       );
 
     return earlyChangeVerdictOf(
-      { count: before, runs: beforeRuns ?? 0 },
+      { count: before, runs: beforeRuns },
       {
         count: after,
-        settledRuns: settledRuns ?? 0,
-        reachingRuns: reachingRuns ?? 0,
+        settledRuns,
+        reachingRuns,
       },
       since,
       now,

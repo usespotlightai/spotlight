@@ -36,8 +36,8 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
-import { outsideChangeDefersUntil } from '@maintenance/domain/services/outside-change';
 import { namesStationConfig } from '@maintenance/domain/services/hand-back';
+import { outsideChangeDefersUntil } from '@maintenance/domain/services/outside-change';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import {
   usagePatternTypeOf,
@@ -1052,7 +1052,9 @@ export class Pattern extends EventRecorder {
 
   // The outside change its search waits on, or that resolved it.
   get outsideFix(): PatternOutsideChange | null {
-    return settlesOnOutsideChange(this.s) ? (this.s.outsideChange ?? null) : null;
+    return settlesOnOutsideChange(this.s)
+      ? (this.s.outsideChange ?? null)
+      : null;
   }
 
   // As kept, also once the wait ended without it.
@@ -2215,7 +2217,10 @@ export class Pattern extends EventRecorder {
         return this.resolved(stage, now);
       case 'worse':
         return this.outsideChangeLeft();
-      default:
+      case 'no-effect':
+      case 'inconclusive':
+      case 'not-exercised':
+      case 'unmeasured':
         return this;
     }
   }

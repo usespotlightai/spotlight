@@ -189,7 +189,10 @@ export class StationChangeTests {
     const live = await this.configs.live(lineId, stationId);
 
     return live
-      ? { fingerprint: live.fingerprint, agentFingerprint: live.agentFingerprint }
+      ? {
+          fingerprint: live.fingerprint,
+          agentFingerprint: live.agentFingerprint,
+        }
       : null;
   }
 

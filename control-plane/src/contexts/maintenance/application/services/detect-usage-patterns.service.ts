@@ -1401,8 +1401,7 @@ export class DetectUsagePatterns {
             place,
             finding: evidence.finding,
             fixingSince,
-            fix:
-              since === null ? null : { since, basedOn, basedOnRunConfig },
+            fix: since === null ? null : { since, basedOn, basedOnRunConfig },
           }),
         }
       : null;

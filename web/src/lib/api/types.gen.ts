@@ -5770,7 +5770,7 @@ export type PatternFromCorrectionsResponseDto = {
    */
   verdictWait: PatternVerdictWaitResponseDto | null;
   /**
-   * A change to the station’s live config from outside the pattern’s own search, seen after its evidence: the pattern settles on it instead of searching, and opens again if it comes back on the runs after it
+   * A change to the station’s run config from outside the pattern’s own searches, live after its evidence: the pattern’s search waits up to a week for the runs on it, and the change is credited only once they measure the pattern lower
    */
   outsideChange: PatternOutsideChangeResponseDto | null;
   /**
@@ -6093,7 +6093,7 @@ export type PatternFromUsageResponseDto = {
    */
   verdictWait: PatternVerdictWaitResponseDto | null;
   /**
-   * A change to the station’s live config from outside the pattern’s own search, seen after its evidence: the pattern settles on it instead of searching, and opens again if it comes back on the runs after it
+   * A change to the station’s run config from outside the pattern’s own searches, live after its evidence: the pattern’s search waits up to a week for the runs on it, and the change is credited only once they measure the pattern lower
    */
   outsideChange: PatternOutsideChangeResponseDto | null;
   /**

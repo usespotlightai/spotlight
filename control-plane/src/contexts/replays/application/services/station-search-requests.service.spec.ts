@@ -199,14 +199,18 @@ describe('where a station search request is', () => {
       });
     });
 
-    it('names the merged pull request that proposed the live config, and when the station took it (R11-P2-82)', async () => {
+    it('names the merged pull request that proposed the live config, when the station took it, and every merged search’s asks (R11-P2-82)', async () => {
       const proposing = StationFingerprint.of('e'.repeat(64));
+      const agent = StationFingerprint.of('a'.repeat(64));
       const applied = opened()
         .recordHostClose({ merged: true, at: later(9) })
         .liveSeen(proposing, later(10));
       const liveOf = (live: StationFingerprint | null) =>
         new StationSearchRequests(
-          partial<StationChangeTests>({ liveFingerprint: async () => live }),
+          partial<StationChangeTests>({
+            liveFingerprints: async () =>
+              live && { fingerprint: live, agentFingerprint: agent },
+          }),
           partial<SearchRepository>({
             find: async () =>
               partial<Search>({
@@ -222,8 +226,7 @@ describe('where a station search request is', () => {
               }),
           }),
           partial<ConfigPullRequestRepository>({
-            mergedProposing: async (_, fingerprint) =>
-              applied.proposing?.equals(fingerprint) === true ? [applied] : [],
+            mergedAt: async () => [applied],
           }),
           partial<CanaryRepository>({}),
           partial<CandidateRepository>({}),
@@ -233,16 +236,20 @@ describe('where a station search request is', () => {
 
       expect(await liveOf(proposing)).toEqual({
         fingerprint: 'e'.repeat(64),
+        agentFingerprint: 'a'.repeat(64),
         pullRequest: {
           url: URL,
           searchId: 'search_1',
-          askedFor: [NAME],
           appliedAt: later(10),
         },
+        searchedFor: [NAME],
       });
+      // A later change, such as a person's, keeps the asks of the searches merged before it.
       expect(await liveOf(StationFingerprint.of('f'.repeat(64)))).toEqual({
         fingerprint: 'f'.repeat(64),
+        agentFingerprint: 'a'.repeat(64),
         pullRequest: null,
+        searchedFor: [NAME],
       });
       expect(await liveOf(null)).toBeNull();
     });

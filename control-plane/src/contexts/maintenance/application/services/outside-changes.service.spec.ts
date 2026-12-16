@@ -1,4 +1,5 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   StationLiveConfig,
   StationLiveConfigsPort,
@@ -13,6 +14,7 @@ import { memberOf } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -26,6 +28,9 @@ const SEEN = new Date('2027-01-13T08:19:10.571Z');
 const REFUSED = new Date('2027-01-14T09:22:00.000Z');
 const APPLIED = new Date('2027-01-14T09:24:28.179Z');
 const NOW = new Date('2027-01-14T10:00:00.000Z');
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const UNTIL = new Date(APPLIED.getTime() + 7 * DAY_MS);
 const LINE = LineId.of('line_1');
 const PULL_REQUEST = PullRequestUrl.of(
   'https://github.com/acme/config/pull/970',
@@ -57,24 +62,32 @@ const refusedPattern = (): Pattern =>
     );
 
 const SCHEDULED: StationLiveConfig = {
-  fingerprint: 'config_scheduled',
+  runFingerprint: 'config_scheduled',
   change: {
     pullRequest: PULL_REQUEST,
     searchId: 'search_scheduled',
-    askedBy: [],
     liveSince: APPLIED,
   },
+  searchedBy: [],
 };
 
+const BY_HAND: StationLiveConfig = {
+  runFingerprint: 'config_by_hand',
+  change: null,
+  searchedBy: [],
+};
+
+// A run's whole config, and the part its agent reads, without the judge.
 const runOn = (
-  fingerprint: string | null,
-  beganAt = new Date(SEEN.getTime() - 60 * 60 * 1000),
+  agentFingerprint: string | null,
+  beganAt = new Date(SEEN.getTime() - HOUR_MS),
+  fingerprint = agentFingerprint,
 ): StationRun => ({
   runId: RunId.of(`run_${beganAt.getTime()}`),
   taskId: TaskId.of('task_2'),
   beganAt,
   fingerprint,
-  agentFingerprint: fingerprint,
+  agentFingerprint,
 });
 
 const following = (input: {
@@ -83,12 +96,14 @@ const following = (input: {
   evidence: StationRun | null;
   // Newest first, as the station's runs are read.
   since?: readonly StationRun[];
+  // The station's runs before the change, since it a correction lag ago, and since a correction lag before it.
+  runCounts?: readonly number[];
+  now?: Date;
 }) => {
   const saved: Pattern[] = [];
   const outside = new OutsideChanges(
     partial<PatternRepository>({
       ofLine: async () => [input.pattern],
-      find: async () => input.pattern,
       save: async (pattern) => {
         saved.push(pattern);
       },
@@ -103,7 +118,10 @@ const following = (input: {
             : []
           : (input.since ?? []),
     }),
-    { now: () => NOW, sleep: async () => {} },
+    partial<RunCountsPort>({
+      atStation: async () => input.runCounts ?? [0, 0, 0],
+    }),
+    { now: () => input.now ?? NOW, sleep: async () => {} },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ warn: () => {} }),
   );
@@ -111,52 +129,47 @@ const following = (input: {
   return { outside, saved };
 };
 
+// The refused pattern, waiting on the scheduled search's change.
+const waitingPattern = async (): Promise<Pattern> => {
+  const { outside, saved } = following({
+    pattern: refusedPattern(),
+    live: SCHEDULED,
+    evidence: runOn('config_found'),
+  });
+
+  await outside.lineChanged(LINE);
+
+  const waiting = itemAt(saved, 0);
+
+  if (!waiting) {
+    throw new Error('the pattern did not wait on the change');
+  }
+
+  return waiting;
+};
+
 describe('following outside changes of a line (R11-P2-82)', () => {
-  it('puts a refused pattern on watch once a scheduled search’s change is live, crediting its pull request', async () => {
-    const { outside, saved } = following({
-      pattern: refusedPattern(),
-      live: SCHEDULED,
-      evidence: runOn('config_found'),
-    });
+  it('has a refused pattern wait a week at most on a scheduled search’s change, crediting its pull request', async () => {
+    const waiting = await waitingPattern();
 
-    await outside.lineChanged(LINE);
-
-    expect(saved).toHaveLength(1);
-    expect(saved[0]?.state).toBe('fixing');
-    expect(saved[0]?.searchRefusal).toBeNull();
-    expect(saved[0]?.outsideChange).toEqual({
+    expect(waiting.state).toBe('fixing');
+    expect(waiting.searchRefusal).toBeNull();
+    expect(waiting.searchesAutomatically(NOW)).toBe(false);
+    expect(waiting.outsideFix).toEqual({
       fingerprint: 'config_scheduled',
       basedOn: 'config_found',
       liveSince: APPLIED,
+      until: UNTIL,
       pullRequest: PULL_REQUEST,
       searchId: 'search_scheduled',
     });
   });
 
-  it('counts from when it looked for a person’s change, which no pull request names', async () => {
-    const { outside, saved } = following({
+  it('dates a person’s change by the first run on it that no run on another config followed, else from now', async () => {
+    const at = (hours: number) => new Date(SEEN.getTime() + hours * HOUR_MS);
+    const dated = following({
       pattern: refusedPattern(),
-      live: { fingerprint: 'config_by_hand', change: null },
-      evidence: runOn('config_found'),
-    });
-
-    await outside.lineChanged(LINE);
-
-    expect(saved[0]?.outsideChange).toEqual({
-      fingerprint: 'config_by_hand',
-      basedOn: 'config_found',
-      liveSince: NOW,
-      pullRequest: null,
-      searchId: null,
-    });
-  });
-
-  it('counts a person’s change from the first run on it that no run on another config followed', async () => {
-    const at = (hours: number) =>
-      new Date(SEEN.getTime() + hours * 60 * 60 * 1000);
-    const { outside, saved } = following({
-      pattern: refusedPattern(),
-      live: { fingerprint: 'config_by_hand', change: null },
+      live: BY_HAND,
       evidence: runOn('config_found'),
       since: [
         runOn('config_by_hand', at(5)),
@@ -165,22 +178,42 @@ describe('following outside changes of a line (R11-P2-82)', () => {
         runOn('config_by_hand', at(1)),
       ],
     });
+    const undated = following({
+      pattern: refusedPattern(),
+      live: BY_HAND,
+      evidence: runOn('config_found'),
+    });
+
+    await dated.outside.lineChanged(LINE);
+    await undated.outside.lineChanged(LINE);
+
+    expect(dated.saved[0]?.outsideFix?.liveSince).toEqual(at(3));
+    expect(undated.saved[0]?.outsideFix).toMatchObject({
+      liveSince: NOW,
+      pullRequest: null,
+      searchId: null,
+    });
+  });
+
+  it('takes no judge-only change, which leaves the run config as it was', async () => {
+    const { outside, saved } = following({
+      pattern: refusedPattern(),
+      live: { ...SCHEDULED, runFingerprint: 'config_found' },
+      evidence: runOn('config_found', undefined, 'config_found_old_judge'),
+    });
 
     await outside.lineChanged(LINE);
 
-    expect(saved[0]?.outsideChange?.liveSince).toEqual(at(3));
+    expect(saved).toEqual([]);
   });
 
-  it('leaves a pattern whose own search made the change, which follows that search', async () => {
+  it('leaves a pattern after any merged change of its own searches, not only the newest', async () => {
     const pattern = refusedPattern();
     const { outside, saved } = following({
       pattern,
       live: {
         ...SCHEDULED,
-        change: SCHEDULED.change && {
-          ...SCHEDULED.change,
-          askedBy: [pattern.searchAsk],
-        },
+        searchedBy: [pattern.searchAsk, PatternId.of('pattern_other')],
       },
       evidence: runOn('config_found'),
     });
@@ -190,7 +223,62 @@ describe('following outside changes of a line (R11-P2-82)', () => {
     expect(saved).toEqual([]);
   });
 
-  it('leaves the pattern when the config did not change since its evidence, or Spotlight cannot tell', async () => {
+  it('lets the search go ahead at once when the change is reverted, and once the week ends', async () => {
+    const waiting = await waitingPattern();
+    const reverted = following({
+      pattern: waiting,
+      live: { ...SCHEDULED, runFingerprint: 'config_found' },
+      evidence: runOn('config_found'),
+    });
+    const ended = following({
+      pattern: waiting,
+      live: SCHEDULED,
+      evidence: runOn('config_found'),
+      now: UNTIL,
+    });
+    const meanwhile = following({
+      pattern: waiting,
+      live: SCHEDULED,
+      evidence: runOn('config_found'),
+      now: new Date(UNTIL.getTime() - HOUR_MS),
+    });
+
+    await reverted.outside.lineChanged(LINE);
+    await ended.outside.lineChanged(LINE);
+    await meanwhile.outside.lineChanged(LINE);
+
+    expect(reverted.saved[0]?.state).toBe('surfaced');
+    expect(reverted.saved[0]?.searchesAutomatically(NOW)).toBe(true);
+    expect(ended.saved[0]?.state).toBe('surfaced');
+    expect(meanwhile.saved).toEqual([]);
+  });
+
+  it('credits the change only once the runs on it show fewer corrections, not on quiet days', async () => {
+    const waiting = await waitingPattern();
+    const later = new Date(APPLIED.getTime() + 6 * DAY_MS);
+    const measured = following({
+      pattern: waiting,
+      live: SCHEDULED,
+      evidence: runOn('config_found'),
+      runCounts: [6, 300, 400],
+      now: later,
+    });
+    const quiet = following({
+      pattern: waiting,
+      live: SCHEDULED,
+      evidence: runOn('config_found'),
+      runCounts: [6, 3, 5],
+      now: later,
+    });
+
+    await measured.outside.lineChanged(LINE);
+    await quiet.outside.lineChanged(LINE);
+
+    expect(measured.saved[0]?.state).toBe('resolved');
+    expect(quiet.saved).toEqual([]);
+  });
+
+  it('leaves the pattern when the run config did not change since its evidence, or Spotlight cannot tell', async () => {
     for (const input of [
       { live: SCHEDULED, evidence: runOn('config_scheduled') },
       { live: SCHEDULED, evidence: runOn(null) },
