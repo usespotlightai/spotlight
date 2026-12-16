@@ -10,6 +10,8 @@ import {
 } from '@replays/application/rendering/candidate-checks.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import {
+  cutHunk,
+  type DiffHunk,
   type DiffLine,
   diffHunks,
   lineDiff,
@@ -243,6 +245,8 @@ const MAX_DIFF_LINES = 60;
 
 const MAX_DIFF = 4_000;
 
+const MAX_DIFF_LINE = 1_000;
+
 const MAX_TITLE = 120;
 
 const MAX_FOUND = 1_000;
@@ -441,28 +445,51 @@ const diffedChange = (change: ShownChange): string | null => {
     return null;
   }
 
-  const lines = diffHunks(lineDiff(change.was, change.now)).flatMap((hunk) => [
-    `@@ -${hunk.wasStart},${hunk.wasCount} +${hunk.nowStart},${hunk.nowCount} @@`,
-    ...hunk.lines.map((each) => `${MARKS[each.kind]}${defused(each.text)}`),
-  ]);
+  const hunks = diffHunks(lineDiff(change.was, change.now));
 
-  if (lines.length === 0) {
+  if (hunks.length === 0) {
     return null;
   }
 
-  const kept: string[] = [];
+  const total = hunks.reduce((sum, hunk) => sum + 1 + hunk.lines.length, 0);
+  const bodyOf = (hunk: DiffHunk): string[] =>
+    hunk.lines.map(
+      (each) =>
+        `${MARKS[each.kind]}${clippedText(defused(each.text), MAX_DIFF_LINE)}`,
+    );
+  const headerOf = (hunk: DiffHunk): string =>
+    `@@ -${hunk.wasStart},${hunk.wasCount} +${hunk.nowStart},${hunk.nowCount} @@`;
+  const shown: string[] = [];
   let size = 0;
 
-  for (const line of lines) {
-    if (kept.length >= MAX_DIFF_LINES || size + line.length > MAX_DIFF) {
+  // Cut at a hunk's end where it can, else inside the last hunk with its
+  // header recounted, so every header matches the lines under it.
+  for (const hunk of hunks) {
+    const body = bodyOf(hunk);
+    let keep = 0;
+    let used = headerOf(hunk).length + 1;
+
+    while (
+      keep < body.length &&
+      shown.length + 1 + keep < MAX_DIFF_LINES &&
+      size + used + body[keep].length + 1 <= MAX_DIFF
+    ) {
+      used += body[keep].length + 1;
+      keep += 1;
+    }
+
+    if (keep === 0) {
       break;
     }
 
-    kept.push(line);
-    size += line.length + 1;
+    shown.push(headerOf(cutHunk(hunk, keep)), ...body.slice(0, keep));
+    size += used;
+
+    if (keep < body.length) {
+      break;
+    }
   }
 
-  const shown = kept.length > 0 ? kept : [clippedText(lines[0], MAX_DIFF)];
   const text = shown.join('\n');
   const fence = fenceFor(text);
 
@@ -470,11 +497,8 @@ const diffedChange = (change: ShownChange): string | null => {
     `**${changeName(change)}**: changed`,
     '',
     `${fence}diff\n${text}\n${fence}`,
-    ...(shown.length < lines.length
-      ? [
-          '',
-          `Spotlight cut this diff at ${shown.length} of ${lines.length} lines.`,
-        ]
+    ...(shown.length < total
+      ? ['', `Spotlight cut this diff at ${shown.length} of ${total} lines.`]
       : []),
   ].join('\n');
 };

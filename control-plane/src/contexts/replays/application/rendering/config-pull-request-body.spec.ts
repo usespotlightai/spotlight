@@ -716,11 +716,50 @@ describe('ConfigPullRequestBody', () => {
       changes: [{ part: 'prompt', name: null, kind: 'changed', was, now }],
     });
 
-    expect(body).toContain('```diff\n@@ -1,500 +1,500 @@\n-old 0\n');
+    expect(body).toContain('```diff\n@@ -1,59 +0,0 @@\n-old 0\n');
+    expect(body).toContain('\n-old 58\n```');
     expect(body).not.toContain('new 0');
     expect(body).toContain(
       '\n```\n\nSpotlight cut this diff at 60 of 1001 lines.',
     );
+  });
+
+  it('cuts at a hunk end, keeps the block under its size and recounts a cut hunk', () => {
+    const was = Array.from(
+      { length: 400 },
+      (_, at) => `${at} ${'x'.repeat(90)}`,
+    ).join('\n');
+    const now = was
+      .split('\n')
+      .map((line, at) => (at % 20 === 10 ? `${line}!` : line))
+      .join('\n');
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      changes: [{ part: 'prompt', name: null, kind: 'changed', was, now }],
+    });
+    const block = body.slice(
+      body.indexOf('```diff\n') + 8,
+      body.indexOf('\n```', body.indexOf('```diff\n')),
+    );
+    const lines = block.split('\n');
+    const headers = lines.flatMap((line, at) =>
+      line.startsWith('@@') ? [at] : [],
+    );
+
+    expect(block.length).toBeLessThanOrEqual(4_000);
+    expect(body).toMatch(/Spotlight cut this diff at \d+ of 180 lines\./);
+    headers.forEach((at, index) => {
+      const [, was, now] =
+        /^@@ -\d+,(\d+) \+\d+,(\d+) @@$/.exec(lines[at]) ?? [];
+      const hunk = lines.slice(at + 1, headers[index + 1] ?? lines.length);
+
+      expect(hunk.filter((line) => !line.startsWith('+'))).toHaveLength(
+        Number(was),
+      );
+      expect(hunk.filter((line) => !line.startsWith('-'))).toHaveLength(
+        Number(now),
+      );
+    });
   });
 
   it('lists the held-out tasks, then the searched ones, each side with its reason in one line', () => {

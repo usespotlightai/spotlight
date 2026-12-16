@@ -1,4 +1,4 @@
-export type DiffLineKind = 'same' | 'removed' | 'added';
+type DiffLineKind = 'same' | 'removed' | 'added';
 
 export interface DiffLine {
   readonly kind: DiffLineKind;
@@ -133,20 +133,39 @@ export const diffHunks = (
     }
   }
 
-  return ranges.map(({ from, to }) => {
-    const before = lines.slice(0, from);
-    const shown = lines.slice(from, to);
-    const counted = (part: readonly DiffLine[], skip: DiffLineKind): number =>
-      part.filter((each) => each.kind !== skip).length;
-    const wasCount = counted(shown, 'added');
-    const nowCount = counted(shown, 'removed');
+  return ranges.map(({ from, to }) =>
+    hunkOf(lines.slice(0, from), lines.slice(from, to)),
+  );
+};
 
-    return {
-      wasStart: counted(before, 'added') + (wasCount > 0 ? 1 : 0),
-      wasCount,
-      nowStart: counted(before, 'removed') + (nowCount > 0 ? 1 : 0),
-      nowCount,
-      lines: shown,
-    };
-  });
+const counted = (part: readonly DiffLine[], skip: DiffLineKind): number =>
+  part.filter((each) => each.kind !== skip).length;
+
+const hunkOf = (
+  before: readonly DiffLine[],
+  shown: readonly DiffLine[],
+): DiffHunk => {
+  const wasCount = counted(shown, 'added');
+  const nowCount = counted(shown, 'removed');
+
+  return {
+    wasStart: counted(before, 'added') + (wasCount > 0 ? 1 : 0),
+    wasCount,
+    nowStart: counted(before, 'removed') + (nowCount > 0 ? 1 : 0),
+    nowCount,
+    lines: shown,
+  };
+};
+
+// The first `keep` lines of a hunk, with its header counts matching them.
+export const cutHunk = (hunk: DiffHunk, keep: number): DiffHunk => {
+  const wasBefore = hunk.wasStart - (hunk.wasCount > 0 ? 1 : 0);
+  const nowBefore = hunk.nowStart - (hunk.nowCount > 0 ? 1 : 0);
+  const cut = hunkOf([], hunk.lines.slice(0, keep));
+
+  return {
+    ...cut,
+    wasStart: wasBefore + cut.wasStart,
+    nowStart: nowBefore + cut.nowStart,
+  };
 };

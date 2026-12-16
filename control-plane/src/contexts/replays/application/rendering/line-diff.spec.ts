@@ -1,4 +1,8 @@
-import { diffHunks, lineDiff } from '@replays/application/rendering/line-diff';
+import {
+  cutHunk,
+  diffHunks,
+  lineDiff,
+} from '@replays/application/rendering/line-diff';
 import { describe, expect, it } from 'vitest';
 
 const marked = (was: string, now: string): string[] =>
@@ -106,5 +110,24 @@ describe('diffHunks', () => {
       nowStart: 2,
       nowCount: 1,
     });
+  });
+
+  it('recounts a cut hunk from its first lines', () => {
+    const [hunk] = diffHunks(lineDiff('a\nb\nc\nd', 'a\nB\nC\nd'));
+
+    expect(cutHunk(hunk, 3)).toMatchObject({
+      wasStart: 1,
+      wasCount: 3,
+      nowStart: 1,
+      nowCount: 1,
+    });
+    expect(cutHunk(diffHunks(lineDiff('a\nb', 'x\ny'), 0)[0], 2)).toMatchObject(
+      {
+        wasStart: 1,
+        wasCount: 2,
+        nowStart: 0,
+        nowCount: 0,
+      },
+    );
   });
 });
