@@ -31,7 +31,9 @@ export class SearchProgresses {
         repository: 'acme/config',
         path: 'teams/core/delivery.tf',
         mergedAt: at,
+        basedOn: null,
         fingerprint: null,
+        appliedAt: null,
         revert: null,
       },
     };

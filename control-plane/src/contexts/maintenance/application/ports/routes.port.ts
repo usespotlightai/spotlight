@@ -68,8 +68,10 @@ export type SearchPullRequest = (
       readonly repository: string;
       readonly path: string;
       readonly mergedAt: Date;
-      // The config fingerprint the change proposed: its runs are the ones on the fix.
+      // The config fingerprints it was based on and proposed, and when Spotlight saw the station take it.
+      readonly basedOn: string | null;
       readonly fingerprint: string | null;
+      readonly appliedAt: Date | null;
       readonly revert: SearchChangeRevert | null;
     }
   | { readonly state: 'closed'; readonly reason: string }

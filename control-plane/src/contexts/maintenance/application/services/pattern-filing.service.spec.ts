@@ -1254,7 +1254,9 @@ describe('filing station patterns to searches by itself', () => {
         pullRequest: change,
         files: null,
         mergedAt: NOW,
+        basedOn: null,
         fingerprint: null,
+        liveSince: null,
       })
       .changeJudged({
         kind: 'worse',

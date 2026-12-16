@@ -467,13 +467,18 @@ export class FollowThrough implements PendingJobsPort {
                 pullRequest.path,
               ),
               mergedAt: pullRequest.mergedAt,
+              basedOn: pullRequest.basedOn,
               fingerprint: pullRequest.fingerprint,
+              liveSince: pullRequest.appliedAt ?? now,
             })
           : pattern;
+        const live = pullRequest.appliedAt
+          ? merged.configChangeLive(pullRequest.url, pullRequest.appliedAt)
+          : merged;
         const { revert } = pullRequest;
 
-        return revert && merged.searchFix?.pullRequest.equals(pullRequest.url)
-          ? merged.fixReverted(
+        return revert && live.searchFix?.pullRequest.equals(pullRequest.url)
+          ? live.fixReverted(
               {
                 by: revert.by,
                 reason: revert.reason ?? (revert.by ? null : UNDONE_BY_APPLY),
@@ -481,7 +486,7 @@ export class FollowThrough implements PendingJobsPort {
               },
               now,
             )
-          : merged;
+          : live;
       }
     }
   }

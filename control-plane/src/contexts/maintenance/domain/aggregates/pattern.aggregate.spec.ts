@@ -1113,7 +1113,9 @@ const searchMerged = () =>
     pullRequest: CONFIG_CHANGE,
     files: null,
     mergedAt: NOW,
+    basedOn: null,
     fingerprint: null,
+    liveSince: null,
   });
 
 const findingIn = (pattern: Pattern): UsageFinding | null =>
@@ -3456,7 +3458,9 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     pullRequest: CONFIG_CHANGE,
     files: ['delivery.tf'],
     mergedAt: at(3),
+    basedOn: null,
     fingerprint: null,
+    liveSince: null,
   };
   const searching = () => surfacedStation().filed({ kind: 'search' }, NOW);
   const merged = () => searching().configChangeMerged(MERGE);
@@ -3488,6 +3492,32 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(Pattern.rehydrate(fieldsOf(fixing)).searchFix).toEqual(
       fixing.searchFix,
     );
+  });
+
+  it('counts its fix’s runs from when Spotlight saw the station take the change, on its own clock, and only for the change it merged (R11-P1-73)', () => {
+    const seen = at(4);
+    const applied = at(5);
+    const fixing = searching().configChangeMerged({
+      ...MERGE,
+      basedOn: 'config_live',
+      fingerprint: 'config_fix',
+      liveSince: seen,
+    });
+
+    expect(fixing.fixRunsSince).toEqual(seen);
+    expect(
+      fixing.configChangeLive(CONFIG_CHANGE, applied).fixRunsSince,
+    ).toEqual(applied);
+    expect(
+      fixing.configChangeLive(
+        PullRequestUrl.of('https://github.com/acme/config/pull/99'),
+        applied,
+      ),
+    ).toBe(fixing);
+    const unkept = merged();
+
+    expect(unkept.fixRunsSince).toBeNull();
+    expect(unkept.configChangeLive(CONFIG_CHANGE, applied)).toBe(unkept);
   });
 
   it('says its verdict is due until it is recorded, and what vouched for the change when a canary did (DOP-28)', () => {
@@ -3936,7 +3966,9 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         searchFix: {
           pullRequest: MERGE.pullRequest,
           mergedAt: MERGE.mergedAt,
+          basedOn: null,
           fingerprint: null,
+          liveSince: null,
           verdict: null,
         },
       }),

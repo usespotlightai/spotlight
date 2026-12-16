@@ -1389,15 +1389,17 @@ export class DetectUsagePatterns {
     }
 
     const now = this.clock.now();
-    const fingerprint = pattern.searchFix?.fingerprint ?? null;
+    const since = pattern.fixRunsSince;
+    const basedOn = pattern.searchFix?.basedOn ?? null;
     const configChange = pattern.fixedByConfigChange
       ? {
-          fingerprint,
+          since,
+          basedOn,
           tookEffectAt: await this.configTookEffectAt({
             place,
             finding: evidence.finding,
             fixingSince,
-            fingerprint,
+            fix: since === null ? null : { since, basedOn },
           }),
         }
       : null;
@@ -1434,38 +1436,38 @@ export class DetectUsagePatterns {
     );
   }
 
-  // When the first run on the change's config began; without its fingerprint, the first on another config than the found one since the merge.
+  // When the first run that counts for the change began: since the station took it, on any config but the one it replaced; without that, the first on another config than the found one since the merge.
   private async configTookEffectAt(input: {
     place: UsageRunsPlace;
     finding: UsageFinding;
     fixingSince: Date;
-    fingerprint: string | null;
+    fix: { since: Date; basedOn: string | null } | null;
   }): Promise<Date | null> {
     const found = input.finding.agentFingerprint;
 
-    if (input.fingerprint === null && found === null) {
+    if (input.fix === null && found === null) {
       return null;
     }
 
     const first = itemAt(
       await this.runs.firstAfter(
         input.place,
-        input.fingerprint === null
+        input.fix === null
           ? {
               count: 1,
               kept: 'any',
               undecided: 'left-out',
               after: input.fixingSince,
               otherThan: found,
-              on: null,
+              notOn: null,
             }
           : {
               count: 1,
               kept: 'any',
               undecided: 'left-out',
-              after: null,
+              after: input.fix.since,
               otherThan: null,
-              on: input.fingerprint,
+              notOn: input.fix.basedOn,
             },
       ),
       0,
@@ -1491,7 +1493,7 @@ export class DetectUsagePatterns {
         undecided: read.undecided ?? 'left-out',
         after: input.scope.after,
         otherThan: input.scope.otherThan,
-        on: input.scope.on,
+        notOn: input.scope.notOn,
       });
       const settling = input.detection.settling({
         station: input.station,

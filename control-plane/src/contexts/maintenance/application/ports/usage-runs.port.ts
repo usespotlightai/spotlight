@@ -33,12 +33,11 @@ export interface RunsAfterRead {
   readonly count: number;
   readonly kept: UsageRunsKept;
   readonly undecided: UndecidedUsageRuns;
-  // The runs began after this; null for any time.
-  readonly after: Date | null;
+  readonly after: Date;
   // The runs ran on another agent config than this one.
   readonly otherThan: string | null;
-  // The runs ran on this station config fingerprint, such as a config change's own.
-  readonly on: string | null;
+  // The runs ran on a known station config other than this one.
+  readonly notOn: string | null;
 }
 
 export interface UsageRunsPort {

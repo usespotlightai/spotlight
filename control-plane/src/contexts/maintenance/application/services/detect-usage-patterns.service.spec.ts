@@ -82,7 +82,9 @@ const MERGED_NOW = {
   pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
   files: null,
   mergedAt: NOW,
+  basedOn: null,
   fingerprint: null,
+  liveSince: null,
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -261,10 +263,11 @@ const detection = (input: {
         .filter(
           (each) =>
             KEPT[read.kept](each) &&
-            (read.after === null ||
-              each.beganAt.getTime() > read.after.getTime()) &&
+            each.beganAt.getTime() > read.after.getTime() &&
             // A run's label stands for both its station and its agent config.
-            (read.on === null || each.agentFingerprint === read.on) &&
+            (read.notOn === null ||
+              (each.agentFingerprint !== null &&
+                each.agentFingerprint !== read.notOn)) &&
             (read.otherThan === null ||
               (each.agentFingerprint !== null &&
                 each.agentFingerprint !== read.otherThan)),
@@ -982,13 +985,17 @@ describe('detecting usage patterns', () => {
     });
   });
 
-  describe('an unused tool whose config change Spotlight knows the fingerprint of (R11-P1-73)', () => {
-    // As seen live: #954 removed the tool checks and proposed config fe5dc0; GitHub's merge time lies weeks before the control plane's clock, so every run of the older configs 2857c1 and ec5dc1 began after it.
+  describe('an unused tool whose config change Spotlight saw the station take (R11-P1-73)', () => {
+    // As seen live: #954, based on 81b674, removed the tool checks and proposed fe5dc0. GitHub's merge time lies weeks before the control plane's clock, so it bounds nothing; the station took fe5dc0 50 hours ago on Spotlight's clock.
+    const BASED_ON = '81b674';
     const FIX = 'fe5dc0';
+    const LIVE_SINCE = new Date(NOW.getTime() - 50 * HOUR_MS);
     const MERGED_FIX = {
       ...MERGED_NOW,
       mergedAt: new Date(NOW.getTime() - 29 * DAY_MS),
+      basedOn: BASED_ON,
       fingerprint: FIX,
+      liveSince: LIVE_SINCE,
     };
     const withChecks = (each: UsageRun): UsageRun => ({
       ...each,
@@ -996,17 +1003,18 @@ describe('detecting usage patterns', () => {
       toolsUsed: [],
     });
     const onConfig = (
-      fingerprint: string,
+      config: string,
       count: number,
-      from: number,
+      hoursAgo: number,
       change: (each: UsageRun) => UsageRun = withChecks,
     ) =>
       Array.from({ length: count }, (_, index) =>
-        change(run(0.3, from - index, fingerprint)),
+        change(run(0.3, hoursAgo - index, config)),
       );
-    const olderConfigs = () => [
+    // Runs from before the station took the fix, all after GitHub's merge time.
+    const beforeFix = () => [
       ...onConfig('2857c1', 30, 120),
-      ...onConfig('ec5dc1', 20, 60),
+      ...onConfig('ec5dc1', 20, 80),
     ];
     const fixing = async (patterns: Patterns): Promise<Pattern> => {
       const found = cheap().map(withChecks);
@@ -1021,22 +1029,28 @@ describe('detecting usage patterns', () => {
       patterns.stored.set(merged.key, merged);
       return merged;
     };
-
-    it('waits, never fails, while no run ran on the fix’s config, however many older runs still had the tool', async () => {
+    const swept = async (
+      afterFix: readonly UsageRun[],
+      reads?: RunsAfterRead[],
+    ) => {
       const patterns = new Patterns();
       const known = await fixing(patterns);
-      const afterFix = olderConfigs();
-      const afterReads: RunsAfterRead[] = [];
 
       await detection({
         patterns,
-        runs: { station_build: afterFix },
-        afterFix,
-        afterReads,
-        now: new Date(NOW.getTime() + 12 * HOUR_MS),
+        runs: { station_build: [...afterFix] },
+        afterFix: [...afterFix],
+        ...(reads ? { afterReads: reads } : {}),
+        now: NOW,
       }).sweep();
 
-      const settled = patterns.stored.get(known.key);
+      return patterns.stored.get(known.key);
+    };
+
+    it('waits, never fails, while no run began since the station took the fix, however many older runs still had the tool', async () => {
+      const reads: RunsAfterRead[] = [];
+      const settled = await swept(beforeFix(), reads);
+
       expect(settled?.state).toBe('fixing');
       expect(progressOf(settled)).toEqual({
         runs: 0,
@@ -1046,46 +1060,34 @@ describe('detecting usage patterns', () => {
       expect(settled?.pullEvents().map((each) => each.kind)).not.toContain(
         'pattern.reopened',
       );
-      // Read by the fix's own config, with no time cutoff to compare clocks on.
+      // Bound on Spotlight's own clock, leaving out the config the fix replaced.
       expect(
-        afterReads.map((each) => [each.on, each.after, each.otherThan]),
+        reads.map((each) => [each.after, each.notOn, each.otherThan]),
       ).toEqual([
-        [FIX, null, null],
-        [FIX, null, null],
+        [LIVE_SINCE, BASED_ON, null],
+        [LIVE_SINCE, BASED_ON, null],
       ]);
     });
 
-    it('resolves once 30 runs on the fix’s config no longer have the tool', async () => {
-      const patterns = new Patterns();
-      const known = await fixing(patterns);
-      const afterFix = [
-        ...olderConfigs(),
-        ...onConfig(FIX, 30, 30, (each) => each),
-      ];
+    it('never counts runs on the fix’s config from before the station took it, as on an identical earlier config', async () => {
+      const settled = await swept([...beforeFix(), ...onConfig(FIX, 20, 70)]);
 
-      await detection({
-        patterns,
-        runs: { station_build: afterFix },
-        afterFix,
-        now: new Date(NOW.getTime() + 12 * HOUR_MS),
-      }).sweep();
+      expect(settled?.state).toBe('fixing');
+      expect(progressOf(settled)?.runs).toBe(0);
+    });
 
-      expect(patterns.stored.get(known.key)?.state).toBe('resolved');
+    it('resolves once runs on the fix’s config no longer have the tool', async () => {
+      const settled = await swept([
+        ...beforeFix(),
+        ...onConfig(FIX, 30, 40, (each) => each),
+      ]);
+
+      expect(settled?.state).toBe('resolved');
     });
 
     it('still opens again when the fix’s own config kept the tool and 30 of its runs never ran it', async () => {
-      const patterns = new Patterns();
-      const known = await fixing(patterns);
-      const afterFix = [...olderConfigs(), ...onConfig(FIX, 30, 30)];
+      const reopened = await swept([...beforeFix(), ...onConfig(FIX, 30, 40)]);
 
-      await detection({
-        patterns,
-        runs: { station_build: afterFix },
-        afterFix,
-        now: new Date(NOW.getTime() + 12 * HOUR_MS),
-      }).sweep();
-
-      const reopened = patterns.stored.get(known.key);
       expect(reopened?.state).toBe('surfaced');
       expect(
         reopened?.evidence.source === 'usage'
@@ -1094,30 +1096,29 @@ describe('detecting usage patterns', () => {
       ).toBe(FIX);
     });
 
-    it('judges the fix’s own runs whichever way the merge time and the runs’ clock differ', async () => {
-      const patterns = new Patterns();
-      const found = cheap().map(withChecks);
-      await detection({ patterns, runs: { station_build: found } }).sweep();
-      const pattern = itemAt([...patterns.stored.values()], 0);
-      if (!pattern) {
-        throw new Error('no unused tool pattern');
-      }
-      // GitHub's merge time lies after every run's start on the control plane's clock.
-      const merged = pattern.filed({ kind: 'search' }, NOW).configChangeMerged({
-        ...MERGED_FIX,
-        mergedAt: new Date(NOW.getTime() + 29 * DAY_MS),
-      });
-      patterns.stored.set(merged.key, merged);
-      const afterFix = onConfig(FIX, 30, 30);
+    it('resolves on a later config that replaced the fix before any run, when it lacks the tool', async () => {
+      const settled = await swept([
+        ...beforeFix(),
+        ...onConfig('f2', 30, 40, (each) => each),
+      ]);
 
-      await detection({
-        patterns,
-        runs: { station_build: afterFix },
-        afterFix,
-        now: new Date(NOW.getTime() + 12 * HOUR_MS),
-      }).sweep();
+      expect(settled?.state).toBe('resolved');
+    });
 
-      expect(patterns.stored.get(merged.key)?.state).toBe('surfaced');
+    it('opens again on a later config that replaced the fix before any run, when it has the tool and 30 runs never ran it', async () => {
+      const reopened = await swept([...beforeFix(), ...onConfig('f2', 30, 40)]);
+
+      expect(reopened?.state).toBe('surfaced');
+    });
+
+    it('never counts runs on the config the fix replaced, even after the station took it', async () => {
+      const settled = await swept([
+        ...beforeFix(),
+        ...onConfig(BASED_ON, 30, 40),
+      ]);
+
+      expect(settled?.state).toBe('fixing');
+      expect(progressOf(settled)?.runs).toBe(0);
     });
   });
 

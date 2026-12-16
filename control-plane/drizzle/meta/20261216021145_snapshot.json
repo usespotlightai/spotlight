@@ -1,5 +1,5 @@
 {
-  "id": "aa5ef1f9-c119-4db9-9949-e54ab9d9d239",
+  "id": "32672228-8f44-48df-baea-ba48cc9013ce",
   "prevId": "f7d88625-4505-4828-b0e2-e65d005c0858",
   "version": "7",
   "dialect": "postgresql",
@@ -11854,6 +11854,18 @@
         "search_fix_fingerprint": {
           "name": "search_fix_fingerprint",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_based_on": {
+          "name": "search_fix_based_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_live_since": {
+          "name": "search_fix_live_since",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },

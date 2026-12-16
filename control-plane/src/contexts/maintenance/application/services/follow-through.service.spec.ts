@@ -409,7 +409,9 @@ describe('following maintenance through', () => {
             repository: 'acme/config',
             path: 'delivery.tf',
             mergedAt: COMPLETED_AT,
+            basedOn: 'config_live',
             fingerprint: 'config_fix',
+            appliedAt: null,
             revert: null,
           },
         }),
@@ -435,7 +437,10 @@ describe('following maintenance through', () => {
       searchFix: {
         pullRequest: url,
         mergedAt: COMPLETED_AT,
+        basedOn: 'config_live',
         fingerprint: 'config_fix',
+        // Not seen live yet: its runs count from when Spotlight saw the merge, on its own clock.
+        liveSince: COMPLETED_AT,
       },
       history: { filed: 1, merged: 1, closed: 0 },
     });
@@ -1399,7 +1404,9 @@ describe('following maintenance through', () => {
         repository: 'acme/config',
         path: 'teams/core/delivery.tf',
         mergedAt: MERGED_AT,
+        basedOn: null,
         fingerprint: null,
+        appliedAt: null,
         revert: revert && { at: MERGED_AT, ...revert },
       },
     });
@@ -1672,7 +1679,9 @@ describe('following maintenance through', () => {
           pullRequest: URL,
           files: null,
           mergedAt: FIXED_AT,
+          basedOn: null,
           fingerprint: null,
+          liveSince: null,
         })
         .stationConfigRead({ before: null, since: [] }, LATER)
         .quiet(LATER);
@@ -1705,7 +1714,9 @@ describe('following maintenance through', () => {
         pullRequest: URL,
         files: null,
         mergedAt: MERGED_AT,
+        basedOn: null,
         fingerprint: null,
+        liveSince: null,
       });
       const early = following({
         patterns: [fixing],
@@ -1750,7 +1761,9 @@ describe('following maintenance through', () => {
           pullRequest: URL,
           files: null,
           mergedAt: MERGED_AT,
+          basedOn: null,
           fingerprint: null,
+          liveSince: null,
         });
 
       it('judges a decisive drop on the hourly sweep, on runs old enough to have been corrected', async () => {
@@ -1881,7 +1894,9 @@ describe('following maintenance through', () => {
               pullRequest: URL,
               files: null,
               mergedAt: MERGED_AT,
+              basedOn: null,
               fingerprint: null,
+              liveSince: null,
             });
         const before = {
           from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
@@ -2156,7 +2171,9 @@ describe('following maintenance through', () => {
               pullRequest: URL,
               files: null,
               mergedAt: MERGED_AT,
+              basedOn: null,
               fingerprint: null,
+              liveSince: null,
             });
 
         it('suggests a revert once Insights measured the station worse, though a person merged it, and judges no harm of its own (R11-P3-35)', async () => {
@@ -2330,7 +2347,9 @@ describe('following maintenance through', () => {
           pullRequest: URL,
           files: null,
           mergedAt: MERGED_AT,
+          basedOn: null,
           fingerprint: null,
+          liveSince: null,
         });
       const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
       const { service, saved } = following({
@@ -2567,7 +2586,9 @@ describe('following one station search asked for linked patterns (R9)', () => {
           repository: 'acme/config',
           path: 'teams/core/lab.tf',
           mergedAt: MERGED,
+          basedOn: null,
           fingerprint: null,
+          appliedAt: null,
           revert: null,
         },
       },

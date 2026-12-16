@@ -382,6 +382,9 @@ export const pattern = pgTable(
     searchFixMergedAt: timestamptz('search_fix_merged_at'),
     // The config fingerprint the merged change proposed: only runs on it show the fix.
     searchFixFingerprint: text('search_fix_fingerprint'),
+    searchFixBasedOn: text('search_fix_based_on'),
+    // On Spotlight's clock, when the station took the change, or until then, when Spotlight saw the merge.
+    searchFixLiveSince: timestamptz('search_fix_live_since'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     searchFixBefore: jsonb('search_fix_before').$type<{
       readonly count: number;
