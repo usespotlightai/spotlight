@@ -2029,7 +2029,7 @@ export class Search extends EventRecorder {
           'success',
         )
       : objective === 'pattern'
-        ? this.ladderFirst(
+        ? this.ladderPassed(
             patternHeldOutOf(scores, drops ?? new Map(), finished),
           )
         : rankedOf(
@@ -2059,8 +2059,8 @@ export class Search extends EventRecorder {
       .heldOutAt(at);
   }
 
-  // On a cost ladder, the rung that passed is held out first.
-  private ladderFirst<Ranked extends { readonly candidateId: CandidateId }>(
+  // On a cost ladder, only the rung that passed is held out: a rung over the regression limit cannot pass, and holding it out would split the gate's alpha.
+  private ladderPassed<Ranked extends { readonly candidateId: CandidateId }>(
     ranked: readonly Ranked[],
   ): readonly Ranked[] {
     const passed = (each: Ranked) =>
@@ -2070,9 +2070,7 @@ export class Search extends EventRecorder {
           proposal.improved === true,
       );
 
-    return this.stepsDownTheLadder
-      ? [...ranked.filter(passed), ...ranked.filter((each) => !passed(each))]
-      : ranked;
+    return this.stepsDownTheLadder ? ranked.filter(passed) : ranked;
   }
 
   // It waits for new tasks to gate its candidates on: before it finished, or after, when its own tasks could not decide gate (a).

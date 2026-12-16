@@ -18,6 +18,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -188,6 +189,53 @@ describe('a search down the cost ladder (R11-P2-75)', () => {
 
     expect(plannedOf(later)).toEqual([]);
     expect(later.unendedReplays).toEqual([]);
+  });
+
+  it('holds out only the rung that passed, so a rung over the regression limit spends nothing more and leaves the gate its whole alpha', () => {
+    const search = ended(
+      ended(
+        proposedBoth()
+          .recordRunEnd(
+            AGENT_RUN,
+            { failed: false, started: true },
+            later(1),
+            runIds,
+          )
+          .recordAgentSpend(AGENT_RUN, ModelSpent.of([], 0), later(1), runIds),
+        HAIKU,
+        false,
+      ),
+      SONNET,
+      true,
+    );
+    const scored = (candidateId: CandidateId) =>
+      partial<SearchScores['candidates'][number]>({
+        candidateId,
+        costPerRun: 1,
+      });
+    const cut = { tasks: 3, seedRecurs: 3, candidateRecurs: 0 };
+    const held = search.heldOutFrom(
+      partial<SearchScores>({
+        seed: partial<SearchScores['seed']>({
+          candidateId: search.seed.candidateId,
+          replayId: SEED,
+        }),
+        candidates: [
+          scored(rung(HAIKU).candidateId),
+          scored(rung(SONNET).candidateId),
+        ],
+      }),
+      () => ReplayId.of('held_out_1'),
+      later(2),
+      new Map([
+        [rung(HAIKU).candidateId.value, cut],
+        [rung(SONNET).candidateId.value, cut],
+      ]),
+    );
+
+    expect(held.heldOut.map((each) => each.candidateId)).toEqual([
+      rung(SONNET).candidateId,
+    ]);
   });
 
   it('keeps the rungs its plan funds, nearest the live model', () => {
