@@ -58,7 +58,7 @@ export function StationHeading({
       </div>
 
       {station.kind === 'work' && (
-        <div className="sticky top-0 z-20 mt-3 border-border border-b bg-surface">
+        <div className="mt-3 border-border border-b">
           <div className={STATION_COLUMN}>
             <StationTabs
               slug={slug}
