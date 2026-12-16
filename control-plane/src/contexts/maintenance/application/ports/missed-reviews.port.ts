@@ -1,5 +1,17 @@
-import type { SaidReview } from '@maintenance/application/services/record-corrections.service';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// A review as GitHub said it, by its webhook or when read again.
+export interface SaidReview {
+  readonly workspaceId: WorkspaceId;
+  readonly pullRequest: string;
+  readonly reviewId: number;
+  readonly state: 'approved' | 'changes-requested' | 'commented';
+  readonly body: string;
+  readonly byBot: boolean;
+  readonly outside: boolean;
+  readonly commitId: string | null;
+  readonly submittedAt: Date | null;
+}
 
 export const MISSED_REVIEWS = Symbol('MAINTENANCE_MISSED_REVIEWS');
 

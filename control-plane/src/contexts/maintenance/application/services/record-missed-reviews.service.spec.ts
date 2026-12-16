@@ -6,16 +6,14 @@ import type {
 import type {
   MissedReviewsPort,
   ReviewOnRecord,
+  SaidReview,
 } from '@maintenance/application/ports/missed-reviews.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
   ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
-import {
-  RecordCorrections,
-  type SaidReview,
-} from '@maintenance/application/services/record-corrections.service';
+import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import {
   RecordMissedReviews,
   REVIEWS_ATTRIBUTED_BY_COMMIT_SINCE,

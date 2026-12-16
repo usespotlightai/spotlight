@@ -1,6 +1,7 @@
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { SaidReview } from '@maintenance/application/ports/missed-reviews.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
   CorrectedRun,
@@ -76,19 +77,6 @@ export interface SubmittedReview {
   readonly outside: boolean;
   readonly reviewedHead: string | null;
   readonly at: Date;
-}
-
-// A review as GitHub said it, by its webhook or when read again.
-export interface SaidReview {
-  readonly workspaceId: WorkspaceId;
-  readonly pullRequest: string;
-  readonly reviewId: number;
-  readonly state: 'approved' | 'changes-requested' | 'commented';
-  readonly body: string;
-  readonly byBot: boolean;
-  readonly outside: boolean;
-  readonly commitId: string | null;
-  readonly submittedAt: Date | null;
 }
 
 // The review a person submitted, at GitHub's time or else when Spotlight heard of it; null for a bot's or one off a repository.

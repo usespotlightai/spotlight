@@ -2,8 +2,8 @@ import type { PastReviewsPort } from '@github/application/ports/past-reviews.por
 import type {
   MissedReviewsPort,
   ReviewOnRecord,
+  SaidReview,
 } from '@maintenance/application/ports/missed-reviews.port';
-import type { SaidReview } from '@maintenance/application/services/record-corrections.service';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 export class MissedReviews implements MissedReviewsPort {
