@@ -118,19 +118,32 @@ export const claimCovers = (claim: string, text: string): boolean => {
   );
 };
 
-// The judge's own claim that checks a pattern's claim, worded as the judge words it: the same claim, or the one covering it that shares the most words; the pattern's claim when none does (R11-P1-76).
+// The judge's own claim that checks a pattern's claim, worded as the judge words it: the same claim, or the one covering the theme the pattern's claim names most; the pattern's claim when none does. The theme grounds the match, so a short generic claim never stands in for it (R11-P1-76).
 export const judgeClaimOf = (
   claim: string,
   claims: readonly string[],
-): string =>
-  claims.includes(claim)
+  themes: readonly Pick<CorrectionTheme, 'summary'>[],
+): string => {
+  if (claims.includes(claim)) {
+    return claim;
+  }
+
+  const summary = themes
+    .map((each) => each.summary)
+    .filter((each) => claimCovers(claim, each))
+    .sort(
+      (one, other) => sharedWordsOf(claim, other) - sharedWordsOf(claim, one),
+    )[0];
+
+  return summary === undefined
     ? claim
     : (claims
-        .filter((each) => claimCovers(each, claim))
+        .filter((each) => claimCovers(each, summary))
         .sort(
           (one, other) =>
-            sharedWordsOf(other, claim) - sharedWordsOf(one, claim),
+            sharedWordsOf(other, summary) - sharedWordsOf(one, summary),
         )[0] ?? claim);
+};
 
 const PRESENT: Readonly<Record<string, string>> = {
   running: 'runs',

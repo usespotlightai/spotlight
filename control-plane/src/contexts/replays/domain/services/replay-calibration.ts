@@ -319,7 +319,7 @@ export interface CalibrationVerdicts {
   readonly keptWork: ReadonlyMap<string, string>;
 }
 
-// A first run is accepted as it was only when no person sent its station's work on the task back later. A person's send-back of a later run at the station, for its own change, sends the first run's work back too, unless its station kept the first run's own work in the end (R11-P1-76).
+// A first run is accepted as it was only when no person sent its station's work on the task back later. A person's send-back of a later run at the station, for its own change, sends the first run's work back too, unless its station kept the first run's own work in the end (R11-P1-76). The send-back is the person's verdict on the station's work on the task, not on one run's lines: a correction is not tied to the run that wrote what it names.
 const sentBackLaterOf = (
   run: string,
   {
@@ -1046,11 +1046,15 @@ export const patternClaimOf = (
 ): PatternClaim | null => {
   const { entries, verdictAt } = grownEntriesOf(reading.readings.flat());
   // The pattern words its claim its own way: the judge's claim that covers it is the one its verdicts mark (R11-P1-76).
-  const claim = judgeClaimOf(reading.claim, [
-    ...new Set(
-      entries.flatMap((each) => verdictAt(each.position)?.claims ?? []),
-    ),
-  ]);
+  const claim = judgeClaimOf(
+    reading.claim,
+    [
+      ...new Set(
+        entries.flatMap((each) => verdictAt(each.position)?.claims ?? []),
+      ),
+    ],
+    reading.themes,
+  );
   // The claim's kept claim: people send work back for it since then.
   const enforced = enforcementOf(
     claim,
