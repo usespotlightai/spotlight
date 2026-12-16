@@ -11,7 +11,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-`npm start` opens `https://app.usespotlight.ai`. To open another Spotlight,
+`npm start` opens `https://app.usespotlight.tech`. To open another Spotlight,
 select **Spotlight → Spotlight Address…**.
 
 `npm run pack` builds an unsigned app in `release/mac-arm64` with an ad-hoc

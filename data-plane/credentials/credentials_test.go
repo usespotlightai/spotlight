@@ -36,21 +36,21 @@ func TestPathFollowsTheConfigDirThenXDGThenHome(t *testing.T) {
 
 func TestAddressKeepsTheSchemeAndHostOnly(t *testing.T) {
 	for raw, want := range map[string]string{
-		"https://app.usespotlight.ai":             "https://app.usespotlight.ai",
-		"https://App.UseSpotlight.AI/":            "https://app.usespotlight.ai",
-		"HTTPS://app.usespotlight.ai/inbox?x=1#y": "https://app.usespotlight.ai",
-		"https://app.usespotlight.ai:443":         "https://app.usespotlight.ai",
-		"https://spotlight.acme.com:8443/":        "https://spotlight.acme.com:8443",
-		"http://localhost:3000/":                  "http://localhost:3000",
-		"http://localhost:80":                     "http://localhost",
-		"http://127.0.0.1:5173":                   "http://127.0.0.1:5173",
-		"http://[::1]:5173":                       "http://[::1]:5173",
-		"http://[::1]":                            "http://[::1]",
-		"http://app.spotlight.localhost":          "http://app.spotlight.localhost",
-		"http://spotlight.test:8080":              "http://spotlight.test:8080",
-		"  https://app.usespotlight.ai  ":         "https://app.usespotlight.ai",
-		"app.staging.usespotlight.ai":             "https://app.staging.usespotlight.ai",
-		"localhost:3000":                          "https://localhost:3000",
+		"https://app.usespotlight.tech":             "https://app.usespotlight.tech",
+		"https://App.UseSpotlight.Tech/":            "https://app.usespotlight.tech",
+		"HTTPS://app.usespotlight.tech/inbox?x=1#y": "https://app.usespotlight.tech",
+		"https://app.usespotlight.tech:443":         "https://app.usespotlight.tech",
+		"https://spotlight.acme.com:8443/":          "https://spotlight.acme.com:8443",
+		"http://localhost:3000/":                    "http://localhost:3000",
+		"http://localhost:80":                       "http://localhost",
+		"http://127.0.0.1:5173":                     "http://127.0.0.1:5173",
+		"http://[::1]:5173":                         "http://[::1]:5173",
+		"http://[::1]":                              "http://[::1]",
+		"http://app.spotlight.localhost":            "http://app.spotlight.localhost",
+		"http://spotlight.test:8080":                "http://spotlight.test:8080",
+		"  https://app.usespotlight.tech  ":         "https://app.usespotlight.tech",
+		"app.staging.usespotlight.ai":               "https://app.staging.usespotlight.ai",
+		"localhost:3000":                            "https://localhost:3000",
 	} {
 		got, err := Address(raw)
 		if err != nil || got != want {
@@ -60,7 +60,7 @@ func TestAddressKeepsTheSchemeAndHostOnly(t *testing.T) {
 }
 
 func TestAddressRejectsPlainHTTPAndWhatIsNoURL(t *testing.T) {
-	for _, raw := range []string{"http://app.usespotlight.ai", "http://10.0.0.4:3000", "ftp://app.usespotlight.ai", "https://", ""} {
+	for _, raw := range []string{"http://app.usespotlight.tech", "http://10.0.0.4:3000", "ftp://app.usespotlight.tech", "https://", ""} {
 		if got, err := Address(raw); err == nil {
 			t.Errorf("Address(%q) = %q, want an error", raw, got)
 		}
@@ -74,10 +74,10 @@ func TestSaveMakesAPrivateFileAndDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, found := file.Login("https://app.usespotlight.ai"); found {
+	if _, found := file.Login("https://app.usespotlight.tech"); found {
 		t.Fatalf("a missing file has a login")
 	}
-	if err := file.Put("https://app.usespotlight.ai", Login{Token: "tok_1", User: "person@example.com"}); err != nil {
+	if err := file.Put("https://app.usespotlight.tech", Login{Token: "tok_1", User: "person@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := file.Save(); err != nil {
@@ -103,7 +103,7 @@ func TestSaveMakesAPrivateFileAndDirectory(t *testing.T) {
 		Logins map[string]Login `json:"logins"`
 	}
 	raw, _ := os.ReadFile(path)
-	if err := json.Unmarshal(raw, &saved); err != nil || saved.Logins["https://app.usespotlight.ai"] != (Login{Token: "tok_1", User: "person@example.com"}) {
+	if err := json.Unmarshal(raw, &saved); err != nil || saved.Logins["https://app.usespotlight.tech"] != (Login{Token: "tok_1", User: "person@example.com"}) {
 		t.Fatalf("saved %s, %v", raw, err)
 	}
 }
@@ -114,7 +114,7 @@ func TestSaveKeepsWhatItDoesNotKnow(t *testing.T) {
   "version": 2,
   "logins": {
     "https://other.example.com": {"token": "tok_other", "user": "other@example.com", "expiresAt": "2026-11-01T00:00:00Z"},
-    "https://app.usespotlight.ai": {"token": "tok_old", "user": "old@example.com", "workspace": "acme"}
+    "https://app.usespotlight.tech": {"token": "tok_old", "user": "old@example.com", "workspace": "acme"}
   }
 }`
 	if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
@@ -125,7 +125,7 @@ func TestSaveKeepsWhatItDoesNotKnow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Put("https://app.usespotlight.ai", Login{Token: "tok_new", User: "person@example.com"}); err != nil {
+	if err := file.Put("https://app.usespotlight.tech", Login{Token: "tok_new", User: "person@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := file.Save(); err != nil {
@@ -139,7 +139,7 @@ func TestSaveKeepsWhatItDoesNotKnow(t *testing.T) {
 	}
 	logins := after["logins"].(map[string]any)
 	other := logins["https://other.example.com"].(map[string]any)
-	mine := logins["https://app.usespotlight.ai"].(map[string]any)
+	mine := logins["https://app.usespotlight.tech"].(map[string]any)
 
 	if after["version"] != float64(2) || other["token"] != "tok_other" || other["expiresAt"] != "2026-11-01T00:00:00Z" {
 		t.Errorf("lost what it does not know: %s", raw)
@@ -193,18 +193,18 @@ func TestStoredFindsTheLoginByTheNormalisedAddress(t *testing.T) {
 	env := envOf(map[string]string{DirVar: dir})
 
 	file, _ := Load(filepath.Join(dir, "credentials.json"))
-	_ = file.Put("https://app.usespotlight.ai", Login{Token: "tok_1"})
+	_ = file.Put("https://app.usespotlight.tech", Login{Token: "tok_1"})
 	if err := file.Save(); err != nil {
 		t.Fatal(err)
 	}
 
-	if got, err := Stored(env, "https://App.usespotlight.ai/api/"); err != nil || got != "tok_1" {
+	if got, err := Stored(env, "https://App.usespotlight.tech/api/"); err != nil || got != "tok_1" {
 		t.Errorf("Stored = %q, %v", got, err)
 	}
 	if got, err := Stored(env, "https://other.example.com"); err != nil || got != "" {
 		t.Errorf("Stored for another address = %q, %v", got, err)
 	}
-	if got, err := Stored(envOf(nil), "https://app.usespotlight.ai"); err != nil || got != "" {
+	if got, err := Stored(envOf(nil), "https://app.usespotlight.tech"); err != nil || got != "" {
 		t.Errorf("Stored with no home = %q, %v", got, err)
 	}
 }
@@ -238,7 +238,7 @@ func TestChooseNamesTheLoginsWhenThereAreSeveral(t *testing.T) {
 	dir := t.TempDir()
 	file, _ := Load(filepath.Join(dir, "credentials.json"))
 	_ = file.Put("https://staging.example.com", Login{Token: "tok_1"})
-	_ = file.Put("https://app.usespotlight.ai", Login{Token: "tok_2"})
+	_ = file.Put("https://app.usespotlight.tech", Login{Token: "tok_2"})
 	_ = file.Put("https://gone.example.com", Login{})
 	if err := file.Save(); err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func TestChooseNamesTheLoginsWhenThereAreSeveral(t *testing.T) {
 
 	_, err := Choose(envOf(map[string]string{DirVar: dir}), "")
 	var several SeveralLogins
-	if !errors.As(err, &several) || !slices.Equal(several.Addresses, []string{"https://app.usespotlight.ai", "https://staging.example.com"}) {
+	if !errors.As(err, &several) || !slices.Equal(several.Addresses, []string{"https://app.usespotlight.tech", "https://staging.example.com"}) {
 		t.Errorf("err = %v, want both logins named", err)
 	}
 }

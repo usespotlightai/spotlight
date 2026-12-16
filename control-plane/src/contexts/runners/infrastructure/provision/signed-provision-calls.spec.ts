@@ -85,7 +85,7 @@ const calls = (
     fetch,
     provision: new SignedProvisionCalls(
       {
-        spotlightUrl: 'https://app.usespotlight.ai',
+        spotlightUrl: 'https://app.usespotlight.tech',
         guard: new OutboundGuard(
           HostAllowList.listed(
             (settings.hosts ?? ['example.com', '*.example.com']).join(','),
@@ -172,7 +172,7 @@ describe('SignedProvisionCalls', () => {
         labels: ['sandbox'],
         image: 'ghcr.io/acme/widgets:1',
         runner: { id: 'runner_1', token: 'one-run-token', egress: null },
-        spotlightUrl: 'https://app.usespotlight.ai',
+        spotlightUrl: 'https://app.usespotlight.tech',
         claimBy: '2026-09-24T10:05:00.000Z',
       },
     });

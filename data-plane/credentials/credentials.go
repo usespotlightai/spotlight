@@ -15,7 +15,7 @@ import (
 const (
 	DirVar         = "SPOTLIGHT_CONFIG_DIR"
 	URLVar         = "SPOTLIGHT_URL"
-	DefaultAddress = "https://app.usespotlight.ai"
+	DefaultAddress = "https://app.usespotlight.tech"
 	xdgVar         = "XDG_CONFIG_HOME"
 	fileName       = "credentials.json"
 )
@@ -76,7 +76,7 @@ func Command(command, address string) string {
 func Address(raw string) (string, error) {
 	parsed, err := url.Parse(WithScheme(raw))
 	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
-		return "", fmt.Errorf("%q is not a Spotlight address. Use a URL such as https://app.usespotlight.ai", raw)
+		return "", fmt.Errorf("%q is not a Spotlight address. Use a URL such as https://app.usespotlight.tech", raw)
 	}
 
 	host, port := strings.ToLower(parsed.Hostname()), parsed.Port()

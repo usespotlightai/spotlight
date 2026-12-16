@@ -52,8 +52,8 @@ func TestAsksForTheTaskInTheWorkspace(t *testing.T) {
 func TestConnectsWithTheEditorLease(t *testing.T) {
 	lease := protocol.EditorConnection{SandboxID: "sandbox_1", Holder: "holder_1"}
 	for address, want := range map[string]string{
-		"https://app.usespotlight.ai": "wss://app.usespotlight.ai/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
-		"http://localhost:3000":       "ws://localhost:3000/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
+		"https://app.usespotlight.tech": "wss://app.usespotlight.tech/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
+		"http://localhost:3000":         "ws://localhost:3000/api/sandboxes/connect?holder=holder_1&sandbox=sandbox_1",
 	} {
 		got, err := socketURL(address, lease)
 		if err != nil || got != want {
@@ -61,8 +61,8 @@ func TestConnectsWithTheEditorLease(t *testing.T) {
 		}
 	}
 
-	got, err := connectionsURL("https://app.usespotlight.ai")
-	if err != nil || got != "https://app.usespotlight.ai/api/editor-connections" {
+	got, err := connectionsURL("https://app.usespotlight.tech")
+	if err != nil || got != "https://app.usespotlight.tech/api/editor-connections" {
 		t.Errorf("connectionsURL = %q, %v", got, err)
 	}
 }

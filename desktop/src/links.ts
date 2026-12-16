@@ -1,6 +1,6 @@
 export const SCHEME = 'spotlight';
 
-export const DEFAULT_ADDRESS = 'https://app.usespotlight.ai';
+export const DEFAULT_ADDRESS = 'https://app.usespotlight.tech';
 
 const SIGN_IN_HOSTS: Readonly<Record<string, readonly string[]>> = {
   'github.com': ['/login', '/session', '/sessions/'],

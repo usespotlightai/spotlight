@@ -165,7 +165,7 @@ export class EgressAuthorizationResponseDto {
   readonly workspaceId: string;
 
   @ApiProperty({
-    example: 'app.usespotlight.ai',
+    example: 'app.usespotlight.tech',
     description:
       'The host of the control plane URL the runner was handed. Before the runner has a run, egress allows it to connect only to this host',
   })
