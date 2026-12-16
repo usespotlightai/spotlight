@@ -128,21 +128,25 @@ export const judgeClaimOf = (
     return claim;
   }
 
-  const summary = themes
-    .map((each) => each.summary)
-    .filter((each) => claimCovers(claim, each))
-    .sort(
-      (one, other) => sharedWordsOf(claim, other) - sharedWordsOf(claim, one),
-    )[0];
+  const summary = firstOf(
+    themes
+      .map((each) => each.summary)
+      .filter((each) => claimCovers(claim, each))
+      .sort(
+        (one, other) => sharedWordsOf(claim, other) - sharedWordsOf(claim, one),
+      ),
+  );
 
   return summary === undefined
     ? claim
-    : (claims
-        .filter((each) => claimCovers(each, summary))
-        .sort(
-          (one, other) =>
-            sharedWordsOf(other, summary) - sharedWordsOf(one, summary),
-        )[0] ?? claim);
+    : (firstOf(
+        claims
+          .filter((each) => claimCovers(each, summary))
+          .sort(
+            (one, other) =>
+              sharedWordsOf(other, summary) - sharedWordsOf(one, summary),
+          ),
+      ) ?? claim);
 };
 
 const PRESENT: Readonly<Record<string, string>> = {
