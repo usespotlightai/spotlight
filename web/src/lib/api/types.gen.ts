@@ -5952,7 +5952,7 @@ export type UsageSettlingByTimeResponseDto = {
   settlesAt: string;
 };
 
-export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop' | 'slow-setup' | 'rediscovery' | 'wasted-order';
+export type UsageDetector = 'cost-outlier' | 'unused-skill' | 'context-pressure' | 'hand-off-bounce' | 'checks-after-hand-over' | 'needless-ask' | 'failing-tool-call' | 'ineffective-memory' | 'retry-loop' | 'slow-setup' | 'rediscovery' | 'wasted-order';
 
 /**
  * What the part is: text Spotlight writes the same for every finding, a value the runs measured, or a station

@@ -43,6 +43,7 @@ const STATION_BOUND_MODES: ReadonlySet<string> = new Set([
   'ineffective-memory',
   'hand-off-bounce',
   'checks-after-hand-over',
+  'needless-ask',
 ]);
 
 const stationBound = (failureMode: string): boolean =>

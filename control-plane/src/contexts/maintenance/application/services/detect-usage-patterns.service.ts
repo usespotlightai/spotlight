@@ -10,6 +10,7 @@ import type {
   MaintainedLine,
   MaintainedStation,
 } from '@maintenance/application/ports/lines.port';
+import type { StationAsksPort } from '@maintenance/application/ports/station-asks.port';
 import type { UsageDigestsPort } from '@maintenance/application/ports/usage-digests.port';
 import type {
   MemoryOwner,
@@ -64,6 +65,13 @@ import {
   runsBeforeOf,
 } from '@maintenance/domain/services/usage-detectors/ineffective-memory';
 import {
+  ASKS_READ,
+  answersToRead,
+  asksReadSince,
+  needlessAskFindings,
+  needlessAskSettling,
+} from '@maintenance/domain/services/usage-detectors/needless-ask';
+import {
   earlyReadsReadOf,
   earlyReadsReadSince,
   rediscoveryFindings,
@@ -95,6 +103,10 @@ import type { EarlyReadsRead } from '@maintenance/domain/value-objects/early-rea
 import type { SendBackReason } from '@maintenance/domain/value-objects/hand-off-run';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { SetupTimesRead } from '@maintenance/domain/value-objects/setup-time';
+import type {
+  AnswerReading,
+  AsksRead,
+} from '@maintenance/domain/value-objects/station-ask';
 import {
   isUsageRunsDetector,
   type UsageDetector,
@@ -137,6 +149,7 @@ interface FixingPattern {
 
 const STATION_SWEPT_DETECTORS = [
   'checks-after-hand-over',
+  'needless-ask',
   'failing-tool-call',
   'ineffective-memory',
   'retry-loop',
@@ -229,6 +242,7 @@ export class DetectUsagePatterns {
     private readonly runs: UsageRunsPort,
     private readonly handOffs: HandOffsPort,
     private readonly checks: HandedOverChecksPort,
+    private readonly asks: StationAsksPort,
     private readonly digests: UsageDigestsPort,
     private readonly memories: UsageMemoriesPort,
     private readonly corrections: CorrectionRepository,
@@ -298,6 +312,13 @@ export class DetectUsagePatterns {
             current.byStation['checks-after-hand-over'].get(id) ?? [],
           ),
         );
+        await step((current) =>
+          this.sweptAsks(
+            line,
+            station,
+            current.byStation['needless-ask'].get(id) ?? [],
+          ),
+        );
       }
       await step((current) =>
         this.sweptDigests(line, station, {
@@ -339,6 +360,7 @@ export class DetectUsagePatterns {
     const handOffs: Pattern[] = [];
     const byStation: Record<StationSweptDetector, Map<string, Pattern[]>> = {
       'checks-after-hand-over': new Map(),
+      'needless-ask': new Map(),
       'failing-tool-call': new Map(),
       'ineffective-memory': new Map(),
       'retry-loop': new Map(),
@@ -720,6 +742,104 @@ export class DetectUsagePatterns {
       findings: causedIn(station, detected.findings),
       now,
     });
+  }
+
+  private async sweptAsks(
+    line: MaintainedLine,
+    station: MaintainedStation,
+    known: readonly Pattern[],
+  ): Promise<void> {
+    const place = {
+      workspaceId: line.workspaceId,
+      teamId: line.teamId,
+      stationId: station.id,
+    };
+    const now = this.clock.now();
+    const fixing = fixingOf(known);
+    const read = await this.asks.askedBetween(place, {
+      after: asksReadSince(
+        now,
+        fixing.map((each) => each.fixingSince),
+      ),
+      until: now,
+      ...ASKS_READ,
+    });
+
+    if (read.kind === 'cut') {
+      this.reportedCut({
+        line,
+        detector: 'needless-ask',
+        stationId: station.id,
+        cap: read.cap,
+      });
+    }
+    const answers = await this.answersOf(read);
+
+    for (const { pattern, progress, fixingSince } of fixing) {
+      await this.reported(() =>
+        this.savedWhenChanged(
+          pattern,
+          pattern.settledBy(
+            needlessAskSettling({
+              station,
+              read,
+              answers,
+              progress,
+              fixingSince,
+              now,
+            }),
+            now,
+          ),
+        ),
+      );
+    }
+
+    const detected = needlessAskFindings({ station, read, answers, now });
+
+    if (detected.kind === 'unmeasured') {
+      return;
+    }
+
+    await this.measuredAndAdded({
+      line,
+      known,
+      measures: (pattern) => pattern.state !== 'fixing',
+      findings: detected.findings,
+      now,
+    });
+  }
+
+  // How maintenance's classification read each person's answer to an ask; one not classified yet is left out until it is.
+  private async answersOf(read: AsksRead): Promise<AnswerReading[]> {
+    const wanted = answersToRead(read);
+    const taskIds = [
+      ...new Map(
+        wanted.map((each) => [each.taskId.value, each.taskId]),
+      ).values(),
+    ];
+
+    if (taskIds.length === 0) {
+      return [];
+    }
+
+    const keys = new Set(
+      wanted.map((each) => `${each.taskId.value}:${each.position}`),
+    );
+
+    return (await this.corrections.ofTasks(taskIds)).flatMap((each) =>
+      each.source === 'message' &&
+      each.classified &&
+      keys.has(`${each.taskId.value}:${each.notePosition}`)
+        ? [
+            {
+              taskId: each.taskId,
+              position: each.notePosition ?? -1,
+              corrects: each.faultsItsRun,
+              text: each.text,
+            },
+          ]
+        : [],
+    );
   }
 
   private async sweptDigests(

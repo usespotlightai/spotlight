@@ -21,6 +21,7 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'unused-skill': 'Unused skill or tool',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
+  'needless-ask': 'Needless ask',
   'failing-tool-call': 'Failing tool call',
   'retry-loop': 'Retry loop',
   'ineffective-memory': 'Memory with no effect',

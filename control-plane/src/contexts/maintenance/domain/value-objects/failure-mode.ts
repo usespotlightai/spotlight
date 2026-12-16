@@ -54,6 +54,10 @@ export const FAILURE_MODES = {
     gate: 'no',
     why: 'the checks run after the hand-over, which a replay never reaches',
   },
+  'needless-ask': {
+    gate: 'no',
+    why: 'a replay asks no person, so only live runs show it',
+  },
   'ineffective-memory': {
     gate: 'no',
     why: 'whether a memory helps shows only over many live runs',

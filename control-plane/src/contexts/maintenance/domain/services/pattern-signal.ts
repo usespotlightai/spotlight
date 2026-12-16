@@ -195,6 +195,7 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
     case 'unused-skill':
     case 'hand-off-bounce':
     case 'checks-after-hand-over':
+    case 'needless-ask':
     case 'ineffective-memory':
       return unobservable(FAILURE_MODES[finding.detector].why);
   }

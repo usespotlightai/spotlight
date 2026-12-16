@@ -16,6 +16,7 @@ export const USAGE_DETECTORS = [
   ...USAGE_RUNS_DETECTORS,
   'hand-off-bounce',
   'checks-after-hand-over',
+  'needless-ask',
   'failing-tool-call',
   'ineffective-memory',
   'retry-loop',
@@ -133,6 +134,12 @@ export const USAGE_DETECTOR_RULES = {
     type: 'codebase',
     subject: 'check',
     evidence: { runs: 3, tasks: 3 },
+    settle: { kind: 'time', withinMs: 14 * DAY_MS },
+  },
+  'needless-ask': {
+    type: 'station',
+    subject: 'none',
+    evidence: { runs: 5, tasks: 3 },
     settle: { kind: 'time', withinMs: 14 * DAY_MS },
   },
   'failing-tool-call': {
