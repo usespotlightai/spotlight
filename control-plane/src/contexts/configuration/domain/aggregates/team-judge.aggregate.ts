@@ -1,0 +1,190 @@
+import { TeamJudgeCreated } from '@configuration/domain/events/team-judge-created.event';
+import { TeamJudgeDeleted } from '@configuration/domain/events/team-judge-deleted.event';
+import { TeamJudgeUpdated } from '@configuration/domain/events/team-judge-updated.event';
+import { InvalidTeamJudgeError } from '@configuration/domain/exceptions/invalid-team-judge.error';
+import { TeamJudgeVersionConflictError } from '@configuration/domain/exceptions/team-judge-version-conflict.error';
+import type { JudgeHarnessCheck } from '@configuration/domain/services/judge-harness-check';
+import type { JudgeChoice } from '@configuration/domain/value-objects/judge-choice.vo';
+import type { TeamJudgeId } from '@configuration/domain/value-objects/team-judge-id.vo';
+import { EventRecorder } from '@shared-kernel/domain/event-recorder';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
+import type { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+
+interface Props {
+  readonly id: TeamJudgeId;
+  readonly teamId: TeamId;
+  readonly choice: JudgeChoice;
+  readonly version: number;
+}
+
+interface State extends Props {
+  readonly deleted: boolean;
+}
+
+/** What the team's judge may run on: a profile of the team, on a harness, model and effort a runner can start. */
+export interface JudgeSetting {
+  readonly choice: JudgeChoice;
+  readonly profiles: readonly ProfileKey[];
+  readonly harnesses: JudgeHarnessCheck;
+}
+
+const rejectUnusable = ({
+  choice,
+  profiles,
+  harnesses,
+}: JudgeSetting): void => {
+  if (!profiles.some((each) => each.equals(choice.profile))) {
+    throw new InvalidTeamJudgeError(
+      'profile',
+      `The team has no harness profile ${choice.profile.value}.`,
+    );
+  }
+
+  const problem = harnesses.problemOf(choice);
+
+  if (problem) {
+    throw new InvalidTeamJudgeError(problem.field, problem.reason);
+  }
+};
+
+/** The one judge of a team's replays: every judging session for the team runs on it, whatever the judged run ran on. */
+export class TeamJudge extends EventRecorder {
+  private constructor(private readonly state: State) {
+    super();
+  }
+
+  static set(
+    input: JudgeSetting & { id: TeamJudgeId; teamId: TeamId; by: ChangeActor },
+  ): TeamJudge {
+    rejectUnusable(input);
+
+    const created = new TeamJudge({
+      id: input.id,
+      teamId: input.teamId,
+      choice: input.choice,
+      version: 0,
+      deleted: false,
+    });
+
+    created.record(
+      new TeamJudgeCreated(
+        created.id,
+        created.teamId,
+        ConfigurationChange.created(created.whatChanged, input.by),
+      ),
+    );
+
+    return created;
+  }
+
+  static rehydrate(input: Props): TeamJudge {
+    if (input.version < 1) {
+      throw new InconsistentStateError(
+        'team judge',
+        'was stored without a version',
+      );
+    }
+
+    return new TeamJudge({ ...input, deleted: false });
+  }
+
+  assertVersion(version: number): void {
+    if (version !== this.version) {
+      throw new TeamJudgeVersionConflictError();
+    }
+  }
+
+  update(setting: JudgeSetting, by: ChangeActor): TeamJudge {
+    this.guardLive();
+    rejectUnusable(setting);
+
+    if (setting.choice.equals(this.choice)) {
+      return this;
+    }
+
+    const updated = this.with({ choice: setting.choice });
+
+    updated.record(
+      new TeamJudgeUpdated(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(this.whatChanged, by),
+      ),
+    );
+
+    return updated;
+  }
+
+  delete(by: ChangeActor): TeamJudge {
+    this.guardLive();
+
+    const deleted = this.with({ deleted: true });
+
+    deleted.record(
+      new TeamJudgeDeleted(
+        this.id,
+        this.teamId,
+        ConfigurationChange.deleted(this.whatChanged, by),
+      ),
+    );
+
+    return deleted;
+  }
+
+  /** Whether the judge runs with this harness profile. */
+  runsWith(profile: ProfileKey): boolean {
+    return this.choice.profile.equals(profile);
+  }
+
+  get id(): TeamJudgeId {
+    return this.state.id;
+  }
+
+  get teamId(): TeamId {
+    return this.state.teamId;
+  }
+
+  get choice(): JudgeChoice {
+    return this.state.choice;
+  }
+
+  get version(): number {
+    return this.state.version;
+  }
+
+  get isNew(): boolean {
+    return this.state.version === 0;
+  }
+
+  get isDeleted(): boolean {
+    return this.state.deleted;
+  }
+
+  private get whatChanged() {
+    return {
+      resource: 'team-judge' as const,
+      id: this.id.value,
+      key: 'judge',
+    };
+  }
+
+  private with(change: Partial<State>): TeamJudge {
+    const next = new TeamJudge({ ...this.state, ...change });
+
+    next.inheritEvents(this);
+
+    return next;
+  }
+
+  private guardLive(): void {
+    if (this.isDeleted) {
+      throw new InconsistentStateError(
+        'team judge',
+        'was changed after it was deleted',
+      );
+    }
+  }
+}

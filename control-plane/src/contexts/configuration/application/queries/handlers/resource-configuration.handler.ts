@@ -9,8 +9,10 @@ import type { IntegrationConfigsPort } from '@configuration/application/ports/in
 import type { SkillResourcesPort } from '@configuration/application/ports/skill-resources.port';
 import type { ResourceConfigurationQuery } from '@configuration/application/queries/resource-configuration.query';
 import type { ExportableConfigurations } from '@configuration/application/services/exportable-configurations.service';
+import type { TeamJudgeRepository } from '@configuration/domain/repositories/team-judge.repository';
 import { HarnessProfileId } from '@configuration/domain/value-objects/harness-profile-id.vo';
 import { SkillDefinitionId } from '@configuration/domain/value-objects/skill-definition-id.vo';
+import { TeamJudgeId } from '@configuration/domain/value-objects/team-judge-id.vo';
 import type { OidcTrustConfigurationPort } from '@identity/application/ports/oidc-trust-configuration.port';
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
@@ -50,6 +52,7 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
     private readonly runners: RunnerConfigurationPort,
     private readonly oidcTrusts: OidcTrustConfigurationPort,
     private readonly configurations: ExportableConfigurations,
+    private readonly judges: TeamJudgeRepository,
   ) {}
 
   async execute(
@@ -103,6 +106,10 @@ export class ResourceConfigurationHandler implements QueryHandlerPort<
       case 'harness-profile':
         return this.teamWorkspaceOf(
           await this.profiles.withId(HarnessProfileId.of(id)),
+        );
+      case 'team-judge':
+        return this.teamWorkspaceOf(
+          await this.judges.withId(TeamJudgeId.of(id)),
         );
       case 'secret':
         return workspaceIdOf(await this.secrets.withId(id));

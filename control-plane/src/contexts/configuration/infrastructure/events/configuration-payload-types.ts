@@ -4,12 +4,16 @@ import { HarnessProfileUpdated } from '@configuration/domain/events/harness-prof
 import { SkillCreated } from '@configuration/domain/events/skill-created.event';
 import { SkillDeleted } from '@configuration/domain/events/skill-deleted.event';
 import { SkillUpdated } from '@configuration/domain/events/skill-updated.event';
+import { TeamJudgeCreated } from '@configuration/domain/events/team-judge-created.event';
+import { TeamJudgeDeleted } from '@configuration/domain/events/team-judge-deleted.event';
+import { TeamJudgeUpdated } from '@configuration/domain/events/team-judge-updated.event';
 import { TerraformStateDeleted } from '@configuration/domain/events/terraform-state-deleted.event';
 import { TerraformStateLockReleased } from '@configuration/domain/events/terraform-state-lock-released.event';
 import { TerraformStateWritten } from '@configuration/domain/events/terraform-state-written.event';
 import { DefinedSkillKey } from '@configuration/domain/value-objects/defined-skill-key.vo';
 import { HarnessCompatibility } from '@configuration/domain/value-objects/harness-compatibility.vo';
 import { HarnessProfileId } from '@configuration/domain/value-objects/harness-profile-id.vo';
+import { JudgeChoice } from '@configuration/domain/value-objects/judge-choice.vo';
 import { KnownSecrets } from '@configuration/domain/value-objects/known-secrets.vo';
 import { McpServer } from '@configuration/domain/value-objects/mcp-server.vo';
 import { PermissionRule } from '@configuration/domain/value-objects/permission-rule.vo';
@@ -28,6 +32,7 @@ import { StateSnapshot } from '@configuration/domain/value-objects/state-snapsho
 import { StateVersionId } from '@configuration/domain/value-objects/state-version-id.vo';
 import { StateVersion } from '@configuration/domain/value-objects/state-version.vo';
 import { StationUses } from '@configuration/domain/value-objects/station-uses.vo';
+import { TeamJudgeId } from '@configuration/domain/value-objects/team-judge-id.vo';
 import { TerraformStateId } from '@configuration/domain/value-objects/terraform-state-id.vo';
 
 export const CONFIGURATION_PAYLOAD_TYPES = [
@@ -50,6 +55,11 @@ export const CONFIGURATION_PAYLOAD_TYPES = [
   HarnessProfileCreated,
   HarnessProfileUpdated,
   HarnessProfileDeleted,
+  TeamJudgeId,
+  JudgeChoice,
+  TeamJudgeCreated,
+  TeamJudgeUpdated,
+  TeamJudgeDeleted,
   TerraformStateId,
   StateName,
   StateLock,

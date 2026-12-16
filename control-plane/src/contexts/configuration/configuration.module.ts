@@ -1,5 +1,6 @@
 import { STATION_SOURCE_EDITS } from '@configuration/application/ports/station-source-edits.port';
 import { TEAM_CONFIGURATION } from '@configuration/application/ports/team-configuration.port';
+import { TEAM_JUDGE_READINGS } from '@configuration/application/ports/team-judge-readings.port';
 import { TEAM_SKILL_KEYS } from '@configuration/application/ports/team-skill-keys.port';
 import {
   CONFIGURATION_CONTROLLERS,
@@ -40,6 +41,7 @@ const BINDINGS = contextBindings([
     STATION_SOURCE_EDITS,
     TEAM_SKILL_KEYS,
     TEAM_CONFIGURATION,
+    TEAM_JUDGE_READINGS,
     ...BINDINGS.exposedTokens,
   ],
 })

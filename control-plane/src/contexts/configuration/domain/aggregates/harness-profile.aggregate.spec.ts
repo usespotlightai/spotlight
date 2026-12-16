@@ -3,6 +3,7 @@ import { HarnessProfileCreated } from '@configuration/domain/events/harness-prof
 import { HarnessProfileDeleted } from '@configuration/domain/events/harness-profile-deleted.event';
 import { HarnessProfileUpdated } from '@configuration/domain/events/harness-profile-updated.event';
 import { HarnessProfileInUseError } from '@configuration/domain/exceptions/harness-profile-in-use.error';
+import { HarnessProfileJudgesError } from '@configuration/domain/exceptions/harness-profile-judges.error';
 import { HarnessProfileVersionConflictError } from '@configuration/domain/exceptions/harness-profile-version-conflict.error';
 import { IncompatibleHarnessProfileError } from '@configuration/domain/exceptions/incompatible-harness-profile.error';
 import { MissingSecretsError } from '@configuration/domain/exceptions/missing-secrets.error';
@@ -129,10 +130,18 @@ describe('HarnessProfile', () => {
   });
 
   it('will not be deleted while a station names it', () => {
-    expect(() => stored().delete(NAMED, BY)).toThrow(HarnessProfileInUseError);
-    expect(() => stored().delete(NAMED, BY)).toThrow(
+    expect(() => stored().delete(NAMED, null, BY)).toThrow(
+      HarnessProfileInUseError,
+    );
+    expect(() => stored().delete(NAMED, null, BY)).toThrow(
       /delivery\/implementation/,
     );
+  });
+
+  it("will not be deleted while it is the team's judge profile", () => {
+    expect(() =>
+      stored().delete(StationUses.none(), ProfileKey.of('careful'), BY),
+    ).toThrow(HarnessProfileJudgesError);
   });
 
   it('is deleted when no station names it, and cannot change after', () => {
@@ -144,6 +153,7 @@ describe('HarnessProfile', () => {
           station: StationKey.of('implementation'),
         },
       ]),
+      null,
       BY,
     );
 

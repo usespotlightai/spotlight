@@ -137,6 +137,7 @@ const PLACE: Readonly<Record<ExportableResourceDto['kind'], number>> = {
   integration: 11,
   hook: 12,
   'harness-profile': 13,
+  'team-judge': 14,
 };
 
 const teamOf = (resource: ExportableResourceDto): string => {
@@ -1231,6 +1232,14 @@ const rendered = (
       return hook(resource, importedAs, refer);
     case 'harness-profile':
       return profile(resource, importedAs, refer);
+    case 'team-judge':
+      return withImportBlock(resource, nameOf(resource.teamKey), importedAs, [
+        ...refer.owner(resource),
+        attribute('harness', resource.harness),
+        attribute('profile', refer.profile(resource.teamKey, resource.profile)),
+        attribute('model', resource.model),
+        attribute('effort', resource.effort),
+      ]);
   }
 };
 

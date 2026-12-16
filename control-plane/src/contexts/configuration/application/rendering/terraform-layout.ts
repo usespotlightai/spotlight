@@ -46,6 +46,8 @@ export const terraformFileOf = (resource: ExportableResourceDto): string => {
       return 'runners.tf';
     case 'team':
       return `team-${resource.key}.tf`;
+    case 'team-judge':
+      return `team-${resource.teamKey}.tf`;
     case 'line':
       return `line-${resource.teamKey}-${resource.key}.tf`;
     case 'integration':

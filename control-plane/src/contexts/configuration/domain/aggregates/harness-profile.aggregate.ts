@@ -2,6 +2,7 @@ import { HarnessProfileCreated } from '@configuration/domain/events/harness-prof
 import { HarnessProfileDeleted } from '@configuration/domain/events/harness-profile-deleted.event';
 import { HarnessProfileUpdated } from '@configuration/domain/events/harness-profile-updated.event';
 import { HarnessProfileInUseError } from '@configuration/domain/exceptions/harness-profile-in-use.error';
+import { HarnessProfileJudgesError } from '@configuration/domain/exceptions/harness-profile-judges.error';
 import { HarnessProfileVersionConflictError } from '@configuration/domain/exceptions/harness-profile-version-conflict.error';
 import { IncompatibleHarnessProfileError } from '@configuration/domain/exceptions/incompatible-harness-profile.error';
 import { MissingSecretsError } from '@configuration/domain/exceptions/missing-secrets.error';
@@ -153,13 +154,22 @@ export class HarnessProfile extends EventRecorder {
     return updated;
   }
 
-  delete(named: StationUses<ProfileKey>, by: ChangeActor): HarnessProfile {
+  /** Deletes the profile, unless a station names it or the team's judge runs with it. */
+  delete(
+    named: StationUses<ProfileKey>,
+    judgeProfile: ProfileKey | null,
+    by: ChangeActor,
+  ): HarnessProfile {
     this.guardLive();
 
     const using = named.of(this.key);
 
     if (!using.isEmpty) {
       throw new HarnessProfileInUseError(this.key.value, using);
+    }
+
+    if (judgeProfile?.equals(this.key)) {
+      throw new HarnessProfileJudgesError(this.key.value);
     }
 
     return this.cascadeDelete(by);

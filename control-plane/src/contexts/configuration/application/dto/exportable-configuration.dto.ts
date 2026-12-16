@@ -25,6 +25,7 @@ export const EXPORTABLE_KINDS = [
   'runner-pool',
   'egress',
   'workspace-runners',
+  'team-judge',
 ] as const;
 
 export type ExportableKind = (typeof EXPORTABLE_KINDS)[number];
@@ -151,6 +152,13 @@ export type ExportableResourceDto =
       readonly signing: HookConfigSigning | null;
       readonly failure: string | null;
       readonly timeoutSeconds: number | null;
+    })
+  | (TeamOwned & {
+      readonly kind: 'team-judge';
+      readonly harness: string;
+      readonly profile: string;
+      readonly model: string;
+      readonly effort: string;
     })
   | (TeamOwned & {
       readonly kind: 'harness-profile';

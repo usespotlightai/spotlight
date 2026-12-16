@@ -121,6 +121,22 @@ rest out. Then adapt it:
   statements that a good run at that station makes true, each checkable from
   the change alone. Write no claim that starts with "when" or "if". Give each
   claim one fact.
+- a `spotlight_team_judge` for the team, which every judging session runs
+  on. Spotlight has no default, and judges nothing until it is set. If the
+  team has a harness profile it uses with Claude Code, write:
+
+  ```hcl
+  resource "spotlight_team_judge" "<team>" {
+    team_id = spotlight_team.<team>.id
+    harness = "claude-code"
+    profile = spotlight_harness_profile.<team>_<profile>.key
+    model   = "opus"
+    effort  = "high"
+  }
+  ```
+
+  Otherwise ask the person which harness, profile, model and effort judges.
+
 - a `replay_check` block on each line with an agent: `max_regressions = 0`,
   `ceiling = 10`, `currency = "USD"` and `min_gain = 0.1`, unless the team
   asks for other values

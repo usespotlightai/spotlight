@@ -43,6 +43,7 @@ const COLLECTION_OF: Readonly<Record<ExportableKind, string>> = {
   'runner-pool': 'runner-pools',
   egress: 'egresses',
   'workspace-runners': 'workspace-runners',
+  'team-judge': 'team-judges',
 };
 
 const kindIn = (collection: string): ExportableKind | undefined =>

@@ -58,6 +58,21 @@ export const harnessProfile = pgTable(
   (table) => [unique().on(table.teamId, table.key)],
 );
 
+// The team's replay judge: one per team, with no default, so a team without one has its judging held.
+export const teamJudge = pgTable('team_judge', {
+  id: text('id').primaryKey(),
+  teamId: text('team_id').notNull().unique(),
+  harness: text('harness').notNull(),
+  profile: text('profile').notNull(),
+  model: text('model').notNull(),
+  effort: text('effort').notNull(),
+  version: integer('version').notNull().default(1),
+  updatedAt: timestamptz('updated_at')
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
 export interface StateLockRow {
   readonly id: string;
   readonly info: Record<string, unknown>;

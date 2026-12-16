@@ -19,8 +19,12 @@ import { ResourceConfigurationQuery } from '@configuration/application/queries/r
 import { WorkspaceConfigurationQuery } from '@configuration/application/queries/workspace-configuration.query';
 import { ExportableConfigurations } from '@configuration/application/services/exportable-configurations.service';
 import type { HarnessProfileViews } from '@configuration/application/services/harness-profile-views.service';
+import { TeamJudge } from '@configuration/domain/aggregates/team-judge.aggregate';
+import type { TeamJudgeRepository } from '@configuration/domain/repositories/team-judge.repository';
 import { HarnessProfileId } from '@configuration/domain/value-objects/harness-profile-id.vo';
+import { JudgeChoice } from '@configuration/domain/value-objects/judge-choice.vo';
 import { ProfileSettings } from '@configuration/domain/value-objects/profile-settings.vo';
+import { TeamJudgeId } from '@configuration/domain/value-objects/team-judge-id.vo';
 import type {
   OidcTrustConfigurationPort,
   OidcTrustView,
@@ -41,6 +45,9 @@ import type {
 import type { RunnerConfigurationPort } from '@runners/application/ports/runner-configuration.port';
 import type { SecretConfigurationPort } from '@secrets/application/ports/secret-configuration.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
+import { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { TokenPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
 import { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
@@ -368,6 +375,26 @@ const handlers = (over: { permitted?: boolean } = {}) => {
       id === OIDC_TRUST.id ? OIDC_TRUST : null,
     ),
   } satisfies OidcTrustConfigurationPort;
+  const JUDGE = TeamJudge.rehydrate({
+    id: TeamJudgeId.of('judge_core'),
+    teamId: CORE.id,
+    choice: JudgeChoice.of({
+      harness: HarnessId.of('claude-code'),
+      profile: ProfileKey.of('careful'),
+      model: HarnessModel.of('opus'),
+      effort: Effort.of('high'),
+    }),
+    version: 1,
+  });
+  const judges = {
+    withId: vi.fn(async (id: TeamJudgeId) =>
+      id.equals(JUDGE.id) ? JUDGE : null,
+    ),
+    ofTeam: vi.fn(async (teamId: TeamId) =>
+      teamId.equals(CORE.id) ? JUDGE : null,
+    ),
+    save: vi.fn(async () => {}),
+  } satisfies TeamJudgeRepository;
   const configurations = new ExportableConfigurations(
     teams,
     lines,
@@ -377,6 +404,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
     hooks,
     profiles,
     profileViews,
+    judges,
     secrets,
     runners,
     oidcTrusts,
@@ -405,6 +433,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
       runners,
       oidcTrusts,
       configurations,
+      judges,
     ),
   };
 };
@@ -449,6 +478,7 @@ describe('WorkspaceConfigurationHandler', () => {
         'hook core/audit',
         'harness-profile core/careful',
         'harness-profile core/quick',
+        'team-judge core',
         'team ops',
         'skill ops/grafana',
         'integration ops/linear',
@@ -490,6 +520,7 @@ describe('ResourceConfigurationHandler', () => {
     ['integration', 'integration_linear', 'ops/linear'],
     ['hook', 'hook_audit', 'core/audit'],
     ['harness-profile', 'profile_careful', 'core/careful'],
+    ['team-judge', 'judge_core', 'core'],
     ['secret', 'secret_1', 'LINEAR_API_KEY'],
     ['oidc-trust', 'oidc_trust_1', 'github-main'],
     ['runner-trust', 'trust_1', 'cluster'],
