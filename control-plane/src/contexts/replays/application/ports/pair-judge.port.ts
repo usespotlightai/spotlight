@@ -1,6 +1,7 @@
 import type {
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
@@ -27,7 +28,9 @@ export interface PairJudgeOrder {
 
 export interface PairJudgePort {
   /** Answers waiting while a judging session has not submitted its verdict. */
-  judge(order: PairJudgeOrder): Promise<PairJudgment | SessionWaiting>;
+  judge(
+    order: PairJudgeOrder,
+  ): Promise<PairJudgment | SessionWaiting | SessionRefused>;
 
   /** The round a settled session judged a pass of, or null when it judged no pair for replays. */
   roundOf(session: SettledSession): SideBySideJudgingRound | null;

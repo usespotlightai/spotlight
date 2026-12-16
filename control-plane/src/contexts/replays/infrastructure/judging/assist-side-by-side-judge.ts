@@ -4,6 +4,7 @@ import type {
   SessionFailed,
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type {
   SideBySideJudgeAnswer,
@@ -176,7 +177,9 @@ export class AssistSideBySideJudge implements SideBySideJudgeSessionsPort {
 
   async judgePair(
     request: SideBySideJudgeRequest,
-  ): Promise<SideBySideJudgeAnswer | SessionFailed | SessionWaiting> {
+  ): Promise<
+    SideBySideJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
+  > {
     const answer = resultOf(
       await this.sessions.request({
         workspaceId: request.workspaceId,

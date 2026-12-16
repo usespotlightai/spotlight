@@ -9,4 +9,7 @@ export interface JudgeHarnessProblem {
 /** Why no runner can start the judge's harness, model and effort, or null when one can. */
 export interface JudgeHarnessCheck {
   problemOf(choice: JudgeChoice): JudgeHarnessProblem | null;
+
+  /** The names of the workspace secrets the harness signs in with, which runs give it whatever its profile says. */
+  keysOf(harness: string): readonly string[];
 }

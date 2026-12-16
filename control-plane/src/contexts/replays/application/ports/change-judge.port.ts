@@ -1,6 +1,7 @@
 import type {
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
@@ -25,7 +26,9 @@ export interface ChangeJudgeOrder {
 }
 
 export interface ChangeJudgePort {
-  judge(order: ChangeJudgeOrder): Promise<ChangeJudgment | SessionWaiting>;
+  judge(
+    order: ChangeJudgeOrder,
+  ): Promise<ChangeJudgment | SessionWaiting | SessionRefused>;
 
   roundOf(session: SettledSession): ChangeJudgingRound | null;
 }

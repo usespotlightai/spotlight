@@ -1,4 +1,5 @@
 import { HarnessProfileMapper } from '@configuration/application/mappers/harness-profile.mapper';
+import { judgeOptionOf } from '@configuration/application/mappers/judge-profile-option';
 import type {
   JudgeProfileSettings,
   TeamJudgeReading,
@@ -51,7 +52,7 @@ export class TeamJudgeReadings implements TeamJudgeReadingsPort {
     };
     const profiles = await this.profiles.ofTeam(teamId);
     const problem = judge.problemWith(
-      profiles.map((each) => each.key),
+      profiles.map(judgeOptionOf),
       this.harnesses,
     );
     const profile = profiles.find((each) => judge.runsWith(each.key));

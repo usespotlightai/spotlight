@@ -1,5 +1,6 @@
 import {
   A_JUDGE,
+  A_JUDGE_PROFILE,
   judgesReading,
 } from '@replays/application/ports/judges.fake-spec';
 import {
@@ -9,6 +10,8 @@ import {
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { NOW } from '@replays/domain/replays.fake-spec';
+import { InMemoryJudgeRefusals } from '@replays/domain/repositories/judge-refusal.fake-spec';
+import { judgeStampOf } from '@replays/domain/value-objects/team-judge.vo';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
@@ -41,6 +44,7 @@ const working = async (
   atCeiling: () => boolean = () => false,
   reading?: () => JudgeReading,
   judgedBy: string | null = null,
+  refusals = new InMemoryJudgeRefusals(),
 ) => {
   const judgings = new InMemoryChangeJudgings();
   await judgings.add(
@@ -60,6 +64,7 @@ const working = async (
     judge,
     { stopsJudging: async () => atCeiling() },
     judgesReading(reading),
+    refusals,
     { now: at, sleep: async () => {} },
     { inTransaction: (run) => run() },
     logger,
@@ -242,5 +247,27 @@ describe('WorkChangeJudgings', () => {
 
     expect(judge.orders).toHaveLength(0);
     expect(judging?.failure?.code).toBe('judge-changed');
+  });
+  it('holds the judging and records the refusal when runs refuse the judge’s run, never failing it', async () => {
+    const judge = new FakeChangeJudge();
+    judge.refusing = true;
+    const refusals = new InMemoryJudgeRefusals();
+
+    const { judging } = await working(
+      judge,
+      () => NOW,
+      () => false,
+      undefined,
+      null,
+      refusals,
+    );
+
+    expect(judging?.failure).toBeNull();
+    expect(judging?.job?.nextAttemptAt).toEqual(
+      new Date(NOW.getTime() + HOLD_MS),
+    );
+    expect((await refusals.ofTeam(TeamId.of('team_1')))?.stamp).toBe(
+      judgeStampOf(A_JUDGE, A_JUDGE_PROFILE),
+    );
   });
 });

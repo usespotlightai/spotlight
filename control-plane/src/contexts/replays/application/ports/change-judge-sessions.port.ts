@@ -2,6 +2,7 @@ import type {
   SessionFailed,
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type { Verdict } from '@replays/domain/services/grounded-verdict';
 import type {
@@ -50,7 +51,9 @@ export interface ChangeJudgeAnswer {
 export interface ChangeJudgeSessionsPort {
   judge(
     request: ChangeJudgeRequest,
-  ): Promise<ChangeJudgeAnswer | SessionFailed | SessionWaiting>;
+  ): Promise<
+    ChangeJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
+  >;
 
   roundOf(session: SettledSession): ChangeJudgingRound | null;
 }

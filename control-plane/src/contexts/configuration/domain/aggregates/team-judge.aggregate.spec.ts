@@ -28,14 +28,21 @@ const choice = (profile = 'careful', effort = 'high') =>
     effort: Effort.of(effort),
   });
 
-const RUNNABLE: JudgeHarnessCheck = { problemOf: () => null };
+const RUNNABLE: JudgeHarnessCheck = {
+  problemOf: () => null,
+  keysOf: () => ['ANTHROPIC_API_KEY'],
+};
 
 const setting = (
   picked = choice(),
   harnesses: JudgeHarnessCheck = RUNNABLE,
+  carefulSandbox: readonly string[] = [],
 ) => ({
   choice: picked,
-  profiles: [ProfileKey.of('careful'), ProfileKey.of('quick')],
+  profiles: [
+    { key: ProfileKey.of('careful'), sandboxVariables: carefulSandbox },
+    { key: ProfileKey.of('quick'), sandboxVariables: [] },
+  ],
   harnesses,
 });
 
@@ -49,6 +56,30 @@ describe('TeamJudge', () => {
     expect(set.isNew).toBe(true);
     expect(set.runsWith(ProfileKey.of('careful'))).toBe(true);
     expect(set.pullEvents()).toEqual([expect.any(TeamJudgeCreated)]);
+  });
+
+  it('refuses a profile whose harness sign-in only reaches the sandbox, which a judge does not get', () => {
+    expect(() =>
+      TeamJudge.set({
+        ...setting(choice(), RUNNABLE, ['GH_TOKEN', 'ANTHROPIC_API_KEY']),
+        id: ID,
+        teamId: TEAM,
+        by: BY,
+      }),
+    ).toThrow(
+      'A judge gets no sandbox env, so store ANTHROPIC_API_KEY as a workspace secret of that name.',
+    );
+  });
+
+  it('sets the judge on a profile whose sandbox carries other variables, which the judge does without', () => {
+    expect(
+      TeamJudge.set({
+        ...setting(choice(), RUNNABLE, ['GH_TOKEN']),
+        id: ID,
+        teamId: TEAM,
+        by: BY,
+      }).isNew,
+    ).toBe(true);
   });
 
   it('refuses a profile the team does not have', () => {
@@ -84,6 +115,7 @@ describe('TeamJudge', () => {
     expect(() =>
       TeamJudge.set({
         ...setting(choice(), {
+          keysOf: () => [],
           problemOf: () => ({
             field: 'harness',
             reason: 'No runner offers claude-code.',

@@ -25,7 +25,6 @@ import { eventually } from './support/eventually';
 import { requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
-import { seatTeam } from './support/team';
 
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const SET_THE_JUDGE = "Set the team's judge in Terraform.";
@@ -67,15 +66,38 @@ const as = (user: string) => ({
 
 // A team with a line and a work station, and the people seated on it; its judge is whatever the test sets.
 const aTeam = async () => {
-  const id = randomUUID();
-  const seat = await seatTeam(db, id);
+  const workspaceId = randomUUID();
+  const teamId = randomUUID();
+  const owner = randomUUID();
+  const slug = `judges-${teamId.slice(0, 8)}`;
+
+  await db
+    .insert(schema.user)
+    .values({ id: owner, name: 'Ada', email: `${owner}@example.com` });
+  await db
+    .insert(schema.workspace)
+    .values({ id: workspaceId, name: slug, slug });
+  await db
+    .insert(schema.workspaceMember)
+    .values({ workspaceId, userId: owner, role: 'owner' });
+  await db.insert(schema.team).values({
+    id: teamId,
+    workspaceId,
+    key: slug,
+    name: slug,
+    origin: 'configuration',
+  });
+  await db
+    .insert(schema.teamMember)
+    .values({ workspaceId, teamId, userId: owner });
+
   const lineId = randomUUID();
   const stationId = randomUUID();
 
   await db.insert(schema.line).values({
     id: lineId,
-    workspaceId: id,
-    teamId: id,
+    workspaceId,
+    teamId,
     key: 'delivery',
     name: 'Delivery',
     replayCheck: {
@@ -88,7 +110,7 @@ const aTeam = async () => {
   await insertStations(db, [
     {
       id: stationId,
-      workspaceId: id,
+      workspaceId,
       lineId,
       key: 'build',
       name: 'Build',
@@ -101,7 +123,7 @@ const aTeam = async () => {
     },
   ]);
 
-  return { id, owner: seat.owner, lineId, stationId };
+  return { workspaceId, teamId, owner, lineId, stationId };
 };
 
 const created = async (user: string, collection: string, body: object) => {
@@ -120,7 +142,7 @@ const aCodexRun = async (team: Awaited<ReturnType<typeof aTeam>>) => {
     id: taskId,
     branch: `feat/test-${taskId}`,
     openedFrom: 'person',
-    workspaceId: team.id,
+    workspaceId: team.workspaceId,
     stationId: team.stationId,
     title: 'Drain the queue',
     description: 'It stalls on restart.',
@@ -131,8 +153,8 @@ const aCodexRun = async (team: Awaited<ReturnType<typeof aTeam>>) => {
   });
   await insertRuns(db, {
     id: runId,
-    workspaceId: team.id,
-    ...requestedByTask(taskId, { teamId: team.id }),
+    workspaceId: team.workspaceId,
+    ...requestedByTask(taskId, { teamId: team.teamId }),
     harness: 'codex',
     state: 'completed',
     exitCode: 0,
@@ -160,13 +182,15 @@ afterAll(async () => {
 });
 
 describe('a team judge set in Terraform', () => {
-  it('reads as the team’s judge, shaped by its profile, and judges a codex run on claude-code with its model', async () => {
+  it('reads as the team’s judge, its profile cut to what judging needs, and judges a codex run on claude-code with its model', async () => {
     const team = await aTeam();
 
-    await created(team.owner, `teams/${team.id}/harness-profiles`, CAREFUL);
-    await created(team.owner, `teams/${team.id}/team-judges`, JUDGE);
+    await created(team.owner, `teams/${team.teamId}/harness-profiles`, CAREFUL);
+    await created(team.owner, `teams/${team.teamId}/team-judges`, JUDGE);
 
-    const reading = await app.get<JudgesPort>(JUDGES).of(TeamId.of(team.id));
+    const reading = await app
+      .get<JudgesPort>(JUDGES)
+      .of(TeamId.of(team.teamId));
 
     if (reading.status !== 'set') {
       throw new Error(`the team's judge reads ${reading.status}`);
@@ -174,14 +198,14 @@ describe('a team judge set in Terraform', () => {
 
     expect(reading.judge).toMatchObject(JUDGE);
     expect(reading.profile.key).toBe(CAREFUL.key);
-    expect(reading.profile.mcpServers.map((each) => each.name)).toEqual([
-      'linear',
-    ]);
+    // The judge reads untrusted run output, so it keeps the profile's rules but starts none of its MCP servers.
+    expect(reading.profile.rules.length).toBeGreaterThan(0);
+    expect(reading.profile.mcpServers).toEqual([]);
 
     const judged = await aCodexRun(team);
 
     await app.get<ChangeJudgeSessionsPort>(CHANGE_JUDGE_SESSIONS).judge({
-      workspaceId: team.id,
+      workspaceId: team.workspaceId,
       judge: reading.judge,
       judgeProfile: reading.profile,
       round: ChangeJudgingRound.of({
@@ -239,7 +263,7 @@ describe('a team with no judge', () => {
     const team = await aTeam();
 
     const answered = await as(team.owner).post(
-      `/api/teams/${team.id}/replay-checks`,
+      `/api/teams/${team.teamId}/replay-checks`,
       {
         lineId: team.lineId,
         stationKey: 'build',
@@ -258,19 +282,19 @@ describe('a team with no judge', () => {
       },
     );
 
-    expect(answered.status).toBe(409);
+    expect(answered.status, JSON.stringify(answered.body)).toBe(409);
     expect(JSON.stringify(answered.body)).toContain(SET_THE_JUDGE);
     expect(
       await db
         .select()
         .from(schema.replayCheck)
-        .where(eq(schema.replayCheck.teamId, team.id)),
+        .where(eq(schema.replayCheck.teamId, team.teamId)),
     ).toEqual([]);
     expect(
       await db
         .select()
         .from(schema.replay)
-        .where(eq(schema.replay.workspaceId, team.id)),
+        .where(eq(schema.replay.workspaceId, team.workspaceId)),
     ).toEqual([]);
   });
 
@@ -278,10 +302,10 @@ describe('a team with no judge', () => {
     const team = await aTeam();
 
     const answered = await as(team.owner).get(
-      `/api/teams/${team.id}/stations/${team.stationId}/searchability`,
+      `/api/teams/${team.teamId}/stations/${team.stationId}/searchability`,
     );
 
-    expect(answered.status).toBe(200);
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
     expect(bodyOf<{ judge: unknown }>(answered).judge).toEqual({
       judgedBy: null,
       heldBecause: SET_THE_JUDGE,

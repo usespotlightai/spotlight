@@ -1,6 +1,7 @@
 import { ChangeJudgingVersionConflictError } from '@replays/domain/exceptions/change-judging-version-conflict.error';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
+import type { JudgeRefusalRepository } from '@replays/domain/repositories/judge-refusal.repository';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -17,8 +18,14 @@ export class ReleaseHeldJudgings {
       SideBySideJudgingRepository,
       'ofTeam' | 'save'
     >,
+    private readonly refusals: Pick<JudgeRefusalRepository, 'clearOfTeam'>,
     private readonly clock: ClockPort,
   ) {}
+
+  // A deleted team's judge is refused no more.
+  async teamDeleted(teamId: TeamId): Promise<void> {
+    await this.refusals.clearOfTeam(teamId);
+  }
 
   async judgeChanged(teamId: TeamId): Promise<void> {
     const now = this.clock.now();

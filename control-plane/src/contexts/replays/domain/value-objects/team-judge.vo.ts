@@ -1,4 +1,5 @@
 import { JudgingHeldError } from '@replays/domain/exceptions/judging-held.error';
+import type { JudgeRefusal } from '@replays/domain/value-objects/judge-refusal.vo';
 /** The judge's harness profile as its sessions run with it: permissions, MCP servers, harness settings and secrets. */
 export interface JudgeProfile {
   readonly key: string;
@@ -20,6 +21,19 @@ export interface JudgeProfile {
     readonly secret: string;
   }[];
 }
+
+/**
+ * The profile a judging session runs with: its permission rules and harness settings, and nothing that acts beyond
+ * the session. A judge reads untrusted run output, so it starts no MCP server and gets no secret, injected or in its
+ * sandbox. The harness signs in with the workspace's own harness keys, which runs add to every run of the harness and
+ * which are never profile secrets, so the judge keeps its model credential.
+ */
+export const judgingOnly = (profile: JudgeProfile): JudgeProfile => ({
+  ...profile,
+  mcpServers: [],
+  secrets: [],
+  sandboxEnv: [],
+});
 
 /** What every judging session of a team runs on, as the team set it in Terraform: Spotlight has no default judge. */
 export class TeamJudge {
@@ -59,6 +73,24 @@ export class TeamJudge {
     return `Judged by ${this.model} (${this.effort}) on profile ${this.profile}.`;
   }
 }
+
+/** Which judge a session runs: its identity and the profile it runs with, so a changed profile is another judge's run. */
+export const judgeStampOf = (judge: TeamJudge, profile: JudgeProfile): string =>
+  JSON.stringify({ judge: judge.identity, profile });
+
+const REFUSED =
+  "Runners refused the judge's run, so change its harness or profile in Terraform.";
+
+/** The reading as judging may use it: a set judge whose run runners refused as it is cannot judge until it changes. */
+export const readingAfter = (
+  reading: JudgeReading,
+  refusal: JudgeRefusal | null,
+): JudgeReading =>
+  reading.status === 'set' &&
+  refusal !== null &&
+  refusal.stamp === judgeStampOf(reading.judge, reading.profile)
+    ? { status: 'unusable', judge: reading.judge, reason: REFUSED }
+    : reading;
 
 /** Who judged a reading from before team judges: no team judge is it, so none of their verdicts count for it. */
 export const JUDGED_BEFORE_TEAM_JUDGES = 'before-team-judges';

@@ -108,6 +108,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/replays/infrastructure/persistence/drizzle/ledgers/judge-budget-waits.ledger.ts',
     ],
   },
+  judge_refusal: {
+    why: 'Replays ledger of the latest refusal of each team judge’s run by runs, one row a team, replaced at each refusal and cleared with the team',
+    writers: [
+      'contexts/replays/infrastructure/persistence/drizzle/ledgers/judge-refusals.ledger.ts',
+    ],
+  },
   live_channel: {
     why: 'platform counter of the last live change sequence on each channel',
     writers: ['platform/live/drizzle-live-notice-log.ts'],

@@ -7,6 +7,7 @@ import {
   allSettled,
   type SessionWaiting,
   type SettledSession,
+  type SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type { SideBySideJudgeSessionsPort } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
@@ -41,7 +42,9 @@ export class PairJudge implements PairJudgePort {
     private readonly sessions: SideBySideJudgeSessionsPort,
   ) {}
 
-  async judge(order: PairJudgeOrder): Promise<PairJudgment | SessionWaiting> {
+  async judge(
+    order: PairJudgeOrder,
+  ): Promise<PairJudgment | SessionWaiting | SessionRefused> {
     const { runId, otherRunId } = order.round;
     const [run, other, accepted] = await Promise.all([
       this.runs.of(runId),
@@ -109,6 +112,12 @@ export class PairJudge implements PairJudgePort {
 
     if ('status' in judged) {
       return judged;
+    }
+
+    const refused = judged.find((each) => each.status === 'refused');
+
+    if (refused?.status === 'refused') {
+      return refused;
     }
 
     const failed = judged.find((each) => each.status === 'failed');

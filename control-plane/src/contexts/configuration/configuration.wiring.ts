@@ -227,6 +227,10 @@ import {
   type HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
 import {
+  HARNESS_LAUNCH,
+  type HarnessLaunchPort,
+} from '@runs/application/ports/harness-launch.port';
+import {
   HARNESS_PROFILE_REVIEW,
   type HarnessProfileReviewPort,
 } from '@runs/application/ports/harness-profile-review.port';
@@ -352,8 +356,9 @@ const adapters: Provider[] = [
   { provide: TEAM_JUDGES, useClass: DrizzleTeamJudges },
   {
     provide: JUDGE_HARNESS_CHECK,
-    inject: [HARNESS_COMMANDS],
-    useFactory: (commands: HarnessCommandsPort) => new JudgeHarnesses(commands),
+    inject: [HARNESS_COMMANDS, HARNESS_LAUNCH],
+    useFactory: (commands: HarnessCommandsPort, launch: HarnessLaunchPort) =>
+      new JudgeHarnesses(commands, launch),
   },
   {
     provide: HARNESS_PROFILE_RESOURCES,

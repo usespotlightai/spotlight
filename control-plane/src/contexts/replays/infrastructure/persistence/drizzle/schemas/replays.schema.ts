@@ -1558,6 +1558,13 @@ export const judgeBudgetWaitKind = pgEnum(
 );
 
 // The judging a station waits to do on the line's monthly search ceiling, one row a station, so a raised ceiling wakes it and the station says what would let it go ahead.
+// The latest refusal of each team's judge by runs, by the judge's stamp: a judge stamped otherwise is not refused.
+export const judgeRefusal = pgTable('judge_refusal', {
+  teamId: text('team_id').primaryKey(),
+  stamp: text('stamp').notNull(),
+  refusedAt: timestamptz('refused_at').notNull(),
+});
+
 export const judgeBudgetWait = pgTable(
   'judge_budget_wait',
   {

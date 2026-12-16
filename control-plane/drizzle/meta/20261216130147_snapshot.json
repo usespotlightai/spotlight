@@ -1,5 +1,5 @@
 {
-  "id": "02309db1-5cd7-4935-9364-d26099d19c1d",
+  "id": "89853933-c7a0-4d0f-8863-e244ed20af3a",
   "prevId": "af5fd49b-0b7c-4b13-83fe-436967892637",
   "version": "7",
   "dialect": "postgresql",
@@ -628,7 +628,7 @@
         },
         "assist_session_failure": {
           "name": "assist_session_failure",
-          "value": "(\"assist_session\".\"status\" = 'failed') = (\"assist_session\".\"failure\" is not null) and (\"assist_session\".\"failure\" is null or \"assist_session\".\"failure\" in ('no-harness', 'base-run-elsewhere', 'run-failed', 'no-result'))"
+          "value": "(\"assist_session\".\"status\" = 'failed') = (\"assist_session\".\"failure\" is not null) and (\"assist_session\".\"failure\" is null or \"assist_session\".\"failure\" in ('no-harness', 'base-run-elsewhere', 'run-refused', 'run-failed', 'no-result'))"
         },
         "assist_session_model": {
           "name": "assist_session_model",
@@ -15693,6 +15693,37 @@
           "value": "\"judge_proposal_spend\".\"currency\" ~ '^[A-Z]{3}$'"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.judge_refusal": {
+      "name": "judge_refusal",
+      "schema": "",
+      "columns": {
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "stamp": {
+          "name": "stamp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refused_at": {
+          "name": "refused_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.line_search_budget": {

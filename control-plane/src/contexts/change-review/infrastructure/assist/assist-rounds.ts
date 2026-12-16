@@ -25,6 +25,7 @@ export const GRADING_PURPOSE = 'change-review.grade';
 const FAILURES: Record<AssistFailureReason, SessionFailureReason> = {
   'no-harness': 'no-harness',
   'base-run-elsewhere': 'base-run-elsewhere',
+  'run-refused': 'run-failed',
   'run-failed': 'run-failed',
   'no-result': 'no-result',
 };

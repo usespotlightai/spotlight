@@ -292,7 +292,7 @@ describe('AssistSessions', () => {
     it.each([
       [{ outcome: 'no-harness' }, 'no-harness'],
       [{ outcome: 'base-run-elsewhere' }, 'base-run-elsewhere'],
-      [{ outcome: 'refused' }, 'run-failed'],
+      [{ outcome: 'refused' }, 'run-refused'],
     ] as const)(
       'fails a session whose run cannot be queued (%o)',
       async (enqueueing, reason) => {

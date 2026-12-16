@@ -86,7 +86,7 @@ const FAILURE_OF: Readonly<
 > = {
   'no-harness': 'no-harness',
   'base-run-elsewhere': 'base-run-elsewhere',
-  refused: 'run-failed',
+  refused: 'run-refused',
 };
 
 const problemOf = (issue: ResultIssue): ConfigurationProblem =>

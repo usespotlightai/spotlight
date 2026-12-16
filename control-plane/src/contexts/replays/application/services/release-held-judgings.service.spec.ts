@@ -5,6 +5,7 @@ import {
 import { ReleaseHeldJudgings } from '@replays/application/services/release-held-judgings.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { NOW } from '@replays/domain/replays.fake-spec';
+import { InMemoryJudgeRefusals } from '@replays/domain/repositories/judge-refusal.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -35,10 +36,15 @@ describe('ReleaseHeldJudgings', () => {
       judgingOf('replay_2', 'team_2').leaseJob(NOW).holdJob(NOW),
     );
 
-    await new ReleaseHeldJudgings(changes, new InMemorySideBySideJudgings(), {
-      now: () => LATER,
-      sleep: async () => {},
-    }).judgeChanged(TeamId.of('team_1'));
+    await new ReleaseHeldJudgings(
+      changes,
+      new InMemorySideBySideJudgings(),
+      new InMemoryJudgeRefusals(),
+      {
+        now: () => LATER,
+        sleep: async () => {},
+      },
+    ).judgeChanged(TeamId.of('team_1'));
 
     expect((await changes.of(RunId.of('replay_1'), 1))?.job?.isDue(LATER)).toBe(
       true,

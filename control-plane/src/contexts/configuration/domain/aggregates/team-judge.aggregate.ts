@@ -27,10 +27,16 @@ interface State extends Props {
   readonly deleted: boolean;
 }
 
+/** A harness profile of the team, as the judge would take it: its key, and the variables it puts in the sandbox. */
+export interface JudgeProfileOption {
+  readonly key: ProfileKey;
+  readonly sandboxVariables: readonly string[];
+}
+
 /** What the team's judge may run on: a profile of the team, on a harness, model and effort a runner can start. */
 export interface JudgeSetting {
   readonly choice: JudgeChoice;
-  readonly profiles: readonly ProfileKey[];
+  readonly profiles: readonly JudgeProfileOption[];
   readonly harnesses: JudgeHarnessCheck;
 }
 
@@ -62,10 +68,23 @@ const problemOf = ({
   profiles,
   harnesses,
 }: JudgeSetting): JudgeProblem | null => {
-  if (!profiles.some((each) => each.equals(choice.profile))) {
+  const profile = profiles.find((each) => each.key.equals(choice.profile));
+
+  if (!profile) {
     return {
       field: 'profile',
       reason: `The team has no harness profile ${choice.profile.value}.`,
+    };
+  }
+
+  // A judge gets no sandbox env, so a sign-in the profile passes only that way would leave the judge unable to run.
+  const keys = harnesses.keysOf(choice.harness.value);
+  const signIn = profile.sandboxVariables.find((each) => keys.includes(each));
+
+  if (signIn !== undefined) {
+    return {
+      field: 'profile',
+      reason: `A judge gets no sandbox env, so store ${signIn} as a workspace secret of that name.`,
     };
   }
   if (isAlias(choice.model.value)) {
@@ -172,7 +191,7 @@ export class TeamJudge extends EventRecorder {
 
   /** Why the judge cannot judge with the team's profiles and runners as they are now, or null when it can. */
   problemWith(
-    profiles: readonly ProfileKey[],
+    profiles: readonly JudgeProfileOption[],
     harnesses: JudgeHarnessCheck,
   ): JudgeProblem | null {
     return problemOf({ choice: this.choice, profiles, harnesses });

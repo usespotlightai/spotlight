@@ -3,8 +3,12 @@ import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import type { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
+import type { JudgeRefusalRepository } from '@replays/domain/repositories/judge-refusal.repository';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
-import { judgingWith } from '@replays/domain/value-objects/team-judge.vo';
+import {
+  judgeStampOf,
+  judgingWith,
+} from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -30,6 +34,7 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
     private readonly judgings: SideBySideJudgingRepository,
     private readonly judge: PairJudgePort,
     private readonly judges: JudgesPort,
+    private readonly refusals: Pick<JudgeRefusalRepository, 'record'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     logger: LoggerPort,
@@ -134,6 +139,17 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
       criteria: judging.criteria,
       orders: judging.orders,
     });
+
+    if ('status' in judgment && judgment.status === 'refused') {
+      // Runs refuse the judge's run as it is set, so judging is held, and said to be, until the judge or its profile changes.
+      await this.refusals.record({
+        teamId: judging.teamId,
+        stamp: judgeStampOf(usable.judge, usable.profile),
+        at: this.clock.now(),
+      });
+
+      return stamped.holdJob(this.clock.now());
+    }
 
     return 'status' in judgment
       ? stamped.waitJob(this.clock.now())

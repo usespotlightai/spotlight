@@ -2,6 +2,7 @@ import type {
   SessionFailed,
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type { PairVerdict } from '@replays/domain/services/grounded-pair';
 import type { JudgedReference } from '@replays/domain/services/judge-evidence';
@@ -42,7 +43,9 @@ export interface SideBySideJudgeAnswer {
 export interface SideBySideJudgeSessionsPort {
   judgePair(
     request: SideBySideJudgeRequest,
-  ): Promise<SideBySideJudgeAnswer | SessionFailed | SessionWaiting>;
+  ): Promise<
+    SideBySideJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
+  >;
 
   roundOf(session: SettledSession): SideBySideJudgingRound | null;
 }

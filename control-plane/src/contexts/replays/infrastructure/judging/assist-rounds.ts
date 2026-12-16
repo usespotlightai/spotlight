@@ -8,9 +8,10 @@ import {
   type PairOrder,
 } from '@replays/domain/value-objects/pair-order';
 import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
-import type {
-  JudgeProfile,
-  TeamJudge,
+import {
+  type JudgeProfile,
+  judgeStampOf,
+  type TeamJudge,
 } from '@replays/domain/value-objects/team-judge.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -44,9 +45,12 @@ const runsOnOf = (judge: TeamJudge, profile: JudgeProfile): JudgeRunsOn => ({
 const keyOf = (...parts: readonly (string | number)[]): string =>
   parts.map((each) => encodeURIComponent(String(each))).join(':');
 
-// Names the judge in a session's key, so a round asked of one judge is never answered by a session of another.
-const judgeTagOf = (judge: TeamJudge): string =>
-  createHash('sha256').update(judge.identity).digest('hex').slice(0, 12);
+// Names the judge and its profile in a session's key, so a round asked of one is never answered by a session of another.
+const judgeTagOf = (judge: TeamJudge, profile: JudgeProfile): string =>
+  createHash('sha256')
+    .update(judgeStampOf(judge, profile))
+    .digest('hex')
+    .slice(0, 12);
 
 // A key may end with the judge's tag, or not when written before team judges: the round reads the same either way.
 const partsOf = (
@@ -88,7 +92,7 @@ export const changeSessionOf = (
     round.runId.value,
     round.judging,
     round.attempt,
-    judgeTagOf(judge),
+    judgeTagOf(judge, profile),
   ),
   basedOnRun: round.runId.value,
   runsOn: runsOnOf(judge, profile),
@@ -130,7 +134,7 @@ export const pairSessionOf = (
     round.otherRunId.value,
     round.attempt,
     pass,
-    judgeTagOf(judge),
+    judgeTagOf(judge, profile),
   ),
   basedOnRun: round.runId.value,
   runsOn: runsOnOf(judge, profile),

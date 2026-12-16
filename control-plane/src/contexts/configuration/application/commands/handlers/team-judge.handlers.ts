@@ -3,10 +3,12 @@ import type {
   DeleteTeamJudgeCommand,
   UpdateTeamJudgeCommand,
 } from '@configuration/application/commands/team-judge.commands';
+import { judgeOptionOf } from '@configuration/application/mappers/judge-profile-option';
 import {
   judgeProblem,
   TeamJudgeMapper,
 } from '@configuration/application/mappers/team-judge.mapper';
+import type { JudgeProfileOption } from '@configuration/domain/aggregates/team-judge.aggregate';
 import { TeamJudge } from '@configuration/domain/aggregates/team-judge.aggregate';
 import { InvalidTeamJudgeError } from '@configuration/domain/exceptions/invalid-team-judge.error';
 import { TeamJudgeAlreadyExistsError } from '@configuration/domain/exceptions/team-judge-already-exists.error';
@@ -35,7 +37,6 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { createIdempotently } from '@shared-kernel/application/services/create-idempotently';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { IdempotencyKey } from '@shared-kernel/domain/value-objects/idempotency-key.vo';
-import type { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 const invalid = (error: InvalidTeamJudgeError): Invalid => ({
@@ -46,8 +47,8 @@ const invalid = (error: InvalidTeamJudgeError): Invalid => ({
 const profileKeysOf = async (
   profiles: HarnessProfileRepository,
   teamId: TeamId,
-): Promise<readonly ProfileKey[]> =>
-  (await profiles.ofTeam(teamId)).map((each) => each.key);
+): Promise<readonly JudgeProfileOption[]> =>
+  (await profiles.ofTeam(teamId)).map(judgeOptionOf);
 
 export class CreateTeamJudgeHandler implements CommandHandlerPort<
   CreateTeamJudgeCommand,

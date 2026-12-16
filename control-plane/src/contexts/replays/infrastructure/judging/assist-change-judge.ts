@@ -9,6 +9,7 @@ import type {
   SessionFailed,
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import { MAX_REASONS_PER_CRITERION } from '@replays/domain/services/grounded-verdict';
 import {
@@ -232,7 +233,9 @@ export class AssistChangeJudge implements ChangeJudgeSessionsPort {
 
   async judge(
     request: ChangeJudgeRequest,
-  ): Promise<ChangeJudgeAnswer | SessionFailed | SessionWaiting> {
+  ): Promise<
+    ChangeJudgeAnswer | SessionFailed | SessionWaiting | SessionRefused
+  > {
     const answer = resultOf(
       await this.sessions.request({
         workspaceId: request.workspaceId,

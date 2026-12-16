@@ -869,6 +869,12 @@ export const replaysSubscribers = (
     (event) => reactions.schedules.setGone(event.setId),
   ),
   subscribing<TeamDeletedIntegrationEvent>(
+    'replays.forget-judge-refusals-of-deleted-team',
+    [TEAM_DELETED],
+    (event) =>
+      reactions.releasingHeldJudgings.teamDeleted(TeamId.of(event.teamId)),
+  ),
+  subscribing<TeamDeletedIntegrationEvent>(
     'replays.delete-search-schedules-of-deleted-team',
     [TEAM_DELETED],
     (event) => reactions.schedules.ofTeam(TeamId.of(event.teamId)),

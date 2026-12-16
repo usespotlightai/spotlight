@@ -4,9 +4,11 @@ import type {
 } from '@assist/application/ports/assist-sessions.port';
 import type { JsonSchema } from '@platform/json/json-schema';
 import {
+  SESSION_REFUSED,
   SESSION_WAITING,
   type SessionFailed,
   type SessionFailureCode,
+  type SessionRefused,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
 import type {
@@ -19,7 +21,9 @@ import type {
  * harness or the run it is based on belongs to another workspace, is unavailable and never retried; a session whose run failed is
  * tried again in a new round; one that ended without a result fits no verdict.
  */
-const FAILURE_OF: Readonly<Record<AssistFailureReason, SessionFailureCode>> = {
+const FAILURE_OF: Readonly<
+  Record<Exclude<AssistFailureReason, 'run-refused'>, SessionFailureCode>
+> = {
   'no-harness': 'unavailable',
   'base-run-elsewhere': 'unavailable',
   'run-failed': 'request-failed',
@@ -37,13 +41,15 @@ export interface SessionResult<T> {
 export const resultOf = <T>(
   state: AssistState,
   schema: JsonSchema<T>,
-): SessionResult<T> | SessionFailed | SessionWaiting => {
+): SessionResult<T> | SessionFailed | SessionWaiting | SessionRefused => {
   if (state.status === 'waiting') {
     return SESSION_WAITING;
   }
 
   if (state.status === 'failed') {
-    return { status: 'failed', failure: FAILURE_OF[state.reason] };
+    return state.reason === 'run-refused'
+      ? SESSION_REFUSED
+      : { status: 'failed', failure: FAILURE_OF[state.reason] };
   }
 
   const parsed = schema.schema.safeParse(state.result);

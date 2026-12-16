@@ -373,6 +373,7 @@ import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
 import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
 import { DrizzleJudgeBudgetWaits } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-budget-waits.ledger';
+import { DrizzleJudgeRefusals } from '@replays/infrastructure/persistence/drizzle/ledgers/judge-refusals.ledger';
 import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
@@ -854,8 +855,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: JUDGES,
-    inject: [TEAM_JUDGE_READINGS],
-    useFactory: (readings: TeamJudgeReadingsPort) => new Judges(readings),
+    inject: [TEAM_JUDGE_READINGS, DrizzleJudgeRefusals],
+    useFactory: (
+      readings: TeamJudgeReadingsPort,
+      refusals: DrizzleJudgeRefusals,
+    ) => new Judges(readings, refusals),
   },
   {
     provide: REPLAYS_STATION_CONFIG_CANDIDATES,
@@ -1027,6 +1031,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   DrizzleChangeJudgingRepository,
+  DrizzleJudgeRefusals,
   DrizzleOwnWorkJudgmentRepository,
   {
     provide: JudgeOwnWork,
@@ -1106,6 +1111,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CHANGE_JUDGE,
       JudgedCeilings,
       JUDGES,
+      DrizzleJudgeRefusals,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1117,6 +1123,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judge: ChangeJudgePort,
       ceilings: JudgedCeilings,
       judges: JudgesPort,
+      refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1128,6 +1135,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         judge,
         ceilings,
         judges,
+        refusals,
         clock,
         transaction,
         logger,
@@ -1141,6 +1149,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSideBySideJudgingRepository,
       PAIR_JUDGE,
       JUDGES,
+      DrizzleJudgeRefusals,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1151,6 +1160,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judgings: DrizzleSideBySideJudgingRepository,
       judge: PairJudgePort,
       judges: JudgesPort,
+      refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1161,6 +1171,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         judgings,
         judge,
         judges,
+        refusals,
         clock,
         transaction,
         logger,
@@ -1676,13 +1687,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleChangeJudgingRepository,
       DrizzleSideBySideJudgingRepository,
+      DrizzleJudgeRefusals,
       CLOCK,
     ],
     useFactory: (
       changes: DrizzleChangeJudgingRepository,
       pairs: DrizzleSideBySideJudgingRepository,
+      refusals: DrizzleJudgeRefusals,
       clock: ClockPort,
-    ) => new ReleaseHeldJudgings(changes, pairs, clock),
+    ) => new ReleaseHeldJudgings(changes, pairs, refusals, clock),
   },
   {
     provide: JudgeBudgetWakes,

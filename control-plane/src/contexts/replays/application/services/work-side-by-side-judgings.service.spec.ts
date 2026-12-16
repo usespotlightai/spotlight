@@ -9,6 +9,7 @@ import {
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { NOW } from '@replays/domain/replays.fake-spec';
+import { InMemoryJudgeRefusals } from '@replays/domain/repositories/judge-refusal.fake-spec';
 import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
@@ -40,6 +41,7 @@ const working = async (
   at: () => Date = () => NOW,
   reading?: () => JudgeReading,
   judgedBy: string | null = null,
+  refusals = new InMemoryJudgeRefusals(),
 ) => {
   const judgings = new InMemorySideBySideJudgings();
   await judgings.add(
@@ -59,6 +61,7 @@ const working = async (
     judgings,
     judge,
     judgesReading(reading),
+    refusals,
     { now: at, sleep: async () => {} },
     { inTransaction: (run) => run() },
     logger,

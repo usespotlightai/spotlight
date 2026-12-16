@@ -5,6 +5,7 @@ import {
 } from '@replays/application/ports/judges.fake-spec';
 import {
   SESSION_WAITING,
+  type SessionRefused,
   type SessionFailed,
   type SessionWaiting,
 } from '@replays/application/ports/session-outcomes';
@@ -109,7 +110,9 @@ const fastSide = (request: SideBySideJudgeRequest): 'A' | 'B' =>
     ? 'A'
     : 'B';
 
-const settled = (answer: PairJudgment | SessionWaiting): PairJudgment => {
+const settled = (
+  answer: PairJudgment | SessionWaiting | SessionRefused,
+): PairJudgment => {
   if ('status' in answer) {
     throw new Error('expected a settled judgment');
   }

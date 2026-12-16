@@ -7,6 +7,7 @@ import type { JudgedRunsPort } from '@replays/application/ports/judged-runs.port
 import type {
   SessionWaiting,
   SettledSession,
+  SessionRefused,
 } from '@replays/application/ports/session-outcomes';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import {
@@ -40,7 +41,7 @@ export class ChangeJudge implements ChangeJudgePort {
 
   async judge(
     order: ChangeJudgeOrder,
-  ): Promise<ChangeJudgment | SessionWaiting> {
+  ): Promise<ChangeJudgment | SessionWaiting | SessionRefused> {
     const [run, accepted] = await Promise.all([
       this.runs.of(order.round.runId),
       this.accepted.of(
@@ -102,7 +103,7 @@ export class ChangeJudge implements ChangeJudgePort {
       replayed: run.replayed,
     });
 
-    if (answer.status === 'waiting') {
+    if (answer.status === 'waiting' || answer.status === 'refused') {
       return answer;
     }
     if (answer.status === 'failed') {
