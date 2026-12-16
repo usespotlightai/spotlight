@@ -1,16 +1,11 @@
 import type { JudgesPort } from '@replays/application/ports/judges.port';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import {
   type JudgeProfile,
   type JudgeReading,
-  TeamJudge,
 } from '@replays/domain/value-objects/team-judge.vo';
 
-export const A_JUDGE = TeamJudge.of({
-  harness: 'claude-code',
-  profile: 'careful',
-  model: 'opus',
-  effort: 'high',
-});
+export const A_JUDGE = A_TEAM_JUDGE;
 
 export const A_JUDGE_PROFILE: JudgeProfile = {
   key: 'careful',

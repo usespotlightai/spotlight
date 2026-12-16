@@ -47,6 +47,7 @@ import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
@@ -84,6 +85,7 @@ describe('observedCostPerRun', () => {
     const liveAt = (id: string, at: Date, cost: number) =>
       replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of(id),
           set: SET.snapshot,
           candidate: candidateOf('live', 'candidate_live').asReplayed,
@@ -107,6 +109,7 @@ describe('observedCostPerRun', () => {
     ).toBeCloseTo(0.2);
 
     const reserved = Replay.start({
+      judge: A_TEAM_JUDGE,
       id: ReplayId.of('replay_cut'),
       set: SET.snapshot,
       candidate: candidateOf('live', 'candidate_live').asReplayed,
@@ -134,6 +137,7 @@ describe('observedCostPerRun', () => {
   it('reads the newest replay that priced enough runs, though it stopped before it finished', () => {
     const finished = replayedAs(
       Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_finished'),
         set: SET.snapshot,
         candidate: candidateOf('live', 'candidate_live').asReplayed,
@@ -147,6 +151,7 @@ describe('observedCostPerRun', () => {
     );
     const pricedUnfinished = (runs: number) => {
       const reserved = Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of(`replay_cut_${runs}`),
         set: SET.snapshot,
         candidate: candidateOf('live', 'candidate_live').asReplayed,

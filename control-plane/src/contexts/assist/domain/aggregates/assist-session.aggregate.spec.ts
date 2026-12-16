@@ -90,10 +90,10 @@ describe('AssistSession', () => {
       ).toThrow(InvalidIdentifierError);
     });
 
-    it('fails a session that pinned only its model, as nothing runs on a default', () => {
+    it('fails a session that pinned only its model as a failed run, so it is asked again', () => {
       expect(order().failedOnPinnedModels(at(1)).progress).toMatchObject({
         kind: 'failed',
-        reason: 'no-profile',
+        reason: 'run-failed',
       });
     });
 

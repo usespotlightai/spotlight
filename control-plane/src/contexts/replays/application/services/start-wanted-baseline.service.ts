@@ -1,9 +1,11 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { needsBaseline } from '@replays/domain/services/baseline';
+import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -15,6 +17,7 @@ export class StartWantedBaseline {
     private readonly candidates: CandidateRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   requested(event: ReplayBaselineRequested): Promise<void> {
@@ -46,6 +49,7 @@ export class StartWantedBaseline {
 
       await this.replays.add(
         Replay.start({
+          judge: judgeToStart(await this.judges.of(set.station.teamId)),
           id: event.baselineId,
           set: set.snapshot,
           candidate: candidate.asReplayed,

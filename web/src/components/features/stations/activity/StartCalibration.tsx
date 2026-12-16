@@ -14,7 +14,7 @@ import {
 import type { CalibrationPlanResponseDto } from '@/lib/api';
 import { calibrationPlanText } from '@/lib/calibration-plan';
 import { messageOf } from '@/lib/error';
-import { judgingHeld } from '@/lib/judge';
+import { nonEmpty } from '@/lib/non-empty';
 
 const planNote = (
   error: unknown,
@@ -75,12 +75,12 @@ export function StartCalibration({
             <p className="text-muted-foreground text-xs">
               {planNote(plan.isError ? plan.error : null, shown)}
             </p>
-            {shown !== undefined && !judgingHeld(shown.judgedBy) && (
+            {nonEmpty(shown?.judge.judgedBy) && (
               <p
                 data-slot="judged-by"
                 className="text-muted-foreground text-xs"
               >
-                {shown.judgedBy}
+                {shown.judge.judgedBy}
               </p>
             )}
             {said !== null && (

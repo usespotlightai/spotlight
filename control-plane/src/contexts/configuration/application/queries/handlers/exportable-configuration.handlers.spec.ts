@@ -381,7 +381,7 @@ const handlers = (over: { permitted?: boolean } = {}) => {
     choice: JudgeChoice.of({
       harness: HarnessId.of('claude-code'),
       profile: ProfileKey.of('careful'),
-      model: HarnessModel.of('opus'),
+      model: HarnessModel.of('claude-opus-5-5'),
       effort: Effort.of('high'),
     }),
     version: 1,

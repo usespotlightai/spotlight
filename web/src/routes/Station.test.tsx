@@ -341,7 +341,10 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
             calibration: null,
             reasons: searchReasons(),
             sentBackLack: lackOf(sentBackNote()),
-            judgedBy: 'Judged by opus (high) on profile careful.',
+            judge: {
+              judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+              heldBecause: null,
+            },
           },
           isPending: false,
           errorUpdateCount: 0,
@@ -563,7 +566,10 @@ const CALIBRATION_PLAN = {
   ceiling: { amount: 40, currency: 'USD' },
   needed: null,
   refusal: null,
-  judgedBy: 'Judged by opus (high) on profile careful.',
+  judge: {
+    judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+    heldBecause: null,
+  },
 };
 
 beforeEach(() => {

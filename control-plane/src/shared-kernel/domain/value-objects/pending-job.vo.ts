@@ -121,6 +121,21 @@ export class PendingJob {
       : this;
   }
 
+  /**
+   * Makes a held job due now, because what held it changed, such as the team's judge being set. Any other job
+   * stays as it is: a held job alone looks again within `HOLD_MS` and is not waiting.
+   */
+  release(now: Date): PendingJob {
+    const { nextAttemptAt } = this;
+    const held =
+      this.waitingSince === null &&
+      nextAttemptAt !== null &&
+      nextAttemptAt.getTime() > now.getTime() &&
+      nextAttemptAt.getTime() - now.getTime() <= HOLD_MS;
+
+    return held ? new PendingJob(this.attempts, now, null) : this;
+  }
+
   scheduleRetryAt(at: Date): PendingJob {
     return new PendingJob(this.attempts, at, null);
   }

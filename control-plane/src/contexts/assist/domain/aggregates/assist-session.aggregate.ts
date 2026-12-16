@@ -251,9 +251,9 @@ export class AssistSession extends EventRecorder {
     });
   }
 
-  /** Fails a session that pinned only its model: no model is a default, so it has nothing to run on. */
+  /** Fails a session ordered before sessions named their judge, as a failed run, so its requester asks again on the team's judge. */
   failedOnPinnedModels(at: Date): AssistSession {
-    return this.failed('no-profile', at);
+    return this.failed('run-failed', at);
   }
 
   failed(reason: AssistFailureReason, at: Date): AssistSession {

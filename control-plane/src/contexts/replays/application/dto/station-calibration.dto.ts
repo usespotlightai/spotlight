@@ -1,3 +1,4 @@
+import type { JudgeStatusDto } from '@replays/application/dto/judge-status.dto';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type {
   CalibrationBorderline,
@@ -59,7 +60,7 @@ export interface StationCalibrationDto {
   readonly maxDiscordance: number;
   readonly minTasks: number;
   // Who judges the readings, or why judging is held.
-  readonly judgedBy: string;
+  readonly judge: JudgeStatusDto;
   readonly minSideTasks: number;
 }
 

@@ -27,6 +27,7 @@ const requested = () =>
     criteria: JudgeCriteria.of({ claims: CLAIMS }),
     reference: ACCEPTED,
     referenceStacks: ['cs_1'],
+    judgedBy: null,
     now: NOW,
   });
 
@@ -60,6 +61,7 @@ describe('ChangeJudging', () => {
         criteria: JudgeCriteria.of({ claims: CLAIMS }),
         reference: RUN,
         referenceStacks: ['cs_1'],
+        judgedBy: null,
         now: NOW,
       }),
     ).toThrow(InvalidJudgingError);
@@ -89,6 +91,7 @@ describe('ChangeJudging', () => {
       }),
       reference: ACCEPTED,
       referenceStacks: ['cs_1'],
+      judgedBy: null,
       now: NOW,
     })
       .leaseJob(NOW)

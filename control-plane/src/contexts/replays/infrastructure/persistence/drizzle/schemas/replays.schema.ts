@@ -654,6 +654,8 @@ export const replay = pgTable(
     checked: boolean('checked').notNull(),
     rubricVersion: text('rubric_version'),
     scoringHash: text('scoring_hash').notNull(),
+    // The team judge the replay was started under, whose verdicts alone count for it; null before team judges.
+    judgedBy: text('judged_by'),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
     // The part of the ceiling kept for judging its runs, in its currency (R10-21).
@@ -1276,6 +1278,8 @@ export const changeJudging = pgTable(
     mustHold: jsonb('must_hold').$type<string[]>().notNull().default([]),
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
+    // The team judge whose sessions alone judge it; null until its first session when no reading names one.
+    judgedBy: text('judged_by'),
     queuedAt: timestamptz('queued_at').notNull(),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),
@@ -1340,6 +1344,8 @@ export const sideBySideJudging = pgTable(
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
     shownOrder: pairOrder('shown_order').notNull(),
+    // The team judge whose sessions alone judge it; null until its first session when no reading names one.
+    judgedBy: text('judged_by'),
     queuedAt: timestamptz('queued_at').notNull(),
     pending: boolean('pending').notNull(),
     jobAttempts: integer('job_attempts').notNull().default(0),

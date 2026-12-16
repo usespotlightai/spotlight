@@ -40,17 +40,43 @@ export interface JudgeProblem {
   readonly reason: string;
 }
 
+// Names a harness resolves to whichever model is newest, so readings judged under one name would drift between models.
+const MODEL_ALIASES = new Set([
+  'default',
+  'best',
+  'latest',
+  'opus',
+  'opusplan',
+  'sonnet',
+  'haiku',
+]);
+
+const isAlias = (model: string): boolean => {
+  const name = model.toLowerCase().replace(/\[[^\]]*\]$/, '');
+
+  return MODEL_ALIASES.has(name) || name.endsWith('-latest');
+};
+
 const problemOf = ({
   choice,
   profiles,
   harnesses,
-}: JudgeSetting): JudgeProblem | null =>
-  profiles.some((each) => each.equals(choice.profile))
-    ? harnesses.problemOf(choice)
-    : {
-        field: 'profile',
-        reason: `The team has no harness profile ${choice.profile.value}.`,
-      };
+}: JudgeSetting): JudgeProblem | null => {
+  if (!profiles.some((each) => each.equals(choice.profile))) {
+    return {
+      field: 'profile',
+      reason: `The team has no harness profile ${choice.profile.value}.`,
+    };
+  }
+  if (isAlias(choice.model.value)) {
+    return {
+      field: 'model',
+      reason: `Name a model id, such as claude-opus-5-5, not the alias ${choice.model.value}.`,
+    };
+  }
+
+  return harnesses.problemOf(choice);
+};
 
 const rejectUnusable = (setting: JudgeSetting): void => {
   const problem = problemOf(setting);

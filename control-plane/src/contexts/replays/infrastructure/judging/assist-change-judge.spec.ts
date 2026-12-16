@@ -87,10 +87,10 @@ describe('judging a replay’s change in an assist session', () => {
     await judging(sessions);
 
     const order = firstOf(sessions.orders);
+    expect(order?.key).toMatch(/^change-judging:replay_1:1:1:/);
     expect(order).toMatchObject({
       workspaceId: 'workspace_1',
       purpose: 'replays.change-judge',
-      key: 'change-judging:replay_1:1:1',
       basedOnRun: 'replay_1',
     });
     expect(order?.briefing).toContain(CHANGE_QUESTION);

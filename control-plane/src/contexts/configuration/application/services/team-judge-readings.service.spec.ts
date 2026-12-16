@@ -21,7 +21,7 @@ const JUDGE = TeamJudge.rehydrate({
   choice: JudgeChoice.of({
     harness: HarnessId.of('claude-code'),
     profile: ProfileKey.of('careful'),
-    model: HarnessModel.of('opus'),
+    model: HarnessModel.of('claude-opus-5-5'),
     effort: Effort.of('high'),
   }),
   version: 1,
@@ -65,7 +65,7 @@ const reading = (
 const SETTING = {
   harness: 'claude-code',
   profile: 'careful',
-  model: 'opus',
+  model: 'claude-opus-5-5',
   effort: 'high',
 };
 

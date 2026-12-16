@@ -9,7 +9,8 @@ export const JUDGE_HARNESS =
 export const JUDGE_PROFILE =
   "The team's harness profile, by key, that judging sessions run with, as in careful. It cannot be deleted while the judge names it";
 
-export const JUDGE_MODEL = 'The model the harness judges with, as in opus';
+export const JUDGE_MODEL =
+  'The model id the harness judges with, such as claude-opus-5-5; an alias such as opus is refused';
 
 export const JUDGE_EFFORT = `How hard the judge thinks: one of ${EFFORTS.join(', ')}`;
 
@@ -23,7 +24,7 @@ export class TeamJudgeResourceResponseDto extends ResourceResponseDto {
   @ApiProperty({ example: 'careful', description: JUDGE_PROFILE })
   readonly profile: string;
 
-  @ApiProperty({ example: 'opus', description: JUDGE_MODEL })
+  @ApiProperty({ example: 'claude-opus-5-5', description: JUDGE_MODEL })
   readonly model: string;
 
   @ApiProperty({

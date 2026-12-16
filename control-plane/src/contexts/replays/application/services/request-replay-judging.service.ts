@@ -4,6 +4,7 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { judgingRequestOf } from '@replays/domain/services/judging-request';
+import { JUDGED_BEFORE_TEAM_JUDGES } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -34,6 +35,7 @@ export class RequestReplayJudging {
           teamId: judging.teamId,
           criteria: judging.criteria,
           reference: judging.reference,
+          judgedBy: replay?.judgedBy ?? JUDGED_BEFORE_TEAM_JUDGES,
           claim: claim && nonEmpty(claim.text) ? claim : null,
         })
       : judging.failure;

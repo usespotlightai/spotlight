@@ -257,6 +257,46 @@ describe('queuing the run of an assist session', () => {
     expect(enqueued[0]?.spec.command.env).toHaveProperty('TRACEPARENT');
   });
 
+  it('places a codex run judged by claude-code on any claude-code runner, not where the codex run ran', async () => {
+    const { adapter, enqueued } = adapting({
+      harnesses: ['claude-code', 'codex'],
+      facts: [
+        {
+          ...BASED_ON,
+          harness: HarnessId.of('codex'),
+          placement: RunnerPlacement.of(['codex-only']).in(
+            RunnerImage.of('ghcr.io/acme/codex:1'),
+          ),
+        },
+      ],
+    });
+
+    await expect(
+      adapter.enqueue({
+        ...ORDER,
+        runsOn: {
+          harness: 'claude-code',
+          profile: CAREFUL,
+          model: 'claude-opus-5-5',
+          effort: 'high',
+        },
+      }),
+    ).resolves.toEqual({
+      outcome: 'enqueued',
+      on: { harness: 'claude-code', model: 'claude-opus-5-5' },
+    });
+    expect(enqueued[0]).toMatchObject({
+      harness: 'claude-code',
+      restore: { archive: 'archive_ended' },
+      placement: {
+        labelGroups: [],
+        image: null,
+        storeFollows: null,
+        workingCopies: { kind: 'any' },
+      },
+    });
+  });
+
   it('queues nothing when no runner can start the harness', async () => {
     const { adapter, enqueued } = adapting({ harnesses: ['codex'] });
 

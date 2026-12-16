@@ -29,6 +29,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const RUN_ONE = RunId.of('search_run_1');
@@ -68,6 +69,7 @@ export const replayOf = (
   at: Date,
 ): Replay => {
   const started = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of(id),
     set: set.snapshot,
     candidate: candidate.asReplayed,

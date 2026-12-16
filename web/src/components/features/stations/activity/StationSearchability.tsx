@@ -17,7 +17,6 @@ import { RAISE_DETAIL, searchRaiseNote } from '@/lib/ceiling-raise';
 import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
 import { spentIn } from '@/lib/inbox';
-import { judgingHeld } from '@/lib/judge';
 import { failed } from '@/lib/query';
 import {
   asksForCalibration,
@@ -63,10 +62,7 @@ export function StationSearchability({
   const reasons = shownReasons(searchability.data);
   const raise = searchability.data?.raise ?? null;
   const judgeWait = searchability.data?.judgeWait ?? null;
-  const held =
-    searchability.data && judgingHeld(searchability.data.judgedBy)
-      ? searchability.data.judgedBy
-      : null;
+  const held = searchability.data?.judge.heldBecause ?? null;
 
   if (
     reasons.length === 0 &&

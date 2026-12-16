@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { isJudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
@@ -42,6 +44,11 @@ const runsOnOf = (judge: TeamJudge, profile: JudgeProfile): JudgeRunsOn => ({
 const keyOf = (...parts: readonly (string | number)[]): string =>
   parts.map((each) => encodeURIComponent(String(each))).join(':');
 
+// Names the judge in a session's key, so a round asked of one judge is never answered by a session of another.
+const judgeTagOf = (judge: TeamJudge): string =>
+  createHash('sha256').update(judge.identity).digest('hex').slice(0, 12);
+
+// A key may end with the judge's tag, or not when written before team judges: the round reads the same either way.
 const partsOf = (
   key: string,
   prefix: string,
@@ -49,10 +56,10 @@ const partsOf = (
 ): readonly (string | undefined)[] | null => {
   const parts = key.split(':').map((each) => decodeURIComponent(each));
 
-  return parts.length === count + 1 &&
+  return (parts.length === count + 1 || parts.length === count + 2) &&
     parts[0] === prefix &&
     parts.every((each) => each.trim().length > 0)
-    ? parts.slice(1)
+    ? parts.slice(1, count + 1)
     : null;
 };
 
@@ -76,7 +83,13 @@ export const changeSessionOf = (
   profile: JudgeProfile,
 ): RoundSession => ({
   purpose: CHANGE_JUDGE_PURPOSE,
-  key: keyOf('change-judging', round.runId.value, round.judging, round.attempt),
+  key: keyOf(
+    'change-judging',
+    round.runId.value,
+    round.judging,
+    round.attempt,
+    judgeTagOf(judge),
+  ),
   basedOnRun: round.runId.value,
   runsOn: runsOnOf(judge, profile),
 });
@@ -117,6 +130,7 @@ export const pairSessionOf = (
     round.otherRunId.value,
     round.attempt,
     pass,
+    judgeTagOf(judge),
   ),
   basedOnRun: round.runId.value,
   runsOn: runsOnOf(judge, profile),

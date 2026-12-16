@@ -47,6 +47,7 @@ const toSideBySideJudging = (row: Row): SideBySideJudging =>
     }),
     reference: RunId.of(row.referenceRunId),
     referenceStacks: row.referenceStacks,
+    judgedBy: row.judgedBy,
     order: row.shownOrder,
     queuedAt: row.queuedAt,
     progress: judgingProgressOf('side-by-side judging', {

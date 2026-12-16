@@ -1,4 +1,5 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { ReplayRunDispatching } from '@replays/application/services/replay-run-dispatch.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
@@ -17,6 +18,7 @@ import { oracleCeilingOf } from '@replays/domain/services/oracle-ceiling';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -35,6 +37,7 @@ export class StartOracleReplay {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async baselineEnded(event: ReplayEnded): Promise<void> {
@@ -104,6 +107,7 @@ export class StartOracleReplay {
 
         await this.replays.add(
           Replay.start({
+            judge: judgeToStart(await this.judges.of(locked.station.teamId)),
             id: ReplayId.of(this.ids.generate()),
             set: locked.snapshot,
             candidate: oracle.asReplayed,

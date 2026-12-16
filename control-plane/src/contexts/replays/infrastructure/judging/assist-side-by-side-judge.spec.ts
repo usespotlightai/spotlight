@@ -77,9 +77,11 @@ describe('judging two changes side by side in an assist session', () => {
     const answer = await judging(sessions);
 
     const order = firstOf(sessions.orders);
+    expect(order?.key).toMatch(
+      /^side-by-side-judging:replay_1:replay_2:1:run-first:/,
+    );
     expect(order).toMatchObject({
       purpose: 'replays.side-by-side-judge',
-      key: 'side-by-side-judging:replay_1:replay_2:1:run-first',
       basedOnRun: 'replay_1',
     });
     expect(order?.briefing).toContain(CHANGE_QUESTION);

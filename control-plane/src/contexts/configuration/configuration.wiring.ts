@@ -26,6 +26,7 @@ import { UnlockTerraformStateCommand } from '@configuration/application/commands
 import { UpdateHarnessProfileCommand } from '@configuration/application/commands/update-harness-profile.command';
 import { UpdateSkillCommand } from '@configuration/application/commands/update-skill.command';
 import { WriteTerraformStateCommand } from '@configuration/application/commands/write-terraform-state.command';
+import { CONFIGURATION_EVENT_MAPPERS } from '@configuration/application/integration-events/configuration.event-mappers';
 import {
   EXPORTABLE_MEMORY_SETS,
   type ExportableMemorySetsPort,
@@ -214,6 +215,7 @@ import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
+import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { s3ClientsOf } from '@platform/storage/s3-clients';
 import {
@@ -719,6 +721,7 @@ export const CONFIGURATION_PROVIDERS: readonly Provider[] = [
     provide: CONFIGURATION_EVENTS,
     inject: [
       PayloadTypes,
+      IntegrationEventMappers,
       EventSubscribers,
       SKILL_DEFINITIONS,
       HARNESS_PROFILES,
@@ -728,6 +731,7 @@ export const CONFIGURATION_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       types: PayloadTypes,
+      mappers: IntegrationEventMappers,
       subscribers: EventSubscribers,
       skills: SkillDefinitionRepository,
       profiles: HarnessProfileRepository,
@@ -736,6 +740,7 @@ export const CONFIGURATION_PROVIDERS: readonly Provider[] = [
       bodies: TerraformStateBodiesPort,
     ) => {
       types.register('configuration', CONFIGURATION_PAYLOAD_TYPES);
+      mappers.register(CONFIGURATION_EVENT_MAPPERS);
       subscribers.register(
         configurationSubscribers(
           new DeleteTeamSkills(skills, transaction),

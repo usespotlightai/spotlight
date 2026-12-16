@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
@@ -16,6 +17,7 @@ import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import { checkJudgingPart } from '@replays/domain/services/replay-check-plan';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -32,6 +34,7 @@ export class StartCheckReplays {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   started(event: ReplayCheckStarted): Promise<void> {
@@ -121,6 +124,7 @@ export class StartCheckReplays {
 
       await this.replays.add(
         Replay.start({
+          judge: judgeToStart(await this.judges.of(set.station.teamId)),
           id: replayId,
           set: set.snapshot,
           candidate: candidate.asReplayed,

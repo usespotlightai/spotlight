@@ -285,7 +285,7 @@ describe('AssistSessions', () => {
       expect(enqueued).toEqual([]);
       await expect(service.request(ORDER)).resolves.toMatchObject({
         status: 'failed',
-        reason: 'no-profile',
+        reason: 'run-failed',
       });
     });
 

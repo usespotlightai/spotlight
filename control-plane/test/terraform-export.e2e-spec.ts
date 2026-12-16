@@ -256,7 +256,7 @@ describe('a workspace exported as Terraform (e2e)', () => {
         {
           harness: 'claude-code',
           profile: CAREFUL.key,
-          model: 'opus',
+          model: 'claude-opus-5-5',
           effort: 'high',
         },
       ],

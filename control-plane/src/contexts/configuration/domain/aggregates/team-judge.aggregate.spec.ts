@@ -24,7 +24,7 @@ const choice = (profile = 'careful', effort = 'high') =>
   JudgeChoice.of({
     harness: HarnessId.of('claude-code'),
     profile: ProfileKey.of(profile),
-    model: HarnessModel.of('opus'),
+    model: HarnessModel.of('claude-opus-5-5'),
     effort: Effort.of(effort),
   });
 
@@ -60,6 +60,24 @@ describe('TeamJudge', () => {
         by: BY,
       }),
     ).toThrow(InvalidTeamJudgeError);
+  });
+
+  it('refuses a model alias, which drifts to whatever model is newest', () => {
+    expect(() =>
+      TeamJudge.set({
+        ...setting(
+          JudgeChoice.of({
+            harness: HarnessId.of('claude-code'),
+            profile: ProfileKey.of('careful'),
+            model: HarnessModel.of('opus'),
+            effort: Effort.of('high'),
+          }),
+        ),
+        id: ID,
+        teamId: TEAM,
+        by: BY,
+      }),
+    ).toThrow('Name a model id, such as claude-opus-5-5, not the alias opus.');
   });
 
   it('refuses a judge no runner can start', () => {

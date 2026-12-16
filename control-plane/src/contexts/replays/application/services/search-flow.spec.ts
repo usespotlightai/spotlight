@@ -5,6 +5,7 @@ import { ProposeSearchCandidateCommand } from '@replays/application/commands/pro
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import type { SearchCandidateProposed } from '@replays/application/dto/replay-outcomes.dto';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
   SearchNotice,
   StationNotice,
@@ -99,6 +100,7 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
+import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -138,7 +140,7 @@ const AGENT = { harness: 'claude-code', model: 'opus', effort: 'high' };
 
 const SEED_BLOCK = { key: 'build', name: 'Build', kind: 'work' };
 
-const starting = () =>
+const starting = (reading?: () => JudgeReading) =>
   new StartSearch(
     snapshotsFor(memory, suppliers),
     stepsFor(memory, suppliers, CLOCK),
@@ -151,6 +153,7 @@ const starting = () =>
     IDS,
     CLOCK,
     TRANSACTION,
+    judgesReading(reading),
   );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -162,6 +165,7 @@ const start = async (
     calibrates?: boolean;
     aim?: PatternAim;
     asked?: SearchAsk;
+    reading?: () => JudgeReading;
   } = {},
 ) => {
   const set = memory.sets.get('set_1');
@@ -181,7 +185,7 @@ const start = async (
   const terms = over.budget ?? BUDGET;
   const id = SearchId.of(IDS.generate());
 
-  await starting().begin({
+  await starting(over.reading).begin({
     id,
     set,
     agent: SearchAgent.of(AGENT),
@@ -1661,6 +1665,7 @@ describe('AdvanceSearches', () => {
       memory.sides,
       CLOCK,
       TRANSACTION,
+      judgesReading(),
     ).planned(
       new SearchReplaysPlanned(
         theSearch().id,
@@ -1763,5 +1768,16 @@ describe('a pattern search its seed cuts short', () => {
         calibrates,
       );
     }
+  });
+});
+
+describe('a search while judging is held', () => {
+  it('is refused before anything runs, so nothing is spent that cannot be judged', async () => {
+    await expect(
+      start({ reading: () => ({ status: 'unset' }) }),
+    ).rejects.toThrow("Set the team's judge in Terraform.");
+
+    expect(memory.searches.size).toBe(0);
+    expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
   });
 });

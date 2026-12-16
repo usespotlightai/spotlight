@@ -20,6 +20,7 @@ import {
   SENT_BACK_MEASURES,
   type SentBackMeasure,
 } from '@replays/domain/value-objects/sent-back-measure';
+import { JudgeStatusResponseDto } from '@replays/presentation/http/dto/judge-status.response.dto';
 
 export class CalibrationClaimMissResponseDto {
   @ApiProperty({ description: 'A claim of the judge, as worded' })
@@ -368,12 +369,8 @@ export class StationCalibrationResponseDto {
   @ApiProperty({ example: 5 })
   readonly minSideTasks: number;
 
-  @ApiProperty({
-    example: 'Judged by opus (high) on profile careful.',
-    description:
-      "Who judges the team's readings, or why its judging is held until the team sets its judge",
-  })
-  readonly judgedBy: string;
+  @ApiProperty({ type: JudgeStatusResponseDto })
+  readonly judge: JudgeStatusResponseDto;
 
   constructor(calibration: StationCalibrationDto) {
     this.stationId = calibration.stationId;
@@ -395,6 +392,6 @@ export class StationCalibrationResponseDto {
     this.maxDiscordance = calibration.maxDiscordance;
     this.minTasks = calibration.minTasks;
     this.minSideTasks = calibration.minSideTasks;
-    this.judgedBy = calibration.judgedBy;
+    this.judge = new JudgeStatusResponseDto(calibration.judge);
   }
 }

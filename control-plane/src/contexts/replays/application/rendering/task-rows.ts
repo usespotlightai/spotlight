@@ -102,6 +102,7 @@ const UNJUDGED: Readonly<Record<Unjudged, string>> = {
   errored: 'judging failed',
   interrupted: 'judging was interrupted',
   'stopped-before-judging': 'the replay stopped before judging',
+  'judge-changed': "the team's judge changed before this run was judged",
 };
 
 const FALLBACKS: Readonly<Record<TaskResult, string>> = {

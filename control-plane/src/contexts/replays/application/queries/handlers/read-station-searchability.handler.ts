@@ -28,7 +28,7 @@ import {
   notSearchableOf,
   searchableOf,
 } from '@replays/domain/services/station-searchability';
-import { judgingSaid } from '@replays/domain/value-objects/team-judge.vo';
+import { judgeStatusOf } from '@replays/domain/value-objects/team-judge.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -138,7 +138,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const open = raise
         ? await this.pullRequests.raisesAt(station.stationId)
         : [];
-      const judging = judgingSaid(
+      const judging = judgeStatusOf(
         await this.teamJudges.of(TeamId.of(query.teamId)),
       );
 
@@ -162,7 +162,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
               note: judgeBudgetWaitText(wait),
             }
           : null,
-        judgedBy: judging,
+        judge: judging,
       };
     } catch (error) {
       rethrowAsApplicationError(error);

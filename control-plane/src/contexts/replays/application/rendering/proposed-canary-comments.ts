@@ -5,6 +5,7 @@ type CanaryRefusal = Extract<CanaryStart, { outcome: 'refused' }>;
 
 const WHY: Readonly<Record<CanaryRefusal['reason'], string>> = {
   'pull-request-not-open': 'the pull request is no longer open',
+  'judging-held': 'judging is held',
   'canary-off': 'the line no longer runs canaries',
   'live-changed': 'the station’s live config changed since the search',
   'station-has-canary': 'another canary already runs at this station',

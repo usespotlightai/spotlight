@@ -66,7 +66,11 @@ const DEFINITION = ApiBody({
         example: 'careful',
         description: JUDGE_PROFILE,
       },
-      model: { type: 'string', example: 'opus', description: JUDGE_MODEL },
+      model: {
+        type: 'string',
+        example: 'claude-opus-5-5',
+        description: JUDGE_MODEL,
+      },
       effort: {
         type: 'string',
         enum: [...EFFORTS],

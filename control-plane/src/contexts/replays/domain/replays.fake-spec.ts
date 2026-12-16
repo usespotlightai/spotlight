@@ -47,6 +47,7 @@ import { StationChanges } from '@replays/domain/value-objects/station-changes.vo
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
@@ -272,6 +273,7 @@ export const aReplay = (
   } = {},
 ): Replay => {
   const started = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of(input.id ?? 'replay_1'),
     set: aSet(input.count ?? 3).snapshot,
     candidate: (input.candidate ?? candidateOf('searched')).asReplayed,
@@ -491,6 +493,7 @@ export const replayFor = (
   pairwiseReferenceId: string | null = null,
 ): Replay => {
   const started = Replay.start({
+    judge: A_TEAM_JUDGE,
     id: ReplayId.of(id),
     set: set.snapshot,
     candidate: candidateOf(live ? 'live' : 'searched', candidateId).asReplayed,

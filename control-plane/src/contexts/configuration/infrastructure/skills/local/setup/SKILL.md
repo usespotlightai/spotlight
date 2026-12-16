@@ -130,11 +130,12 @@ rest out. Then adapt it:
     team_id = spotlight_team.<team>.id
     harness = "claude-code"
     profile = spotlight_harness_profile.<team>_<profile>.key
-    model   = "opus"
+    model   = "claude-opus-5-5"
     effort  = "high"
   }
   ```
 
+  Name a model id, not an alias such as `opus`, which Spotlight refuses.
   Otherwise ask the person which harness, profile, model and effort judges.
 
 - a `replay_check` block on each line with an agent: `max_regressions = 0`,

@@ -1,3 +1,4 @@
+import { JudgingHeldError } from '@replays/domain/exceptions/judging-held.error';
 /** The judge's harness profile as its sessions run with it: permissions, MCP servers, harness settings and secrets. */
 export interface JudgeProfile {
   readonly key: string;
@@ -59,6 +60,9 @@ export class TeamJudge {
   }
 }
 
+/** Who judged a reading from before team judges: no team judge is it, so none of their verdicts count for it. */
+export const JUDGED_BEFORE_TEAM_JUDGES = 'before-team-judges';
+
 const SET_THE_JUDGE = "Set the team's judge in Terraform.";
 
 /** The team's judge, and whether it can judge: unset, or set on a profile that is missing or cannot run, it cannot. */
@@ -79,11 +83,13 @@ export type JudgeReading =
 export const judgeOf = (reading: JudgeReading): TeamJudge | null =>
   reading.status === 'unset' ? null : reading.judge;
 
-/** Who judges the team's readings, or why judging is held, in one sentence. */
-export const judgingSaid = (reading: JudgeReading): string =>
+/** Who judges the team's readings, or why judging is held: exactly one of the two. */
+export const judgeStatusOf = (
+  reading: JudgeReading,
+): { readonly judgedBy: string | null; readonly heldBecause: string | null } =>
   reading.status === 'set'
-    ? reading.judge.described
-    : (heldBecause(reading) ?? SET_THE_JUDGE);
+    ? { judgedBy: reading.judge.described, heldBecause: null }
+    : { judgedBy: null, heldBecause: heldBecause(reading) };
 
 /** The judge and profile a session runs on, or null while judging is held. */
 export const judgingWith = (
@@ -92,6 +98,15 @@ export const judgingWith = (
   reading.status === 'set'
     ? { judge: reading.judge, profile: reading.profile }
     : null;
+
+/** The judge to start judged work on, refusing it while judging is held, so nothing is spent that cannot be judged. */
+export const judgeToStart = (reading: JudgeReading): TeamJudge => {
+  if (reading.status !== 'set') {
+    throw new JudgingHeldError(heldBecause(reading) ?? SET_THE_JUDGE);
+  }
+
+  return reading.judge;
+};
 
 /** Why judging is held for the team, in one sentence, or null when its judge can judge. */
 export const heldBecause = (reading: JudgeReading): string | null => {

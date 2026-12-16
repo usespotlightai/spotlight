@@ -127,6 +127,13 @@ export class WorkChangeJudgings implements PendingJobsPort {
       return judging.holdJob(this.clock.now());
     }
 
+    // Only its own judge's verdict counts: one whose team judge changed since it was asked ends, never judged by another.
+    const stamped = judging.judgedOn(usable.judge.identity, this.clock.now());
+
+    if (stamped.failure !== null) {
+      return stamped;
+    }
+
     const judgment = await this.judge.judge({
       workspaceId: judging.workspaceId.value,
       judge: usable.judge,
@@ -139,7 +146,7 @@ export class WorkChangeJudgings implements PendingJobsPort {
     });
 
     return 'status' in judgment
-      ? judging.waitJob(this.clock.now())
-      : judging.recordJudgment(judgment, this.clock.now());
+      ? stamped.waitJob(this.clock.now())
+      : stamped.recordJudgment(judgment, this.clock.now());
   }
 }

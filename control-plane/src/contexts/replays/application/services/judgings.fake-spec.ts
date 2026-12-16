@@ -119,6 +119,7 @@ export class InMemoryChangeJudgings implements ChangeJudgingRepository {
         criteria: judging.criteria,
         reference: judging.reference,
         referenceStacks: judging.referenceStacks,
+        judgedBy: judging.judgedBy,
         queuedAt: judging.queuedAt,
         progress: judging.progress,
         version: judging.version + 1,
@@ -194,6 +195,7 @@ export class InMemorySideBySideJudgings implements SideBySideJudgingRepository {
         criteria: judging.criteria,
         reference: judging.reference,
         referenceStacks: judging.referenceStacks,
+        judgedBy: judging.judgedBy,
         order: judging.order,
         queuedAt: judging.queuedAt,
         progress: judging.progress,
@@ -249,6 +251,7 @@ export const judgedOnce = async (
     criteria: input.criteria,
     reference: RunId.of('run_accepted'),
     referenceStacks: [],
+    judgedBy: null,
     now: NOW,
   })
     .leaseJob(NOW)

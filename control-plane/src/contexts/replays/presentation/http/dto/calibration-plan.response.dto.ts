@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
+import { JudgeStatusResponseDto } from '@replays/presentation/http/dto/judge-status.response.dto';
 
 export class CalibrationPlanResponseDto {
   @ApiProperty()
@@ -78,12 +79,8 @@ export class CalibrationPlanResponseDto {
   })
   readonly raise: CeilingRaiseResponseDto | null;
 
-  @ApiProperty({
-    example: 'Judged by opus (high) on profile careful.',
-    description:
-      "Who judges the team's readings, or why its judging is held until the team sets its judge",
-  })
-  readonly judgedBy: string;
+  @ApiProperty({ type: JudgeStatusResponseDto })
+  readonly judge: JudgeStatusResponseDto;
 
   constructor(plan: CalibrationPlanDto) {
     this.stationId = plan.stationId;
@@ -98,6 +95,6 @@ export class CalibrationPlanResponseDto {
     this.needed = plan.needed && new MoneyResponseDto(plan.needed);
     this.refusal = plan.refusal;
     this.raise = plan.raise && new CeilingRaiseResponseDto(plan.raise);
-    this.judgedBy = plan.judgedBy;
+    this.judge = new JudgeStatusResponseDto(plan.judge);
   }
 }

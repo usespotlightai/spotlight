@@ -40,6 +40,7 @@ const working = async (
   at: () => Date = () => NOW,
   atCeiling: () => boolean = () => false,
   reading?: () => JudgeReading,
+  judgedBy: string | null = null,
 ) => {
   const judgings = new InMemoryChangeJudgings();
   await judgings.add(
@@ -50,6 +51,7 @@ const working = async (
       criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
       reference: RunId.of('original_1'),
       referenceStacks: ['cs_1'],
+      judgedBy,
       now: NOW,
     }),
   );
@@ -213,5 +215,32 @@ describe('WorkChangeJudgings', () => {
     expect(judging?.job?.nextAttemptAt).toEqual(
       new Date(NOW.getTime() + WAIT_MS),
     );
+  });
+  it('stamps an unnamed judging with the team’s judge at its first session', async () => {
+    const judge = new FakeChangeJudge();
+
+    const { judging } = await working(
+      judge,
+      () => NOW,
+      () => false,
+      undefined,
+    );
+
+    expect(judging?.judgedBy).toBe(A_JUDGE.identity);
+  });
+
+  it('ends a judging asked of another judge, never judged by the team’s new one', async () => {
+    const judge = new FakeChangeJudge();
+
+    const { judging } = await working(
+      judge,
+      () => NOW,
+      () => false,
+      undefined,
+      'another judge',
+    );
+
+    expect(judge.orders).toHaveLength(0);
+    expect(judging?.failure?.code).toBe('judge-changed');
   });
 });

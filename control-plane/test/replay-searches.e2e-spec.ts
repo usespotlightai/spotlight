@@ -46,6 +46,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
@@ -344,6 +345,7 @@ describe('DrizzleSearchRepository', () => {
       13,
     ).seedCeiling;
     const seed = Replay.start({
+      judge: A_TEAM_JUDGE,
       id: SEED,
       set: aSet(28).snapshot,
       candidate: candidateOf('live').asReplayed,
@@ -374,6 +376,7 @@ describe('DrizzleSearchRepository', () => {
 
   it('stores the price a calibration’s plan showed, and its stop for costing more (R11-P3-16)', async () => {
     const calibration = Replay.start({
+      judge: A_TEAM_JUDGE,
       id: SEED,
       set: aSet(28).snapshot,
       candidate: candidateOf('live').asReplayed,
@@ -516,6 +519,7 @@ describe('replays, candidates and sets a search stores', () => {
   it('stores which runs a replay replays and the search it belongs to', async () => {
     const set = aSet(4);
     const started = Replay.start({
+      judge: A_TEAM_JUDGE,
       id: ReplayId.of('replay_some'),
       set: set.snapshot,
       candidate: searched('candidate_a', 'terse').asReplayed,
@@ -552,6 +556,7 @@ describe('replays, candidates and sets a search stores', () => {
     ) =>
       replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of(id),
           set: set.snapshot,
           candidate: candidate.asReplayed,
@@ -567,6 +572,7 @@ describe('replays, candidates and sets a search stores', () => {
 
     await replays.add(
       Replay.start({
+        judge: A_TEAM_JUDGE,
         id: ReplayId.of('replay_running'),
         set: set.snapshot,
         candidate: candidateOf('live').asReplayed,

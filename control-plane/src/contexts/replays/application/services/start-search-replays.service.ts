@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
@@ -9,6 +10,7 @@ import { runShareOf } from '@replays/domain/services/model-price-share';
 import { calibrationOrderOf } from '@replays/domain/services/replay-calibration';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -23,6 +25,7 @@ export class StartSearchReplays {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async planned(event: SearchReplaysPlanned): Promise<void> {
@@ -85,6 +88,7 @@ export class StartSearchReplays {
 
       await this.replays.add(
         Replay.start({
+          judge: judgeToStart(await this.judges.of(set.station.teamId)),
           id: replayId,
           set: set.snapshot,
           candidate: candidate.asReplayed,

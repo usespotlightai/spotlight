@@ -12497,6 +12497,27 @@
           "passRule"
         ]
       },
+      "JudgeStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "judgedBy": {
+            "type": "string",
+            "nullable": true,
+            "example": "Judged by claude-opus-5-5 (high) on profile careful.",
+            "description": "Who judges the team's readings; null while judging is held"
+          },
+          "heldBecause": {
+            "type": "string",
+            "nullable": true,
+            "example": "Set the team's judge in Terraform.",
+            "description": "Why judging is held, so searches, calibrations, canaries and checks do not start; null while the judge can judge"
+          }
+        },
+        "required": [
+          "judgedBy",
+          "heldBecause"
+        ]
+      },
       "StationCalibrationResponseDto": {
         "type": "object",
         "properties": {
@@ -12592,10 +12613,8 @@
             "type": "number",
             "example": 5
           },
-          "judgedBy": {
-            "type": "string",
-            "example": "Judged by opus (high) on profile careful.",
-            "description": "Who judges the team's readings, or why its judging is held until the team sets its judge"
+          "judge": {
+            "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
         },
         "required": [
@@ -12614,7 +12633,7 @@
           "maxDiscordance",
           "minTasks",
           "minSideTasks",
-          "judgedBy"
+          "judge"
         ]
       },
       "NotSearchableResponseDto": {
@@ -12853,10 +12872,8 @@
               }
             ]
           },
-          "judgedBy": {
-            "type": "string",
-            "example": "Judged by opus (high) on profile careful.",
-            "description": "Who judges the team's readings, or why its judging is held until the team sets its judge"
+          "judge": {
+            "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
         },
         "required": [
@@ -12868,7 +12885,7 @@
           "sentBackLack",
           "raise",
           "judgeWait",
-          "judgedBy"
+          "judge"
         ]
       },
       "CalibrationPlanResponseDto": {
@@ -12957,10 +12974,8 @@
               }
             ]
           },
-          "judgedBy": {
-            "type": "string",
-            "example": "Judged by opus (high) on profile careful.",
-            "description": "Who judges the team's readings, or why its judging is held until the team sets its judge"
+          "judge": {
+            "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
         },
         "required": [
@@ -12976,7 +12991,7 @@
           "needed",
           "refusal",
           "raise",
-          "judgedBy"
+          "judge"
         ]
       },
       "ProposeCeilingRaiseRequestDto": {

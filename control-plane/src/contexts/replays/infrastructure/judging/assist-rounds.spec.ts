@@ -45,9 +45,12 @@ const PAIR = SideBySideJudgingRound.of({
 
 describe('the assist sessions of replays’ judging rounds', () => {
   it('names a change judging round’s session by its run, judging and try, based on the run but on the team’s judge', () => {
-    expect(changeSessionOf(CHANGE, JUDGE, PROFILE)).toEqual({
+    const session = changeSessionOf(CHANGE, JUDGE, PROFILE);
+
+    expect(session.key).toMatch(/^change-judging:replay_1:2:3:[0-9a-f]{12}$/);
+    expect(session).toEqual({
       purpose: 'replays.change-judge',
-      key: 'change-judging:replay_1:2:3',
+      key: session.key,
       basedOnRun: 'replay_1',
       runsOn: {
         harness: 'codex',
@@ -59,9 +62,14 @@ describe('the assist sessions of replays’ judging rounds', () => {
   });
 
   it('names one session per pass of a side-by-side round, based on the run but on the team’s judge', () => {
-    expect(pairSessionOf(PAIR, 'other-first', JUDGE, PROFILE)).toEqual({
+    const session = pairSessionOf(PAIR, 'other-first', JUDGE, PROFILE);
+
+    expect(session.key).toMatch(
+      /^side-by-side-judging:replay_1:replay_2:1:other-first:[0-9a-f]{12}$/,
+    );
+    expect(session).toEqual({
       purpose: 'replays.side-by-side-judge',
-      key: 'side-by-side-judging:replay_1:replay_2:1:other-first',
+      key: session.key,
       basedOnRun: 'replay_1',
       runsOn: {
         harness: 'codex',
@@ -70,6 +78,33 @@ describe('the assist sessions of replays’ judging rounds', () => {
         effort: 'xhigh',
       },
     });
+  });
+
+  it('keys a round asked of another judge apart, so no session of one judge answers another', () => {
+    const other = TeamJudge.of({
+      harness: JUDGE.harness,
+      profile: JUDGE.profile,
+      model: JUDGE.model,
+      effort: 'low',
+    });
+
+    expect(changeSessionOf(CHANGE, other, PROFILE).key).not.toEqual(
+      changeSessionOf(CHANGE, JUDGE, PROFILE).key,
+    );
+    expect(pairSessionOf(PAIR, 'run-first', other, PROFILE).key).not.toEqual(
+      pairSessionOf(PAIR, 'run-first', JUDGE, PROFILE).key,
+    );
+  });
+
+  it('reads back a round from a key written before team judges', () => {
+    expect(
+      changeRoundOf(
+        settled({
+          purpose: 'replays.change-judge',
+          key: 'change-judging:replay_1:2:3',
+        }),
+      ),
+    ).toEqual(CHANGE);
   });
 
   it('reads back every round from the session it named', () => {

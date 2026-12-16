@@ -26,6 +26,8 @@ export const JUDGING_FAILURE_CODES = [
   'unavailable',
   // Its replay, or that replay's search, reached its ceiling before a judge session started (R11-P1-78).
   'stopped-before-judging',
+  // The team's judge changed after the judging was asked for, so no verdict of another judge mixes into its reading.
+  'judge-changed',
 ] as const;
 
 export type JudgingFailureCode = (typeof JUDGING_FAILURE_CODES)[number];
@@ -42,6 +44,7 @@ const JUDGING_FAILURES: Readonly<Record<JudgingFailureCode, Retry>> = {
   interrupted: Retry.never(),
   unavailable: Retry.never(),
   'stopped-before-judging': Retry.never(),
+  'judge-changed': Retry.never(),
 };
 
 const isCode = (code: string): code is JudgingFailureCode =>

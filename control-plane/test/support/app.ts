@@ -106,6 +106,8 @@ export const openApp = async (
   options: {
     readonly env?: Partial<Env>;
     readonly sharingDatabaseOf?: INestApplication;
+    // Reads each team's own judge, as Terraform sets it, rather than seating every team on one.
+    readonly teamJudges?: boolean;
   } = {},
 ): Promise<INestApplication> => {
   const shared = options.sharingDatabaseOf
@@ -121,15 +123,16 @@ export const openApp = async (
     ...options.env,
     DATABASE_URL: shared ?? (await clonedDatabase('app')),
   };
+  const module = Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(SESSION_READER)
+    .useValue(sessionsFromHeader)
+    .overrideProvider(ENV)
+    .useValue(env);
   const compiled = await overriding(
-    Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(SESSION_READER)
-      .useValue(sessionsFromHeader)
-      .overrideProvider(ENV)
-      .useValue(env)
-      // Every team the e2e tests seat judges on one judge; held judging without one is covered by the unit tests.
-      .overrideProvider(JUDGES)
-      .useValue(judgesReading()),
+    options.teamJudges === true
+      ? module
+      : // Every team the e2e tests seat judges on one judge, unless a test reads the teams' own.
+        module.overrideProvider(JUDGES).useValue(judgesReading()),
     env,
   ).compile();
   const app = configureApp(compiled.createNestApplication(APP_OPTIONS));

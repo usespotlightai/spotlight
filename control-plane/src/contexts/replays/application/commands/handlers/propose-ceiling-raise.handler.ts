@@ -136,7 +136,7 @@ export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
           : null;
 
       return CeilingRaise.furthest(
-        (await this.calibrations.planOf(set, null))?.raise ?? null,
+        (await this.calibrations.planOf(set))?.raise ?? null,
         asked,
       );
     }

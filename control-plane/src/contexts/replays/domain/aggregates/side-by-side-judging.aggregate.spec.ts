@@ -28,6 +28,7 @@ const queued = () =>
     criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
     reference: RunId.of('original_1'),
     referenceStacks: ['cs_1'],
+    judgedBy: null,
     now: NOW,
   });
 
@@ -63,6 +64,7 @@ describe('SideBySideJudging', () => {
         criteria: JudgeCriteria.of({ claims: ['It drains.'] }),
         reference: RunId.of('original_1'),
         referenceStacks: ['cs_1'],
+        judgedBy: null,
         now: NOW,
       }),
     ).toThrow(InvalidJudgingError);

@@ -4,6 +4,7 @@ import { StartReplayCheckCommand } from '@replays/application/commands/start-rep
 import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
 import type { ReplayCheckStartedOutcome } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
 import type {
   PatternSignalsPort,
@@ -85,6 +86,7 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdempotentCreatesPort } from '@shared-kernel/application/ports/idempotent-creates.port';
@@ -287,6 +289,7 @@ const start = async (
       IDS,
       clock,
       TRANSACTION,
+      judgesReading(),
     ),
     evaluations(),
     new SearchReplaysToReuse(
@@ -307,6 +310,7 @@ const start = async (
     refreshingFor(memory, suppliers, suppliers.insights, pulled),
     calibrationsFor(memory, suppliers),
     aims,
+    judgesReading(),
   ).execute(
     new StartReplayCheckCommand(
       'team_1',
@@ -336,6 +340,7 @@ const start = async (
         IDS,
         CLOCK,
         TRANSACTION,
+        judgesReading(),
       ).started(event);
     }
   }
@@ -376,6 +381,7 @@ const startingBaselines = async () => {
     memory.candidateRepository,
     CLOCK,
     TRANSACTION,
+    judgesReading(),
   );
 
   for (const each of wantedBaselines()) {
@@ -632,6 +638,7 @@ describe('StartReplayCheckHandler', () => {
     const stale = memory.candidates.size;
     const old = await snapshotsFor(memory, suppliers).taken(set);
     const staleLive = Replay.start({
+      judge: A_TEAM_JUDGE,
       id: ReplayId.of('replay_stale'),
       set: set.snapshot,
       candidate: ReplayedCandidate.of({
@@ -1196,6 +1203,7 @@ describe('EnsureCheckBaselines', () => {
       CLOCK,
       TRANSACTION,
       QUIET,
+      judgesReading(),
     ).processDue();
 
   const baselines = () =>

@@ -2,6 +2,7 @@ import type {
   CanarySettings,
   CanaryStationsPort,
 } from '@replays/application/ports/canary-stations.port';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import type {
   LinesPort,
   StationSettings,
@@ -26,6 +27,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -58,7 +60,11 @@ const policyOf = (
 
 const POLICY = policyOf(50, 20);
 
-const starting = (canaryCommitted: number, policy = POLICY) =>
+const starting = (
+  canaryCommitted: number,
+  policy = POLICY,
+  reading?: () => JudgeReading,
+) =>
   new StartCanary(
     partial<CanaryRepository>({ runningAt: async () => null }),
     partial<ConfigPullRequestRepository>({
@@ -106,9 +112,23 @@ const starting = (canaryCommitted: number, policy = POLICY) =>
     partial<IdGeneratorPort>({}),
     partial<ClockPort>({ now: () => new Date('2026-12-03T18:00:00.000Z') }),
     partial<LoggerPort>({}),
+    judgesReading(reading),
   );
 
 describe('StartCanary', () => {
+  it('refuses to start a canary while judging is held, so nothing is spent that cannot be judged', async () => {
+    expect(
+      await starting(0, POLICY, () => ({ status: 'unset' })).start(
+        ConfigPullRequestId.of('pr_1'),
+        { by: 'spotlight' },
+      ),
+    ).toEqual({
+      outcome: 'refused',
+      reason: 'judging-held',
+      detail: "Set the team's judge in Terraform.",
+    });
+  });
+
   it('refuses to start a canary whose ceiling no longer fits the line’s canary month, and says how to raise it', async () => {
     expect(
       await starting(12).start(ConfigPullRequestId.of('pr_1'), {

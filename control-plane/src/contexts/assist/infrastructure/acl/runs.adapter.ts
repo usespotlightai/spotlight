@@ -114,15 +114,22 @@ export class Runs implements RunsPort {
       workspaceId: order.workspaceId.value,
       harness: choice.harness,
       priority: ASSIST_PRIORITY,
-      // Place it as the base run was placed, on its own harness: the base run's working copy is restored from its archive,
-      // which holds the checkout and not the harness, so any harness can judge it. What that run ran in is a digest,
-      // which no runner offers, so it can't pin this.
-      placement: {
-        labelGroups: basedOn.placement.labelGroups,
-        image: basedOn.placement.image?.value ?? null,
-        workingCopies: basedOn.placement.workingCopies.toParts(),
-        storeFollows: null,
-      },
+      // The base run's working copy is restored from its archive, which holds the checkout and not the harness, so any
+      // harness can run on it. A session on its own harness is placed on any runner of that harness, on the runner's own
+      // image, since the base run's labels and image may offer only the base run's harness.
+      placement: order.runsOn
+        ? {
+            labelGroups: [],
+            image: null,
+            workingCopies: basedOn.placement.workingCopies.toParts(),
+            storeFollows: null,
+          }
+        : {
+            labelGroups: basedOn.placement.labelGroups,
+            image: basedOn.placement.image?.value ?? null,
+            workingCopies: basedOn.placement.workingCopies.toParts(),
+            storeFollows: null,
+          },
       spec: {
         ...spec,
         briefing: order.briefing,

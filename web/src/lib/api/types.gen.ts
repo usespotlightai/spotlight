@@ -9701,7 +9701,7 @@ export type TeamJudgeResourceResponseDto = {
    */
   profile: string;
   /**
-   * The model the harness judges with, as in opus
+   * The model id the harness judges with, such as claude-opus-5-5; an alias such as opus is refused
    */
   model: string;
   /**
@@ -11353,6 +11353,17 @@ export type CalibrationReadingResponseDto = {
   passRule: CalibrationPassRuleResponseDto | null;
 };
 
+export type JudgeStatusResponseDto = {
+  /**
+   * Who judges the team's readings; null while judging is held
+   */
+  judgedBy: string | null;
+  /**
+   * Why judging is held, so searches, calibrations, canaries and checks do not start; null while the judge can judge
+   */
+  heldBecause: string | null;
+};
+
 export type StationCalibrationResponseDto = {
   stationId: string;
   setId: string;
@@ -11393,10 +11404,7 @@ export type StationCalibrationResponseDto = {
   maxDiscordance: number;
   minTasks: number;
   minSideTasks: number;
-  /**
-   * Who judges the team's readings, or why its judging is held until the team sets its judge
-   */
-  judgedBy: string;
+  judge: JudgeStatusResponseDto;
 };
 
 export type NotSearchableResponseDto = {
@@ -11509,10 +11517,7 @@ export type StationSearchabilityResponseDto = {
    * Set while a judge proposal, or judging the newest reading twice, waits on the line’s monthly search ceiling. Spotlight looks again once the line changes, and hourly
    */
   judgeWait: JudgeBudgetWaitResponseDto | null;
-  /**
-   * Who judges the team's readings, or why its judging is held until the team sets its judge
-   */
-  judgedBy: string;
+  judge: JudgeStatusResponseDto;
 };
 
 export type CalibrationPlanResponseDto = {
@@ -11561,10 +11566,7 @@ export type CalibrationPlanResponseDto = {
    * Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises
    */
   raise: CeilingRaiseResponseDto | null;
-  /**
-   * Who judges the team's readings, or why its judging is held until the team sets its judge
-   */
-  judgedBy: string;
+  judge: JudgeStatusResponseDto;
 };
 
 export type ProposeCeilingRaiseRequestDto = {
@@ -24947,7 +24949,7 @@ export type CreateTeamJudgeData = {
      */
     profile: string;
     /**
-     * The model the harness judges with, as in opus
+     * The model id the harness judges with, such as claude-opus-5-5; an alias such as opus is refused
      */
     model: string;
     /**
@@ -25131,7 +25133,7 @@ export type UpdateTeamJudgeData = {
      */
     profile: string;
     /**
-     * The model the harness judges with, as in opus
+     * The model id the harness judges with, such as claude-opus-5-5; an alias such as opus is refused
      */
     model: string;
     /**

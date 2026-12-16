@@ -1,4 +1,5 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
@@ -37,6 +38,7 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger';
+import { judgeToStart } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -76,9 +78,13 @@ export class StartSearch {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async begin(beginning: SearchBeginning): Promise<HeldOutSplit> {
+    // Refused before it is admitted or anything runs: a search nothing can judge would spend for nothing.
+    judgeToStart(await this.judges.of(beginning.set.station.teamId));
+
     const { requested } = beginning;
     const { lineId, stationId } = beginning.set.station;
     const live = await this.snapshots.snapshotOf(beginning.set);

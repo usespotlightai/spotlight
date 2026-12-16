@@ -1,7 +1,4 @@
-import {
-  A_JUDGE,
-  A_JUDGE_PROFILE,
-} from '@replays/application/ports/judges.fake-spec';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
 import {
   calibrationsFor,
   FakeJudgedRuns,
@@ -45,17 +42,12 @@ import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const JUDGED = {
-  status: 'set',
-  judge: A_JUDGE,
-  profile: A_JUDGE_PROFILE,
-} as const;
 
 const SET = aSet(12);
 
@@ -797,6 +789,7 @@ describe('ReplayCalibrations', () => {
       const growth = await grownAs(calibrations, []);
       const again = replayedAs(
         Replay.start({
+          judge: A_TEAM_JUDGE,
           id: ReplayId.of('replay_grown_again'),
           set: SET.snapshot,
           candidate: LIVE.asReplayed,
@@ -1395,7 +1388,7 @@ describe('ReplayCalibrations', () => {
         memory,
         suppliers,
         REFUSING,
-      ).planOf(SET, JUDGED);
+      ).planOf(SET);
 
       expect(planning?.plan.needed).toEqual(Money.of(45.76, 'USD'));
       expect(planning?.raise?.to).toEqual(Money.ceiling(46, 'USD'));
@@ -1501,7 +1494,7 @@ describe('ReplayCalibrations', () => {
       }
 
       const plan = (
-        await calibrationsFor(memory, suppliers, REFUSING).planOf(SET, JUDGED)
+        await calibrationsFor(memory, suppliers, REFUSING).planOf(SET)
       )?.plan;
       const expected = present(plan?.expected ?? null).amount;
       const judging = present(plan?.judging ?? null).amount;
@@ -1637,7 +1630,7 @@ describe('ReplayCalibrations', () => {
       await memory.searchRepository.add(aSearch({ set: SET }));
       const calibrations = calibrationsFor(memory, suppliers, REFUSING);
 
-      expect((await calibrations.planOf(SET, JUDGED))?.refusal).toEqual({
+      expect((await calibrations.planOf(SET))?.refusal).toEqual({
         outcome: 'searching',
       });
       expect(await calibrations.start(SET, BY)).toEqual({
@@ -1653,14 +1646,22 @@ describe('ReplayCalibrations', () => {
         minGain: 0.05,
       });
       await memory.searchRepository.add(aSearch({ set: SET }));
-      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const calibrations = calibrationsFor(
+        memory,
+        suppliers,
+        REFUSING,
+        undefined,
+        judgesReading(() => ({ status: 'unset' })),
+      );
 
-      expect(
-        (await calibrations.planOf(SET, { status: 'unset' }))?.refusal,
-      ).toEqual({
+      expect((await calibrations.planOf(SET))?.refusal).toEqual({
         outcome: 'judging-held',
         reason: "Set the team's judge in Terraform.",
       });
+      await expect(calibrations.start(SET, BY)).rejects.toThrow(
+        "Set the team's judge in Terraform.",
+      );
+      expect(await memory.replayRepository.ofSet(SET.id)).toEqual([]);
     });
 
     it('plans no calibration of a set without runs, as its start refuses it (R10-7)', async () => {
@@ -1674,7 +1675,7 @@ describe('ReplayCalibrations', () => {
       await memory.setRepository.add(empty);
       const calibrations = calibrationsFor(memory, suppliers, REFUSING);
 
-      expect((await calibrations.planOf(empty, JUDGED))?.refusal).toEqual({
+      expect((await calibrations.planOf(empty))?.refusal).toEqual({
         outcome: 'no-runs-to-replay',
       });
       expect(await calibrations.start(empty, BY)).toEqual({

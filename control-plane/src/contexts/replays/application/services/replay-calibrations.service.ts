@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
 import type { StationThemesPort } from '@replays/application/ports/station-themes.port';
 import type { JudgingPrices } from '@replays/application/services/judging-prices.service';
@@ -108,7 +109,7 @@ import type { RubricVersion } from '@replays/domain/value-objects/rubric-version
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import {
   heldBecause,
-  type JudgeReading,
+  judgeToStart,
 } from '@replays/domain/value-objects/team-judge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -250,6 +251,7 @@ export class ReplayCalibrations {
     private readonly transaction: TransactionPort,
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
     private readonly themes: StationThemesPort,
+    private readonly judges: JudgesPort,
   ) {}
 
   async replayEnded(event: ReplayEnded): Promise<void> {
@@ -763,6 +765,7 @@ export class ReplayCalibrations {
 
       await this.replays.add(
         Replay.start({
+          judge: judgeToStart(await this.judges.of(locked.station.teamId)),
           id: replayId,
           set: locked.snapshot,
           candidate: candidate.asReplayed,
@@ -887,6 +890,9 @@ export class ReplayCalibrations {
 
   // A calibration decides on the set as a refresh leaves it, so each entry is asked the question the judge asks now (R10).
   async start(seen: ReplaySet, by: ChangeActor): Promise<CalibrationStart> {
+    // Refused before the set refreshes or anything runs: a calibration nothing can judge spends for nothing.
+    judgeToStart(await this.judges.of(seen.station.teamId));
+
     const config = await this.configs.live(
       seen.station.lineId,
       seen.station.stationId,
@@ -931,6 +937,7 @@ export class ReplayCalibrations {
 
       await this.replays.add(
         Replay.start({
+          judge: judgeToStart(await this.judges.of(locked.station.teamId)),
           id: replayId,
           set: locked.snapshot,
           candidate: candidate.asReplayed,
@@ -1012,11 +1019,7 @@ export class ReplayCalibrations {
   }
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.
-  // The judge is null for a caller that asks only the ceiling raise, which no judge changes.
-  async planOf(
-    set: ReplaySet,
-    judge: JudgeReading | null,
-  ): Promise<CalibrationPlanning | null> {
+  async planOf(set: ReplaySet): Promise<CalibrationPlanning | null> {
     const threshold = (
       await this.configs.live(set.station.lineId, set.station.stationId)
     )?.threshold;
@@ -1034,7 +1037,7 @@ export class ReplayCalibrations {
       { ceiling, threshold: threshold ?? null },
       price,
     );
-    const held = judge ? heldBecause(judge) : null;
+    const held = heldBecause(await this.judges.of(set.station.teamId));
     const refusal: CalibrationPlanRefusal | null =
       held !== null ? { outcome: 'judging-held', reason: held } : startRefusal;
 

@@ -26,7 +26,7 @@ export function StationConfig({ teamId, line, station }: StationConfigProps) {
         <JudgeSection
           station={station}
           calibrationNote={searchability.data?.sentBackLack?.note}
-          judgedBy={searchability.data?.judgedBy}
+          judgedBy={searchability.data?.judge.judgedBy}
         />
         {station.alerts.length > 0 && (
           <AlertsSection

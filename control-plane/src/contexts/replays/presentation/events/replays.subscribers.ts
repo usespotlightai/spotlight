@@ -29,6 +29,7 @@ import type { RecordReplayRunUsage } from '@replays/application/services/record-
 import type { RecordReplayVerdict } from '@replays/application/services/record-replay-verdict.service';
 import type { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import type { RecordSkippedHooks } from '@replays/application/services/record-skipped-hooks.service';
+import type { ReleaseHeldJudgings } from '@replays/application/services/release-held-judgings.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { RequestReplayJudging } from '@replays/application/services/request-replay-judging.service';
 import type { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
@@ -155,6 +156,10 @@ import {
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
 import {
+  TEAM_JUDGE_CHANGED,
+  type TeamJudgeChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/team-judge-changed.integration-event';
+import {
   TRIAL_CHANGE_CHECKED,
   type TrialChangeCheckedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/trial-change-checked.integration-event';
@@ -226,6 +231,7 @@ export interface ReplaysReactions {
   readonly judgedCeilings: JudgedCeilings;
   readonly proposingJudgeClaims: JudgeProposals;
   readonly wakingJudgesOnMonth: JudgeBudgetWakes;
+  readonly releasingHeldJudgings: ReleaseHeldJudgings;
   readonly judgingOwnWork: JudgeOwnWork;
 }
 
@@ -633,6 +639,12 @@ export const replaysSubscribers = (
     ['replay.ended'],
     (event) => reactions.proposingJudgeClaims.replayEnded(event),
     { callsOut: true },
+  ),
+  subscribing<TeamJudgeChangedIntegrationEvent>(
+    'replays.release-judgings-held-for-the-team-judge',
+    [TEAM_JUDGE_CHANGED],
+    (event) =>
+      reactions.releasingHeldJudgings.judgeChanged(TeamId.of(event.teamId)),
   ),
   subscribing<LineChangedIntegrationEvent>(
     'replays.wake-judge-waiting-on-month-of-changed-line',

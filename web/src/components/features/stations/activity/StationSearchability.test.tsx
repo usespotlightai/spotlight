@@ -86,7 +86,10 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     sentBackLack: null,
     raise: null,
     judgeWait: null,
-    judgedBy: 'Judged by opus (high) on profile careful.',
+    judge: {
+      judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
+      heldBecause: null,
+    },
   },
   isPending: false,
   errorUpdateCount: 0,
@@ -139,7 +142,10 @@ describe('StationSearchability', () => {
       ...query,
       data: query.data && {
         ...query.data,
-        judgedBy: "Set the team's judge in Terraform.",
+        judge: {
+          judgedBy: null,
+          heldBecause: "Set the team's judge in Terraform.",
+        },
       },
     });
 

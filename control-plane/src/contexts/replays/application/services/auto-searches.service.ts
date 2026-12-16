@@ -7,6 +7,7 @@ import type { StationConfigs } from '@replays/application/services/station-confi
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { SkipDetail } from '@replays/domain/events/station-search-skipped.event';
+import { JudgingHeldError } from '@replays/domain/exceptions/judging-held.error';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import { SearchInCooldownError } from '@replays/domain/exceptions/search-in-cooldown.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
@@ -228,7 +229,8 @@ export class AutoSearches implements PendingJobsPort {
       }
       if (
         !(error instanceof SearchInProgressError) &&
-        !(error instanceof SearchInCooldownError)
+        !(error instanceof SearchInCooldownError) &&
+        !(error instanceof JudgingHeldError)
       ) {
         throw error;
       }
