@@ -9674,6 +9674,49 @@ export type HarnessProfileResourceListResponseDto = {
   items: Array<HarnessProfileResourceResponseDto>;
 };
 
+export type TeamJudgeResourceResponseDto = {
+  /**
+   * Issued by Spotlight when the resource is created, and never changed
+   */
+  id: string;
+  /**
+   * Rises with every change; the ETag carries it, and a write sends it back as If-Match
+   */
+  version: number;
+  /**
+   * Names the resource within its workspace; terraform import takes it
+   */
+  address: string;
+  /**
+   * What would work better, though nothing stops it working; not settable
+   */
+  warnings: Array<FieldErrorResponseDto>;
+  teamId: string;
+  /**
+   * The harness every judging session of the team runs on, as in claude-code, whatever harness the judged run used
+   */
+  harness: string;
+  /**
+   * The team's harness profile, by key, that judging sessions run with, as in careful. It cannot be deleted while the judge names it
+   */
+  profile: string;
+  /**
+   * The model the harness judges with, as in opus
+   */
+  model: string;
+  /**
+   * How hard the judge thinks: one of low, medium, high, xhigh, max
+   */
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+};
+
+export type TeamJudgeResourceListResponseDto = {
+  /**
+   * Every one there is, each as a read returns it, in address order
+   */
+  items: Array<TeamJudgeResourceResponseDto>;
+};
+
 export type TerraformFileResponseDto = {
   /**
    * Where the file goes, relative to the Terraform module
@@ -11350,6 +11393,10 @@ export type StationCalibrationResponseDto = {
   maxDiscordance: number;
   minTasks: number;
   minSideTasks: number;
+  /**
+   * Who judges the team's readings, or why its judging is held until the team sets its judge
+   */
+  judgedBy: string;
 };
 
 export type NotSearchableResponseDto = {
@@ -11462,6 +11509,10 @@ export type StationSearchabilityResponseDto = {
    * Set while a judge proposal, or judging the newest reading twice, waits on the line’s monthly search ceiling. Spotlight looks again once the line changes, and hourly
    */
   judgeWait: JudgeBudgetWaitResponseDto | null;
+  /**
+   * Who judges the team's readings, or why its judging is held until the team sets its judge
+   */
+  judgedBy: string;
 };
 
 export type CalibrationPlanResponseDto = {
@@ -11510,6 +11561,10 @@ export type CalibrationPlanResponseDto = {
    * Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises
    */
   raise: CeilingRaiseResponseDto | null;
+  /**
+   * Who judges the team's readings, or why its judging is held until the team sets its judge
+   */
+  judgedBy: string;
 };
 
 export type ProposeCeilingRaiseRequestDto = {
@@ -24881,6 +24936,367 @@ export type ListHarnessProfilesResponses = {
 
 export type ListHarnessProfilesResponse = ListHarnessProfilesResponses[keyof ListHarnessProfilesResponses];
 
+export type CreateTeamJudgeData = {
+  body: {
+    /**
+     * The harness every judging session of the team runs on, as in claude-code, whatever harness the judged run used
+     */
+    harness: string;
+    /**
+     * The team's harness profile, by key, that judging sessions run with, as in careful. It cannot be deleted while the judge names it
+     */
+    profile: string;
+    /**
+     * The model the harness judges with, as in opus
+     */
+    model: string;
+    /**
+     * How hard the judge thinks: one of low, medium, high, xhigh, max
+     */
+    effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  };
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * Unique per create; a retry with the same key and body returns the resource that the first attempt created, and creates nothing more
+     */
+    'Idempotency-Key': string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/v1/resources/teams/{teamId}/team-judges';
+};
+
+export type CreateTeamJudgeErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the team-judge; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team-judge that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * A team-judge already exists at that address
+   */
+  409: ProblemResponseDto;
+  /**
+   * What is wrong, field by field; or the Idempotency-Key was used for a different request
+   */
+  422: ProblemResponseDto;
+};
+
+export type CreateTeamJudgeError = CreateTeamJudgeErrors[keyof CreateTeamJudgeErrors];
+
+export type CreateTeamJudgeResponses = {
+  /**
+   * The team-judge, as a read returns it
+   */
+  201: TeamJudgeResourceResponseDto;
+};
+
+export type CreateTeamJudgeResponse = CreateTeamJudgeResponses[keyof CreateTeamJudgeResponses];
+
+export type DeleteTeamJudgeData = {
+  body?: never;
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * The ETag of the version this write was based on; a write to any other version fails with 409
+     */
+    'If-Match': string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/team-judges/{id}';
+};
+
+export type DeleteTeamJudgeErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the team-judge; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team-judge that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove
+   */
+  409: ProblemResponseDto;
+  /**
+   * If-Match is missing
+   */
+  428: ProblemResponseDto;
+};
+
+export type DeleteTeamJudgeError = DeleteTeamJudgeErrors[keyof DeleteTeamJudgeErrors];
+
+export type DeleteTeamJudgeResponses = {
+  /**
+   * Deleted
+   */
+  204: void;
+};
+
+export type DeleteTeamJudgeResponse = DeleteTeamJudgeResponses[keyof DeleteTeamJudgeResponses];
+
+export type ReadTeamJudgeData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/team-judges/{id}';
+};
+
+export type ReadTeamJudgeErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team-judge that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadTeamJudgeError = ReadTeamJudgeErrors[keyof ReadTeamJudgeErrors];
+
+export type ReadTeamJudgeResponses = {
+  /**
+   * The team-judge, every field of it
+   */
+  200: TeamJudgeResourceResponseDto;
+};
+
+export type ReadTeamJudgeResponse = ReadTeamJudgeResponses[keyof ReadTeamJudgeResponses];
+
+export type UpdateTeamJudgeData = {
+  body: {
+    /**
+     * The harness every judging session of the team runs on, as in claude-code, whatever harness the judged run used
+     */
+    harness: string;
+    /**
+     * The team's harness profile, by key, that judging sessions run with, as in careful. It cannot be deleted while the judge names it
+     */
+    profile: string;
+    /**
+     * The model the harness judges with, as in opus
+     */
+    model: string;
+    /**
+     * How hard the judge thinks: one of low, medium, high, xhigh, max
+     */
+    effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  };
+  headers: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+    /**
+     * The ETag of the version this write was based on; a write to any other version fails with 409
+     */
+    'If-Match': string;
+  };
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/resources/team-judges/{id}';
+};
+
+export type UpdateTeamJudgeErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * Not allowed to do this to the team-judge; the detail says why
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team-judge that you may see
+   */
+  404: ProblemResponseDto;
+  /**
+   * It changed since the version in If-Match, and currentVersion says where it is; or something else still uses what this would remove
+   */
+  409: ProblemResponseDto;
+  /**
+   * What is wrong, field by field
+   */
+  422: ProblemResponseDto;
+  /**
+   * If-Match is missing
+   */
+  428: ProblemResponseDto;
+};
+
+export type UpdateTeamJudgeError = UpdateTeamJudgeErrors[keyof UpdateTeamJudgeErrors];
+
+export type UpdateTeamJudgeResponses = {
+  /**
+   * The team-judge, as a read returns it
+   */
+  200: TeamJudgeResourceResponseDto;
+};
+
+export type UpdateTeamJudgeResponse = UpdateTeamJudgeResponses[keyof UpdateTeamJudgeResponses];
+
+export type ImportTeamJudgeData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    workspaceId: string;
+  };
+  query: {
+    /**
+     * The team-judge's address within the workspace
+     */
+    address: unknown;
+  };
+  url: '/v1/resources/workspaces/{workspaceId}/team-judges/import';
+};
+
+export type ImportTeamJudgeErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team-judge that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ImportTeamJudgeError = ImportTeamJudgeErrors[keyof ImportTeamJudgeErrors];
+
+export type ImportTeamJudgeResponses = {
+  /**
+   * The team-judge, as a read returns it
+   */
+  200: TeamJudgeResourceResponseDto;
+};
+
+export type ImportTeamJudgeResponse = ImportTeamJudgeResponses[keyof ImportTeamJudgeResponses];
+
+export type ListTeamJudgesData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    workspaceId: string;
+  };
+  query?: never;
+  url: '/v1/resources/workspaces/{workspaceId}/team-judges';
+};
+
+export type ListTeamJudgesErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such workspace that you may see
+   */
+  404: ProblemResponseDto;
+};
+
+export type ListTeamJudgesError = ListTeamJudgesErrors[keyof ListTeamJudgesErrors];
+
+export type ListTeamJudgesResponses = {
+  /**
+   * Every team-judge there, each as a read returns it, in address order
+   */
+  200: TeamJudgeResourceListResponseDto;
+};
+
+export type ListTeamJudgesResponse = ListTeamJudgesResponses[keyof ListTeamJudgesResponses];
+
 export type ExportWorkspaceData = {
   body?: never;
   headers?: {
@@ -24936,7 +25352,7 @@ export type ReadResourceHclData = {
     'Spotlight-Client'?: string;
   };
   path: {
-    collection: 'workspaces' | 'teams' | 'lines' | 'skills' | 'memory-sets' | 'harness-profiles' | 'integrations' | 'hooks' | 'secrets' | 'oidc-trusts' | 'runner-trusts' | 'runner-pools' | 'egresses' | 'workspace-runners';
+    collection: 'workspaces' | 'teams' | 'lines' | 'skills' | 'memory-sets' | 'harness-profiles' | 'integrations' | 'hooks' | 'secrets' | 'oidc-trusts' | 'runner-trusts' | 'runner-pools' | 'egresses' | 'workspace-runners' | 'team-judges';
     id: string;
   };
   query?: never;

@@ -94,6 +94,7 @@ export const stationSearchabilityOf = (
     sentBackLack: null,
     raise: null,
     judgeWait: null,
+    judgedBy: 'Judged by opus (high) on profile careful.',
   };
 };
 
@@ -123,4 +124,5 @@ export const calibrationPlanOf = (
   needed: null,
   refusal: null,
   raise: null,
+  judgedBy: 'Judged by opus (high) on profile careful.',
 });

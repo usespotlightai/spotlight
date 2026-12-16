@@ -14,9 +14,15 @@ type JudgeSectionProps = {
   station: StationResponseDto;
   // Why the station can't calibrate yet, said before any search is refused.
   calibrationNote?: string | null;
+  // Who judges the team's readings, or why its judging is held.
+  judgedBy?: string | null;
 };
 
-export function JudgeSection({ station, calibrationNote }: JudgeSectionProps) {
+export function JudgeSection({
+  station,
+  calibrationNote,
+  judgedBy,
+}: JudgeSectionProps) {
   const { judge, referenceQuestion } = station;
 
   return (
@@ -33,6 +39,14 @@ export function JudgeSection({ station, calibrationNote }: JudgeSectionProps) {
           </Property>
         )}
       </PropertyList>
+      {nonEmpty(judgedBy) && (
+        <p
+          data-slot="judged-by"
+          className="text-sm leading-5 text-muted-foreground"
+        >
+          {judgedBy}
+        </p>
+      )}
       {nonEmpty(calibrationNote) && (
         <p
           data-slot="calibration-note"

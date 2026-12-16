@@ -12591,6 +12591,11 @@
           "minSideTasks": {
             "type": "number",
             "example": 5
+          },
+          "judgedBy": {
+            "type": "string",
+            "example": "Judged by opus (high) on profile careful.",
+            "description": "Who judges the team's readings, or why its judging is held until the team sets its judge"
           }
         },
         "required": [
@@ -12608,7 +12613,8 @@
           "maxSentBackSuccess",
           "maxDiscordance",
           "minTasks",
-          "minSideTasks"
+          "minSideTasks",
+          "judgedBy"
         ]
       },
       "NotSearchableResponseDto": {
@@ -12846,6 +12852,11 @@
                 "$ref": "#/components/schemas/JudgeBudgetWaitResponseDto"
               }
             ]
+          },
+          "judgedBy": {
+            "type": "string",
+            "example": "Judged by opus (high) on profile careful.",
+            "description": "Who judges the team's readings, or why its judging is held until the team sets its judge"
           }
         },
         "required": [
@@ -12856,7 +12867,8 @@
           "caveat",
           "sentBackLack",
           "raise",
-          "judgeWait"
+          "judgeWait",
+          "judgedBy"
         ]
       },
       "CalibrationPlanResponseDto": {
@@ -12944,6 +12956,11 @@
                 "$ref": "#/components/schemas/CeilingRaiseResponseDto"
               }
             ]
+          },
+          "judgedBy": {
+            "type": "string",
+            "example": "Judged by opus (high) on profile careful.",
+            "description": "Who judges the team's readings, or why its judging is held until the team sets its judge"
           }
         },
         "required": [
@@ -12958,7 +12975,8 @@
           "ceiling",
           "needed",
           "refusal",
-          "raise"
+          "raise",
+          "judgedBy"
         ]
       },
       "ProposeCeilingRaiseRequestDto": {

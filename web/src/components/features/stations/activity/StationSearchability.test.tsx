@@ -86,6 +86,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     sentBackLack: null,
     raise: null,
     judgeWait: null,
+    judgedBy: 'Judged by opus (high) on profile careful.',
   },
   isPending: false,
   errorUpdateCount: 0,
@@ -132,6 +133,30 @@ const warned = (item: HTMLElement) =>
   item.querySelector('[data-warning]')?.getAttribute('data-warning');
 
 describe('StationSearchability', () => {
+  it('says judging is held until the team sets its judge', () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        judgedBy: "Set the team's judge in Terraform.",
+      },
+    });
+
+    expect(reasons()).toHaveLength(1);
+    expect(reasons()[0]).toHaveTextContent(
+      "Set the team's judge in Terraform.",
+    );
+  });
+
+  it('says nothing about a judge that can judge', () => {
+    show(loaded([]));
+
+    expect(
+      screen.queryByRole('list', { name: 'What keeps config search back' }),
+    ).toBeNull();
+  });
+
   it('offers one action while searches skip for a written ceiling too low: Propose the priced amount (R11 F1)', async () => {
     const query = loaded([]);
     show({
