@@ -9,6 +9,7 @@ import { judgingCost } from '@replays/domain/services/judging-price';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { plannedRunsCost } from '@replays/domain/value-objects/run-headroom';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { describe, expect, it } from 'vitest';
 
 const USD = (amount: number) => Money.of(amount, 'USD');
@@ -72,6 +73,8 @@ const terms = (more: Partial<ResumeTerms> = {}): ResumeTerms => ({
   threshold: written(3),
   price: PRICE,
   month: null,
+  search: null,
+  renews: null,
   searching: false,
   ...more,
 });
@@ -189,7 +192,7 @@ describe('calibrationResumeOf', () => {
       calibrationResumeOf(
         terms({ threshold: sized(), month: monthOf(100, 0.1) }),
       ),
-    ).toEqual({
+    ).toMatchObject({
       kind: 'paused',
       pause: { kind: 'month', needed: REST_JUDGING, left: USD(0.1) },
     });
@@ -221,5 +224,97 @@ describe('calibrationResumeOf', () => {
     );
 
     expect(unjudged?.needed).toEqual(REST_RUNS);
+  });
+
+  it('names the line’s monthly_ceiling that holds the rest now, raised by what the month lacks, and offers to raise a written one or write a sized one (R11-P2-86)', () => {
+    const renews = new Date('2027-01-01T00:00:00Z');
+    const policy = (monthlyCeiling: number | null) =>
+      SearchPolicy.of({
+        enabled: true,
+        monthlyCeiling,
+        currency: 'USD',
+        ceiling: 10,
+        periodMilliseconds: 1,
+        onAlert: true,
+        cooldownMilliseconds: 1,
+        agent: null,
+        iterations: null,
+        repeats: null,
+        objective: null,
+        requestsPerDay: 3,
+      });
+    const pauseUnder = (search: SearchPolicy) =>
+      calibrationResumeOf(
+        terms({
+          threshold: sized(),
+          month: monthOf(100, 0.1),
+          search,
+          renews,
+        }),
+      );
+    // The month lacks the rest's judging less the 0.10 USD left: 100 USD raised by that, rounded up.
+    const raiseTo = USD(Math.ceil(100 + REST_JUDGING.amount - 0.1));
+
+    const written = pauseUnder(policy(100));
+
+    expect(written).toMatchObject({
+      kind: 'paused',
+      pause: { kind: 'month', raiseTo, renews },
+    });
+    expect(
+      written.kind === 'paused' &&
+        written.pause.kind === 'month' &&
+        written.pause.raise?.toPrimitives(),
+    ).toEqual({
+      ceiling: 'search_month',
+      onStation: false,
+      from: 100,
+      to: raiseTo.amount,
+      currency: 'USD',
+    });
+
+    const sizedMonth = pauseUnder(policy(null));
+
+    expect(
+      sizedMonth.kind === 'paused' &&
+        sizedMonth.pause.kind === 'month' &&
+        sizedMonth.pause.raise?.toPrimitives(),
+    ).toEqual({
+      ceiling: 'search_month',
+      onStation: false,
+      from: null,
+      to: raiseTo.amount,
+      currency: 'USD',
+    });
+
+    // A month committed past its ceiling has none left: the raise covers what it committed, so the rest fits once merged.
+    const overspent = calibrationResumeOf(
+      terms({
+        threshold: sized(),
+        month: { ...monthOf(100, 0), committed: USD(117.56) },
+        search: policy(null),
+        renews,
+      }),
+    );
+
+    expect(overspent.kind === 'paused' && overspent.pause).toMatchObject({
+      kind: 'month',
+      raiseTo: USD(Math.ceil(117.56 + REST_JUDGING.amount)),
+    });
+
+    // No renewal helps when even a whole month cannot hold the rest.
+    const beyond = calibrationResumeOf(
+      terms({
+        threshold: sized(),
+        month: monthOf(1, 1),
+        search: policy(1),
+        renews,
+      }),
+    );
+
+    expect(beyond.kind === 'paused' && beyond.pause).toMatchObject({
+      kind: 'month',
+      renews: null,
+    });
   });
 });

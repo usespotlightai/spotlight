@@ -33,13 +33,16 @@ export const textAt = (
 const isRaisedCeiling = (value: unknown): value is RaisedCeiling =>
   RAISED_CEILINGS.some((each) => each === value);
 
-// The written ceiling a person asks to raise: search or replay_check.
+// The ceiling a person asks to raise: search, replay_check or search_month.
 export const raisedCeilingIn = (body: unknown): RaisedCeiling => {
   const ceiling = fieldsOf(body).ceiling;
 
   return isRaisedCeiling(ceiling)
     ? ceiling
-    : rejectAt(['ceiling'], 'Ceiling must be search or replay_check.');
+    : rejectAt(
+        ['ceiling'],
+        'Ceiling must be search, replay_check or search_month.',
+      );
 };
 
 // The amount a refused replay check named in its raise, or null to propose what Spotlight kept of a refused start.

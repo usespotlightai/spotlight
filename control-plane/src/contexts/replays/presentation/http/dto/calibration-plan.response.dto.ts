@@ -100,7 +100,7 @@ export class CalibrationPlanResponseDto {
     type: CeilingRaiseResponseDto,
     nullable: true,
     description:
-      'Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises',
+      'Set when the written replay_check ceiling is too low to calibrate, or a paused calibration waits on the line’s month: propose raising it with POST …/stations/{stationId}/ceiling-raises',
   })
   readonly raise: CeilingRaiseResponseDto | null;
 

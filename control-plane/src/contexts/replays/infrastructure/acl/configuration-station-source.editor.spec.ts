@@ -1,8 +1,11 @@
 import type {
+  CeilingRaiseRequest,
   StationSourceEditRequest,
   StationSourceEditsPort,
 } from '@configuration/application/ports/station-source-edits.port';
 import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { ConfigurationStationSourceEditor } from '@replays/infrastructure/acl/configuration-station-source.editor';
 import { describe, expect, it } from 'vitest';
@@ -58,5 +61,47 @@ describe('ConfigurationStationSourceEditor', () => {
     );
 
     expect(!answer.ok && answer.reason.code).toBe('file-unparsable');
+  });
+
+  it('raises the line’s monthly_ceiling in its search block, from what it writes or from unwritten when sized (R11-P2-86)', async () => {
+    const asked: CeilingRaiseRequest[] = [];
+    const edits: StationSourceEditsPort = {
+      raised: async (request) => {
+        asked.push(request);
+        return { ok: true, files: [], unchecked: [], drifted: [] };
+      },
+      edited: async () => {
+        throw new Error('unused');
+      },
+    };
+    const editor = new ConfigurationStationSourceEditor(edits);
+    const raiseFrom = (written: number | null) =>
+      CeilingRaise.ofMonth({
+        written: written === null ? null : Money.of(written, 'USD'),
+        needed: Money.of(55.62, 'USD'),
+      });
+    const raised = async (written: number | null) => {
+      const raise = raiseFrom(written);
+
+      if (!raise) {
+        throw new Error('no raise');
+      }
+      await editor.raised({
+        file: edit.file,
+        teamKey: 'core',
+        lineKey: 'delivery',
+        stationKey: null,
+        raise,
+        configFiles: [],
+      });
+    };
+
+    await raised(40);
+    await raised(null);
+
+    expect(asked).toMatchObject([
+      { block: 'search', attribute: 'monthlyCeiling', from: 40, to: 56 },
+      { block: 'search', attribute: 'monthlyCeiling', from: null, to: 56 },
+    ]);
   });
 });

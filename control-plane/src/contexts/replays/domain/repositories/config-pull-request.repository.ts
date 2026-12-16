@@ -40,6 +40,9 @@ export interface ConfigPullRequestRepository {
 
   openRaisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
 
+  // Every open pull request raising a ceiling at any station of the line.
+  openRaisesOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]>;
+
   // Every pull request raising a ceiling of the station, oldest first.
   raisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
 

@@ -25268,7 +25268,7 @@
     },
     "/teams/{teamId}/stations/{stationId}/ceiling-raises": {
       "post": {
-        "description": "The search ceiling raise is the one the station’s searchability names, and the replay_check one the one its calibration plan names: what the refused start’s plan prices, rounded up to a whole amount. A refused replay check names its own raise in its problem’s `raise`; send its `to` amount to propose that one, or the plan’s when that one is higher.",
+        "description": "The search ceiling raise is the one the station’s searchability names, and the replay_check one the one its calibration plan names: what the refused start’s plan prices, rounded up to a whole amount. A refused replay check names its own raise in its problem’s `raise`; send its `to` amount to propose that one, or the plan’s when that one is higher. The search_month one raises the line’s monthly_ceiling, or writes a sized one, to what a calibration paused on the month lacks, as its plan names it.",
         "operationId": "proposeCeilingRaise",
         "parameters": [
           {
@@ -52151,7 +52151,8 @@
         "type": "string",
         "enum": [
           "search",
-          "replay_check"
+          "replay_check",
+          "search_month"
         ],
         "description": "The written ceiling the start was refused under"
       },
@@ -55908,7 +55909,7 @@
         "type": "object",
         "properties": {
           "ceiling": {
-            "description": "The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling",
+            "description": "The ceiling the start was refused or the calibration paused under: the line’s or the station’s search ceiling, the line’s replay_check ceiling, or the line’s monthly_ceiling (search_month)",
             "allOf": [
               {
                 "$ref": "#/components/schemas/RaisedCeiling"
@@ -56006,7 +56007,7 @@
           "note": {
             "type": "string",
             "description": "The pause as one sentence to show",
-            "example": "Paused: needs $12.40 more."
+            "example": "Paused: raise the line’s monthly_ceiling to $56.00, or wait until the month renews on 2027-01-01."
           },
           "todo": {
             "type": "string",
@@ -56015,7 +56016,7 @@
           },
           "raise": {
             "nullable": true,
-            "description": "Set while it waits on the written replay_check ceiling: propose raising it with POST …/stations/{stationId}/ceiling-raises",
+            "description": "Set while it waits on the written replay_check ceiling or the line’s month: propose raising it with POST …/stations/{stationId}/ceiling-raises",
             "type": "object",
             "allOf": [
               {
@@ -56232,7 +56233,7 @@
           },
           "raise": {
             "nullable": true,
-            "description": "Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises",
+            "description": "Set when the written replay_check ceiling is too low to calibrate, or a paused calibration waits on the line’s month: propose raising it with POST …/stations/{stationId}/ceiling-raises",
             "type": "object",
             "allOf": [
               {

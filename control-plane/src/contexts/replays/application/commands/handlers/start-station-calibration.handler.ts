@@ -4,6 +4,7 @@ import { calibrationPauseText } from '@replays/application/rendering/calibration
 import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { pauseRaiseOf } from '@replays/domain/services/calibration-resume';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -44,7 +45,7 @@ export class StartStationCalibrationHandler implements CommandHandlerPort<
         return {
           outcome: 'paused',
           detail: calibrationPauseText(started.pause),
-          raise: started.pause.kind === 'ceiling' ? started.pause.raise : null,
+          raise: pauseRaiseOf(started.pause),
         };
       }
 

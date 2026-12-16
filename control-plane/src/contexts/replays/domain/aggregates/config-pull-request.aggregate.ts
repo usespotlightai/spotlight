@@ -196,6 +196,7 @@ const REVERT = 'revert';
 const CEILING_NAMES = {
   search: 'search-ceiling',
   replay_check: 'replay-check-ceiling',
+  search_month: 'monthly-ceiling',
 } as const;
 
 interface State {

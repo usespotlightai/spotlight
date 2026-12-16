@@ -152,7 +152,8 @@ export class CalibrationPausedResponseDto {
 
   @ApiProperty({
     description: 'The pause as one sentence to show',
-    example: 'Paused: needs $12.40 more.',
+    example:
+      'Paused: raise the line’s monthly_ceiling to $56.00, or wait until the month renews on 2027-01-01.',
   })
   readonly note: string;
 
@@ -166,7 +167,7 @@ export class CalibrationPausedResponseDto {
     type: CeilingRaiseResponseDto,
     nullable: true,
     description:
-      'Set while it waits on the written replay_check ceiling: propose raising it with POST …/stations/{stationId}/ceiling-raises',
+      'Set while it waits on the written replay_check ceiling or the line’s month: propose raising it with POST …/stations/{stationId}/ceiling-raises',
   })
   readonly raise: CeilingRaiseResponseDto | null;
 

@@ -27,7 +27,10 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { JudgeBudgetWaitRepository } from '@replays/domain/repositories/judge-budget-wait.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
-import type { CalibrationPause } from '@replays/domain/services/calibration-resume';
+import {
+  type CalibrationPause,
+  pauseRaiseOf,
+} from '@replays/domain/services/calibration-resume';
 import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
 import { REPLAY_SET_PICKED_FROM } from '@replays/domain/services/replay-set-refresh';
 import {
@@ -159,8 +162,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         await this.teamJudges.of(TeamId.of(query.teamId)),
       );
       const paused = set ? await this.calibrations.pauseOf(set) : null;
-      const pausedRaise =
-        paused?.pause.kind === 'ceiling' ? paused.pause.raise : null;
+      const pausedRaise = paused ? pauseRaiseOf(paused.pause) : null;
 
       return {
         stationId: station.stationId.value,

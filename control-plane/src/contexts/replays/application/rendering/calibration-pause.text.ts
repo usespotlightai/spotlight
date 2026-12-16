@@ -10,7 +10,8 @@ const money = (of: Money): string =>
 export const calibrationPauseText = (pause: CalibrationPause): string => {
   switch (pause.kind) {
     case 'month':
-      return `Paused: needs ${money(pause.needed)} more.`;
+      // A month Spotlight sizes has no monthly_ceiling to raise yet: the line sets one.
+      return `Paused: ${pause.raise && !pause.raise.from ? 'set' : 'raise'} the line’s monthly_ceiling to ${money(pause.raiseTo)}${pause.renews ? `, or wait until the month renews on ${pause.renews.toISOString().slice(0, 10)}` : ''}.`;
     case 'ceiling':
       return `Paused: raise its ceiling to ${money(pause.raiseTo)}.`;
     case 'unpriced':

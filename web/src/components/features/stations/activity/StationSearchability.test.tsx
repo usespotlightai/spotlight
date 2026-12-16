@@ -293,8 +293,10 @@ describe('StationSearchability', () => {
     });
   });
 
-  it('says what a calibration paused on the line’s month needs, with nothing to propose', () => {
+  it('says which monthly_ceiling a calibration paused on the line’s month needs, and offers to propose it (R11-P2-86)', async () => {
     const query = loaded([]);
+    const note =
+      'Paused: raise the line’s monthly_ceiling to $56.00, or wait until the month renews on 2027-01-01.';
     show({
       ...query,
       data: query.data && {
@@ -302,17 +304,29 @@ describe('StationSearchability', () => {
         paused: {
           replayId: 'replay_1',
           kind: 'month',
-          needed: { amount: 12.4, currency: 'USD' },
-          note: 'Paused: needs $12.40 more.',
+          needed: { amount: 55.62, currency: 'USD' },
+          note,
           todo: 'It resumes once the line’s search month has room.',
-          raise: null,
+          raise: {
+            ceiling: 'search_month',
+            to: { amount: 56, currency: 'USD' },
+            proposed: null,
+            failed: null,
+          },
         },
       },
     });
 
     const [only] = reasons();
-    expect(only).toHaveTextContent('Paused: needs $12.40 more.');
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(only).toHaveTextContent(note);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Propose $56' }));
+
+    expect(propose).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      stationId: 'station_1',
+      ceiling: 'search_month',
+    });
   });
 
   it('shows nothing for a searchable station', () => {

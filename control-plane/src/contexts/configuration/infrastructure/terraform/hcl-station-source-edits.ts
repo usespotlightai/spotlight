@@ -257,7 +257,7 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
   }
 
   async raised(request: CeilingRaiseRequest): Promise<StationSourceEdited> {
-    const ceiling = terraformAttributeOf('ceiling');
+    const ceiling = terraformAttributeOf(request.attribute);
 
     return outcomeOf(
       await editedHclBlock({
@@ -271,6 +271,8 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
           {
             type: request.block,
             expected: { [ceiling]: request.from },
+            // Left out, it is written in.
+            ...(request.from === null ? { unset: { [ceiling]: null } } : {}),
             desired: { [ceiling]: request.to },
           },
         ],

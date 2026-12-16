@@ -70,7 +70,7 @@ export class CeilingRaiseResponseDto {
     enum: RAISED_CEILINGS,
     enumName: 'RaisedCeiling',
     description:
-      'The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling',
+      'The ceiling the start was refused or the calibration paused under: the line’s or the station’s search ceiling, the line’s replay_check ceiling, or the line’s monthly_ceiling (search_month)',
   })
   readonly ceiling: RaisedCeiling;
 

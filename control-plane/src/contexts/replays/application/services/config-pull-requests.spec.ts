@@ -1437,6 +1437,21 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
       objective: null,
       requestsPerDay: 3,
     });
+  const monthOf = (monthlyCeiling: number | null) =>
+    SearchPolicy.of({
+      enabled: true,
+      monthlyCeiling,
+      currency: 'USD',
+      ceiling: 10,
+      periodMilliseconds: 1,
+      onAlert: true,
+      cooldownMilliseconds: 1,
+      agent: null,
+      iterations: null,
+      repeats: null,
+      objective: null,
+      requestsPerDay: 3,
+    });
   const proposing = async (raise: CeilingRaise | null) => {
     await pullRequests.add(
       ConfigPullRequest.proposeCeiling({
@@ -1492,6 +1507,38 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
     });
     expect(configs.openings[0]?.title).toBe(
       'Raise the build station’s search ceiling to 21 USD',
+    );
+  });
+
+  it('raises the line’s written monthly_ceiling, or writes a sized one, for a calibration paused on the month (R11-P2-86)', async () => {
+    suppliers.lines.search = monthOf(40);
+    await proposing(suppliers.lines.search.monthRaiseTo(usd(55.62)));
+    await opening().processDue();
+
+    expect(only().current).toBe('opened');
+    expect(only().branch).toMatch(/^spotlight\/monthly-ceiling-56-/);
+    expect(editor.raises[0]).toMatchObject({
+      stationKey: null,
+      raise: { ceiling: 'search_month', from: usd(40), to: usd(56) },
+    });
+    expect(configs.openings[0]?.title).toBe(
+      'Raise the delivery line’s monthly_ceiling to 56 USD',
+    );
+  });
+
+  it('writes a sized monthly_ceiling the paused calibration needs, and opens nothing once the line writes enough', async () => {
+    suppliers.lines.search = monthOf(null);
+    await proposing(suppliers.lines.search.monthRaiseTo(usd(37.04)));
+    await opening().processDue();
+
+    expect(editor.raises[0]).toMatchObject({
+      raise: { ceiling: 'search_month', from: null, to: usd(38) },
+    });
+    expect(configs.openings[0]?.title).toBe(
+      'Write the delivery line’s monthly_ceiling to 38 USD',
+    );
+    expect(configs.openings[0]?.body).toContain(
+      'A calibration at the build station paused: the delivery line’s monthly_ceiling, which Spotlight sizes, holds less than the 38 USD its judging needs this month.',
     );
   });
 

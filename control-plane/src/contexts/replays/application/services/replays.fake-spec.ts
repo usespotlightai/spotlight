@@ -1729,6 +1729,17 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async openRaisesOnLine(
+    lineId: LineId,
+  ): Promise<readonly ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.station.lineId.equals(lineId) &&
+        each.isOpen &&
+        each.ceilingRaise !== null,
+    );
+  }
+
   async fromHost(
     workspaceId: { value: string },
     key: { hostId: number | null; repository: string; number: number },

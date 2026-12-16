@@ -12,6 +12,7 @@ import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.v
 import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { plannedRunsCost } from '@replays/domain/value-objects/run-headroom';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 
 // What a paused calibration did and has left, as a resume prices the rest.
 export interface PausedCalibration {
@@ -36,6 +37,12 @@ export type CalibrationPause =
       readonly kind: 'month';
       readonly needed: Money;
       readonly left: Money;
+      // The line's monthly_ceiling that holds the rest now: what the month committed and what the rest needs, rounded up.
+      readonly raiseTo: Money;
+      // The config pull request that raises a written monthly_ceiling, or writes a sized one, that high.
+      readonly raise: CeilingRaise | null;
+      // When the month renews; null when even a whole month cannot hold the rest.
+      readonly renews: Date | null;
     }
   | {
       readonly kind: 'ceiling';
@@ -47,6 +54,10 @@ export type CalibrationPause =
 
 // Every kind of pause is named in CALIBRATION_PAUSES.
 CALIBRATION_PAUSES satisfies readonly CalibrationPause['kind'][];
+
+// The raise a paused calibration offers: its written ceiling's, or the line's monthly_ceiling's.
+export const pauseRaiseOf = (pause: CalibrationPause): CeilingRaise | null =>
+  pause.kind === 'unpriced' ? null : pause.raise;
 
 export type CalibrationResume =
   // The station's config or its scoring changed since it paused: its runs would mix with the new config's.
@@ -79,6 +90,10 @@ export interface ResumeTerms {
   readonly price: ConfigPrice | null;
   // The line's search month and what is left of it; null without a search policy.
   readonly month: SearchMonthLeft | null;
+  // The line's search policy, whose monthly_ceiling a pause on the month proposes to raise; null without one.
+  readonly search: Pick<SearchPolicy, 'monthRaiseTo'> | null;
+  // When the line's search month renews.
+  readonly renews: Date | null;
   // A search measures the station now.
   readonly searching: boolean;
 }
@@ -116,6 +131,31 @@ const restOf = (
         ? (price.judgingMean ?? price.judging)
         : ownSession,
     ),
+  };
+};
+
+// A pause on the month names the monthly_ceiling that holds the rest now, and the renewal while a whole month holds it.
+const monthPauseOf = (
+  month: { readonly needed: Money; readonly left: Money },
+  terms: Pick<ResumeTerms, 'month' | 'search' | 'renews'>,
+): Extract<CalibrationPause, { readonly kind: 'month' }> => {
+  const { needed, left } = month;
+  const ceiling = terms.month?.ceiling ?? left;
+  // A month spent past its ceiling has none left, so the raise covers what it committed, not just its ceiling.
+  const committed =
+    terms.month?.committed?.amount ?? ceiling.amount - left.amount;
+  const raiseTo = Money.of(
+    Math.ceil(Math.max(ceiling.amount, committed + needed.amount) - 1e-9),
+    needed.currency,
+  );
+
+  return {
+    kind: 'month',
+    needed,
+    left,
+    raiseTo,
+    raise: terms.search?.monthRaiseTo(raiseTo) ?? null,
+    renews: needed.isWithin(ceiling) ? terms.renews : null,
   };
 };
 
@@ -169,7 +209,7 @@ export const calibrationResumeOf = (terms: ResumeTerms): CalibrationResume => {
       case 'over-month':
         return {
           kind: 'paused',
-          pause: { kind: 'month', needed: month.needed, left: month.left },
+          pause: monthPauseOf(month, terms),
         };
       case 'part': {
         const spentSoFar = paused.runsSpent.plus(paused.judgingSpent);

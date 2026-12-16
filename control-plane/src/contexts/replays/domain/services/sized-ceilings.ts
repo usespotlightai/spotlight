@@ -110,6 +110,8 @@ const SEARCH_SHARE_OF_MONTH = 0.5;
 export interface SearchMonthLeft {
   readonly ceiling: Money;
   readonly left: Money;
+  // What the month committed, which can pass its ceiling once left is none; read as the ceiling less what is left when not given.
+  readonly committed?: Money;
 }
 
 export type SizedSearch =
