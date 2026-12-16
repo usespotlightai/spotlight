@@ -337,7 +337,7 @@ describe('refreshOf', () => {
           ...recent('run_1'),
           unreplayableReason: 'asked-a-person',
           reason:
-            'It asked a person and went on with their answer, which a replay cannot give.',
+            'It went on with a person’s answer, which a replay cannot give.',
         },
         {
           ...recent('run_2'),
@@ -648,8 +648,7 @@ describe('a run whose first ask a person corrected by reply (R10-18)', () => {
   const wentOn = (run: string): Replayable => ({
     ...recent(run),
     unreplayableReason: 'asked-a-person',
-    reason:
-      'It asked a person and went on with their answer, which a replay cannot give.',
+    reason: 'It went on with a person’s answer, which a replay cannot give.',
   });
   const SIDES = outcomesOf({ corrected: 'sent-back', accepted: 'accepted' });
 

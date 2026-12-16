@@ -58,7 +58,7 @@ export function StartCalibration({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
-            <Button variant="outline" size="sm" disabled={starting.isPending}>
+            <Button variant="outline" disabled={starting.isPending}>
               {starting.isPending ? 'Starting…' : label}
             </Button>
           }

@@ -50,6 +50,24 @@ const NO_ACCEPTED_RUNS: NotSearchableResponseDto = {
   retryCeiling: null,
 };
 
+const NO_REPLAYABLE_RUNS: NotSearchableResponseDto = {
+  kind: 'no-runs-to-replay',
+  reason: 'The station has no runs Spotlight can replay.',
+  todo: '184 of 187 runs: the line no longer has repository spotlight. 2 runs: it went on with a person’s answer, which a replay cannot give. 1 run: it never reported a starting point.',
+  blocking: true,
+  severity: 'warning',
+  retryCeiling: null,
+};
+
+const TOO_FEW_MERGED: NotSearchableResponseDto = {
+  kind: 'replay-uncalibrated',
+  reason: 'The replay set has too few merged or accepted tasks to calibrate.',
+  todo: '0 of 10 tasks needed. Please merge or accept 10 more tasks at this station, and the next search calibrates it.',
+  blocking: true,
+  severity: 'warning',
+  retryCeiling: null,
+};
+
 const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({
   station_triage: [OFF_LIVE, NO_JUDGE],
   station_spec: [SEARCHES_OFF, TOO_FEW, NO_JUDGE],
@@ -66,7 +84,7 @@ export const stationSearchabilityOf = (
   return {
     stationId,
     searchable: !held.some((each) => each.blocking),
-    calibration: held.includes(TOO_FEW)
+    calibration: held.some((each) => each.kind === 'replay-uncalibrated')
       ? 'too-few'
       : held.includes(OFF_LIVE)
         ? 'off-live'
@@ -84,6 +102,10 @@ export const awaitAcceptedRunsAt = (stationId: string): void => {
   if (!held.includes(NO_ACCEPTED_RUNS)) {
     reasons()[stationId] = [...held, NO_ACCEPTED_RUNS];
   }
+};
+
+export const holdReplaysAt = (stationId: string): void => {
+  reasons()[stationId] = [NO_REPLAYABLE_RUNS, TOO_FEW_MERGED];
 };
 
 export const calibrationPlanOf = (

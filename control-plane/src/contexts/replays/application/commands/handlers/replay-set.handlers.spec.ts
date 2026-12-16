@@ -305,7 +305,7 @@ describe('RefreshReplaySets', () => {
         ...unaccepted(run),
         unreplayableReason: 'asked-a-person' as const,
         reason:
-          'It asked a person and went on with their answer, which a replay cannot give.',
+          'It went on with a person’s answer, which a replay cannot give.',
         sentBackOnly: true,
         replyToFirstAsk: 1,
       };
