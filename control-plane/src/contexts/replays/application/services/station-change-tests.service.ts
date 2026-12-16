@@ -317,7 +317,10 @@ export class StationChangeTests {
         waitDays: policy.gateWaitDays,
       });
     const stepped =
-      proven && 'ask' in opening
+      proven?.mayStepDown({
+        askedBySpotlight: 'ask' in opening,
+        agentless: request.mode === 'test',
+      }) === true
         ? await this.ladderOf(proven, live, request)
         : proven;
     let aim =
@@ -431,8 +434,6 @@ export class StationChangeTests {
     }
 
     const { ready } = checked;
-
-    aim = aim?.fundedBy(ready.budget.perIteration) ?? null;
 
     const candidate =
       'proposal' in opening
@@ -914,7 +915,7 @@ export class StationChangeTests {
     return { requestLimit: { perDay, resetsAt } };
   }
 
-  // A cost pattern's search for Spotlight's ask, which an agent runs, steps down the cheaper models the station's harness runs (R11-P2-75).
+  // The cheaper models the station's harness runs, read from Runners (R11-P2-75).
   private async ladderOf(
     aim: PatternAim,
     live: LiveConfig,
@@ -922,12 +923,12 @@ export class StationChangeTests {
   ): Promise<PatternAim> {
     const { model, harness } = live.block.value;
 
-    return request.mode === 'search' && typeof harness === 'string'
-      ? aim.climbingDownFrom(
-          model,
-          await this.models.of(request.workspaceId, harness),
-        )
-      : aim;
+    return aim.climbingDownFrom(
+      model,
+      typeof harness === 'string'
+        ? await this.models.of(request.workspaceId, harness)
+        : [],
+    );
   }
 
   private readinessOf(input: ReadinessAsk): Promise<SearchReadiness> {

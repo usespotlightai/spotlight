@@ -310,7 +310,20 @@ export class PatternAim {
     return this.with({ ladder });
   }
 
-  // A cost pattern proven by replay steps down the cheaper models the station's harness runs; any other keeps no ladder.
+  // Whether its search, which an agent runs for Spotlight's ask, steps down a cost ladder: a cost pattern proven by replay (R11-P2-75).
+  mayStepDown(input: {
+    readonly askedBySpotlight: boolean;
+    readonly agentless: boolean;
+  }): boolean {
+    return (
+      this.lowersCost &&
+      this.proof === 'replay' &&
+      input.askedBySpotlight &&
+      !input.agentless
+    );
+  }
+
+  // Steps down the cheaper models the station's harness runs, from the live model.
   climbingDownFrom(live: unknown, models: readonly string[]): PatternAim {
     return this.lowersCost &&
       this.proof === 'replay' &&

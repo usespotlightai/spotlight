@@ -34,6 +34,7 @@ import {
 import {
   type LadderRung,
   ladderRungsOf,
+  rungPasses,
 } from '@replays/domain/services/cost-ladder';
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
@@ -72,6 +73,7 @@ import type { ReflectionResult } from '@replays/domain/value-objects/reflection-
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type {
@@ -263,7 +265,8 @@ export class Search extends EventRecorder {
   }): Search {
     const { set, seed } = input;
     const asks = input.asks ?? [];
-    const aim = input.aim ?? null;
+    // A cost ladder tries the rungs its plan funds, nearest the live model (R11-P2-75).
+    const aim = input.aim?.fundedBy(input.budget.perIteration) ?? null;
     const gate = input.gate ? SearchGate.of(input.gate) : null;
 
     if (gate !== null && (aim === null || aim.provesOnCanary)) {
@@ -1599,6 +1602,36 @@ export class Search extends EventRecorder {
 
   get stepsDownTheLadder(): boolean {
     return this.state.aim?.stepsDownTheLadder === true;
+  }
+
+  // Whether the candidate the replay tried improved: off a ladder, as the caller read it; on a cost ladder, a rung passes only when it cut the pattern within the regression limit, so that a dearer rung is tried after it (R11-P2-75).
+  improvedBy(
+    replayId: ReplayId,
+    read: {
+      readonly cut: boolean;
+      // Read only on a ladder.
+      readonly scores: () => SearchScores;
+      readonly threshold: ReplayThreshold | null;
+    },
+  ): boolean {
+    if (!this.stepsDownTheLadder) {
+      return read.cut;
+    }
+
+    const proposal = this.proposals.find((each) => each.replay.is(replayId));
+    const scored =
+      proposal &&
+      read
+        .scores()
+        .candidates.find((each) =>
+          each.candidateId.equals(proposal.candidateId),
+        );
+
+    return rungPasses({
+      cut: read.cut,
+      regressions: scored?.regressions.searched ?? null,
+      threshold: read.threshold,
+    });
   }
 
   // The model its next candidate must try, on a cost ladder; null past its last rung or off a ladder.

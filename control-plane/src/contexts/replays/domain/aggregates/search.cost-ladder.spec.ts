@@ -12,6 +12,8 @@ import {
   searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
+import { regressionsOf } from '@replays/domain/services/search-regressions';
+import type { SearchScores } from '@replays/domain/services/search-scores';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -19,7 +21,9 @@ import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -41,14 +45,14 @@ const aim = PatternAim.of({
 
 let runIds = searchRunIds();
 
-const started = (): Search => {
+const started = (perIteration = 2): Search => {
   runIds = searchRunIds();
   const search = Search.start({
     id: SEARCH_ID,
     calibrates: false,
     set: set.snapshot,
     agent: AGENT,
-    budget: aBudget({ iterations: 1, perIteration: 2 }),
+    budget: aBudget({ iterations: 1, perIteration }),
     objective: 'pattern',
     aim,
     split: HeldOutSplit.drawn({
@@ -184,5 +188,52 @@ describe('a search down the cost ladder (R11-P2-75)', () => {
 
     expect(plannedOf(later)).toEqual([]);
     expect(later.unendedReplays).toEqual([]);
+  });
+
+  it('keeps the rungs its plan funds, nearest the live model', () => {
+    expect(started(1).aim?.ladder).toEqual([SONNET]);
+  });
+
+  it('passes a rung that cut the pattern only within the regression limit, as fd61b050’s haiku did not', () => {
+    const search = proposedBoth();
+    const threshold = ReplayThreshold.of({
+      maxRegressions: 0,
+      ceiling: 10,
+      currency: 'USD',
+      minGain: 0.05,
+      ceilingSized: false,
+    });
+    const regressed = (searched: number) => (): SearchScores =>
+      partial<SearchScores>({
+        candidates: [
+          partial<SearchScores['candidates'][number]>({
+            candidateId: rung(HAIKU).candidateId,
+            regressions: regressionsOf(searched, null),
+          }),
+        ],
+      });
+    const replayId = rung(HAIKU).replayId;
+
+    expect(
+      search.improvedBy(replayId, {
+        cut: true,
+        scores: regressed(2),
+        threshold,
+      }),
+    ).toBe(false);
+    expect(
+      search.improvedBy(replayId, {
+        cut: true,
+        scores: regressed(0),
+        threshold,
+      }),
+    ).toBe(true);
+    expect(
+      search.improvedBy(replayId, {
+        cut: false,
+        scores: regressed(0),
+        threshold,
+      }),
+    ).toBe(false);
   });
 });

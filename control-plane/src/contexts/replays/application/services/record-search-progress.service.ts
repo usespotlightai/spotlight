@@ -11,7 +11,6 @@ import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-si
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
-import { rungPasses } from '@replays/domain/services/cost-ladder';
 import {
   dropsPattern,
   type PatternDrop,
@@ -35,7 +34,6 @@ import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -118,14 +116,11 @@ export class RecordSearchProgress {
               },
           this.clock.now(),
           this.runIds,
-          search.stepsDownTheLadder
-            ? await this.rungPassed(search, event.replayId, {
-                cut: improved,
-                outcomes,
-                minGain,
-                threshold,
-              })
-            : improved,
+          search.improvedBy(event.replayId, {
+            cut: improved,
+            scores: () => scoresOf(search, outcomes, minGain),
+            threshold: await this.ladderThresholdOf(search, threshold),
+          }),
           seedJudgedNone(search, event.replayId, outcomes),
           await this.seedUncalibrated(search, event.replayId, replays),
         );
@@ -229,38 +224,18 @@ export class RecordSearchProgress {
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());
 
-  // On a cost ladder, a rung passed once it also regressed on no more searched tasks than the limit allows, so that a dearer rung is tried after it (R11-P2-75).
-  private async rungPassed(
+  // The regression limit a rung of a cost ladder is held to; none off a ladder, which needs none.
+  private async ladderThresholdOf(
     search: Search,
-    replayId: ReplayId,
-    read: {
-      readonly cut: boolean;
-      readonly outcomes: readonly ReplayOutcome[];
-      readonly minGain: number;
-      readonly threshold: ReplayThreshold | null;
-    },
-  ): Promise<boolean> {
-    const proposal = search.proposals.find((each) => each.replay.is(replayId));
-
-    if (!proposal || !read.cut) {
-      return false;
-    }
-
-    const scored = scoresOf(
-      search,
-      read.outcomes,
-      read.minGain,
-    ).candidates.find((each) => each.candidateId.equals(proposal.candidateId));
-
-    return rungPasses({
-      cut: read.cut,
-      regressions: scored?.regressions.searched ?? null,
-      threshold: this.thresholds.thresholdOf(
-        search,
-        read.threshold,
-        await this.thresholds.sizingOf(search),
-      ),
-    });
+    threshold: ReplayThreshold | null,
+  ): Promise<ReplayThreshold | null> {
+    return search.stepsDownTheLadder
+      ? this.thresholds.thresholdOf(
+          search,
+          threshold,
+          await this.thresholds.sizingOf(search),
+        )
+      : null;
   }
 
   // In a pattern search, a candidate improved when its searched replays cut the pattern against the seed's.
