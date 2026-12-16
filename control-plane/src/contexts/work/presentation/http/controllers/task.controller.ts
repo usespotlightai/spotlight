@@ -57,7 +57,10 @@ import type { RunConfigDto } from '@work/application/dto/run-config.dto';
 import type { RunNotesDto } from '@work/application/dto/run-notes.dto';
 import type { TaskMoveDto } from '@work/application/dto/task-move.dto';
 import type { TaskProposalDto } from '@work/application/dto/task-proposal.dto';
-import type { TaskPullRequestDto } from '@work/application/dto/task-pull-request.dto';
+import type {
+  BoardPullRequestDto,
+  TaskPullRequestDto,
+} from '@work/application/dto/task-pull-request.dto';
 import type {
   TaskRunDto,
   TeamRunDto,
@@ -67,7 +70,10 @@ import type { TaskTraceDto } from '@work/application/dto/task-trace.dto';
 import type { TaskDto } from '@work/application/dto/task.dto';
 import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
 import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
-import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
+import {
+  ListBoardPullRequestsQuery,
+  ListTaskPullRequestsQuery,
+} from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
 import { ListTaskServersQuery } from '@work/application/queries/list-task-servers.query';
 import {
@@ -93,7 +99,10 @@ import { ResumeLineRequestDto } from '@work/presentation/http/dto/resume-line.re
 import { RunConfigResponseDto } from '@work/presentation/http/dto/run-config.response.dto';
 import { TaskMoveResponseDto } from '@work/presentation/http/dto/task-move.response.dto';
 import { TaskProposalResponseDto } from '@work/presentation/http/dto/task-proposal.response.dto';
-import { TaskPullRequestResponseDto } from '@work/presentation/http/dto/task-pull-request.response.dto';
+import {
+  BoardPullRequestResponseDto,
+  TaskPullRequestResponseDto,
+} from '@work/presentation/http/dto/task-pull-request.response.dto';
 import { SendMessageRequestDto } from '@work/presentation/http/dto/task-run.request.dto';
 import {
   LatestRunResponseDto,
@@ -423,6 +432,30 @@ export class TaskController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     await this.commandBus.execute(new StopRunCommand(runId, user.id));
+  }
+
+  @Get('board/pull-requests')
+  @ApiOperation({
+    operationId: 'listBoardPullRequests',
+    summary:
+      'List the pull requests of every task not at a completed station, each with its task, state and summary',
+  })
+  @ApiOkResponse({ type: BoardPullRequestResponseDto, isArray: true })
+  @ApiNotFoundResponse({ description: 'No such team for this caller' })
+  async boardPullRequests(
+    @Param('teamId') teamId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<BoardPullRequestResponseDto[]> {
+    const found = await this.queryBus.execute<
+      ListBoardPullRequestsQuery,
+      BoardPullRequestDto[] | null
+    >(new ListBoardPullRequestsQuery(teamId, user.id));
+
+    if (!found) {
+      throw new NotFoundException();
+    }
+
+    return found.map((each) => new BoardPullRequestResponseDto(each));
   }
 
   @Get('tasks/:taskId/pull-requests')

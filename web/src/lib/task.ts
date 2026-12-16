@@ -286,3 +286,8 @@ export const configurationChangedNote = (
 
   return `${named.charAt(0).toUpperCase()}${named.slice(1)} changed after this run started. Answering keeps the old run.`;
 };
+
+export const showsState = (
+  task: Pick<Task, 'hold' | 'waitingForYou' | 'progress'>,
+): boolean =>
+  Boolean(task.hold) || task.waitingForYou || task.progress !== null;

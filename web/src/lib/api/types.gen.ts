@@ -4697,6 +4697,38 @@ export type TaskPullRequestChecksResponseDto = {
   failed: Array<string>;
 };
 
+export type BoardPullRequestResponseDto = {
+  url: string;
+  /**
+   * Draft, open, merged or closed; null when Spotlight holds no state for it: not seen on GitHub yet, or removed after the retention period
+   */
+  state: 'draft' | 'open' | 'merged' | 'closed' | null;
+  /**
+   * Null when Spotlight holds no state for it
+   */
+  title: string | null;
+  /**
+   * GitHub login of the author; null when not known
+   */
+  author: string | null;
+  /**
+   * Picture of the author; null for bots and unknown authors
+   */
+  authorImage: string | null;
+  additions: number | null;
+  deletions: number | null;
+  changedFiles: number | null;
+  /**
+   * When the pull request last changed on GitHub
+   */
+  updatedAt: string | null;
+  /**
+   * What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.
+   */
+  checks: TaskPullRequestChecksResponseDto | null;
+  taskId: string;
+};
+
 export type TaskPullRequestResponseDto = {
   url: string;
   /**
@@ -20815,6 +20847,32 @@ export type StopRunResponses = {
 };
 
 export type StopRunResponse = StopRunResponses[keyof StopRunResponses];
+
+export type ListBoardPullRequestsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/board/pull-requests';
+};
+
+export type ListBoardPullRequestsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team for this caller
+   */
+  404: unknown;
+};
+
+export type ListBoardPullRequestsResponses = {
+  200: Array<BoardPullRequestResponseDto>;
+};
+
+export type ListBoardPullRequestsResponse = ListBoardPullRequestsResponses[keyof ListBoardPullRequestsResponses];
 
 export type ListTaskPullRequestsData = {
   body?: never;

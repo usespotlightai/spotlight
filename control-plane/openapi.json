@@ -14778,6 +14778,47 @@
         ]
       }
     },
+    "/teams/{teamId}/board/pull-requests": {
+      "get": {
+        "operationId": "listBoardPullRequests",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardPullRequestResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team for this caller"
+          }
+        },
+        "summary": "List the pull requests of every task not at a completed station, each with its task, state and summary",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/pull-requests": {
       "get": {
         "operationId": "listTaskPullRequests",
@@ -40007,6 +40048,94 @@
         "required": [
           "state",
           "failed"
+        ]
+      },
+      "BoardPullRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/42"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "merged",
+              "closed",
+              null
+            ],
+            "nullable": true,
+            "example": "open",
+            "description": "Draft, open, merged or closed; null when Spotlight holds no state for it: not seen on GitHub yet, or removed after the retention period"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Fix the queue",
+            "description": "Null when Spotlight holds no state for it"
+          },
+          "author": {
+            "type": "string",
+            "nullable": true,
+            "example": "octocat",
+            "description": "GitHub login of the author; null when not known"
+          },
+          "authorImage": {
+            "type": "string",
+            "nullable": true,
+            "example": "https://github.com/octocat.png?size=64",
+            "description": "Picture of the author; null for bots and unknown authors"
+          },
+          "additions": {
+            "type": "number",
+            "nullable": true,
+            "example": 120
+          },
+          "deletions": {
+            "type": "number",
+            "nullable": true,
+            "example": 14
+          },
+          "changedFiles": {
+            "type": "number",
+            "nullable": true,
+            "example": 6
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-21T10:00:00.000Z",
+            "description": "When the pull request last changed on GitHub"
+          },
+          "checks": {
+            "nullable": true,
+            "description": "What GitHub last reported of the checks on the head commit, from the check suites that completed on it, while the pull request is open. Null once it is merged or closed, and until GitHub reports a check suite on it.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPullRequestChecksResponseDto"
+              }
+            ]
+          },
+          "taskId": {
+            "type": "string",
+            "example": "task_1"
+          }
+        },
+        "required": [
+          "url",
+          "state",
+          "title",
+          "author",
+          "authorImage",
+          "additions",
+          "deletions",
+          "changedFiles",
+          "updatedAt",
+          "checks",
+          "taskId"
         ]
       },
       "TaskPullRequestResponseDto": {

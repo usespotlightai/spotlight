@@ -7,7 +7,7 @@ import { StationIcon } from '@/components/features/board/column/StationIcon';
 import { AssigneePicker } from '@/components/features/board/task/AssigneePicker';
 import { DropIndicator } from '@/components/features/board/task/DropIndicator';
 import { TaskLinkChips } from '@/components/features/board/task/TaskLinkChips';
-import { TaskState } from '@/components/features/board/task/TaskState';
+import { TaskRowPills } from '@/components/features/board/task/TaskRowPills';
 import { CommandScope } from '@/components/shell/command/CommandScope';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -113,7 +113,7 @@ export function TaskRow({
           className="-mr-1.5"
         />
 
-        <span className="flex min-w-0 flex-1 pl-1.5">
+        <span className="flex min-w-0 flex-auto pl-1.5">
           <TrailLink
             to={to}
             draggable={false}
@@ -124,10 +124,11 @@ export function TaskRow({
           </TrailLink>
         </span>
 
-        <span className="col-start-3 row-start-2 flex gap-1.5 pl-1.5 empty:hidden @xl/pane:contents">
-          <TaskState task={task} stateTo={stateTo} />
+        <span className="col-start-3 row-start-2 flex gap-1.5 pl-1.5 empty:hidden @xl/pane:hidden">
           <TaskLinkChips task={task} />
         </span>
+
+        <TaskRowPills teamId={teamId} task={task} stateTo={stateTo} />
 
         <CommandScope active={focused || hovered} rank={hovered ? 3 : 2}>
           <AssigneePicker teamId={teamId} task={task} className="-ml-1" />

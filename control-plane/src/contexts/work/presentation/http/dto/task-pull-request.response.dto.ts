@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  type BoardPullRequestDto,
   TASK_PULL_REQUEST_CHECKS_STATES,
   TASK_PULL_REQUEST_STATE_NAMES,
   type TaskPullRequestChecksDto,
@@ -106,5 +107,15 @@ export class TaskPullRequestResponseDto {
     this.checks = summary?.checks
       ? new TaskPullRequestChecksResponseDto(summary.checks)
       : null;
+  }
+}
+
+export class BoardPullRequestResponseDto extends TaskPullRequestResponseDto {
+  @ApiProperty({ example: 'task_1' })
+  readonly taskId: string;
+
+  constructor(pullRequest: BoardPullRequestDto) {
+    super(pullRequest);
+    this.taskId = pullRequest.taskId;
   }
 }

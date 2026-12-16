@@ -5,3 +5,10 @@ export class ListTaskPullRequestsQuery {
     readonly viewerId: string,
   ) {}
 }
+
+export class ListBoardPullRequestsQuery {
+  constructor(
+    readonly teamId: string,
+    readonly viewerId: string,
+  ) {}
+}
