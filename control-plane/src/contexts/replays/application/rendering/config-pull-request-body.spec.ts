@@ -611,15 +611,11 @@ describe('ConfigPullRequestBody', () => {
     );
   });
 
-  it('says what changes, was and now, with a long value folded away', () => {
+  it('says what changes, with a multi-line value as a diff', () => {
     const body = ConfigPullRequestBody.of(FACTS);
 
-    expect(body).toContain('## What changes');
     expect(body).toContain(
-      '## What changes\n\n- `effort`: `low` → `high`\n\n**`prompt`**: changed\n\n<details><summary>Was and now</summary>',
-    );
-    expect(body).toContain(
-      'Now:\n\n```text\nBuild it, then drain the queue.\nKeep the order.\n```',
+      '## What changes\n\n- `effort`: `low` → `high`\n\n**`prompt`**: changed\n\n```diff\n@@ -1,1 +1,2 @@\n-Build it.\n+Build it, then drain the queue.\n+Keep the order.\n```',
     );
     expect(body).toContain(
       'This changes the station as the candidate has it: `prompt`, `effort`.',
@@ -663,9 +659,68 @@ describe('ConfigPullRequestBody', () => {
     );
     expect(
       lines.flatMap((each, at) =>
-        each.startsWith('<details>') ? [lines[at - 1], lines[at - 2]] : [],
+        each.startsWith('```diff') ? [lines[at - 1], lines[at - 2]] : [],
       ),
     ).toEqual(['', '**`prompt`**: changed', '', '**`skills`**: changed']);
+  });
+
+  it('shows a one-line edit deep in a long prompt as its removed and added lines (R11-P2-80)', () => {
+    const was = Array.from(
+      { length: 120 },
+      (_, at) => `Line ${at + 1}: ${'keep the queue in order. '.repeat(3)}`,
+    ).join('\n');
+    const now = was.replace(
+      /^Line 49: .*$/m,
+      'Line 49: drain the queue before you build.',
+    );
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      changes: [{ part: 'prompt', name: null, kind: 'changed', was, now }],
+    });
+
+    expect(body).toContain('```diff\n@@ -46,7 +46,7 @@\n Line 46: ');
+    expect(body).toContain(
+      `\n-Line 49: ${'keep the queue in order. '.repeat(3)}\n+Line 49: drain the queue before you build.\n Line 50: `,
+    );
+    expect(body).not.toContain('Line 45:');
+    expect(body).not.toContain('Line 53:');
+    expect(body).not.toContain('Was and now');
+    expect(body).not.toContain('Spotlight cut');
+  });
+
+  it('keeps was and now for a long value on one line', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      changes: [
+        {
+          part: 'model',
+          name: null,
+          kind: 'changed',
+          was: `a ${'b'.repeat(100)}`,
+          now: `c ${'d'.repeat(100)}`,
+        },
+      ],
+    });
+
+    expect(body).toContain(
+      `**\`model\`**: changed\n\n<details><summary>Was and now</summary>\n\nWas:\n\n\`\`\`text\na ${'b'.repeat(100)}\n\`\`\``,
+    );
+    expect(body).not.toContain('```diff');
+  });
+
+  it('cuts a huge diff and says so', () => {
+    const was = Array.from({ length: 500 }, (_, at) => `old ${at}`).join('\n');
+    const now = Array.from({ length: 500 }, (_, at) => `new ${at}`).join('\n');
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      changes: [{ part: 'prompt', name: null, kind: 'changed', was, now }],
+    });
+
+    expect(body).toContain('```diff\n@@ -1,500 +1,500 @@\n-old 0\n');
+    expect(body).not.toContain('new 0');
+    expect(body).toContain(
+      '\n```\n\nSpotlight cut this diff at 60 of 1001 lines.',
+    );
   });
 
   it('lists the held-out tasks, then the searched ones, each side with its reason in one line', () => {

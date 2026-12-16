@@ -10,6 +10,11 @@ import {
 } from '@replays/application/rendering/candidate-checks.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import {
+  type DiffLine,
+  diffHunks,
+  lineDiff,
+} from '@replays/application/rendering/line-diff';
+import {
   clippedText,
   markdownText,
 } from '@replays/application/rendering/markdown-text';
@@ -234,6 +239,10 @@ const MAX_VALUE = 1_000;
 
 const MAX_FOLDED = 8;
 
+const MAX_DIFF_LINES = 60;
+
+const MAX_DIFF = 4_000;
+
 const MAX_TITLE = 120;
 
 const MAX_FOUND = 1_000;
@@ -357,12 +366,17 @@ const describeRegressions = (facts: ConfigPullRequestFacts): string => {
 const cost = (amount: number | null, currency: string): string =>
   amount === null ? NOT_SCORED : `${amount.toFixed(2)} ${currency}`;
 
-const fenced = (text: string): string => {
+const fenceFor = (text: string): string => {
   const longest = Math.max(
     0,
     ...[...text.matchAll(/`+/g)].map((each) => each[0].length),
   );
-  const fence = '`'.repeat(Math.max(3, longest + 1));
+
+  return '`'.repeat(Math.max(3, longest + 1));
+};
+
+const fenced = (text: string): string => {
+  const fence = fenceFor(text);
 
   return `${fence}text\n${text.trim()}\n${fence}`;
 };
@@ -409,7 +423,69 @@ const listedChange = (change: ShownChange): string =>
     ? `- ${changeName(change)}: ${change.kind}. The value is too long to show here.`
     : `- ${changeName(change)}: ${shownChange(change)}`;
 
+const MARKS: Readonly<Record<DiffLine['kind'], string>> = {
+  same: ' ',
+  removed: '-',
+  added: '+',
+};
+
+// The changed lines of a multi-line value, with three lines around each, so a
+// one-line edit deep in a long prompt shows in the description.
+const diffedChange = (change: ShownChange): string | null => {
+  if (
+    change.kind !== 'changed' ||
+    change.was === null ||
+    change.now === null ||
+    (!change.was.includes('\n') && !change.now.includes('\n'))
+  ) {
+    return null;
+  }
+
+  const lines = diffHunks(lineDiff(change.was, change.now)).flatMap((hunk) => [
+    `@@ -${hunk.wasStart},${hunk.wasCount} +${hunk.nowStart},${hunk.nowCount} @@`,
+    ...hunk.lines.map((each) => `${MARKS[each.kind]}${defused(each.text)}`),
+  ]);
+
+  if (lines.length === 0) {
+    return null;
+  }
+
+  const kept: string[] = [];
+  let size = 0;
+
+  for (const line of lines) {
+    if (kept.length >= MAX_DIFF_LINES || size + line.length > MAX_DIFF) {
+      break;
+    }
+
+    kept.push(line);
+    size += line.length + 1;
+  }
+
+  const shown = kept.length > 0 ? kept : [clippedText(lines[0], MAX_DIFF)];
+  const text = shown.join('\n');
+  const fence = fenceFor(text);
+
+  return [
+    `**${changeName(change)}**: changed`,
+    '',
+    `${fence}diff\n${text}\n${fence}`,
+    ...(shown.length < lines.length
+      ? [
+          '',
+          `Spotlight cut this diff at ${shown.length} of ${lines.length} lines.`,
+        ]
+      : []),
+  ].join('\n');
+};
+
 const foldedChange = (change: ShownChange): string => {
+  const diffed = diffedChange(change);
+
+  if (diffed !== null) {
+    return diffed;
+  }
+
   const shown = (label: string, value: string | null): string =>
     value === null
       ? `${label}: not set`
