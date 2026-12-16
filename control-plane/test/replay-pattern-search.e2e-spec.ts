@@ -27,7 +27,7 @@ import { canary as canaryTable } from '@replays/infrastructure/persistence/drizz
 import type { StoredStationChange } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
 import { bodyOf } from './support/body';
@@ -129,7 +129,7 @@ openSearchFlow((module) =>
 );
 
 // This world's build station lists no skills, so its unused-skill patterns stand for one it has: the live config still has what they name.
-beforeAll(() => {
+beforeEach(() => {
   vi.spyOn(PatternAim.prototype, 'leavesNothingToRemove').mockReturnValue(
     false,
   );
