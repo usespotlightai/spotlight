@@ -5,4 +5,5 @@ import type { JudgeProfileOption } from '@configuration/domain/aggregates/team-j
 export const judgeOptionOf = (profile: HarnessProfile): JudgeProfileOption => ({
   key: profile.key,
   sandboxVariables: profile.settings.sandboxEnv.map((each) => each.variable),
+  native: profile.settings.native,
 });

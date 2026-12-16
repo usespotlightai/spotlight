@@ -12,4 +12,10 @@ export interface JudgeHarnessCheck {
 
   /** The names of the workspace secrets the harness signs in with, which runs give it whatever its profile says. */
   keysOf(harness: string): readonly string[];
+
+  /** The keys of a profile's native settings for the harness that start tools, MCP servers or hooks, which a judge never runs. */
+  toolsIn(
+    harness: string,
+    native: Readonly<Record<string, unknown>>,
+  ): readonly string[];
 }

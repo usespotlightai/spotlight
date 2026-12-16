@@ -89,6 +89,9 @@ describe('a calibration whose runs cost well above its plan (R11-P3-16)', () => 
       }),
     ).toBe('ceiling');
     expect(calibrationOutcomeOf(stop, NOW, { measuredAt: NOW })).toBe('read');
+    expect(calibrationOutcomeOf(null, NOW, null, 'judge-changed')).toBe(
+      'judge-changed',
+    );
     expect(calibrationOutcomeOf(null, NOW, null)).toBe('unread');
   });
 

@@ -952,6 +952,7 @@ export class Replay extends EventRecorder {
       candidateId: this.state.candidateId,
       searchId: this.state.searchId,
       current: this.state.stage.kind,
+      stoppedBecause: this.stoppedBecause,
       startedAt: this.state.startedAt,
       endedAt: this.endedAt,
       repeats: this.state.repeats,

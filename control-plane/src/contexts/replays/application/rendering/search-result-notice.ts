@@ -181,6 +181,7 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
     'A pattern’s search took the station from this scheduled search, once any calibration it was started for was measured. The next scheduled search runs on the station’s schedule.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
+  'judge-changed': "The team's judge changed, so this search stopped.",
   'pattern-unmeasured':
     'Too few replays of the live config on the pattern’s tasks started or could be scored on its signal, so the search could not tell whether a replay can prove a fix. Spotlight searches again later.',
   'not-replay-provable':

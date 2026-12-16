@@ -11355,6 +11355,7 @@
               "pattern-unmeasured",
               "superseded",
               "requested",
+              "judge-changed",
               null
             ],
             "description": "Why the search stopped searching; null while it searches"
@@ -11772,6 +11773,22 @@
               null
             ]
           },
+          "replayStoppedBecause": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "superseded",
+              "insufficient-credits",
+              "search-ended",
+              "stale",
+              "check-failed",
+              "requested",
+              "mispriced",
+              "judge-changed",
+              null
+            ],
+            "description": "Why Spotlight stopped its replay, when it did"
+          },
           "replayedAt": {
             "type": "string",
             "nullable": true,
@@ -11954,6 +11971,7 @@
           "changes",
           "replayId",
           "replayState",
+          "replayStoppedBecause",
           "replayedAt",
           "tasks",
           "runs",
@@ -13373,9 +13391,10 @@
               "read",
               "ceiling",
               "mispriced",
+              "judge-changed",
               "unread"
             ],
-            "description": "How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading"
+            "description": "How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, stopped as the team’s judge changed, or with no reading"
           },
           "rates": {
             "nullable": true,

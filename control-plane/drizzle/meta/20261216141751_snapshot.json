@@ -1,5 +1,5 @@
 {
-  "id": "69208a54-85f7-4d42-b67e-7c372b93ce7b",
+  "id": "6114578a-b9d1-4665-aada-d959141aba2f",
   "prevId": "af5fd49b-0b7c-4b13-83fe-436967892637",
   "version": "7",
   "dialect": "postgresql",
@@ -27499,7 +27499,8 @@
         "not-replay-provable",
         "pattern-unmeasured",
         "superseded",
-        "requested"
+        "requested",
+        "judge-changed"
       ]
     },
     "public.replay_search_trigger": {

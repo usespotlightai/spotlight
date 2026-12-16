@@ -856,11 +856,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: JUDGES,
-    inject: [TEAM_JUDGE_READINGS, DrizzleJudgeRefusals],
+    inject: [TEAM_JUDGE_READINGS, DrizzleJudgeRefusals, CLOCK],
     useFactory: (
       readings: TeamJudgeReadingsPort,
       refusals: DrizzleJudgeRefusals,
-    ) => new Judges(readings, refusals),
+      clock: ClockPort,
+    ) => new Judges(readings, refusals, clock),
   },
   {
     provide: REPLAYS_STATION_CONFIG_CANDIDATES,
@@ -1685,13 +1686,27 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StopReplaysOfChangedJudge,
-    inject: [DrizzleReplayRepository, JUDGES, TRANSACTION, CLOCK],
+    inject: [
+      DrizzleReplayRepository,
+      DrizzleSearchRepository,
+      JUDGES,
+      TRANSACTION,
+      CLOCK,
+    ],
     useFactory: (
       replays: DrizzleReplayRepository,
+      searches: DrizzleSearchRepository,
       judges: JudgesPort,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new StopReplaysOfChangedJudge(replays, judges, transaction, clock),
+    ) =>
+      new StopReplaysOfChangedJudge(
+        replays,
+        searches,
+        judges,
+        transaction,
+        clock,
+      ),
   },
   {
     provide: ReleaseHeldJudgings,

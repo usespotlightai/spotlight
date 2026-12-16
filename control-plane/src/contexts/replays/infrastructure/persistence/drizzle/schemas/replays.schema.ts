@@ -39,7 +39,10 @@ import {
   REPLAY_STATES,
   type ReplayEndState,
 } from '@replays/domain/value-objects/replay-state';
-import { REPLAY_STOP_CAUSES } from '@replays/domain/value-objects/replay-stop-cause';
+import {
+  REPLAY_STOP_CAUSES,
+  type ReplayStopCause,
+} from '@replays/domain/value-objects/replay-stop-cause';
 import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -514,6 +517,8 @@ export interface StoredOutcomeEntry {
 
 export interface StoredReplayOutcome {
   readonly repeats: number;
+  // Why Spotlight stopped it; absent on outcomes stored before judge-changed stops.
+  readonly stoppedBecause?: ReplayStopCause | null;
   readonly calibration: boolean;
   readonly rubricVersion: string | null;
   readonly currency: string;

@@ -30,8 +30,17 @@ const sentence = (words: string): string =>
 
 export const formatState = (state: ReplayState): string => STATES[state];
 
-export const stateNote = (state: ReplayState): string | null =>
-  STATE_NOTES[state] ?? null;
+export type ReplayStopCause = NonNullable<
+  ReplayedCandidateResponseDto['replayStoppedBecause']
+>;
+
+export const stateNote = (
+  state: ReplayState,
+  stoppedBecause: ReplayStopCause | null = null,
+): string | null =>
+  state === 'stopped' && stoppedBecause === 'judge-changed'
+    ? "The team's judge changed. No more runs start."
+    : (STATE_NOTES[state] ?? null);
 
 const counted = (count: number, one: string, many: string): string =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;

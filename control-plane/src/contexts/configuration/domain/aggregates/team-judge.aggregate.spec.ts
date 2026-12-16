@@ -31,6 +31,7 @@ const choice = (profile = 'careful', effort = 'high') =>
 const RUNNABLE: JudgeHarnessCheck = {
   problemOf: () => null,
   keysOf: () => ['ANTHROPIC_API_KEY'],
+  toolsIn: () => [],
 };
 
 const setting = (
@@ -40,8 +41,12 @@ const setting = (
 ) => ({
   choice: picked,
   profiles: [
-    { key: ProfileKey.of('careful'), sandboxVariables: carefulSandbox },
-    { key: ProfileKey.of('quick'), sandboxVariables: [] },
+    {
+      key: ProfileKey.of('careful'),
+      sandboxVariables: carefulSandbox,
+      native: {},
+    },
+    { key: ProfileKey.of('quick'), sandboxVariables: [], native: {} },
   ],
   harnesses,
 });
@@ -116,6 +121,7 @@ describe('TeamJudge', () => {
       TeamJudge.set({
         ...setting(choice(), {
           keysOf: () => [],
+          toolsIn: () => [],
           problemOf: () => ({
             field: 'harness',
             reason: 'No runner offers claude-code.',
@@ -148,5 +154,21 @@ describe('TeamJudge', () => {
 
     expect(deleted.pullEvents()).toEqual([expect.any(TeamJudgeDeleted)]);
     expect(() => deleted.update(setting(), BY)).toThrow(InconsistentStateError);
+  });
+
+  it('refuses a judge whose profile starts tools in its native settings, naming them', () => {
+    expect(() =>
+      TeamJudge.set({
+        ...setting(choice(), {
+          ...RUNNABLE,
+          toolsIn: () => ['hooks', 'mcpServers'],
+        }),
+        id: ID,
+        teamId: TEAM,
+        by: BY,
+      }),
+    ).toThrow(
+      "A judge runs no tools, so take hooks, mcpServers out of the profile's claude-code native settings.",
+    );
   });
 });

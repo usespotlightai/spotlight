@@ -7,12 +7,14 @@ import {
   type JudgeReading,
   TeamJudge,
 } from '@replays/domain/value-objects/team-judge.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export class Judges implements JudgesPort {
   constructor(
     private readonly readings: TeamJudgeReadingsPort,
     private readonly refusals: Pick<JudgeRefusalRepository, 'ofTeam'>,
+    private readonly clock: ClockPort,
   ) {}
 
   // The team's judge as configuration reads it, unusable while runs refuse its run as it is.
@@ -20,6 +22,7 @@ export class Judges implements JudgesPort {
     return readingAfter(
       await this.configured(teamId),
       await this.refusals.ofTeam(teamId),
+      this.clock.now(),
     );
   }
 

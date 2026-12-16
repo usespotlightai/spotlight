@@ -10825,7 +10825,7 @@ export type ReplayedSearchResponseDto = {
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'superseded' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'superseded' | 'requested' | 'judge-changed' | null;
   /**
    * How the search judged its candidates; null until it has
    */
@@ -10999,6 +10999,10 @@ export type ReplayedCandidateResponseDto = {
    */
   replayId: string;
   replayState: 'queued' | 'running' | 'finished' | 'stopped' | 'ceiling-reached' | null;
+  /**
+   * Why Spotlight stopped its replay, when it did
+   */
+  replayStoppedBecause: 'superseded' | 'insufficient-credits' | 'search-ended' | 'stale' | 'check-failed' | 'requested' | 'mispriced' | 'judge-changed' | null;
   /**
    * When the replay shown started; null while the replay cannot be found
    */
@@ -11745,9 +11749,9 @@ export type EndedCalibrationResponseDto = {
    */
   ceiling: MoneyResponseDto;
   /**
-   * How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, or with no reading
+   * How it ended: with a reading, at its ceiling, stopped as its runs cost well above its plan, stopped as the team’s judge changed, or with no reading
    */
-  outcome: 'read' | 'ceiling' | 'mispriced' | 'unread';
+  outcome: 'read' | 'ceiling' | 'mispriced' | 'judge-changed' | 'unread';
   /**
    * What its runs cost against the price its plan showed, when it stopped for that
    */

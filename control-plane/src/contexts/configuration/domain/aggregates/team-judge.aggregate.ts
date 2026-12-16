@@ -31,6 +31,7 @@ interface State extends Props {
 export interface JudgeProfileOption {
   readonly key: ProfileKey;
   readonly sandboxVariables: readonly string[];
+  readonly native: Readonly<Record<string, unknown>>;
 }
 
 /** What the team's judge may run on: a profile of the team, on a harness, model and effort a runner can start. */
@@ -85,6 +86,15 @@ const problemOf = ({
     return {
       field: 'profile',
       reason: `A judge gets no sandbox env, so store ${signIn} as a workspace secret of that name.`,
+    };
+  }
+  // A judge reads untrusted run output, so it starts nothing beside its model.
+  const tools = harnesses.toolsIn(choice.harness.value, profile.native);
+
+  if (tools.length > 0) {
+    return {
+      field: 'profile',
+      reason: `A judge runs no tools, so take ${tools.join(', ')} out of the profile's ${choice.harness.value} native settings.`,
     };
   }
   if (isAlias(choice.model.value)) {

@@ -44,6 +44,7 @@ const CAREFUL = HarnessProfile.rehydrate({
 const RUNNABLE: JudgeHarnessCheck = {
   problemOf: () => null,
   keysOf: () => ['ANTHROPIC_API_KEY'],
+  toolsIn: () => [],
 };
 
 const reading = (
@@ -97,6 +98,7 @@ describe('TeamJudgeReadings', () => {
     await expect(
       reading(JUDGE, [CAREFUL], {
         keysOf: () => [],
+        toolsIn: () => [],
         problemOf: () => ({
           field: 'harness',
           reason: 'No runner offers claude-code.',

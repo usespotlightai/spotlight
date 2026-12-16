@@ -97,7 +97,12 @@ export const calibrationStopOf = (replay: {
 };
 
 // How a calibration a person started ended: with a reading, or short of one and why.
-export type CalibrationOutcome = 'read' | 'ceiling' | 'mispriced' | 'unread';
+export type CalibrationOutcome =
+  | 'read'
+  | 'ceiling'
+  | 'mispriced'
+  | 'judge-changed'
+  | 'unread';
 
 // The station's reading when it read enough tasks, measured when.
 export interface EnoughReading {
@@ -108,7 +113,13 @@ export const calibrationOutcomeOf = (
   stop: CalibrationStop | null,
   endedAt: Date,
   reading: EnoughReading | null,
-): CalibrationOutcome =>
-  reading !== null && reading.measuredAt >= endedAt
-    ? 'read'
+  stoppedBecause: ReplayStopCause | null = null,
+): CalibrationOutcome => {
+  if (reading !== null && reading.measuredAt >= endedAt) {
+    return 'read';
+  }
+
+  return stoppedBecause === 'judge-changed'
+    ? 'judge-changed'
     : (stop?.kind ?? 'unread');
+};

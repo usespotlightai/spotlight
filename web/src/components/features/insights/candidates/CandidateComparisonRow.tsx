@@ -62,7 +62,10 @@ export function CandidateComparisonRow({
               {candidate.onFrontier === true && <BestValueMark />}
               {candidate.replayState &&
                 candidate.replayState !== 'finished' && (
-                  <ReplayStateIcon state={candidate.replayState} />
+                  <ReplayStateIcon
+                    state={candidate.replayState}
+                    stoppedBecause={candidate.replayStoppedBecause}
+                  />
                 )}
             </div>
           </div>

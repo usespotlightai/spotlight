@@ -1,9 +1,15 @@
 import type { TeamJudgeReadingsPort } from '@configuration/application/ports/team-judge-readings.port';
 import { InMemoryJudgeRefusals } from '@replays/domain/repositories/judge-refusal.fake-spec';
-import { judgeStampOf } from '@replays/domain/value-objects/team-judge.vo';
+import {
+  judgeStampOf,
+  REFUSAL_HOLDS_MS,
+} from '@replays/domain/value-objects/team-judge.vo';
 import { Judges } from '@replays/infrastructure/acl/judges.adapter';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-12-16T09:00:00.000Z');
+const CLOCK = { now: () => NOW, sleep: async () => {} };
 
 const JUDGE = {
   harness: 'claude-code',
@@ -31,9 +37,11 @@ const readings: TeamJudgeReadingsPort = {
 
 describe('Judges', () => {
   it('runs the judge on its profile’s rules and harness settings alone: no MCP server, secret or sandbox env', async () => {
-    const reading = await new Judges(readings, new InMemoryJudgeRefusals()).of(
-      TeamId.of('team_1'),
-    );
+    const reading = await new Judges(
+      readings,
+      new InMemoryJudgeRefusals(),
+      CLOCK,
+    ).of(TeamId.of('team_1'));
 
     expect(reading).toMatchObject({
       status: 'set',
@@ -48,9 +56,9 @@ describe('Judges', () => {
     });
   });
 
-  it('reads a judge whose run runs refused as unusable, saying what to change, until its judge or profile changes', async () => {
+  it('reads a judge Spotlight refused to run as unusable, saying what to change, until its judge or profile changes', async () => {
     const refusals = new InMemoryJudgeRefusals();
-    const judges = new Judges(readings, refusals);
+    const judges = new Judges(readings, refusals, CLOCK);
     const set = await judges.of(TeamId.of('team_1'));
 
     if (set.status !== 'set') {
@@ -60,20 +68,47 @@ describe('Judges', () => {
     await refusals.record({
       teamId: TeamId.of('team_1'),
       stamp: judgeStampOf(set.judge, set.profile),
-      at: new Date(),
+      at: NOW,
     });
 
     expect(await judges.of(TeamId.of('team_1'))).toMatchObject({
       status: 'unusable',
       reason:
-        "Runners refused the judge's run, so change its harness or profile in Terraform.",
+        "Spotlight can't run this judge, so change its harness or profile in Terraform.",
     });
 
     await refusals.record({
       teamId: TeamId.of('team_1'),
       stamp: 'another judge',
-      at: new Date(),
+      at: NOW,
     });
+
+    expect((await judges.of(TeamId.of('team_1'))).status).toBe('set');
+  });
+
+  it('tries a refused judge again once the refusal is a day old, so a fix in Spotlight is picked up', async () => {
+    const refusals = new InMemoryJudgeRefusals();
+    let now = NOW;
+    const judges = new Judges(readings, refusals, {
+      now: () => now,
+      sleep: async () => {},
+    });
+    const set = await judges.of(TeamId.of('team_1'));
+
+    if (set.status !== 'set') {
+      throw new Error('the judge should read as set');
+    }
+
+    await refusals.record({
+      teamId: TeamId.of('team_1'),
+      stamp: judgeStampOf(set.judge, set.profile),
+      at: NOW,
+    });
+    now = new Date(NOW.getTime() + REFUSAL_HOLDS_MS - 1);
+
+    expect((await judges.of(TeamId.of('team_1'))).status).toBe('unusable');
+
+    now = new Date(NOW.getTime() + REFUSAL_HOLDS_MS);
 
     expect((await judges.of(TeamId.of('team_1'))).status).toBe('set');
   });

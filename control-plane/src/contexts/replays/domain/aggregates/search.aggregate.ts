@@ -2498,6 +2498,11 @@ export class Search extends EventRecorder {
     return withdrawn;
   }
 
+  // The team set another judge: what the seed was judged by no longer ranks anything, so the search stops.
+  judgeChanged(at: Date): Search {
+    return this.isActive ? this.cutShort('judge-changed', at) : this;
+  }
+
   stationLeft(at: Date): Search {
     return this.isActive ? this.cutShort('station-gone', at) : this;
   }

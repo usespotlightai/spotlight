@@ -79,15 +79,23 @@ export const judgeStampOf = (judge: TeamJudge, profile: JudgeProfile): string =>
   JSON.stringify({ judge: judge.identity, profile });
 
 const REFUSED =
-  "Runners refused the judge's run, so change its harness or profile in Terraform.";
+  "Spotlight can't run this judge, so change its harness or profile in Terraform.";
 
-/** The reading as judging may use it: a set judge whose run runners refused as it is cannot judge until it changes. */
+// How long a refusal holds judging before the judge is tried again, so a fix in Spotlight itself is picked up within a day.
+export const REFUSAL_HOLDS_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The reading as judging may use it: a set judge Spotlight refused to run as it is cannot judge until it changes, or
+ * until the refusal is a day old and the judge is tried again.
+ */
 export const readingAfter = (
   reading: JudgeReading,
   refusal: JudgeRefusal | null,
+  now: Date,
 ): JudgeReading =>
   reading.status === 'set' &&
   refusal !== null &&
+  now.getTime() - refusal.at.getTime() < REFUSAL_HOLDS_MS &&
   refusal.stamp === judgeStampOf(reading.judge, reading.profile)
     ? { status: 'unusable', judge: reading.judge, reason: REFUSED }
     : reading;
