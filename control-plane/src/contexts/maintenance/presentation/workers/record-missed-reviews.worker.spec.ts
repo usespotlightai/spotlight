@@ -1,9 +1,9 @@
-import type { RecordMissedReviews } from "@maintenance/application/services/record-missed-reviews.service";
-import { RecordMissedReviewsWorker } from "@maintenance/presentation/workers/record-missed-reviews.worker";
-import type { Leadership } from "@platform/redis/leadership";
-import type { LoggerPort } from "@shared-kernel/application/ports/logger.port";
-import { partial } from "@shared-kernel/domain/partial.fake-spec";
-import { describe, expect, it, vi } from "vitest";
+import type { RecordMissedReviews } from '@maintenance/application/services/record-missed-reviews.service';
+import { RecordMissedReviewsWorker } from '@maintenance/presentation/workers/record-missed-reviews.worker';
+import type { Leadership } from '@platform/redis/leadership';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { describe, expect, it, vi } from 'vitest';
 
 const workerWith = (leads: boolean) => {
   const recordMissed = vi.fn(async () => ({ recorded: 0, failed: 0 }));
@@ -26,8 +26,8 @@ const ticks = async (
   }
 };
 
-describe("RecordMissedReviewsWorker", () => {
-  it("records only on the instance that leads, and once a pass fails nothing", async () => {
+describe('RecordMissedReviewsWorker', () => {
+  it('records only on the instance that leads, and once a pass fails nothing', async () => {
     const leader = workerWith(true);
     const follower = workerWith(false);
 
@@ -38,7 +38,7 @@ describe("RecordMissedReviewsWorker", () => {
     expect(follower.recordMissed).not.toHaveBeenCalled();
   });
 
-  it("waits twice as long after each pass that leaves a review unrecorded", async () => {
+  it('waits twice as long after each pass that leaves a review unrecorded', async () => {
     const { worker, recordMissed } = workerWith(true);
     recordMissed.mockResolvedValue({ recorded: 0, failed: 1 });
 
@@ -52,10 +52,10 @@ describe("RecordMissedReviewsWorker", () => {
     expect(recordMissed).toHaveBeenCalledTimes(4);
   });
 
-  it("waits after a pass that throws, then stops once one fails nothing", async () => {
+  it('waits after a pass that throws, then stops once one fails nothing', async () => {
     const { worker, recordMissed, logger } = workerWith(true);
     recordMissed.mockRejectedValueOnce(
-      new Error("The database did not answer"),
+      new Error('The database did not answer'),
     );
 
     await ticks(worker, 5);
