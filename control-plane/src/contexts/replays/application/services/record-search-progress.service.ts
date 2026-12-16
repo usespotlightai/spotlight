@@ -119,7 +119,10 @@ export class RecordSearchProgress {
           search.improvedBy(event.replayId, {
             cut: improved,
             scores: () => scoresOf(search, outcomes, minGain),
-            threshold: await this.ladderThresholdOf(search, threshold),
+            // Read only for a rung that cut the pattern, which alone may pass.
+            threshold: improved
+              ? await this.ladderThresholdOf(search, threshold)
+              : null,
           }),
           seedJudgedNone(search, event.replayId, outcomes),
           await this.seedUncalibrated(search, event.replayId, replays),
