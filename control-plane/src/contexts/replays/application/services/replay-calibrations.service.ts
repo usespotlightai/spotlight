@@ -173,7 +173,7 @@ export type CalibrationStart =
       readonly raise: CeilingRaise | null;
     }
   | {
-      // The sized ceiling is more than what is left of the line's search month (R11-P1-83).
+      // Judging a calibration under a sized ceiling needs more than what is left of the line's search month (R11-P1-83).
       readonly outcome: 'over-month';
       readonly needed: Money;
       readonly left: Money;
@@ -796,7 +796,7 @@ export class ReplayCalibrations {
         !config?.threshold ||
         calibrationOverMonthOf(
           config.threshold,
-          sized.ceiling,
+          sized.judgingPart,
           config.threshold.ceilingSized
             ? await this.searchMonthLeftOf(locked, config.search)
             : null,
@@ -1185,9 +1185,10 @@ export class ReplayCalibrations {
 
     const over =
       threshold &&
+      need.judging &&
       calibrationOverMonthOf(
         threshold,
-        ceiling,
+        need.judging,
         threshold.ceilingSized
           ? await this.searchMonthLeftOf(set, search)
           : null,

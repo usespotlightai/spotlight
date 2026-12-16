@@ -389,7 +389,7 @@ export const calibrationStartRefusal = (
         ? `A calibration needs about ${money(refusal.needed)}, over the ${money(refusal.ceiling)} replay_check ceiling.`
         : `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays the set’s ${refusal.tasks} tasks twice and judges each run twice, which needs about ${money(refusal.needed)} with room for dearer runs${judgingPart(refusal.judging)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.${judgingUnpriced(refusal.judging)}`;
     case 'over-month':
-      return `A calibration needs about ${money(refusal.needed)}, more than the ${money(refusal.left)} left of the line’s search month.`;
+      return `Judging a calibration needs about ${money(refusal.needed)}, more than the ${money(refusal.left)} left of the line’s monthly_ceiling this month; raise monthly_ceiling or wait for the next month.`;
   }
 };
 

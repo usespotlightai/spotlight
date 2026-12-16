@@ -231,19 +231,20 @@ export const calibrationCeilingOf = (
 };
 
 /**
- * Whether a calibration's sized ceiling is more than what is left of the
- * line's search month: such a calibration would stop short and read nothing,
- * so it never starts (R11-P1-83). A ceiling the line writes is its own.
+ * Whether judging a calibration under a sized ceiling needs more than what is
+ * left of the line's search month. The month counts a calibration's judging,
+ * not its runs (MonthSpending.calibrationJudging), so only the judging it
+ * plans is held against it (R11-P1-83). A ceiling the line writes is its own.
  */
 export const calibrationOverMonthOf = (
   threshold: Pick<ReplayThreshold, 'ceilingSized'>,
-  ceiling: Money,
+  judging: Money,
   left: Money | null,
 ): { readonly needed: Money; readonly left: Money } | null =>
   threshold.ceilingSized &&
-  left?.sameCurrencyAs(ceiling) &&
-  !ceiling.isWithin(left)
-    ? { needed: ceiling, left }
+  left?.sameCurrencyAs(judging) &&
+  !judging.isWithin(left)
+    ? { needed: judging, left }
     : null;
 
 /**

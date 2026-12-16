@@ -84,7 +84,7 @@ const UNREADABLE = {
   'too-few-sent-back':
     'Replay set has too few runs people sent back to calibrate',
   'ceiling-too-low': 'Replay_check ceiling cannot pay for a calibration',
-  'over-month': 'Line search month cannot pay for a calibration',
+  'over-month': 'Line search month cannot pay for judging a calibration',
   'awaiting-live-runs': 'The live config has too few live runs of its own',
 } as const;
 
@@ -251,7 +251,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for the ceiling Spotlight sized (over-month), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
+    'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
     CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(

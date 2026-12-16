@@ -419,8 +419,8 @@ describe('the ceiling of a calibration or check whose line leaves the replay_che
   });
 });
 
-describe('a calibration’s sized ceiling against the line’s search month (R11-P1-83)', () => {
-  it('is over the month only when Spotlight sized it past what is left', () => {
+describe('judging a calibration under a sized ceiling against the line’s search month (R11-P1-83)', () => {
+  it('is over the month only when Spotlight sized the ceiling and its judging is past what is left', () => {
     expect(calibrationOverMonthOf(thresholdOf(true), usd(41), usd(30))).toEqual(
       {
         needed: usd(41),
