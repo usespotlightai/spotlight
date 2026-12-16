@@ -1,14 +1,22 @@
 import {
+  A_JUDGE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
+import {
   FakeChangeJudge,
   InMemoryChangeJudgings,
 } from '@replays/application/services/judgings.fake-spec';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import { NOW } from '@replays/domain/replays.fake-spec';
+import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { WAIT_MS } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import {
+  HOLD_MS,
+  WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -31,6 +39,7 @@ const working = async (
   judge: FakeChangeJudge,
   at: () => Date = () => NOW,
   atCeiling: () => boolean = () => false,
+  reading?: () => JudgeReading,
 ) => {
   const judgings = new InMemoryChangeJudgings();
   await judgings.add(
@@ -48,6 +57,7 @@ const working = async (
     judgings,
     judge,
     { stopsJudging: async () => atCeiling() },
+    judgesReading(reading),
     { now: at, sleep: async () => {} },
     { inTransaction: (run) => run() },
     logger,
@@ -66,6 +76,51 @@ const working = async (
 };
 
 describe('WorkChangeJudgings', () => {
+  it('runs the session on the team’s judge', async () => {
+    const judge = new FakeChangeJudge();
+
+    await working(judge);
+
+    expect(judge.orders[0]?.judge).toBe(A_JUDGE);
+  });
+
+  it('holds the judging, asking for no session, while the team has no judge', async () => {
+    const judge = new FakeChangeJudge();
+
+    const { judging } = await working(
+      judge,
+      () => NOW,
+      () => false,
+      () => ({
+        status: 'unset',
+      }),
+    );
+
+    expect(judge.orders).toHaveLength(0);
+    expect(judging?.job?.attempts).toBe(0);
+    expect(judging?.job?.nextAttemptAt).toEqual(
+      new Date(NOW.getTime() + HOLD_MS),
+    );
+    expect(judging?.job?.exhausted).toBe(false);
+  });
+
+  it('holds the judging while the team’s judge cannot run', async () => {
+    const judge = new FakeChangeJudge();
+
+    await working(
+      judge,
+      () => NOW,
+      () => false,
+      () => ({
+        status: 'unusable',
+        judge: A_JUDGE,
+        reason: "The judge's profile careful is missing.",
+      }),
+    );
+
+    expect(judge.orders).toHaveLength(0);
+  });
+
   it('asks for the judging session of the judging’s round', async () => {
     const judge = new FakeChangeJudge();
 

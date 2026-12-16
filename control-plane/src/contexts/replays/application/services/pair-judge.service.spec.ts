@@ -1,5 +1,9 @@
 import type { JudgedRun } from '@replays/application/ports/judged-runs.port';
 import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+} from '@replays/application/ports/judges.fake-spec';
+import {
   SESSION_WAITING,
   type SessionFailed,
   type SessionWaiting,
@@ -80,6 +84,8 @@ const judging = async (
   );
   const judgment = await judgments.judge({
     workspaceId: 'workspace_1',
+    judge: A_JUDGE,
+    judgeProfile: A_JUDGE_PROFILE,
     round: ROUND,
     reference: RunId.of('original_1'),
     referenceStacks: pinned,

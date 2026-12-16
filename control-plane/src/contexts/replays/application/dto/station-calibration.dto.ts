@@ -58,6 +58,8 @@ export interface StationCalibrationDto {
   readonly maxSentBackSuccess: number;
   readonly maxDiscordance: number;
   readonly minTasks: number;
+  // Who judges the readings, or why judging is held.
+  readonly judgedBy: string;
   readonly minSideTasks: number;
 }
 

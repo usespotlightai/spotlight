@@ -1,4 +1,5 @@
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
 import {
   ceilingRaiseView,
@@ -9,6 +10,10 @@ import type { ReplayCalibrations } from '@replays/application/services/replay-ca
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplayCheckUnconfiguredError } from '@replays/domain/exceptions/replay-check-unconfigured.error';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import {
+  heldBecause,
+  judgingSaid,
+} from '@replays/domain/value-objects/team-judge.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -23,6 +28,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
       ConfigPullRequestRepository,
       'raisesAt'
     >,
+    private readonly judges: JudgesPort,
   ) {}
 
   async execute(query: ReadCalibrationPlanQuery): Promise<CalibrationPlanDto> {
@@ -37,6 +43,8 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
       }
 
       const { plan, refusal, raise } = planning;
+      const judge = await this.judges.of(set.station.teamId);
+      const held = heldBecause(judge);
       const open = raise
         ? await this.pullRequests.raisesAt(set.station.stationId)
         : [];
@@ -52,8 +60,9 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         judging: plan.judging && moneyView(plan.judging),
         ceiling: moneyView(plan.ceiling),
         needed: plan.needed && moneyView(plan.needed),
-        refusal: refusal && calibrationPlanRefusal(refusal),
+        refusal: held ?? (refusal && calibrationPlanRefusal(refusal)),
         raise: ceilingRaiseView(raise, open),
+        judgedBy: judgingSaid(judge),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

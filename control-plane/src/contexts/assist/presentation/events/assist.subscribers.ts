@@ -23,6 +23,11 @@ const requestedAnAssist = (event: {
   readonly requester: RunRequesterPublished;
 }): boolean => event.requester.owner === ASSIST_OWNER;
 
+const pinnedModelsOnly = (event: AssistSessionOrdered): boolean =>
+  !event.runsOn &&
+  (event as AssistSessionOrdered & { readonly models?: unknown }).models !==
+    undefined;
+
 export const assistSubscribers = (
   sessions: AssistSessions,
 ): readonly DomainEventSubscriber[] => [
@@ -34,8 +39,10 @@ export const assistSubscribers = (
         runId: event.run.value,
         briefing: event.briefing,
         files: event.files,
-        // An event published before sessions could name their model has none.
-        models: event.models ?? null,
+        // An event published before sessions could name what they run on has none.
+        runsOn: event.runsOn ?? null,
+        // One published when a session pinned only its model, as judges did, runs on no default: it fails.
+        pinnedModelsOnly: pinnedModelsOnly(event),
       }),
   ),
   subscribing<RunEndedIntegrationEvent>(

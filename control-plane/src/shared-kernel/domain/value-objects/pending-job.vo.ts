@@ -9,6 +9,9 @@ export const JOB_BACKOFF_MS = 30_000;
 /** How long a waiting job sleeps before its loop looks again, unless something wakes it sooner. */
 export const WAIT_MS = 60_000;
 
+/** How long a held job sleeps before its loop looks again at what holds it. */
+export const HOLD_MS = 10 * 60 * 1000;
+
 /** How long a job may keep waiting before it is exhausted. */
 export const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
 
@@ -84,6 +87,18 @@ export class PendingJob {
       Math.max(0, this.attempts - 1),
       new Date(now.getTime() + WAIT_MS),
       this.waitingSince ?? now,
+    );
+  }
+
+  /**
+   * Hands back the attempt the lease counted and looks again in `HOLD_MS`. Unlike waiting, holding never exhausts
+   * the job: it is held for as long as what holds it lasts, such as a team with no judge.
+   */
+  hold(now: Date): PendingJob {
+    return new PendingJob(
+      Math.max(0, this.attempts - 1),
+      new Date(now.getTime() + HOLD_MS),
+      null,
     );
   }
 

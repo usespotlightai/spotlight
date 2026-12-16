@@ -1,14 +1,22 @@
 import {
+  A_JUDGE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
+import {
   FakePairJudge,
   InMemorySideBySideJudgings,
 } from '@replays/application/services/judgings.fake-spec';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
 import { NOW } from '@replays/domain/replays.fake-spec';
+import type { JudgeReading } from '@replays/domain/value-objects/team-judge.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
-import { WAIT_MS } from '@shared-kernel/domain/value-objects/pending-job.vo';
+import {
+  HOLD_MS,
+  WAIT_MS,
+} from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -27,7 +35,11 @@ const SESSION = {
   key: 'any',
 };
 
-const working = async (judge: FakePairJudge, at: () => Date = () => NOW) => {
+const working = async (
+  judge: FakePairJudge,
+  at: () => Date = () => NOW,
+  reading?: () => JudgeReading,
+) => {
   const judgings = new InMemorySideBySideJudgings();
   await judgings.add(
     SideBySideJudging.requested({
@@ -44,6 +56,7 @@ const working = async (judge: FakePairJudge, at: () => Date = () => NOW) => {
   const work = new WorkSideBySideJudgings(
     judgings,
     judge,
+    judgesReading(reading),
     { now: at, sleep: async () => {} },
     { inTransaction: (run) => run() },
     logger,
@@ -62,6 +75,31 @@ const working = async (judge: FakePairJudge, at: () => Date = () => NOW) => {
 };
 
 describe('WorkSideBySideJudgings', () => {
+  it('holds the judging, asking for no session, while the team has no judge', async () => {
+    const judge = new FakePairJudge();
+
+    const { judging } = await working(
+      judge,
+      () => NOW,
+      () => ({
+        status: 'unset',
+      }),
+    );
+
+    expect(judge.orders).toHaveLength(0);
+    expect(judging?.job?.nextAttemptAt).toEqual(
+      new Date(NOW.getTime() + HOLD_MS),
+    );
+  });
+
+  it('runs every pass on the team’s judge', async () => {
+    const judge = new FakePairJudge();
+
+    await working(judge);
+
+    expect(judge.orders[0]?.judge).toBe(A_JUDGE);
+  });
+
   it('asks for the judging sessions of the judging’s round', async () => {
     const judge = new FakePairJudge();
 

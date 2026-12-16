@@ -15,12 +15,13 @@ import type {
 } from '@replays/domain/services/judge-evidence';
 
 /**
- * What a failed session means for a judging. A session with nowhere to run, because the team has no harness or the
- * run it is based on belongs to another workspace, is unavailable and never retried; a session whose run failed is
+ * What a failed session means for a judging. A session with nowhere to run, because no runner can start the judge's
+ * harness, the judge's profile is missing, or the run it is based on belongs to another workspace, is unavailable and never retried; a session whose run failed is
  * tried again in a new round; one that ended without a result fits no verdict.
  */
 const FAILURE_OF: Readonly<Record<AssistFailureReason, SessionFailureCode>> = {
   'no-harness': 'unavailable',
+  'no-profile': 'unavailable',
   'base-run-elsewhere': 'unavailable',
   'run-failed': 'request-failed',
   'no-result': 'unreadable',

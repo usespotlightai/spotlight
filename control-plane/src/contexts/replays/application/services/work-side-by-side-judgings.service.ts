@@ -1,3 +1,4 @@
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import type { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judging.aggregate';
@@ -27,6 +28,7 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
   constructor(
     private readonly judgings: SideBySideJudgingRepository,
     private readonly judge: PairJudgePort,
+    private readonly judges: JudgesPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     logger: LoggerPort,
@@ -105,8 +107,17 @@ export class WorkSideBySideJudgings implements PendingJobsPort {
   }
 
   private async judged(judging: SideBySideJudging): Promise<SideBySideJudging> {
+    const reading = await this.judges.of(judging.teamId);
+
+    // Spotlight has no default judge: without one that can judge, the judging is held, never judged by another model.
+    if (reading.status !== 'set') {
+      return judging.holdJob(this.clock.now());
+    }
+
     const judgment = await this.judge.judge({
       workspaceId: judging.workspaceId.value,
+      judge: reading.judge,
+      judgeProfile: reading.profile,
       round: judging.round,
       reference: judging.reference,
       referenceStacks: judging.referenceStacks,

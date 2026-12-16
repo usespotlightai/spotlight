@@ -185,6 +185,13 @@ export class StationSearchabilityResponseDto {
   })
   readonly judgeWait: JudgeBudgetWaitResponseDto | null;
 
+  @ApiProperty({
+    example: 'Judged by opus (high) on profile careful.',
+    description:
+      "Who judges the team's readings, or why its judging is held until the team sets its judge",
+  })
+  readonly judgedBy: string;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -201,5 +208,6 @@ export class StationSearchabilityResponseDto {
     this.judgeWait =
       searchability.judgeWait &&
       new JudgeBudgetWaitResponseDto(searchability.judgeWait);
+    this.judgedBy = searchability.judgedBy;
   }
 }

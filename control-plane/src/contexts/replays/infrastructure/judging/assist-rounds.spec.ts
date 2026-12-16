@@ -1,5 +1,6 @@
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import {
   changeRoundOf,
   changeSessionOf,
@@ -14,6 +15,22 @@ const settled = (session: { purpose: string; key: string }) => ({
   ...session,
 });
 
+const JUDGE = TeamJudge.of({
+  harness: 'codex',
+  profile: 'careful',
+  model: 'gpt-5',
+  effort: 'xhigh',
+});
+
+const PROFILE = {
+  key: 'careful',
+  rules: [],
+  mcpServers: [],
+  native: {},
+  secrets: [],
+  sandboxEnv: [],
+};
+
 const CHANGE = ChangeJudgingRound.of({
   runId: RunId.of('replay_1'),
   judging: 2,
@@ -27,29 +44,41 @@ const PAIR = SideBySideJudgingRound.of({
 });
 
 describe('the assist sessions of replays’ judging rounds', () => {
-  it('names a change judging round’s session by its run, judging and try, based on the run but on the fixed judge model (R11-P1-66)', () => {
-    expect(changeSessionOf(CHANGE)).toEqual({
+  it('names a change judging round’s session by its run, judging and try, based on the run but on the team’s judge', () => {
+    expect(changeSessionOf(CHANGE, JUDGE, PROFILE)).toEqual({
       purpose: 'replays.change-judge',
       key: 'change-judging:replay_1:2:3',
       basedOnRun: 'replay_1',
-      models: { 'claude-code': { model: 'opus', effort: 'high' } },
+      runsOn: {
+        harness: 'codex',
+        profile: PROFILE,
+        model: 'gpt-5',
+        effort: 'xhigh',
+      },
     });
   });
 
-  it('names one session per pass of a side-by-side round, based on the run but on the fixed judge model', () => {
-    expect(pairSessionOf(PAIR, 'other-first')).toEqual({
+  it('names one session per pass of a side-by-side round, based on the run but on the team’s judge', () => {
+    expect(pairSessionOf(PAIR, 'other-first', JUDGE, PROFILE)).toEqual({
       purpose: 'replays.side-by-side-judge',
       key: 'side-by-side-judging:replay_1:replay_2:1:other-first',
       basedOnRun: 'replay_1',
-      models: { 'claude-code': { model: 'opus', effort: 'high' } },
+      runsOn: {
+        harness: 'codex',
+        profile: PROFILE,
+        model: 'gpt-5',
+        effort: 'xhigh',
+      },
     });
   });
 
   it('reads back every round from the session it named', () => {
-    expect(changeRoundOf(settled(changeSessionOf(CHANGE)))).toEqual(CHANGE);
-    expect(pairRoundOf(settled(pairSessionOf(PAIR, 'run-first')))).toEqual(
-      PAIR,
-    );
+    expect(
+      changeRoundOf(settled(changeSessionOf(CHANGE, JUDGE, PROFILE))),
+    ).toEqual(CHANGE);
+    expect(
+      pairRoundOf(settled(pairSessionOf(PAIR, 'run-first', JUDGE, PROFILE))),
+    ).toEqual(PAIR);
   });
 
   it('names no round for a session of another purpose or a key it did not write', () => {

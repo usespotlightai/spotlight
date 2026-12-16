@@ -166,7 +166,7 @@ const servicing = ({
           runId: event.run.value,
           briefing: event.briefing,
           files: event.files,
-          models: event.models,
+          runsOn: event.runsOn,
         });
       }
     }
@@ -229,7 +229,7 @@ describe('AssistSessions', () => {
         runId: 'id_2',
         briefing: '',
         files: {},
-        models: null,
+        runsOn: null,
       });
 
       expect(enqueued).toHaveLength(1);
@@ -270,8 +270,28 @@ describe('AssistSessions', () => {
       );
     });
 
+    it('fails, and queues nothing for, a session ordered before sessions named what they run on, that pinned only a model', async () => {
+      const { service, enqueued } = servicing();
+
+      await service.request(ORDER);
+      await service.enqueueRun({
+        runId: 'id_2',
+        briefing: '',
+        files: {},
+        runsOn: null,
+        pinnedModelsOnly: true,
+      });
+
+      expect(enqueued).toEqual([]);
+      await expect(service.request(ORDER)).resolves.toMatchObject({
+        status: 'failed',
+        reason: 'no-profile',
+      });
+    });
+
     it.each([
       [{ outcome: 'no-harness' }, 'no-harness'],
+      [{ outcome: 'no-profile' }, 'no-profile'],
       [{ outcome: 'base-run-elsewhere' }, 'base-run-elsewhere'],
       [{ outcome: 'refused' }, 'run-failed'],
     ] as const)(

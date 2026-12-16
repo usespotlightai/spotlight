@@ -1,3 +1,7 @@
+import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+} from '@replays/application/ports/judges.fake-spec';
 import { SESSION_WAITING } from '@replays/application/ports/session-outcomes';
 import type { SideBySideJudgeRequest } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { MAX_REASONS } from '@replays/domain/services/grounded-verdict';
@@ -28,6 +32,8 @@ const hunk = (id: string, line: string) => ({
 
 const REQUEST: SideBySideJudgeRequest = {
   workspaceId: 'workspace_1',
+  judge: A_JUDGE,
+  judgeProfile: A_JUDGE_PROFILE,
   round: SideBySideJudgingRound.of({
     runId: RunId.of('replay_1'),
     otherRunId: RunId.of('replay_2'),

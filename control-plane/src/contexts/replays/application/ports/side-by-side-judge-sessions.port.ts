@@ -8,6 +8,10 @@ import type { JudgedReference } from '@replays/domain/services/judge-evidence';
 import type { PairedRun } from '@replays/domain/services/pair-evidence';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import type {
+  JudgeProfile,
+  TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 
 export const SIDE_BY_SIDE_JUDGE_SESSIONS = Symbol(
   'REPLAYS_SIDE_BY_SIDE_JUDGE_SESSIONS',
@@ -15,6 +19,9 @@ export const SIDE_BY_SIDE_JUDGE_SESSIONS = Symbol(
 
 export interface SideBySideJudgeRequest {
   readonly workspaceId: string;
+  /** The team's judge, which every pass runs on whatever either run ran on. */
+  readonly judge: TeamJudge;
+  readonly judgeProfile: JudgeProfile;
   readonly round: SideBySideJudgingRound;
   readonly pass: PairOrder;
   readonly claims: readonly string[];

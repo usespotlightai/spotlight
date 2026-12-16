@@ -5,6 +5,10 @@ import type {
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import type { PairOrder } from '@replays/domain/value-objects/pair-order';
 import type { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import type {
+  JudgeProfile,
+  TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -12,6 +16,8 @@ export const PAIR_JUDGE = Symbol('REPLAYS_PAIR_JUDGE');
 
 export interface PairJudgeOrder {
   readonly workspaceId: string;
+  readonly judge: TeamJudge;
+  readonly judgeProfile: JudgeProfile;
   readonly round: SideBySideJudgingRound;
   readonly reference: RunId;
   readonly referenceStacks: readonly string[];

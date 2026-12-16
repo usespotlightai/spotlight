@@ -85,6 +85,8 @@ export class ChangeJudge implements ChangeJudgePort {
     const asked = judged.map((each) => each.claim);
     const answer = await this.sessions.judge({
       workspaceId: order.workspaceId,
+      judge: order.judge,
+      judgeProfile: order.judgeProfile,
       round: order.round,
       claims: asked,
       title: evidence.title,

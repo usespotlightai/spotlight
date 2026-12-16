@@ -1,7 +1,7 @@
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
-import { JUDGE_IDENTITY } from '@replays/domain/value-objects/judge-model';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
+import type { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 
 export interface StationIdentityFacts {
@@ -21,8 +21,10 @@ export interface StationIdentityFacts {
 
 export type Sha256 = (text: string) => string;
 
+// judge: the team's judge, or null where the team set none; a changed judge changes the scoring hash, so readings go stale.
 export const stationHashesOf = (
   facts: StationIdentityFacts,
+  judge: TeamJudge | null,
   sha256: Sha256,
 ): StationHashes => {
   const behaviour = sha256(
@@ -42,7 +44,7 @@ export const stationHashesOf = (
         check: facts.check,
         diffs: facts.diffs,
         judge: facts.rubricHash,
-        judgedBy: JUDGE_IDENTITY,
+        judgedBy: judge?.identity ?? null,
       }),
     ),
   });
@@ -51,6 +53,7 @@ export const stationHashesOf = (
 // The rubric as replays judge it: the station's rubric and the model that judges it, so a reading judged by another model never counts for it.
 export const candidateScoringOf = (
   facts: StationIdentityFacts,
+  judge: TeamJudge | null,
   sha256: Sha256,
 ): CandidateScoring =>
   CandidateScoring.of({
@@ -62,7 +65,7 @@ export const candidateScoringOf = (
         : sha256(
             JSON.stringify({
               rubric: facts.rubricHash,
-              judgedBy: JUDGE_IDENTITY,
+              judgedBy: judge?.identity ?? null,
             }),
           ),
     ),

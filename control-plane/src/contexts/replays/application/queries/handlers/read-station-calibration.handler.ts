@@ -1,4 +1,5 @@
 import type { StationCalibrationDto } from '@replays/application/dto/station-calibration.dto';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
 import { calibratedWithCaveat } from '@replays/application/rendering/skip-advice';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
@@ -11,6 +12,7 @@ import {
   caveatOf,
 } from '@replays/domain/services/calibration-status';
 import { sidesReadOf } from '@replays/domain/services/replay-calibration';
+import { judgingSaid } from '@replays/domain/value-objects/team-judge.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -18,6 +20,7 @@ const calibrationView = (
   set: ReplaySet,
   status: CalibrationStatus,
   calibrations: ReplayCalibrations,
+  judging: string,
 ): StationCalibrationDto => {
   const { standard } = calibrations;
   const calibration = status.kind === 'missing' ? null : status.calibration;
@@ -54,6 +57,7 @@ const calibrationView = (
     maxSentBackSuccess: standard.maxSentBackSuccess,
     maxDiscordance: standard.maxDiscordance,
     minTasks: standard.minTasks,
+    judgedBy: judging,
     minSideTasks: standard.minSideTasks,
   };
 };
@@ -65,6 +69,7 @@ export class ReadStationCalibrationHandler implements QueryHandlerPort<
   constructor(
     private readonly access: ReplaysAccess,
     private readonly calibrations: ReplayCalibrations,
+    private readonly judges: JudgesPort,
   ) {}
 
   async execute(
@@ -79,7 +84,12 @@ export class ReadStationCalibrationHandler implements QueryHandlerPort<
         throw new UnknownStationError(query.stationId);
       }
 
-      return calibrationView(set, status, this.calibrations);
+      return calibrationView(
+        set,
+        status,
+        this.calibrations,
+        judgingSaid(await this.judges.of(set.station.teamId)),
+      );
     } catch (error) {
       rethrowAsApplicationError(error);
     }

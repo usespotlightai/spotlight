@@ -92,6 +92,8 @@ export class PairJudge implements PairJudgePort {
         shown.map(({ pass, evidence, reference }) =>
           this.sessions.judgePair({
             workspaceId: order.workspaceId,
+            judge: order.judge,
+            judgeProfile: order.judgeProfile,
             round: order.round,
             pass,
             claims: order.criteria.claims,

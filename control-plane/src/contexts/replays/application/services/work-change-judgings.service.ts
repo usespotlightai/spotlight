@@ -1,4 +1,5 @@
 import type { ChangeJudgePort } from '@replays/application/ports/change-judge.port';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import type { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
@@ -30,6 +31,7 @@ export class WorkChangeJudgings implements PendingJobsPort {
     private readonly judgings: ChangeJudgingRepository,
     private readonly judge: ChangeJudgePort,
     private readonly ceilings: Pick<JudgedCeilings, 'stopsJudging'>,
+    private readonly judges: JudgesPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     logger: LoggerPort,
@@ -115,8 +117,17 @@ export class WorkChangeJudgings implements PendingJobsPort {
       return judging.stoppedAtCeiling(this.clock.now());
     }
 
+    const reading = await this.judges.of(judging.teamId);
+
+    // Spotlight has no default judge: without one that can judge, the judging is held, never judged by another model.
+    if (reading.status !== 'set') {
+      return judging.holdJob(this.clock.now());
+    }
+
     const judgment = await this.judge.judge({
       workspaceId: judging.workspaceId.value,
+      judge: reading.judge,
+      judgeProfile: reading.profile,
       round: judging.round,
       criteria: judging.criteria,
       reference: judging.reference,

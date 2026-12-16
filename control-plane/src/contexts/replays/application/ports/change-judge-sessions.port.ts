@@ -11,11 +11,18 @@ import type {
   JudgedStep,
 } from '@replays/domain/services/judge-evidence';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+import type {
+  JudgeProfile,
+  TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 
 export const CHANGE_JUDGE_SESSIONS = Symbol('REPLAYS_CHANGE_JUDGE_SESSIONS');
 
 export interface ChangeJudgeRequest {
   readonly workspaceId: string;
+  /** The team's judge, which the session runs on whatever the judged run ran on. */
+  readonly judge: TeamJudge;
+  readonly judgeProfile: JudgeProfile;
   readonly round: ChangeJudgingRound;
   readonly claims: readonly string[];
   readonly title: string;

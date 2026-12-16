@@ -35,6 +35,10 @@ import {
   type HarnessCommandsPort,
 } from '@runs/application/ports/harness-commands.port';
 import {
+  HARNESS_LAUNCH,
+  type HarnessLaunchPort,
+} from '@runs/application/ports/harness-launch.port';
+import {
   RUN_ARCHIVES,
   type RunArchivesPort,
 } from '@runs/application/ports/run-archives.port';
@@ -90,6 +94,7 @@ export const ASSIST_PROVIDERS: readonly Provider[] = [
       RUN_LEASES,
       STATION_RUNS,
       HARNESS_COMMANDS,
+      HARNESS_LAUNCH,
     ],
     useFactory: (
       runs: RunQueuePort,
@@ -98,7 +103,9 @@ export const ASSIST_PROVIDERS: readonly Provider[] = [
       leases: RunLeasesPort,
       stations: StationRunsPort,
       commands: HarnessCommandsPort,
-    ): RunsPort => new Runs(runs, facts, archives, leases, stations, commands),
+      launch: HarnessLaunchPort,
+    ): RunsPort =>
+      new Runs(runs, facts, archives, leases, stations, commands, launch),
   },
 
   {

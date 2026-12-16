@@ -368,6 +368,13 @@ export class StationCalibrationResponseDto {
   @ApiProperty({ example: 5 })
   readonly minSideTasks: number;
 
+  @ApiProperty({
+    example: 'Judged by opus (high) on profile careful.',
+    description:
+      "Who judges the team's readings, or why its judging is held until the team sets its judge",
+  })
+  readonly judgedBy: string;
+
   constructor(calibration: StationCalibrationDto) {
     this.stationId = calibration.stationId;
     this.setId = calibration.setId;
@@ -388,5 +395,6 @@ export class StationCalibrationResponseDto {
     this.maxDiscordance = calibration.maxDiscordance;
     this.minTasks = calibration.minTasks;
     this.minSideTasks = calibration.minSideTasks;
+    this.judgedBy = calibration.judgedBy;
   }
 }

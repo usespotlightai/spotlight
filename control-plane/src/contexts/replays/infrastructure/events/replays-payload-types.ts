@@ -128,7 +128,9 @@ import { StationChanges } from '@replays/domain/value-objects/station-changes.vo
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
+import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 export const REPLAYS_PAYLOAD_TYPES = [
+  TeamJudge,
   CanaryStarted,
   CanaryEnded,
   CanaryId,

@@ -1,12 +1,15 @@
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
-import { JUDGE_MODELS } from '@replays/domain/value-objects/judge-model';
 import { isJudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
 import {
   PAIR_ORDERS,
   type PairOrder,
 } from '@replays/domain/value-objects/pair-order';
 import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import type {
+  JudgeProfile,
+  TeamJudge,
+} from '@replays/domain/value-objects/team-judge.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -14,13 +17,27 @@ export const CHANGE_JUDGE_PURPOSE = 'replays.change-judge';
 
 export const SIDE_BY_SIDE_JUDGE_PURPOSE = 'replays.side-by-side-judge';
 
-// basedOnRun gives the session the judged run's working copy, never its model: models pins the judge's.
+interface JudgeRunsOn {
+  readonly harness: string;
+  readonly profile: JudgeProfile;
+  readonly model: string;
+  readonly effort: string;
+}
+
+// basedOnRun gives the session the judged run's working copy, never its harness or model: runsOn is the team's judge.
 export interface RoundSession {
   readonly purpose: string;
   readonly key: string;
   readonly basedOnRun: string;
-  readonly models: typeof JUDGE_MODELS;
+  readonly runsOn: JudgeRunsOn;
 }
+
+const runsOnOf = (judge: TeamJudge, profile: JudgeProfile): JudgeRunsOn => ({
+  harness: judge.harness,
+  profile,
+  model: judge.model,
+  effort: judge.effort,
+});
 
 const keyOf = (...parts: readonly (string | number)[]): string =>
   parts.map((each) => encodeURIComponent(String(each))).join(':');
@@ -53,11 +70,15 @@ const readable = <T>(read: () => T | null): T | null => {
   }
 };
 
-export const changeSessionOf = (round: ChangeJudgingRound): RoundSession => ({
+export const changeSessionOf = (
+  round: ChangeJudgingRound,
+  judge: TeamJudge,
+  profile: JudgeProfile,
+): RoundSession => ({
   purpose: CHANGE_JUDGE_PURPOSE,
   key: keyOf('change-judging', round.runId.value, round.judging, round.attempt),
   basedOnRun: round.runId.value,
-  models: JUDGE_MODELS,
+  runsOn: runsOnOf(judge, profile),
 });
 
 export const changeRoundOf = (
@@ -86,6 +107,8 @@ export const changeRoundOf = (
 export const pairSessionOf = (
   round: SideBySideJudgingRound,
   pass: PairOrder,
+  judge: TeamJudge,
+  profile: JudgeProfile,
 ): RoundSession => ({
   purpose: SIDE_BY_SIDE_JUDGE_PURPOSE,
   key: keyOf(
@@ -96,7 +119,7 @@ export const pairSessionOf = (
     pass,
   ),
   basedOnRun: round.runId.value,
-  models: JUDGE_MODELS,
+  runsOn: runsOnOf(judge, profile),
 });
 
 export const pairRoundOf = (

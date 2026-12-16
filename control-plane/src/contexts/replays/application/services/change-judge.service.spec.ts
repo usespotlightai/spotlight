@@ -1,6 +1,10 @@
 import type { ChangeJudgeRequest } from '@replays/application/ports/change-judge-sessions.port';
 import type { JudgedRun } from '@replays/application/ports/judged-runs.port';
 import {
+  A_JUDGE,
+  A_JUDGE_PROFILE,
+} from '@replays/application/ports/judges.fake-spec';
+import {
   SESSION_WAITING,
   type SessionFailed,
   type SessionWaiting,
@@ -137,6 +141,8 @@ const judging = async (
   );
   const judged = await judge.judge({
     workspaceId: 'workspace_1',
+    judge: A_JUDGE,
+    judgeProfile: A_JUDGE_PROFILE,
     round: ROUND,
     criteria: options.criteria ?? CRITERIA,
     reference: RunId.of('original_1'),

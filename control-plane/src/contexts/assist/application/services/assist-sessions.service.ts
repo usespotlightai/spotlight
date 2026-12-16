@@ -1,6 +1,6 @@
 import type { AssistResultSubmitted } from '@assist/application/dto/assist-result.dto';
 import type {
-  AssistModel,
+  AssistRunsOn,
   AssistOrder,
   AssistSessionsPort,
   AssistState,
@@ -44,7 +44,8 @@ export interface AssistRunRequest {
   readonly runId: string;
   readonly briefing: string;
   readonly files: Readonly<Record<string, string>>;
-  readonly models: Readonly<Record<string, AssistModel>> | null;
+  readonly runsOn: AssistRunsOn | null;
+  readonly pinnedModelsOnly?: boolean;
 }
 
 export interface AssistRunEnding {
@@ -65,6 +66,7 @@ const FAILURE_OF: Readonly<
   >
 > = {
   'no-harness': 'no-harness',
+  'no-profile': 'no-profile',
   'base-run-elsewhere': 'base-run-elsewhere',
   refused: 'run-failed',
 };
@@ -116,7 +118,7 @@ export class AssistSessions implements AssistSessionsPort {
       resultSchema: order.resultSchema,
       briefing: order.briefing,
       files: order.files,
-      models: order.models ?? null,
+      runsOn: order.runsOn ?? null,
       at: this.clock.now(),
     });
 
@@ -144,6 +146,11 @@ export class AssistSessions implements AssistSessionsPort {
       return;
     }
 
+    if (request.pinnedModelsOnly === true) {
+      await this.sessions.save(session.failed('no-profile', this.clock.now()));
+      return;
+    }
+
     const enqueued = await this.runs.enqueue({
       run: session.run,
       session: session.id,
@@ -152,7 +159,7 @@ export class AssistSessions implements AssistSessionsPort {
       basedOn: session.basedOn,
       briefing: request.briefing,
       files: request.files,
-      models: request.models,
+      runsOn: request.runsOn,
     });
 
     await this.sessions.save(

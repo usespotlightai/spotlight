@@ -246,6 +246,15 @@ export class ChangeJudging
     return this.failed(JudgingFailure.of('errored', now));
   }
 
+  // Held while the team's judge cannot judge: no session is asked for, and the try it leased is handed back.
+  holdJob(now: Date): ChangeJudging {
+    const { progress } = this.state;
+
+    return progress.kind === 'pending'
+      ? this.with({ progress: { ...progress, job: progress.job.hold(now) } })
+      : this;
+  }
+
   waitJob(now: Date): ChangeJudging {
     const { progress } = this.state;
 

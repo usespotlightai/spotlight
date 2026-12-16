@@ -1,4 +1,5 @@
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
+import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
 import {
@@ -27,9 +28,11 @@ import {
   notSearchableOf,
   searchableOf,
 } from '@replays/domain/services/station-searchability';
+import { judgingSaid } from '@replays/domain/value-objects/team-judge.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export class ReadStationSearchabilityHandler implements QueryHandlerPort<
   ReadStationSearchabilityQuery,
@@ -59,6 +62,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     private readonly waits: Pick<JudgeBudgetWaitRepository, 'atStation'>,
     private readonly judges: Pick<JudgeProposals, 'isOn'>,
     private readonly clock: ClockPort,
+    private readonly teamJudges: JudgesPort,
   ) {}
 
   async execute(
@@ -134,6 +138,9 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const open = raise
         ? await this.pullRequests.raisesAt(station.stationId)
         : [];
+      const judging = judgingSaid(
+        await this.teamJudges.of(TeamId.of(query.teamId)),
+      );
 
       return {
         stationId: station.stationId.value,
@@ -155,6 +162,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
               note: judgeBudgetWaitText(wait),
             }
           : null,
+        judgedBy: judging,
       };
     } catch (error) {
       rethrowAsApplicationError(error);

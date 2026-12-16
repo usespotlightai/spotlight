@@ -236,7 +236,7 @@ export class AssistChangeJudge implements ChangeJudgeSessionsPort {
     const answer = resultOf(
       await this.sessions.request({
         workspaceId: request.workspaceId,
-        ...changeSessionOf(request.round),
+        ...changeSessionOf(request.round, request.judge, request.judgeProfile),
         briefing: briefingOf(request),
         files: { [EVIDENCE_FILE]: evidenceFile(evidenceOf(request)) },
         resultSchema: CHANGE_VERDICT.json,

@@ -78,6 +78,13 @@ export class CalibrationPlanResponseDto {
   })
   readonly raise: CeilingRaiseResponseDto | null;
 
+  @ApiProperty({
+    example: 'Judged by opus (high) on profile careful.',
+    description:
+      "Who judges the team's readings, or why its judging is held until the team sets its judge",
+  })
+  readonly judgedBy: string;
+
   constructor(plan: CalibrationPlanDto) {
     this.stationId = plan.stationId;
     this.tasks = plan.tasks;
@@ -91,5 +98,6 @@ export class CalibrationPlanResponseDto {
     this.needed = plan.needed && new MoneyResponseDto(plan.needed);
     this.refusal = plan.refusal;
     this.raise = plan.raise && new CeilingRaiseResponseDto(plan.raise);
+    this.judgedBy = plan.judgedBy;
   }
 }

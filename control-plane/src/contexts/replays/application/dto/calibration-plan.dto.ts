@@ -14,4 +14,6 @@ export interface CalibrationPlanDto {
   readonly needed: MoneyDto | null;
   readonly refusal: string | null;
   readonly raise: CeilingRaiseDto | null;
+  // Who would judge the calibration, or why its judging is held.
+  readonly judgedBy: string;
 }

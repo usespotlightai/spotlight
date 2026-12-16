@@ -27,6 +27,10 @@ import {
   type TeamConfigurationPort,
 } from '@configuration/application/ports/team-configuration.port';
 import {
+  TEAM_JUDGE_READINGS,
+  type TeamJudgeReadingsPort,
+} from '@configuration/application/ports/team-judge-readings.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -133,6 +137,10 @@ import {
   JUDGED_RUNS,
   type JudgedRunsPort,
 } from '@replays/application/ports/judged-runs.port';
+import {
+  JUDGES,
+  type JudgesPort,
+} from '@replays/application/ports/judges.port';
 import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
@@ -341,6 +349,7 @@ import { DependencyFactsReader } from '@replays/infrastructure/acl/dependency-fa
 import { HarnessModels } from '@replays/infrastructure/acl/harness-models.adapter';
 import { Insights } from '@replays/infrastructure/acl/insights.adapter';
 import { JudgedRuns } from '@replays/infrastructure/acl/judged-runs.adapter';
+import { Judges } from '@replays/infrastructure/acl/judges.adapter';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
 import { LiveConfigRuns } from '@replays/infrastructure/acl/live-config-runs.adapter';
 import { LiveSpend } from '@replays/infrastructure/acl/live-spend.adapter';
@@ -840,10 +849,19 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (runs: TrialableRunsPort) => new TrialableRuns(runs),
   },
   {
+    provide: JUDGES,
+    inject: [TEAM_JUDGE_READINGS],
+    useFactory: (readings: TeamJudgeReadingsPort) => new Judges(readings),
+  },
+  {
     provide: REPLAYS_STATION_CONFIG_CANDIDATES,
-    inject: [STATION_CONFIG_CANDIDATES, HASH],
-    useFactory: (candidates: StationConfigCandidatesPort, hash: HashPort) =>
-      new StationConfigCandidates(candidates, hash),
+    inject: [STATION_CONFIG_CANDIDATES, HASH, REPLAYS_LINES, JUDGES],
+    useFactory: (
+      candidates: StationConfigCandidatesPort,
+      hash: HashPort,
+      lines: ReplaysLinesPort,
+      judges: JudgesPort,
+    ) => new StationConfigCandidates(candidates, hash, lines, judges),
   },
   {
     provide: REPLAYS_STARTING_POINT_HOLDS,
@@ -1083,6 +1101,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleChangeJudgingRepository,
       CHANGE_JUDGE,
       JudgedCeilings,
+      JUDGES,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1093,6 +1112,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       judgings: DrizzleChangeJudgingRepository,
       judge: ChangeJudgePort,
       ceilings: JudgedCeilings,
+      judges: JudgesPort,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1103,6 +1123,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         judgings,
         judge,
         ceilings,
+        judges,
         clock,
         transaction,
         logger,
@@ -1115,6 +1136,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleSideBySideJudgingRepository,
       PAIR_JUDGE,
+      JUDGES,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1124,6 +1146,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       judgings: DrizzleSideBySideJudgingRepository,
       judge: PairJudgePort,
+      judges: JudgesPort,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1133,6 +1156,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new WorkSideBySideJudgings(
         judgings,
         judge,
+        judges,
         clock,
         transaction,
         logger,
@@ -1421,12 +1445,13 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(
     ReadStationCalibrationQuery,
     ReadStationCalibrationHandler,
-    [ReplaysAccess, ReplayCalibrations],
+    [ReplaysAccess, ReplayCalibrations, JUDGES],
   ),
   ...bindQueryHandler(ReadCalibrationPlanQuery, ReadCalibrationPlanHandler, [
     ReplaysAccess,
     ReplayCalibrations,
     DrizzleConfigPullRequestRepository,
+    JUDGES,
   ]),
   ...bindQueryHandler(
     ReadStationSearchabilityQuery,
@@ -1443,6 +1468,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleJudgeBudgetWaits,
       JudgeProposals,
       CLOCK,
+      JUDGES,
     ],
   ),
   ...bindQueryHandler(ReadReplaySetQuery, ReadReplaySetHandler, [
@@ -1471,7 +1497,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
-    [ReplaysAccess, ReplayCalibrations],
+    [ReplaysAccess, ReplayCalibrations, JUDGES],
   ),
   ...bindCommandHandler(
     StopStationCalibrationCommand,
