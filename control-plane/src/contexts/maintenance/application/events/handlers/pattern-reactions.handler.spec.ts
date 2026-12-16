@@ -202,6 +202,34 @@ describe('filing into a freed maintenance slot', () => {
     expect(order).toEqual(['outside', 'filing']);
   });
 
+  it('still fills the slots of a changed line when its outside changes cannot be read, and leaves them to the sweep', async () => {
+    const lineChanged = vi.fn(async () => {});
+    const warn = vi.fn();
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({ lineChanged }),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({}),
+      partial<OutsideChanges>({
+        lineChanged: async () => {
+          throw new Error('station config unreadable');
+        },
+      }),
+      partial<LoggerPort>({ warn }),
+    );
+
+    await reactions.onLineChanged(LineId.of('line_lab'));
+
+    expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('next sweep'),
+    );
+  });
+
   it('asks again for the searches a station refused once a replay let go of its replay set (DOP-46)', async () => {
     const stationReleased = vi.fn(async () => {});
     const reactions = new PatternReactions(

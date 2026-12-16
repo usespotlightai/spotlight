@@ -91,8 +91,17 @@ export class PatternReactions {
   }
 
   // A line switched to filing or searching by itself, or given more slots or a higher limit, fills them now rather than on the next sweep. An outside change first holds the searches it made needless, before the line's refusals are asked again (R11-P2-82).
+  // A failure to read them leaves them to the hourly sweep, and still fills the line.
   async onLineChanged(lineId: LineId): Promise<void> {
-    await this.outside.lineChanged(lineId);
+    try {
+      await this.outside.lineChanged(lineId);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, lineId: lineId.value },
+        'Not following the outside changes of a line; Spotlight tries again at its next sweep',
+      );
+    }
+
     await this.filing.lineChanged(lineId);
   }
 
