@@ -552,6 +552,27 @@ describe('TaskBriefing', () => {
     });
   });
 
+  describe('a station that opens the task’s pull request', () => {
+    const pullRequest = builtInTool(Tool.of('pull-request'))?.declared;
+    const opening = pullRequest ? [pullRequest] : [];
+
+    // The r11-a shape: Code Review approved, could not open the pull request with gh, and asked a person to open it.
+    it('says to open it with the pull-request tool, not by asking a person', () => {
+      const briefing = brief(triage(), undefined, [], [], null, opening);
+
+      expect(briefing).toContain(
+        '## Opening the pull request\n\nThis station opens the task’s pull request: open it yourself with `spotlight tools call pull-request --title "…" --body "…"`, not by asking a person.',
+      );
+      expect(briefing.indexOf('## Opening the pull request')).toBeLessThan(
+        briefing.indexOf('## When you are done'),
+      );
+    });
+
+    it('says nothing of it at a station that opens none', () => {
+      expect(brief(triage())).not.toContain('## Opening the pull request');
+    });
+  });
+
   describe('the secrets its profile has egress inject for a run', () => {
     const bound = (
       name: string,

@@ -101,6 +101,7 @@ type Server struct {
 	once       sync.Once
 	owesPR     bool
 	openedPR   bool
+	toldPR     bool
 }
 
 func Serve(options []string, noteLimit int, reply ReviewCommentReplier) (*Server, error) {
@@ -378,7 +379,14 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	if strings.EqualFold(next, protocol.HandoverDone) && s.withoutPullRequest() {
+		s.tellPullRequest()
 		fail(writer, http.StatusUnprocessableEntity, unopenedPullRequest)
+
+		return
+	}
+
+	if strings.EqualFold(next, protocol.HandoverReview) && s.asksBeforeOpening() {
+		fail(writer, http.StatusUnprocessableEntity, askedBeforeOpening)
 
 		return
 	}
@@ -936,15 +944,42 @@ func (s *Server) answered(writer http.ResponseWriter, call func() (json.RawMessa
 	_, _ = writer.Write(answer)
 }
 
-const unopenedPullRequest = "the task has no pull request, and this station opens it. " +
-	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. " +
+// Both share the refusal's opening, so maintenance reads either as a run that missed Spotlight's pull-request tool.
+const opensItsPullRequest = "the task has no pull request, and this station opens it. " +
+	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. "
+
+const unopenedPullRequest = opensItsPullRequest +
 	"If nothing needs to land, hand over with --next review --suggest done instead"
+
+const askedBeforeOpening = opensItsPullRequest +
+	"If a person must decide something first, hand over to review again"
 
 func (s *Server) withoutPullRequest() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	return s.owesPR && !s.openedPR
+}
+
+func (s *Server) tellPullRequest() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.toldPR = true
+}
+
+// A run that owes the pull request hears once how to open it before it can put the task to a person.
+func (s *Server) asksBeforeOpening() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.owesPR || s.openedPR || s.toldPR {
+		return false
+	}
+
+	s.toldPR = true
+
+	return true
 }
 
 func (s *Server) option(next string) (string, bool) {

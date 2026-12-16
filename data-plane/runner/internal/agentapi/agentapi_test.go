@@ -668,10 +668,56 @@ func TestStillRefusesDoneWhenThePullRequestToolFailed(t *testing.T) {
 	}
 }
 
-func TestOwingAPullRequestStillTakesReview(t *testing.T) {
+// The r11-a shape: Code Review approves, cannot open the pull request with gh, and asks a person to open it.
+func TestPointsARunThatOwesAPullRequestToTheToolBeforeItAsksAPerson(t *testing.T) {
+	server := owingAPullRequest(t, func() error { return nil })
+	asked := `{"next":"review","suggest":"done","note":"Verdict: APPROVED. Ready for PR creation and merge."}`
+
+	status, body := post(t, server, server.Token(), asked)
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "spotlight tools call pull-request") {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	if handover := server.TakeHandover(); handover != nil {
+		t.Fatalf("expected no handover, got %+v", handover)
+	}
+
+	if status, body := post(t, server, server.Token(), asked); status != http.StatusNoContent {
+		t.Fatalf("asked again: status %d: %s", status, body)
+	}
+}
+
+func TestTakesReviewAtOnceFromARunToldOfThePullRequestByItsDoneRefusal(t *testing.T) {
 	server := owingAPullRequest(t, func() error { return nil })
 
+	if status, _ := post(t, server, server.Token(), `{"next":"done"}`); status != http.StatusUnprocessableEntity {
+		t.Fatalf("done status %d", status)
+	}
+
 	if status, body := post(t, server, server.Token(), `{"next":"review","suggest":"done","note":"Nothing to change."}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestTakesReviewAtOnceFromARunThatOpenedItsPullRequest(t *testing.T) {
+	server := owingAPullRequest(t, func() error { return nil })
+
+	if status, body := postTo(t, server, protocol.AgentAPIToolsPath+"pull-request", server.Token(), `{"title":"x"}`); status != http.StatusOK {
+		t.Fatalf("tool status %d: %s", status, body)
+	}
+
+	if status, body := post(t, server, server.Token(), `{"next":"review","note":"Should the flag default on?"}`); status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+}
+
+func TestTakesReviewAtOnceFromARunThatOwesNoPullRequest(t *testing.T) {
+	server, err := agentapi.Serve([]string{"done", "review"}, 0, nil)
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	if status, body := post(t, server, server.Token(), `{"next":"review","note":"Which one?"}`); status != http.StatusNoContent {
 		t.Fatalf("status %d: %s", status, body)
 	}
 }
