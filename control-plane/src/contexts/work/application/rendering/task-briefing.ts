@@ -247,7 +247,6 @@ const workflowsOf = (grants: AppGrants): string | null =>
       ].join('\n\n')
     : null;
 
-// A station that opens pull requests opens its task's own: its runs ask nobody to do it for them.
 const openingOf = (tools: readonly DeclaredTool[]): string | null =>
   opensPullRequests(tools.map((each) => each.tool))
     ? [

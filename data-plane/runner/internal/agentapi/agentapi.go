@@ -944,7 +944,6 @@ func (s *Server) answered(writer http.ResponseWriter, call func() (json.RawMessa
 	_, _ = writer.Write(answer)
 }
 
-// Both share the refusal's opening, so maintenance reads either as a run that missed Spotlight's pull-request tool.
 const opensItsPullRequest = "the task has no pull request, and this station opens it. " +
 	"Open it with `spotlight tools call pull-request --title \"…\" --body \"…\"`, then hand over as done again. "
 
@@ -968,7 +967,6 @@ func (s *Server) tellPullRequest() {
 	s.toldPR = true
 }
 
-// A run that owes the pull request hears once how to open it before it can put the task to a person.
 func (s *Server) asksBeforeOpening() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

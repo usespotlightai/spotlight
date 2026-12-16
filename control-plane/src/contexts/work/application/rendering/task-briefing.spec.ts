@@ -556,7 +556,6 @@ describe('TaskBriefing', () => {
     const pullRequest = builtInTool(Tool.of('pull-request'))?.declared;
     const opening = pullRequest ? [pullRequest] : [];
 
-    // The r11-a shape: Code Review approved, could not open the pull request with gh, and asked a person to open it.
     it('says to open it with the pull-request tool, not by asking a person', () => {
       const briefing = brief(triage(), undefined, [], [], null, opening);
 
@@ -566,6 +565,26 @@ describe('TaskBriefing', () => {
       expect(briefing.indexOf('## Opening the pull request')).toBeLessThan(
         briefing.indexOf('## When you are done'),
       );
+    });
+
+    it('says nothing of it where a person drives the session', () => {
+      const station = triage();
+      const line = lineOf(station, at('station_2', 'Spec', 1));
+      const briefing = TaskBriefing.brief({
+        task: task(station.id.value).briefedOn(line).withDecisions([]),
+        line,
+        skills: builtIn,
+        listedIn: null,
+        memories: [],
+        memoryFolder: null,
+        tools: opening,
+        boundSecrets: [],
+        sandboxEnv: [],
+        grants: AppGrants.unread(),
+        drivenByAPerson: true,
+      });
+
+      expect(briefing).not.toContain('## Opening the pull request');
     });
 
     it('says nothing of it at a station that opens none', () => {
