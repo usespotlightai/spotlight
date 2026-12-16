@@ -2555,6 +2555,77 @@ describe('a calibration paused at its ceiling', () => {
     expect(check.isResumable).toBe(false);
   });
 
+  it('pauses when judging reaches its ceiling after every run ended, so the judging it holds is not left waiting for good', () => {
+    const runs = [run(0), run(1), run(2), run(3)];
+    let replay = reserved(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        calibration: true,
+        count: 2,
+        repeats: 2,
+        ceiling: 100,
+      }),
+      4,
+    );
+
+    for (const each of runs) {
+      replay = replay
+        .confirm(each, FINGERPRINT, NOW)
+        .recordRunEnd(each, endOf('completed'))
+        .recordReview(each, ChangeChecks.of([]), null, later(60_000))
+        .measure(each, measuresOf(1), later(61_000));
+    }
+
+    expect(replay.current).toBe('running');
+    expect(replay.entries.every((each) => each.hasEnded)).toBe(true);
+
+    const paused = replay.spentSoFarAt(
+      Money.of(100, 'USD'),
+      Money.of(100, 'USD'),
+      later(62_000),
+    );
+
+    expect(paused.current).toBe('paused');
+    expect(paused.isResumable).toBe(true);
+    expect(paused.runsLeft).toBe(0);
+
+    let judged = resumedUnder(paused, 200);
+
+    for (const each of runs) {
+      judged = judged.recordVerdict(each, REFERENCE_MET, later(63_000));
+    }
+
+    expect(judged.current).toBe('finished');
+  });
+
+  it('is taken up as its resume says: resumed, ended once its config or judge changed, or left waiting', () => {
+    const paused = ranToEnd(pausedHalfway(), run(1), 'completed', 0.5);
+
+    expect(
+      paused.takenUp(
+        {
+          kind: 'resumes',
+          ceiling: Money.ceiling(8, 'USD'),
+          judgingPart: Money.none('USD'),
+          needed: Money.of(4, 'USD'),
+        },
+        NOW,
+        BY,
+      ).current,
+    ).toBe('queued');
+    expect(paused.takenUp({ kind: 'judge-changed' }, NOW, BY).current).toBe(
+      'stopped',
+    );
+    expect(paused.takenUp({ kind: 'stale' }, NOW, BY).stoppedBecause).toBe(
+      'stale',
+    );
+    expect(paused.takenUp({ kind: 'waits' }, NOW, BY)).toBe(paused);
+    expect(
+      paused.takenUp({ kind: 'paused', pause: { kind: 'unpriced' } }, NOW, BY),
+    ).toBe(paused);
+  });
+
   it('resumes a calibration that ended at its ceiling before pausing existed, judging the runs its ceiling left unjudged', () => {
     // Its second run ended unjudged.
     const paused = pausedHalfway()

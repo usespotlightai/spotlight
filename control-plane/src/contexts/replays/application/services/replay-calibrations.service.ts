@@ -1188,29 +1188,10 @@ export class ReplayCalibrations {
     by: ChangeActor,
   ): Promise<CalibrationResume> {
     const resume = await this.resumeOf(replay, set);
-    const now = this.clock.now();
-    const spotlight = ChangeActor.spotlight(replay.workspaceId);
+    const taken = replay.takenUp(resume, this.clock.now(), by);
 
-    switch (resume.kind) {
-      case 'resumes':
-        await this.replays.save(
-          replay.resumed({
-            at: now,
-            ceiling: resume.ceiling,
-            judgingPart: resume.judgingPart,
-            by,
-          }),
-        );
-        break;
-      case 'stale':
-      case 'judge-changed':
-        if (replay.isPaused) {
-          await this.replays.save(replay.stop(now, spotlight, resume.kind));
-        }
-        break;
-      case 'waits':
-      case 'paused':
-        break;
+    if (taken !== replay) {
+      await this.replays.save(taken);
     }
 
     return resume;

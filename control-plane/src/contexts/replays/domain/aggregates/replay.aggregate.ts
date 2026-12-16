@@ -20,6 +20,7 @@ import { NotACalibrationError } from '@replays/domain/exceptions/not-a-calibrati
 import { ReplayEndedError } from '@replays/domain/exceptions/replay-ended.error';
 import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
+import type { CalibrationResume } from '@replays/domain/services/calibration-resume';
 import type { Scoring } from '@replays/domain/services/entry-result';
 import type {
   OracleAnswer,
@@ -85,7 +86,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
-import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -1215,6 +1216,31 @@ export class Replay extends EventRecorder {
     return resumed;
   }
 
+  /**
+   * Takes a paused calibration up as its budget, config and judge now allow: resumed under the ceiling that pays for
+   * the rest, ended when its config or judge changed so its reading never mixes them, or left as it is while it waits.
+   * One that ended at its ceiling before pausing existed is only resumed, never ended again.
+   */
+  takenUp(resume: CalibrationResume, at: Date, by: ChangeActor): Replay {
+    switch (resume.kind) {
+      case 'resumes':
+        return this.resumed({
+          at,
+          ceiling: resume.ceiling,
+          judgingPart: resume.judgingPart,
+          by,
+        });
+      case 'stale':
+      case 'judge-changed':
+        return this.isPaused
+          ? this.stop(at, ChangeActor.spotlight(this.workspaceId), resume.kind)
+          : this;
+      case 'waits':
+      case 'paused':
+        return this;
+    }
+  }
+
   get isInProgress(): boolean {
     return this.isDispatching || this.occupying.length > 0;
   }
@@ -1641,19 +1667,26 @@ export class Replay extends EventRecorder {
   private stoppedAtCeiling(reached: boolean, at: Date): Replay {
     if (
       !REPLAY_LIFECYCLE.can('reachCeiling', this.state.stage.kind) ||
-      !reached ||
-      this.state.entries.every((each) => each.hasEnded)
+      !reached
     ) {
       return this;
     }
 
     const toCancel = this.runsInFlight;
 
+    // One whose runs all ended pauses too while a judging is left: its ceiling holds that judging, which only a resume releases.
     if (
       this.pausesAtCeiling &&
       REPLAY_LIFECYCLE.can('pause', this.state.stage.kind)
     ) {
-      return this.pausedAtCeiling(at, toCancel);
+      return this.state.entries.every(
+        (each) => each.hasEnded && each.concludedFor(this.scoring),
+      )
+        ? this
+        : this.pausedAtCeiling(at, toCancel);
+    }
+    if (this.state.entries.every((each) => each.hasEnded)) {
+      return this;
     }
 
     const over = this.with({
