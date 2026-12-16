@@ -402,6 +402,8 @@ export const calibrationCaveatText = (
       return `Calibrated under the previous judge: the station's judge changed since its last calibration on ${caveat.measuredAt.toISOString().slice(0, 10)}, and Spotlight has not calibrated the new judge yet, so replay scores may track live runs differently. ${reading ?? 'Start a calibration of the station to read it again.'}`;
     case 'replay-unread':
       return `Not calibrated: no reading shows that replays of the station's live config track what people decided on its first runs, so replay scores may not track live runs. ${reading ?? 'Start a calibration of the station to read it.'}`;
+    case 'replay-claim-on-pattern':
+      return `Calibrated with a caveat: Spotlight set aside ${caveat.olderRuns} accepted ${caveat.olderRuns === 1 ? 'run' : 'runs'} from before ${caveat.since.toISOString().slice(0, 10)} that miss only the pattern's own claim, which people send work back for now.`;
     case 'replay-noise-on-pattern':
       return `Calibrated with a caveat: two replays of the same task disagreed on ${percent(caveat.inside.count / caveat.inside.of)} of the pattern's ${caveat.inside.of} own tasks and ${percent(caveat.outside.count / caveat.outside.of)} of the ${caveat.outside.of} others; Spotlight allows at most ${percent(caveat.maxDiscordance)}. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.`;
   }

@@ -1,4 +1,5 @@
 import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
+import type { StationThemesPort } from '@replays/application/ports/station-themes.port';
 import type { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
@@ -34,10 +35,12 @@ import {
   calibrationFrom,
   calibrationGateOf,
   calibrationStatusOf,
+  claimOnPatternOf,
   measuredDiscordanceOf,
   noiseDiscordanceOf,
   noiseOnPatternOf,
   onlyNoiseMisses,
+  patternClaimGateOf,
   patternNoiseGateOf,
   searchCaveatOf,
   stopsSearch,
@@ -72,7 +75,10 @@ import {
   MOST_POOLED,
   measuredBy,
   measuresCalibration,
+  type PatternClaim,
+  type PatternClaimReading,
   type PatternNoise,
+  patternClaimOf,
   patternNoiseOf,
   pooledReadingOf,
   readOriginalsOf,
@@ -193,6 +199,14 @@ const uniqueById = (replays: readonly Replay[]): Replay[] => [
   ...new Map(replays.map((each) => [each.id.value, each])).values(),
 ];
 
+// The readings a pooled measure reads, the newest replay first among them.
+interface PooledReadings extends Pick<
+  PatternClaimReading,
+  'readings' | 'originals' | 'ownWork'
+> {
+  readonly newest: Replay;
+}
+
 // A replay and the replays, oldest first, whose reading it grows.
 interface Chain {
   readonly grown: readonly Replay[];
@@ -226,6 +240,7 @@ export class ReplayCalibrations {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly ownWork: Pick<OwnWorkJudgmentRepository, 'ofReplays'>,
+    private readonly themes: StationThemesPort,
   ) {}
 
   async replayEnded(event: ReplayEnded): Promise<void> {
@@ -483,6 +498,32 @@ export class ReplayCalibrations {
     key: Pick<LiveKey, 'fingerprint' | 'rubricVersion'>,
     ended: Replay | null = null,
   ): Promise<CalibrationMeasure | null> {
+    const pooled = await this.pooledReadingsOf(set, key, ended);
+
+    if (!pooled) {
+      return null;
+    }
+
+    const { figures, passRule } = pooledReadingOf(
+      pooled.readings,
+      pooled.originals,
+      pooled.ownWork,
+    );
+
+    return {
+      replayId: pooled.newest.id,
+      figures,
+      passRule,
+      at: pooled.newest.endedAt ?? this.clock.now(),
+    };
+  }
+
+  // The readings a pooled measure reads, with the sides of their first runs and the own work of those sent back.
+  private async pooledReadingsOf(
+    set: ReplaySet,
+    key: Pick<LiveKey, 'fingerprint' | 'rubricVersion'>,
+    ended: Replay | null = null,
+  ): Promise<PooledReadings | null> {
     const replays = uniqueById([
       ...(ended ? [ended] : []),
       ...(await this.replays.liveEndedOfSetAfter(set.id, new Date(0))),
@@ -523,8 +564,10 @@ export class ReplayCalibrations {
     }
 
     const pooled = readings.flatMap(replaysOf);
-    const { figures, passRule } = pooledReadingOf(
-      readings.map((chain) =>
+
+    return {
+      newest: newest.replay,
+      readings: readings.map((chain) =>
         replaysOf(chain).map((replay) => ({
           entries: replay.outcome().entries,
           verdicts: new Map(
@@ -532,21 +575,47 @@ export class ReplayCalibrations {
           ),
         })),
       ),
-      await this.uncorrected.among(
+      originals: await this.uncorrected.among(
         uniqueRuns(pooled.flatMap((each) => each.outcome().originals)),
       ),
-      ownWorkReadOf(
+      ownWork: ownWorkReadOf(
         await this.ownWork.ofReplays(pooled.map((each) => each.id)),
         [],
       ).runs,
-    );
-
-    return {
-      replayId: newest.replay.id,
-      figures,
-      passRule,
-      at: newest.replay.endedAt ?? this.clock.now(),
     };
+  }
+
+  // A reading off live that misses its bars only on accepted runs older than the team's standard on the pattern's own claim (R11-P1-69).
+  private async patternClaimIn(
+    set: ReplaySet,
+    status: CalibrationStatus,
+    aim: PatternAim | null,
+  ): Promise<PatternClaim | null> {
+    const claim = aim?.claim ?? null;
+
+    if (claim === null || status.kind !== 'off-live') {
+      return null;
+    }
+
+    const pooled = await this.pooledReadingsOf(set, status.calibration);
+
+    return pooled
+      ? patternClaimOf(
+          {
+            ...pooled,
+            claim,
+            themes: await this.themes.at(
+              set.station.lineId,
+              set.station.stationId,
+            ),
+            endedAt: new Map(
+              set.entries.map((each) => [each.runId.value, each.endedAt]),
+            ),
+          },
+          this.standard,
+          set.referenceQuestion,
+        )
+      : null;
   }
 
   // The set grew past the one whose replay read too few tasks, so a search's seed measures it again.
@@ -578,15 +647,17 @@ export class ReplayCalibrations {
       set.referenceQuestion,
     );
 
-    return gate.kind === 'refused' &&
-      onlyNoiseMisses(status) &&
-      'calibration' in status
+    if (gate.kind !== 'refused') {
+      return gate;
+    }
+
+    return onlyNoiseMisses(status) && 'calibration' in status
       ? patternNoiseGateOf(
           gate,
           await this.patternNoiseIn(status.calibration, aim),
           this.standard,
         )
-      : gate;
+      : patternClaimGateOf(gate, await this.patternClaimIn(set, status, aim));
   }
 
   // How a reading's A/A pairs split between a pattern's own tasks and the others, when the noise is the pattern's.
@@ -769,9 +840,15 @@ export class ReplayCalibrations {
       status && onlyNoiseMisses(status) && 'calibration' in status
         ? await this.patternNoiseIn(status.calibration, aim)
         : null;
+    const claim =
+      status && !noise ? await this.patternClaimIn(set, status, aim) : null;
 
-    return noise
-      ? noiseOnPatternOf(noise, this.standard)
+    if (noise) {
+      return noiseOnPatternOf(noise, this.standard);
+    }
+
+    return claim
+      ? claimOnPatternOf(claim)
       : searchCaveatOf(status, this.standard, await this.liveKeyOf(set));
   }
 

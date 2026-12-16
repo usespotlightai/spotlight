@@ -6,7 +6,10 @@ import type { FixProofs } from '@maintenance/application/services/fix-proofs.ser
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
-import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import {
+  type RecordCorrections,
+  submittedReviewOf,
+} from '@maintenance/application/services/record-corrections.service';
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { CorrectionCausedOutside } from '@maintenance/domain/events/correction-caused-outside.event';
 import type { CorrectionFaultChanged } from '@maintenance/domain/events/correction-fault-changed.event';
@@ -331,29 +334,26 @@ export const maintenanceSubscribers = (
     'maintenance.record-correction-from-review',
     [REVIEW_SUBMITTED],
     async (event, record) => {
-      const repository = PullRequestUrl.of(event.pullRequest).repository;
+      const review = submittedReviewOf(
+        {
+          ...event,
+          workspaceId: WorkspaceId.of(event.workspaceId),
+          submittedAt: nonEmpty(event.submittedAt)
+            ? new Date(event.submittedAt)
+            : null,
+        },
+        record.recordedAt,
+      );
 
-      if (event.byBot || !repository) {
+      if (!review) {
         return;
       }
 
-      await recording.reviewed({
-        workspaceId: WorkspaceId.of(event.workspaceId),
-        pullRequest: event.pullRequest,
-        repository: repository.value,
-        reviewId: event.reviewId,
-        body: event.body,
-        approves: event.state === 'approved',
-        outside: event.outside,
-        reviewedHead: event.commitId,
-        at: nonEmpty(event.submittedAt)
-          ? new Date(event.submittedAt)
-          : record.recordedAt,
-      });
+      await recording.reviewed(review);
       await retractions.reviewRecorded(
-        WorkspaceId.of(event.workspaceId),
-        event.pullRequest,
-        event.reviewId,
+        review.workspaceId,
+        review.pullRequest,
+        review.reviewId,
       );
     },
   ),

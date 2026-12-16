@@ -186,6 +186,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/github/infrastructure/persistence/drizzle/ledgers/repository-visibility.ledger.ts',
     ],
   },
+  reviews_backfilled: {
+    why: 'Maintenance marker of how far the backfill of missed reviews got, so a later start reads only newer reviews',
+    writers: [
+      'contexts/maintenance/infrastructure/persistence/drizzle/ledgers/reviews-backfilled.ledger.ts',
+    ],
+  },
   run_connection: {
     why: 'Runs append-only ledger of the connections a run made',
     writers: [

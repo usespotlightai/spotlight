@@ -26,6 +26,7 @@ import {
   type InstallationsPort,
 } from '@github/application/ports/installations.port';
 import { MISSED_HOOK_DELIVERIES } from '@github/application/ports/missed-hook-deliveries.port';
+import { PAST_REVIEWS } from '@github/application/ports/past-reviews.port';
 import { PULL_REQUEST_COMMENTS } from '@github/application/ports/pull-request-comments.port';
 import { PULL_REQUEST_REACTIONS } from '@github/application/ports/pull-request-reactions.port';
 import { PULL_REQUEST_RECONCILIATION } from '@github/application/ports/pull-request-reconciliation.port';
@@ -59,6 +60,14 @@ import { REPOSITORY_VISIBILITY } from '@github/application/ports/repository-visi
 import { REVIEW_COMMENTS } from '@github/application/ports/review-comments.port';
 import { REVIEW_DISMISSALS } from '@github/application/ports/review-dismissals.port';
 import {
+  REVIEWS_REQUESTING_CHANGES,
+  type ReviewsRequestingChangesPort,
+} from '@github/application/ports/reviews-requesting-changes.port';
+import {
+  SUBMITTED_REVIEWS,
+  type SubmittedReviewsPort,
+} from '@github/application/ports/submitted-reviews.port';
+import {
   WEBHOOK_PARSER,
   type WebhookParserPort,
 } from '@github/application/ports/webhook-parser.port';
@@ -75,11 +84,13 @@ import { ListGitHubInstallationsQuery } from '@github/application/queries/list-g
 import { ListRepositoriesQuery } from '@github/application/queries/list-repositories.query';
 import { ReadGitHubQuery } from '@github/application/queries/read-github.query';
 import { ReadSpotlightStarQuery } from '@github/application/queries/read-spotlight-star.query';
+import { AuthorBelonging } from '@github/application/services/author-belonging.service';
 import { BranchPushes } from '@github/application/services/branch-pushes.service';
 import { GitHubWebhooks } from '@github/application/services/github-webhooks.service';
 import { HookRedeliveries } from '@github/application/services/hook-redeliveries.service';
 import { InfrastructureReruns } from '@github/application/services/infrastructure-reruns.service';
 import { Installations } from '@github/application/services/installations.service';
+import { PastReviews } from '@github/application/services/past-reviews.service';
 import { PullRequestMergeability } from '@github/application/services/pull-request-mergeability.service';
 import { PullRequestReconciliation } from '@github/application/services/pull-request-reconciliation.service';
 import { PullRequestSync } from '@github/application/services/pull-request-sync.service';
@@ -106,10 +117,12 @@ import { GitHubRepositoryContents } from '@github/infrastructure/github/github-r
 import { GitHubRepositorySettings } from '@github/infrastructure/github/github-repository-settings';
 import { GitHubRepositoryStars } from '@github/infrastructure/github/github-repository-stars';
 import { GitHubReviewComments } from '@github/infrastructure/github/github-review-comments';
+import { GitHubSubmittedReviews } from '@github/infrastructure/github/github-submitted-reviews';
 import { GitHubWebhookSignature } from '@github/infrastructure/github/github-webhook.signature';
 import { DrizzleRepositoryVisibilityLedger } from '@github/infrastructure/persistence/drizzle/ledgers/repository-visibility.ledger';
 import { DrizzleGitHubConnectionReader } from '@github/infrastructure/persistence/drizzle/readers/github-connection.reader';
 import { DrizzlePullRequestSummaryReader } from '@github/infrastructure/persistence/drizzle/readers/pull-request-summary.reader';
+import { DrizzleReviewsRequestingChanges } from '@github/infrastructure/persistence/drizzle/readers/reviews-requesting-changes.reader';
 import { DrizzleGitHubConnections } from '@github/infrastructure/persistence/drizzle/repositories/github-connection.repository';
 import { DrizzlePullRequests } from '@github/infrastructure/persistence/drizzle/repositories/pull-request.repository';
 import { HookDeliveryGauges } from '@github/infrastructure/telemetry/hook-delivery-gauges';
@@ -520,6 +533,36 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
     inject: [REPOSITORY_ACCESS],
     useFactory: (access: RepositoryAccessPort) =>
       new GitHubBranchActivity(access),
+  },
+
+  DrizzleReviewsRequestingChanges,
+  {
+    provide: REVIEWS_REQUESTING_CHANGES,
+    useExisting: DrizzleReviewsRequestingChanges,
+  },
+
+  {
+    provide: SUBMITTED_REVIEWS,
+    inject: [REPOSITORY_ACCESS],
+    useFactory: (access: RepositoryAccessPort) =>
+      new GitHubSubmittedReviews(access),
+  },
+
+  {
+    provide: PAST_REVIEWS,
+    inject: [
+      REVIEWS_REQUESTING_CHANGES,
+      SUBMITTED_REVIEWS,
+      REPOSITORY_COLLABORATORS,
+      LOGGER,
+    ],
+    useFactory: (
+      kept: ReviewsRequestingChangesPort,
+      github: SubmittedReviewsPort,
+      collaborators: RepositoryCollaboratorsPort,
+      logger: LoggerPort,
+    ) =>
+      new PastReviews(kept, github, new AuthorBelonging(collaborators, logger)),
   },
 
   {

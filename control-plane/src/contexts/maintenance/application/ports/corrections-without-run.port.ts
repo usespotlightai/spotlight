@@ -20,5 +20,7 @@ export interface CorrectionsWithoutRunPort {
   // Keeps one, once per task and key.
   add(said: CorrectionWithoutRun): Promise<void>;
   countOnLine(lineId: LineId, from: Date, to: Date): Promise<number>;
+  // Whether one of the workspace's tasks keeps one with this key, as a review's.
+  keptIn(workspaceId: WorkspaceId, key: string): Promise<boolean>;
   remove(of: CorrectionsWithoutRunOf): Promise<void>;
 }

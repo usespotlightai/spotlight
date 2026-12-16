@@ -29,6 +29,7 @@ import type {
   LiveStationConfig,
   StationConfigCandidatesPort,
 } from '@replays/application/ports/station-config-candidates.port';
+import type { StationTheme } from '@replays/application/ports/station-themes.port';
 import type {
   PickableRun,
   RunReplayability,
@@ -230,6 +231,8 @@ export class InMemoryReplays {
   readonly events: DomainEvent[] = [];
   // What the line's task runs cost over the sizing window.
   liveSpend = 0;
+  // What people correct the station's work for.
+  stationThemes: readonly StationTheme[] = [];
   // The station's live runs on the live config and on others.
   liveRunsOfConfig: LiveRunsOfConfig = {
     onConfig: 0,
@@ -1571,6 +1574,7 @@ export const calibrationsFor = (
     CLOCK,
     TRANSACTION,
     memory.ownWorkRepository,
+    { at: async () => memory.stationThemes },
   );
 
 // Reads a judging session keyed `change-judging:<run>:…`, as the change judge publishes them, back to its run.

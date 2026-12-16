@@ -1,6 +1,7 @@
 import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import type { CorrectionsWithoutRunPort } from '@maintenance/application/ports/corrections-without-run.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type { SaidReview } from '@maintenance/application/ports/missed-reviews.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
   CorrectedRun,
@@ -77,6 +78,28 @@ export interface SubmittedReview {
   readonly reviewedHead: string | null;
   readonly at: Date;
 }
+
+// The review a person submitted, at GitHub's time or else when Spotlight heard of it; null for a bot's or one off a repository.
+export const submittedReviewOf = (
+  said: SaidReview,
+  heardAt: Date,
+): SubmittedReview | null => {
+  const repository = PullRequestUrl.of(said.pullRequest).repository;
+
+  return said.byBot || !repository
+    ? null
+    : {
+        workspaceId: said.workspaceId,
+        pullRequest: said.pullRequest,
+        repository: repository.value,
+        reviewId: said.reviewId,
+        body: said.body,
+        approves: said.state === 'approved',
+        outside: said.outside,
+        reviewedHead: said.commitId,
+        at: said.submittedAt ?? heardAt,
+      };
+};
 
 export interface PersonPush {
   readonly workspaceId: WorkspaceId;
