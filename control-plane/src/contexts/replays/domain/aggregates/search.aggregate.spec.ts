@@ -3327,6 +3327,43 @@ describe('a pattern search that gates on new tasks', () => {
     ).toThrow(InvalidSearchError);
   });
 
+  it('holds out the pattern’s own tasks when it is on nearly every task of the set, as too few others are left (R11-P1-77)', () => {
+    const pervasive = PatternAim.of({
+      code: aim.code,
+      shows: aim.shows,
+      gate: 'yes',
+      tasks: set.entries.slice(0, 9).map((each) => each.taskId),
+      runs: [],
+    });
+    const split = HeldOutSplit.drawn({
+      searchId: SEARCH_ID,
+      entries: set.entries,
+      hash: sha256,
+      excluding: gatedTasksOf(pervasive, set.entries),
+    });
+    const search = Search.start({
+      id: SEARCH_ID,
+      calibrates: false,
+      set: set.snapshot,
+      agent: AGENT,
+      budget: aBudget({ iterations: 1 }),
+      objective: 'pattern',
+      aim: pervasive,
+      gate: { needed: 3, waitDays: 21 },
+      split,
+      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+      trigger: 'request',
+      requests: [],
+      asks: [ask],
+      at: NOW,
+      by: BY,
+    });
+
+    expect(
+      search.split.heldOut.some((each) => pervasive.isPatternTask(each.taskId)),
+    ).toBe(true);
+  });
+
   it('gates a station-wide pattern on its held-out tasks: it drops its gate for new tasks and finishes after holding out (DOP-52)', () => {
     const runIds = searchRunIds();
     const wide = searching(started(), runIds).reproduced(

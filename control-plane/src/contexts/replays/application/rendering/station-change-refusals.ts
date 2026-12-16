@@ -498,7 +498,7 @@ const REASONS: Readonly<
   'no-agent': advised('no-agent'),
   'set-too-small': `The replay set of the station has too few tasks to measure a change. Spotlight needs at least ${FEWEST_SEARCH_TASKS}.`,
   'no-fresh-held-out':
-    'Too few tasks of the replay set can be held out: a pattern’s own tasks, and those an earlier gate for it used, never are.',
+    'Too few tasks of the replay set can be held out: never those an earlier gate for the pattern used, nor its own unless it is on nearly every task.',
   'ceiling-too-low': advised('ceiling-too-low'),
   'flaky-checks': advised('flaky-checks'),
   calibrating:

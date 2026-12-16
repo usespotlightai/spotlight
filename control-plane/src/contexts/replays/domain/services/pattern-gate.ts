@@ -11,6 +11,7 @@ import type {
   PatternGate,
   SignTally,
 } from '@replays/domain/value-objects/candidate-proof';
+import { heldOutShareOf } from '@replays/domain/value-objects/held-out-split.vo';
 import {
   CLASSING_TASKS,
   LEAST_WIDE_TASKS,
@@ -286,7 +287,31 @@ export const spentGateTasksOf = (
 export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
   aim !== null && aim !== undefined && !aim.provesOnCanary && !aim.quiet;
 
-// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones; at a quiet station the first few the set holds, so the seed classes the pattern on tasks its gate does not count.
+/**
+ * A pattern on so many of the set's tasks that the others are fewer than a
+ * split holds out. Its own tasks are held out then, unseen by the search
+ * agent, and gate (b) bounds a loss on every held-out task, as for a search
+ * aimed at no pattern (R11-P1-77).
+ */
+export const pervadesSet = (
+  aim: PatternAim | null | undefined,
+  entries: readonly { readonly taskId: TaskId }[],
+): boolean => {
+  if (!aim || aim.provesOnCanary) {
+    return false;
+  }
+
+  const tasks = [
+    ...new Map(
+      entries.map((each) => [each.taskId.value, each.taskId]),
+    ).values(),
+  ];
+  const others = tasks.filter((task) => !aim.isPatternTask(task)).length;
+
+  return tasks.length > 0 && others < heldOutShareOf(tasks.length);
+};
+
+// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones, unless it pervades the set; at a quiet station the first few the set holds, so the seed classes the pattern on tasks its gate does not count.
 export const gatedTasksOf = (
   aim: PatternAim | null | undefined,
   entries: readonly { readonly taskId: TaskId }[],
@@ -294,10 +319,11 @@ export const gatedTasksOf = (
   if (!aim || aim.provesOnCanary) {
     return [];
   }
+  if (aim.quiet) {
+    return ownInSet(aim, entries).slice(0, LEAST_WIDE_TASKS);
+  }
 
-  return aim.quiet
-    ? ownInSet(aim, entries).slice(0, LEAST_WIDE_TASKS)
-    : aim.tasks;
+  return pervadesSet(aim, entries) ? [] : aim.tasks;
 };
 
 // The tasks a split keeps searched where the set has room besides: enough of a conditional signal's own and other tasks for its seed to class it station-wide.

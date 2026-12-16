@@ -8,7 +8,7 @@ export class NoFreshHeldOutError extends DomainError {
     readonly wanted: number,
   ) {
     super(
-      `A search needs ${wanted} held-out tasks outside the pattern's own and those an earlier gate for it used. Tasks it can hold out: ${available}`,
+      `A search needs ${wanted} held-out tasks outside those an earlier gate for the pattern used, and its own unless it is on nearly every task. Tasks it can hold out: ${available}`,
     );
     this.name = 'NoFreshHeldOutError';
   }

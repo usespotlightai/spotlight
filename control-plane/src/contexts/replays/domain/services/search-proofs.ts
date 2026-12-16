@@ -1,5 +1,6 @@
 import { catastropheBoundOf } from '@replays/domain/services/catastrophe-bound';
 import type { PairedSuccess } from '@replays/domain/services/gain-estimate';
+import { pervadesSet } from '@replays/domain/services/pattern-gate';
 import { taskSuccessesOf } from '@replays/domain/services/replay-results';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type {
@@ -37,26 +38,38 @@ export interface ProvenSearch {
   };
 }
 
-// A task outside the pattern's; every task when the search aims at no pattern.
-const isControlTask = (aim: PatternAim | null, task: TaskId): boolean =>
-  aim === null || !aim.isPatternTask(task);
+// The tasks gate (b) bounds a loss on: those outside the pattern's; every task when the search aims at no pattern, or at one on nearly every task of the set (R11-P1-77).
+export const controlTasksOf = (
+  aim: PatternAim | null,
+  entries: readonly { readonly taskId: TaskId }[],
+): ((task: TaskId) => boolean) => {
+  if (aim === null || pervadesSet(aim, entries)) {
+    return () => true;
+  }
+
+  return (task) => !aim.isPatternTask(task);
+};
 
 // What a split holds out for gate (b): as many control tasks as the sizing needs (R10-31).
 export const controlDrawOf = (
   aim: PatternAim | null,
   sizing: ControlSizing,
+  entries: readonly { readonly taskId: TaskId }[],
 ): ControlDraw => ({
   needed: sizing.needed,
-  isControl: (task) => isControlTask(aim, task),
+  isControl: controlTasksOf(aim, entries),
 });
 
 const controlRunsOf = (
-  entries: readonly SplitEntry[],
+  split: ProvenSearch['split'],
   aim: PatternAim | null,
-): readonly RunId[] =>
-  entries
-    .filter((each) => isControlTask(aim, each.taskId))
+): readonly RunId[] => {
+  const isControl = controlTasksOf(aim, [...split.searched, ...split.heldOut]);
+
+  return split.heldOut
+    .filter((each) => isControl(each.taskId))
     .map((each) => each.runId);
+};
 
 const pairsOn = (
   candidate: ReplayOutcome | null,
@@ -98,7 +111,7 @@ export const controlBoundOf = (
   );
 
   return catastropheBoundOf(
-    pairsOn(heldOut, seed, controlRunsOf(search.split.heldOut, search.aim)),
+    pairsOn(heldOut, seed, controlRunsOf(search.split, search.aim)),
     sizing,
   );
 };

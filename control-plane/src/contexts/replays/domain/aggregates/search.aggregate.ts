@@ -38,7 +38,10 @@ import {
   type RunShare,
   WHOLE_RUN,
 } from '@replays/domain/services/model-price-share';
-import { heldOutCouldGate } from '@replays/domain/services/pattern-gate';
+import {
+  heldOutCouldGate,
+  pervadesSet,
+} from '@replays/domain/services/pattern-gate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
@@ -266,10 +269,11 @@ export class Search extends EventRecorder {
     }
     if (
       gate !== null &&
-      input.split.heldOut.some((each) => aim?.isPatternTask(each.taskId))
+      input.split.heldOut.some((each) => aim?.isPatternTask(each.taskId)) &&
+      !pervadesSet(aim, [...input.split.searched, ...input.split.heldOut])
     ) {
       throw new InvalidSearchError(
-        'holds out none of its pattern’s tasks when it gates on new ones',
+        'holds out none of its pattern’s tasks when it gates on new ones, unless the pattern is on nearly every task',
       );
     }
 

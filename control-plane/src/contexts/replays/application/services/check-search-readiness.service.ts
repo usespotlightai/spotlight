@@ -39,7 +39,10 @@ import {
 } from '@replays/domain/services/pattern-gate';
 import { poolOf } from '@replays/domain/services/search-month';
 import { objectiveFor } from '@replays/domain/services/search-objective';
-import { controlDrawOf } from '@replays/domain/services/search-proofs';
+import {
+  controlDrawOf,
+  controlTasksOf,
+} from '@replays/domain/services/search-proofs';
 import {
   type HealthRefusal,
   healthRefusalsOf,
@@ -173,7 +176,11 @@ export class CheckSearchReadiness {
       policy.catastropheMargin,
       { candidate: asked.repeats, seed: asked.seedRepeats },
     );
-    const control = controlDrawOf(aim, sized);
+    const control = controlDrawOf(
+      aim,
+      sized,
+      aim ? aim.splitOf(set.entries) : set.entries,
+    );
     const split = this.splitOf(
       id,
       set,
@@ -510,7 +517,7 @@ export class CheckSearchReadiness {
     });
   }
 
-  // Gate (b) needs enough control tasks, outside the pattern's, to bound a loss at the line's margin; strict calibration refuses a set without them.
+  // Gate (b) needs enough control tasks, outside the pattern's unless it is on nearly every task, to bound a loss at the line's margin; strict calibration refuses a set without them.
   private underpowered(
     set: ReplaySet,
     aim: PatternAim | null,
@@ -521,9 +528,10 @@ export class CheckSearchReadiness {
       return null;
     }
 
+    const isControl = controlTasksOf(aim, set.entries);
     const control = new Set(
       set.entries
-        .filter((each) => aim === null || !aim.isPatternTask(each.taskId))
+        .filter((each) => isControl(each.taskId))
         .map((each) => each.taskId.value),
     ).size;
 
