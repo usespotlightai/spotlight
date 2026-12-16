@@ -8,7 +8,6 @@ import {
   judgingShareOf,
 } from '@replays/domain/services/judging-price';
 import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
-import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
@@ -294,12 +293,6 @@ export const calibrationCost = (
       1,
     )
     .roundedUpToCent();
-
-// A calibration a person starts replays outside a search. Its cost counts the fewest runs at once a team's replays take: it runs no more before a run is priced, and after that only while its ceiling's projection fits them.
-export const calibrationStartCost = (
-  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'p90'>,
-  minTasks: number,
-): Money => calibrationCost(price, minTasks, REPLAY_RUNS_AT_ONCE);
 
 // Judging a calibration's runs on these tasks, each twice, and the work of each original people sent back once, which its ceiling pays for beside the runs (R10-21).
 export const calibrationJudging = (

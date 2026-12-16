@@ -29,7 +29,6 @@ import {
   perRunOf,
   runPricesOf,
   searchShortfall,
-  calibrationStartCost,
   calibrationJudgingPart,
   calibrationStartNeed,
   judgedSearchBudget,
@@ -640,17 +639,6 @@ describe('a calibration ceiling with a margin (R10-12)', () => {
     expect(runPricesOf([usd(0.5)], 'USD')?.p90).toEqual(usd(0.5));
     expect(runPricesOf(PRICEY_RUNS, 'EUR')).toBeNull();
     expect(runPricesOf([], 'USD')).toBeNull();
-  });
-
-  it('sizes a calibration for its paired runs and the runs in flight at the p90 price, never the mean', () => {
-    const price = present(runPricesOf(PRICEY_RUNS, 'USD'));
-
-    // A hand-started calibration replays 2 runs at once: 22 runs at 0.376 USD.
-    expect(calibrationStartCost(price, 10)).toEqual(usd(8.28));
-    // The mean alone, as before, paid for 20 runs at 0.29 USD: what stopped Pricey a pair short.
-    expect(calibrationStartCost(price, 10).amount).toBeGreaterThan(
-      price.perRun.scaled(20, 1).amount + 2 * price.p90.amount,
-    );
   });
 
   it('refuses a calibrating search whose seed share pays for the mean but not the margin, and names the ceiling that does', () => {
