@@ -67,6 +67,7 @@ import { describe, expect, it } from 'vitest';
 
 import { scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
+import { readNow } from './support/canaries';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import {
@@ -312,29 +313,6 @@ const settledAs = (sentBackOrHeld: boolean): RunSettlement => ({
   cost: { amount: 1, currency: 'USD' },
 });
 
-// The app's own canary reader may save the canary in between: read it again then.
-const readNow = async (
-  reader: ReadCanaries,
-  canaryId: string,
-): Promise<Canary> => {
-  const canary = await app
-    .get(DrizzleCanaryRepository)
-    .find(CanaryId.of(canaryId));
-
-  if (!canary) {
-    throw new Error(`no canary ${canaryId}`);
-  }
-
-  try {
-    return await reader.read(canary);
-  } catch (error) {
-    if (error instanceof CanaryVersionConflictError) {
-      return readNow(reader, canaryId);
-    }
-    throw error;
-  }
-};
-
 const pullRequestRow = async (id: string) =>
   firstOf(
     await db
@@ -383,6 +361,7 @@ describe('a canary', () => {
     ).toBeGreaterThanOrEqual(CANARY_LEAST_SETTLED);
 
     const read = await readNow(
+      app,
       readerSettling((arm) => settledAs(arm === 'variant')),
       canary.canaryId,
     );
@@ -437,6 +416,7 @@ describe('a canary', () => {
     }));
 
     const read = await readNow(
+      app,
       readerSettling(() => settledAs(false), {
         of: async () => many,
         liveAt: async () => [],
@@ -469,6 +449,7 @@ describe('a canary', () => {
     }));
 
     await readNow(
+      app,
       readerSettling(() => settledAs(false), {
         of: async () => many,
         liveAt: async () => [],
@@ -583,6 +564,7 @@ describe('a canary', () => {
     await canaryOn({ enabled: false });
 
     const read = await readNow(
+      app,
       readerSettling(() => settledAs(false)),
       canary.canaryId,
     );

@@ -1688,6 +1688,13 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async raisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.station.stationId.equals(stationId) && each.ceilingRaise !== null,
+    );
+  }
+
   async openRaisesAt(
     stationId: StationId,
   ): Promise<readonly ConfigPullRequest[]> {

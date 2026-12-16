@@ -12,6 +12,7 @@ import {
   UsageDetectionSchedule,
   type UsageDetectionScope,
 } from '@maintenance/domain/aggregates/usage-detection-schedule.aggregate';
+import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import { UsageDetectionScheduleVersionConflictError } from '@maintenance/domain/exceptions/usage-detection-schedule-version-conflict.error';
 import type { UsageDetectionScheduleRepository } from '@maintenance/domain/repositories/usage-detection-schedule.repository';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -91,7 +92,11 @@ class Schedules implements UsageDetectionScheduleRepository {
   }
 }
 
-const scheduling = (lines: MaintainedLine[], linesDown = false) => {
+const scheduling = (
+  lines: MaintainedLine[],
+  linesDown = false,
+  conflicts = { left: 0 },
+) => {
   const reported: unknown[] = [];
   const clock = { at: NOW };
   const schedules = new Schedules();
@@ -101,6 +106,10 @@ const scheduling = (lines: MaintainedLine[], linesDown = false) => {
     partial<DetectUsagePatterns>({
       detected: async (line, scope) => {
         looked.push({ lineId: line.id.value, scope });
+        if (conflicts.left > 0) {
+          conflicts.left -= 1;
+          throw new PatternVersionConflictError();
+        }
       },
     }),
     partial<LinesPort>({
@@ -211,6 +220,35 @@ describe('when usage pattern detection looks at a line (DOP-6)', () => {
 
     expect(asked.sweepDueAt).toEqual(NOW);
     expect(looked).toEqual([{ lineId: 'line_1', scope: 'sweep' }]);
+  });
+
+  it('does not mark a sweep a person asked for as looked at while a station of it lost a race, and sweeps the line again', async () => {
+    const conflicts = { left: 0 };
+    const { service, schedules, looked, ticked } = scheduling(
+      [lineOf('line_1')],
+      false,
+      conflicts,
+    );
+
+    await ticked(NOW);
+    looked.length = 0;
+    conflicts.left = 1;
+
+    await service.sweepAsked(LineId.of('line_1'));
+    await ticked(at(1_000));
+
+    expect(looked).toEqual([{ lineId: 'line_1', scope: 'sweep' }]);
+    expect(schedules.stored.get('line_1')?.sweepDueAt).toEqual(NOW);
+
+    await ticked(at(60 * 60_000));
+
+    expect(looked).toEqual([
+      { lineId: 'line_1', scope: 'sweep' },
+      { lineId: 'line_1', scope: 'sweep' },
+    ]);
+    expect(schedules.stored.get('line_1')?.sweepDueAt).toEqual(
+      at(60 * 60_000 + SWEEP_EVERY_MS),
+    );
   });
 
   it('still looks at the lines it has schedules for when it cannot read the lines', async () => {

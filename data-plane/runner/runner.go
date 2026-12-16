@@ -206,6 +206,9 @@ type runner struct {
 	archives      *control.Sandbox
 	servers       *keptservers.Store
 	titles        *pagetitle.Titles
+	// keepEarlierPauses paces the retries that keep earlier sandboxes'
+	// servers; the zero value uses the default pauses.
+	keepEarlierPauses keepEarlierPauses
 }
 
 func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, delivered <-chan os.Signal) error {
@@ -332,23 +335,36 @@ func (r runner) openSandbox(ctx context.Context, assigned protocol.Assignment, l
 
 const keepEarlierAttempts = 5
 
-var (
-	keepEarlierPause   = 2 * time.Second
-	keepEarlierLongest = 30 * time.Second
-)
+// keepEarlierPauses belongs to each runner, not to the package, so a retry
+// still running in the background never reads pauses another caller changes.
+type keepEarlierPauses struct {
+	first   time.Duration
+	longest time.Duration
+}
+
+func (p keepEarlierPauses) orDefault() keepEarlierPauses {
+	if p.first <= 0 {
+		p.first = 2 * time.Second
+	}
+	if p.longest <= 0 {
+		p.longest = 30 * time.Second
+	}
+	return p
+}
 
 func (r runner) keepEarlierServers(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
 	if r.servers == nil {
 		return
 	}
 
+	pauses := r.keepEarlierPauses.orDefault()
 	var err error
 	for attempt := range keepEarlierAttempts {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(time.Duration(attempt) * keepEarlierPause):
+			case <-time.After(time.Duration(attempt) * pauses.first):
 			}
 		}
 
@@ -361,11 +377,11 @@ func (r runner) keepEarlierServers(ctx context.Context, archives *control.Sandbo
 		}
 	}
 	log.Warn("could not keep the servers earlier sandboxes kept yet, so it keeps trying", "error", err)
-	go r.keepEarlierLater(ctx, archives, log)
+	go r.keepEarlierLater(ctx, archives, pauses, log)
 }
 
-func (r runner) keepEarlierLater(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
-	pause := keepEarlierPause
+func (r runner) keepEarlierLater(ctx context.Context, archives *control.Sandbox, pauses keepEarlierPauses, log *slog.Logger) {
+	pause := pauses.first
 	for {
 		select {
 		case <-ctx.Done():
@@ -378,7 +394,7 @@ func (r runner) keepEarlierLater(ctx context.Context, archives *control.Sandbox,
 			log.Info("kept the servers earlier sandboxes kept", "count", kept)
 			return
 		}
-		pause = min(pause*2, keepEarlierLongest)
+		pause = min(pause*2, pauses.longest)
 	}
 }
 

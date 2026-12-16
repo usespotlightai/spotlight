@@ -1208,6 +1208,7 @@ describe('Station', () => {
           ceiling: 'replay_check',
           to: { amount: 32, currency: 'USD' },
           proposed: null,
+          failed: null,
         },
       });
 

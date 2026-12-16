@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
@@ -50,6 +51,7 @@ let db: DrizzleDatabase;
 let team: Awaited<ReturnType<typeof createTeam>>;
 let readToken: string;
 let planToken: string;
+let openDuePullRequests: () => Promise<void>;
 
 interface CalibrationRead {
   readonly stationId: string;
@@ -354,6 +356,13 @@ beforeAll(async () => {
     { env: { SPOTLIGHT_REPLAY_CALIBRATION: 'refuse' } },
   );
   db = app.get(DRIZZLE);
+
+  // The workspace has no GitHub installation, so opening a pull request fails it at once: the opener runs only when a case drives it, not on the worker's next tick.
+  const opener = app.get(OpenConfigPullRequests);
+
+  openDuePullRequests = opener.processDue.bind(opener);
+  opener.processDue = async () => {};
+
   team = await createTeam(
     db,
     app.get(DrizzleTaskRepository),
@@ -916,6 +925,27 @@ describe('a calibration refused under a written replay_check ceiling (R11 F1)', 
         .post(raisesPath())
         .send({ ceiling: 'search' })
         .expect(409);
+
+      // Once it could not be opened, it no longer stands in for the raise.
+      await openDuePullRequests();
+
+      const [failed] = await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, proposed.pullRequestId));
+
+      expect(failed).toMatchObject({
+        state: 'failed',
+        errorCode: 'repository-unreachable',
+      });
+      expect(await plan()).toMatchObject({
+        raise: {
+          ceiling: 'replay_check',
+          proposed: null,
+          failed:
+            'Spotlight could not open the pull request: workspace is not connected to GitHub.',
+        },
+      });
     } finally {
       await db
         .delete(schema.configPullRequest)

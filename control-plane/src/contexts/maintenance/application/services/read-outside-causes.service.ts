@@ -113,7 +113,7 @@ export class ReadOutsideCauses implements PendingJobsPort {
     }
 
     const left = outcomes.filter(
-      (each) => each === 'held' || each === 'unread' || each === 'stuck',
+      (each) => each === 'held' || each === 'stuck',
     ).length;
 
     this.#leftThisPass += left;

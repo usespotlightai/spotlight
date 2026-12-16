@@ -209,6 +209,18 @@ const handOffPairOf = (
   return from && to ? { from, to } : null;
 };
 
+// A step that lost a race to another writer re-reads the line's patterns and applies again this many times at most; past that the look at the line fails, and its schedule retries it.
+const MAX_SWEEP_ATTEMPTS = 3;
+
+interface KnownOnLine {
+  readonly runs: ReadonlyMap<string, readonly DetectedPattern[]>;
+  readonly handOffs: readonly Pattern[];
+  readonly byStation: Record<
+    StationSweptDetector,
+    ReadonlyMap<string, readonly Pattern[]>
+  >;
+}
+
 export class DetectUsagePatterns {
   readonly name = 'Usage pattern detection';
 
@@ -238,11 +250,13 @@ export class DetectUsagePatterns {
     return this.reported(() => this.sweptLine(line, scope));
   }
 
+  // A conflict is not reported here: it goes up to the step that re-reads the patterns and applies the step again.
   private async reported(work: () => Promise<void>): Promise<void> {
     await work().catch((error: unknown) => {
-      if (!(error instanceof PatternVersionConflictError)) {
-        this.reports.report(error, { source: this.name });
+      if (error instanceof PatternVersionConflictError) {
+        throw error;
       }
+      this.reports.report(error, { source: this.name });
     });
   }
 
@@ -250,7 +264,78 @@ export class DetectUsagePatterns {
     line: MaintainedLine,
     scope: UsageDetectionScope,
   ): Promise<void> {
-    const known = new Map<string, readonly DetectedPattern[]>();
+    let known = await this.knownOn(line);
+    const step = async (
+      work: (current: KnownOnLine) => Promise<void>,
+    ): Promise<void> => {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await this.reported(() => work(known));
+          return;
+        } catch (error) {
+          if (
+            !(error instanceof PatternVersionConflictError) ||
+            attempt >= MAX_SWEEP_ATTEMPTS
+          ) {
+            throw error;
+          }
+          known = await this.knownOn(line);
+        }
+      }
+    };
+
+    for (const station of line.stations) {
+      const id = station.id.value;
+
+      if (scope === 'sweep') {
+        await step((current) =>
+          this.sweptStation(line, station, current.runs.get(id) ?? []),
+        );
+        await step((current) =>
+          this.sweptChecks(
+            line,
+            station,
+            current.byStation['checks-after-hand-over'].get(id) ?? [],
+          ),
+        );
+      }
+      await step((current) =>
+        this.sweptDigests(line, station, {
+          failing: current.byStation['failing-tool-call'].get(id) ?? [],
+          loops: current.byStation['retry-loop'].get(id) ?? [],
+          setup: current.byStation['slow-setup'].get(id) ?? [],
+          rediscovery: current.byStation.rediscovery.get(id) ?? [],
+          wastedOrder: current.byStation['wasted-order'].get(id) ?? [],
+        }),
+      );
+    }
+
+    if (scope === 'sweep') {
+      await step((current) => this.handOffsSwept(line, current.handOffs));
+      await step((current) =>
+        this.memoriesSwept(line, current.byStation['ineffective-memory']),
+      );
+    }
+  }
+
+  // The usage patterns of the line by what sweeps them; one whose station left the line is withdrawn.
+  private async knownOn(line: MaintainedLine): Promise<KnownOnLine> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.read(line);
+      } catch (error) {
+        if (
+          !(error instanceof PatternVersionConflictError) ||
+          attempt >= MAX_SWEEP_ATTEMPTS
+        ) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  private async read(line: MaintainedLine): Promise<KnownOnLine> {
+    const runs = new Map<string, readonly DetectedPattern[]>();
     const handOffs: Pattern[] = [];
     const byStation: Record<StationSweptDetector, Map<string, Pattern[]>> = {
       'checks-after-hand-over': new Map(),
@@ -297,8 +382,8 @@ export class DetectUsagePatterns {
           );
         }
       } else if (onLine) {
-        known.set(evidence.stationId.value, [
-          ...(known.get(evidence.stationId.value) ?? []),
+        runs.set(evidence.stationId.value, [
+          ...(runs.get(evidence.stationId.value) ?? []),
           { pattern, detector },
         ]);
       } else {
@@ -308,36 +393,7 @@ export class DetectUsagePatterns {
       }
     }
 
-    for (const station of line.stations) {
-      if (scope === 'sweep') {
-        await this.reported(() =>
-          this.sweptStation(line, station, known.get(station.id.value) ?? []),
-        );
-        await this.reported(() =>
-          this.sweptChecks(
-            line,
-            station,
-            byStation['checks-after-hand-over'].get(station.id.value) ?? [],
-          ),
-        );
-      }
-      await this.reported(() =>
-        this.sweptDigests(line, station, {
-          failing: byStation['failing-tool-call'].get(station.id.value) ?? [],
-          loops: byStation['retry-loop'].get(station.id.value) ?? [],
-          setup: byStation['slow-setup'].get(station.id.value) ?? [],
-          rediscovery: byStation.rediscovery.get(station.id.value) ?? [],
-          wastedOrder: byStation['wasted-order'].get(station.id.value) ?? [],
-        }),
-      );
-    }
-
-    if (scope === 'sweep') {
-      await this.reported(() => this.handOffsSwept(line, handOffs));
-      await this.reported(() =>
-        this.memoriesSwept(line, byStation['ineffective-memory']),
-      );
-    }
+    return { runs, handOffs, byStation };
   }
 
   private async handOffsSwept(

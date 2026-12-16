@@ -54,7 +54,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     >,
     private readonly pullRequests: Pick<
       ConfigPullRequestRepository,
-      'openRaisesAt'
+      'raisesAt'
     >,
     private readonly waits: Pick<JudgeBudgetWaitRepository, 'atStation'>,
     private readonly judges: Pick<JudgeProposals, 'isOn'>,
@@ -132,7 +132,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
           ? recorded
           : null;
       const open = raise
-        ? await this.pullRequests.openRaisesAt(station.stationId)
+        ? await this.pullRequests.raisesAt(station.stationId)
         : [];
 
       return {

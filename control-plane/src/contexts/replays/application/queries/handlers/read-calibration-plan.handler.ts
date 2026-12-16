@@ -21,7 +21,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
     private readonly calibrations: Pick<ReplayCalibrations, 'planOf'>,
     private readonly pullRequests: Pick<
       ConfigPullRequestRepository,
-      'openRaisesAt'
+      'raisesAt'
     >,
   ) {}
 
@@ -38,7 +38,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
 
       const { plan, refusal, raise } = planning;
       const open = raise
-        ? await this.pullRequests.openRaisesAt(set.station.stationId)
+        ? await this.pullRequests.raisesAt(set.station.stationId)
         : [];
 
       return {

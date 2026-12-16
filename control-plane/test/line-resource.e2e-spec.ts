@@ -5,7 +5,6 @@ import { LineRoleTakenError } from '@lines/domain/exceptions/line-role-taken.err
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle/repositories/line.repository';
 import type { INestApplication } from '@nestjs/common';
-import { EventDelivery } from '@platform/events/event-delivery';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -28,6 +27,7 @@ import {
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
 import { definitionOf } from './support/line-definition';
 import {
   conformsAsResource,
@@ -184,23 +184,30 @@ describe('a line, created through the resource API (e2e)', () => {
 
   const putTaskAt = async (lineId: string, key: string) => {
     const db = app.get<DrizzleDatabase>(DRIZZLE);
-    await app.get(EventDelivery).drain(2_000);
-    const station = firstOf(
-      await db
-        .select({ id: schema.station.id, workspaceId: schema.line.workspaceId })
-        .from(schema.station)
-        .innerJoin(schema.line, eq(schema.line.id, schema.station.lineId))
-        .where(
-          and(eq(schema.station.lineId, lineId), eq(schema.station.key, key)),
-        ),
+    // A task stands at a work station, projected from the line's event: wait for it.
+    const station = await eventually(async () =>
+      firstOf(
+        await db
+          .select({
+            id: schema.workStation.stationId,
+            workspaceId: schema.workStation.workspaceId,
+          })
+          .from(schema.workStation)
+          .where(
+            and(
+              eq(schema.workStation.lineId, lineId),
+              eq(schema.workStation.key, key),
+            ),
+          ),
+      ),
     );
 
     await db.insert(schema.task).values({
       id: randomUUID(),
       branch: `feat/test-${randomUUID()}`,
       openedFrom: 'person',
-      workspaceId: station?.workspaceId ?? '',
-      stationId: station?.id ?? '',
+      workspaceId: station.workspaceId,
+      stationId: station.id,
       title: 'Wait here',
     });
   };

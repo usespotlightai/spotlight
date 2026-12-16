@@ -46,6 +46,7 @@ import { AcceptedReference } from '@replays/domain/value-objects/accepted-refere
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -105,6 +106,7 @@ const keeping = (people = peopleWho(true)) =>
 const refreshing = (
   pulled = new FakePulledChanges(),
   judged = new FakeJudgedRuns(),
+  transaction: TransactionPort = TRANSACTION,
 ) =>
   new RefreshReplaySets(
     memory.setRepository,
@@ -116,9 +118,23 @@ const refreshing = (
     new UncorrectedRuns(insights, suppliers.corrections),
     new CorrectedAtTheirAsk(suppliers.trialableRuns, suppliers.corrections),
     CLOCK,
-    TRANSACTION,
+    transaction,
     QUIET,
   );
+
+// As a row lock does: one transaction at a time, each reading what the one before it saved.
+const oneAtATime = (): TransactionPort => {
+  let last: Promise<unknown> = Promise.resolve();
+
+  return {
+    inTransaction: <T>(work: () => Promise<T>): Promise<T> => {
+      const next = last.then(work, work);
+      last = next.catch(() => undefined);
+
+      return next;
+    },
+  };
+};
 
 const runsOfSet = () =>
   memory.sets.get('set_1')?.runs.map((each) => each.value);
@@ -480,6 +496,31 @@ describe('RefreshReplaySets', () => {
     await refreshing().refreshBefore(ReplaySetId.of('set_1'));
 
     expect(runsOfSet()).toEqual(['run_2', 'run_3']);
+  });
+
+  it('counts a failed refresh once when two ticks try the set at the same time', async () => {
+    await memory.setRepository.add(unrefreshed());
+    let bothTrying!: () => void;
+    const tries = new Promise<void>((resolve) => {
+      bothTrying = resolve;
+    });
+    let trying = 0;
+    suppliers.trialableRuns.recentAt = async () => {
+      trying += 1;
+      if (trying === 2) {
+        bothTrying();
+      }
+      await tries;
+      throw new Error('Work is down');
+    };
+
+    const transaction = oneAtATime();
+    const tick = () =>
+      refreshing(undefined, undefined, transaction).processDue();
+
+    await Promise.all([tick(), tick()]);
+
+    expect(memory.sets.get('set_1')?.failedRefreshes?.count).toBe(1);
   });
 
   it('refuses to drop a run while a replay of the set is in progress', async () => {

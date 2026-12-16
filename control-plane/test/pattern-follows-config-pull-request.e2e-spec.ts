@@ -76,6 +76,7 @@ import { describe, expect, it } from 'vitest';
 
 import { scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
+import { readNow } from './support/canaries';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import {
@@ -1076,7 +1077,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       app.get<LoggerPort>(LOGGER),
     );
 
-    const read = await reader.read(started.canary);
+    const read = await readNow(app, reader, started.canary.id.value);
 
     expect(read).toMatchObject({
       current: 'failed',

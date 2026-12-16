@@ -6,6 +6,7 @@ const RAISE = {
   ceiling: 'search' as const,
   to: { amount: 21, currency: 'USD' },
   proposed: null,
+  failed: null,
 };
 
 describe('ceiling raise', () => {

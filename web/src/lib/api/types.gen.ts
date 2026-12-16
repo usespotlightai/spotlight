@@ -11411,6 +11411,10 @@ export type CeilingRaiseResponseDto = {
    * The open config pull request raising this ceiling; null while none is open
    */
   proposed: CeilingRaiseProposedPullRequestResponseDto | null;
+  /**
+   * Why the last config pull request proposed to raise this ceiling could not be opened, in one sentence; null unless that one failed
+   */
+  failed: string | null;
 };
 
 export type JudgeBudgetWaitResponseDto = {

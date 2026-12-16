@@ -51,6 +51,14 @@ export function ProposeCeilingRaise({
       >
         {proposing.isPending ? 'Proposing…' : proposeLabel(raise)}
       </Button>
+      {raise.failed !== null && !proposing.isSuccess && (
+        <span
+          role="alert"
+          className="max-w-xs text-right text-destructive text-xs"
+        >
+          {raise.failed}
+        </span>
+      )}
       {proposing.isSuccess && (
         <span role="status" className="text-muted-foreground text-xs">
           {RAISE_PROPOSED}

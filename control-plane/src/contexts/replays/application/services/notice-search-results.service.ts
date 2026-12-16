@@ -1,6 +1,7 @@
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
 import { flagsOf } from '@replays/application/rendering/candidate-checks.text';
+import { ceilingRaiseFailedNotice } from '@replays/application/rendering/ceiling-raise-failed.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import {
   type FlaggedCandidate,
@@ -11,6 +12,7 @@ import {
   type SpentShare,
   type TaskScore,
 } from '@replays/application/rendering/search-result-notice';
+import { shownReasonOf } from '@replays/application/rendering/shown-reason.text';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
@@ -131,15 +133,36 @@ export class NoticeSearchResults {
     );
   }
 
-  pullRequestFailed(event: ConfigPullRequestFailed): Promise<void> {
-    return this.ofPullRequest(event.pullRequestId, (search, picked) =>
+  async pullRequestFailed(event: ConfigPullRequestFailed): Promise<void> {
+    await this.raiseFailed(event);
+    await this.ofPullRequest(event.pullRequestId, (search, picked) =>
       this.notified(
         search,
-        SearchResultWording.failed(picked, event.reason.message),
+        SearchResultWording.failed(picked, shownReasonOf(event.reason)),
         null,
         null,
       ),
     );
+  }
+
+  private async raiseFailed(event: ConfigPullRequestFailed): Promise<void> {
+    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+    const raise = pullRequest?.ceilingRaise;
+
+    if (!pullRequest || !raise) {
+      return;
+    }
+
+    const { lineId, stationId } = pullRequest.station;
+
+    await this.notices.advise({
+      workspaceId: pullRequest.workspaceId,
+      teamId: pullRequest.teamId,
+      lineId,
+      stationId,
+      about: `ceiling raise failed ${pullRequest.id.value}`,
+      ...ceilingRaiseFailedNotice(raise.ceiling),
+    });
   }
 
   pullRequestBlocked(event: ConfigPullRequestBlocked): Promise<void> {
