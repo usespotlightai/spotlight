@@ -12,6 +12,7 @@ import { StopRunDialog } from '@/components/features/board/task/StopRunDialog';
 import { TaskDragOverlay } from '@/components/features/board/TaskDragOverlay';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useMoveTask } from '@/hooks/api/useMoveTask';
+import { useBoardPullRequests } from '@/hooks/api/useTaskPullRequests';
 import { useActiveCommands } from '@/hooks/useActiveCommands';
 import { useBoardDrag } from '@/hooks/useBoardDrag';
 import { useCollapsed } from '@/hooks/useCollapsed';
@@ -50,6 +51,7 @@ export function Board({
   const stations = useCollapsed(STATIONS_STORAGE_KEY);
   const rows = useRef<HTMLDivElement>(null);
   const moveTask = useMoveTask();
+  const pullRequests = useBoardPullRequests(teamId, tasks);
   const commands = useActiveCommands();
   const drag = useBoardDrag({
     teamId,
@@ -125,6 +127,7 @@ export function Board({
               station={station}
               place={place}
               tasks={tasks}
+              pullRequests={pullRequests}
               selected={picked}
               landing={drag.landing}
               open={stations.isExpanded(station.id)}

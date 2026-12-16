@@ -17,6 +17,7 @@ import type {
   SeenTeam,
   WorkAccess,
 } from '@work/application/services/work-access.service';
+import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const MERGED = 'https://github.com/acme/api/pull/7';
@@ -111,7 +112,19 @@ const board = (...items: TaskSummary[]): TaskReaderPort => ({
   findInTeam: vi.fn(),
 });
 
-const handleBoard = (tasks: TaskReaderPort, access = seeing()) =>
+const seeingBoard = (seesTasks = true): WorkAccess =>
+  partial<WorkAccess>({
+    standingOn: vi.fn(async () =>
+      TeamStanding.of({
+        seesTeam: seesTasks,
+        actsOnTeam: seesTasks,
+        memberOfTeam: seesTasks,
+      }),
+    ),
+    seenTeam: vi.fn(async () => partial<SeenTeam>({ workspaceId: WORKSPACE })),
+  });
+
+const handleBoard = (tasks: TaskReaderPort, access = seeingBoard()) =>
   new ListBoardPullRequestsHandler(tasks, summaries, access).execute(
     new ListBoardPullRequestsQuery('team_1', 'user_1'),
   );
@@ -147,7 +160,10 @@ describe('ListBoardPullRequestsHandler', () => {
     expect(summaries.of).not.toHaveBeenCalled();
   });
 
-  it('answers with nothing for a team the caller cannot see', async () => {
-    await expect(handleBoard(board(task), seeing(false))).resolves.toBeNull();
+  it('answers with nothing for a caller who does not see the tasks of the team', async () => {
+    const tasks = board(task);
+
+    await expect(handleBoard(tasks, seeingBoard(false))).resolves.toBeNull();
+    expect(tasks.listForTeam).not.toHaveBeenCalled();
   });
 });

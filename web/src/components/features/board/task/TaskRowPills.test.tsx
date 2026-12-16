@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { TaskRowPills } from '@/components/features/board/task/TaskRowPills';
 import type { TaskPullRequest } from '@/lib/pull-request-state';
@@ -40,12 +40,6 @@ const task = (over: Partial<Task> = {}) =>
     ...over,
   });
 
-const state = { data: [] as TaskPullRequest[] };
-
-vi.mock('@/hooks/api/useTaskPullRequests', () => ({
-  useBoardTaskPullRequests: () => ({ data: state.data }),
-}));
-
 const renderIn = (ui: ReactElement) =>
   render(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -53,24 +47,21 @@ const columns = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('[data-slot="task-row-pills"]')?.style
     .gridTemplateColumns;
 
-beforeEach(() => {
-  state.data = [];
-});
-
 describe('TaskRowPills', () => {
   it('shows nothing for a task with no pull request, state or link', () => {
     const { container } = renderIn(
-      <TaskRowPills teamId="team_1" task={task({ pullRequests: [] })} />,
+      <TaskRowPills task={task({ pullRequests: [] })} pullRequests={[]} />,
     );
 
     expect(container).toBeEmptyDOMElement();
   });
 
   it('shows a pill for each pull request, then the state of the task', () => {
-    state.data = URLS.map(pullRequestAt);
-
     renderIn(
-      <TaskRowPills teamId="team_1" task={task({ progress: 'in-progress' })} />,
+      <TaskRowPills
+        task={task({ progress: 'in-progress' })}
+        pullRequests={URLS.map(pullRequestAt)}
+      />,
     );
 
     expect(
@@ -85,10 +76,11 @@ describe('TaskRowPills', () => {
   });
 
   it('lets every pill but the last collapse, the state among them', () => {
-    state.data = URLS.map(pullRequestAt);
-
     const { container } = renderIn(
-      <TaskRowPills teamId="team_1" task={task({ waitingForYou: true })} />,
+      <TaskRowPills
+        task={task({ waitingForYou: true })}
+        pullRequests={URLS.map(pullRequestAt)}
+      />,
     );
 
     expect(columns(container)).toBe(
@@ -99,8 +91,8 @@ describe('TaskRowPills', () => {
   it('keeps a lone state at its full width', () => {
     const { container } = renderIn(
       <TaskRowPills
-        teamId="team_1"
         task={task({ pullRequests: [], progress: 'queued' })}
+        pullRequests={[]}
       />,
     );
 

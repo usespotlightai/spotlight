@@ -143,7 +143,7 @@ vi.mock('@/hooks/api/useTasks', () => ({
   }),
 }));
 vi.mock('@/hooks/api/useTaskPullRequests', () => ({
-  useBoardTaskPullRequests: () => ({ data: [] }),
+  useBoardPullRequests: () => new Map(),
 }));
 
 vi.mock('@/hooks/api/useAddTask', () => ({

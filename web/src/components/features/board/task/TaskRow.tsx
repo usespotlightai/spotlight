@@ -13,11 +13,13 @@ import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useFocusWithin } from '@/hooks/useFocusWithin';
 import { useMenuActions } from '@/hooks/useMenuActions';
+import type { TaskPullRequest } from '@/lib/pull-request-state';
 import { createdOn, type Task } from '@/lib/task';
 import { cn } from '@/lib/utils';
 
 type TaskRowProps = {
   task: Task;
+  pullRequests: readonly TaskPullRequest[];
   teamId: string;
   to: string;
   stateTo?: string;
@@ -32,6 +34,7 @@ type TaskRowProps = {
 
 export function TaskRow({
   task,
+  pullRequests,
   teamId,
   to,
   stateTo,
@@ -128,7 +131,11 @@ export function TaskRow({
           <TaskLinkChips task={task} />
         </span>
 
-        <TaskRowPills teamId={teamId} task={task} stateTo={stateTo} />
+        <TaskRowPills
+          task={task}
+          pullRequests={pullRequests}
+          stateTo={stateTo}
+        />
 
         <CommandScope active={focused || hovered} rank={hovered ? 3 : 2}>
           <AssigneePicker teamId={teamId} task={task} className="-ml-1" />

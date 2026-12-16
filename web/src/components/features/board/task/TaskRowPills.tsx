@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { TaskLinkChips } from '@/components/features/board/task/TaskLinkChips';
 import { TaskPullRequestPill } from '@/components/features/board/task/TaskPullRequestPill';
 import { TaskState } from '@/components/features/board/task/TaskState';
-import { useBoardTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
+import type { TaskPullRequest } from '@/lib/pull-request-state';
 import { showsState, type Task } from '@/lib/task';
 
 const columnsOf = (count: number): string =>
@@ -12,13 +12,16 @@ const columnsOf = (count: number): string =>
     : 'max-content';
 
 type TaskRowPillsProps = {
-  teamId: string;
   task: Task;
+  pullRequests: readonly TaskPullRequest[];
   stateTo?: string;
 };
 
-export function TaskRowPills({ teamId, task, stateTo }: TaskRowPillsProps) {
-  const { data: pullRequests = [] } = useBoardTaskPullRequests(teamId, task);
+export function TaskRowPills({
+  task,
+  pullRequests,
+  stateTo,
+}: TaskRowPillsProps) {
   const pills: { key: string; pill: ReactNode }[] = [
     ...pullRequests.map((pullRequest) => ({
       key: pullRequest.url,

@@ -72,12 +72,13 @@ export class ListBoardPullRequestsHandler implements QueryHandlerPort<
   ): Promise<BoardPullRequestDto[] | null> {
     try {
       const teamId = TeamId.of(query.teamId);
-      const team = await this.access.seenTeam(
-        teamId,
-        UserId.of(query.viewerId),
-      );
+      const viewer = UserId.of(query.viewerId);
+      const [standing, team] = await Promise.all([
+        this.access.standingOn(teamId, viewer),
+        this.access.seenTeam(teamId, viewer),
+      ]);
 
-      if (!team) {
+      if (!standing.seesTasks || !team) {
         return null;
       }
 

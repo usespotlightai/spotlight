@@ -1,18 +1,24 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
 import {
+  type BoardPullRequestResponseDto,
   listBoardPullRequests,
   listTaskPullRequests,
   type TaskPullRequestResponseDto,
 } from '@/lib/api';
 import { useLivePoll } from '@/lib/live';
 import { required } from '@/lib/required';
+import type { Task } from '@/lib/task';
 
 const taskPullRequestKeys = {
   forTask: (taskId?: string) =>
     ['pull-requests', 'task', taskId ?? null] as const,
-  forBoard: (teamId?: string) =>
-    ['pull-requests', 'board', teamId ?? null] as const,
+  forBoard: (teamId: string | undefined, linked: readonly string[]) =>
+    ['pull-requests', 'board', teamId ?? null, linked] as const,
 };
 
 const POLL_MS = 30_000;
@@ -37,23 +43,42 @@ export function useTaskPullRequests(
   });
 }
 
-export function useBoardTaskPullRequests(
-  teamId: string | undefined,
-  task: { id: string; pullRequests: readonly string[] },
-): UseQueryResult<TaskPullRequestResponseDto[]> {
-  const livePollMs = useLivePoll(POLL_MS);
+const NONE: ReadonlyMap<string, readonly TaskPullRequestResponseDto[]> =
+  new Map();
 
-  return useQuery({
-    queryKey: taskPullRequestKeys.forBoard(teamId),
-    enabled: Boolean(teamId) && task.pullRequests.length > 0,
+const byTask = (
+  pullRequests: readonly BoardPullRequestResponseDto[],
+): ReadonlyMap<string, readonly TaskPullRequestResponseDto[]> => {
+  const grouped = new Map<string, TaskPullRequestResponseDto[]>();
+
+  for (const each of pullRequests) {
+    grouped.set(each.taskId, [...(grouped.get(each.taskId) ?? []), each]);
+  }
+
+  return grouped;
+};
+
+export function useBoardPullRequests(
+  teamId: string | undefined,
+  tasks: readonly Pick<Task, 'pullRequests'>[],
+): ReadonlyMap<string, readonly TaskPullRequestResponseDto[]> {
+  const livePollMs = useLivePoll(POLL_MS);
+  const linked = tasks.flatMap((task) => task.pullRequests).toSorted();
+
+  const { data } = useQuery({
+    queryKey: taskPullRequestKeys.forBoard(teamId, linked),
+    enabled: Boolean(teamId) && linked.length > 0,
     refetchInterval: livePollMs,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const { data } = await listBoardPullRequests({
+      const { data: found } = await listBoardPullRequests({
         path: { teamId: required(teamId) },
         throwOnError: true,
       });
-      return data;
+      return found;
     },
-    select: (all) => all.filter((each) => each.taskId === task.id),
+    select: byTask,
   });
+
+  return data ?? NONE;
 }
