@@ -66,8 +66,8 @@ const as = (user: string) => ({
 });
 
 // A team with a line and a work station, and the people seated on it; its judge is whatever the test sets.
-const aTeam = async (name: string) => {
-  const id = `${name}-${randomUUID().slice(0, 8)}`;
+const aTeam = async () => {
+  const id = randomUUID();
   const seat = await seatTeam(db, id);
   const lineId = randomUUID();
   const stationId = randomUUID();
@@ -161,7 +161,7 @@ afterAll(async () => {
 
 describe('a team judge set in Terraform', () => {
   it('reads as the team’s judge, shaped by its profile, and judges a codex run on claude-code with its model', async () => {
-    const team = await aTeam('judged');
+    const team = await aTeam();
 
     await created(team.owner, `teams/${team.id}/harness-profiles`, CAREFUL);
     await created(team.owner, `teams/${team.id}/team-judges`, JUDGE);
@@ -213,7 +213,10 @@ describe('a team judge set in Terraform', () => {
         ).find((each) => each.status !== 'ordered') ?? null,
     );
 
-    expect(session.status).toBe('queued');
+    expect({ status: session.status, failure: session.failure }).toEqual({
+      status: 'queued',
+      failure: null,
+    });
     expect(session.key).toMatch(/^change-judging:/);
 
     const run = present(
@@ -233,7 +236,7 @@ describe('a team judge set in Terraform', () => {
 
 describe('a team with no judge', () => {
   it('is refused a replay check before anything starts, with the sentence that says what to do', async () => {
-    const team = await aTeam('unjudged');
+    const team = await aTeam();
 
     const answered = await as(team.owner).post(
       `/api/teams/${team.id}/replay-checks`,
@@ -272,7 +275,7 @@ describe('a team with no judge', () => {
   });
 
   it('says judging is held where the station is searched and calibrated', async () => {
-    const team = await aTeam('held');
+    const team = await aTeam();
 
     const answered = await as(team.owner).get(
       `/api/teams/${team.id}/stations/${team.stationId}/searchability`,
