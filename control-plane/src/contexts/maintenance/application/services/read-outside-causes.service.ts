@@ -112,7 +112,6 @@ export class ReadOutsideCauses implements PendingJobsPort {
       outcomes.push(outcome);
     }
 
-    // One that lost a race to another writer is read again on the next pass: resting the whole queue for it would hold up every team's send-backs.
     const left = outcomes.filter(
       (each) => each === 'held' || each === 'stuck',
     ).length;
