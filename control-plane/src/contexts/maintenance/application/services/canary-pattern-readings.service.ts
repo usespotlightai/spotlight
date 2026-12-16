@@ -12,7 +12,12 @@ export interface CanaryPatternRuns {
   readonly patternId: PatternId;
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
-  readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
+  // against: the live arm's runs a variant run is compared with where the signal compares.
+  readonly runs: readonly {
+    readonly runId: RunId;
+    readonly taskId: TaskId;
+    readonly against?: readonly RunId[];
+  }[];
 }
 
 export interface CanaryPatternRead {

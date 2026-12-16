@@ -116,8 +116,11 @@ export class PatternSignals {
     const measures = fromJournal
       ? new Map<string, RunMeasure>()
       : await this.measures.of([
-          ...runIds,
-          ...read.runs.flatMap((each) => each.against ?? []),
+          ...new Map(
+            [...runIds, ...read.runs.flatMap((each) => each.against ?? [])].map(
+              (each) => [each.value, each],
+            ),
+          ).values(),
         ]);
     const scored = new Map<string, boolean | null>();
 

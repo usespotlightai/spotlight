@@ -76,6 +76,33 @@ export const checkPatternRunsOf = (
           : [],
       );
 
+/**
+ * The change's runs to score, each held to the live config's runs of its task
+ * where the signal compares, as a search holds a candidate's replay to the
+ * seed: a cost pattern then shows until the run costs clearly less than the
+ * live config's run of the same task, not a fixed amount.
+ */
+export const checkPatternComparisonsOf = (
+  aim: PatternAim,
+  change: ReplayOutcome | null,
+  live: ReplayOutcome | null,
+): {
+  readonly run: RunId;
+  readonly taskId: TaskId;
+  readonly against?: readonly RunId[];
+}[] => {
+  const liveRuns = checkPatternRunsOf(aim, live);
+
+  return checkPatternRunsOf(aim, change).map((each) => {
+    const against = liveRuns
+      .filter((other) => other.taskId.equals(each.taskId))
+      .map((other) => other.run);
+
+    // With no live run of its task to compare with, the run is held to the absolute bar.
+    return against.length > 0 ? { ...each, against } : each;
+  });
+};
+
 // ended: both the change's and the live config's replays ended, so every run of the pattern's tasks that will be scored was. liveUnstarted: the tasks of the live config's runs whose agent never started.
 export const checkPatternReadingOf = (input: {
   readonly aim: PatternAim;

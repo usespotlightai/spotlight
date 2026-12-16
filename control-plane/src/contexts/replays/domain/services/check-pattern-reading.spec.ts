@@ -1,4 +1,5 @@
 import {
+  checkPatternComparisonsOf,
   checkPatternReadingOf,
   checkPatternRunsOf,
   replayEnded,
@@ -166,6 +167,33 @@ describe('the runs of a check read on its pattern (R7-5)', () => {
 
     expect(checkPatternRunsOf(claimed, outcome([entry(0)]))).toEqual([]);
     expect(checkPatternRunsOf(aim, null)).toEqual([]);
+  });
+
+  it('holds each run of the change to the live config’s runs of its task, and to the absolute bar where the task has none (R11-P2-71)', () => {
+    const ran = (n: number, id: string) => ({
+      ...entry(n),
+      run: RunId.of(id),
+    });
+
+    expect(
+      checkPatternComparisonsOf(
+        aim,
+        outcome([ran(0, 'change_0'), ran(1, 'change_1')]),
+        outcome([
+          ran(0, 'live_0a'),
+          ran(0, 'live_0b'),
+          ran(2, 'live_2'),
+          ran(9, 'live_9'),
+        ]),
+      ),
+    ).toEqual([
+      {
+        run: RunId.of('change_0'),
+        taskId: task(0),
+        against: [RunId.of('live_0a'), RunId.of('live_0b')],
+      },
+      { run: RunId.of('change_1'), taskId: task(1) },
+    ]);
   });
 
   it('counts a replay as ended once it is no longer queued or running', () => {

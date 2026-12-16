@@ -5,7 +5,10 @@ import { StopReplayCheckCommand } from '@replays/application/commands/stop-repla
 import type { ReplayCheckStartedOutcome } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
 import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
-import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
+import type {
+  PatternSignalsPort,
+  SignalRunsRequest,
+} from '@replays/application/ports/pattern-signals.port';
 import type {
   LiveStartingHook,
   PlannedHookReading,
@@ -148,14 +151,19 @@ let pulled: FakePulledChanges;
 let aimed: SearchedPattern | null;
 // The runs that show the pattern, by run id.
 let showing: Set<string>;
+// The runs each scoring asked about, with the runs each was compared with.
+let scoredRuns: SignalRunsRequest['runs'][];
 const signals: PatternSignalsPort = {
-  scored: async ({ runs }) =>
-    new Map(
+  scored: async ({ runs }) => {
+    scoredRuns.push(runs);
+
+    return new Map(
       runs.map((each) => [
         each.runId,
         showing.has(each.runId) ? ('shown' as const) : ('clear' as const),
       ]),
-    ),
+    );
+  },
 };
 const aims: PatternAimsPort = {
   ofPattern: async () => ({ kind: 'unknown' }),
@@ -388,6 +396,7 @@ beforeEach(() => {
   memory = new InMemoryReplays();
   aimed = null;
   showing = new Set();
+  scoredRuns = [];
   suppliers = new FakeSuppliers();
   checks = new InMemoryChecks(memory.events);
   validated = [];
@@ -1575,6 +1584,51 @@ describe('StopFailedChecks', () => {
       undecidedBecause: 'pattern-not-reproduced',
       pattern: { verdict: 'not-reproduced' },
     });
+  });
+
+  it('holds the change’s runs to the live config’s runs of the same task, and the live config’s to none (R11-P2-71)', async () => {
+    const set = keptAtStation();
+    const [, first, second] = set.entries;
+    aimed = {
+      code: '{"mode":"cost-outlier","amount":5,"currency":"USD","times":4}',
+      shows: 'The run costs twice what the station spent per run',
+      gate: 'yes',
+      tasks: [first.taskId.value, second.taskId.value],
+      runs: [],
+    };
+    const id = idOf(await start());
+
+    await startingBaselines();
+    const baseline = present(
+      [...memory.replays.values()].find((each) => each.baseline),
+    );
+    let n = 0;
+    memory.replays.set(
+      baseline.id.value,
+      replayedAs(
+        baseline,
+        () => 'completed',
+        1,
+        'USD',
+        undefined,
+        () => RunId.of(`live_run_${n++}`),
+      ),
+    );
+    await finished(ownReplayOf(id));
+    scoredRuns = [];
+    await read(id);
+
+    expect(scoredRuns).toHaveLength(2);
+    const [change, live] = scoredRuns;
+    const liveOf = (task: string) =>
+      live.filter((each) => each.taskId === task).map((each) => each.runId);
+
+    expect(change).toHaveLength(2);
+    for (const each of change) {
+      expect(each.against).toEqual(liveOf(each.taskId));
+      expect(each.against?.length).toBeGreaterThan(0);
+    }
+    expect(live.every((each) => each.against === undefined)).toBe(true);
   });
 
   it('stops the rest of a check’s replay once more tasks regressed than its threshold allows', async () => {

@@ -10,6 +10,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import { baselineFor } from '@replays/domain/services/baseline';
 import {
   type CheckPatternReading,
+  checkPatternComparisonsOf,
   checkPatternReadingOf,
   checkPatternRunsOf,
   replayEnded,
@@ -27,6 +28,8 @@ import { unstartedTasksOf } from '@replays/domain/services/started-runs';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export interface EvaluatedCheck {
   readonly evaluation: CheckEvaluation;
@@ -83,7 +86,7 @@ export class CheckEvaluations {
     };
   }
 
-  // The change's and the live config's runs of the pattern's tasks, each scored on the pattern's signal.
+  // The change's and the live config's runs of the pattern's tasks, each scored on the pattern's signal; the change's held to the live config's runs of the same task.
   private async patternOf(
     check: ReplayCheck,
     change: ReplayOutcome | null,
@@ -97,8 +100,12 @@ export class CheckEvaluations {
 
     return checkPatternReadingOf({
       aim,
-      change: await this.signalled(check, aim, change),
-      live: await this.signalled(check, aim, live),
+      change: await this.signalled(
+        check,
+        aim,
+        checkPatternComparisonsOf(aim, change, live),
+      ),
+      live: await this.signalled(check, aim, checkPatternRunsOf(aim, live)),
       ended: replayEnded(change) && replayEnded(live),
       liveUnstarted: unstartedTasksOf(live),
     });
@@ -107,10 +114,12 @@ export class CheckEvaluations {
   private async signalled(
     check: ReplayCheck,
     aim: PatternAim,
-    outcome: ReplayOutcome | null,
+    ran: readonly {
+      readonly run: RunId;
+      readonly taskId: TaskId;
+      readonly against?: readonly RunId[];
+    }[],
   ): Promise<readonly SignalledRun[]> {
-    const ran = checkPatternRunsOf(aim, outcome);
-
     if (ran.length === 0) {
       return [];
     }
@@ -123,6 +132,9 @@ export class CheckEvaluations {
         runs: ran.map((each) => ({
           runId: each.run.value,
           taskId: each.taskId.value,
+          ...(each.against
+            ? { against: each.against.map((run) => run.value) }
+            : {}),
         })),
       });
 
