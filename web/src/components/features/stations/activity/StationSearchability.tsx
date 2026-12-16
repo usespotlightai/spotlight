@@ -67,10 +67,7 @@ export function StationSearchability({
 
   if (
     reasons.length === 0 &&
-    raise === null &&
-    judgeWait === null &&
-    paused === null &&
-    held === null
+    [raise, judgeWait, paused, held].every((each) => each === null)
   ) {
     return null;
   }
@@ -143,30 +140,46 @@ export function StationSearchability({
         />
       )}
       {paused !== null && (
-        <AttentionRow
-          icon={
-            <CirclePause
-              aria-hidden
-              className={cn(
-                ATTENTION_ICON,
-                'text-amber-600 dark:text-amber-400',
-              )}
-            />
-          }
-          title={paused.note}
-          detail={paused.todo}
-          action={
-            paused.raise === null ? undefined : (
-              <ProposeCeilingRaise
-                teamId={teamId}
-                stationId={targetStation.stationId}
-                raise={paused.raise}
-              />
-            )
-          }
+        <PausedCalibration
+          paused={paused}
+          teamId={teamId}
+          stationId={targetStation.stationId}
         />
       )}
     </ul>
+  );
+}
+
+// The station's calibration paused short of its budget, with a raise to propose when its ceiling is written.
+function PausedCalibration({
+  paused,
+  teamId,
+  stationId,
+}: {
+  paused: NonNullable<StationSearchabilityResponseDto['paused']>;
+  teamId: string;
+  stationId: string;
+}) {
+  return (
+    <AttentionRow
+      icon={
+        <CirclePause
+          aria-hidden
+          className={cn(ATTENTION_ICON, 'text-amber-600 dark:text-amber-400')}
+        />
+      }
+      title={paused.note}
+      detail={paused.todo}
+      action={
+        paused.raise === null ? undefined : (
+          <ProposeCeilingRaise
+            teamId={teamId}
+            stationId={stationId}
+            raise={paused.raise}
+          />
+        )
+      }
+    />
   );
 }
 
