@@ -40,7 +40,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         throw new ReplayCheckUnconfiguredError(station.lineKey);
       }
 
-      const { plan, refusal, raise } = planning;
+      const { plan, refusal, raise, resumes } = planning;
       const open = raise
         ? await this.pullRequests.raisesAt(set.station.stationId)
         : [];
@@ -58,6 +58,11 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         needed: plan.needed && moneyView(plan.needed),
         refusal: refusal && calibrationPlanRefusal(refusal),
         raise: ceilingRaiseView(raise, open),
+        resumes: resumes && {
+          replayId: resumes.replayId.value,
+          runs: resumes.runs,
+          needed: resumes.needed && moneyView(resumes.needed),
+        },
         judge: judgeStatusOf(judge),
       };
     } catch (error) {

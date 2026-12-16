@@ -65,6 +65,8 @@ export interface RunningCalibrationDto {
   readonly startedAt: string;
   readonly spent: MoneyDto;
   readonly ceiling: MoneyDto;
+  // Since when it waits at its ceiling for its budget; null while it replays.
+  readonly pausedAt: string | null;
 }
 
 export interface EndedCalibrationDto {

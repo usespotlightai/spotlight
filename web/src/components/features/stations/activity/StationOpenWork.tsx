@@ -12,8 +12,8 @@ import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
 import {
-  CALIBRATION_TITLE,
   calibrationDetailOf,
+  calibrationTitleOf,
   capsOpenWork,
   checkDetailOf,
   checkPlanOf,
@@ -165,7 +165,7 @@ function OpenWorkRow({
       return (
         <AttentionRow
           icon={<FlaskConical aria-hidden className={ICON} />}
-          title={CALIBRATION_TITLE}
+          title={calibrationTitleOf(work.calibration)}
           detail={calibrationDetailOf(work.calibration)}
           action={
             <StopRunning

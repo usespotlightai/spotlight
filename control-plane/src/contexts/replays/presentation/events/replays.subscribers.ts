@@ -35,6 +35,7 @@ import type { RequestReplayJudging } from '@replays/application/services/request
 import type { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
 import type { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
 import type { RequestReplaySideBySideJudging } from '@replays/application/services/request-replay-side-by-side-judging.service';
+import type { ResumePausedCalibrations } from '@replays/application/services/resume-paused-calibrations.service';
 import type { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import type { SizeSeedCalibrations } from '@replays/application/services/size-seed-calibrations.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -235,6 +236,7 @@ export interface ReplaysReactions {
   readonly releasingHeldJudgings: ReleaseHeldJudgings;
   readonly stoppingReplaysOfChangedJudge: StopReplaysOfChangedJudge;
   readonly judgingOwnWork: JudgeOwnWork;
+  readonly resumingPaused: ResumePausedCalibrations;
 }
 
 const requestedAReplay = (event: {
@@ -676,6 +678,16 @@ export const replaysSubscribers = (
         LineId.of(event.lineId),
         event.deleted,
       ),
+    { callsOut: true },
+  ),
+  subscribing<LineChangedIntegrationEvent>(
+    'replays.resume-paused-calibrations-of-changed-line',
+    [LINE_CHANGED],
+    async (event) => {
+      if (!event.deleted) {
+        await reactions.resumingPaused.lineChanged(LineId.of(event.lineId));
+      }
+    },
     { callsOut: true },
   ),
   subscribing<ReplaySpendChanged>(

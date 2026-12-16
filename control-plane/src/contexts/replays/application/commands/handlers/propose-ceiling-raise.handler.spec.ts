@@ -128,6 +128,7 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
         written: usd(10),
         needed: usd(45.5),
       }),
+      resumes: null,
     };
 
     expect(await propose('replay_check')).toMatchObject({
@@ -154,6 +155,7 @@ describe('ProposeCeilingRaiseHandler (R11 F1)', () => {
       }),
       refusal: null,
       raise: suppliers.lines.threshold.raiseTo(usd(21.4)),
+      resumes: null,
     };
 
     expect(await propose('replay_check', true, 31.82)).toMatchObject({

@@ -1,5 +1,9 @@
-import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import {
+  A_JUDGE_PROFILE,
+  judgesReading,
+} from '@replays/application/ports/judges.fake-spec';
 import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import {
   calibrationsFor,
   FakeJudgedRuns,
@@ -45,6 +49,7 @@ import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
+import { TeamJudge } from '@replays/domain/value-objects/team-judge.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -2009,5 +2014,139 @@ describe('a seed its search’s end cut short', () => {
       kind: 'stale',
       calibration: { replayId: ReplayId.of('replay_before') },
     });
+  });
+});
+
+describe('a calibration paused at its ceiling', () => {
+  const written = (ceiling: number) =>
+    ReplayThreshold.of({
+      maxRegressions: 0,
+      ceiling,
+      currency: 'USD',
+      minGain: 0.05,
+    });
+
+  // Started under a 5 USD ceiling at 0.10 USD a run, its runs cost 0.50 USD: it pauses once they spent the ceiling.
+  const pausedOne = async (calibrations: ReplayCalibrations) => {
+    suppliers.lines.threshold = written(5);
+    memory.liveRunsOfConfig = {
+      onConfig: 20,
+      onOtherConfigs: 0,
+      latestCosts: Array.from({ length: 20 }, () => Money.of(0.1, 'USD')),
+      newestAt: null,
+    };
+
+    const started = await calibrations.start(SET, BY);
+    let replay = present(
+      started.outcome === 'started'
+        ? await memory.replayRepository.find(started.replayId)
+        : null,
+    );
+    const ids = runIds();
+
+    while (replay.isDispatching) {
+      const reserving = replay.reserving(slots(1), ids, NOW);
+      const run = present(reserving.runsInFlight[0]);
+
+      replay = reserving
+        .confirm(run, FINGERPRINT, NOW)
+        .recordRunEnd(run, endOf('completed'))
+        .recordReview(run, PASSED, null, later(60_000))
+        .measure(run, measuresOf(0.5, 60_000, 10), later(61_000))
+        .recordVerdict(run, REFERENCE_MET, later(62_000));
+    }
+
+    await memory.replayRepository.save(replay);
+
+    return replay;
+  };
+
+  it('pauses with the runs it read, and a start says what it needs rather than starting another', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const paused = await pausedOne(calibrations);
+
+    expect(paused.current).toBe('paused');
+    expect(paused.judgedRuns).toBe(10);
+
+    const refused = await calibrations.start(SET, BY);
+
+    expect(refused).toMatchObject({
+      outcome: 'paused',
+      pause: { kind: 'ceiling', ceiling: Money.ceiling(5, 'USD') },
+    });
+    expect(memory.replays.size).toBe(1);
+    expect((await calibrations.pauseOf(SET))?.replayId).toEqual(paused.id);
+    expect((await calibrations.planOf(SET))?.resumes).toMatchObject({
+      replayId: paused.id,
+      runs: 14,
+    });
+  });
+
+  it('resumes the paused one once its ceiling is raised, under that ceiling, keeping what it read', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const paused = await pausedOne(calibrations);
+
+    suppliers.lines.threshold = written(50);
+
+    expect(await calibrations.start(SET, BY)).toEqual({
+      outcome: 'resumed',
+      replayId: paused.id,
+    });
+
+    const resumed = present(await memory.replayRepository.find(paused.id));
+
+    expect(resumed.current).toBe('queued');
+    expect(resumed.ceiling).toEqual(Money.ceiling(50, 'USD'));
+    expect(resumed.judgedRuns).toBe(10);
+    expect(memory.replays.size).toBe(1);
+  });
+
+  it('ends it judge-changed, and starts afresh, once the team’s judge changed while it was paused', async () => {
+    const paused = await pausedOne(
+      calibrationsFor(memory, suppliers, REFUSING),
+    );
+
+    suppliers.lines.threshold = written(50);
+
+    const another = calibrationsFor(
+      memory,
+      suppliers,
+      REFUSING,
+      undefined,
+      judgesReading(() => ({
+        status: 'set',
+        judge: TeamJudge.of({
+          harness: 'claude-code',
+          profile: 'careful',
+          model: 'claude-fable-5',
+          effort: 'high',
+        }),
+        profile: A_JUDGE_PROFILE,
+      })),
+    );
+
+    expect((await another.start(SET, BY)).outcome).toBe('started');
+    expect(
+      present(await memory.replayRepository.find(paused.id)).stoppedBecause,
+    ).toBe('judge-changed');
+    expect(memory.replays.size).toBe(2);
+  });
+
+  it('ends it stale, and starts afresh, once the station’s config changed while it was paused', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const paused = await pausedOne(calibrations);
+
+    suppliers.lines.threshold = written(50);
+    const live = await suppliers.candidates.live();
+
+    suppliers.candidates.live = async () =>
+      live && { ...live, fingerprint: StationFingerprint.of('f'.repeat(64)) };
+
+    const started = await calibrations.start(SET, BY);
+
+    expect(
+      present(await memory.replayRepository.find(paused.id)).stoppedBecause,
+    ).toBe('stale');
+    expect(started.outcome).not.toBe('resumed');
   });
 });

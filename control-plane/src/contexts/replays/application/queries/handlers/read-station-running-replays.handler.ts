@@ -159,11 +159,16 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     };
   }
 
-  // The station's newest calibration while it replays: one outside a search, or a seed its search kept.
+  // The station's newest calibration while it replays or is paused at its ceiling: one outside a search, or a seed its search kept.
   private async calibrationAt(
     stationId: StationId,
   ): Promise<RunningCalibrationDto | null> {
-    const dispatching = await this.replays.dispatchingAtStation(stationId);
+    const dispatching = [
+      ...(await this.replays.dispatchingAtStation(stationId)),
+      ...(await this.replays.paused()).filter((each) =>
+        each.station.stationId.equals(stationId),
+      ),
+    ];
     const searches = await this.searches.findMany(
       dispatching.flatMap((each) => (each.searchId ? [each.searchId] : [])),
     );
@@ -189,6 +194,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
         ),
       ),
       ceiling: moneyView(replay.ceiling),
+      pausedAt: replay.pausedAt?.toISOString() ?? null,
     };
   }
 

@@ -888,6 +888,8 @@ export class InMemoryReplays {
         )[0] ?? null,
     unconfirmed: async () =>
       [...this.replays.values()].filter((each) => each.unconfirmed.length > 0),
+    paused: async () =>
+      [...this.replays.values()].filter((each) => each.isPaused),
     add: async (replay) => {
       this.events.push(...replay.pullEvents());
       this.replays.set(replay.id.value, replay);
@@ -1598,6 +1600,7 @@ export const calibrationsFor = (
     { at: async () => memory.stationThemes },
     judges,
     memory.months(),
+    memory.replaySpendRepository,
   );
 
 // Reads a judging session keyed `change-judging:<run>:…`, as the change judge publishes them, back to its run.

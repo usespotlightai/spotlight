@@ -25,6 +25,7 @@ import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-re
 import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
+import { ReplayResumed } from '@replays/domain/events/replay-resumed.event';
 import { ReplaySetCreated } from '@replays/domain/events/replay-set-created.event';
 import { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted.event';
 import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
@@ -217,6 +218,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   OwnWorkJudged,
   OwnWorkRechecked,
   ReplayStopRequested,
+  ReplayResumed,
   ReplayEnded,
   ReplayLetGoOfSet,
   ReplaySpendChanged,

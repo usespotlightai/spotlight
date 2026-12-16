@@ -565,6 +565,7 @@ const CALIBRATION_PLAN = {
   judging: { amount: 18, currency: 'USD' },
   ceiling: { amount: 40, currency: 'USD' },
   needed: null,
+  resumes: null,
   refusal: null,
   judge: {
     judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
@@ -1396,6 +1397,7 @@ describe('Station', () => {
           startedAt: '2026-12-03T00:10:00.000Z',
           spent: { amount: 4.53, currency: 'USD' },
           ceiling: { amount: 6, currency: 'USD' },
+          pausedAt: null,
         },
       });
 
@@ -1476,6 +1478,7 @@ describe('Station', () => {
           startedAt: '2026-12-03T00:10:00.000Z',
           spent: { amount: 4.53, currency: 'USD' },
           ceiling: { amount: 6, currency: 'USD' },
+          pausedAt: null,
         },
       });
 

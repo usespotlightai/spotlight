@@ -94,6 +94,7 @@ export const stationSearchabilityOf = (
     sentBackLack: null,
     raise: null,
     judgeWait: null,
+    paused: null,
     judge: {
       judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',
       heldBecause: null,
@@ -125,6 +126,7 @@ export const calibrationPlanOf = (
   judging: { amount: 14.4, currency: 'USD' },
   ceiling: { amount: 16, currency: 'USD' },
   needed: null,
+  resumes: null,
   refusal: null,
   raise: null,
   judge: {

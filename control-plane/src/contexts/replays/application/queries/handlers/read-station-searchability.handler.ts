@@ -1,3 +1,4 @@
+import type { MoneyDto } from '@replays/application/dto/replays.dto';
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
 import type { JudgesPort } from '@replays/application/ports/judges.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
@@ -6,6 +7,10 @@ import {
   ceilingRaiseView,
   moneyView,
 } from '@replays/application/queries/views/replay-views';
+import {
+  calibrationPauseText,
+  calibrationPauseTodo,
+} from '@replays/application/rendering/calibration-pause.text';
 import { judgeBudgetWaitText } from '@replays/application/rendering/judge-budget-wait.text';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
@@ -22,6 +27,7 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { JudgeBudgetWaitRepository } from '@replays/domain/repositories/judge-budget-wait.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import type { CalibrationPause } from '@replays/domain/services/calibration-resume';
 import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
 import { REPLAY_SET_PICKED_FROM } from '@replays/domain/services/replay-set-refresh';
 import {
@@ -34,6 +40,17 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
+const pausedNeedOf = (pause: CalibrationPause): MoneyDto | null => {
+  switch (pause.kind) {
+    case 'month':
+      return moneyView(pause.needed);
+    case 'ceiling':
+      return moneyView(pause.raiseTo);
+    case 'unpriced':
+      return null;
+  }
+};
+
 export class ReadStationSearchabilityHandler implements QueryHandlerPort<
   ReadStationSearchabilityQuery,
   StationSearchabilityDto
@@ -44,7 +61,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     private readonly configs: StationConfigs,
     private readonly calibrations: Pick<
       ReplayCalibrations,
-      'standard' | 'sentBackLackOf' | 'retryOf'
+      'standard' | 'sentBackLackOf' | 'retryOf' | 'pauseOf'
     >,
     private readonly readiness: Pick<
       CheckSearchReadiness,
@@ -141,6 +158,9 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const judging = judgeStatusOf(
         await this.teamJudges.of(TeamId.of(query.teamId)),
       );
+      const paused = set ? await this.calibrations.pauseOf(set) : null;
+      const pausedRaise =
+        paused?.pause.kind === 'ceiling' ? paused.pause.raise : null;
 
       return {
         stationId: station.stationId.value,
@@ -162,6 +182,19 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
               note: judgeBudgetWaitText(wait),
             }
           : null,
+        paused: paused && {
+          replayId: paused.replayId.value,
+          kind: paused.pause.kind,
+          needed: pausedNeedOf(paused.pause),
+          note: calibrationPauseText(paused.pause),
+          todo: calibrationPauseTodo(paused.pause),
+          raise: ceilingRaiseView(
+            pausedRaise,
+            pausedRaise
+              ? await this.pullRequests.raisesAt(station.stationId)
+              : [],
+          ),
+        },
         judge: judging,
       };
     } catch (error) {

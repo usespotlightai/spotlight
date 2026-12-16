@@ -1,11 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
+  CalibrationPausedText,
   JudgeBudgetWaitText,
   SentBackLackText,
   StationSearchabilityDto,
 } from '@replays/application/dto/station-searchability.dto';
 import type { NotSearchableText } from '@replays/application/rendering/not-searchable.text';
+import {
+  CALIBRATION_PAUSES,
+  type CalibrationPause,
+} from '@replays/domain/services/calibration-resume';
 import {
   CALIBRATION_STATUSES,
   type CalibrationStatus,
@@ -126,6 +131,55 @@ export class JudgeBudgetWaitResponseDto {
   }
 }
 
+export class CalibrationPausedResponseDto {
+  @ApiProperty({ description: 'The paused calibration' })
+  readonly replayId: string;
+
+  @ApiProperty({
+    enum: CALIBRATION_PAUSES,
+    description:
+      'What it waits for: room in the line’s search month for a ceiling Spotlight sizes, a raised written replay_check ceiling, or a priced run of the live config',
+  })
+  readonly kind: CalibrationPause['kind'];
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'What the rest needs of the month, or what the written ceiling must be raised to; none while unpriced',
+  })
+  readonly needed: MoneyResponseDto | null;
+
+  @ApiProperty({
+    description: 'The pause as one sentence to show',
+    example: 'Paused: needs $12.40 more.',
+  })
+  readonly note: string;
+
+  @ApiProperty({
+    description: 'When it resumes, as one sentence',
+    example: 'It resumes once the line’s search month has room.',
+  })
+  readonly todo: string;
+
+  @ApiProperty({
+    type: CeilingRaiseResponseDto,
+    nullable: true,
+    description:
+      'Set while it waits on the written replay_check ceiling: propose raising it with POST …/stations/{stationId}/ceiling-raises',
+  })
+  readonly raise: CeilingRaiseResponseDto | null;
+
+  constructor(paused: CalibrationPausedText) {
+    this.replayId = paused.replayId;
+    this.kind = paused.kind;
+    this.needed = paused.needed && new MoneyResponseDto(paused.needed);
+    this.note = paused.note;
+    this.todo = paused.todo;
+    this.raise = paused.raise && new CeilingRaiseResponseDto(paused.raise);
+  }
+}
+
 export class StationSearchabilityResponseDto {
   @ApiProperty()
   readonly stationId: string;
@@ -186,6 +240,14 @@ export class StationSearchabilityResponseDto {
   })
   readonly judgeWait: JudgeBudgetWaitResponseDto | null;
 
+  @ApiProperty({
+    type: CalibrationPausedResponseDto,
+    nullable: true,
+    description:
+      'Set while a calibration of the station paused at its ceiling waits for its budget. It keeps the runs it read and resumes by itself once its budget allows',
+  })
+  readonly paused: CalibrationPausedResponseDto | null;
+
   @ApiProperty({ type: JudgeStatusResponseDto })
   readonly judge: JudgeStatusResponseDto;
 
@@ -205,6 +267,9 @@ export class StationSearchabilityResponseDto {
     this.judgeWait =
       searchability.judgeWait &&
       new JudgeBudgetWaitResponseDto(searchability.judgeWait);
+    this.paused =
+      searchability.paused &&
+      new CalibrationPausedResponseDto(searchability.paused);
     this.judge = new JudgeStatusResponseDto(searchability.judge);
   }
 }

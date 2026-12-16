@@ -9,11 +9,30 @@ const LATER = new Date('2026-01-01T01:00:00Z');
 const queued = {
   state: 'queued',
   endedAt: null,
+  pausedAt: null,
   stoppedAt: null,
   stoppedBecause: null,
 } as const;
 
 describe('replayStageOf', () => {
+  it('loads a paused calibration with when it paused and no end', () => {
+    expect(replayStageOf({ ...queued, state: 'paused', pausedAt: AT })).toEqual(
+      { kind: 'paused', pausedAt: AT },
+    );
+  });
+
+  it('refuses a paused replay without a pause, or one that says it paused while it is not', () => {
+    expect(() => replayStageOf({ ...queued, state: 'paused' })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      replayStageOf({ ...queued, state: 'running', pausedAt: AT }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      replayStageOf({ ...queued, state: 'paused', pausedAt: AT, endedAt: AT }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('loads a replay still dispatching with no end', () => {
     expect(replayStageOf(queued)).toEqual({ kind: 'queued' });
     expect(replayStageOf({ ...queued, state: 'running' })).toEqual({
@@ -29,6 +48,7 @@ describe('replayStageOf', () => {
       replayStageOf({
         state: 'finished',
         endedAt: AT,
+        pausedAt: null,
         stoppedAt: LATER,
         stoppedBecause: 'insufficient-credits',
       }),
@@ -41,6 +61,7 @@ describe('replayStageOf', () => {
       replayStageOf({
         state: 'stopped',
         endedAt: AT,
+        pausedAt: null,
         stoppedAt: AT,
         stoppedBecause: 'stale',
       }),
@@ -57,6 +78,7 @@ describe('replayStageOf', () => {
         ...queued,
         state: 'stopped',
         endedAt: AT,
+        pausedAt: null,
         stoppedAt: AT,
       }),
     ).toEqual({

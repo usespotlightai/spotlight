@@ -2930,7 +2930,7 @@ export const readStationCalibration = <ThrowOnError extends boolean = false>(opt
 /**
  * Measure the calibration again: replay the whole set with the live config, each run twice, under the ceiling of the line’s replay_check
  *
- * A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged.
+ * A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged. A calibration that paused at its ceiling is resumed instead, keeping the runs it read.
  */
 export const startStationCalibration = <ThrowOnError extends boolean = false>(options: Options<StartStationCalibrationData, ThrowOnError>): RequestResult<StartStationCalibrationResponses, StartStationCalibrationErrors, ThrowOnError> => (options.client ?? client).post<StartStationCalibrationResponses, StartStationCalibrationErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

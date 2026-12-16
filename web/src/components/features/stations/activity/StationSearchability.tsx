@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Info, TriangleAlert } from 'lucide-react';
+import { CirclePause, Info, TriangleAlert } from 'lucide-react';
 
 import {
   ATTENTION_ICON,
@@ -62,12 +62,14 @@ export function StationSearchability({
   const reasons = shownReasons(searchability.data);
   const raise = searchability.data?.raise ?? null;
   const judgeWait = searchability.data?.judgeWait ?? null;
+  const paused = searchability.data?.paused ?? null;
   const held = searchability.data?.judge.heldBecause ?? null;
 
   if (
     reasons.length === 0 &&
     raise === null &&
     judgeWait === null &&
+    paused === null &&
     held === null
   ) {
     return null;
@@ -138,6 +140,30 @@ export function StationSearchability({
           }
           title={judgeWait.note}
           detail="Spotlight looks again once the line changes."
+        />
+      )}
+      {paused !== null && (
+        <AttentionRow
+          icon={
+            <CirclePause
+              aria-hidden
+              className={cn(
+                ATTENTION_ICON,
+                'text-amber-600 dark:text-amber-400',
+              )}
+            />
+          }
+          title={paused.note}
+          detail={paused.todo}
+          action={
+            paused.raise === null ? undefined : (
+              <ProposeCeilingRaise
+                teamId={teamId}
+                stationId={targetStation.stationId}
+                raise={paused.raise}
+              />
+            )
+          }
         />
       )}
     </ul>

@@ -13,6 +13,14 @@ export const calibrationPlanText = (
   plan: CalibrationPlanResponseDto,
 ): string => {
   const ceiling = moneyOf(plan.ceiling);
+  const { resumes } = plan;
+
+  if (resumes !== null) {
+    return resumes.needed === null
+      ? `Resumes the paused calibration: ${counted(resumes.runs, 'run', 'runs')} left.`
+      : `Resumes the paused calibration: ${counted(resumes.runs, 'run', 'runs')} left, about ${moneyOf(resumes.needed)}.`;
+  }
+
   const runs = `${counted(plan.tasks, 'task', 'tasks')}, ${counted(plan.repeats, 'repeat', 'repeats')}: ${plan.runs} runs`;
 
   if (plan.needed !== null) {

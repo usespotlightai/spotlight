@@ -684,6 +684,8 @@ export const replay = pgTable(
     state: replayState('state').notNull(),
     startedAt: timestamptz('started_at').notNull(),
     endedAt: timestamptz('ended_at'),
+    // When a calibration paused at its ceiling; set only while it is paused.
+    pausedAt: timestamptz('paused_at'),
     stoppedAt: timestamptz('stopped_at'),
     stoppedBecause: replayStopCause('stopped_because'),
     version: integer('version').notNull().default(0),

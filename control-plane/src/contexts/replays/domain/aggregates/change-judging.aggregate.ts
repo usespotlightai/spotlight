@@ -347,6 +347,26 @@ export class ChangeJudging
     return this.ended(JudgingFailure.of('stopped-before-judging', now));
   }
 
+  // Its replay resumed past the ceiling that stopped it before a session was asked for: it is judged after all.
+  reopened(now: Date): ChangeJudging {
+    const { progress } = this.state;
+
+    if (
+      progress.kind !== 'failed' ||
+      progress.failure.code !== 'stopped-before-judging'
+    ) {
+      return this;
+    }
+
+    return this.with({
+      queuedAt: now,
+      progress: {
+        kind: CHANGE_JUDGING_LIFECYCLE.next('reopen', progress.kind),
+        job: PendingJob.fresh(),
+      },
+    });
+  }
+
   deadLetter(now: Date): ChangeJudging {
     return this.ended(JudgingFailure.of('interrupted', now));
   }

@@ -9,6 +9,7 @@ import {
   ONE_CLAIM_MARK,
   TWO_CLAIM_MARKS,
 } from '@replays/domain/value-objects/judging-attempt';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -30,6 +31,31 @@ const requestOf = (run: string) => ({
 });
 
 describe('RequestChangeJudging', () => {
+  it('asks again for a judging its replay’s ceiling stopped before any session, once the replay resumed, but not for one that failed otherwise', async () => {
+    const judgings = new InMemoryChangeJudgings();
+    const requests = changeJudgingRequestsFor(judgings);
+    const at = new Date('2026-12-01T00:00:00.000Z');
+
+    await requests.request(requestOf('stopped_1'));
+    await requests.request(requestOf('interrupted_1'));
+    await judgings.save(
+      present(await judgings.of(RunId.of('stopped_1'), 1)).stoppedAtCeiling(at),
+    );
+    await judgings.save(
+      present(await judgings.of(RunId.of('interrupted_1'), 1)).deadLetter(at),
+    );
+
+    await requests.request(requestOf('stopped_1'));
+    await requests.request(requestOf('interrupted_1'));
+
+    expect((await judgings.of(RunId.of('stopped_1'), 1))?.hasPendingJob).toBe(
+      true,
+    );
+    expect(
+      (await judgings.of(RunId.of('interrupted_1'), 1))?.failure?.code,
+    ).toBe('interrupted');
+  });
+
   it('stores the reference the set pinned, and keeps the first one when asked again', async () => {
     const judgings = new InMemoryChangeJudgings();
     const requests = changeJudgingRequestsFor(judgings);

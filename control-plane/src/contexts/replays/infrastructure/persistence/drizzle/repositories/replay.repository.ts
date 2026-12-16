@@ -596,6 +596,10 @@ export class DrizzleReplayRepository implements ReplayRepository {
     );
   }
 
+  paused(): Promise<readonly Replay[]> {
+    return this.withEntries(eq(replay.state, 'paused'));
+  }
+
   dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]> {
     return this.withEntries(
       and(
@@ -723,6 +727,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       state: aggregate.current,
       startedAt: aggregate.startedAt,
       endedAt: aggregate.endedAt,
+      pausedAt: aggregate.pausedAt,
       stoppedAt: aggregate.stoppedAt,
       stoppedBecause: aggregate.stoppedBecause,
     };

@@ -38,7 +38,16 @@ export class RequestChangeJudging {
   // With a claim, each mark of it on the run too, judged on its own against the same reference.
   async request(request: ChangeJudgingRequest): Promise<ChangeJudgingAnswer> {
     await this.transaction.inTransaction(async () => {
-      if (!(await this.judgings.of(request.run, 1))) {
+      const first = await this.judgings.of(request.run, 1);
+
+      if (first) {
+        // A judging the replay's ceiling stopped before any session is asked for again as the replay resumed.
+        const reopened = first.reopened(this.clock.now());
+
+        if (reopened !== first) {
+          await this.judgings.save(reopened);
+        }
+      } else {
         await this.judgings.add(
           ChangeJudging.requested({
             runId: request.run,

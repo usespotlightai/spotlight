@@ -1,0 +1,31 @@
+import type { CalibrationPause } from '@replays/domain/services/calibration-resume';
+import type { Money } from '@replays/domain/value-objects/money.vo';
+
+const money = (of: Money): string =>
+  of.currency === 'USD'
+    ? `$${of.amount.toFixed(2)}`
+    : `${of.amount.toFixed(2)} ${of.currency}`;
+
+// One sentence on what a paused calibration waits for.
+export const calibrationPauseText = (pause: CalibrationPause): string => {
+  switch (pause.kind) {
+    case 'month':
+      return `Paused: needs ${money(pause.needed)} more.`;
+    case 'ceiling':
+      return `Paused: raise its ceiling to ${money(pause.raiseTo)}.`;
+    case 'unpriced':
+      return 'Paused: its runs aren’t priced yet.';
+  }
+};
+
+// One sentence on when it resumes.
+export const calibrationPauseTodo = (pause: CalibrationPause): string => {
+  switch (pause.kind) {
+    case 'month':
+      return 'It resumes once the line’s search month has room.';
+    case 'ceiling':
+      return 'It resumes once the replay_check ceiling is raised.';
+    case 'unpriced':
+      return 'It resumes once a run of the live config is priced.';
+  }
+};

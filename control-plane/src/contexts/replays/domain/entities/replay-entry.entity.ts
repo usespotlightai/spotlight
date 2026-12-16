@@ -696,6 +696,44 @@ export class ReplayEntry {
     return this.isWaiting ? this.with({ notRun: true }) : this;
   }
 
+  // A run its replay's ceiling skipped or cancelled before a runner took it runs again once the replay resumes.
+  get runsOnResume(): boolean {
+    const { unreplayableReason, notRun, end } = this.state;
+
+    return (
+      unreplayableReason === null &&
+      (notRun || end?.result === 'cancelled' || this.isWaiting)
+    );
+  }
+
+  // A run its replay's ceiling left unjudged is judged once the replay resumes, so the run is not paid for twice.
+  get judgedOnResume(): boolean {
+    return (
+      this.hasEnded &&
+      this.state.end?.ending === 'completed' &&
+      this.state.judging?.unjudged === 'stopped-before-judging'
+    );
+  }
+
+  // As a resumed replay takes the entry back: what a run it cancelled spent stays with the entry.
+  resumed(): ReplayEntry {
+    const { run } = this.state;
+
+    if (this.judgedOnResume) {
+      return this.with({ judging: EntryJudging.requested() });
+    }
+    if (!this.runsOnResume || this.isWaiting) {
+      return this;
+    }
+
+    return new ReplayEntry({
+      ...ReplayEntry.waiting(this.state).state,
+      retried: run
+        ? [...this.state.retried, { run, spent: this.ownSpent }]
+        : this.state.retried,
+    });
+  }
+
   ended(end: RunEnd): ReplayEntry {
     return this.state.end || this.state.unreplayableReason !== null
       ? this

@@ -49,6 +49,9 @@ export interface ReplayRepository {
 
   unconfirmed(): Promise<readonly Replay[]>;
 
+  /** The calibrations paused at their ceiling, oldest first. */
+  paused(): Promise<readonly Replay[]>;
+
   add(replay: Replay): Promise<void>;
 
   save(replay: Replay): Promise<void>;

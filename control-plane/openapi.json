@@ -24934,7 +24934,7 @@
         ]
       },
       "post": {
-        "description": "A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged.",
+        "description": "A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged. A calibration that paused at its ceiling is resumed instead, keeping the runs it read.",
         "operationId": "startStationCalibration",
         "parameters": [
           {
@@ -24989,7 +24989,7 @@
             }
           },
           "201": {
-            "description": "The calibration replay started; measuringReplayId names it",
+            "description": "The calibration replay started, or the paused one resumed; measuringReplayId names it",
             "content": {
               "application/json": {
                 "schema": {
@@ -25039,7 +25039,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running",
+            "description": "The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying them twice and judging them (ceiling-too-low), what is left of the line’s search month cannot pay for judging a calibration under a ceiling Spotlight sized (over-month), the station’s paused calibration still waits for its budget (paused), the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52747,6 +52747,7 @@
               "finished",
               "stopped",
               "ceiling-reached",
+              "paused",
               null
             ],
             "nullable": true,
@@ -53838,7 +53839,8 @@
               "running",
               "finished",
               "stopped",
-              "ceiling-reached"
+              "ceiling-reached",
+              "paused"
             ]
           },
           "referenceReplayId": {
@@ -53855,6 +53857,7 @@
               "finished",
               "stopped",
               "ceiling-reached",
+              "paused",
               "gone",
               null
             ],
@@ -54016,7 +54019,8 @@
               "running",
               "finished",
               "stopped",
-              "ceiling-reached"
+              "ceiling-reached",
+              "paused"
             ]
           },
           "fingerprint": {
@@ -54136,6 +54140,7 @@
               "finished",
               "stopped",
               "ceiling-reached",
+              "paused",
               null
             ]
           },
@@ -54911,6 +54916,7 @@
               "finished",
               "stopped",
               "ceiling-reached",
+              "paused",
               null
             ]
           },
@@ -55966,6 +55972,62 @@
           "note"
         ]
       },
+      "CalibrationPausedResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string",
+            "description": "The paused calibration"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "month",
+              "ceiling",
+              "unpriced"
+            ],
+            "description": "What it waits for: room in the line’s search month for a ceiling Spotlight sizes, a raised written replay_check ceiling, or a priced run of the live config"
+          },
+          "needed": {
+            "nullable": true,
+            "description": "What the rest needs of the month, or what the written ceiling must be raised to; none while unpriced",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "The pause as one sentence to show",
+            "example": "Paused: needs $12.40 more."
+          },
+          "todo": {
+            "type": "string",
+            "description": "When it resumes, as one sentence",
+            "example": "It resumes once the line’s search month has room."
+          },
+          "raise": {
+            "nullable": true,
+            "description": "Set while it waits on the written replay_check ceiling: propose raising it with POST …/stations/{stationId}/ceiling-raises",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CeilingRaiseResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayId",
+          "kind",
+          "needed",
+          "note",
+          "todo",
+          "raise"
+        ]
+      },
       "StationSearchabilityResponseDto": {
         "type": "object",
         "properties": {
@@ -56032,6 +56094,16 @@
               }
             ]
           },
+          "paused": {
+            "nullable": true,
+            "description": "Set while a calibration of the station paused at its ceiling waits for its budget. It keeps the runs it read and resumes by itself once its budget allows",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationPausedResponseDto"
+              }
+            ]
+          },
           "judge": {
             "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
@@ -56045,7 +56117,36 @@
           "sentBackLack",
           "raise",
           "judgeWait",
+          "paused",
           "judge"
+        ]
+      },
+      "PausedRestResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string",
+            "description": "The paused calibration a start resumes"
+          },
+          "runs": {
+            "type": "number",
+            "description": "The runs it has left to replay"
+          },
+          "needed": {
+            "nullable": true,
+            "description": "What the rest needs beyond what it spent, runs and judging together; none while that waits on a raised written ceiling or a price",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayId",
+          "runs",
+          "needed"
         ]
       },
       "CalibrationPlanResponseDto": {
@@ -56134,6 +56235,16 @@
               }
             ]
           },
+          "resumes": {
+            "nullable": true,
+            "description": "Set when the station has a calibration paused at its ceiling: a start resumes it, paying only for the runs and judging it has left",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PausedRestResponseDto"
+              }
+            ]
+          },
           "judge": {
             "$ref": "#/components/schemas/JudgeStatusResponseDto"
           }
@@ -56151,6 +56262,7 @@
           "needed",
           "refusal",
           "raise",
+          "resumes",
           "judge"
         ]
       },
@@ -56477,13 +56589,19 @@
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "pausedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Since when it is paused at its ceiling, keeping the runs it read until its budget allows the rest; null while it replays"
           }
         },
         "required": [
           "replayId",
           "startedAt",
           "spent",
-          "ceiling"
+          "ceiling",
+          "pausedAt"
         ]
       },
       "CalibrationRatesResponseDto": {

@@ -40,6 +40,24 @@ export const ceilingStopsJudging = (
   search?.stopReason === 'ceiling-reached' ||
   (soFar?.spent.meets(soFar.ceiling) ?? false);
 
+// What a judging of a run does at its replay's ceiling: starts its session, waits for the replay to resume, or ends unjudged.
+export type JudgingAtCeiling = 'judges' | 'holds' | 'stops';
+
+// A calibration that pauses at its ceiling holds the judging instead, so a run it paid for is judged once it resumes.
+export const judgingAtCeilingOf = (
+  replay: Pick<Replay, 'current' | 'pausesAtCeiling'>,
+  search: Pick<Search, 'stopReason'> | null,
+  soFar: { readonly spent: Money; readonly ceiling: Money } | null,
+): JudgingAtCeiling => {
+  if (!ceilingStopsJudging(replay, search, soFar)) {
+    return 'judges';
+  }
+
+  return replay.pausesAtCeiling && replay.current !== 'ceiling-reached'
+    ? 'holds'
+    : 'stops';
+};
+
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
 // How long a station shows what its last calibration cost once it ended.

@@ -1,3 +1,4 @@
+import { calibrationPauseText } from '@replays/application/rendering/calibration-pause.text';
 import {
   CALIBRATION_HAS_NO_RUNS,
   CALIBRATION_SEARCHING,
@@ -18,6 +19,8 @@ export const calibrationPlanRefusal = (
       return CALIBRATION_SEARCHING;
     case 'measuring':
       return 'A calibration of the station is already running.';
+    case 'paused':
+      return calibrationPauseText(refusal.pause);
     case 'too-few-tasks':
     case 'too-few-sent-back':
     case 'ceiling-too-low':

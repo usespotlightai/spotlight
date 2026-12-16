@@ -1,0 +1,178 @@
+import {
+  type CalibrationResume,
+  calibrationResumeOf,
+  type PausedCalibration,
+  type ResumeTerms,
+} from '@replays/domain/services/calibration-resume';
+import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
+import { judgingCost } from '@replays/domain/services/judging-price';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { plannedRunsCost } from '@replays/domain/value-objects/run-headroom';
+import { describe, expect, it } from 'vitest';
+
+const USD = (amount: number) => Money.of(amount, 'USD');
+
+const JUDGE = 'anthropic/claude-opus-5-5';
+
+const PRICE: ConfigPrice = {
+  kind: 'priced',
+  perRun: USD(0.25),
+  p90: USD(0.25),
+  from: 'replay',
+  judging: USD(0.05),
+};
+
+// Ten tasks twice: twenty runs, ten of them replayed and judged before its ceiling stopped it.
+const PAUSED: PausedCalibration = {
+  runs: 20,
+  tasks: 10,
+  runsLeft: 10,
+  judgedRuns: 10,
+  runsSpent: USD(2.5),
+  judgingSpent: USD(0.5),
+  judgedBy: JUDGE,
+};
+
+const written = (ceiling: number) =>
+  ReplayThreshold.of({
+    maxRegressions: 0,
+    ceiling,
+    currency: 'USD',
+    minGain: 0.05,
+  });
+
+const sized = () =>
+  ReplayThreshold.of({
+    maxRegressions: 0,
+    ceiling: 10,
+    currency: 'USD',
+    minGain: 0.05,
+    ceilingSized: true,
+  });
+
+const inEuros = () =>
+  ReplayThreshold.of({
+    maxRegressions: 0,
+    ceiling: 10,
+    currency: 'EUR',
+    minGain: 0.05,
+  });
+
+const terms = (more: Partial<ResumeTerms> = {}): ResumeTerms => ({
+  paused: PAUSED,
+  sameConfig: true,
+  judge: JUDGE,
+  judging: true,
+  threshold: written(3),
+  price: PRICE,
+  monthLeft: null,
+  searching: false,
+  ...more,
+});
+
+// The rest: the ten runs left, and the forty judgings of twenty runs twice and ten tasks' own work, less the ten it had.
+const REST_RUNS = plannedRunsCost(
+  { perRun: USD(0.25), p90: USD(0.25) },
+  10,
+).roundedUpToCent();
+const REST_JUDGING = judgingCost(USD(0.05), 20 * 2 + 10 - 10);
+const NEEDED = REST_RUNS.plus(REST_JUDGING);
+
+const resumed = (decision: CalibrationResume) =>
+  decision.kind === 'resumes' ? decision : null;
+
+describe('calibrationResumeOf', () => {
+  it('ends it stale once the station’s config or scoring changed while it was paused', () => {
+    expect(calibrationResumeOf(terms({ sameConfig: false }))).toEqual({
+      kind: 'stale',
+    });
+  });
+
+  it('ends it judge-changed once the team’s judge changed while it was paused, before anything else is weighed', () => {
+    expect(
+      calibrationResumeOf(
+        terms({ judge: 'openai/gpt-6', judging: false, price: null }),
+      ),
+    ).toEqual({ kind: 'judge-changed' });
+  });
+
+  it('waits while judging is held, a search measures the station, or the line has no replay_check', () => {
+    expect(calibrationResumeOf(terms({ judging: false })).kind).toBe('waits');
+    expect(calibrationResumeOf(terms({ searching: true })).kind).toBe('waits');
+    expect(calibrationResumeOf(terms({ threshold: null })).kind).toBe('waits');
+  });
+
+  it('stays paused, unpriced, while no run of the live config is priced in its currency', () => {
+    expect(calibrationResumeOf(terms({ price: { kind: 'unpriced' } }))).toEqual(
+      { kind: 'paused', pause: { kind: 'unpriced' } },
+    );
+    expect(calibrationResumeOf(terms({ threshold: inEuros() }))).toEqual({
+      kind: 'paused',
+      pause: { kind: 'unpriced' },
+    });
+  });
+
+  it('asks a written ceiling to be raised to what it spent and what the rest needs, and resumes once it is', () => {
+    const decision = calibrationResumeOf(terms({ threshold: written(3) }));
+    const total = Money.ceiling(
+      Math.ceil(USD(3).plus(NEEDED).amount - 1e-9),
+      'USD',
+    );
+
+    expect(decision).toMatchObject({
+      kind: 'paused',
+      pause: {
+        kind: 'ceiling',
+        raiseTo: total,
+        ceiling: Money.ceiling(3, 'USD'),
+      },
+    });
+    expect(
+      decision.kind === 'paused' && decision.pause.kind === 'ceiling'
+        ? decision.pause.raise?.to
+        : null,
+    ).toEqual(total);
+
+    const raised = resumed(
+      calibrationResumeOf(terms({ threshold: written(total.amount) })),
+    );
+
+    // The written ceiling stays as Terraform set it; the rest pays only for the runs left and the judging they lack.
+    expect(raised?.ceiling).toEqual(total);
+    expect(raised?.needed).toEqual(NEEDED);
+    expect(raised?.judgingPart).toEqual(USD(0.5).plus(REST_JUDGING));
+  });
+
+  it('raises a sized ceiling itself once the line’s month holds the rest, and waits on the month until it does', () => {
+    const short = calibrationResumeOf(
+      terms({ threshold: sized(), monthLeft: USD(1) }),
+    );
+
+    expect(short).toEqual({
+      kind: 'paused',
+      pause: { kind: 'month', needed: NEEDED, left: USD(1) },
+    });
+
+    const roomy = resumed(
+      calibrationResumeOf(terms({ threshold: sized(), monthLeft: USD(50) })),
+    );
+
+    // What it spent and the rest, as a whole amount: one full calibration, not one and a half.
+    expect(roomy?.ceiling).toEqual(
+      Money.ceiling(Math.ceil(USD(3).plus(NEEDED).amount - 1e-9), 'USD'),
+    );
+    expect(roomy?.needed).toEqual(NEEDED);
+  });
+
+  it('prices no judging for a judge with no session priced yet', () => {
+    const decision = resumed(
+      calibrationResumeOf(
+        terms({ threshold: written(50), price: { ...PRICE, judging: null } }),
+      ),
+    );
+
+    expect(decision?.needed).toEqual(REST_RUNS);
+    expect(decision?.judgingPart).toEqual(USD(0.5));
+  });
+});

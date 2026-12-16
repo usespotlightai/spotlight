@@ -18,6 +18,7 @@ import {
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { OwnWorkJudgmentRepository } from '@replays/domain/repositories/own-work-judgment.repository';
+import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -30,6 +31,11 @@ import {
   type CalibrationPlan,
   calibrationPlanOf,
 } from '@replays/domain/services/calibration-plan';
+import {
+  type CalibrationPause,
+  type CalibrationResume,
+  calibrationResumeOf,
+} from '@replays/domain/services/calibration-resume';
 import {
   type CalibrationCaveat,
   type CalibrationGate,
@@ -101,10 +107,7 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import {
-  type Money,
-  wholeCeilingOf,
-} from '@replays/domain/value-objects/money.vo';
+import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -136,7 +139,12 @@ interface LiveKey {
 }
 
 export type CalibrationStart =
-  | { readonly outcome: 'started' | 'measuring'; readonly replayId: ReplayId }
+  | {
+      readonly outcome: 'started' | 'measuring' | 'resumed';
+      readonly replayId: ReplayId;
+    }
+  // A paused calibration of the station waits for its budget; a start takes it up rather than starting afresh.
+  | { readonly outcome: 'paused'; readonly pause: CalibrationPause }
   | {
       readonly outcome: 'no-replay-check' | 'no-runs-to-replay' | 'searching';
     }
@@ -180,7 +188,7 @@ export type CalibrationStart =
     };
 
 // A start the set or the price of its runs refuses, which a plan says before anyone starts it.
-export type UnreadableStart = Extract<
+type UnreadableStart = Extract<
   CalibrationStart,
   {
     readonly outcome:
@@ -196,7 +204,8 @@ export type UnreadableStart = Extract<
 export type PlanRefusal =
   | UnreadableStart
   | { readonly outcome: 'no-runs-to-replay' | 'searching' }
-  | { readonly outcome: 'measuring'; readonly replayId: ReplayId };
+  | { readonly outcome: 'measuring'; readonly replayId: ReplayId }
+  | { readonly outcome: 'paused'; readonly pause: CalibrationPause };
 
 // A plan of a team whose judge cannot judge is refused first: its calibration would judge nothing.
 type CalibrationPlanRefusal =
@@ -208,7 +217,39 @@ export interface CalibrationPlanning {
   readonly refusal: CalibrationPlanRefusal | null;
   // For a written replay_check ceiling too low to calibrate, the raise that would pay for it.
   readonly raise: CeilingRaise | null;
+  // The paused calibration a start takes up, with the runs it has left and what they need; null when a start starts afresh.
+  readonly resumes: PausedRest | null;
 }
+
+interface PausedRest {
+  readonly replayId: ReplayId;
+  readonly runs: number;
+  // Null until the rest can be priced.
+  readonly needed: Money | null;
+}
+
+// A paused calibration of the station and why it still waits, for the station to say.
+export interface StationPause {
+  readonly replayId: ReplayId;
+  readonly pause: CalibrationPause;
+}
+
+const restNeededOf = (resume: CalibrationResume): Money | null => {
+  if (resume.kind === 'resumes') {
+    return resume.needed;
+  }
+  if (resume.kind !== 'paused') {
+    return null;
+  }
+
+  switch (resume.pause.kind) {
+    case 'month':
+      return resume.pause.needed;
+    case 'ceiling':
+    case 'unpriced':
+      return null;
+  }
+};
 
 // The ceiling a calibration starts under, and the replay_check that writes it, or sizes it when unwritten.
 interface Under {
@@ -270,6 +311,7 @@ export class ReplayCalibrations {
     private readonly themes: StationThemesPort,
     private readonly judges: JudgesPort,
     private readonly months: Pick<SearchMonths, 'of'>,
+    private readonly spends: Pick<ReplayJudgeSpendRepository, 'ofReplays'>,
   ) {}
 
   async replayEnded(event: ReplayEnded): Promise<void> {
@@ -955,7 +997,19 @@ export class ReplayCalibrations {
         return { outcome: 'no-replay-check' };
       }
 
-      const refusal = await this.refusalOfStart(
+      const before = await this.refusalBeforeStart(locked);
+
+      if (before) {
+        return before;
+      }
+
+      const taken = await this.takenUpAt(locked, by);
+
+      if (taken) {
+        return taken;
+      }
+
+      const refusal = await this.refusalOfUnreadableStart(
         locked,
         {
           ceiling: sized.ceiling,
@@ -1001,6 +1055,152 @@ export class ReplayCalibrations {
     });
   }
 
+  // A start takes up the station's paused calibration, if it has one: resumed, still paused, or ended because its config or judge changed, after which a start starts afresh.
+  private async takenUpAt(
+    set: ReplaySet,
+    by: ChangeActor,
+  ): Promise<CalibrationStart | null> {
+    const paused = await this.pausedAt(set);
+
+    if (!paused) {
+      return null;
+    }
+    if (!paused.isResumable) {
+      return { outcome: 'measuring', replayId: paused.id };
+    }
+
+    const taken = await this.takeUp(paused, set, by);
+
+    switch (taken.kind) {
+      case 'resumes':
+        return { outcome: 'resumed', replayId: paused.id };
+      case 'paused':
+        return { outcome: 'paused', pause: taken.pause };
+      case 'waits':
+        return { outcome: 'measuring', replayId: paused.id };
+      case 'stale':
+      case 'judge-changed':
+        return null;
+    }
+  }
+
+  /**
+   * The station's calibration paused at its ceiling, or the newest one that ended at its ceiling before pausing
+   * existed, while it still may be taken up; null when there is none.
+   */
+  async pausedAt(set: ReplaySet): Promise<Replay | null> {
+    const { stationId } = set.station;
+    const paused = (await this.replays.paused()).find((each) =>
+      each.station.stationId.equals(stationId),
+    );
+
+    if (paused) {
+      return paused;
+    }
+
+    const last = await this.replays.newestCalibrationEndedAtStationSince(
+      stationId,
+      endedCalibrationsShownSince(this.clock.now()),
+    );
+
+    return last?.current === 'ceiling-reached' && last.isResumable
+      ? last
+      : null;
+  }
+
+  // Whether a paused calibration resumes now, and under what ceiling, from the station's config, judge, price and month as they are.
+  async resumeOf(replay: Replay, set: ReplaySet): Promise<CalibrationResume> {
+    const { lineId, stationId, teamId } = set.station;
+    const config = await this.configs.live(lineId, stationId);
+    const candidate = await this.candidates.find(replay.candidateId);
+    const reading = await this.judges.of(teamId);
+    const threshold = config?.threshold ?? null;
+    const { currency } = replay.ceiling;
+    const judgingSpent = (await this.spends.ofReplays([replay.id]))
+      .map((each) => each.spent)
+      .filter((each) => each.currency === currency)
+      .reduce((sum, each) => sum.plus(each), Money.none(currency));
+
+    return calibrationResumeOf({
+      paused: {
+        runs: replay.entries.length,
+        tasks: replay.originals.length,
+        runsLeft: replay.runsLeft,
+        judgedRuns: replay.judgedRuns,
+        runsSpent: replay.charged,
+        judgingSpent,
+        judgedBy: replay.judgedBy,
+      },
+      sameConfig:
+        config !== null &&
+        candidate !== null &&
+        candidate.fingerprint.equals(config.fingerprint) &&
+        replay.rubricVersion === config.scoring.rubricVersion,
+      judge: judgeOf(reading)?.identity ?? null,
+      judging: judgeIfSet(reading) !== null,
+      threshold,
+      price: await this.priceOf(set, currency),
+      monthLeft: threshold?.ceilingSized
+        ? await this.searchMonthLeftOf(set, config?.search ?? null)
+        : null,
+      searching: (await this.searches.activeAtStation(stationId)) !== null,
+    });
+  }
+
+  /**
+   * Takes a paused calibration up again when its budget allows, or ends it as it ends today when the station's config
+   * or the team's judge changed since it paused, so its reading never mixes configs or judges. One that ended at its
+   * ceiling before pausing existed is only resumed, never ended again.
+   */
+  async takeUp(
+    replay: Replay,
+    set: ReplaySet,
+    by: ChangeActor,
+  ): Promise<CalibrationResume> {
+    const resume = await this.resumeOf(replay, set);
+    const now = this.clock.now();
+    const spotlight = ChangeActor.spotlight(replay.workspaceId);
+
+    switch (resume.kind) {
+      case 'resumes':
+        await this.replays.save(
+          replay.resumed({
+            at: now,
+            ceiling: resume.ceiling,
+            judgingPart: resume.judgingPart,
+            by,
+          }),
+        );
+        break;
+      case 'stale':
+      case 'judge-changed':
+        if (replay.isPaused) {
+          await this.replays.save(replay.stop(now, spotlight, resume.kind));
+        }
+        break;
+      case 'waits':
+      case 'paused':
+        break;
+    }
+
+    return resume;
+  }
+
+  // Why the station's paused calibration still waits, while its budget does not allow the rest; null otherwise.
+  async pauseOf(set: ReplaySet): Promise<StationPause | null> {
+    const paused = await this.pausedAt(set);
+
+    if (!paused?.isResumable) {
+      return null;
+    }
+
+    const resume = await this.resumeOf(paused, set);
+
+    return resume.kind === 'paused'
+      ? { replayId: paused.id, pause: resume.pause }
+      : null;
+  }
+
   // The tasks a calibrating search's seed replays, in its order, until its reading has enough decided ones; the fewest a reading needs when it never has.
   async seedCalibrationTasksOf(
     set: ReplaySet,
@@ -1035,6 +1235,13 @@ export class ReplayCalibrations {
       return null;
     }
 
+    const paused = await this.pausedAt(set);
+
+    // A paused calibration says what it waits for instead; one that ended at its ceiling before pausing existed is retried for the rest only.
+    if (paused?.isPaused) {
+      return null;
+    }
+
     const last = await this.replays.newestCalibrationEndedAtStationSince(
       set.station.stationId,
       endedCalibrationsShownSince(this.clock.now()),
@@ -1043,6 +1250,16 @@ export class ReplayCalibrations {
 
     if (!stop) {
       return null;
+    }
+    if (paused?.id.equals(last.id)) {
+      const resume = await this.resumeOf(paused, set);
+
+      if (resume.kind === 'paused') {
+        return null;
+      }
+      if (resume.kind === 'resumes') {
+        return calibrationRetryOf(stop, resume.needed, resume.needed);
+      }
     }
 
     const price = await this.priceOf(set, last.ceiling.currency);
@@ -1077,14 +1294,45 @@ export class ReplayCalibrations {
     }
 
     const { ceiling } = sized;
-    const startRefusal = await this.refusalOfStart(
-      set,
-      { ceiling, threshold: threshold ?? null, search: config?.search ?? null },
-      price,
-    );
+    const before = await this.refusalBeforeStart(set);
+    const paused = before ? null : await this.pausedAt(set);
+    const resume =
+      paused?.isResumable === true ? await this.resumeOf(paused, set) : null;
+    const resumes =
+      paused && (resume?.kind === 'resumes' || resume?.kind === 'paused')
+        ? {
+            replayId: paused.id,
+            runs: paused.runsLeft,
+            needed: restNeededOf(resume),
+          }
+        : null;
+    const startRefusal: PlanRefusal | null =
+      before ??
+      (paused && !paused.isResumable
+        ? { outcome: 'measuring', replayId: paused.id }
+        : null) ??
+      (resume?.kind === 'paused'
+        ? { outcome: 'paused', pause: resume.pause }
+        : null) ??
+      (resumes
+        ? null
+        : await this.refusalOfUnreadableStart(
+            set,
+            {
+              ceiling,
+              threshold: threshold ?? null,
+              search: config?.search ?? null,
+            },
+            price,
+          ));
     const held = heldBecause(await this.judges.of(set.station.teamId));
     const refusal: CalibrationPlanRefusal | null =
       held !== null ? { outcome: 'judging-held', reason: held } : startRefusal;
+    const pausedRaise =
+      startRefusal?.outcome === 'paused' &&
+      startRefusal.pause.kind === 'ceiling'
+        ? startRefusal.pause.raise
+        : null;
 
     return {
       plan: calibrationPlanOf({
@@ -1101,15 +1349,16 @@ export class ReplayCalibrations {
       }),
       refusal,
       raise:
-        startRefusal?.outcome === 'ceiling-too-low' ? startRefusal.raise : null,
+        startRefusal?.outcome === 'ceiling-too-low'
+          ? startRefusal.raise
+          : pausedRaise,
+      resumes,
     };
   }
 
-  // Why a start would not start a calibration now, in the order a start asks; a plan asks the same, so the two cannot disagree.
-  private async refusalOfStart(
+  // Why a start would not start or resume a calibration now, before it looks at a paused one, in the order a start asks; a plan asks the same, so the two cannot disagree.
+  private async refusalBeforeStart(
     set: ReplaySet,
-    under: Under,
-    price: ConfigPrice | null,
   ): Promise<PlanRefusal | null> {
     if (set.entries.length === 0) {
       return { outcome: 'no-runs-to-replay' };
@@ -1120,11 +1369,7 @@ export class ReplayCalibrations {
 
     const measuring = (await this.statusOf(set))?.measuring ?? null;
 
-    if (measuring) {
-      return { outcome: 'measuring', replayId: measuring };
-    }
-
-    return this.refusalOfUnreadableStart(set, under, price);
+    return measuring ? { outcome: 'measuring', replayId: measuring } : null;
   }
 
   private async refusalOfUnreadableStart(

@@ -4,6 +4,8 @@ export const REPLAY_STATES = [
   'finished',
   'stopped',
   'ceiling-reached',
+  // A station calibration that reached its ceiling unfinished: it holds no runners and resumes once its budget allows.
+  'paused',
 ] as const;
 
 export type ReplayState = (typeof REPLAY_STATES)[number];

@@ -1,8 +1,33 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
-import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import type {
+  CalibrationPlanDto,
+  PausedRestDto,
+} from '@replays/application/dto/calibration-plan.dto';
 import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 import { JudgeStatusResponseDto } from '@replays/presentation/http/dto/judge-status.response.dto';
+
+export class PausedRestResponseDto {
+  @ApiProperty({ description: 'The paused calibration a start resumes' })
+  readonly replayId: string;
+
+  @ApiProperty({ description: 'The runs it has left to replay' })
+  readonly runs: number;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'What the rest needs beyond what it spent, runs and judging together; none while that waits on a raised written ceiling or a price',
+  })
+  readonly needed: MoneyResponseDto | null;
+
+  constructor(rest: PausedRestDto) {
+    this.replayId = rest.replayId;
+    this.runs = rest.runs;
+    this.needed = rest.needed && new MoneyResponseDto(rest.needed);
+  }
+}
 
 export class CalibrationPlanResponseDto {
   @ApiProperty()
@@ -79,6 +104,14 @@ export class CalibrationPlanResponseDto {
   })
   readonly raise: CeilingRaiseResponseDto | null;
 
+  @ApiProperty({
+    type: PausedRestResponseDto,
+    nullable: true,
+    description:
+      'Set when the station has a calibration paused at its ceiling: a start resumes it, paying only for the runs and judging it has left',
+  })
+  readonly resumes: PausedRestResponseDto | null;
+
   @ApiProperty({ type: JudgeStatusResponseDto })
   readonly judge: JudgeStatusResponseDto;
 
@@ -95,6 +128,7 @@ export class CalibrationPlanResponseDto {
     this.needed = plan.needed && new MoneyResponseDto(plan.needed);
     this.refusal = plan.refusal;
     this.raise = plan.raise && new CeilingRaiseResponseDto(plan.raise);
+    this.resumes = plan.resumes && new PausedRestResponseDto(plan.resumes);
     this.judge = new JudgeStatusResponseDto(plan.judge);
   }
 }
