@@ -12,6 +12,8 @@ import { ENV } from '@platform/config/config.constants';
 import { parseEnv } from '@platform/config/env';
 import type { Env } from '@platform/config/env.schema';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
+import { judgesReading } from '@replays/application/ports/judges.fake-spec';
+import { JUDGES } from '@replays/application/ports/judges.port';
 import { AutoSearches } from '@replays/application/services/auto-searches.service';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import request, { type Agent, type Response } from 'supertest';
@@ -124,7 +126,10 @@ export const openApp = async (
       .overrideProvider(SESSION_READER)
       .useValue(sessionsFromHeader)
       .overrideProvider(ENV)
-      .useValue(env),
+      .useValue(env)
+      // Every team the e2e tests seat judges on one judge; held judging without one is covered by the unit tests.
+      .overrideProvider(JUDGES)
+      .useValue(judgesReading()),
     env,
   ).compile();
   const app = configureApp(compiled.createNestApplication(APP_OPTIONS));
