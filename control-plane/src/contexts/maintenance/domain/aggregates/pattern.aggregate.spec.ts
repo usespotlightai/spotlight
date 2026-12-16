@@ -4199,3 +4199,142 @@ describe('a pattern that goes to the station search of its link (R9)', () => {
     expect(filed.searchFix).toBeNull();
   });
 });
+
+describe('a station pattern an outside change may have fixed (R11-P2-82)', () => {
+  // A scheduled search's config change, merged and seen live after the pattern's last correction at NOW.
+  const SCHEDULED = {
+    fingerprint: 'config_scheduled',
+    basedOn: 'config_found',
+    liveSince: at(2),
+    pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/970'),
+    searchId: 'search_scheduled',
+  };
+  const quietDay = (from: Date) =>
+    new Date(from.getTime() + RESOLVED_AFTER_MS + DAY_MS);
+  const runOn = (agentFingerprint: string, days: number) => ({
+    beganAt: at(days),
+    agentFingerprint,
+    config: null,
+  });
+
+  // r11-c's CHANGELOG pattern: refused for budget, with a retry due.
+  const refused = () =>
+    surfacedStation()
+      .claimedForSearch(at(1))
+      .searchRefused(
+        at(1),
+        { reason: 'This search needs 139.00 USD.', retryAt: at(1.5) },
+        at(1),
+      );
+
+  it('goes on watch instead of searching once a scheduled search’s change is live, and settles after quiet runs on it', () => {
+    const watched = refused().outsideChangeLive(SCHEDULED);
+
+    expect(watched.state).toBe('fixing');
+    expect(watched.route).toEqual({ kind: 'search' });
+    expect(watched.fixingSince).toEqual(SCHEDULED.liveSince);
+    expect(watched.outsideChange).toEqual(SCHEDULED);
+    expect(watched.searchRefusal).toBeNull();
+    expect(watched.awaitsConfigChange).toBe(false);
+    expect(watched.searchesAutomatically(at(3))).toBe(false);
+    expect(watched.verdictDue).toBeNull();
+    expect(watched.fixedByConfigChange).toBe(true);
+    expect(watched.fixRunsSince).toEqual(SCHEDULED.liveSince);
+    expect(watched.fixBasedOn).toBe('config_found');
+    expect(kinds(watched)).toContain('pattern.settled');
+    // Quiet days do not settle it before a run shows the new config.
+    expect(watched.quiet(quietDay(SCHEDULED.liveSince))).toBe(watched);
+
+    const ran = watched.stationConfigRead(
+      {
+        before: runOn('config_found', 0),
+        since: [runOn('config_scheduled', 2.5)],
+      },
+      at(3),
+    );
+    const settled = ran.quiet(quietDay(SCHEDULED.liveSince));
+
+    expect(settled.state).toBe('resolved');
+    expect(settled.outsideChange).toEqual(SCHEDULED);
+    expect(
+      Pattern.rehydrate({
+        ...fieldsOf(settled),
+        outsideChange: settled.outsideChange,
+      }).outsideChange,
+    ).toEqual(SCHEDULED);
+  });
+
+  it('searches again when it recurs on the runs after the change', () => {
+    const watched = refused().outsideChangeLive(SCHEDULED);
+    const recurred = watched.joined(member('task_3', at(4)), true);
+
+    expect(recurred.state).toBe('surfaced');
+    expect(recurred.outsideChange).toBeNull();
+    expect(recurred.searchesAutomatically(at(4))).toBe(true);
+    expect(kinds(recurred)).toContain('pattern.reopened');
+  });
+
+  it('searches again when a usage pattern’s measure comes back on runs after the change', () => {
+    const change = { ...SCHEDULED, pullRequest: null, searchId: null };
+    const watched = found().outsideChangeLive(change);
+
+    expect(watched.state).toBe('fixing');
+    expect(watched.fixRunsSince).toEqual(change.liveSince);
+
+    const over = findingOf({
+      from: at(2.5),
+      to: at(3),
+      agentFingerprint: 'config_scheduled',
+    });
+    const reopened = watched.settledBy(
+      { kind: 'over', finding: over },
+      at(3),
+      at(2.5),
+    );
+
+    expect(reopened.state).toBe('surfaced');
+    expect(reopened.searchesAutomatically(at(3))).toBe(true);
+  });
+
+  it('takes no change seen before its evidence, nor one on the config it was found on, nor while its search is asked for, nor for a pattern about the code', () => {
+    const pattern = refused();
+
+    expect(pattern.outsideChangeLive({ ...SCHEDULED, liveSince: NOW })).toBe(
+      pattern,
+    );
+    expect(
+      pattern.outsideChangeLive({ ...SCHEDULED, basedOn: 'config_scheduled' }),
+    ).toBe(pattern);
+
+    const claimed = surfacedStation().claimedForSearch(at(1));
+
+    expect(claimed.outsideChangeLive(SCHEDULED)).toBe(claimed);
+
+    const codebase = surfaced();
+
+    expect(codebase.outsideChangeLive(SCHEDULED)).toBe(codebase);
+  });
+
+  it('keeps its own search’s fix as #1421 settles it', () => {
+    const own = searched().configChangeMerged({
+      pullRequest: CONFIG_CHANGE,
+      files: null,
+      mergedAt: NOW,
+      basedOn: 'config_found',
+      fingerprint: 'config_fix',
+      liveSince: at(1),
+    });
+
+    expect(own.outsideChangeLive(SCHEDULED)).toBe(own);
+    expect(own.outsideChange).toBeNull();
+    expect(own.fixRunsSince).toEqual(at(1));
+    expect(own.fixBasedOn).toBe('config_found');
+    expect(own.verdictDue).not.toBeNull();
+  });
+
+  it('rehydrates no outside change on a pattern it does not fix', () => {
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(refused()), outsideChange: SCHEDULED }),
+    ).toThrow(InconsistentStateError);
+  });
+});

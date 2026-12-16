@@ -1390,7 +1390,7 @@ export class DetectUsagePatterns {
 
     const now = this.clock.now();
     const since = pattern.fixRunsSince;
-    const basedOn = pattern.searchFix?.basedOn ?? null;
+    const basedOn = pattern.fixBasedOn;
     const configChange = pattern.fixedByConfigChange
       ? {
           since,

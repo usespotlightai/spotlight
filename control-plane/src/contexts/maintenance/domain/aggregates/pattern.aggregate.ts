@@ -229,6 +229,18 @@ export interface PatternSearchFix {
   readonly before?: Recurrences;
 }
 
+// An outside change: a change to its station's live config that its own search did not make, such as a scheduled search's merged pull request or a person's change, seen after its evidence. It holds the pattern's own search and settles it as its search's change would (R11-P2-82).
+export interface PatternOutsideChange {
+  readonly fingerprint: string;
+  // The config its evidence ran on: its runs never count for the change.
+  readonly basedOn: string;
+  // On Spotlight's clock, when it saw the station take the change.
+  readonly liveSince: Date;
+  // The merged pull request that made it, and that pull request's search; null when Spotlight knows neither.
+  readonly pullRequest: PullRequestUrl | null;
+  readonly searchId: string | null;
+}
+
 export interface PatternVerdictDue {
   readonly fix: PatternSearchFix;
   readonly by: Date;
@@ -439,6 +451,8 @@ interface PatternFields {
   readonly merges?: readonly PatternMerge[];
   // The pattern of its link whose station search it went to, when it did not ask for that search itself. Kept after the search ended, so that it follows that search if it looks again.
   readonly searchedWith?: PatternId | null;
+  // Kept while it settles on an outside change, and once that resolved it.
+  readonly outsideChange?: PatternOutsideChange | null;
 }
 
 interface PatternPlace {
@@ -511,6 +525,21 @@ const awaitsChangeIn = (stage: PatternStage): boolean =>
   stage.kind === 'fixing' &&
   stage.route.kind === 'search' &&
   stage.fixingSince === null;
+
+// Fixed or resolved by a station config change that its search did not merge.
+const settlesOnOutsideChange = (
+  fields: Pick<PatternFields, 'stage' | 'searchFix' | 'type'>,
+): boolean => {
+  const { stage } = fields;
+
+  return (
+    fields.type === 'station' &&
+    fields.searchFix === null &&
+    (stage.kind === 'fixing' || stage.kind === 'resolved') &&
+    stage.route.kind === 'search' &&
+    stage.fixingSince !== null
+  );
+};
 
 // A cause the agent of its task found stays with the pattern: the runs never show it.
 const handBackCauseOf = (finding: UsageFinding): ConfigCause | null =>
@@ -817,13 +846,21 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    const outside = fields.outsideChange ?? null;
+
     if (
       stage.kind === 'fixing' &&
       stage.route.kind === 'search' &&
-      (searchFix === null) !== (stage.fixingSince === null)
+      (searchFix === null && outside === null) !== (stage.fixingSince === null)
     ) {
       throw inconsistent(
-        'is fixed since a time when, and only when, the config change of its search merged',
+        'is fixed since a time when, and only when, the config change of its search merged or an outside change went live',
+      );
+    }
+
+    if (outside !== null && !settlesOnOutsideChange(fields)) {
+      throw inconsistent(
+        'keeps an outside change while it is not fixed by it, or about a station config, or while its search merged a change',
       );
     }
 
@@ -966,19 +1003,43 @@ export class Pattern extends EventRecorder {
     return this.s.searchFix;
   }
 
-  // On Spotlight's clock, from when the runs of its search's config change count: a fix with no kept fingerprint has none.
+  // On Spotlight's clock, from when the runs of its search's config change, or of its outside change, count: a fix with no kept fingerprint has none.
   get fixRunsSince(): Date | null {
     const fix = this.s.searchFix;
+    const outside = this.outsideChange;
+
+    if (outside !== null) {
+      return outside.liveSince;
+    }
 
     return fix !== null && nonEmpty(fix.fingerprint) ? fix.liveSince : null;
   }
 
-  // Its fix is the merged config change of its search: the fix shows only on runs of another station config than the one it was found on, however long ago the change merged (R11-P3-50).
+  // The config the change that fixes it replaced: none of its runs count for the change.
+  get fixBasedOn(): string | null {
+    return this.outsideChange?.basedOn ?? this.s.searchFix?.basedOn ?? null;
+  }
+
+  // Its fix is the merged config change of its search, or an outside change: the fix shows only on runs of another station config than the one it was found on, however long ago the change merged (R11-P3-50).
   get fixedByConfigChange(): boolean {
     return (
       this.route?.kind === 'search' &&
       this.fixingSince !== null &&
-      this.s.searchFix !== null
+      (this.s.searchFix !== null || this.outsideChange !== null)
+    );
+  }
+
+  get outsideChange(): PatternOutsideChange | null {
+    return this.s.outsideChange ?? null;
+  }
+
+  // It waits for the team or its own search at its station, and an outside change there may fix it: a station pattern no search is being asked for yet. After a revert the team decides, as the live config may be the one it was found on.
+  get takesOutsideChange(): boolean {
+    return (
+      this.s.type === 'station' &&
+      this.state === 'surfaced' &&
+      this.searchClaimedAt === null &&
+      this.fixRevert === null
     );
   }
 
@@ -2035,6 +2096,50 @@ export class Pattern extends EventRecorder {
       : this;
   }
 
+  // Its station took an outside change after its evidence: its own search is held, and it settles on that change as on its search's. A recurrence on the runs after it opens it again, and its search with it.
+  outsideChangeLive(change: PatternOutsideChange): Pattern {
+    const { stage } = this.s;
+
+    if (
+      stage.kind !== 'surfaced' ||
+      !this.takesOutsideChange ||
+      !nonEmpty(change.fingerprint) ||
+      change.basedOn === change.fingerprint ||
+      change.liveSince.getTime() <= this.lastSeenAt.getTime()
+    ) {
+      return this;
+    }
+
+    const route: SearchRoute = { kind: 'search' };
+    const watched = this.with({
+      stage: {
+        kind: PATTERN_LIFECYCLE.next('followOutsideChange', stage.kind),
+        surfacedAt: stage.surfacedAt,
+        route,
+        fixingSince: change.liveSince,
+        // A run must show the new config before quiet days resolve it.
+        configFix: {
+          mergedAt: change.liveSince,
+          files: null,
+          unappliedAt: null,
+          unappliedParts: null,
+        },
+      },
+      searchFix: null,
+      canaryVerdict: null,
+      outsideChange: change,
+    });
+    watched.record(
+      new PatternSettled(
+        this.s.id,
+        this.s.teamId,
+        'outside-change',
+        change.liveSince,
+      ),
+    );
+    return watched;
+  }
+
   // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one has Spotlight propose reverting the change, which it never merges by itself.
   // A fixing or resolved pattern opens again on a worse or no-effect verdict, or on any other but helped once a correction came after the fix; a held usage pattern's settling reopens it after that.
   changeJudged(verdict: ChangeVerdict): Pattern {
@@ -2971,6 +3076,9 @@ export class Pattern extends EventRecorder {
     const next = new Pattern({
       ...merged,
       evidence: settlingKept(merged),
+      outsideChange: settlesOnOutsideChange(merged)
+        ? (merged.outsideChange ?? null)
+        : null,
       searchBlock: awaitsChangeIn(merged.stage) ? merged.searchBlock : null,
       searchPullRequest: awaitsChangeIn(merged.stage)
         ? merged.searchPullRequest

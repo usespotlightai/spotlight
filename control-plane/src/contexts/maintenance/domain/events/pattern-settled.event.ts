@@ -8,7 +8,13 @@ export class PatternSettled implements DomainEvent {
   constructor(
     readonly patternId: PatternId,
     readonly teamId: TeamId,
-    readonly state: 'filed' | 'dismissed' | 'withdrawn' | 'held' | 'resolved',
+    readonly state:
+      | 'filed'
+      | 'dismissed'
+      | 'withdrawn'
+      | 'held'
+      | 'resolved'
+      | 'outside-change',
     readonly at: Date,
   ) {}
 }

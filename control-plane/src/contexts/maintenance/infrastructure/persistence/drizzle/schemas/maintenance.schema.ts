@@ -396,6 +396,12 @@ export const pattern = pgTable(
       readonly count: number;
       readonly runs: number;
     }>(),
+    // An outside change it settles on: the live config's fingerprint, the config its evidence ran on, on Spotlight's clock when the station took it, and the pull request and search that made it, when known.
+    outsideChangeFingerprint: text('outside_change_fingerprint'),
+    outsideChangeBasedOn: text('outside_change_based_on'),
+    outsideChangeLiveSince: timestamptz('outside_change_live_since'),
+    outsideChangePullRequest: text('outside_change_pull_request'),
+    outsideChangeSearchId: text('outside_change_search_id'),
     canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
     // Why the config pull request of its search waits for the station's file in the repository, while the pattern waits for that change.
     searchBlock: jsonb('search_block').$type<SearchBlockColumn>(),
@@ -485,6 +491,10 @@ export const pattern = pgTable(
     check(
       'pattern_search_fix_whole',
       sql`(${table.searchFixPullRequest} is null) = (${table.searchFixMergedAt} is null) and (${table.searchFixVerdict} is null or ${table.searchFixPullRequest} is not null)`,
+    ),
+    check(
+      'pattern_outside_change_whole',
+      sql`(${table.outsideChangeFingerprint} is null) = (${table.outsideChangeBasedOn} is null) and (${table.outsideChangeFingerprint} is null) = (${table.outsideChangeLiveSince} is null) and (${table.outsideChangeFingerprint} is not null or (${table.outsideChangePullRequest} is null and ${table.outsideChangeSearchId} is null))`,
     ),
     check(
       'pattern_usage_whole',

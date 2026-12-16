@@ -1,5 +1,7 @@
 import type {
   StationSearchAsk,
+  StationLiveAsk,
+  StationLiveConfig,
   StationSearchHandOver,
   StationSearchProgress,
   StationSearchPullRequest,
@@ -39,6 +41,9 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// How long ago a merged config pull request may have merged to still be named as the one that made a station's live config.
+const LIVE_CHANGE_NAMED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
@@ -218,6 +223,45 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     return {
       ...pullRequestOf(pullRequest),
       canary: concluded ?? vouched,
+    };
+  }
+
+  async liveConfig(at: StationLiveAsk): Promise<StationLiveConfig | null> {
+    const lineId = LineId.of(at.lineId);
+    const stationId = StationId.of(at.stationId);
+    const live = await this.tests.liveFingerprint(lineId, stationId);
+
+    if (!live) {
+      return null;
+    }
+
+    const proposed = (
+      await this.pullRequests.mergedOnLine(
+        lineId,
+        new Date(this.clock.now().getTime() - LIVE_CHANGE_NAMED_FOR_MS),
+      )
+    )
+      .filter(
+        (each) =>
+          each.station.stationId.equals(stationId) &&
+          each.proposing?.equals(live) === true &&
+          each.url !== null,
+      )
+      .sort(
+        (one, other) =>
+          (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
+      );
+    const newest = firstOf(proposed);
+
+    return {
+      fingerprint: live.value,
+      pullRequest: newest?.url
+        ? {
+            url: newest.url.value,
+            searchId: newest.searchId?.value ?? null,
+            appliedAt: newest.appliedAt,
+          }
+        : null,
     };
   }
 

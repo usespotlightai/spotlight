@@ -162,6 +162,11 @@ const columnsOf = (written: Pattern) => {
           at: written.searchFix.verdict.at.toISOString(),
         }
       : null,
+    outsideChangeFingerprint: written.outsideChange?.fingerprint ?? null,
+    outsideChangeBasedOn: written.outsideChange?.basedOn ?? null,
+    outsideChangeLiveSince: written.outsideChange?.liveSince ?? null,
+    outsideChangePullRequest: written.outsideChange?.pullRequest?.value ?? null,
+    outsideChangeSearchId: written.outsideChange?.searchId ?? null,
     canaryVerdict: written.canaryVerdict && {
       ...written.canaryVerdict,
       pullRequest: written.canaryVerdict.pullRequest.value,

@@ -5501,6 +5501,26 @@ export type PatternVerdictWaitResponseDto = {
   says: string;
 };
 
+export type PatternOutsideChangeResponseDto = {
+  /**
+   * The merged config pull request that made the change, when Spotlight knows it
+   */
+  pullRequest: string | null;
+  number: number | null;
+  /**
+   * The search whose pull request made the change, when one did
+   */
+  searchId: string | null;
+  /**
+   * When Spotlight saw the station take the change
+   */
+  liveSince: string;
+  /**
+   * Who changed the config, in one line
+   */
+  says: string;
+};
+
 /**
  * What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change
  */
@@ -5749,6 +5769,10 @@ export type PatternFromCorrectionsResponseDto = {
    * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
    */
   verdictWait: PatternVerdictWaitResponseDto | null;
+  /**
+   * A change to the station’s live config from outside the pattern’s own search, seen after its evidence: the pattern settles on it instead of searching, and opens again if it comes back on the runs after it
+   */
+  outsideChange: PatternOutsideChangeResponseDto | null;
   /**
    * Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone
    */
@@ -6068,6 +6092,10 @@ export type PatternFromUsageResponseDto = {
    * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
    */
   verdictWait: PatternVerdictWaitResponseDto | null;
+  /**
+   * A change to the station’s live config from outside the pattern’s own search, seen after its evidence: the pattern settles on it instead of searching, and opens again if it comes back on the runs after it
+   */
+  outsideChange: PatternOutsideChangeResponseDto | null;
   /**
    * Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone
    */

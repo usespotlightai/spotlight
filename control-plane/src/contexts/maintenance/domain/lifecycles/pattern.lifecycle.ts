@@ -30,6 +30,7 @@ export const PATTERN_LIFECYCLE = lifecycle(
       abandon: { from: ['filed'], to: 'dismissed' },
       endSearch: { from: ['fixing'], to: 'surfaced' },
       resumeSearch: { from: ['surfaced'], to: 'fixing' },
+      followOutsideChange: { from: ['surfaced'], to: 'fixing' },
       findUnapplied: { from: ['fixing'], to: 'surfaced' },
       resolve: { from: ['fixing'], to: 'resolved' },
       reopen: { from: ['fixing', 'resolved'], to: 'surfaced' },

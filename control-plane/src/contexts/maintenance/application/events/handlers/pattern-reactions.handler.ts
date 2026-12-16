@@ -3,6 +3,7 @@ import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { OutsideChanges } from '@maintenance/application/services/outside-changes.service';
 import type {
   PatternFiling,
   RefusalsAt,
@@ -51,6 +52,7 @@ export class PatternReactions {
     private readonly checks: FixChecksPort,
     private readonly patterns: PatternRepository,
     private readonly routes: RoutesPort,
+    private readonly outside: OutsideChanges,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -88,9 +90,10 @@ export class PatternReactions {
     return this.filing.fillSlots(event.lineId);
   }
 
-  // A line switched to filing or searching by itself, or given more slots or a higher limit, fills them now rather than on the next sweep.
-  onLineChanged(lineId: LineId): Promise<void> {
-    return this.filing.lineChanged(lineId);
+  // A line switched to filing or searching by itself, or given more slots or a higher limit, fills them now rather than on the next sweep. An outside change first holds the searches it made needless, before the line's refusals are asked again (R11-P2-82).
+  async onLineChanged(lineId: LineId): Promise<void> {
+    await this.outside.lineChanged(lineId);
+    await this.filing.lineChanged(lineId);
   }
 
   // A replay let go of a station's replay set, so the station may now take a search it refused while the set was in use.

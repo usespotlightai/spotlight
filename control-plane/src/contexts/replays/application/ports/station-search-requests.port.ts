@@ -136,8 +136,24 @@ export interface StationSearchWithdrawal {
   readonly names: readonly string[];
 }
 
+export interface StationLiveAsk {
+  readonly lineId: string;
+  readonly stationId: string;
+}
+
+// A station's live config, and the newest merged config pull request that proposed it, when one did: appliedAt says, on Spotlight's clock, when it saw the station take it, null until it did.
+export interface StationLiveConfig {
+  readonly fingerprint: string;
+  readonly pullRequest: {
+    readonly url: string;
+    readonly searchId: string | null;
+    readonly appliedAt: Date | null;
+  } | null;
+}
+
 export interface StationSearchRequestsPort {
   request(request: StationSearchRequest): Promise<StationSearchRequestOutcome>;
+  liveConfig(at: StationLiveAsk): Promise<StationLiveConfig | null>;
   progress(ask: StationSearchAsk): Promise<StationSearchProgress>;
   // Stops the active search at the station when it searches only for these candidates.
   withdraw(withdrawal: StationSearchWithdrawal): Promise<void>;
