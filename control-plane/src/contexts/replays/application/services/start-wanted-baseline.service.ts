@@ -47,7 +47,7 @@ export class StartWantedBaseline {
         return;
       }
 
-      // Held judging holds the start rather than failing it: it starts once the team's judge is set again.
+      // Held judging skips the start rather than failing the event; nothing asks for it again.
       const judge = judgeIfSet(await this.judges.of(set.station.teamId));
 
       if (!judge) {
