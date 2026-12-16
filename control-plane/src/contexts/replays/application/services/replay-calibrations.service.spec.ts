@@ -739,6 +739,45 @@ describe('ReplayCalibrations', () => {
       expect(await calibrations.grow(SET)).toBeNull();
     });
 
+    it('sizes a growth for its own tasks twice, and waits while the line’s month cannot pay for it (R11-P1-83)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+        ceilingSized: true,
+      });
+      suppliers.lines.search = SearchPolicy.of({
+        enabled: true,
+        monthlyCeiling: 1,
+        currency: 'USD',
+        ceiling: 10,
+        ceilingOnStation: false,
+        periodMilliseconds: 1,
+        onAlert: true,
+        cooldownMilliseconds: 1,
+        agent: null,
+        iterations: null,
+        repeats: null,
+        objective: null,
+        requestsPerDay: 3,
+      });
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      // Its two tasks twice: 4 runs at 1 USD with room for dearer runs, 6 USD, more than the 1 USD month.
+      expect(await calibrations.grow(SET)).toBeNull();
+
+      suppliers.lines.search = null;
+
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+
+      expect(growth.ceiling).toEqual(Money.ceiling(6, 'USD'));
+    });
+
     it('refreshes the set before it grows a reading on it (R10)', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();

@@ -783,9 +783,25 @@ export class ReplayCalibrations {
         return null;
       }
 
+      // Each first run is one task the growth replays twice, as a calibration does.
       const sized = await this.ceilingOf(locked, undefined, runs.length);
+      const config = await this.configs.live(
+        locked.station.lineId,
+        locked.station.stationId,
+      );
 
-      if (!sized) {
+      // A growth the line's month cannot pay for would stop short too, so it waits (R11-P1-83).
+      if (
+        !sized ||
+        !config?.threshold ||
+        calibrationOverMonthOf(
+          config.threshold,
+          sized.ceiling,
+          config.threshold.ceilingSized
+            ? await this.searchMonthLeftOf(locked, config.search)
+            : null,
+        )
+      ) {
         return null;
       }
 
