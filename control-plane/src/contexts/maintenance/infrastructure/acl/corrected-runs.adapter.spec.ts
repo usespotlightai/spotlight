@@ -79,6 +79,59 @@ describe('CorrectedRuns (R11-P3-23)', () => {
     expect([...read.faulted].sort()).toEqual(['run_both', 'run_faulted']);
   });
 
+  it("publishes the runs a person sent back for their own change, not an agent's review or one an outside cause or the base explains (R11-P1-76)", async () => {
+    const changelog = patternClassification({
+      key: 'missing-changelog-entry',
+      summary:
+        'The agent left out the CHANGELOG line under Unreleased for a user-visible change.',
+      type: 'station',
+    });
+    const review = { source: 'review-comment', notePosition: null } as const;
+    const corrections = [
+      sentBack('c1', 'run_asked', review).classifiedAs(changelog),
+      // qa-tidepool #637: the person's review came as the base moved, and still named the missing line.
+      sentBack('c2', 'run_asked_on_moved_base', {
+        ...review,
+        outside: 'base-moved',
+      }).classifiedAs(changelog),
+      sentBack('c3', 'run_moved_base', {
+        ...review,
+        outside: 'base-moved',
+      }).classifiedAs(NOT_A_PATTERN),
+      sentBack('c4', 'run_limit', {
+        source: 'message',
+        text: 'The limit has reset; try again.',
+        outside: 'infrastructure-stop',
+      }),
+      sentBack('c5', 'run_agent', {
+        source: 'agent-review',
+        notePosition: null,
+        author: null,
+      }).classifiedAs(changelog),
+      sentBack('c6', 'run_conflict', review).classifiedAs(
+        patternClassification({
+          key: 'branch-conflicts-with-base',
+          summary: 'The agent hands off a branch that conflicts with its base.',
+          type: 'station',
+          concerns: 'base-conflict',
+        }),
+      ),
+    ];
+    const adapter = new CorrectedRuns(
+      partial<CorrectionRepository>({ ofRuns: async () => corrections }),
+      NO_LINE_RETURNS,
+    );
+
+    const read = await adapter.correctedAmong(
+      corrections.map((each) => each.runId),
+    );
+
+    expect([...read.sentBackByPerson].sort()).toEqual([
+      'run_asked',
+      'run_asked_on_moved_base',
+    ]);
+  });
+
   it('publishes the runs faulted only for a conflict with the base apart, among the faulted (R11-P3-47)', async () => {
     const conflict = {
       key: 'branch-conflicts-with-base',

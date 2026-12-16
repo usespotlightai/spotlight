@@ -1222,6 +1222,9 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
 
   readonly conflictOnly = new Set<string>();
 
+  // Runs a person sent back for their own change.
+  readonly sentBackByPerson = new Set<string>();
+
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
     const values = runs.map((each) => each.value);
 
@@ -1234,6 +1237,9 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
       awaiting: new Set(values.filter((each) => this.awaiting.has(each))),
       conflictOnly: new Set(
         values.filter((each) => this.conflictOnly.has(each)),
+      ),
+      sentBackByPerson: new Set(
+        values.filter((each) => this.sentBackByPerson.has(each)),
       ),
     };
   }
@@ -1270,6 +1276,7 @@ const acceptedAsReplayed = (
     new Map(
       runs.map((each) => [each.value, laterRuns.get(each.value) ?? 1] as const),
     ),
+  laterRunsOf: async () => new Map(),
 });
 
 export class FakeSuppliers {
@@ -1333,6 +1340,8 @@ export class FakeInsights implements InsightsPort {
   readonly acceptedLater = new Map<string, string>();
   // Runs that came after an earlier run of their task at the station; all others are first runs.
   readonly laterRuns = new Map<string, number>();
+  // Each run's later runs of its task at its station.
+  readonly runsAfter = new Map<string, readonly string[]>();
 
   constructor(
     private readonly corrections: Pick<
@@ -1384,6 +1393,14 @@ export class FakeInsights implements InsightsPort {
       runs.map(
         (run) => [run.value, this.laterRuns.get(run.value) ?? 1] as const,
       ),
+    );
+  }
+
+  async laterRunsOf(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, readonly string[]>> {
+    return new Map(
+      runs.map((run) => [run.value, this.runsAfter.get(run.value) ?? []]),
     );
   }
 }

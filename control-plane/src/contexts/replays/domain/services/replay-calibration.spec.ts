@@ -480,12 +480,18 @@ describe('calibrationOriginalsOf', () => {
       readonly faulted?: readonly string[];
       readonly awaiting?: readonly string[];
       readonly conflictOnly?: readonly string[];
+      readonly laterRuns?: ReadonlyMap<string, readonly string[]>;
+      readonly sentBackByPerson?: readonly string[];
+      readonly keptWork?: ReadonlyMap<string, string>;
     } = {},
   ) => ({
     cameBack: new Set(cameBack),
     faulted: new Set(rest.faulted ?? cameBack),
     awaiting: new Set(rest.awaiting ?? []),
     conflictOnly: new Set(rest.conflictOnly ?? []),
+    laterRuns: rest.laterRuns ?? new Map<string, readonly string[]>(),
+    sentBackByPerson: new Set(rest.sentBackByPerson ?? []),
+    keptWork: rest.keptWork ?? new Map<string, string>(),
   });
 
   it('sends back a run a correction faults, and keeps one of a task people accepted otherwise (DOP-56)', () => {
@@ -646,6 +652,118 @@ describe('calibrationOriginalsOf', () => {
       sentBack: new Set(['faulted']),
       conflictOnly: none,
       unattributed: none,
+    });
+  });
+
+  describe('a later run of the task a person sent back (R11-P1-76)', () => {
+    // r11-c's Implementation: qa-tidepool PRs 637, 769, 781, 798, 837 and 908. Each first run left CHANGELOG.md out, and a person asked for it on a later run of the task at the station; the station kept a later run's work.
+    const R11_C = [
+      {
+        first: '85db4de7', // #637: stopped by the usage limit, so no verdict of its own.
+        later: ['1304d35a', '8bb6570e'],
+        byPerson: ['1304d35a'],
+        kept: '8bb6570e',
+      },
+      {
+        first: 'ec21958a', // #769: an agent's review first, then the person's.
+        later: ['407477ae', '6309acc1', 'c4d02775', 'b82b4bdc'],
+        byPerson: ['6309acc1', 'c4d02775'],
+        kept: 'b82b4bdc',
+      },
+      {
+        first: 'c6a5f213', // #781
+        later: ['54ff4ad1', '32299afc', '7255c6ea'],
+        byPerson: ['54ff4ad1'],
+        kept: '7255c6ea',
+      },
+      {
+        first: 'c6f87cee', // #798: its own review named only the moved base.
+        later: ['a02b124d', '1d77c2f2', 'd908b3c7', 'c2cbd4aa'],
+        byPerson: ['a02b124d'],
+        kept: 'c2cbd4aa',
+      },
+      {
+        first: '582dc7fe', // #837
+        later: ['5f66a1f5', '2a927e27', '57d634da'],
+        byPerson: ['5f66a1f5'],
+        kept: '57d634da',
+      },
+      {
+        first: 'b733a937', // #908
+        later: ['e9db29d1', '93d80eb5', 'c43460d4', '53b1d74d'],
+        byPerson: ['e9db29d1'],
+        kept: '53b1d74d',
+      },
+    ];
+    const firsts = R11_C.map((each) => each.first);
+    const all = new Set(firsts);
+    const later = new Map(R11_C.map((each) => [each.first, each.later]));
+    const kept = new Map(R11_C.map((each) => [each.first, each.kept]));
+    const byPerson = R11_C.flatMap((each) => each.byPerson);
+
+    it("sends a first run back when a person sent its station's work on the task back on a later run", () => {
+      expect(
+        calibrationOriginalsOf(
+          firsts.map(run),
+          all,
+          all,
+          verdicts([], {
+            laterRuns: later,
+            sentBackByPerson: byPerson,
+            keptWork: kept,
+          }),
+        ),
+      ).toEqual({
+        firstRuns: all,
+        uncorrected: none,
+        sentBack: all,
+        conflictOnly: none,
+        unattributed: none,
+      });
+    });
+
+    it('keeps a first run accepted when a later run of its task was corrected only for an outside cause or by an agent', () => {
+      // Maintenance names no person's send-back for an infrastructure stop, a moved base, a conflict with the base alone, or an agent's review.
+      expect(
+        calibrationOriginalsOf(
+          firsts.map(run),
+          all,
+          all,
+          verdicts([], { laterRuns: later, keptWork: kept }),
+        ),
+      ).toMatchObject({ uncorrected: all, sentBack: none });
+    });
+
+    it("keeps a first run accepted when its station kept that run's own work, as a merge of it, before a later run's correction", () => {
+      expect(
+        calibrationOriginalsOf(
+          [run('merged')],
+          new Set(['merged']),
+          new Set(['merged']),
+          verdicts([], {
+            laterRuns: new Map([['merged', ['reopened']]]),
+            sentBackByPerson: ['reopened'],
+            keptWork: new Map([['merged', 'merged']]),
+          }),
+        ),
+      ).toMatchObject({ uncorrected: new Set(['merged']), sentBack: none });
+    });
+
+    it('reads a first run that came back only for its base on the sent-back side once a person sent the work back later', () => {
+      expect(
+        calibrationOriginalsOf(
+          [run('rebased')],
+          new Set(['rebased']),
+          new Set(['rebased']),
+          verdicts(['rebased'], {
+            faulted: ['rebased'],
+            conflictOnly: ['rebased'],
+            laterRuns: new Map([['rebased', ['asked']]]),
+            sentBackByPerson: ['asked'],
+            keptWork: new Map([['rebased', 'kept']]),
+          }),
+        ),
+      ).toMatchObject({ sentBack: new Set(['rebased']), conflictOnly: none });
     });
   });
 });

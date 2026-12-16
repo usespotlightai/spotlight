@@ -32,12 +32,14 @@ const sidesOf = (
       cameBackOf: async () => new Set(cameBack),
       runNumbersOf: async (runs) =>
         new Map(runs.map((each) => [each.value, 1] as const)),
+      laterRunsOf: async () => new Map(),
     } satisfies InsightsPort,
     {
       correctedAmong: async () => ({
         faulted: new Set(['run_faulted', ...conflictOnly]),
         awaiting: new Set(['run_awaiting']),
         conflictOnly: new Set(conflictOnly),
+        sentBackByPerson: new Set(),
       }),
       correctingRepliesAmong: async () => new Map(),
     } satisfies CorrectedRunsPort,
@@ -103,12 +105,14 @@ describe('a person’s send-back on calibration’s sides (R11-P3-49 follow-up)'
         cameBackOf: async () => new Set(RUNS_SENT_BACK),
         runNumbersOf: async (runs) =>
           new Map(runs.map((each) => [each.value, 1] as const)),
+        laterRunsOf: async () => new Map(),
       } satisfies InsightsPort,
       {
         correctedAmong: async () => ({
           faulted: new Set(['run_noted']),
           awaiting: new Set(),
           conflictOnly: new Set(),
+          sentBackByPerson: new Set(),
         }),
         correctingRepliesAmong: async () => new Map(),
       } satisfies CorrectedRunsPort,
@@ -125,5 +129,50 @@ describe('a person’s send-back on calibration’s sides (R11-P3-49 follow-up)'
     const { sentBack } = await sides();
 
     expect([...sentBack]).toEqual(['run_noted']);
+  });
+});
+
+describe("a person's send-back of a later run on calibration's sides (R11-P1-76)", () => {
+  // qa-tidepool #837 at r11-c's Implementation: the first run went on unfaulted, and a person asked the second run for the CHANGELOG.md line; the station kept the fourth run's work.
+  const sides = (kept: string) =>
+    new UncorrectedRuns(
+      {
+        acceptedChangesOf: async (runs) =>
+          new Map(runs.map((each) => [each.value, RunId.of(kept)] as const)),
+        originalOutcomes: async () => new Map(),
+        cameBackOf: async () => new Set(),
+        runNumbersOf: async (runs) =>
+          new Map(runs.map((each) => [each.value, 1] as const)),
+        laterRunsOf: async () =>
+          new Map([['582dc7fe', ['5f66a1f5', '2a927e27', '57d634da']]]),
+      } satisfies InsightsPort,
+      {
+        // Maintenance answers only for the runs it is asked about.
+        correctedAmong: async (runs) => ({
+          faulted: new Set(),
+          awaiting: new Set(),
+          conflictOnly: new Set(),
+          sentBackByPerson: new Set(
+            runs
+              .map((each) => each.value)
+              .filter((each) => each === '5f66a1f5'),
+          ),
+        }),
+        correctingRepliesAmong: async () => new Map(),
+      } satisfies CorrectedRunsPort,
+    ).among([RunId.of('582dc7fe')]);
+
+  it("asks Maintenance about the first run's later runs, and reads it on the sent-back side", async () => {
+    const { uncorrected, sentBack } = await sides('57d634da');
+
+    expect([...uncorrected]).toEqual([]);
+    expect([...sentBack]).toEqual(['582dc7fe']);
+  });
+
+  it('keeps it accepted when its station kept its own work', async () => {
+    const { uncorrected, sentBack } = await sides('582dc7fe');
+
+    expect([...uncorrected]).toEqual(['582dc7fe']);
+    expect([...sentBack]).toEqual([]);
   });
 });

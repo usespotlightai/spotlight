@@ -102,16 +102,51 @@ const wordsOf = (text: string): ReadonlySet<string> =>
       .map(stemOf),
   );
 
+const sharedWordsOf = (one: string, other: string): number => {
+  const words = wordsOf(other);
+
+  return [...wordsOf(one)].filter((each) => words.has(each)).length;
+};
+
 // Whether a claim checks what a text names: they share at least two words, and half the words of the shorter one.
 export const claimCovers = (claim: string, text: string): boolean => {
-  const one = wordsOf(claim);
-  const other = wordsOf(text);
-  const shared = [...one].filter((each) => other.has(each)).length;
+  const shared = sharedWordsOf(claim, text);
 
   return (
     shared >= COVERED_WORDS &&
-    shared / Math.min(one.size, other.size) >= COVERED_SHARE
+    shared / Math.min(wordsOf(claim).size, wordsOf(text).size) >= COVERED_SHARE
   );
+};
+
+// The judge's own claim that checks a pattern's claim, worded as the judge words it: the same claim, or the one covering the theme the pattern's claim names most; the pattern's claim when none does. The theme grounds the match, so a short generic claim never stands in for it (R11-P1-76).
+export const judgeClaimOf = (
+  claim: string,
+  claims: readonly string[],
+  themes: readonly Pick<CorrectionTheme, 'summary'>[],
+): string => {
+  if (claims.includes(claim)) {
+    return claim;
+  }
+
+  const summary = firstOf(
+    themes
+      .map((each) => each.summary)
+      .filter((each) => claimCovers(claim, each))
+      .sort(
+        (one, other) => sharedWordsOf(claim, other) - sharedWordsOf(claim, one),
+      ),
+  );
+
+  return summary === undefined
+    ? claim
+    : (firstOf(
+        claims
+          .filter((each) => claimCovers(each, summary))
+          .sort(
+            (one, other) =>
+              sharedWordsOf(other, summary) - sharedWordsOf(one, summary),
+          ),
+      ) ?? claim);
 };
 
 const PRESENT: Readonly<Record<string, string>> = {

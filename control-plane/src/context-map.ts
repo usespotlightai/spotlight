@@ -254,7 +254,12 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: ['replays', 'insights'],
-    names: ['faultsItsRun', 'sendBackNotesOn', 'sendBackNoteOf'],
+    names: [
+      'faultsItsRun',
+      'sendBackNotesOn',
+      'sendBackNoteOf',
+      'sentBackByPersonOf',
+    ],
     rederivedIn: [],
   },
   calibration: {
@@ -278,6 +283,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       'measuresCalibration',
       'decidesFor',
       'uncalibratedCauseOf',
+      'sentBackLaterOf',
     ],
     rederivedIn: [],
   },

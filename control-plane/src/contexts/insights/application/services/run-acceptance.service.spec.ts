@@ -177,4 +177,30 @@ describe('RunAcceptance', () => {
     );
     expect(await acceptance.runNumbers([])).toEqual(new Map());
   });
+
+  it('lists each run’s later runs of its task at its station, not those of another station or task (R11-P1-76)', async () => {
+    const records = new RunRecordsInMemory();
+    await records.add(endedRecord('run_1'));
+    await records.add(endedRecord('run_2', { runNumber: 2 }));
+    await records.add(endedRecord('run_3', { runNumber: 3 }));
+    await records.add(
+      endedRecord('run_review', { stationId: 'station_review', runNumber: 2 }),
+    );
+    await records.add(
+      endedRecord('run_other_task', { taskId: 'task_2', runNumber: 2 }),
+    );
+    const acceptance = new RunAcceptance(
+      new StationFactsInMemory(records),
+      SETTLED,
+    );
+
+    expect(await acceptance.laterRuns(['run_1', 'run_2', 'run_3'])).toEqual(
+      new Map([
+        ['run_1', ['run_2', 'run_3']],
+        ['run_2', ['run_3']],
+        ['run_3', []],
+      ]),
+    );
+    expect(await acceptance.laterRuns([])).toEqual(new Map());
+  });
 });

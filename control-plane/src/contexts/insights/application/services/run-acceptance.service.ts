@@ -100,4 +100,28 @@ export class RunAcceptance implements RunAcceptancePort {
       facts.map((fact) => [fact.runId.value, fact.end.runNumber] as const),
     );
   }
+
+  async laterRuns(
+    runIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly string[]>> {
+    if (runIds.length === 0) {
+      return new Map();
+    }
+
+    const runs = await this.facts.ofRuns(
+      [...new Set(runIds)].map((each) => RunId.of(each)),
+    );
+    const tasks = await this.facts.ofTasks(
+      distinct(runs.map((each) => each.taskId)),
+    );
+
+    return new Map(
+      runs.map((run) => [
+        run.runId.value,
+        tasks
+          .filter((each) => each.laterAtItsStationThan(run))
+          .map((each) => each.runId.value),
+      ]),
+    );
+  }
 }

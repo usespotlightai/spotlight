@@ -235,6 +235,15 @@ export class RunFact implements RunFactParts {
     return this.disposition === 'accepted' || this.stationVerdict === true;
   }
 
+  // Whether it is a later run than another of its task at the same station.
+  laterAtItsStationThan(other: RunFact): boolean {
+    return (
+      this.taskId.equals(other.taskId) &&
+      this.end.location.stationId.equals(other.end.location.stationId) &&
+      this.end.runNumber > other.end.runNumber
+    );
+  }
+
   get leftWork(): boolean {
     return leftWork(this.ending);
   }
