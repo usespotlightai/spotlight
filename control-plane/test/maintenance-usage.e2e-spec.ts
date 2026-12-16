@@ -20,7 +20,12 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { openApp, served, TEST_USER_HEADER } from './support/app';
+import {
+  followThroughPaused,
+  openApp,
+  served,
+  TEST_USER_HEADER,
+} from './support/app';
 import { bodyOf } from './support/body';
 import { changeJudgedInconclusive } from './support/change-verdicts';
 import { eventually } from './support/eventually';
@@ -232,6 +237,7 @@ beforeAll(async () => {
       .overrideProvider(CLOCK)
       .useValue(clock),
   );
+  followThroughPaused(app);
   detection = app.get(DetectUsagePatterns);
   db = app.get(DRIZZLE);
   team = await createTeam(

@@ -8,6 +8,7 @@ import { ReadOutsideCauses } from '@maintenance/application/services/read-outsid
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
+import { CorrectionVersionConflictError } from '@maintenance/domain/exceptions/correction-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
@@ -141,6 +142,7 @@ const reading = (
     stopAnswered?: 'infrastructure' | 'work' | null;
     patternsUnreadable?: boolean;
     linePatterns?: () => Promise<readonly Pattern[]>;
+    conflicts?: number;
   } = {},
 ) => {
   const unread = new Map<string, OutsideCause | null>(
@@ -157,6 +159,7 @@ const reading = (
   const notices: string[] = [];
   const stuckNotices: string[] = [];
   let now = NOW;
+  let conflicts = over.conflicts ?? 0;
   const grouping = TaskGrouping.decided({
     taskId: TASK,
     workspaceId: WORKSPACE,
@@ -199,6 +202,10 @@ const reading = (
         ids.forEach((each) => unread.delete(each.value));
       },
       save: async (correction) => {
+        if (conflicts > 0) {
+          conflicts -= 1;
+          throw new CorrectionVersionConflictError();
+        }
         saved.push(correction);
       },
     }),
@@ -432,6 +439,21 @@ describe('reading the outside cause of review feedback recorded earlier (R11-P3-
     await job.processDue();
 
     expect(unread.size).toBe(0);
+  });
+
+  it('reads a send-back another writer saved first again on the next pass, without resting the queue', async () => {
+    const { job, unread, saved, asked } = reading({ conflicts: 1 });
+
+    await job.processDue();
+
+    expect(saved).toEqual([]);
+    expect(unread.get(conflict.id.value)).toBe('base-moved');
+
+    await job.processDue();
+
+    expect(saved).toMatchObject([{ outside: 'base-moved' }]);
+    expect(unread.size).toBe(0);
+    expect(asked.count).toBe(1);
   });
 
   it('rests the pass at the first correction GitHub does not answer for', async () => {

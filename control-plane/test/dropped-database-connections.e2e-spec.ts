@@ -24,6 +24,8 @@ import * as schema from './support/schema';
 
 const reachableS3 = { name: 's3', check: async () => undefined };
 
+const BUSY_QUERY = 'select pg_sleep(30)';
+
 // Straight to Postgres, past any pooler, as a failover or a restart of the database would do.
 const terminateConnectionsOf = async (app: INestApplication): Promise<void> => {
   const database = new URL(app.get<Env>(ENV).DATABASE_URL).pathname.slice(1);
@@ -33,6 +35,15 @@ const terminateConnectionsOf = async (app: INestApplication): Promise<void> => {
 
   await admin.connect();
   try {
+    // The busy transaction must hold its connection when it is dropped: a sleep that starts after
+    // the drop runs on a fresh connection, and outlasts the test.
+    await eventually(async () => {
+      const sleeping = await admin.query(
+        "select 1 from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state = 'active' and position($1 in query) > 0",
+        [BUSY_QUERY],
+      );
+      return sleeping.rowCount !== null && sleeping.rowCount > 0;
+    });
     await admin.query(
       'select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()',
     );
@@ -93,7 +104,7 @@ describe('a dropped database connection', () => {
       await context.db.execute(sql`select 1`);
     });
     const busy = context.inTransaction(() =>
-      context.db.execute(sql`select pg_sleep(30)`),
+      context.db.execute(sql.raw(BUSY_QUERY)),
     );
     idleOutcome = outcomeOf(idle);
     busyOutcome = outcomeOf(busy);

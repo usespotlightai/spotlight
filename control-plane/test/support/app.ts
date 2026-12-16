@@ -4,6 +4,7 @@ import {
 } from '@identity/application/ports/session-reader.port';
 import { CheckRunFacts } from '@insights/application/services/check-run-facts.service';
 import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { INestApplication } from '@nestjs/common';
@@ -63,9 +64,18 @@ const withTimedJobsPaused = (app: INestApplication): void => {
   ];
 
   for (const job of jobs) {
-    pausedJobs.set(job, job.processDue.bind(job));
-    job.processDue = async () => {};
+    paused(job);
   }
+};
+
+const paused = (job: TimedJob): void => {
+  pausedJobs.set(job, job.processDue.bind(job));
+  job.processDue = async () => {};
+};
+
+// The follow-through sweep runs again on the next worker tick once the app clock moved an hour, and saves the patterns it follows: in a test that shifts the clock, it races the test's own usage sweeps, and the one that loses drops its change.
+export const followThroughPaused = (app: INestApplication): void => {
+  paused(app.get(FollowThrough));
 };
 
 const resumedOnce = async (job: TimedJob, what: string): Promise<void> => {

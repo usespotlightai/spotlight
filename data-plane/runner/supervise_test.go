@@ -302,10 +302,6 @@ func TestASandboxKeepsTheServersEarlierSandboxesOfItsTaskKept(t *testing.T) {
 }
 
 func TestASandboxKeepsTryingToKeepTheServersEarlierSandboxesKept(t *testing.T) {
-	pause, longest := keepEarlierPause, keepEarlierLongest
-	keepEarlierPause, keepEarlierLongest = time.Millisecond, 5*time.Millisecond
-	t.Cleanup(func() { keepEarlierPause, keepEarlierLongest = pause, longest })
-
 	files := protocol.KeptServer{SandboxPort: protocol.SandboxPort{Port: 8000, Command: []string{"python3", "-m", "http.server"}, Cwd: "/workspace"}}
 	plane := &sandboxPlane{kept: []protocol.KeptServer{files}, failures: keepEarlierAttempts + 3}
 	plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
@@ -315,10 +311,11 @@ func TestASandboxKeepsTryingToKeepTheServersEarlierSandboxesKept(t *testing.T) {
 	t.Cleanup(cancel)
 	store := &keptservers.Store{Path: filepath.Join(t.TempDir(), "kept-servers.json")}
 	r := runner{
-		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
-		log:     quiet,
-		sandbox: new(session.Sandbox),
-		servers: store,
+		cfg:               config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+		log:               quiet,
+		sandbox:           new(session.Sandbox),
+		servers:           store,
+		keepEarlierPauses: keepEarlierPauses{first: time.Millisecond, longest: 5 * time.Millisecond},
 	}
 	r.openSandbox(ctx, protocol.Assignment{SandboxID: "sandbox_a", SandboxToken: "sandbox-token"}, quiet)
 

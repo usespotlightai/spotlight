@@ -43,7 +43,8 @@ export class EraseMaintenance {
 
   lineDeleted(lineId: LineId): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      await this.withdrawn(await this.patterns.ofLine(lineId));
+      // Locked, so a pattern a background pass saves meanwhile is withdrawn as saved rather than failing the erasure.
+      await this.withdrawn(await this.patterns.ofLineLocked(lineId));
       await removedAll(this.corrections, await this.corrections.ofLine(lineId));
       await this.withoutRun.remove({ lineId });
       await this.ungrouped(await this.groupings.ofLine(lineId));
