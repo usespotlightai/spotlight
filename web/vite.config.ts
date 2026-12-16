@@ -44,7 +44,7 @@ export default defineConfig(({ command }) => ({
       disable: sentryAuthToken === undefined || sentryAuthToken === '',
       telemetry: false,
       release: { name: process.env.SENTRY_RELEASE, inject: false },
-      sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
+      sourcemaps: { delete: true },
     }),
   ],
   build: {
