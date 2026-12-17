@@ -1061,6 +1061,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CHANGE_REVIEW,
       TRANSACTION,
       CLOCK,
+      LOGGER,
     ],
     useFactory: (
       replays: DrizzleReplayRepository,
@@ -1072,6 +1073,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       changes: ChangeReviewPort,
       transaction: TransactionPort,
       clock: ClockPort,
+      logger: LoggerPort,
     ) =>
       new JudgeOwnWork(
         replays,
@@ -1083,6 +1085,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         changes,
         transaction,
         clock,
+        logger,
       ),
   },
   DrizzleSideBySideJudgingRepository,

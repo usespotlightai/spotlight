@@ -4,6 +4,7 @@ import {
   CLOCK,
   FakeChangeReview,
   InMemoryReplays,
+  QUIET,
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
 import { owesOwnWork } from '@replays/domain/aggregates/own-work-judgment.aggregate';
@@ -64,6 +65,7 @@ beforeEach(async () => {
     changes,
     TRANSACTION,
     CLOCK,
+    QUIET,
   );
 });
 
@@ -91,6 +93,18 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
     ]);
     // Their held stacks are drafted, so the station's check on the work runs (R11-P1-88).
     expect(changes.wanted).toEqual(['original_1', 'original_2']);
+  });
+
+  it('judges the work still when a held stack of it could not be drafted (R11-P1-88)', async () => {
+    changes.wantStacksOf = async () => {
+      throw new Error('drafting failed');
+    };
+
+    await started('replay_live');
+
+    expect(
+      [...memory.ownWork.values()].map((each) => each.original.value),
+    ).toEqual(['original_1', 'original_2']);
     const asked = await judgings.of(RunId.of('original_1'), OWN_WORK_ATTEMPT);
     expect(asked?.reference.value).toBe('accepted_original_1');
     expect(asked?.criteria).toEqual(LIVE.judge);
