@@ -7,6 +7,7 @@ import type {
   RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
+import type { WorkingCopyHandoffsPort } from '@runs/application/ports/working-copy-handoffs.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -191,6 +192,7 @@ export class RunEvidences implements RunEvidencePort {
     private readonly dispatches: DispatchRepository,
     private readonly readings: RunJournalReadingsPort,
     private readonly lines: LineMapsPort,
+    private readonly handoffs: WorkingCopyHandoffsPort,
   ) {}
 
   async of(runId: string): Promise<EvidencedRun | null> {
@@ -210,7 +212,7 @@ export class RunEvidences implements RunEvidencePort {
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
       hunks: this.readings.hunksIn(attempts, run.checkouts),
-      ownChange: this.ownChangeIn(run, attempts),
+      ownChange: await this.ownChangeIn(run, attempts),
       trial: dispatch.subject.kind === 'trial',
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
@@ -220,24 +222,44 @@ export class RunEvidences implements RunEvidencePort {
   }
 
   /**
-   * Whether the run made a change of its own, by the tree it left against the commit it began on, as its runner told.
-   * Where the runner did not tell, a commit or a file its tools left changed says it did; nothing says it did not.
+   * Whether the run made a change of its own, by the tree it left against the one it began on, as its runner told.
+   * Where the runner did not tell, a commit or a file its tools left changed says it did; else the run that left it
+   * the working copy says: a run that began where that one ended and left the same change made none of its own.
    */
-  private ownChangeIn(
+  private async ownChangeIn(
     run: RunFacts,
     attempts: readonly RunJournal[],
-  ): boolean | null {
+  ): Promise<boolean | null> {
     const told = this.readings.changedSinceStartIn(attempts);
 
     if (told !== null) {
       return told;
     }
 
-    return this.editedIn(run, attempts) ||
-      committedSinceStart(run.startedFrom?.checkouts ?? null, run.endHeads) ===
-        true
-      ? true
-      : null;
+    const began = run.startedFrom?.checkouts ?? null;
+    const committed = committedSinceStart(began, run.endHeads);
+
+    if (this.editedIn(run, attempts) || committed === true) {
+      return true;
+    }
+    if (committed === null || began === null) {
+      return null;
+    }
+
+    const left = await this.handoffs.leftWorkingCopyOf(run.runId);
+    const before = left ? firstOf(await this.runs.of([left])) : undefined;
+
+    // Only a run that ended on the commits this one began on left it what it found.
+    if (!before || committedSinceStart(began, before.endHeads) !== false) {
+      return null;
+    }
+
+    const same = this.readings.sameChangeIn(
+      attempts,
+      await this.journals.attemptsOfRun(before.runId),
+    );
+
+    return same === null ? null : !same;
   }
 
   // A file the run's tools left changed in its checkouts, committed or not.
@@ -256,9 +278,11 @@ export class RunEvidences implements RunEvidencePort {
   async ownChangeOf(runId: string): Promise<boolean | null> {
     const run = await this.found(RunId.of(runId));
 
-    return run
-      ? this.ownChangeIn(run, await this.journals.attemptsOfRun(run.runId))
-      : null;
+    if (!run) {
+      return null;
+    }
+
+    return this.ownChangeIn(run, await this.journals.attemptsOfRun(run.runId));
   }
 
   private async found(runId: RunId): Promise<RunFacts | null> {

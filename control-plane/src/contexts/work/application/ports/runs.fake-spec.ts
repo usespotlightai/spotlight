@@ -312,6 +312,7 @@ export const cannedJournalReadings = (
   workingCopyPathsIn: () => [],
   hunksIn: () => [],
   changedSinceStartIn: () => null,
+  sameChangeIn: () => null,
   stepsThrough: (attempts, through) =>
     runJournalReadings().stepsThrough(attempts, through),
   ...canned,

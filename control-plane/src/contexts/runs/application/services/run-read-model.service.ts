@@ -23,6 +23,7 @@ import type {
   TurnsCursor,
 } from '@runs/application/ports/run-turns.port';
 import type { TeamRunsPort } from '@runs/application/ports/team-runs.port';
+import type { WorkingCopyHandoffsPort } from '@runs/application/ports/working-copy-handoffs.port';
 import { runOutcomeText } from '@runs/application/rendering/run-outcome.text';
 import type { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
@@ -176,7 +177,8 @@ export class RunReadModel
     RunProgressPort,
     RunArchivesPort,
     TeamRunsPort,
-    HeldHarnessesPort
+    HeldHarnessesPort,
+    WorkingCopyHandoffsPort
 {
   constructor(
     private readonly reader: RunFactsReaderPort,
@@ -270,6 +272,16 @@ export class RunReadModel
         return wait ? [[run.id.value, wait] as const] : [];
       }),
     );
+  }
+
+  async leftWorkingCopyOf(runId: RunId): Promise<RunId | null> {
+    const run = await this.one(runId);
+    const key = run?.workingCopyKey;
+    const began = run?.startedFrom?.at;
+
+    return run && key && began
+      ? this.reader.lastToLeave(run.workspaceId, key, began, run.id)
+      : null;
   }
 
   newestCompletedOfTeam(team: TeamId, owner: string): Promise<RunId | null> {

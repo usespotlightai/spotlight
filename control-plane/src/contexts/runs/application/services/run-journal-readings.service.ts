@@ -15,6 +15,7 @@ import {
   changedSinceStartIn,
   fileChangesOf,
   hunksOfRun,
+  sameChangeIn,
 } from '@runs/application/read-models/file-changes';
 import { lastWordsIn } from '@runs/application/read-models/last-words';
 import { tracedRunsOf, traceOf } from '@runs/application/read-models/run-trace';
@@ -54,6 +55,13 @@ export class RunJournalReadings implements RunJournalReadingsPort {
 
   changedSinceStartIn(attempts: readonly RunJournal[]): boolean | null {
     return changedSinceStartIn(attempts);
+  }
+
+  sameChangeIn(
+    one: readonly RunJournal[],
+    other: readonly RunJournal[],
+  ): boolean | null {
+    return sameChangeIn(one, other);
   }
 
   hunksIn(

@@ -34,6 +34,7 @@ import { RUNS } from '@runs/application/ports/runs.port';
 import { STARTING_POINT_HOLDS } from '@runs/application/ports/starting-point-holds.port';
 import { TEAM_RUNS } from '@runs/application/ports/team-runs.port';
 import { TOOL_METERS } from '@runs/application/ports/tool-meters.port';
+import { WORKING_COPY_HANDOFFS } from '@runs/application/ports/working-copy-handoffs.port';
 import { RUNS_CONTROLLERS, RUNS_PROVIDERS } from '@runs/runs.wiring';
 import { SecretsModule } from '@secrets/secrets.module';
 
@@ -50,6 +51,7 @@ const BINDINGS = contextBindings([
   exports: [
     RUNS,
     RUN_FACTS,
+    WORKING_COPY_HANDOFFS,
     RUN_ARCHIVES,
     RUN_LEASES,
     RUN_PROGRESS,

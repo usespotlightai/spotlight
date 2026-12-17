@@ -8,6 +8,7 @@ import type {
   RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
 import { runJournalReadings as realJournalReadings } from '@runs/application/ports/run-journal-readings.fake-spec';
+import type { WorkingCopyHandoffsPort } from '@runs/application/ports/working-copy-handoffs.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -129,6 +130,13 @@ const TASK_RUN = partial<RunFacts>({
     at: new Date('2026-09-30T09:01:00.000Z'),
     checkouts: [{ path: 'api', commit: 'aaa1111' }],
   },
+  endHeads: [{ path: 'api', commit: 'aaa1111' }],
+});
+
+// The run that left run_1 its working copy, ending on the commit run_1 began on.
+const LEFT_IT = partial<RunFacts>({
+  runId: RunId.of('run_0'),
+  checkouts: ['api'],
   endHeads: [{ path: 'api', commit: 'aaa1111' }],
 });
 
@@ -275,15 +283,39 @@ const toldChanged = (
     ],
   }));
 
-const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
+// The attempts, with the diff of the working copy the runner journalled before it told whether the run changed it.
+const diffed = (attempts: readonly RunJournal[], diff: string): RunJournal[] =>
+  attempts.map((each) => ({
+    ...each,
+    workingCopyDiff: [
+      {
+        path: 'api',
+        diff,
+        changedLines: diff.split('\n').filter((line) => /^[+-][^+-]/.test(line))
+          .length,
+        changedSinceStart: null,
+      },
+    ],
+  }));
+
+const EARLIER_CHANGE =
+  'diff --git a/api/retry.ts b/api/retry.ts\n@@ -1 +1 @@\n-old\n+retried';
+
+const evidences = (
+  attempts: readonly RunJournal[] = ATTEMPTS,
+  left: { run: RunFacts; attempts: readonly RunJournal[] } | null = null,
+) =>
   new RunEvidences(
     partial<RunFactsPort>({
       of: async (ids: readonly RunId[]) => {
         const id = firstOf(ids);
 
-        return [TASK_RUN, REPLAY, BLOCKING_REPLAY].filter(
-          (each) => id !== undefined && each.runId.equals(id),
-        );
+        return [
+          TASK_RUN,
+          REPLAY,
+          BLOCKING_REPLAY,
+          ...(left ? [left.run] : []),
+        ].filter((each) => id !== undefined && each.runId.equals(id));
       },
     }),
     partial<TaskRepository>({
@@ -317,7 +349,8 @@ const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
         }),
     }),
     partial<RunJournalReaderPort>({
-      attemptsOfRun: async () => [...attempts],
+      attemptsOfRun: async (id: RunId) =>
+        left && id.equals(left.run.runId) ? [...left.attempts] : [...attempts],
     }),
     partial<DispatchRepository>({
       find: async (id: RunId) => DISPATCHES.get(id.value) ?? null,
@@ -327,10 +360,15 @@ const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
       fileChangesOf: (each) => realReadings.fileChangesOf(each),
       workingCopyPathsIn: (changes) => realReadings.workingCopyPathsIn(changes),
       changedSinceStartIn: (each) => realReadings.changedSinceStartIn(each),
+      sameChangeIn: (one, other) => realReadings.sameChangeIn(one, other),
     }),
     partial<LineMapsPort>({
       findByStation: async (station: StationId) =>
         station.equals(StationId.of('station_1')) ? TASK_LINE : null,
+    }),
+    partial<WorkingCopyHandoffsPort>({
+      leftWorkingCopyOf: async (id: RunId) =>
+        left && id.equals(TASK_RUN.runId) ? left.run.runId : null,
     }),
   );
 
@@ -414,6 +452,55 @@ describe('RunEvidences', () => {
     expect((await evidences().of('run_1'))?.ownChange).toBe(true);
     expect((await evidences(READ_ONLY).of('run_1'))?.ownChange).toBeNull();
     expect((await evidences(READ_ONLY).of('replay_1'))?.ownChange).toBeNull();
+  });
+
+  it('says a run its runner did not tell about that began where the run before it ended, and left the change that run left, made none of its own', async () => {
+    const earlier = {
+      run: LEFT_IT,
+      attempts: diffed(READ_ONLY, EARLIER_CHANGE),
+    };
+
+    // A review that read the branch an earlier run left.
+    expect(
+      (await evidences(diffed(READ_ONLY, EARLIER_CHANGE), earlier).of('run_1'))
+        ?.ownChange,
+    ).toBe(false);
+    // A run that edited with sed on top, committing nothing.
+    expect(
+      (
+        await evidences(
+          diffed(READ_ONLY, `${EARLIER_CHANGE}\n+and backed off`),
+          earlier,
+        ).of('run_1')
+      )?.ownChange,
+    ).toBe(true);
+    // The run before it ended elsewhere: what this run began on is not what that one left.
+    expect(
+      (
+        await evidences(diffed(READ_ONLY, EARLIER_CHANGE), {
+          ...earlier,
+          run: partial<RunFacts>({
+            ...LEFT_IT,
+            endHeads: [{ path: 'api', commit: 'bbb2222' }],
+          }),
+        }).of('run_1')
+      )?.ownChange,
+    ).toBeNull();
+    // A diff the runner cut short tells nothing.
+    expect(
+      (
+        await evidences(
+          diffed(READ_ONLY, EARLIER_CHANGE).map((each) => ({
+            ...each,
+            workingCopyDiff: (each.workingCopyDiff ?? []).map((diff) => ({
+              ...diff,
+              changedLines: diff.changedLines + 1,
+            })),
+          })),
+          earlier,
+        ).of('run_1')
+      )?.ownChange,
+    ).toBeNull();
   });
 
   it('hands on the hunks of every attempt in the run’s checkouts', async () => {

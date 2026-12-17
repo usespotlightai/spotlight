@@ -6,6 +6,7 @@ import {
   changedSinceStartIn,
   fileChangesOf,
   hunksOfRun,
+  sameChangeIn,
 } from '@runs/application/read-models/file-changes';
 import { describe, expect, it } from 'vitest';
 
@@ -198,5 +199,68 @@ describe('changedSinceStartIn', () => {
     expect(changedSinceStartIn([told(1, false, null)])).toBeNull();
     expect(changedSinceStartIn([journal([])])).toBeNull();
     expect(changedSinceStartIn([])).toBeNull();
+  });
+});
+
+describe('sameChangeIn', () => {
+  const left = (
+    attempt: number,
+    ...diffs: { path: string; diff: string; changedLines?: number }[]
+  ): RunJournal => ({
+    ...journal([]),
+    attempt,
+    workingCopyDiff: diffs.map((each) => ({
+      path: each.path,
+      diff: each.diff,
+      changedLines:
+        each.changedLines ??
+        each.diff.split('\n').filter((line) => /^[+-](?![+-]{2} )/.test(line))
+          .length,
+      changedSinceStart: null,
+    })),
+  });
+  const change = (at: number, line: string) =>
+    `diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -${at} +${at} @@\n context\n-old\n+${line}`;
+
+  it('reads the same change where the last attempts add and remove the same lines in the same files, wherever the hunks start', () => {
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new') })],
+        [
+          left(2, { path: 'api', diff: change(9, 'new') }),
+          left(1, { path: 'api', diff: change(1, 'other') }),
+        ],
+      ),
+    ).toBe(true);
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new') })],
+        [left(1, { path: 'api', diff: change(1, 'newer') })],
+      ),
+    ).toBe(false);
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new') })],
+        [
+          left(
+            1,
+            { path: 'api', diff: change(1, 'new') },
+            { path: 'web', diff: change(1, 'new') },
+          ),
+        ],
+      ),
+    ).toBe(false);
+  });
+
+  it('cannot tell where either run journalled no diff, or the runner cut one short', () => {
+    expect(
+      sameChangeIn([journal([])], [left(1, { path: 'api', diff: '' })]),
+    ).toBeNull();
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new'), changedLines: 9 })],
+        [left(1, { path: 'api', diff: change(1, 'new'), changedLines: 9 })],
+      ),
+    ).toBeNull();
   });
 });

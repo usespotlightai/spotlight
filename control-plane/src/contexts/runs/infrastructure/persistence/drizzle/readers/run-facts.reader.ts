@@ -10,6 +10,7 @@ import {
   WaitCauses,
 } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { toArchive } from '@runs/infrastructure/persistence/drizzle/mappers/working-copy-archive.mapper';
 import { toRun } from '@runs/infrastructure/persistence/drizzle/repositories/run.repository';
 import {
@@ -20,6 +21,7 @@ import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/sch
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   and,
   asc,
@@ -29,6 +31,8 @@ import {
   inArray,
   isNotNull,
   lt,
+  lte,
+  ne,
   or,
 } from 'drizzle-orm';
 
@@ -107,6 +111,33 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
           ),
         )
         .orderBy(desc(run.createdAt), desc(run.id))
+        .limit(1),
+    );
+
+    return row ? RunId.of(row.id) : null;
+  }
+
+  async lastToLeave(
+    workspace: WorkspaceId,
+    key: WorkingCopyKey,
+    before: Date,
+    other: RunId,
+  ): Promise<RunId | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({ id: run.id })
+        .from(run)
+        .where(
+          and(
+            eq(run.workspaceId, workspace.value),
+            eq(run.workingCopyKey, key.value),
+            eq(run.actsBeyondItself, true),
+            isNotNull(run.endedAt),
+            lte(run.endedAt, before),
+            ne(run.id, other.value),
+          ),
+        )
+        .orderBy(desc(run.endedAt), desc(run.id))
         .limit(1),
     );
 
