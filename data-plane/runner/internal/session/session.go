@@ -339,10 +339,10 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 	defer channel.Close()
 
-	stoodIn := stoodInTools(run)
+	stoodIn, standingIn := stoodInTools(run), newStandIns(run)
 	channel.Tools(toolNames(run.Spec.Manifest), func(ctx context.Context, name string, input json.RawMessage) (json.RawMessage, error) {
 		if slices.Contains(stoodIn, name) {
-			return standIn(run, name, input)
+			return standingIn.answer(name, input)
 		}
 		return opts.Journal.UseTool(ctx, run.ID, name, input)
 	})

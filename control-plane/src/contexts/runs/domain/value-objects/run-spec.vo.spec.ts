@@ -133,6 +133,22 @@ describe('RunSpec', () => {
       ),
     ).toBeNull();
     expect(
+      actsBeyondItselfIn(
+        parts({
+          manifest: [
+            {
+              name: 'linear.comment',
+              integration: 'linear',
+              description: 'Comment on the issue.',
+              inputs: [],
+              approval: null,
+              standIn: true,
+            },
+          ],
+        }),
+      ),
+    ).toBe('enables tools that can change data');
+    expect(
       RunSpec.of(parts({ manifest: [{ ...pullRequest, standIn: true }] })).value
         .manifest,
     ).toEqual([{ ...pullRequest, standIn: true }]);

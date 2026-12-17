@@ -27,7 +27,7 @@ func TestAReplayStandsInForItsPullRequestTool(t *testing.T) {
 		t.Fatalf("stood-in tools = %v, want only the pull-request tool", got)
 	}
 
-	answer, err := standIn(run, protocol.PullRequestTool, json.RawMessage(`{"title":"api: add GET /healthz","body":"Adds it."}`))
+	answer, err := newStandIns(run).answer(protocol.PullRequestTool, json.RawMessage(`{"title":"api: add GET /healthz","body":"Adds it."}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestTheStandInPullRequestIsForTheRepositoryAsked(t *testing.T) {
 	)
 
 	for _, asked := range []string{"gadgets", "acme/gadgets", "ACME/Gadgets"} {
-		answer, err := standIn(run, protocol.PullRequestTool, json.RawMessage(`{"title":"web: x","repository":"`+asked+`"}`))
+		answer, err := newStandIns(run).answer(protocol.PullRequestTool, json.RawMessage(`{"title":"web: x","repository":"`+asked+`"}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,10 +72,30 @@ func TestTheStandInPullRequestIsForTheRepositoryAsked(t *testing.T) {
 func TestTheStandInRefusesWhatSpotlightRefuses(t *testing.T) {
 	run := replayOpeningPullRequests(protocol.CheckoutHead{Path: "widgets", Repository: "acme/widgets"})
 
-	if _, err := standIn(run, protocol.PullRequestTool, json.RawMessage(`{"body":"no title"}`)); err == nil {
+	if _, err := newStandIns(run).answer(protocol.PullRequestTool, json.RawMessage(`{"body":"no title"}`)); err == nil {
 		t.Fatal("a pull request with no title opened")
 	}
-	if _, err := standIn(run, "issues", json.RawMessage(`{}`)); err == nil {
+	if _, err := newStandIns(run).answer("issues", json.RawMessage(`{}`)); err == nil {
 		t.Fatal("a replay answered a tool it has no stand-in for")
+	}
+}
+
+func TestTheStandInOpensThePullRequestOncePerRunAsSpotlightDoes(t *testing.T) {
+	run := replayOpeningPullRequests(protocol.CheckoutHead{Path: "widgets", Repository: "acme/widgets"})
+	standingIn := newStandIns(run)
+
+	first, err := standingIn.answer(protocol.PullRequestTool, json.RawMessage(`{"title":"api: x","body":"Adds it."}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := standingIn.answer(protocol.PullRequestTool, json.RawMessage(`{"body":"Adds it.", "title":"api: x"}`))
+	if err != nil || string(again) != string(first) {
+		t.Fatalf("the same call again answered %s, %v; want the first answer %s", again, err, first)
+	}
+
+	_, err = standingIn.answer(protocol.PullRequestTool, json.RawMessage(`{"title":"api: y"}`))
+	want := `This run already used pull-request, with other inputs, so Spotlight sent nothing this time. It answered then: {"url":"https://github.com/acme/widgets/pull/0"}`
+	if err == nil || err.Error() != want {
+		t.Fatalf("a second pull request with other inputs answered %v; want Spotlight's refusal %q", err, want)
 	}
 }

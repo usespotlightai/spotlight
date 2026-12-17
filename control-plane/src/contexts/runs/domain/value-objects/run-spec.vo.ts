@@ -372,6 +372,12 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
     : {}),
 });
 
+// The one tool a runner answers itself in a replay, calling no one: the built-in pull-request tool (the runner's protocol.PullRequestTool). A stand-in on any other tool calls Spotlight like any tool.
+const RUNNER_STANDS_IN_FOR = 'pull-request';
+
+const answeredByTheRunner = (tool: RunToolManifest): boolean =>
+  tool.standIn === true && tool.name === RUNNER_STANDS_IN_FOR;
+
 export const actsBeyondItselfIn = (parts: RunSpecParts): string | null => {
   if ((parts.injectedSecrets?.length ?? 0) > 0) {
     return 'has egress inject secrets';
@@ -384,7 +390,8 @@ export const actsBeyondItselfIn = (parts: RunSpecParts): string | null => {
   if (
     (parts.manifest ?? []).some(
       (each) =>
-        !each.standIn && (!each.readOnly || each.integration === undefined),
+        !answeredByTheRunner(each) &&
+        (!each.readOnly || each.integration === undefined),
     )
   ) {
     return 'enables tools that can change data';
