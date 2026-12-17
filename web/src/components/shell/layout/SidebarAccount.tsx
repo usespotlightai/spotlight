@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
+import { LogOutMenuItem } from '@/components/shell/layout/LogOutMenuItem';
 import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { SessionUser } from '@/hooks/api/useSession';
-import { useSignOut } from '@/hooks/api/useSignOut';
 import { updateApp } from '@/lib/app-update';
 import { DOCS_URL } from '@/lib/docs';
 import { emailsPath } from '@/lib/emails';
@@ -31,7 +31,6 @@ export function SidebarAccount({
   workspaceName,
   newer,
 }: SidebarAccountProps) {
-  const signOut = useSignOut();
   const [updating, setUpdating] = useState(false);
 
   return (
@@ -80,9 +79,7 @@ export function SidebarAccount({
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem onClick={() => signOut.mutate()}>
-            Log out
-          </DropdownMenuItem>
+          <LogOutMenuItem />
         </DropdownMenuContent>
       </DropdownMenu>
 
