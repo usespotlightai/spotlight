@@ -626,6 +626,8 @@ func TestChangedSinceStartSaysWhetherTheRunLeftTheCheckoutOtherThanItFoundIt(t *
 		"rebased only":         false,
 		"merged the base only": false,
 		"rebased and edited":   true,
+		"read only, on work an earlier run left uncommitted": false,
+		"edited, on work an earlier run left uncommitted":    true,
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := setUp(t)
@@ -638,7 +640,12 @@ func TestChangedSinceStartSaysWhetherTheRunLeftTheCheckoutOtherThanItFoundIt(t *
 			git(t, checkout, "commit", "--quiet", "--message", "earlier")
 			git(t, checkout, "update-ref", stackcheck.BaseRef, r.base)
 			git(t, checkout, "symbolic-ref", stackcheck.BaseBranchRef, "refs/remotes/origin/main")
-			git(t, checkout, "update-ref", stackcheck.StartRef("run_1"), "HEAD")
+			if strings.HasSuffix(name, "left uncommitted") {
+				write(t, filepath.Join(checkout, "left.txt"), "an earlier run's, uncommitted\n")
+			}
+			if err := r.options().MarkStart(context.Background(), checkout, "run_1"); err != nil {
+				t.Fatalf("mark start: %v", err)
+			}
 
 			git(t, checkout, "checkout", "--quiet", "-b", "upstream", r.base)
 			write(t, filepath.Join(checkout, "theirs.txt"), "merged on main meanwhile\n")
@@ -658,6 +665,8 @@ func TestChangedSinceStartSaysWhetherTheRunLeftTheCheckoutOtherThanItFoundIt(t *
 				git(t, checkout, "rebase", "--quiet", "refs/remotes/origin/main")
 			case "merged the base only":
 				git(t, checkout, "merge", "--quiet", "--no-edit", "refs/remotes/origin/main")
+			case "edited, on work an earlier run left uncommitted":
+				write(t, filepath.Join(checkout, "app.txt"), "edited with sed\n")
 			case "rebased and edited":
 				git(t, checkout, "rebase", "--quiet", "refs/remotes/origin/main")
 				write(t, filepath.Join(checkout, "app.txt"), "edited with sed\n")

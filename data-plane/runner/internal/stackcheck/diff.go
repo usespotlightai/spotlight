@@ -32,37 +32,11 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, from, unified strin
 		return "", fmt.Errorf("the checkout has no record of where the run began")
 	}
 
-	gitDir, err := o.git(ctx, checkout, "", "rev-parse", "--absolute-git-dir")
+	staged, done, err := o.stagedWorktree(ctx, checkout)
 	if err != nil {
-		return "", fmt.Errorf("find the git directory: %w", err)
+		return "", err
 	}
-
-	index := filepath.Join(gitDir, "spotlight-stack-index")
-	defer os.Remove(index)
-
-	realIndex := filepath.Join(gitDir, "index")
-	if real, err := os.ReadFile(realIndex); err == nil {
-		written, err := os.Stat(realIndex)
-		if err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(index, real, 0o600); err != nil {
-			return "", err
-		}
-		// Keep the index's mtime: git trusts entries older than it, so a fresh one hides same-size edits.
-		if err := os.Chtimes(index, written.ModTime(), written.ModTime()); err != nil {
-			return "", err
-		}
-		if err := o.own(index); err != nil {
-			return "", err
-		}
-	}
-
-	staged := map[string]string{"GIT_INDEX_FILE": index, "GIT_TERMINAL_PROMPT": "0"}
-
-	if output, err := o.gitWith(ctx, checkout, staged, "add", "--all"); err != nil {
-		return "", fmt.Errorf("gather what changed: %w: %s", err, output)
-	}
+	defer done()
 
 	diff, err := o.gitWith(ctx, checkout, staged, "diff", "--cached", "-M", unified, from)
 	if err != nil {
@@ -79,8 +53,75 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, from, unified strin
 	return strings.TrimSpace(diff), nil
 }
 
+// stagedWorktree stages the checkout's working tree, untracked files included, in an index of its own, so a diff or a
+// tree of it leaves the run's index as it was. Call done once finished with it.
+func (o Options) stagedWorktree(ctx context.Context, checkout string) (map[string]string, func(), error) {
+	gitDir, err := o.git(ctx, checkout, "", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return nil, nil, fmt.Errorf("find the git directory: %w", err)
+	}
+
+	index := filepath.Join(gitDir, "spotlight-stack-index")
+	done := func() { _ = os.Remove(index) }
+
+	realIndex := filepath.Join(gitDir, "index")
+	if real, err := os.ReadFile(realIndex); err == nil {
+		written, err := os.Stat(realIndex)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := os.WriteFile(index, real, 0o600); err != nil {
+			done()
+			return nil, nil, err
+		}
+		// Keep the index's mtime: git trusts entries older than it, so a fresh one hides same-size edits.
+		if err := os.Chtimes(index, written.ModTime(), written.ModTime()); err != nil {
+			done()
+			return nil, nil, err
+		}
+		if err := o.own(index); err != nil {
+			done()
+			return nil, nil, err
+		}
+	}
+
+	staged := map[string]string{"GIT_INDEX_FILE": index, "GIT_TERMINAL_PROMPT": "0"}
+
+	if output, err := o.gitWith(ctx, checkout, staged, "add", "--all"); err != nil {
+		done()
+		return nil, nil, fmt.Errorf("gather what changed: %w: %s", err, output)
+	}
+
+	return staged, done, nil
+}
+
+// MarkStart keeps the tree the run found the checkout in, uncommitted work an earlier run left included, so
+// ChangedSinceStart reads the run's own change. A later attempt of the run keeps the mark its first attempt made.
+func (o Options) MarkStart(ctx context.Context, checkout, runID string) error {
+	start := StartRef(runID)
+	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", start); err == nil {
+		return nil
+	}
+
+	staged, done, err := o.stagedWorktree(ctx, checkout)
+	if err != nil {
+		return err
+	}
+	defer done()
+
+	tree, err := o.gitWith(ctx, checkout, staged, "write-tree")
+	if err != nil {
+		return fmt.Errorf("record the tree the run began on: %w: %s", err, tree)
+	}
+	if output, err := o.git(ctx, checkout, "", "update-ref", start, strings.TrimSpace(tree)); err != nil {
+		return fmt.Errorf("mark the tree the run began on: %w: %s", err, output)
+	}
+
+	return nil
+}
+
 // ChangedSinceStart says whether the run left the checkout other than it found it: its working tree, uncommitted
-// changes included, against the commit HEAD was at when the run began. A run that only rebased onto its base branch or
+// changes included, against the tree MarkStart kept when the run began, uncommitted work it found there included. A run that only rebased onto its base branch or
 // merged it in changed nothing of its own: the change from where it last branched off is the branch's change it began on.
 func (o Options) ChangedSinceStart(ctx context.Context, checkout, runID string) (bool, error) {
 	start := StartRef(runID)

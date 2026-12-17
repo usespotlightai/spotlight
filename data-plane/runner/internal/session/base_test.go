@@ -48,7 +48,7 @@ func TestMarkBasesRecordsWhereEachCheckoutBegan(t *testing.T) {
 	began := git(t, repository, "rev-parse", "HEAD")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets"}, {Path: "missing"}}, logger)
+	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets"}, {Path: "missing"}}, stackcheck.Options{Log: logger}, logger)
 
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "work")
 
@@ -63,7 +63,7 @@ func TestMarkBasesRecordsWhereEachCheckoutBegan(t *testing.T) {
 	}
 }
 
-func TestMarkBasesKeepsTheCommitTheRunsFirstAttemptBeganOn(t *testing.T) {
+func TestMarkBasesKeepsTheTreeTheRunsFirstAttemptBeganOn(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
@@ -76,21 +76,28 @@ func TestMarkBasesKeepsTheCommitTheRunsFirstAttemptBeganOn(t *testing.T) {
 	}
 
 	git(t, repository, "init", "--quiet")
-	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "start")
-	began := git(t, repository, "rev-parse", "HEAD")
+	writeFile(t, filepath.Join(repository, "app.txt"), "committed\n")
+	git(t, repository, "add", "app.txt")
+	git(t, repository, "commit", "--quiet", "--message", "start")
+	// An earlier run left work uncommitted: the run found it, so it is not the run's own.
+	writeFile(t, filepath.Join(repository, "earlier.txt"), "an earlier run's\n")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	checkouts := []protocol.Checkout{{Path: "widgets"}}
-	markBases(context.Background(), dir, "run_1", checkouts, logger)
-	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "the first attempt's work")
-	markBases(context.Background(), dir, "run_1", checkouts, logger)
-	markBases(context.Background(), dir, "run_2", checkouts, logger)
+	checking := stackcheck.Options{Log: logger}
+	markBases(context.Background(), dir, "run_1", checkouts, checking, logger)
+	writeFile(t, filepath.Join(repository, "first.txt"), "the first attempt's work\n")
+	markBases(context.Background(), dir, "run_1", checkouts, checking, logger)
+	markBases(context.Background(), dir, "run_2", checkouts, checking, logger)
 
-	if got := git(t, repository, "rev-parse", stackcheck.StartRef("run_1")); got != began {
-		t.Fatalf("run_1 began on %s, want %s", got, began)
+	if got := git(t, repository, "ls-tree", "--name-only", stackcheck.StartRef("run_1")); got != "app.txt\nearlier.txt" {
+		t.Fatalf("run_1 began on %q, want the commit and the uncommitted work it found", got)
 	}
-	if got := git(t, repository, "rev-parse", stackcheck.StartRef("run_2")); got == began {
-		t.Fatalf("a later run on the working copy kept the first run's start %s", got)
+	if got := git(t, repository, "ls-tree", "--name-only", stackcheck.StartRef("run_2")); got != "app.txt\nearlier.txt\nfirst.txt" {
+		t.Fatalf("run_2 began on %q, want what run_1 left", got)
+	}
+	if got := git(t, repository, "status", "--porcelain"); got != "?? earlier.txt\n?? first.txt" {
+		t.Fatalf("marking the start changed the run's index: %q", got)
 	}
 }
 
@@ -115,7 +122,7 @@ func TestMarkBasesRecordsWhereTheBranchLeftTheDefaultBranch(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "an earlier run")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets"}}, logger)
+	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets"}}, stackcheck.Options{Log: logger}, logger)
 
 	if got := git(t, repository, "rev-parse", stackcheck.BaseRef); got != branched {
 		t.Fatalf("base is %s, want where the branch left develop, %s", got, branched)
@@ -159,7 +166,7 @@ func TestMarkBasesRecordsWhereTheBranchLeftItsBaseBranch(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "fix")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets", Base: "release/1.x"}}, logger)
+	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets", Base: "release/1.x"}}, stackcheck.Options{Log: logger}, logger)
 
 	if marked["widgets"] != released {
 		t.Fatalf("base is %q, want where the branch left release/1.x, %s", marked["widgets"], released)

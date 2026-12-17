@@ -12,23 +12,18 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
-func markBases(ctx context.Context, dir, runID string, checkouts []protocol.Checkout, log *slog.Logger) map[string]string {
+func markBases(
+	ctx context.Context, dir, runID string, checkouts []protocol.Checkout, checking stackcheck.Options, log *slog.Logger,
+) map[string]string {
 	marked := make(map[string]string, len(checkouts))
 
 	for _, checkout := range checkouts {
 		git := gitIn(ctx, filepath.Join(dir, checkout.Path))
 		branch := baseBranchOf(checkout)
 
-		// A later attempt of the run keeps the commit its first attempt began on.
-		start := stackcheck.StartRef(runID)
-		if _, err := git("rev-parse", "--verify", "--quiet", start); err != nil {
-			if output, err := git("update-ref", start, "HEAD"); err != nil {
-				log.Warn("could not mark the commit a checkout began on",
-					"path", checkout.Path,
-					"error", err,
-					"output", output,
-				)
-			}
+		// Uncommitted work an earlier run left is part of what this run found, not of its own change.
+		if err := checking.MarkStart(ctx, filepath.Join(dir, checkout.Path), runID); err != nil {
+			log.Warn("could not mark the tree a checkout began on", "path", checkout.Path, "error", err)
 		}
 
 		base := "HEAD"
