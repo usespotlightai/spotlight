@@ -65,8 +65,14 @@ export class JudgeOwnWork {
     // One read at a time: the event may deliver inside a transaction, whose one client cannot run queries side by side.
     const checks = new Map<string, ChangeChecks>();
 
-    // A stack superseded before anyone saw it stays held, so its check never runs: the calibration is about to look at it (R11-P1-88). A draft that fails leaves the work unchecked for now, not the others unjudged.
+    // A stack superseded before anyone saw it stays held, so its check never runs: the calibration is about to look at it (R11-P1-88). A draft that fails leaves the work unchecked for now, not the others unjudged. Work with no other run's change to compare with is never scored, so its stacks are not drafted for it.
     for (const { original } of toAsk) {
+      const reference = set.referenceOf(original);
+
+      if (!reference || reference.isOwnWorkOf(original)) {
+        continue;
+      }
+
       try {
         await this.changes.wantStacksOf(original);
       } catch (error) {

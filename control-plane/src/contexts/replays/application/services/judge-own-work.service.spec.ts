@@ -8,16 +8,24 @@ import {
   TRANSACTION,
 } from '@replays/application/services/replays.fake-spec';
 import { owesOwnWork } from '@replays/domain/aggregates/own-work-judgment.aggregate';
+import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import {
   aSet,
   candidateOf,
+  NOW,
   replayFor,
+  STATION,
 } from '@replays/domain/replays.fake-spec';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const SET = aSet(4);
@@ -93,6 +101,46 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
     ]);
     // Their held stacks are drafted, so the station's check on the work runs (R11-P1-88).
     expect(changes.wanted).toEqual(['original_1', 'original_2']);
+  });
+
+  it('drafts no stack of work pinned to its own run, which the judge cannot score (R11-P1-88)', async () => {
+    const own = ReplaySet.create({
+      id: ReplaySetId.of('set_own'),
+      station: STATION,
+      at: NOW,
+    }).refresh(
+      {
+        add: ['original_1', 'original_2'].map((each, at) => ({
+          runId: RunId.of(each),
+          taskId: TaskId.of(`task_${at}`),
+          stationId: STATION.stationId,
+          unreplayableReason: null,
+          reason: null,
+          endedAt: NOW,
+        })),
+        remove: [],
+        references: new Map([
+          [
+            'original_1',
+            AcceptedReference.of({
+              run: RunId.of('original_1'),
+              stacks: ['cs_own'],
+            }),
+          ],
+          ['original_2', acceptedOf(RunId.of('original_2'))],
+        ]),
+      },
+      NOW,
+      SetUsers.none(),
+    );
+    await memory.setRepository.add(own);
+    await memory.replayRepository.add(
+      replayFor(own, 'replay_own', LIVE.id.value, null, true, 2, null),
+    );
+
+    await judging.replayStarted(ReplayId.of('replay_own'));
+
+    expect(changes.wanted).toEqual(['original_2']);
   });
 
   it('judges the work still when a held stack of it could not be drafted (R11-P1-88)', async () => {
