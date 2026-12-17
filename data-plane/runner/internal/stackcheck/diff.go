@@ -97,8 +97,11 @@ func (o Options) stagedWorktree(ctx context.Context, checkout string) (map[strin
 
 // MarkStart keeps the tree the run found the checkout in, uncommitted work an earlier run left included, so
 // ChangedSinceStart reads the run's own change. A later attempt of the run keeps the mark its first attempt made.
+// Earlier runs' marks go: each keeps its tree's untracked files, which would grow the working copy run by run.
 func (o Options) MarkStart(ctx context.Context, checkout, runID string) error {
 	start := StartRef(runID)
+	defer o.dropStartsBut(ctx, checkout, start)
+
 	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", start); err == nil {
 		return nil
 	}
@@ -118,6 +121,27 @@ func (o Options) MarkStart(ctx context.Context, checkout, runID string) error {
 	}
 
 	return nil
+}
+
+func (o Options) dropStartsBut(ctx context.Context, checkout, kept string) {
+	refs, err := o.git(ctx, checkout, "", "for-each-ref", "--format=%(refname)", startRefs)
+	if err != nil {
+		return
+	}
+
+	var deletes strings.Builder
+	for ref := range strings.SplitSeq(strings.TrimSpace(refs), "\n") {
+		if ref != "" && ref != kept {
+			deletes.WriteString("delete " + ref + "\n")
+		}
+	}
+	if deletes.Len() == 0 {
+		return
+	}
+
+	if output, err := o.git(ctx, checkout, deletes.String(), "update-ref", "--stdin"); err != nil && o.Log != nil {
+		o.Log.Warn("could not drop earlier runs' start marks", "checkout", checkout, "error", err, "output", shell.Tail(output))
+	}
 }
 
 // ChangedSinceStart says whether the run left the checkout other than it found it: its working tree, uncommitted

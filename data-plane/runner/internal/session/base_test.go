@@ -88,13 +88,17 @@ func TestMarkStartsKeepsTheTreeTheRunsFirstAttemptBeganOn(t *testing.T) {
 	markStarts(context.Background(), dir, "run_1", checkouts, checking, logger)
 	writeFile(t, filepath.Join(repository, "first.txt"), "the first attempt's work\n")
 	markStarts(context.Background(), dir, "run_1", checkouts, checking, logger)
-	markStarts(context.Background(), dir, "run_2", checkouts, checking, logger)
 
 	if got := git(t, repository, "ls-tree", "--name-only", stackcheck.StartRef("run_1")); got != "app.txt\nearlier.txt" {
 		t.Fatalf("run_1 began on %q, want the commit and the uncommitted work it found", got)
 	}
+	markStarts(context.Background(), dir, "run_2", checkouts, checking, logger)
+
 	if got := git(t, repository, "ls-tree", "--name-only", stackcheck.StartRef("run_2")); got != "app.txt\nearlier.txt\nfirst.txt" {
 		t.Fatalf("run_2 began on %q, want what run_1 left", got)
+	}
+	if got := git(t, repository, "for-each-ref", "--format=%(refname)", "refs/spotlight/start/"); got != stackcheck.StartRef("run_2") {
+		t.Fatalf("start marks are %q, want only the latest run's", got)
 	}
 	if got := git(t, repository, "status", "--porcelain"); got != "?? earlier.txt\n?? first.txt" {
 		t.Fatalf("marking the start changed the run's index: %q", got)
