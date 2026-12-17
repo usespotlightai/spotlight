@@ -145,18 +145,19 @@ rest out. Then adapt it:
 
   Name a model id, not an alias such as `opus`, which Spotlight refuses.
 
-- a `monthly_ceiling` in the `search` block of each line with a judge, so
-  its first calibration and one search fit in one month. A calibration's
-  judging plans up to $75 per station on opus at medium, and one search up
-  to $150. Write 150 plus 75 for each of that line's stations with a `judge`
-  block, such as `search { monthly_ceiling = 300 }` for two. Add the block
-  if the line has none; otherwise set only `monthly_ceiling`, and keep a
-  larger value. For a dearer judge, raise the 75 to match.
+- a `monthly_ceiling` in the `search` block of each line with a work
+  station, so its first calibrations and one search fit in one month. A
+  calibration's judging plans up to $75 per station on opus at medium, and
+  one search up to $150. Write 150 plus 75 for each of that line's work
+  stations, `judge` block or not, such as `search { monthly_ceiling = 300 }`
+  for two. Add the block if the line has none; otherwise set only
+  `monthly_ceiling`, and keep a larger value. For a dearer judge, raise the
+  75 to match.
 
 - a `replay_check` block on each line with an agent: `max_regressions = 0`,
   `currency = "USD"` and `min_gain = 0.1`, unless the team asks for other
   values. Leave `ceiling` out, so Spotlight sizes each calibration to its
-  plan; a small written one pauses it.
+  plan; a small written one refuses it.
 - `skills/` adopted from the team's own rules files
 - a `reviews` policy from `CODEOWNERS`, and a few `match` hooks for risky
   paths
