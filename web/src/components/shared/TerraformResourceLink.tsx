@@ -1,4 +1,6 @@
-const DOCS = 'https://docs.usespotlight.ai/docs/reference/terraform';
+import { DOCS_URL } from '@/lib/docs';
+
+const DOCS = `${DOCS_URL}/docs/reference/terraform`;
 
 type TerraformResourceLinkProps = {
   resource: 'secret' | 'skill' | 'memories';

@@ -1,42 +1,95 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
+import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { SessionUser } from '@/hooks/api/useSession';
+import { useSignOut } from '@/hooks/api/useSignOut';
 import { updateApp } from '@/lib/app-update';
+import { DOCS_URL } from '@/lib/docs';
+import { emailsPath } from '@/lib/emails';
+import { cn } from '@/lib/utils';
 
 type SidebarAccountProps = {
+  slug: string;
   person: SessionUser;
   workspaceName: string;
   newer: boolean;
 };
 
 export function SidebarAccount({
+  slug,
   person,
   workspaceName,
   newer,
 }: SidebarAccountProps) {
+  const signOut = useSignOut();
   const [updating, setUpdating] = useState(false);
 
   return (
     <div
       data-slot="sidebar-account"
-      className="flex shrink-0 items-center gap-2.5 px-2 pt-2 pb-1"
+      className="flex shrink-0 items-center gap-1 pt-2"
     >
-      <PersonAvatar person={person} size="md" />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={person.name}
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1 text-left outline-none transition-colors hover:bg-sidebar-hover data-[popup-open]:bg-sidebar-hover',
+            SIDEBAR_ROW_FOCUS,
+          )}
+        >
+          <PersonAvatar person={person} size="md" />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <p className="truncate font-medium text-foreground text-sm">
-          {person.name}
-        </p>
-        <p className="truncate text-muted-foreground text-xs">
-          {workspaceName}
-        </p>
-      </div>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium text-foreground text-sm">
+              {person.name}
+            </span>
+            <span className="truncate text-muted-foreground text-xs">
+              {workspaceName}
+            </span>
+          </span>
+        </DropdownMenuTrigger>
+
+        <DropdownMenuContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="min-w-56"
+        >
+          <DropdownMenuItem
+            closeOnClick
+            render={<Link to={emailsPath(slug)}>Account settings</Link>}
+          />
+          <DropdownMenuItem
+            closeOnClick
+            render={
+              <a href={DOCS_URL} target="_blank" rel="noopener">
+                Docs
+              </a>
+            }
+          />
+
+          <DropdownMenuSeparator />
+
+          <DropdownMenuItem onClick={() => signOut.mutate()}>
+            Log out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       {newer && (
         <Button
           size="sm"
+          className="mr-2"
           disabled={updating}
           onClick={() => {
             setUpdating(true);
