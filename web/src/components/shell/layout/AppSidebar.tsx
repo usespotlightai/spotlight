@@ -49,6 +49,7 @@ export function AppSidebar({
 
       {session && (
         <SidebarAccount
+          slug={slug}
           person={session.user}
           workspaceName={workspace.name}
           newer={newer}

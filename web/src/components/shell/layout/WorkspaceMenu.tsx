@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { InitialAvatar } from '@/components/shared/avatar/InitialAvatar';
 import { ShortcutKeys } from '@/components/shared/shortcut/ShortcutKeys';
+import { LogOutMenuItem } from '@/components/shell/layout/LogOutMenuItem';
 import { SIDEBAR_ROW_FOCUS } from '@/components/shell/layout/sidebar-row';
 import { ThemeToggle } from '@/components/shell/layout/ThemeToggle';
 import {
@@ -20,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useSession } from '@/hooks/api/useSession';
-import { useSignOut } from '@/hooks/api/useSignOut';
 import { useWorkspaces } from '@/hooks/api/useWorkspaces';
 import { useActiveCommand } from '@/hooks/useActiveCommand';
 import { useTheme } from '@/hooks/useTheme';
@@ -43,7 +43,6 @@ export function WorkspaceMenu({
   admin = false,
 }: WorkspaceMenuProps) {
   const navigate = useNavigate();
-  const signOut = useSignOut();
   const { data: session } = useSession();
   const { data: workspaces } = useWorkspaces();
   const { theme, setTheme } = useTheme();
@@ -151,9 +150,7 @@ export function WorkspaceMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <DropdownMenuItem onClick={() => signOut.mutate()}>
-          Log out
-        </DropdownMenuItem>
+        <LogOutMenuItem />
       </DropdownMenuContent>
     </DropdownMenu>
   );
