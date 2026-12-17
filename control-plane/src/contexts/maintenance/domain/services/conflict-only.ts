@@ -49,6 +49,7 @@ const movedForConflict = (
     .map(([run]) => run);
 
 // The runs that handed over as done, and whose task the line then moved on from their station for a conflict with the base, with no correction faulting them or awaiting classification. The line overrode what the run handed over, so its station did not accept it as it was, though the task never came back to the station: a review that missed the conflict is otherwise compared with the later run people kept on the rebased branch, which no replay from the run's own base can meet (R11-P1-90).
+// GitHub's base-moved flag on the conflict does not narrow this: it says the base moved after the head was pushed, which for a review is before it started, so the review saw the conflict at its own base. Where the conflict truly came later, a replay from the run's base meets none, and leaving the run off the reading costs a sample, not a verdict.
 export const movedOnForConflictAfterDoneOf = (
   corrections: readonly CorrectionOfRun[],
   movesAfterDone: ReadonlyMap<string, string | null>,

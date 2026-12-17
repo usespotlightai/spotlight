@@ -312,7 +312,7 @@ export interface CalibrationVerdicts {
   // Runs sent back only for a conflict with their base, by a correction or by the line.
   readonly conflictOnly: ReadonlySet<string>;
   // Of those, the runs that handed over as done and whose task the line then moved on from their station for the conflict: nothing came back to the station, yet the line overrode the work.
-  readonly conflictAfterDone?: ReadonlySet<string>;
+  readonly conflictAfterDone: ReadonlySet<string>;
   // Each run's later runs of its task at its station, by Insights.
   readonly laterRuns: ReadonlyMap<string, readonly string[]>;
   // Maintenance's answer: the runs a person sent back for their own change, not for a conflict with the base or an outside cause.
@@ -340,8 +340,8 @@ export const calibrationOriginalsOf = (
   firstRuns: ReadonlySet<string>,
   verdicts: CalibrationVerdicts,
 ): CalibrationOriginals => {
-  const { cameBack, faulted, awaiting, conflictOnly } = verdicts;
-  const conflictAfterDone = verdicts.conflictAfterDone ?? new Set<string>();
+  const { cameBack, faulted, awaiting, conflictOnly, conflictAfterDone } =
+    verdicts;
   const sentBackLater = (run: string): boolean =>
     sentBackLaterOf(run, verdicts);
   const ownFault = (run: string): boolean =>

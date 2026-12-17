@@ -672,6 +672,7 @@ describe('a line move a hold kept until the line resumed (R11-P3-49)', () => {
       faulted: new Set(),
       awaiting: new Set(),
       conflictOnly,
+      conflictAfterDone: new Set(),
       laterRuns: new Map(),
       sentBackByPerson: new Set(),
       keptWork: new Map(),

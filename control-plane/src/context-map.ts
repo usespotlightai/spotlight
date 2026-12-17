@@ -213,6 +213,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       'conflictsOnlyWithBase',
       'conflictOnlyRunsOf',
       'returnedForBaseConflict',
+      'movedOnForConflictAfterDoneOf',
     ],
     rederivedIn: [],
   },
