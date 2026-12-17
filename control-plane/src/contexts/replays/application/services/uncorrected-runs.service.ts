@@ -26,15 +26,20 @@ export class UncorrectedRuns {
     const laterRuns = await this.insights.laterRunsOf(runs);
     const acceptedChanges = await this.insights.acceptedChangesOf(runs);
     // A run is on the sent-back side only when its station failed it and a correction faults its own change, or a person sent its station's work on the task back later; one sent back only for a conflict with its base, by a correction or by the line, or one nothing faults, as a person's send-back with no note, is on neither side (R11-P3-47, R11-P3-49, R11-P1-76).
-    const { faulted, awaiting, conflictOnly, sentBackByPerson } =
-      await this.corrections.correctedAmong(
-        [
-          ...new Set([
-            ...runs.map((each) => each.value),
-            ...[...laterRuns.values()].flat(),
-          ]),
-        ].map((each) => RunId.of(each)),
-      );
+    const {
+      faulted,
+      awaiting,
+      conflictOnly,
+      conflictAfterDone,
+      sentBackByPerson,
+    } = await this.corrections.correctedAmong(
+      [
+        ...new Set([
+          ...runs.map((each) => each.value),
+          ...[...laterRuns.values()].flat(),
+        ]),
+      ].map((each) => RunId.of(each)),
+    );
 
     // Station failure is Insights' station-success answer: a task its station kept the work of, and the runs whose work came back or a correction faults.
     return calibrationOriginalsOf(
@@ -46,6 +51,7 @@ export class UncorrectedRuns {
         faulted,
         awaiting,
         conflictOnly,
+        conflictAfterDone,
         laterRuns,
         sentBackByPerson,
         keptWork: new Map(

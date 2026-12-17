@@ -39,6 +39,7 @@ const sidesOf = (
         faulted: new Set(['run_faulted', ...conflictOnly]),
         awaiting: new Set(['run_awaiting']),
         conflictOnly: new Set(conflictOnly),
+        conflictAfterDone: new Set(),
         sentBackByPerson: new Set(),
       }),
       correctingRepliesAmong: async () => new Map(),
@@ -112,6 +113,7 @@ describe('a person’s send-back on calibration’s sides (R11-P3-49 follow-up)'
           faulted: new Set(['run_noted']),
           awaiting: new Set(),
           conflictOnly: new Set(),
+          conflictAfterDone: new Set(),
           sentBackByPerson: new Set(),
         }),
         correctingRepliesAmong: async () => new Map(),
@@ -152,6 +154,7 @@ describe("a person's send-back of a later run on calibration's sides (R11-P1-76)
           faulted: new Set(),
           awaiting: new Set(),
           conflictOnly: new Set(),
+          conflictAfterDone: new Set(),
           sentBackByPerson: new Set(
             runs
               .map((each) => each.value)

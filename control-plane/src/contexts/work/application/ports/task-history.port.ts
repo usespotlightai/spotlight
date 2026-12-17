@@ -133,6 +133,11 @@ export interface TaskHistoryPort {
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, string | null>>;
 
+  // For the runs that handed over as done, keeping the task at their station, and whose task the line, not a run or a person, then moved on from it, as for a pull request that conflicts with its base: the happening its rule reacted to, or null where the move names none.
+  lineMovesAfterDoneOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>>;
+
   // For each run, the note that came next in its task after the run's last one, when a person wrote it or moved the task with it at the run's station, as in sending the run's work back: the note's task and position.
   personNotesAfter(
     runIds: readonly RunId[],

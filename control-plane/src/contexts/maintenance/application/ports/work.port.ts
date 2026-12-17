@@ -135,6 +135,11 @@ export interface WorkPort {
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, string | null>>;
 
+  // For the runs that handed over as done and whose task the line then moved on from their station, with no run or person moving it first: the happening the line's rule reacted to, or null where the move names none.
+  lineMovesAfterDoneOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>>;
+
   // For each run, the note that came next in its task after the run's last one, when a person wrote it or moved the task with it at the run's station, as in sending the run's work back.
   personNotesAfter(
     runIds: readonly RunId[],

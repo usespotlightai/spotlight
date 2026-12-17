@@ -2,6 +2,7 @@ import { Correction } from '@maintenance/domain/aggregates/correction.aggregate'
 import {
   conflictOnlyRunsOf,
   conflictsOnlyWithBase,
+  movedOnForConflictAfterDoneOf,
 } from '@maintenance/domain/services/conflict-only';
 import {
   concernedAs,
@@ -167,5 +168,28 @@ describe('conflictOnlyRunsOf, with the line moving work back (R11-P3-49)', () =>
         new Map([['run_awaiting', 'github.pull_request.conflicted']]),
       ),
     ]).toEqual([]);
+  });
+});
+
+describe('movedOnForConflictAfterDoneOf (R11-P1-90)', () => {
+  const afterDone = new Map<string, string | null>([
+    ['run_missed_conflict', 'github.pull_request.conflicted'],
+    ['run_defect', 'github.pull_request.conflicted'],
+    ['run_merged', 'github.pull_request.merged'],
+  ]);
+  const corrections = [
+    review('run_defect').classifiedAs(patternClassification(DEFECT)),
+  ];
+
+  it('names a run that handed over as done when the line then moved its task on for a conflict with its base, unless a correction faults its change', () => {
+    expect([...movedOnForConflictAfterDoneOf(corrections, afterDone)]).toEqual([
+      'run_missed_conflict',
+    ]);
+  });
+
+  it('counts such a run as sent back only for the conflict', () => {
+    expect([...conflictOnlyRunsOf(corrections, new Map(), afterDone)]).toEqual([
+      'run_missed_conflict',
+    ]);
   });
 });

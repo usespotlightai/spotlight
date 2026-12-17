@@ -37,6 +37,7 @@ type journal struct {
 	completions            []protocol.Completion
 	completedBy            []int
 	calls                  []string
+	usedTools              []string
 	restores               int
 	stopAfter              int
 	lostAfter              int
@@ -123,8 +124,11 @@ func (j *journal) Complete(_ context.Context, _ string, done protocol.Completion
 }
 
 func (j *journal) UseTool(
-	_ context.Context, _ string, _ string, _ json.RawMessage,
+	_ context.Context, _ string, name string, _ json.RawMessage,
 ) (json.RawMessage, error) {
+	j.mu.Lock()
+	j.usedTools = append(j.usedTools, name)
+	j.mu.Unlock()
 	return json.RawMessage(`{"output":"https://github.com/acme/widgets/pull/1"}`), nil
 }
 

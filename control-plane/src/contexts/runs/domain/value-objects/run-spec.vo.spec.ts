@@ -116,6 +116,28 @@ describe('RunSpec', () => {
     );
   });
 
+  it('acts only on itself with a tool its runner stands in for, and keeps that the runner does (R11-P1-90)', () => {
+    const pullRequest = {
+      name: 'pull-request',
+      description: 'Open a pull request.',
+      inputs: [],
+      approval: null,
+    };
+
+    expect(actsBeyondItselfIn(parts({ manifest: [pullRequest] }))).toBe(
+      'enables tools that can change data',
+    );
+    expect(
+      actsBeyondItselfIn(
+        parts({ manifest: [{ ...pullRequest, standIn: true }] }),
+      ),
+    ).toBeNull();
+    expect(
+      RunSpec.of(parts({ manifest: [{ ...pullRequest, standIn: true }] })).value
+        .manifest,
+    ).toEqual([{ ...pullRequest, standIn: true }]);
+  });
+
   it('keeps the variables the harness command sets, harness keys among them, out of the sandbox env', () => {
     const key = { variable: 'ANTHROPIC_API_KEY', secret: 'DEV_KEY' };
 

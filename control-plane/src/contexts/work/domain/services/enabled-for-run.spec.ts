@@ -15,6 +15,8 @@ import {
   describedTools,
   enabledAt,
   skillsForTools,
+  toolsBlockedInATrial,
+  toolsForATrial,
 } from '@work/domain/services/enabled-for-run';
 import { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { stationOf } from '@work/domain/value-objects/line-map.fake-spec';
@@ -228,5 +230,29 @@ describe('skillsForTools', () => {
       expect(values(enabled.stationTools)).toEqual(['pull-request']);
       expect(values(enabled.tools)).toEqual(['pull-request']);
     });
+  });
+});
+
+describe('toolsForATrial (R11-P1-90)', () => {
+  const declared = describedTools(
+    [Tool.of('pull-request'), Tool.of('linear.comment'), Tool.of('checks')],
+    [
+      DeclaredTool.of({
+        tool: Tool.of('linear.comment'),
+        description: 'Comment on the issue.',
+        inputs: [],
+        readOnly: false,
+        providedBy: 'linear',
+      }),
+    ],
+  );
+
+  it('keeps the pull-request tool, which its runner stands in for, and leaves out the tools that change data', () => {
+    expect(values(toolsForATrial(declared).map((each) => each.tool))).toEqual([
+      'pull-request',
+    ]);
+    expect(
+      values(toolsBlockedInATrial(declared).map((each) => each.tool)),
+    ).toEqual(['linear.comment', 'checks']);
   });
 });

@@ -1,6 +1,7 @@
 import type { ToolManifestShape } from '@runs/application/contracts/run-spec.contract';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { APPROVAL_INTENT_INPUT } from '@shared-kernel/domain/value-objects/approval-intent-input';
+import { standsInForATrial } from '@work/domain/value-objects/built-in-tools';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 
 const descriptionOf = (declared: DeclaredTool): string =>
@@ -42,4 +43,12 @@ export const toolManifestOf = (declared: DeclaredTool): ToolManifestShape => ({
     : {}),
   ...(declared.inferredOutput ? { output: declared.inferredOutput } : {}),
   ...(declared.callableInIsolatedRun ? { readOnly: true as const } : {}),
+});
+
+// A trial's tool its runner answers with a stand-in says so, so the run still acts only on itself (R11-P1-90).
+export const trialToolManifestOf = (
+  declared: DeclaredTool,
+): ToolManifestShape => ({
+  ...toolManifestOf(declared),
+  ...(standsInForATrial(declared.tool) ? { standIn: true as const } : {}),
 });

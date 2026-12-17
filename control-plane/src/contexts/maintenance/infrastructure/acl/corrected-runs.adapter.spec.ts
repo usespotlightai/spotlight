@@ -48,6 +48,7 @@ const sentBack = (
 
 const NO_LINE_RETURNS = {
   lineReturnsOf: async () => new Map(),
+  lineMovesAfterDoneOf: async () => new Map(),
   personNotesAfter: async () => new Map(),
 };
 
@@ -170,6 +171,7 @@ describe('CorrectedRuns (R11-P3-23)', () => {
       partial<CorrectionRepository>({ ofRuns: async () => [] }),
       {
         personNotesAfter: async () => new Map(),
+        lineMovesAfterDoneOf: async () => new Map(),
         lineReturnsOf: async () =>
           new Map([
             ['run_line_conflict', 'github.pull_request.conflicted'],
@@ -184,6 +186,33 @@ describe('CorrectedRuns (R11-P3-23)', () => {
 
     expect([...read.faulted]).toEqual([]);
     expect([...read.conflictOnly]).toEqual(['run_line_conflict']);
+  });
+
+  it('publishes a review that handed over as done, whose task the line then moved on for a conflict with its base, as conflict-only after done (R11-P1-90)', async () => {
+    const adapter = new CorrectedRuns(
+      partial<CorrectionRepository>({
+        ofRuns: async () => [sentBack('c1', 'run_faulted_too')],
+      }),
+      {
+        personNotesAfter: async () => new Map(),
+        lineReturnsOf: async () => new Map(),
+        lineMovesAfterDoneOf: async () =>
+          new Map([
+            ['run_missed_conflict', 'github.pull_request.conflicted'],
+            ['run_faulted_too', 'github.pull_request.conflicted'],
+            ['run_merged', 'github.pull_request.merged'],
+          ]),
+      },
+    );
+
+    const read = await adapter.correctedAmong(
+      ['run_missed_conflict', 'run_faulted_too', 'run_merged'].map((each) =>
+        RunId.of(each),
+      ),
+    );
+
+    expect([...read.conflictAfterDone]).toEqual(['run_missed_conflict']);
+    expect([...read.conflictOnly]).toEqual(['run_missed_conflict']);
   });
 
   // A person's send-back faults its run's work only through what it carries: Insights reads a send-back with nothing as no fault (R11-P3-49 follow-up).
@@ -258,6 +287,7 @@ describe('CorrectedRuns (R11-P3-23)', () => {
       }),
       {
         lineReturnsOf: async () => new Map(),
+        lineMovesAfterDoneOf: async () => new Map(),
         personNotesAfter: async () =>
           new Map([
             ['run_reviewed', { taskId: task('run_reviewed'), position: 3 }],

@@ -102,6 +102,19 @@ const reasonOf = (run: () => unknown): string | null => {
 };
 
 describe('trialPlanFor', () => {
+  it('owes the pull request where the task had none when the original started, as the original did (R11-P1-90)', () => {
+    const planned = (withoutPullRequest: boolean) =>
+      trialPlanFor({
+        original: { ...original(FORK_API), withoutPullRequest },
+        briefed: briefed(FORK_API),
+        task: TASK,
+        candidate: LINE,
+      }).at.withoutPullRequest;
+
+    expect(planned(true)).toBe(true);
+    expect(planned(false)).toBe(false);
+  });
+
   it('starts each checkout of the repository the original started, at its commit, with that repository’s setup', () => {
     const plan = trialPlanFor({
       original: original(FORK_API),

@@ -13,7 +13,10 @@ import { RecordCorrections } from '@maintenance/application/services/record-corr
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
-import { conflictOnlyRunsOf } from '@maintenance/domain/services/conflict-only';
+import {
+  conflictOnlyRunsOf,
+  movedOnForConflictAfterDoneOf,
+} from '@maintenance/domain/services/conflict-only';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -718,5 +721,89 @@ describe('a line move a hold kept until the line resumed (R11-P3-49)', () => {
       conflictOnly: new Set(),
       unattributed: new Set([built]),
     });
+  });
+});
+
+describe('a line move after a run handed over as done (R11-P1-90)', () => {
+  const reviewHandedOverDone = async (happening: string) => {
+    const { implementation, review, run, note } = await taskOnLine();
+    const built = await run(implementation, at(1));
+    await note({
+      stationId: implementation,
+      body: 'Added the channels commands.',
+      at: at(2),
+      voice: 'station',
+      runId: built,
+      kind: 'passed',
+      move: { to: review, by: 'run', who: null, why: null },
+    });
+    const reviewed = await run(review, at(3));
+    await note({
+      stationId: review,
+      body: 'Merges cleanly: yes.',
+      at: at(4),
+      voice: 'station',
+      runId: reviewed,
+      kind: 'passed',
+    });
+    await note({
+      stationId: review,
+      body: 'Moved to Implementation.',
+      at: at(5),
+      voice: 'world',
+      kind: 'passed',
+      move: {
+        to: implementation,
+        by: 'line',
+        who: null,
+        why: 'The pull request conflicts with its base branch.',
+        happening,
+      },
+    });
+
+    return { built, reviewed };
+  };
+
+  it('names the happening of the line’s move on from a review that handed over as done, and of no run that moved the task itself', async () => {
+    const { built, reviewed } = await reviewHandedOverDone(
+      'github.pull_request.conflicted',
+    );
+    const moves = await work.lineMovesAfterDoneOf([
+      RunId.of(built),
+      RunId.of(reviewed),
+    ]);
+
+    expect([...moves]).toEqual([[reviewed, 'github.pull_request.conflicted']]);
+    expect([...movedOnForConflictAfterDoneOf([], moves)]).toEqual([reviewed]);
+    expect(
+      calibrationOriginalsOf(
+        [RunId.of(reviewed)],
+        new Set([reviewed]),
+        new Set([reviewed]),
+        {
+          cameBack: new Set(),
+          faulted: new Set(),
+          awaiting: new Set(),
+          conflictOnly: conflictOnlyRunsOf([], new Map(), moves),
+          conflictAfterDone: movedOnForConflictAfterDoneOf([], moves),
+          laterRuns: new Map(),
+          sentBackByPerson: new Set(),
+          keptWork: new Map(),
+        },
+      ),
+    ).toMatchObject({
+      uncorrected: new Set(),
+      conflictOnly: new Set([reviewed]),
+    });
+  });
+
+  it('names a move on for merged pull request too, which is no conflict', async () => {
+    const { reviewed } = await reviewHandedOverDone(
+      'github.pull_request.merged',
+    );
+    const moves = await work.lineMovesAfterDoneOf([RunId.of(reviewed)]);
+
+    expect([...moves]).toEqual([[reviewed, 'github.pull_request.merged']]);
+    expect([...movedOnForConflictAfterDoneOf([], moves)]).toEqual([]);
   });
 });

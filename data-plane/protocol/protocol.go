@@ -167,6 +167,9 @@ type ToolManifest struct {
 	Approval    *ToolApproval       `json:"approval"`
 	Integration string              `json:"integration,omitempty"`
 	Output      json.RawMessage     `json:"output,omitempty"`
+	// StandIn has a replay's runner answer the tool itself, as Spotlight would, and call nothing outside the sandbox,
+	// so the agent goes on as a live run does once the call succeeds.
+	StandIn bool `json:"standIn,omitempty"`
 }
 
 type ToolApproval struct {
@@ -431,6 +434,8 @@ type CheckoutHead struct {
 	// Base is the commit the checkout's base branch was at, as the run fetched it, when the run started. A replay
 	// serves its base branch at exactly that commit.
 	Base string `json:"base,omitempty"`
+	// Repository is the owner/name of the checkout's repository, where a replay knows it.
+	Repository string `json:"repository,omitempty"`
 }
 
 type StartingPoint struct {

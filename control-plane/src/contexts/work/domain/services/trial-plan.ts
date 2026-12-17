@@ -38,6 +38,8 @@ export interface TrialOriginal {
   readonly archive: string | null;
   readonly startedAt: Date;
   readonly checkouts: readonly StartedCheckoutFact[];
+  /** Whether the task had no pull request of its own when the original started. */
+  readonly withoutPullRequest?: boolean;
 }
 
 export interface TrialTaskBranch {
@@ -150,6 +152,8 @@ export const trialPlanFor = ({
       stationId: original.stationId,
       resume: Resume.of({}),
       checkouts,
+      // A trial owes the pull request the original owed, as its runner stands in for the tool: done waits on it as it did live (R11-P1-90).
+      withoutPullRequest: original.withoutPullRequest === true,
     },
     checkouts: checkouts.map((each) => {
       const started = original.checkouts.find(

@@ -91,6 +91,8 @@ export interface RunToolManifest {
   readonly integration?: string;
   readonly output?: JsonObject;
   readonly readOnly?: true;
+  /** The runner answers it with a stand-in and calls nothing outside the sandbox. */
+  readonly standIn?: true;
 }
 
 export interface RunChangedTools {
@@ -326,6 +328,7 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
             ? { output: structuredClone(each.output) }
             : {}),
           ...(each.readOnly ? { readOnly: true as const } : {}),
+          ...(each.standIn ? { standIn: true as const } : {}),
         })),
       }
     : {}),
@@ -380,7 +383,8 @@ export const actsBeyondItselfIn = (parts: RunSpecParts): string | null => {
 
   if (
     (parts.manifest ?? []).some(
-      (each) => !each.readOnly || each.integration === undefined,
+      (each) =>
+        !each.standIn && (!each.readOnly || each.integration === undefined),
     )
   ) {
     return 'enables tools that can change data';
