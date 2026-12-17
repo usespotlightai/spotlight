@@ -167,6 +167,10 @@ import {
 } from '@runs/application/ports/run-viewers.port';
 import { RUNS, type RunsPort } from '@runs/application/ports/runs.port';
 import {
+  WORKING_COPY_HANDOFFS,
+  type WorkingCopyHandoffsPort,
+} from '@runs/application/ports/working-copy-handoffs.port';
+import {
   BOUND_SECRETS,
   type BoundSecretsPort,
 } from '@secrets/application/ports/bound-secrets.port';
@@ -959,6 +963,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       DISPATCH_REPOSITORY,
       RUN_JOURNAL_READINGS,
       LINE_MAPS,
+      WORKING_COPY_HANDOFFS,
     ],
     useFactory: (
       runs: RunFactsPort,
@@ -967,7 +972,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       dispatches: DispatchRepository,
       readings: RunJournalReadingsPort,
       lines: LineMapsPort,
-    ) => new RunEvidences(runs, tasks, journals, dispatches, readings, lines),
+      handoffs: WorkingCopyHandoffsPort,
+    ) =>
+      new RunEvidences(
+        runs,
+        tasks,
+        journals,
+        dispatches,
+        readings,
+        lines,
+        handoffs,
+      ),
   },
 
   {

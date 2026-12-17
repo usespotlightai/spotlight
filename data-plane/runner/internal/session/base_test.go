@@ -63,6 +63,48 @@ func TestMarkBasesRecordsWhereEachCheckoutBegan(t *testing.T) {
 	}
 }
 
+func TestMarkStartsKeepsTheTreeTheRunsFirstAttemptBeganOn(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+
+	dir := t.TempDir()
+	repository := filepath.Join(dir, "widgets")
+
+	if err := os.MkdirAll(repository, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	git(t, repository, "init", "--quiet")
+	writeFile(t, filepath.Join(repository, "app.txt"), "committed\n")
+	git(t, repository, "add", "app.txt")
+	git(t, repository, "commit", "--quiet", "--message", "start")
+	// An earlier run left work uncommitted: the run found it, so it is not the run's own.
+	writeFile(t, filepath.Join(repository, "earlier.txt"), "an earlier run's\n")
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	checkouts := []protocol.Checkout{{Path: "widgets"}}
+	checking := stackcheck.Options{Log: logger}
+	markStarts(context.Background(), dir, "run_1", checkouts, checking, logger)
+	writeFile(t, filepath.Join(repository, "first.txt"), "the first attempt's work\n")
+	markStarts(context.Background(), dir, "run_1", checkouts, checking, logger)
+
+	if got := git(t, repository, "ls-tree", "--name-only", stackcheck.StartRef("run_1")); got != "app.txt\nearlier.txt" {
+		t.Fatalf("run_1 began on %q, want the commit and the uncommitted work it found", got)
+	}
+	markStarts(context.Background(), dir, "run_2", checkouts, checking, logger)
+
+	if got := git(t, repository, "ls-tree", "--name-only", stackcheck.StartRef("run_2")); got != "app.txt\nearlier.txt\nfirst.txt" {
+		t.Fatalf("run_2 began on %q, want what run_1 left", got)
+	}
+	if got := git(t, repository, "for-each-ref", "--format=%(refname)", "refs/spotlight/start/"); got != stackcheck.StartRef("run_2") {
+		t.Fatalf("start marks are %q, want only the latest run's", got)
+	}
+	if got := git(t, repository, "status", "--porcelain"); got != "?? earlier.txt\n?? first.txt" {
+		t.Fatalf("marking the start changed the run's index: %q", got)
+	}
+}
+
 func TestMarkBasesRecordsWhereTheBranchLeftTheDefaultBranch(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")

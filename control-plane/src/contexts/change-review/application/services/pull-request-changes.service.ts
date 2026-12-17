@@ -2,9 +2,13 @@ import type {
   PulledHunk,
   PullRequestChangesPort,
 } from '@change-review/application/ports/pull-request-changes.port';
+import type { RunOwnChangesPort } from '@change-review/application/ports/run-own-changes.port';
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
-import { acceptedReferenceOf } from '@change-review/domain/services/accepted-reference';
+import {
+  acceptedReferenceOf,
+  laterRunsOf,
+} from '@change-review/domain/services/accepted-reference';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -27,7 +31,10 @@ const hunksOf = (stack: ChangeStack): readonly PulledHunk[] =>
     );
 
 export class PullRequestChanges implements PullRequestChangesPort {
-  constructor(private readonly stacks: ChangeStackRepository) {}
+  constructor(
+    private readonly stacks: ChangeStackRepository,
+    private readonly ownChanges: RunOwnChangesPort,
+  ) {}
 
   async referenceStacks(runId: RunId): Promise<readonly string[]> {
     const ran = await this.stacks.ofRun(runId);
@@ -37,7 +44,12 @@ export class PullRequestChanges implements PullRequestChangesPort {
       return [];
     }
 
-    return acceptedReferenceOf(ran, await this.stacks.ofTask(taskId)).map(
+    const ofTask = await this.stacks.ofTask(taskId);
+    const changed = await this.ownChanges.changedAmong(
+      laterRunsOf(ran, ofTask),
+    );
+
+    return acceptedReferenceOf(ran, ofTask, changed).map(
       (each) => each.id.value,
     );
   }

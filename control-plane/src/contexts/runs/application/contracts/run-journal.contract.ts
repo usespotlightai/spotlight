@@ -99,6 +99,8 @@ export interface CheckoutDiff {
   readonly path: string;
   readonly diff: string;
   readonly changedLines: number;
+  /** Whether the run left the checkout other than the commit it began on, a rebase onto its base left out; null where the runner could not tell, or predates telling. */
+  readonly changedSinceStart: boolean | null;
 }
 
 export interface RunJournal {

@@ -20,6 +20,8 @@ export interface JudgedRun {
   readonly replayed: boolean;
   /** The note the run handed its task over with, where it handed one over itself; never for a replay. */
   readonly handover: JudgedHandover | null;
+  /** Whether the run made a change of its own: a commit, or a file it edited in its checkouts; null where unknown. */
+  readonly ownChange: boolean | null;
   /** Round 2 and on of the task at the station; null for its first. */
   readonly stationRound: JudgedStationRound | null;
 }

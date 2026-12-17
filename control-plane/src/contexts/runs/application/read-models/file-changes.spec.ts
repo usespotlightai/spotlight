@@ -3,8 +3,10 @@ import type {
   RunJournal,
 } from '@runs/application/contracts/run-journal.contract';
 import {
+  changedSinceStartIn,
   fileChangesOf,
   hunksOfRun,
+  sameChangeIn,
 } from '@runs/application/read-models/file-changes';
 import { describe, expect, it } from 'vitest';
 
@@ -129,7 +131,9 @@ describe('hunksOfRun', () => {
   it('prefers the last attempt’s diff of the working copy, which also holds what commands changed', () => {
     const diffed = {
       ...edited,
-      workingCopyDiff: [{ path: 'api', diff, changedLines: 2 }],
+      workingCopyDiff: [
+        { path: 'api', diff, changedLines: 2, changedSinceStart: null },
+      ],
     };
 
     expect(
@@ -154,11 +158,109 @@ describe('hunksOfRun', () => {
         [
           {
             ...edited,
-            workingCopyDiff: [{ path: 'api', diff: '', changedLines: 0 }],
+            workingCopyDiff: [
+              {
+                path: 'api',
+                diff: '',
+                changedLines: 0,
+                changedSinceStart: null,
+              },
+            ],
           },
         ],
         ['api'],
       ),
     ).toEqual([]);
+  });
+});
+
+describe('changedSinceStartIn', () => {
+  const told = (
+    attempt: number,
+    ...changed: (boolean | null)[]
+  ): RunJournal => ({
+    ...journal([]),
+    attempt,
+    workingCopyDiff: changed.map((changedSinceStart, at) => ({
+      path: `repo_${at}`,
+      diff: '',
+      changedLines: 0,
+      changedSinceStart,
+    })),
+  });
+
+  it('reads the last attempt: changed where any checkout changed, unchanged only where every one is told unchanged', () => {
+    expect(changedSinceStartIn([told(1, false, true)])).toBe(true);
+    expect(changedSinceStartIn([told(1, false, false)])).toBe(false);
+    expect(changedSinceStartIn([told(2, false), told(1, true)])).toBe(false);
+  });
+
+  it('does not know where the runner did not tell, or journalled no diff', () => {
+    expect(changedSinceStartIn([told(1, false, null)])).toBeNull();
+    expect(changedSinceStartIn([journal([])])).toBeNull();
+    expect(changedSinceStartIn([])).toBeNull();
+  });
+});
+
+describe('sameChangeIn', () => {
+  const left = (
+    attempt: number,
+    ...diffs: { path: string; diff: string; changedLines?: number }[]
+  ): RunJournal => ({
+    ...journal([]),
+    attempt,
+    workingCopyDiff: diffs.map((each) => ({
+      path: each.path,
+      diff: each.diff,
+      changedLines:
+        each.changedLines ??
+        each.diff.split('\n').filter((line) => /^[+-](?![+-]{2} )/.test(line))
+          .length,
+      changedSinceStart: null,
+    })),
+  });
+  const change = (at: number, line: string) =>
+    `diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -${at} +${at} @@\n context\n-old\n+${line}`;
+
+  it('reads the same change where the last attempts add and remove the same lines in the same files, wherever the hunks start', () => {
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new') })],
+        [
+          left(2, { path: 'api', diff: change(9, 'new') }),
+          left(1, { path: 'api', diff: change(1, 'other') }),
+        ],
+      ),
+    ).toBe(true);
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new') })],
+        [left(1, { path: 'api', diff: change(1, 'newer') })],
+      ),
+    ).toBe(false);
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new') })],
+        [
+          left(
+            1,
+            { path: 'api', diff: change(1, 'new') },
+            { path: 'web', diff: change(1, 'new') },
+          ),
+        ],
+      ),
+    ).toBe(false);
+  });
+
+  it('cannot tell where either run journalled no diff, or the runner cut one short', () => {
+    expect(
+      sameChangeIn([journal([])], [left(1, { path: 'api', diff: '' })]),
+    ).toBeNull();
+    expect(
+      sameChangeIn(
+        [left(1, { path: 'api', diff: change(1, 'new'), changedLines: 9 })],
+        [left(1, { path: 'api', diff: change(1, 'new'), changedLines: 9 })],
+      ),
+    ).toBeNull();
   });
 });

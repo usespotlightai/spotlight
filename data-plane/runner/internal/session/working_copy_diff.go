@@ -37,10 +37,11 @@ func (o Options) journalDiff(
 		kept := cutDiff(diff, left)
 		left -= len(kept)
 		diffed.Checkouts = append(diffed.Checkouts, protocol.CheckoutDiff{
-			Path:         checkout.Path,
-			Diff:         kept,
-			ChangedLines: changedLinesIn(diff),
-			Cut:          len(kept) < len(diff),
+			Path:              checkout.Path,
+			Diff:              kept,
+			ChangedLines:      changedLinesIn(diff),
+			Cut:               len(kept) < len(diff),
+			ChangedSinceStart: changedSinceStart(ctx, checking, filepath.Join(dir, checkout.Path), run.ID, log),
 		})
 	}
 
@@ -49,6 +50,18 @@ func (o Options) journalDiff(
 		return
 	}
 	journal.record(ctx, protocol.Event{Type: protocol.EventWorkingCopyDiff, Data: data})
+}
+
+func changedSinceStart(
+	ctx context.Context, checking stackcheck.Options, checkout, runID string, log *slog.Logger,
+) *bool {
+	changed, err := checking.ChangedSinceStart(ctx, checkout, runID)
+	if err != nil {
+		log.Warn("could not tell whether the run changed a checkout", "checkout", checkout, "error", err)
+		return nil
+	}
+
+	return &changed
 }
 
 // cutDiff keeps whole files and hunks: it cuts before the last one that would pass the limit.

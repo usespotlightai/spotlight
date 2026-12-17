@@ -71,6 +71,12 @@ import { describe, expect, it } from 'vitest';
 
 const run = (at: number) => RunId.of(`replay_run_${at}`);
 
+// A set that asks the same question of the replays of every run.
+const setAsking = (question: 'change' | 'handover') => ({
+  referenceQuestion: question,
+  referenceOf: () => ({ question }),
+});
+
 const SEARCH = SearchId.of('search_1');
 
 const reserved = (replay: Replay, room: number): Replay =>
@@ -1626,10 +1632,41 @@ describe('Replay', () => {
       });
       const before = JudgeVerdict.of({ ...asked, question: null });
 
-      expect(judgedWith(asked).answered('handover')).toBe(true);
-      expect(judgedWith(before).answered('handover')).toBe(false);
-      expect(judgedWith(before).answered('change')).toBe(true);
-      expect(judging().answered('handover')).toBe(true);
+      expect(judgedWith(asked).answered(setAsking('handover'))).toBe(true);
+      expect(judgedWith(before).answered(setAsking('handover'))).toBe(false);
+      expect(judgedWith(before).answered(setAsking('change'))).toBe(true);
+      expect(judging().answered(setAsking('handover'))).toBe(true);
+    });
+
+    it('did not answer a set that now asks another question of a run than its verdict answered, as a review once judged on its branch’s change', () => {
+      const judgedOn = (question: 'change' | 'handover') =>
+        done(judging())
+          .recordReview(run(0), passed, null, later(62_000))
+          .recordVerdict(
+            run(0),
+            JudgeVerdict.of({
+              reference: true,
+              claimResults: [true],
+              claims: ['It names a risk.'],
+              passThreshold: 1,
+              model: 'judge/model',
+              reasons: [],
+              guidance: null,
+              question,
+            }),
+            later(63_000),
+          );
+
+      expect(judgedOn('change').answered(setAsking('handover'))).toBe(false);
+      expect(judgedOn('handover').answered(setAsking('change'))).toBe(false);
+      expect(judgedOn('change').answered(setAsking('change'))).toBe(true);
+      // A run the set no longer pins, or pinned before it kept questions, asks nothing to compare with.
+      expect(
+        judgedOn('change').answered({
+          referenceQuestion: 'handover',
+          referenceOf: () => undefined,
+        }),
+      ).toBe(true);
     });
 
     it('does not finish while its checks are still to come', () => {

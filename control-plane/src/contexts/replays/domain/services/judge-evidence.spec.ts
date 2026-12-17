@@ -262,7 +262,7 @@ describe('acceptedChangeOf', () => {
     expect(
       acceptedChangeOf(
         { stacks: true, hunks: [push] },
-        { hunks: [JOURNALLED], handover: null },
+        { hunks: [JOURNALLED], handover: null, ownChange: null },
       ),
     ).toEqual({ source: 'pull-request', hunks: [judgedOf(push)] });
   });
@@ -271,7 +271,7 @@ describe('acceptedChangeOf', () => {
     expect(
       acceptedChangeOf(
         { stacks: true, hunks: [REBASED_STACK] },
-        { hunks: [JOURNALLED], handover: HANDED_OVER },
+        { hunks: [JOURNALLED], handover: HANDED_OVER, ownChange: null },
       ),
     ).toEqual({ source: 'accepted-run', hunks: [JOURNALLED] });
   });
@@ -288,6 +288,7 @@ describe('acceptedChangeOf', () => {
             { ...JOURNALLED, id: 'docs/a.md#0', path: 'docs/a.md' },
           ],
           handover: null,
+          ownChange: null,
         },
       ),
     ).toEqual({
@@ -302,7 +303,7 @@ describe('acceptedChangeOf', () => {
     expect(
       acceptedChangeOf(
         { stacks: true, hunks: [push] },
-        { hunks: [JOURNALLED], handover: null },
+        { hunks: [JOURNALLED], handover: null, ownChange: null },
       ),
     ).toEqual({ source: 'pull-request', hunks: [judgedOf(push)] });
   });
@@ -311,14 +312,18 @@ describe('acceptedChangeOf', () => {
     expect(
       acceptedChangeOf(
         { stacks: true, hunks: [REBASED_STACK] },
-        { hunks: [], handover: null },
+        { hunks: [], handover: null, ownChange: null },
       ),
     ).toEqual({ source: 'accepted-run', hunks: [judgedOf(REBASED_STACK)] });
   });
 
   it('is the note the run handed over with, where it changed no file and pinned no stack', () => {
     expect(
-      acceptedChangeOf(NO_STACK, { hunks: [], handover: HANDED_OVER }),
+      acceptedChangeOf(NO_STACK, {
+        hunks: [],
+        handover: HANDED_OVER,
+        ownChange: null,
+      }),
     ).toEqual({ source: 'accepted-handover', handover: HANDED_OVER });
   });
 
@@ -326,12 +331,56 @@ describe('acceptedChangeOf', () => {
     expect(
       acceptedChangeOf(
         { stacks: true, hunks: [] },
-        { hunks: [], handover: HANDED_OVER },
+        { hunks: [], handover: HANDED_OVER, ownChange: null },
       ),
     ).toBeNull();
     expect(
-      acceptedChangeOf(NO_STACK, { hunks: [], handover: null }),
+      acceptedChangeOf(NO_STACK, {
+        hunks: [],
+        handover: null,
+        ownChange: null,
+      }),
     ).toBeNull();
     expect(acceptedChangeOf(NO_STACK, null)).toBeNull();
+  });
+
+  it('is the handover of a review that committed nothing, though its branch carries the work before it', () => {
+    const implementation = pinnedOf('qa-tidepool', false, '+CHANGELOG entry');
+
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [implementation] },
+        { hunks: [JOURNALLED], handover: HANDED_OVER, ownChange: false },
+      ),
+    ).toEqual({ source: 'accepted-handover', handover: HANDED_OVER });
+  });
+
+  it('is the handover of a run that committed nothing, whatever a person pushed after it', () => {
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [pinnedOf('api', true, '+fixed')] },
+        { hunks: [], handover: HANDED_OVER, ownChange: false },
+      ),
+    ).toEqual({ source: 'accepted-handover', handover: HANDED_OVER });
+  });
+
+  it('is the change of a run that made a change of its own, or that did not say, though it handed over a note', () => {
+    for (const ownChange of [true, null]) {
+      expect(
+        acceptedChangeOf(
+          { stacks: true, hunks: [REBASED_STACK] },
+          { hunks: [JOURNALLED], handover: HANDED_OVER, ownChange },
+        ),
+      ).toEqual({ source: 'accepted-run', hunks: [JOURNALLED] });
+    }
+  });
+
+  it('is a change where a run that committed nothing handed over no note', () => {
+    expect(
+      acceptedChangeOf(
+        { stacks: true, hunks: [REBASED_STACK] },
+        { hunks: [JOURNALLED], handover: null, ownChange: false },
+      ),
+    ).toEqual({ source: 'accepted-run', hunks: [JOURNALLED] });
   });
 });

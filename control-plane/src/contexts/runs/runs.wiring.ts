@@ -248,6 +248,7 @@ import {
   WORKING_COPY_ARCHIVE_STORE,
   type WorkingCopyArchiveStorePort,
 } from '@runs/application/ports/working-copy-archive-store.port';
+import { WORKING_COPY_HANDOFFS } from '@runs/application/ports/working-copy-handoffs.port';
 import {
   WORKING_COPY_STORE_SOURCES,
   type WorkingCopyStoreSourcesPort,
@@ -593,6 +594,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   { provide: RUN_FACTS_READER, useClass: DrizzleRunFactsReader },
 
   { provide: RUN_FACTS, useExisting: RunReadModel },
+  { provide: WORKING_COPY_HANDOFFS, useExisting: RunReadModel },
   { provide: TEAM_RUNS, useExisting: RunReadModel },
   { provide: HELD_HARNESSES, useExisting: RunReadModel },
 

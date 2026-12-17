@@ -547,7 +547,7 @@ export class ReplayCalibrations {
 
     const replay = await this.replays.find(standing.replayId);
 
-    return replay?.answered(set.referenceQuestion) === false ? null : standing;
+    return replay?.answered(set) === false ? null : standing;
   }
 
   private async standing(
@@ -612,7 +612,6 @@ export class ReplayCalibrations {
     const read = (await this.liveReplaysOf(replays, key)).filter(
       (each) => measuredBy(each, { isLive: true }) || grownBy(each),
     );
-    const question = set.referenceQuestion;
     // A growth sits in its chain with what it grows, so a few more replays than readings are read.
     const chains: Chain[] = [];
 
@@ -627,7 +626,7 @@ export class ReplayCalibrations {
       (chain) =>
         !chains.some((other) =>
           other.grown.some((each) => each.id.equals(chain.replay.id)),
-        ) && replaysOf(chain).every((each) => each.answered(question)),
+        ) && replaysOf(chain).every((each) => each.answered(set)),
     );
     const newest = firstOf(outermost);
     const readings = outermost

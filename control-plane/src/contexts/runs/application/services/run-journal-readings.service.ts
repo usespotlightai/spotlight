@@ -12,8 +12,10 @@ import type {
 import type { ConnectionOfRun } from '@runs/application/ports/run-connections.port';
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import {
+  changedSinceStartIn,
   fileChangesOf,
   hunksOfRun,
+  sameChangeIn,
 } from '@runs/application/read-models/file-changes';
 import { lastWordsIn } from '@runs/application/read-models/last-words';
 import { tracedRunsOf, traceOf } from '@runs/application/read-models/run-trace';
@@ -49,6 +51,17 @@ export class RunJournalReadings implements RunJournalReadingsPort {
     through: number | null,
   ): readonly NumberedJournalStep[] | null {
     return stepsThrough(attempts, through);
+  }
+
+  changedSinceStartIn(attempts: readonly RunJournal[]): boolean | null {
+    return changedSinceStartIn(attempts);
+  }
+
+  sameChangeIn(
+    one: readonly RunJournal[],
+    other: readonly RunJournal[],
+  ): boolean | null {
+    return sameChangeIn(one, other);
   }
 
   hunksIn(

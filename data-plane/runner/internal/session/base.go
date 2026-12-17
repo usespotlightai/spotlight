@@ -12,6 +12,18 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 )
 
+// markStarts keeps the tree each checkout began in, uncommitted work an earlier run left included: that work is part
+// of what the run found, not of its own change. It runs git as the agent, so call it once the workspace is the agent's.
+func markStarts(
+	ctx context.Context, dir, runID string, checkouts []protocol.Checkout, checking stackcheck.Options, log *slog.Logger,
+) {
+	for _, checkout := range checkouts {
+		if err := checking.MarkStart(ctx, filepath.Join(dir, checkout.Path), runID); err != nil {
+			log.Warn("could not mark the tree a checkout began on", "path", checkout.Path, "error", err)
+		}
+	}
+}
+
 func markBases(ctx context.Context, dir string, checkouts []protocol.Checkout, log *slog.Logger) map[string]string {
 	marked := make(map[string]string, len(checkouts))
 

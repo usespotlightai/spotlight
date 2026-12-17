@@ -51,10 +51,15 @@ export interface EvidencedRun {
   readonly trial: boolean;
   /** The handover the run made on its task; null for a trial, whose handover never reached the task, or a run that made none. */
   readonly handover: EvidencedHandover | null;
+  /** Whether the run made a change of its own: a commit, or a file it edited in its checkouts; null where unknown. */
+  readonly ownChange: boolean | null;
   /** The round of the task at the station the run (or a trial's original) was ordered for; null for its first. */
   readonly stationRound: EvidencedStationRound | null;
 }
 
 export interface RunEvidencePort {
   of(runId: string): Promise<EvidencedRun | null>;
+
+  /** Whether the run made a change of its own, as `EvidencedRun.ownChange` says; null for a run not found. */
+  ownChangeOf(runId: string): Promise<boolean | null>;
 }

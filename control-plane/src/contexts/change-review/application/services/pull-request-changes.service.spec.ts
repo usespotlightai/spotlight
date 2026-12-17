@@ -66,7 +66,11 @@ const stack = (
 
 const pushed = (head: string) => StackOrigin.push(sha(head), Pusher.of('ada'));
 
-const changesOf = (stacks: readonly ChangeStack[]) =>
+// Runs the fake knows made a change of their own; any other later run only read the branch.
+const changesOf = (
+  stacks: readonly ChangeStack[],
+  changed: readonly string[] = [],
+) =>
   new PullRequestChanges(
     partial<ChangeStackRepository>({
       ofRun: async (runId) =>
@@ -74,6 +78,14 @@ const changesOf = (stacks: readonly ChangeStack[]) =>
       ofTask: async () => stacks,
       find: async (id) => stacks.find((each) => each.id.equals(id)) ?? null,
     }),
+    {
+      changedAmong: async (runs) =>
+        new Set(
+          runs
+            .map((each) => each.value)
+            .filter((each) => changed.includes(each)),
+        ),
+    },
   );
 
 const RUN = RunId.of('run_1');
@@ -127,6 +139,43 @@ describe('PullRequestChanges', () => {
         pushed: true,
       },
     ]);
+  });
+
+  it('leaves out a push made once a later run that changed work handed in its change, as a fix-up of that run', async () => {
+    const changes = changesOf(
+      [
+        stack('cs_1', StackOrigin.run(RUN), { minutes: 0, line: '+own' }),
+        stack('cs_2', StackOrigin.run(RUN), { minutes: 1, line: '+ownAgain' }),
+        stack('cs_3', pushed('b'), { minutes: 2, line: '+fixed' }),
+        stack('cs_4', StackOrigin.run(RunId.of('run_fixes')), { minutes: 3 }),
+        stack('cs_5', pushed('c'), { minutes: 4, line: '+changelog' }),
+      ],
+      ['run_fixes'],
+    );
+
+    expect(await changes.referenceStacks(RUN)).toEqual(['cs_3']);
+    expect(
+      await changesOf(
+        [
+          stack('cs_1', StackOrigin.run(RUN), { minutes: 0, line: '+own' }),
+          stack('cs_4', StackOrigin.run(RunId.of('run_fixes')), {
+            minutes: 1,
+          }),
+          stack('cs_5', pushed('c'), { minutes: 2, line: '+changelog' }),
+        ],
+        ['run_fixes'],
+      ).referenceStacks(RUN),
+    ).toEqual(['cs_1']);
+  });
+
+  it('keeps a person’s push after a review that only read the branch as the fix of the run before it', async () => {
+    const changes = changesOf([
+      stack('cs_1', StackOrigin.run(RUN), { minutes: 0, line: '+own' }),
+      stack('cs_2', StackOrigin.run(RunId.of('run_review')), { minutes: 1 }),
+      stack('cs_3', pushed('b'), { minutes: 2, line: '+fixed' }),
+    ]);
+
+    expect(await changes.referenceStacks(RUN)).toEqual(['cs_3']);
   });
 
   it('keeps the run’s own change for a repository no one pushed to', async () => {

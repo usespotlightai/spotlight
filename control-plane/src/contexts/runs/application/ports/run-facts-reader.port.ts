@@ -4,8 +4,10 @@ import type { RequesterOwner } from '@runs/domain/value-objects/run-requester.vo
 import type { RunTurnState } from '@runs/domain/value-objects/run-turn.vo';
 import type { QueuedRunWait } from '@runs/domain/value-objects/run-waiting';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const RUN_FACTS_READER = Symbol('RUN_FACTS_READER');
 
@@ -23,6 +25,14 @@ export interface RunFactsReaderPort {
 
   /** The newest run of the team that the requester owner ordered and that completed, or null. */
   newestCompletedOfTeam(team: TeamId, owner: string): Promise<RunId | null>;
+
+  /** The run, other than the one named, that last ended on the working copy before then and kept it for later runs. */
+  lastToLeave(
+    workspace: WorkspaceId,
+    key: WorkingCopyKey,
+    before: Date,
+    other: RunId,
+  ): Promise<RunId | null>;
 
   /** The newest completed archive granted to the run, or null when it completed none. */
   newestArchiveOf(run: RunId): Promise<WorkingCopyArchive | null>;

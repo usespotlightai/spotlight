@@ -258,6 +258,41 @@ describe('ReplaySet', () => {
       expect(refreshed.referenceOf(RunId.of('run_2'))).toBeUndefined();
     });
 
+    it('asks a kept run the question its own pinned reference gives now, though a fresh reference pins other stacks', () => {
+      const set = aSet().refresh(
+        adding(replayable('run_1'), replayable('run_2')),
+        NOW,
+        SetUsers.none(),
+      );
+      set.pullEvents();
+      const pinned = set.referenceOf(RunId.of('run_1'));
+
+      const asked = set.askedAs(
+        new Map([
+          [
+            'run_1',
+            AcceptedReference.of({
+              run: RunId.of('accepted_run_1'),
+              stacks: pinned?.stacks ?? [],
+              question: 'handover',
+            }),
+          ],
+          ['run_2', null],
+        ]),
+      );
+
+      expect(asked.referenceOf(RunId.of('run_1'))?.question).toBe('handover');
+      expect(asked.referenceOf(RunId.of('run_1'))?.stacks).toEqual(
+        pinned?.stacks,
+      );
+      expect(asked.referenceOf(RunId.of('run_2'))?.question).toBeNull();
+      expect(asked.digestOfEntries(sha256)).toEqual(
+        set.digestOfEntries(sha256),
+      );
+      expect(asked.pullEvents()).toEqual([]);
+      expect(set.askedAs(new Map())).toBe(set);
+    });
+
     it('learns which question the judge asks of a kept run, without repinning it or saying its runs changed (R10)', () => {
       const set = aSet().refresh(
         adding(replayable('run_1'), replayable('run_2')),

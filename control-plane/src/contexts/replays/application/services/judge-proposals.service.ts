@@ -413,10 +413,7 @@ export class JudgeProposals implements PendingJobsPort {
     );
 
     // A reading judged on the question the set's replays were asked before waits for one on the question asked now, and one owed verdicts on own work waits for them.
-    if (
-      !replay?.answered(set.referenceQuestion) ||
-      (await this.owesOwnWork(replay.id))
-    ) {
+    if (!replay?.answered(set) || (await this.owesOwnWork(replay.id))) {
       return null;
     }
 

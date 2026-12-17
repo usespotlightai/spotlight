@@ -1,5 +1,6 @@
 import type {
   ChangeHunk,
+  CheckoutDiff,
   FileChange,
   JournalStep,
   RunJournal,
@@ -80,6 +81,88 @@ const netHunksOf = (
       last.get(path) ?? '',
     ),
   );
+};
+
+/**
+ * Whether the run left any checkout other than the commit it began on, by the last diff its runner journalled: null
+ * where the runner did not tell for a checkout it left unchanged, as runners before it told did not.
+ */
+export const changedSinceStartIn = (
+  attempts: readonly RunJournal[],
+): boolean | null => {
+  const ordered = [...attempts].sort(
+    (one, other) => one.attempt - other.attempt,
+  );
+  const told = (
+    lastAttemptsDiff(ordered, (each) => each.workingCopyDiff) ?? []
+  ).map((each) => each.changedSinceStart);
+
+  if (told.includes(true)) {
+    return true;
+  }
+
+  return told.length > 0 && told.every((each) => each === false) ? false : null;
+};
+
+// A checkout's diff as its files and the lines it adds and removes, or null where the runner cut it short.
+const changedLinesOf = (
+  checkout: CheckoutDiff,
+): { path: string; lines: string } | null => {
+  const kept: string[] = [];
+  let inHunk = false;
+  let changed = 0;
+
+  for (const line of checkout.diff.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      inHunk = false;
+      kept.push(line);
+    } else if (line.startsWith('@@ ')) {
+      inHunk = true;
+    } else if (inHunk && (line.startsWith('+') || line.startsWith('-'))) {
+      changed += 1;
+      kept.push(line);
+    }
+  }
+
+  return changed < checkout.changedLines
+    ? null
+    : { path: checkout.path, lines: kept.join('\n') };
+};
+
+const changeOf = (
+  attempts: readonly RunJournal[],
+): readonly { path: string; lines: string }[] | null => {
+  const ordered = [...attempts].sort(
+    (one, other) => one.attempt - other.attempt,
+  );
+  const checkouts = lastAttemptsDiff(ordered, (each) => each.workingCopyDiff);
+  const read = (checkouts ?? []).map(changedLinesOf);
+
+  return checkouts === null || read.includes(null)
+    ? null
+    : read
+        .flatMap((each) => (each ? [each] : []))
+        .sort((one, other) => one.path.localeCompare(other.path));
+};
+
+/**
+ * Whether two runs left the same change in their checkouts, by the last diff each runner journalled: the same files,
+ * adding and removing the same lines. Null where either journalled none or one was cut short.
+ */
+export const sameChangeIn = (
+  one: readonly RunJournal[],
+  other: readonly RunJournal[],
+): boolean | null => {
+  const ones = changeOf(one);
+  const others = changeOf(other);
+
+  return ones === null || others === null
+    ? null
+    : ones.length === others.length &&
+        ones.every(
+          (each, at) =>
+            each.path === others[at]?.path && each.lines === others[at]?.lines,
+        );
 };
 
 export const hunksOfRun = (

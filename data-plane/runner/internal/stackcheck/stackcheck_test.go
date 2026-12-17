@@ -618,6 +618,81 @@ func TestChangesLeaveOutWhatTheBaseBranchGainedOnceTheRunBuiltOnIt(t *testing.T)
 	}
 }
 
+func TestChangedSinceStartSaysWhetherTheRunLeftTheCheckoutOtherThanItFoundIt(t *testing.T) {
+	for name, want := range map[string]bool{
+		"read only":            false,
+		"edited, uncommitted":  true,
+		"committed":            true,
+		"rebased only":         false,
+		"merged the base only": false,
+		"rebased and edited":   true,
+		"read only, on work an earlier run left uncommitted": false,
+		"edited, on work an earlier run left uncommitted":    true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := setUp(t)
+			checkout := filepath.Join(r.origin, "widgets")
+			git(t, checkout, "checkout", "--quiet", "-b", "task")
+			git(t, checkout, "update-ref", "refs/remotes/origin/main", r.base)
+			// An earlier run's work on the task's branch, which this run began on.
+			write(t, filepath.Join(checkout, "earlier.txt"), "an earlier run's\n")
+			git(t, checkout, "add", "earlier.txt")
+			git(t, checkout, "commit", "--quiet", "--message", "earlier")
+			git(t, checkout, "update-ref", stackcheck.BaseRef, r.base)
+			git(t, checkout, "symbolic-ref", stackcheck.BaseBranchRef, "refs/remotes/origin/main")
+			if strings.HasSuffix(name, "left uncommitted") {
+				write(t, filepath.Join(checkout, "left.txt"), "an earlier run's, uncommitted\n")
+			}
+			if err := r.options().MarkStart(context.Background(), checkout, "run_1"); err != nil {
+				t.Fatalf("mark start: %v", err)
+			}
+
+			git(t, checkout, "checkout", "--quiet", "-b", "upstream", r.base)
+			write(t, filepath.Join(checkout, "theirs.txt"), "merged on main meanwhile\n")
+			git(t, checkout, "add", "theirs.txt")
+			git(t, checkout, "commit", "--quiet", "--message", "theirs")
+			git(t, checkout, "update-ref", "refs/remotes/origin/main", "HEAD")
+			git(t, checkout, "checkout", "--quiet", "task")
+
+			switch name {
+			case "edited, uncommitted":
+				write(t, filepath.Join(checkout, "app.txt"), "edited with sed\n")
+			case "committed":
+				write(t, filepath.Join(checkout, "mine.txt"), "the run's\n")
+				git(t, checkout, "add", "mine.txt")
+				git(t, checkout, "commit", "--quiet", "--message", "mine")
+			case "rebased only":
+				git(t, checkout, "rebase", "--quiet", "refs/remotes/origin/main")
+			case "merged the base only":
+				git(t, checkout, "merge", "--quiet", "--no-edit", "refs/remotes/origin/main")
+			case "edited, on work an earlier run left uncommitted":
+				write(t, filepath.Join(checkout, "app.txt"), "edited with sed\n")
+			case "rebased and edited":
+				git(t, checkout, "rebase", "--quiet", "refs/remotes/origin/main")
+				write(t, filepath.Join(checkout, "app.txt"), "edited with sed\n")
+			}
+
+			changed, err := r.options().ChangedSinceStart(context.Background(), checkout, "run_1")
+			if err != nil {
+				t.Fatalf("changed since start: %v", err)
+			}
+			if changed != want {
+				t.Errorf("changed since start is %v, want %v", changed, want)
+			}
+		})
+	}
+}
+
+func TestChangedSinceStartRejectsACheckoutWithNoRecordOfTheCommitTheRunBeganOn(t *testing.T) {
+	r := setUp(t)
+	checkout := filepath.Join(r.origin, "widgets")
+	git(t, checkout, "update-ref", stackcheck.BaseRef, r.base)
+
+	if _, err := r.options().ChangedSinceStart(context.Background(), checkout, "run_1"); err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
 func TestDiffRejectsACheckoutWithNoRecordOfWhereItBegan(t *testing.T) {
 	r := setUp(t)
 
