@@ -40,6 +40,7 @@ const evidenceOf = (line: string): JudgedRun => ({
   blockedTools: [],
   replayed: true,
   handover: null,
+  committed: null,
   stationRound: null,
 });
 
@@ -330,6 +331,7 @@ function notedOf(text: string): JudgedRun {
     blockedTools: [],
     replayed: true,
     handover: null,
+    committed: null,
     stationRound: null,
   };
 }

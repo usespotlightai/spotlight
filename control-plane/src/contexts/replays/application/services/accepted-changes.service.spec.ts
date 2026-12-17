@@ -13,12 +13,17 @@ const TRIAGED = {
   to: { kind: 'station', name: 'Spec' },
 } as const;
 
+const REVIEWED = {
+  note: 'The change matches the spec; ship it.',
+  to: { kind: 'onward' },
+} as const;
+
 const changesOf = () => {
   const insights = new FakeInsights();
   const pulled = new FakePulledChanges();
   const judged = new FakeJudgedRuns();
 
-  for (const run of ['pushed', 'edited', 'bash', 'triaged']) {
+  for (const run of ['pushed', 'edited', 'bash', 'triaged', 'reviewed']) {
     insights.acceptedLater.set(run, `accepted_${run}`);
   }
   pulled.pushed.set('accepted_pushed', ['cs_push']);
@@ -27,6 +32,11 @@ const changesOf = () => {
   judged.unchanged.add('accepted_bash');
   judged.unchanged.add('accepted_triaged');
   judged.handovers.set('accepted_triaged', TRIAGED);
+  // A review that read the branch Implementation left: its stack and journal hold that work, and it committed nothing.
+  pulled.pushed.set('accepted_reviewed', ['cs_implemented']);
+  pulled.own.add('cs_implemented');
+  judged.handovers.set('accepted_reviewed', REVIEWED);
+  judged.uncommitted.add('accepted_reviewed');
 
   return new AcceptedChanges(judged, pulled, insights);
 };
@@ -53,6 +63,20 @@ describe('AcceptedChanges', () => {
       ['edited', 'change'],
       ['triaged', 'handover'],
     ]);
+  });
+
+  it('pins a review that committed nothing on the handover question, though its branch carries the work before it', async () => {
+    const references = await changesOf().referencesOf([RunId.of('reviewed')]);
+
+    expect(references.get('reviewed')?.question).toBe('handover');
+    expect(
+      await changesOf().of(
+        AcceptedReference.of({
+          run: RunId.of('accepted_reviewed'),
+          stacks: ['cs_implemented'],
+        }),
+      ),
+    ).toEqual({ source: 'accepted-handover', handover: REVIEWED });
   });
 
   it('gives the judge the note a run handed over with, where the run people accepted changed no file', async () => {

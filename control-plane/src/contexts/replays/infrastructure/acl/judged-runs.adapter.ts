@@ -37,6 +37,7 @@ export class JudgedRuns implements JudgedRunsPort {
           note: run.handover.note,
           to: run.handover.to,
         },
+        committed: run.committed,
         stationRound: run.stationRound && {
           round: run.stationRound.round,
           asks: [...run.stationRound.asks],

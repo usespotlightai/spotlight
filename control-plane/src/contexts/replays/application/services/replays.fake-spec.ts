@@ -1517,6 +1517,8 @@ const hunkOf = (id: string): JudgedHunk => ({
 export class FakeJudgedRuns implements JudgedRunsPort {
   readonly unchanged = new Set<string>();
   readonly handovers = new Map<string, JudgedHandover>();
+  // Runs that left every checkout on the commit they began on.
+  readonly uncommitted = new Set<string>();
 
   async of(run: RunId): Promise<JudgedRun> {
     return {
@@ -1529,6 +1531,7 @@ export class FakeJudgedRuns implements JudgedRunsPort {
       blockedTools: [],
       replayed: true,
       handover: this.handovers.get(run.value) ?? null,
+      committed: this.uncommitted.has(run.value) ? false : null,
       stationRound: null,
     };
   }

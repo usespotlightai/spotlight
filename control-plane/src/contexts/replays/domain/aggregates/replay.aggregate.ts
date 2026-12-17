@@ -224,6 +224,14 @@ export interface OracleTerms {
   readonly live: ReplayedCandidate;
 }
 
+/** The question a set asks of its replays, and the one it asks of each run's. */
+export interface AskedQuestions {
+  readonly referenceQuestion: ReferenceQuestion;
+  referenceOf(
+    run: RunId,
+  ): { readonly question: ReferenceQuestion | null } | undefined;
+}
+
 export class Replay extends EventRecorder {
   private constructor(
     private readonly state: State,
@@ -1766,17 +1774,24 @@ export class Replay extends EventRecorder {
   }
 
   /**
-   * Whether the replay's verdicts answered the question the judge asks of its set now. Before Spotlight kept which
+   * Whether the replay's verdicts answered the questions the judge asks of its set now: each verdict the one asked now
+   * of its run, so a reading taken before a run's reference changed question is read again. Before Spotlight kept which
    * question a verdict answered, the handover question also asked that a replay's note come to the accepted run's, so
-   * those verdicts do not read a set judged on the handover question.
+   * those verdicts read only a set judged on the change question.
    */
-  answered(question: ReferenceQuestion): boolean {
-    return (
-      question === 'change' ||
-      this.state.entries.every(
-        (each) => each.verdict === null || each.verdict.question !== null,
-      )
-    );
+  answered(set: AskedQuestions): boolean {
+    return this.state.entries.every(({ verdict, original }) => {
+      if (verdict === null) {
+        return true;
+      }
+      if (verdict.question === null) {
+        return set.referenceQuestion === 'change';
+      }
+
+      const asked = set.referenceOf(original)?.question ?? null;
+
+      return asked === null || asked === verdict.question;
+    });
   }
 
   // Runs judged twice cost a judge session each.

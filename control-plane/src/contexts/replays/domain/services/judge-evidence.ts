@@ -124,19 +124,29 @@ const inRepository = (hunk: JudgedHunk, repository: string | null): boolean =>
   (hunk.path.includes('/') &&
     sameRepositoryName(hunk.path.split('/')[0] ?? '', repository));
 
+/** The run people accepted, as a reference reads it. */
+export interface AcceptedRunEvidence {
+  readonly hunks: readonly JudgedHunk[];
+  readonly handover: JudgedHandover | null;
+  /** Whether the run moved a checkout off the commit it began on; null where it did not report both. */
+  readonly committed: boolean | null;
+}
+
 /**
- * What a replay is compared with. A person's pushes are the pull request's change. In each repository no one pushed
- * to, the accepted run's own change is its journalled one, diffed from where the run last branched off its base
- * branch, as a replay's is; its stack only where the journal holds none. A run that changed no file and pinned no
- * stack gives the note it handed the task over with.
+ * What a replay is compared with. A run that committed nothing of its own, as a review that only reads the branch it
+ * was handed, gives the note it handed the task over with: its branch holds the work of runs before it, not its own.
+ * Otherwise a person's pushes are the pull request's change. In each repository no one pushed to, the accepted run's
+ * own change is its journalled one, diffed from where the run last branched off its base branch, as a replay's is;
+ * its stack only where the journal holds none. A run that changed no file and pinned no stack gives its handover too.
  */
 export const acceptedChangeOf = (
   pinned: PinnedChange,
-  run: {
-    readonly hunks: readonly JudgedHunk[];
-    readonly handover: JudgedHandover | null;
-  } | null,
+  run: AcceptedRunEvidence | null,
 ): AcceptedChange | null => {
+  if (run?.handover && run.committed === false) {
+    return { source: 'accepted-handover', handover: run.handover };
+  }
+
   const pushed = pinned.hunks.filter((each) => each.pushed);
   const journalled = (run?.hunks ?? []).filter(
     (hunk) => !pushed.some((each) => inRepository(hunk, each.repository)),

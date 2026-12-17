@@ -129,6 +129,25 @@ describe('PullRequestChanges', () => {
     ]);
   });
 
+  it('leaves out a push made once a later run of the task handed in its change, as a changelog fix-up after the review', async () => {
+    const changes = changesOf([
+      stack('cs_1', StackOrigin.run(RUN), { minutes: 0, line: '+own' }),
+      stack('cs_2', StackOrigin.run(RUN), { minutes: 1, line: '+ownAgain' }),
+      stack('cs_3', pushed('b'), { minutes: 2, line: '+fixed' }),
+      stack('cs_4', StackOrigin.run(RunId.of('run_review')), { minutes: 3 }),
+      stack('cs_5', pushed('c'), { minutes: 4, line: '+changelog' }),
+    ]);
+
+    expect(await changes.referenceStacks(RUN)).toEqual(['cs_3']);
+    expect(
+      await changesOf([
+        stack('cs_1', StackOrigin.run(RUN), { minutes: 0, line: '+own' }),
+        stack('cs_4', StackOrigin.run(RunId.of('run_review')), { minutes: 1 }),
+        stack('cs_5', pushed('c'), { minutes: 2, line: '+changelog' }),
+      ]).referenceStacks(RUN),
+    ).toEqual(['cs_1']);
+  });
+
   it('keeps the run’s own change for a repository no one pushed to', async () => {
     const changes = changesOf([
       stack('cs_1', StackOrigin.run(RUN), { minutes: 0 }),

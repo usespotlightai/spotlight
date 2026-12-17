@@ -413,6 +413,7 @@ const trialsOf = () =>
         blockedTools: [],
         trial: true,
         handover: null,
+        committed: null,
         stationRound: null,
         hunks: [
           {

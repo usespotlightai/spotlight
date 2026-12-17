@@ -21,6 +21,7 @@ import type { Dispatch } from '@work/domain/aggregates/dispatch.aggregate';
 import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { committedSinceStart } from '@work/domain/services/committed-since-start';
 import type { RunHandover } from '@work/domain/services/handed-over-by';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
@@ -206,6 +207,10 @@ export class RunEvidences implements RunEvidencePort {
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
       hunks: this.readings.hunksIn(attempts, run.checkouts),
+      committed: committedSinceStart(
+        run.startedFrom?.checkouts ?? null,
+        run.endHeads,
+      ),
       trial: dispatch.subject.kind === 'trial',
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order

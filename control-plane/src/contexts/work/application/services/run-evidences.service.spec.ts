@@ -122,6 +122,13 @@ const ORDERED_AT = new Date('2026-09-30T09:00:00.000Z');
 const TASK_RUN = partial<RunFacts>({
   runId: RunId.of('run_1'),
   checkouts: ['api'],
+  startedFrom: {
+    archiveId: null,
+    archiveRestoredFrom: null,
+    at: new Date('2026-09-30T09:01:00.000Z'),
+    checkouts: [{ path: 'api', commit: 'aaa1111' }],
+  },
+  endHeads: [{ path: 'api', commit: 'aaa1111' }],
 });
 
 const REPLAY = partial<RunFacts>({
@@ -355,6 +362,11 @@ describe('RunEvidences', () => {
     expect((await evidences().of('replay_1'))?.stationRound).toEqual(
       stationRound,
     );
+  });
+
+  it('says a run left its checkouts on the commits it began on, and that a run that reported no start is not known to', async () => {
+    expect((await evidences().of('run_1'))?.committed).toBe(false);
+    expect((await evidences().of('replay_1'))?.committed).toBeNull();
   });
 
   it('hands on the hunks of every attempt in the run’s checkouts', async () => {

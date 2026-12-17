@@ -51,6 +51,8 @@ export interface EvidencedRun {
   readonly trial: boolean;
   /** The handover the run made on its task; null for a trial, whose handover never reached the task, or a run that made none. */
   readonly handover: EvidencedHandover | null;
+  /** Whether the run moved a checkout off the commit it began on; null where it did not report where it began or ended. */
+  readonly committed: boolean | null;
   /** The round of the task at the station the run (or a trial's original) was ordered for; null for its first. */
   readonly stationRound: EvidencedStationRound | null;
 }
