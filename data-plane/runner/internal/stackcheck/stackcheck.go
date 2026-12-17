@@ -31,7 +31,7 @@ const (
 	defaultRenew = time.Minute
 )
 
-// StartRef names the commit HEAD was at when the run began, kept by run so a later run on the same working copy marks its own.
+// StartRef names the tree the run began on, uncommitted work included, kept by run so a later run on the same working copy marks its own.
 func StartRef(runID string) string {
 	return startRefs + runID
 }

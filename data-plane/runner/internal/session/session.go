@@ -241,8 +241,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		serving.Freeze()
 	}
 
-	bases := markBases(ctx, space.Dir, run.ID, run.Spec.Checkouts,
-		stackcheck.Options{Dir: space.Dir, RunAs: opts.AgentUser, Log: log, Env: opts.ProxyEnv}, log)
+	bases := markBases(ctx, space.Dir, run.Spec.Checkouts, log)
 	archiver.started(ctx)
 
 	cwd := space.Dir
@@ -302,6 +301,8 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, fmt.Errorf("hand over workspace: %w", err))
 		}
 	}
+	markStarts(ctx, space.Dir, run.ID, run.Spec.Checkouts,
+		stackcheck.Options{Dir: space.Dir, RunAs: opts.AgentUser, Log: log, Env: opts.ProxyEnv}, log)
 
 	if s.setUp == nil {
 		s.setUp = setUps{}
