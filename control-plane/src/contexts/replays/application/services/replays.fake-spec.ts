@@ -1531,7 +1531,7 @@ export class FakeJudgedRuns implements JudgedRunsPort {
       blockedTools: [],
       replayed: true,
       handover: this.handovers.get(run.value) ?? null,
-      committed: this.uncommitted.has(run.value) ? false : null,
+      ownChange: this.uncommitted.has(run.value) ? false : null,
       stationRound: null,
     };
   }

@@ -73,7 +73,7 @@ const runOf = (line: string, hunks = true): JudgedRun => ({
   blockedTools: ['pull-request'],
   replayed: true,
   handover: null,
-  committed: null,
+  ownChange: null,
   stationRound: null,
 });
 

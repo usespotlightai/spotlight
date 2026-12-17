@@ -1,4 +1,7 @@
-import type { JournalStep } from '@runs/application/contracts/run-journal.contract';
+import type {
+  JournalStep,
+  RunJournal,
+} from '@runs/application/contracts/run-journal.contract';
 import type {
   RunFacts,
   RunFactsPort,
@@ -207,16 +210,28 @@ export class RunEvidences implements RunEvidencePort {
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
       hunks: this.readings.hunksIn(attempts, run.checkouts),
-      committed: committedSinceStart(
-        run.startedFrom?.checkouts ?? null,
-        run.endHeads,
-      ),
+      ownChange: this.editedIn(run, attempts)
+        ? true
+        : committedSinceStart(run.startedFrom?.checkouts ?? null, run.endHeads),
       trial: dispatch.subject.kind === 'trial',
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
           ? RunOrdersMapper.blockedToolsOf(dispatch.order)
           : [],
     };
+  }
+
+  // A file the run's tools left changed in its checkouts, committed or not.
+  private editedIn(run: RunFacts, attempts: readonly RunJournal[]): boolean {
+    return (
+      this.readings.workingCopyPathsIn({
+        runId: run.runId.value,
+        checkouts: run.checkouts,
+        paths: attempts.flatMap((journal) =>
+          this.readings.fileChangesOf(journal).map((each) => each.path),
+        ),
+      }).length > 0
+    );
   }
 
   private async found(runId: RunId): Promise<RunFacts | null> {

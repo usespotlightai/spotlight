@@ -7,6 +7,7 @@ import type {
   RunFacts,
   RunFactsPort,
 } from '@runs/application/ports/run-facts.port';
+import { runJournalReadings as realJournalReadings } from '@runs/application/ports/run-journal-readings.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -254,6 +255,14 @@ const hunksIn = vi.fn(() => [HUNK]);
 
 const TASK_LINE = partial<LineMap>({});
 
+const realReadings = realJournalReadings();
+
+// The attempts of a run that only read: no step left a file changed.
+const READ_ONLY: RunJournal[] = ATTEMPTS.map((each) => ({
+  ...each,
+  steps: each.steps.filter((step) => step.change === null),
+}));
+
 const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
   new RunEvidences(
     partial<RunFactsPort>({
@@ -301,7 +310,11 @@ const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
     partial<DispatchRepository>({
       find: async (id: RunId) => DISPATCHES.get(id.value) ?? null,
     }),
-    runJournalReadings({ hunksIn }),
+    runJournalReadings({
+      hunksIn,
+      fileChangesOf: (each) => realReadings.fileChangesOf(each),
+      workingCopyPathsIn: (changes) => realReadings.workingCopyPathsIn(changes),
+    }),
     partial<LineMapsPort>({
       findByStation: async (station: StationId) =>
         station.equals(StationId.of('station_1')) ? TASK_LINE : null,
@@ -364,9 +377,16 @@ describe('RunEvidences', () => {
     );
   });
 
-  it('says a run left its checkouts on the commits it began on, and that a run that reported no start is not known to', async () => {
-    expect((await evidences().of('run_1'))?.committed).toBe(false);
-    expect((await evidences().of('replay_1'))?.committed).toBeNull();
+  it('says a run that left its checkouts on the commits it began on and edited no file in them made no change of its own', async () => {
+    expect((await evidences(READ_ONLY).of('run_1'))?.ownChange).toBe(false);
+  });
+
+  it('says a run that edited a file in its checkouts made a change of its own, though it committed nothing', async () => {
+    expect((await evidences().of('run_1'))?.ownChange).toBe(true);
+  });
+
+  it('does not know whether a run that reported no start and edited nothing made a change of its own', async () => {
+    expect((await evidences(READ_ONLY).of('replay_1'))?.ownChange).toBeNull();
   });
 
   it('hands on the hunks of every attempt in the run’s checkouts', async () => {
