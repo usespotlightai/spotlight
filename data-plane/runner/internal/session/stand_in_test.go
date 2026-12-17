@@ -31,7 +31,8 @@ func TestAReplayStandsInForItsPullRequestTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(answer) != `{"url":"https://github.com/acme/widgets/pull/0"}` {
+	// Shaped as Spotlight answers the call in a live run, so the agent reads the same answer.
+	if string(answer) != `{"output":{"url":"https://github.com/acme/widgets/pull/0"},"actingAs":null}` {
 		t.Fatalf("answer = %s, want the stand-in pull request of acme/widgets", answer)
 	}
 }

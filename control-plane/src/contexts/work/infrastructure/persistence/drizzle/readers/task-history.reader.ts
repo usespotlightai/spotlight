@@ -484,7 +484,7 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       return new Map();
     }
 
-    // The first move away from the run's station after the run handed over as done, which kept the task there.
+    // The first move away from the run's station after the run handed over as done, which kept the task there, unless a later run at the station handed over first: that move answers the later run's work, not this one's.
     const result = await this.context.db.execute<LineReturnRow>(sql`
       select done.run_id, onward.move
       from (
@@ -500,7 +500,10 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
         where later.task_id = done.task_id
           and later.position > done.position
           and later.station_id = done.station_id
-          and later.move is not null
+          and (
+            later.move is not null
+            or (later.kind = 'passed' and later.run_id <> done.run_id)
+          )
         order by later.position
         limit 1
       ) onward

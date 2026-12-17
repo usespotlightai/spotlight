@@ -47,9 +47,15 @@ func standIn(run protocol.Run, name string, input json.RawMessage) (json.RawMess
 		return nil, &agentapi.Error{Because: "pull-request needs its input title"}
 	}
 
-	return json.Marshal(struct {
+	// Shaped as Spotlight's answer to a tool call: the tool's own output, and whose connection it acted with.
+	type opened struct {
 		URL string `json:"url"`
-	}{URL: fmt.Sprintf("https://github.com/%s/pull/%d", standInRepository(run, asked.Repository), standInPullRequest)})
+	}
+
+	return json.Marshal(struct {
+		Output   opened `json:"output"`
+		ActingAs any    `json:"actingAs"`
+	}{Output: opened{URL: fmt.Sprintf("https://github.com/%s/pull/%d", standInRepository(run, asked.Repository), standInPullRequest)}})
 }
 
 // standInRepository is the repository the pull request is asked for, by owner/name or by its name alone, or the

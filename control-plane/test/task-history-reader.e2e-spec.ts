@@ -797,6 +797,49 @@ describe('a line move after a run handed over as done (R11-P1-90)', () => {
     });
   });
 
+  it('names no move for a review the station ran again before the line moved the task on', async () => {
+    const { implementation, review, run, note } = await taskOnLine();
+    const first = await run(review, at(1));
+    await note({
+      stationId: review,
+      body: 'Merges cleanly: yes.',
+      at: at(2),
+      voice: 'station',
+      runId: first,
+      kind: 'passed',
+    });
+    const again = await run(review, at(3));
+    await note({
+      stationId: review,
+      body: 'Still merges cleanly.',
+      at: at(4),
+      voice: 'station',
+      runId: again,
+      kind: 'passed',
+    });
+    await note({
+      stationId: review,
+      body: 'Moved to Implementation.',
+      at: at(5),
+      voice: 'world',
+      kind: 'passed',
+      move: {
+        to: implementation,
+        by: 'line',
+        who: null,
+        why: 'The pull request conflicts with its base branch.',
+        happening: 'github.pull_request.conflicted',
+      },
+    });
+
+    const moves = await work.lineMovesAfterDoneOf([
+      RunId.of(first),
+      RunId.of(again),
+    ]);
+
+    expect([...moves]).toEqual([[again, 'github.pull_request.conflicted']]);
+  });
+
   it('names a move on for merged pull request too, which is no conflict', async () => {
     const { reviewed } = await reviewHandedOverDone(
       'github.pull_request.merged',

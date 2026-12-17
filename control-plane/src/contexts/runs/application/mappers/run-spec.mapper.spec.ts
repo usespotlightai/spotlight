@@ -91,6 +91,7 @@ const representative = {
       description: 'Open a pull request',
       inputs: [],
       approval: null,
+      standIn: true,
     },
   ],
   changedTools: { added: ['pull-request'], removed: ['linear.get-issue'] },
