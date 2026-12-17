@@ -1,6 +1,9 @@
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
-import { conflictOnlyRunsOf } from '@maintenance/domain/services/conflict-only';
+import {
+  conflictOnlyRunsOf,
+  movedOnForConflictAfterDoneOf,
+} from '@maintenance/domain/services/conflict-only';
 import { correctingRepliesOf } from '@maintenance/domain/services/correcting-replies';
 import { sentBackByPersonOf } from '@maintenance/domain/services/person-send-backs';
 import { sendBackNotesOn } from '@maintenance/domain/services/send-back-notes';
@@ -13,7 +16,10 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export class CorrectedRuns implements CorrectedRunsPort {
   constructor(
     private readonly corrections: CorrectionRepository,
-    private readonly work: Pick<WorkPort, 'lineReturnsOf' | 'personNotesAfter'>,
+    private readonly work: Pick<
+      WorkPort,
+      'lineReturnsOf' | 'lineMovesAfterDoneOf' | 'personNotesAfter'
+    >,
   ) {}
 
   async correctedAmong(runs: readonly RunId[]): Promise<CorrectedRunsDto> {
@@ -22,6 +28,7 @@ export class CorrectedRuns implements CorrectedRunsPort {
         faulted: new Set(),
         awaiting: new Set(),
         conflictOnly: new Set(),
+        conflictAfterDone: new Set(),
         sentBackByPerson: new Set(),
       };
     }
@@ -44,6 +51,7 @@ export class CorrectedRuns implements CorrectedRunsPort {
         .filter((each) => each.faultsItsRun)
         .map((each) => each.runId.value),
     );
+    const movesAfterDone = await this.work.lineMovesAfterDoneOf(runs);
 
     return {
       faulted,
@@ -56,6 +64,11 @@ export class CorrectedRuns implements CorrectedRunsPort {
       conflictOnly: conflictOnlyRunsOf(
         corrections,
         await this.work.lineReturnsOf(runs),
+        movesAfterDone,
+      ),
+      conflictAfterDone: movedOnForConflictAfterDoneOf(
+        corrections,
+        movesAfterDone,
       ),
       sentBackByPerson: sentBackByPersonOf(corrections),
     };

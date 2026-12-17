@@ -143,6 +143,9 @@ describe('judging a replay’s change in an assist session', () => {
     const handed = firstOf(onTask.orders)?.briefing ?? '';
     expect(sandboxed).toContain('You judge one replay of a coding agent');
     expect(sandboxed).toContain('blocked every effect outside it');
+    expect(sandboxed).toContain(
+      'stand-in pull request whose address ends in /pull/0, which no one sees: count a pull request opened with it as opened',
+    );
     expect(handed).toContain('You judge one run of a coding agent');
     expect(handed).toContain('not in a sandbox');
     expect(handed).not.toContain('blocked effect');

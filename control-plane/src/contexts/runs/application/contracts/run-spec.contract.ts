@@ -73,6 +73,8 @@ export interface ToolManifestShape {
   readonly integration?: string;
   readonly output?: JsonObject;
   readonly readOnly?: true;
+  /** The runner answers it with a stand-in and calls nothing outside the sandbox, as a replay's pull-request tool. */
+  readonly standIn?: true;
 }
 
 export interface RunToolChangeShape {

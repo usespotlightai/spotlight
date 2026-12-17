@@ -11,7 +11,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
-import { toolManifestOf } from '@work/application/mappers/tool-manifest.mapper';
+import { trialToolManifestOf } from '@work/application/mappers/tool-manifest.mapper';
 import { TrialabilityMapper } from '@work/application/mappers/trialability.mapper';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { MemoriesBriefedBeforePort } from '@work/application/ports/memories-briefed-before.port';
@@ -339,7 +339,7 @@ export class StationTrials implements StationTrialsPort {
             attachments: original.briefed.allAttachments,
           }),
           ...(described.length > 0
-            ? { manifest: described.map(toolManifestOf) }
+            ? { manifest: described.map(trialToolManifestOf) }
             : {}),
         },
         restore: nonEmpty(original.trial.archive)
@@ -479,6 +479,7 @@ export class StationTrials implements StationTrialsPort {
         archive: startedFrom.archiveId,
         startedAt: startedFrom.at,
         checkouts: startedFrom.checkouts,
+        withoutPullRequest: !task.openedAPullRequestBefore(startedFrom.at),
       },
     };
   }

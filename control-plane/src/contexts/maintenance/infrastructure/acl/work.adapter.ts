@@ -241,6 +241,12 @@ export class Work implements WorkPort {
     return this.history.lineReturnsOf(runIds);
   }
 
+  lineMovesAfterDoneOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>> {
+    return this.history.lineMovesAfterDoneOf(runIds);
+  }
+
   personNotesAfter(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, NoteAt>> {

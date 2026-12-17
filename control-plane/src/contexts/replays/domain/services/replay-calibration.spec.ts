@@ -480,6 +480,7 @@ describe('calibrationOriginalsOf', () => {
       readonly faulted?: readonly string[];
       readonly awaiting?: readonly string[];
       readonly conflictOnly?: readonly string[];
+      readonly conflictAfterDone?: readonly string[];
       readonly laterRuns?: ReadonlyMap<string, readonly string[]>;
       readonly sentBackByPerson?: readonly string[];
       readonly keptWork?: ReadonlyMap<string, string>;
@@ -489,6 +490,7 @@ describe('calibrationOriginalsOf', () => {
     faulted: new Set(rest.faulted ?? cameBack),
     awaiting: new Set(rest.awaiting ?? []),
     conflictOnly: new Set(rest.conflictOnly ?? []),
+    conflictAfterDone: new Set(rest.conflictAfterDone ?? []),
     laterRuns: rest.laterRuns ?? new Map<string, readonly string[]>(),
     sentBackByPerson: new Set(rest.sentBackByPerson ?? []),
     keptWork: rest.keptWork ?? new Map<string, string>(),
@@ -608,6 +610,31 @@ describe('calibrationOriginalsOf', () => {
       sentBack: new Set(['defect']),
       conflictOnly: new Set(['line_conflict']),
       unattributed: new Set(['checks_failed']),
+    });
+  });
+
+  it('leaves off both sides a review that handed over as done when the line then moved its task on for a conflict with its base, though nothing came back to its station (R11-P1-90)', () => {
+    const runs = [run('missed_conflict'), run('base_moved'), run('clean')];
+    const all = new Set(runs.map((each) => each.value));
+
+    expect(
+      calibrationOriginalsOf(
+        runs,
+        all,
+        all,
+        verdicts([], {
+          faulted: [],
+          // base_moved is an implementation run the line moved back for a conflict whose station kept its work.
+          conflictOnly: ['missed_conflict', 'base_moved'],
+          conflictAfterDone: ['missed_conflict'],
+        }),
+      ),
+    ).toEqual({
+      firstRuns: all,
+      uncorrected: new Set(['base_moved', 'clean']),
+      sentBack: none,
+      conflictOnly: new Set(['missed_conflict']),
+      unattributed: none,
     });
   });
 

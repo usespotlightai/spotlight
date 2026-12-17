@@ -477,6 +477,48 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
   }
 
+  async lineMovesAfterDoneOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, string | null>> {
+    if (runIds.length === 0) {
+      return new Map();
+    }
+
+    // The first move away from the run's station after the run handed over as done, which kept the task there, unless a later run at the station handed over first: that move answers the later run's work, not this one's.
+    const result = await this.context.db.execute<LineReturnRow>(sql`
+      select done.run_id, onward.move
+      from (
+        select distinct on (task_id, run_id) task_id, run_id, station_id, position, move
+        from task_note
+        where run_id = any(${sql.param(runIds.map((each) => each.value))}::text[])
+          and (move is not null or kind = 'passed')
+        order by task_id, run_id, position
+      ) done
+      cross join lateral (
+        select later.move
+        from task_note later
+        where later.task_id = done.task_id
+          and later.position > done.position
+          and later.station_id = done.station_id
+          and (
+            later.move is not null
+            or (later.kind = 'passed' and later.run_id <> done.run_id)
+          )
+        order by later.position
+        limit 1
+      ) onward
+      where done.move is null
+        and onward.move ->> 'by' = 'line'
+    `);
+
+    return new Map(
+      result.rows.map((row) => [
+        row.run_id,
+        nonEmpty(row.move.happening) ? row.move.happening : null,
+      ]),
+    );
+  }
+
   async personNotesAfter(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, HistoryNoteAt>> {

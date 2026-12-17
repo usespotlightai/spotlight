@@ -15,6 +15,8 @@ export interface BuiltInTool {
   readonly skill: SkillKey | null;
   readonly declared: DeclaredTool;
   readonly oncePerRun?: true;
+  /** A replay keeps it: its runner answers it with a stand-in, so nothing leaves the sandbox and the agent goes on as a live run does once the call succeeds (R11-P1-90). */
+  readonly standsInForATrial?: true;
 }
 
 export const PULL_REQUEST = Tool.of('pull-request');
@@ -39,6 +41,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
   {
     worksOn: ['task'],
     skill: OPENING_PULL_REQUESTS,
+    standsInForATrial: true,
     declared: DeclaredTool.of({
       tool: PULL_REQUEST,
       readOnly: false,
@@ -347,6 +350,10 @@ export const builtInToolsForChat = (): readonly BuiltInTool[] =>
 
 export const builtInTool = (tool: Tool): BuiltInTool | null =>
   BUILT_IN_TOOLS.find((each) => each.declared.tool.equals(tool)) ?? null;
+
+/** Whether a replay's runner answers the tool with a stand-in, so the replay keeps it. */
+export const standsInForATrial = (tool: Tool): boolean =>
+  builtInTool(tool)?.standsInForATrial === true;
 
 const builtInToolsFor = (worksOn: ToolWorksOn): readonly BuiltInTool[] =>
   BUILT_IN_TOOLS.filter((each) => each.worksOn.includes(worksOn));

@@ -1,7 +1,14 @@
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
-import { toolManifestOf } from '@work/application/mappers/tool-manifest.mapper';
+import {
+  toolManifestOf,
+  trialToolManifestOf,
+} from '@work/application/mappers/tool-manifest.mapper';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import {
+  builtInTool,
+  PULL_REQUEST,
+} from '@work/domain/value-objects/built-in-tools';
 import { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -74,5 +81,22 @@ describe('toolManifestOf', () => {
     expect(manifest.inputs.map((each) => each.name)).toEqual(['body']);
     expect(manifest.description).toBe('Comment on the issue.');
     expect(manifest.approval).toBeNull();
+  });
+});
+
+describe('trialToolManifestOf (R11-P1-90)', () => {
+  it('marks the pull-request tool for the runner to stand in for, and no other', () => {
+    const pullRequest = builtInTool(PULL_REQUEST)?.declared;
+
+    expect(pullRequest && trialToolManifestOf(pullRequest)).toMatchObject({
+      name: 'pull-request',
+      standIn: true,
+    });
+    expect(trialToolManifestOf(tool(null, 'linear'))).not.toHaveProperty(
+      'standIn',
+    );
+    expect(pullRequest && toolManifestOf(pullRequest)).not.toHaveProperty(
+      'standIn',
+    );
   });
 });

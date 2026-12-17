@@ -5,7 +5,10 @@ import {
 import { distinct } from '@shared-kernel/domain/distinct';
 import type { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
-import { builtInTool } from '@work/domain/value-objects/built-in-tools';
+import {
+  builtInTool,
+  standsInForATrial,
+} from '@work/domain/value-objects/built-in-tools';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import { ProfileMissing } from '@work/domain/value-objects/profile-missing.vo';
 import type { ReadyProfile } from '@work/domain/value-objects/ready-profile';
@@ -92,13 +95,18 @@ export const describedTools = (
     return found ? [found] : [];
   });
 
+// A trial keeps the tools it may call and those its runner answers with a stand-in, as the pull-request tool: a replay
+// whose pull request cannot open hands the task elsewhere than the live run did (R11-P1-90).
+const keptInATrial = (declared: DeclaredTool): boolean =>
+  declared.callableInIsolatedRun || standsInForATrial(declared.tool);
+
 export const toolsForATrial = (
   described: readonly DeclaredTool[],
-): DeclaredTool[] => described.filter((each) => each.callableInIsolatedRun);
+): DeclaredTool[] => described.filter(keptInATrial);
 
 export const toolsBlockedInATrial = (
   described: readonly DeclaredTool[],
-): DeclaredTool[] => described.filter((each) => !each.callableInIsolatedRun);
+): DeclaredTool[] => described.filter((each) => !keptInATrial(each));
 
 export const skillsForTools = (
   described: readonly DeclaredTool[],

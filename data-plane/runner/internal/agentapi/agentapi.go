@@ -498,6 +498,8 @@ func (s *Server) describe(writer http.ResponseWriter) {
 
 	for _, tool := range s.manifest {
 		if slices.Contains(s.granted, tool.Name) {
+			// Who answers the tool is the runner's business, not the agent's.
+			tool.StandIn = false
 			shown = append(shown, tool)
 		}
 	}

@@ -298,12 +298,35 @@ func TestATaskRunWithThePullRequestToolHandsOverDoneOnlyOnceItCalledIt(t *testin
 	}
 }
 
+// A replay's runner stands in for its pull-request tool, so the replay is held to its pull request as the run it
+// replays was, and its call reaches no one (R11-P1-90).
+func TestAReplayWhosePullRequestToolIsStoodInIsHeldToItAndCallsNoOne(t *testing.T) {
+	replaying := func(o *runOptions) {
+		openingPullRequests(o)
+		o.manifest = []protocol.ToolManifest{{Name: protocol.PullRequestTool, StandIn: true}}
+		o.replay = &protocol.Replay{Checkouts: []protocol.CheckoutHead{{Path: "widgets", Repository: "acme/widgets"}}}
+	}
+
+	refused := agentOutput(t, run(t, handingOverDone(t, ""), replaying))
+	if !strings.HasPrefix(refused, "handover 422") || strings.Contains(refused, "204") {
+		t.Errorf("without the pull request, the agent wrote %q", refused)
+	}
+
+	written := run(t, handingOverDone(t, `await call("tools/pull-request", { title: "Fix the queue" }), `), replaying)
+	if opened := agentOutput(t, written); opened != "tools/pull-request 200\nhandover 204" {
+		t.Errorf("with the pull request, the agent wrote %q", opened)
+	}
+	if len(written.usedTools) != 0 {
+		t.Errorf("the replay called %v at Spotlight", written.usedTools)
+	}
+}
+
 func TestOnlyATaskRunSpotlightSaysOwesOneIsHeldToAPullRequest(t *testing.T) {
 	for name, adjust := range map[string]func(*runOptions){
-		"search":           searching,
-		"replay":           func(o *runOptions) { o.replay = &protocol.Replay{} },
-		"not owed":         func(o *runOptions) { o.owesPR = false },
-		"without the tool": func(o *runOptions) { o.manifest = nil },
+		"search":                            searching,
+		"replay whose tool has no stand-in": func(o *runOptions) { o.replay = &protocol.Replay{} },
+		"not owed":                          func(o *runOptions) { o.owesPR = false },
+		"without the tool":                  func(o *runOptions) { o.manifest = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if output := agentOutput(t, run(t, handingOverDone(t, ""), openingPullRequests, adjust)); output != "handover 204" {

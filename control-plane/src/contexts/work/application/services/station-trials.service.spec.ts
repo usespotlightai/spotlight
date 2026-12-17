@@ -253,6 +253,7 @@ let gone: string[] = [];
 let taskGone = false;
 let taskNotes: TaskNote[] = [];
 let toolsOnMarks: Tool[] = [];
+let pullRequestBefore = true;
 
 const declaration = (
   tool: string,
@@ -308,6 +309,8 @@ const trialsOf = () =>
               title: TaskTitle.of('Drain the queue'),
               description: null,
               notes: taskNotes,
+              openedAPullRequestBefore: (at: Date) =>
+                pullRequestBefore && at.getTime() === NOW.getTime(),
             }),
     }),
     partial<CandidateLines>({
@@ -476,6 +479,7 @@ describe('StationTrials', () => {
     taskGone = false;
     taskNotes = [];
     toolsOnMarks = [];
+    pullRequestBefore = true;
   });
 
   it('sends a trial to the store its archive is in, not where the line keeps working copies now', async () => {
@@ -694,13 +698,30 @@ describe('StationTrials', () => {
     const first = ordered(await trialsOf().order(request()));
     const again = ordered(await trialsOf().order(request()));
 
-    expect(first.blockedTools).toEqual([
-      'linear.comment',
-      'pull-request',
-      'sentry.get-issue',
-    ]);
+    expect(first.blockedTools).toEqual(['linear.comment', 'sentry.get-issue']);
     expect(again.blockedTools).toEqual(first.blockedTools);
     expect(again.asOf).toEqual(first.asOf);
+  });
+
+  it('keeps the pull-request tool for its runner to stand in for, and holds done to it where the task had no pull request when the original started (R11-P1-90)', async () => {
+    candidate = candidateOf(LINE, BUILD, {
+      tools: [Tool.of('linear.comment'), Tool.of('pull-request')],
+    });
+    pullRequestBefore = false;
+
+    const owed = ordered(await trialsOf().order(request()));
+
+    expect(owed.order.spec.manifest).toEqual([
+      expect.objectContaining({ name: 'pull-request', standIn: true }),
+    ]);
+    expect(owed.order.spec.briefing).toContain('pull-request');
+    expect(owed.order.spec.handover.owesPullRequest).toBe(true);
+    expect(owed.blockedTools).toEqual(['linear.comment']);
+
+    pullRequestBefore = true;
+    const opened = ordered(await trialsOf().order(request({ runId: 'run_3' })));
+
+    expect(opened.order.spec.handover.owesPullRequest).toBeUndefined();
   });
 
   it('briefs the memories the original was briefed with, never searching afresh', async () => {

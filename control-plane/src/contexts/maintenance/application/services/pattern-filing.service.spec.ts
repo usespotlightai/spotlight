@@ -1448,7 +1448,7 @@ describe('filing station patterns to searches by itself', () => {
 
   it('asks a failing call only a live run refuses as a canary proposal, in the canary slot, beside a search a replay can prove', async () => {
     const refusal =
-      'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request`.';
+      'a person already answered this ask: act on their answer, and hand over to review again only with a new question.';
     const unopened = Pattern.ofFinding({
       id: PatternId.of('pattern_unopened'),
       workspaceId: CHECKS_LINE.workspaceId,

@@ -315,6 +315,7 @@ const manifestOf = (value: JsonValue): ToolManifestShape => {
       objectAt(each, 'spec tool output'),
     ),
     ...(tool.readOnly === true ? { readOnly: true as const } : {}),
+    ...(tool.standIn === true ? { standIn: true as const } : {}),
   };
 };
 

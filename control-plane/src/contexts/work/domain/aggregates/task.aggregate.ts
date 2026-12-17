@@ -1503,6 +1503,13 @@ export class Task extends EventRecorder {
     return this.ownedPullRequests.length > 0;
   }
 
+  // Whether the task had opened a pull request of its own by then, as a run that started then saw it.
+  openedAPullRequestBefore(at: Date): boolean {
+    return this.ownedPullRequests.some(
+      (each) => each.openedAt.getTime() < at.getTime(),
+    );
+  }
+
   get openPullRequests(): readonly PullRequestUrl[] {
     return this.ownedPullRequests
       .filter((each) => each.open)

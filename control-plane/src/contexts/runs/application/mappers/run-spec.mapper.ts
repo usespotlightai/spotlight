@@ -207,6 +207,7 @@ const toolOf = (raw: unknown): RunToolManifest => {
       ? { output: toolOutputOf(input.output) }
       : {}),
     ...(input.readOnly === true ? { readOnly: true as const } : {}),
+    ...(input.standIn === true ? { standIn: true as const } : {}),
   };
 };
 

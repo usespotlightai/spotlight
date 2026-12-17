@@ -131,6 +131,10 @@ class FakeWork implements WorkPort {
     return new Map();
   }
 
+  async lineMovesAfterDoneOf(): Promise<ReadonlyMap<string, string | null>> {
+    return new Map();
+  }
+
   async personNotesAfter(): Promise<ReadonlyMap<string, NoteAt>> {
     return new Map();
   }

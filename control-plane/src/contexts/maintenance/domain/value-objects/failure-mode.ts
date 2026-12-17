@@ -66,9 +66,8 @@ export const FAILURE_MODES = {
 
 export const CORRECTION_MODE: FailureModeRule = { gate: 'judge-stable' };
 
-// The runner gives these only on live runs: a replay owes no pull request and answers no ask.
+// The runner gives these only on live runs: a replay answers no ask. A replay owes the pull request its original owed, so that refusal is not here (R11-P1-90).
 export const LIVE_ONLY_REFUSALS = [
-  'the task has no pull request',
   'a person already answered this ask',
 ] as const;
 

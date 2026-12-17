@@ -1257,6 +1257,7 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
       conflictOnly: new Set(
         values.filter((each) => this.conflictOnly.has(each)),
       ),
+      conflictAfterDone: new Set(),
       sentBackByPerson: new Set(
         values.filter((each) => this.sentBackByPerson.has(each)),
       ),

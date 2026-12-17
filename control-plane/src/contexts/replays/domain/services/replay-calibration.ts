@@ -311,6 +311,8 @@ export interface CalibrationVerdicts {
   readonly awaiting: ReadonlySet<string>;
   // Runs sent back only for a conflict with their base, by a correction or by the line.
   readonly conflictOnly: ReadonlySet<string>;
+  // Of those, the runs that handed over as done and whose task the line then moved on from their station for the conflict: nothing came back to the station, yet the line overrode the work.
+  readonly conflictAfterDone: ReadonlySet<string>;
   // Each run's later runs of its task at its station, by Insights.
   readonly laterRuns: ReadonlyMap<string, readonly string[]>;
   // Maintenance's answer: the runs a person sent back for their own change, not for a conflict with the base or an outside cause.
@@ -338,7 +340,8 @@ export const calibrationOriginalsOf = (
   firstRuns: ReadonlySet<string>,
   verdicts: CalibrationVerdicts,
 ): CalibrationOriginals => {
-  const { cameBack, faulted, awaiting, conflictOnly } = verdicts;
+  const { cameBack, faulted, awaiting, conflictOnly, conflictAfterDone } =
+    verdicts;
   const sentBackLater = (run: string): boolean =>
     sentBackLaterOf(run, verdicts);
   const ownFault = (run: string): boolean =>
@@ -352,8 +355,10 @@ export const calibrationOriginalsOf = (
         accepted.has(each) &&
         (ownFault(each) || !awaiting.has(each)),
     );
+  // A run that handed over as done, whose task the line then moved on for a conflict with its base, was not accepted as it was though nothing came back to its station: a review that missed the conflict would be judged against the later run people kept on the rebased branch, which no replay from its own base meets (R11-P1-90).
   const failed = known.filter(
-    (each) => cameBack.has(each) || sentBackLater(each),
+    (each) =>
+      cameBack.has(each) || sentBackLater(each) || conflictAfterDone.has(each),
   );
   const back = new Set(failed);
   const onlyConflict = (run: string): boolean =>

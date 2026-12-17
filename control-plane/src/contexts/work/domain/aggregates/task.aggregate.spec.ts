@@ -1878,6 +1878,18 @@ describe('Task, what it is doing', () => {
       ).toEqual([url]);
     });
 
+    it('was opened before a time only where it opened earlier, as a run that started then saw it (R11-P1-90)', () => {
+      const opened = added()
+        .assignRun(RUN, LINE)
+        .recordPullRequest(RUN, url, NOW, LINE);
+
+      expect(added().openedAPullRequestBefore(NOW)).toBe(false);
+      expect(opened.openedAPullRequestBefore(NOW)).toBe(false);
+      expect(opened.openedAPullRequestBefore(new Date(NOW.getTime() + 1))).toBe(
+        true,
+      );
+    });
+
     describe('that GitHub’s API limit held', () => {
       const widgets = Repository.of('acme/widgets');
 

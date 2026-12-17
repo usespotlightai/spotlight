@@ -339,7 +339,11 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 	defer channel.Close()
 
+	stoodIn, standingIn := stoodInTools(run), newStandIns(run)
 	channel.Tools(toolNames(run.Spec.Manifest), func(ctx context.Context, name string, input json.RawMessage) (json.RawMessage, error) {
+		if slices.Contains(stoodIn, name) {
+			return standingIn.answer(name, input)
+		}
 		return opts.Journal.UseTool(ctx, run.ID, name, input)
 	})
 	channel.Manifest(run.Spec.Manifest)
@@ -621,9 +625,16 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	return err
 }
 
+// A replay owes the pull request as the run it replays did only where its runner stands in for the pull-request tool:
+// otherwise its call cannot succeed.
 func owesPullRequest(run protocol.Run) bool {
-	return run.Spec.Handover.OwesPullRequest && slices.Contains(toolNames(run.Spec.Manifest), protocol.PullRequestTool) &&
-		!replays(run) && !searches(run) && !assists(run)
+	if !run.Spec.Handover.OwesPullRequest || searches(run) || assists(run) {
+		return false
+	}
+	if replays(run) {
+		return slices.Contains(stoodInTools(run), protocol.PullRequestTool)
+	}
+	return slices.Contains(toolNames(run.Spec.Manifest), protocol.PullRequestTool)
 }
 
 func replays(run protocol.Run) bool {

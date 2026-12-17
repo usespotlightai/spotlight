@@ -186,7 +186,7 @@ describe('what a station search compares on for a pattern', () => {
       subject: JSON.stringify([
         'Bash',
         'spotlight handover',
-        'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again.',
+        'a person already answered this ask: act on their answer, and hand over to review again only with a new question.',
       ]),
     });
 
@@ -196,6 +196,18 @@ describe('what a station search compares on for a pattern', () => {
       countsToolErrors: true,
     });
     expect(searchEvidenceOf(found())?.proof).toBe('replay');
+  });
+
+  it('proves a handover refused for the missing pull request with replays, which owe it as their originals did (R11-P1-90)', () => {
+    const refused = found({
+      subject: JSON.stringify([
+        'Bash',
+        'spotlight handover',
+        'the task has no pull request, and this station opens it. Open it with `spotlight tools call pull-request --title "…" --body "…"`, then hand over as done again.',
+      ]),
+    });
+
+    expect(searchEvidenceOf(refused)?.proof).toBe('replay');
   });
 
   it('knows the runner’s live-only refusals word for word', () => {
@@ -231,7 +243,7 @@ describe('what a station search compares on for a pattern', () => {
     }
   });
 
-  it('knows the runner owes a pull request on live runs only', () => {
+  it('knows the runner owes a replay the pull request only where it stands in for the tool', () => {
     const session = readFileSync(
       join(
         __dirname,
@@ -241,7 +253,7 @@ describe('what a station search compares on for a pattern', () => {
     ).replace(/\s+/g, ' ');
 
     expect(session).toMatch(
-      /func owesPullRequest\(run protocol\.Run\) bool \{ return run\.Spec\.Handover\.OwesPullRequest [^}]*!replays\(run\) && !searches\(run\)[^}]*\}/,
+      /func owesPullRequest\(run protocol\.Run\) bool \{ if !run\.Spec\.Handover\.OwesPullRequest \|\| searches\(run\) \|\| assists\(run\) \{ return false \} if replays\(run\) \{ return slices\.Contains\(stoodInTools\(run\), protocol\.PullRequestTool\) \}/,
     );
     expect(session).toMatch(
       /if owesPullRequest\(run\) \{ channel\.OwePullRequest\(\) \}/,
