@@ -369,6 +369,7 @@ export type StoredCalibrationLack =
       readonly read: number;
       readonly needed: number;
       readonly set: StoredSetShortfall | null;
+      readonly ceilingReached?: true;
     }
   | {
       readonly kind: 'sides';
@@ -376,6 +377,7 @@ export type StoredCalibrationLack =
       readonly sentBack: number;
       readonly needed: number;
       readonly set: StoredSetShortfall | null;
+      readonly ceilingReached?: true;
     }
   | {
       readonly kind: 'off-live';

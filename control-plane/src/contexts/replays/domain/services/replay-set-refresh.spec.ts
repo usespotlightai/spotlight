@@ -286,6 +286,40 @@ describe('refreshOf', () => {
     ).toEqual(['cs_own']);
   });
 
+  it('re-pins an entry pinned to its own run once its station kept a later run of the task (R11-P1-88)', () => {
+    const set = setOf([
+      ReplaySetEntry.of({
+        runId: RunId.of('first'),
+        taskId: TaskId.of('task_1'),
+        endedAt: NOW,
+        addedAt: NOW,
+        reference: AcceptedReference.of({
+          run: RunId.of('first'),
+          stacks: ['cs_first'],
+        }),
+      }),
+    ]);
+    const changes = refreshOf(
+      set,
+      [],
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map([
+          ['first', acceptedOf(RunId.of('reworked'), ['cs_reworked'])],
+        ]),
+        firstRuns: firstRunsAmong(set.runs),
+      },
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['first']);
+    expect(added(changes)).toEqual(['first']);
+    expect(
+      set.refresh(changes, NOW, SetUsers.none()).referenceOf(RunId.of('first'))
+        ?.run.value,
+    ).toBe('accepted_reworked');
+  });
+
   it('re-pins an entry pinned with no stacks to a fresh reference naming another accepted run', () => {
     const set = setOf([entry('run_1', NOW)]);
     const fresh = AcceptedReference.of({

@@ -89,6 +89,8 @@ describe('JudgeOwnWork (R11-P3-18)', () => {
       ['original_1', 'accepted_original_1', true],
       ['original_2', 'accepted_original_2', true],
     ]);
+    // Their held stacks are drafted, so the station's check on the work runs (R11-P1-88).
+    expect(changes.wanted).toEqual(['original_1', 'original_2']);
     const asked = await judgings.of(RunId.of('original_1'), OWN_WORK_ATTEMPT);
     expect(asked?.reference.value).toBe('accepted_original_1');
     expect(asked?.criteria).toEqual(LIVE.judge);

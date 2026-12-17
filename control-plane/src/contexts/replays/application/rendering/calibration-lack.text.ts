@@ -35,11 +35,14 @@ const missSaid = ({
   }
 };
 
-// The step that helps: more decided work of the kind the replay set lacks, or a bigger calibration of the set it has.
-const stepOf = (set: SetShortfall | null): string => {
+// The step that helps: more decided work of the kind the replay set lacks, or, where the set holds enough and the reading's replay stopped at its ceiling, a bigger calibration. A reading that ended under its ceiling on a set that holds enough needs neither: the next calibration reads the set as it is (R11-P2-89).
+const stepOf = (
+  set: SetShortfall | null,
+  ceilingReached: boolean,
+): string | null => {
   switch (set?.lack) {
     case undefined:
-      return RAISE_CEILING;
+      return ceilingReached ? RAISE_CEILING : null;
     case 'tasks':
       return `Accept ${set.more} more tasks at the station.`;
     case 'sent-back':
@@ -49,15 +52,50 @@ const stepOf = (set: SetShortfall | null): string => {
   }
 };
 
+const withStep = (
+  said: string,
+  lack: { readonly set: SetShortfall | null; readonly ceilingReached?: true },
+): string => {
+  const step = stepOf(lack.set, lack.ceilingReached === true);
+
+  return step === null ? said : `${said} ${step}`;
+};
+
+// The side a reading read too few of: with one side at its minimum, the other is what it lacks (R11-P2-89).
+const sidesSaid = ({
+  accepted,
+  sentBack,
+  needed,
+}: {
+  readonly accepted: number;
+  readonly sentBack: number;
+  readonly needed: number;
+}): string => {
+  if (accepted >= needed) {
+    return `Calibration read ${accepted} accepted tasks but only ${sentBack} sent-back.`;
+  }
+  if (sentBack >= needed) {
+    return `Calibration read ${sentBack} sent-back tasks but only ${accepted} accepted.`;
+  }
+
+  return `Calibration read ${accepted} accepted and ${sentBack} sent-back tasks, ${needed} needed on a side.`;
+};
+
 /** What the reading that stopped a search lacked, with its counts, then the step that helps. */
 export const calibrationLackText = (lack: CalibrationLack): string => {
   switch (lack.kind) {
     case 'paired':
-      return `Calibration replayed ${lack.read} tasks twice, ${lack.needed} needed. ${stepOf(lack.set)}`;
+      return withStep(
+        `Calibration replayed ${lack.read} tasks twice, ${lack.needed} needed.`,
+        lack,
+      );
     case 'sent-back':
-      return `Calibration read ${lack.read} sent-back tasks, ${lack.needed} needed. ${stepOf(lack.set)}`;
+      return withStep(
+        `Calibration read ${lack.read} sent-back tasks, ${lack.needed} needed.`,
+        lack,
+      );
     case 'sides':
-      return `Calibration read ${lack.accepted} accepted and ${lack.sentBack} sent-back tasks, ${lack.needed} needed on a side. ${stepOf(lack.set)}`;
+      return withStep(sidesSaid(lack), lack);
     case 'off-live':
       return [
         ...lack.misses.map(missSaid),

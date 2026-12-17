@@ -1,3 +1,4 @@
+import { HELD_RUN_STACKS } from '@change-review/application/ports/held-run-stacks.port';
 import { PULL_REQUEST_CHANGES } from '@change-review/application/ports/pull-request-changes.port';
 import { RUN_CHANGE_CHECKS } from '@change-review/application/ports/run-change-checks.port';
 import { RUN_CHECK_FAILURES } from '@change-review/application/ports/run-check-failures.port';
@@ -39,6 +40,7 @@ const BINDINGS = contextBindings([
   providers: [...CHANGE_REVIEW_PROVIDERS, ...BINDINGS.exposed],
   exports: [
     RUN_CHANGE_CHECKS,
+    HELD_RUN_STACKS,
     RUN_CHECK_FAILURES,
     TRIAL_RECHECKS,
     PULL_REQUEST_CHANGES,

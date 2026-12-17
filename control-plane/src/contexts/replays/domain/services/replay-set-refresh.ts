@@ -122,7 +122,8 @@ const repinsOf = (
 
         return (
           unresolved.has(entry.runId.value) ||
-          (fresh !== undefined && entry.reference.isOutdatedBy(fresh))
+          (fresh !== undefined &&
+            entry.reference.isOutdatedBy(fresh, entry.runId))
         );
       })
       .map((entry) => entry.runId.value),

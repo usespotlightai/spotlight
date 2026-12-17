@@ -21,8 +21,12 @@ export class AcceptedReference {
     );
   }
 
-  isOutdatedBy(fresh: AcceptedReference): boolean {
-    return this.stacks.length === 0 && fresh.stacks.length > 0;
+  // Outdated when pinned with no stacks and a fresh one has some, or when pinned to the entry's own run and its station has since kept a later run's work: the first run was sent back after the pin, and its own work is no reference for itself (R11-P1-88).
+  isOutdatedBy(fresh: AcceptedReference, original: RunId): boolean {
+    return (
+      (this.stacks.length === 0 && fresh.stacks.length > 0) ||
+      (this.run.equals(original) && !fresh.run.equals(original))
+    );
   }
 
   // The same reference, with the question a fresh resolution of it found.

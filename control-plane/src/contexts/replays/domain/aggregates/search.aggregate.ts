@@ -26,7 +26,10 @@ import {
   SEARCH_LIFECYCLE,
   type SearchEndEvent,
 } from '@replays/domain/lifecycles/search.lifecycle';
-import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
+import {
+  type CalibrationLack,
+  ceilingReachedIn,
+} from '@replays/domain/services/calibration-lack';
 import {
   calibrationCost,
   type PricedRuns,
@@ -1867,7 +1870,13 @@ export class Search extends EventRecorder {
       ) {
         return noted
           .with({
-            seed: { ...noted.state.seed, calibrationLack: uncalibrated },
+            seed: {
+              ...noted.state.seed,
+              calibrationLack: ceilingReachedIn(
+                uncalibrated,
+                end === 'ceiling-reached',
+              ),
+            },
           })
           .cutShort('replay-uncalibrated', at);
       }

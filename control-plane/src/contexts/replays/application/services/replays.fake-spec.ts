@@ -1332,10 +1332,15 @@ export class FakeChangeReview implements ChangeReviewPort {
   readonly stacks = new Map<string, StackStatus[]>();
   readonly rechecks = new Map<string, StackStatus[]>();
   readonly recheckRequests: string[] = [];
+  readonly wanted: string[] = [];
   recheckableStacks: readonly string[] = ['stack_1'];
 
   async stacksOf(run: RunId): Promise<readonly StackStatus[]> {
     return this.stacks.get(run.value) ?? [];
+  }
+
+  async wantStacksOf(run: RunId): Promise<void> {
+    this.wanted.push(run.value);
   }
 
   async rechecksOf(run: RunId): Promise<readonly StackStatus[]> {

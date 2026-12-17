@@ -35,7 +35,10 @@ export class JudgeOwnWork {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly judgments: OwnWorkJudgmentRepository,
     private readonly changeJudgings: ChangeJudgingRepository,
-    private readonly changes: Pick<ChangeReviewPort, 'stacksOf'>,
+    private readonly changes: Pick<
+      ChangeReviewPort,
+      'stacksOf' | 'wantStacksOf'
+    >,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -61,6 +64,8 @@ export class JudgeOwnWork {
     const checks = new Map<string, ChangeChecks>();
 
     for (const { original } of toAsk) {
+      // A stack superseded before anyone saw it stays held, so its check never runs: the calibration is about to look at it (R11-P1-88).
+      await this.changes.wantStacksOf(original);
       checks.set(
         original.value,
         ChangeChecks.of(await this.changes.stacksOf(original)),
