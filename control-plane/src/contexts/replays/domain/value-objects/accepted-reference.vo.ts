@@ -25,6 +25,11 @@ export class AcceptedReference {
     return this.stacks.length === 0 && fresh.stacks.length > 0;
   }
 
+  // Whether it compares with the work of this run itself.
+  isOwnWorkOf(run: RunId): boolean {
+    return this.run.equals(run);
+  }
+
   // The same reference, with the question a fresh resolution of it found.
   askedAs(fresh: AcceptedReference): AcceptedReference {
     return this.equals(fresh) &&

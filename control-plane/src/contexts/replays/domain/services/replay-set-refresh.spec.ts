@@ -286,6 +286,53 @@ describe('refreshOf', () => {
     ).toEqual(['cs_own']);
   });
 
+  describe('an entry pinned to its own run whose station kept a later run of the task since (R11-P1-88)', () => {
+    const set = setOf([
+      ReplaySetEntry.of({
+        runId: RunId.of('first'),
+        taskId: TaskId.of('task_1'),
+        endedAt: NOW,
+        addedAt: NOW,
+        reference: AcceptedReference.of({
+          run: RunId.of('first'),
+          stacks: ['cs_first'],
+        }),
+      }),
+    ]);
+    const refreshedAs = (outcome: 'sent-back' | 'accepted') =>
+      refreshOf(
+        set,
+        [],
+        {
+          outcomes: outcomesOf({ first: outcome }),
+          references: new Map([
+            ['first', acceptedOf(RunId.of('reworked'), ['cs_reworked'])],
+          ]),
+          firstRuns: firstRunsAmong(set.runs),
+        },
+        NOW,
+      );
+
+    it('re-pins to the kept run once it is on the sent-back side', () => {
+      const changes = refreshedAs('sent-back');
+
+      expect(removed(changes)).toEqual(['first']);
+      expect(added(changes)).toEqual(['first']);
+      expect(
+        set
+          .refresh(changes, NOW, SetUsers.none())
+          .referenceOf(RunId.of('first'))?.run.value,
+      ).toBe('accepted_reworked');
+    });
+
+    it('keeps its pin while it was accepted as it was', () => {
+      const changes = refreshedAs('accepted');
+
+      expect(removed(changes)).toEqual([]);
+      expect(added(changes)).toEqual([]);
+    });
+  });
+
   it('re-pins an entry pinned with no stacks to a fresh reference naming another accepted run', () => {
     const set = setOf([entry('run_1', NOW)]);
     const fresh = AcceptedReference.of({

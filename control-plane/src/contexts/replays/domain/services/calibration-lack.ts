@@ -43,6 +43,8 @@ export type CalibrationLack =
       readonly read: number;
       readonly needed: number;
       readonly set: SetShortfall | null;
+      // The reading's replay stopped at its ceiling, so a bigger one reads more of a set that holds enough.
+      readonly ceilingReached?: true;
     }
   | {
       readonly kind: 'sides';
@@ -50,8 +52,18 @@ export type CalibrationLack =
       readonly sentBack: number;
       readonly needed: number;
       readonly set: SetShortfall | null;
+      readonly ceilingReached?: true;
     }
   | { readonly kind: 'off-live'; readonly misses: readonly CalibrationMiss[] };
+
+/** The lack of a reading whose replay stopped at its ceiling says so: only then does a bigger ceiling help a set that holds enough (R11-P2-89). */
+export const ceilingReachedIn = (
+  lack: CalibrationLack,
+  reached: boolean,
+): CalibrationLack =>
+  reached && lack.kind !== 'off-live'
+    ? { ...lack, ceilingReached: true }
+    : lack;
 
 const setShortfallOf = (
   question: ReferenceQuestion,

@@ -1,3 +1,4 @@
+import type { HeldRunStacksPort } from '@change-review/application/ports/held-run-stacks.port';
 import type {
   CheckedChange,
   RunChangeChecksPort,
@@ -28,7 +29,12 @@ export class ChangeReview implements ChangeReviewPort {
   constructor(
     private readonly checks: RunChangeChecksPort,
     private readonly rechecks: TrialRechecksPort,
+    private readonly held: HeldRunStacksPort,
   ) {}
+
+  wantStacksOf(run: RunId): Promise<void> {
+    return this.held.wantOfRun(run);
+  }
 
   async stacksOf(run: RunId): Promise<readonly StackStatus[]> {
     return (await this.checks.ofRun(run)).map(statusOf);

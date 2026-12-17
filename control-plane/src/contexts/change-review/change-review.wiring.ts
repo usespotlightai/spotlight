@@ -71,6 +71,7 @@ import {
   DIFF_READER,
   type DiffReaderPort,
 } from '@change-review/application/ports/diff-reader.port';
+import { HELD_RUN_STACKS } from '@change-review/application/ports/held-run-stacks.port';
 import {
   PATCH_WRITER,
   type PatchWriterPort,
@@ -401,6 +402,7 @@ const adapters: Provider[] = [
     ) => new ClaimReviewWork(checks, stacks, patches, transaction, diffs),
   },
   { provide: RUN_CHANGE_CHECKS, useClass: DrizzleRunChangeChecksReader },
+  { provide: HELD_RUN_STACKS, useExisting: HeldStacks },
   { provide: RUN_CHECK_FAILURES, useClass: DrizzleRunCheckFailuresReader },
   {
     provide: PULL_REQUEST_CHANGES,

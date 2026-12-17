@@ -608,7 +608,12 @@ describe('Search', () => {
 
         expect(uncalibrated.current).toBe('stopped');
         expect(uncalibrated.stopReason).toBe('replay-uncalibrated');
-        expect(uncalibrated.calibrationLack).toEqual(SENT_BACK_SHORT);
+        // Only a seed stopped at its ceiling says so, so the text blames the ceiling only then (R11-P2-89).
+        expect(uncalibrated.calibrationLack).toEqual(
+          end === 'ceiling-reached'
+            ? { ...SENT_BACK_SHORT, ceilingReached: true }
+            : SENT_BACK_SHORT,
+        );
         expect(uncalibrated.iterations).toEqual([]);
       },
     );

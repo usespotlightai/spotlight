@@ -110,19 +110,27 @@ const filled = (
   return picks;
 };
 
+// An entry re-pins when its pinned reference gives the judge nothing, when it was pinned with no stacks and its run has some now, or when it was pinned to its own work and is now on the sent-back side: its station kept a later run's work, and a run's own work is no reference for itself (R11-P1-88).
 const repinsOf = (
   set: ReplaySet,
   references: ReadonlyMap<string, AcceptedReference>,
   unresolved: ReadonlySet<string>,
+  outcomes: ReadonlyMap<string, OriginalOutcome>,
 ): ReadonlySet<string> =>
   new Set(
     set.entries
       .filter((entry) => {
         const fresh = references.get(entry.runId.value);
+        const sentBackFromItself =
+          fresh !== undefined &&
+          originalOutcomeOf(outcomes, entry.runId.value) === 'sent-back' &&
+          entry.reference.isOwnWorkOf(entry.runId) &&
+          !fresh.isOwnWorkOf(entry.runId);
 
         return (
           unresolved.has(entry.runId.value) ||
-          (fresh !== undefined && entry.reference.isOutdatedBy(fresh))
+          (fresh !== undefined && entry.reference.isOutdatedBy(fresh)) ||
+          sentBackFromItself
         );
       })
       .map((entry) => entry.runId.value),
@@ -135,7 +143,7 @@ export const refreshOf = (
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
-  const repins = repinsOf(set, references, unresolved);
+  const repins = repinsOf(set, references, unresolved, outcomes);
   const unreplayable = new Set(
     recent
       .filter(

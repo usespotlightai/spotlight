@@ -356,10 +356,29 @@ describe('SearchResultWording', () => {
       });
 
     expect(
-      uncalibrated({ kind: 'sent-back', read: 3, needed: 5, set: null }),
+      uncalibrated({
+        kind: 'sent-back',
+        read: 3,
+        needed: 5,
+        set: null,
+        ceilingReached: true,
+      }),
     ).toBe(
       'Calibration read 3 sent-back tasks, 5 needed. Raise the ceiling of the line’s replay_check block.',
     );
+    // A reading that ended under its ceiling on a set that holds enough blames no ceiling (R11-P2-89).
+    expect(
+      uncalibrated({ kind: 'sent-back', read: 3, needed: 5, set: null }),
+    ).toBe('Calibration read 3 sent-back tasks, 5 needed.');
+    expect(
+      uncalibrated({
+        kind: 'sides',
+        accepted: 7,
+        sentBack: 0,
+        needed: 5,
+        set: null,
+      }),
+    ).toBe('Calibration read 7 accepted tasks but only 0 sent-back.');
     expect(
       uncalibrated({
         kind: 'sent-back',

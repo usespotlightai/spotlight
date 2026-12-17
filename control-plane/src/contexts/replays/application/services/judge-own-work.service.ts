@@ -17,6 +17,7 @@ import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.v
 import { OWN_WORK_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -35,9 +36,13 @@ export class JudgeOwnWork {
     private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly judgments: OwnWorkJudgmentRepository,
     private readonly changeJudgings: ChangeJudgingRepository,
-    private readonly changes: Pick<ChangeReviewPort, 'stacksOf'>,
+    private readonly changes: Pick<
+      ChangeReviewPort,
+      'stacksOf' | 'wantStacksOf'
+    >,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async replayStarted(replayId: ReplayId): Promise<void> {
@@ -59,6 +64,24 @@ export class JudgeOwnWork {
     );
     // One read at a time: the event may deliver inside a transaction, whose one client cannot run queries side by side.
     const checks = new Map<string, ChangeChecks>();
+
+    // A stack superseded before anyone saw it stays held, so its check never runs: the calibration is about to look at it (R11-P1-88). A draft that fails leaves the work unchecked for now, not the others unjudged. Work with no other run's change to compare with is never scored, so its stacks are not drafted for it.
+    for (const { original } of toAsk) {
+      const reference = set.referenceOf(original);
+
+      if (!reference || reference.isOwnWorkOf(original)) {
+        continue;
+      }
+
+      try {
+        await this.changes.wantStacksOf(original);
+      } catch (error) {
+        this.logger.warn(
+          { runId: original.value, error },
+          'A held change stack of work a calibration judges could not be drafted. Its check waits until someone opens it.',
+        );
+      }
+    }
 
     for (const { original } of toAsk) {
       checks.set(

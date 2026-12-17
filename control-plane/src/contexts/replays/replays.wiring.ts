@@ -7,6 +7,10 @@ import {
   type AssistSessionsPort,
 } from '@assist/application/ports/assist-sessions.port';
 import {
+  HELD_RUN_STACKS,
+  type HeldRunStacksPort,
+} from '@change-review/application/ports/held-run-stacks.port';
+import {
   PULL_REQUEST_CHANGES,
   type PullRequestChangesPort,
 } from '@change-review/application/ports/pull-request-changes.port';
@@ -896,9 +900,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CHANGE_REVIEW,
-    inject: [RUN_CHANGE_CHECKS, TRIAL_RECHECKS],
-    useFactory: (checks: RunChangeChecksPort, rechecks: TrialRechecksPort) =>
-      new ChangeReview(checks, rechecks),
+    inject: [RUN_CHANGE_CHECKS, TRIAL_RECHECKS, HELD_RUN_STACKS],
+    useFactory: (
+      checks: RunChangeChecksPort,
+      rechecks: TrialRechecksPort,
+      held: HeldRunStacksPort,
+    ) => new ChangeReview(checks, rechecks, held),
   },
   {
     provide: LIVE_CONFIG_RUNS,
@@ -1054,6 +1061,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CHANGE_REVIEW,
       TRANSACTION,
       CLOCK,
+      LOGGER,
     ],
     useFactory: (
       replays: DrizzleReplayRepository,
@@ -1065,6 +1073,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       changes: ChangeReviewPort,
       transaction: TransactionPort,
       clock: ClockPort,
+      logger: LoggerPort,
     ) =>
       new JudgeOwnWork(
         replays,
@@ -1076,6 +1085,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         changes,
         transaction,
         clock,
+        logger,
       ),
   },
   DrizzleSideBySideJudgingRepository,

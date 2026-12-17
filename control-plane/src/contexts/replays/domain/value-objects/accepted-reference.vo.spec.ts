@@ -14,6 +14,11 @@ describe('AcceptedReference', () => {
     expect(pinned(['cs_1']).isOutdatedBy(pinned([]))).toBe(false);
   });
 
+  it('tells whether it compares with the work of a run itself', () => {
+    expect(pinned([]).isOwnWorkOf(RunId.of('run_1'))).toBe(true);
+    expect(pinned([], 'run_2').isOwnWorkOf(RunId.of('run_1'))).toBe(false);
+  });
+
   it('takes the question a fresh resolution found, but only for the same pin', () => {
     const handover = AcceptedReference.of({
       run: RunId.of('run_1'),

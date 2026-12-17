@@ -31,6 +31,7 @@ const holding = (
   let conflicts = over.conflicts ?? 0;
   const repository = partial<ChangeStackRepository>({
     ofTask: async () => stacks,
+    ofRun: async () => stacks,
     find: async (id) =>
       over.reloaded === null
         ? null
@@ -84,6 +85,15 @@ describe('HeldStacks', () => {
     await held.viewed([superseded.id, ready.id]);
 
     expect(wanted).toEqual(['first']);
+  });
+
+  it('drafts every held stack of a run whose work is about to be judged, superseded or not (R11-P1-88)', async () => {
+    const ready = draftedStack(heldStack('ready', { minute: 3 }));
+    const { held, wanted } = holding([superseded, latest, ready]);
+
+    await held.wantOfRun(RunId.of('run-1'));
+
+    expect(wanted).toEqual(['first', 'second']);
   });
 
   it('lets the held stacks of the same change take a drafted stack’s layers', async () => {
