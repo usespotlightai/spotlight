@@ -311,6 +311,7 @@ export const cannedJournalReadings = (
   lastWordsIn: () => null,
   workingCopyPathsIn: () => [],
   hunksIn: () => [],
+  changedSinceStartIn: () => null,
   stepsThrough: (attempts, through) =>
     runJournalReadings().stepsThrough(attempts, through),
   ...canned,

@@ -82,6 +82,27 @@ const netHunksOf = (
   );
 };
 
+/**
+ * Whether the run left any checkout other than the commit it began on, by the last diff its runner journalled: null
+ * where the runner did not tell for a checkout it left unchanged, as runners before it told did not.
+ */
+export const changedSinceStartIn = (
+  attempts: readonly RunJournal[],
+): boolean | null => {
+  const ordered = [...attempts].sort(
+    (one, other) => one.attempt - other.attempt,
+  );
+  const told = (
+    lastAttemptsDiff(ordered, (each) => each.workingCopyDiff) ?? []
+  ).map((each) => each.changedSinceStart);
+
+  if (told.includes(true)) {
+    return true;
+  }
+
+  return told.length > 0 && told.every((each) => each === false) ? false : null;
+};
+
 export const hunksOfRun = (
   attempts: readonly RunJournal[],
   checkouts: readonly string[],

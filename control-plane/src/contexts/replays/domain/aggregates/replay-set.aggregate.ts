@@ -388,6 +388,20 @@ export class ReplaySet extends EventRecorder {
     return changed;
   }
 
+  /**
+   * Each entry asked the question its pinned reference, resolved again, gives
+   * now: it follows the run people accepted, whatever a fresh reference pins.
+   */
+  askedAs(pinned: ReadonlyMap<string, AcceptedReference | null>): ReplaySet {
+    const entries = this.state.entries.map((each) =>
+      each.askedAs(pinned.get(each.runId.value) ?? undefined),
+    );
+
+    return entries.every((each, at) => each === this.state.entries[at])
+      ? this
+      : this.with({ entries });
+  }
+
   // A refresh failed: the set waits longer before each retry, so a refresh that keeps failing does not spin.
   refreshFailed(at: Date): ReplaySet {
     const count = (this.state.failedRefreshes?.count ?? 0) + 1;

@@ -59,4 +59,7 @@ export interface EvidencedRun {
 
 export interface RunEvidencePort {
   of(runId: string): Promise<EvidencedRun | null>;
+
+  /** Whether the run made a change of its own, as `EvidencedRun.ownChange` says; null for a run not found. */
+  ownChangeOf(runId: string): Promise<boolean | null>;
 }

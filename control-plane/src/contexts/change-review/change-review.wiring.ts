@@ -104,6 +104,10 @@ import {
 import { RUN_CHANGE_CHECKS } from '@change-review/application/ports/run-change-checks.port';
 import { RUN_CHECK_FAILURES } from '@change-review/application/ports/run-check-failures.port';
 import {
+  RUN_OWN_CHANGES,
+  type RunOwnChangesPort,
+} from '@change-review/application/ports/run-own-changes.port';
+import {
   STICKY_COMMENT_POSTER,
   type StickyCommentPosterPort,
 } from '@change-review/application/ports/sticky-comment-poster.port';
@@ -168,6 +172,7 @@ import { People } from '@change-review/infrastructure/acl/people.adapter';
 import { RepositoryVisibility } from '@change-review/infrastructure/acl/repository-visibility.adapter';
 import { GitHubReviewPosting } from '@change-review/infrastructure/acl/review-posting.adapter';
 import { ReviewWorkRunners } from '@change-review/infrastructure/acl/review-work-runners.adapter';
+import { RunOwnChanges } from '@change-review/infrastructure/acl/run-own-changes.adapter';
 import { Work } from '@change-review/infrastructure/acl/work.adapter';
 import { Workspaces } from '@change-review/infrastructure/acl/workspaces.adapter';
 import { AssistAnswerGrader } from '@change-review/infrastructure/answers/assist-answer.grader';
@@ -283,6 +288,10 @@ import {
 } from '@shared-kernel/application/ports/transaction.port';
 import { PULL_REQUEST_REVIEWING } from '@work/application/ports/pull-request-reviewing.port';
 import { REVIEW_WORK_ACCESS } from '@work/application/ports/review-work-access.port';
+import {
+  RUN_EVIDENCE,
+  type RunEvidencePort,
+} from '@work/application/ports/run-evidence.port';
 import { TASK_DECISIONS } from '@work/application/ports/task-decisions.port';
 import {
   WORK_RUN_LOOKUP,
@@ -317,6 +326,11 @@ const upstream: Provider[] = [
     inject: [WORKSPACE_ACCESS, PERSON_READER],
     useFactory: (access: WorkspaceAccessPort, people: PersonReaderPort) =>
       new People(access, people),
+  },
+  {
+    provide: RUN_OWN_CHANGES,
+    inject: [RUN_EVIDENCE],
+    useFactory: (runs: RunEvidencePort) => new RunOwnChanges(runs),
   },
   {
     provide: WORK,
@@ -390,9 +404,11 @@ const adapters: Provider[] = [
   { provide: RUN_CHECK_FAILURES, useClass: DrizzleRunCheckFailuresReader },
   {
     provide: PULL_REQUEST_CHANGES,
-    inject: [DrizzleChangeStackRepository],
-    useFactory: (stacks: DrizzleChangeStackRepository) =>
-      new PullRequestChanges(stacks),
+    inject: [DrizzleChangeStackRepository, RUN_OWN_CHANGES],
+    useFactory: (
+      stacks: DrizzleChangeStackRepository,
+      ownChanges: RunOwnChangesPort,
+    ) => new PullRequestChanges(stacks, ownChanges),
   },
   {
     provide: TRIAL_RECHECKS,

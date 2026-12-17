@@ -334,8 +334,22 @@ describe('JournalBuilder', () => {
         event(WORKING_COPY_DIFF, { checkouts: [] }),
         event(WORKING_COPY_DIFF, diffed),
       ).workingCopyDiff(),
-    ).toEqual(diffed.checkouts);
+    ).toEqual([{ ...diffed.checkouts[0], changedSinceStart: null }]);
     expect(read().workingCopyDiff()).toBeNull();
+  });
+
+  it('keeps whether the run left a checkout other than the commit it began on, where the runner told', () => {
+    const told = (changedSinceStart: boolean) =>
+      read(
+        event(WORKING_COPY_DIFF, {
+          checkouts: [
+            { path: 'api', diff: '', changedLines: 0, changedSinceStart },
+          ],
+        }),
+      ).workingCopyDiff()?.[0]?.changedSinceStart;
+
+    expect(told(false)).toBe(false);
+    expect(told(true)).toBe(true);
   });
 
   it('drops an earlier diff of the working copy once a later one failed or cannot be read', () => {

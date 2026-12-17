@@ -23,12 +23,18 @@ import (
 const (
 	BaseRef       = "refs/spotlight/base"
 	BaseBranchRef = "refs/spotlight/base-branch"
+	startRefs     = "refs/spotlight/start/"
 
 	sh           = "/bin/sh"
 	defaultStep  = 5 * time.Minute
 	defaultTotal = 60 * time.Minute
 	defaultRenew = time.Minute
 )
+
+// StartRef names the commit HEAD was at when the run began, kept by run so a later run on the same working copy marks its own.
+func StartRef(runID string) string {
+	return startRefs + runID
+}
 
 var errNoLongerLeased = errors.New("the work is no longer leased")
 

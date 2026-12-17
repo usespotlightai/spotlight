@@ -188,26 +188,29 @@ export class RefreshReplaySets implements PendingJobsPort {
   }
 
   /**
-   * The entries whose pinned reference no longer gives the judge a change.
-   * One pinned as the reference `referencesOf` just resolved is known to
-   * resolve, so only the rest are read again.
+   * Each entry's pinned reference resolved again, with the question the judge
+   * asks of its replays now, or null where it no longer gives the judge a
+   * change. One pinned as the reference `referencesOf` just resolved is known
+   * to resolve with that question, so only the rest are read again.
    */
-  private async unresolvedOf(
+  private async pinnedOf(
     set: ReplaySet,
     resolved: ReadonlyMap<string, AcceptedReference>,
-  ): Promise<ReadonlySet<string>> {
-    const unresolved = new Set<string>();
+  ): Promise<ReadonlyMap<string, AcceptedReference | null>> {
+    const pinned = new Map<string, AcceptedReference | null>();
 
     for (const entry of set.entries) {
-      if (resolved.get(entry.runId.value)?.equals(entry.reference)) {
-        continue;
-      }
-      if (!(await this.accepted.resolves(entry.reference))) {
-        unresolved.add(entry.runId.value);
-      }
+      const fresh = resolved.get(entry.runId.value);
+
+      pinned.set(
+        entry.runId.value,
+        fresh?.equals(entry.reference)
+          ? fresh
+          : await this.accepted.reasked(entry.reference),
+      );
     }
 
-    return unresolved;
+    return pinned;
   }
 
   private async refresh(
@@ -237,6 +240,7 @@ export class RefreshReplaySets implements PendingJobsPort {
         .map((each) => each.runId),
     ];
     const references = await this.accepted.referencesOf(runs);
+    const pinned = await this.pinnedOf(seen, references);
     const firstRuns = await this.firstRunsAmong(runs);
     const originals = {
       outcomes: calibrationOutcomesOf(
@@ -245,7 +249,9 @@ export class RefreshReplaySets implements PendingJobsPort {
       ),
       references,
       firstRuns,
-      unresolved: await this.unresolvedOf(seen, references),
+      unresolved: new Set(
+        [...pinned].flatMap(([run, reference]) => (reference ? [] : [run])),
+      ),
     };
     const correctedAtTheirAsk = await this.askedRuns.among([
       ...seenRecent,
@@ -282,22 +288,24 @@ export class RefreshReplaySets implements PendingJobsPort {
         const changes = refreshOf(set, recent, originals, at, taskCaused);
 
         await this.sets.save(
-          set.refresh(
-            patternTasks.length === 0
-              ? changes
-              : withPatternTasks({
-                  set,
-                  changes,
-                  recent,
-                  newestFirst: patternRuns,
-                  tasks: patternTasks,
-                  taskCaused,
-                  originals,
-                  at,
-                }),
-            at,
-            await this.usage.of(set.id),
-          ),
+          set
+            .refresh(
+              patternTasks.length === 0
+                ? changes
+                : withPatternTasks({
+                    set,
+                    changes,
+                    recent,
+                    newestFirst: patternRuns,
+                    tasks: patternTasks,
+                    taskCaused,
+                    originals,
+                    at,
+                  }),
+              at,
+              await this.usage.of(set.id),
+            )
+            .askedAs(pinned),
         );
 
         return true;

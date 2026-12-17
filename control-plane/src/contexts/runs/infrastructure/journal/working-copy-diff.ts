@@ -17,6 +17,11 @@ const checkoutDiffOf = (raw: unknown): CheckoutDiff | null =>
         path: raw.path,
         diff: raw.diff,
         changedLines: raw.changedLines,
+        changedSinceStart:
+          'changedSinceStart' in raw &&
+          typeof raw.changedSinceStart === 'boolean'
+            ? raw.changedSinceStart
+            : null,
       }
     : null;
 

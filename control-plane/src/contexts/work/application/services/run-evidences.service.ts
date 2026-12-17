@@ -210,15 +210,34 @@ export class RunEvidences implements RunEvidencePort {
       ...task,
       steps: numbered.map(({ step, index }) => evidenced(step, index)),
       hunks: this.readings.hunksIn(attempts, run.checkouts),
-      ownChange: this.editedIn(run, attempts)
-        ? true
-        : committedSinceStart(run.startedFrom?.checkouts ?? null, run.endHeads),
+      ownChange: this.ownChangeIn(run, attempts),
       trial: dispatch.subject.kind === 'trial',
       blockedTools:
         dispatch.subject.kind === 'trial' && dispatch.order
           ? RunOrdersMapper.blockedToolsOf(dispatch.order)
           : [],
     };
+  }
+
+  /**
+   * Whether the run made a change of its own, by the tree it left against the commit it began on, as its runner told.
+   * Where the runner did not tell, a commit or a file its tools left changed says it did; nothing says it did not.
+   */
+  private ownChangeIn(
+    run: RunFacts,
+    attempts: readonly RunJournal[],
+  ): boolean | null {
+    const told = this.readings.changedSinceStartIn(attempts);
+
+    if (told !== null) {
+      return told;
+    }
+
+    return this.editedIn(run, attempts) ||
+      committedSinceStart(run.startedFrom?.checkouts ?? null, run.endHeads) ===
+        true
+      ? true
+      : null;
   }
 
   // A file the run's tools left changed in its checkouts, committed or not.
@@ -232,6 +251,14 @@ export class RunEvidences implements RunEvidencePort {
         ),
       }).length > 0
     );
+  }
+
+  async ownChangeOf(runId: string): Promise<boolean | null> {
+    const run = await this.found(RunId.of(runId));
+
+    return run
+      ? this.ownChangeIn(run, await this.journals.attemptsOfRun(run.runId))
+      : null;
   }
 
   private async found(runId: RunId): Promise<RunFacts | null> {

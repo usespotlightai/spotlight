@@ -79,6 +79,51 @@ func (o Options) worktreeDiff(ctx context.Context, checkout, from, unified strin
 	return strings.TrimSpace(diff), nil
 }
 
+// ChangedSinceStart says whether the run left the checkout other than it found it: its working tree, uncommitted
+// changes included, against the commit HEAD was at when the run began. A run that only rebased onto its base branch or
+// merged it in changed nothing of its own: the change from where it last branched off is the branch's change it began on.
+func (o Options) ChangedSinceStart(ctx context.Context, checkout, runID string) (bool, error) {
+	start := StartRef(runID)
+	if _, err := o.git(ctx, checkout, "", "rev-parse", "--verify", "--quiet", start); err != nil {
+		return false, fmt.Errorf("the checkout has no record of the commit the run began on")
+	}
+
+	since, err := o.worktreeDiff(ctx, checkout, start, someContext)
+	if err != nil || since == "" {
+		return false, err
+	}
+
+	from := o.changesBase(ctx, checkout)
+	if from == BaseRef {
+		return true, nil
+	}
+
+	own, err := o.worktreeDiff(ctx, checkout, from, someContext)
+	if err != nil {
+		return false, err
+	}
+	began, err := o.between(ctx, checkout, BaseRef, start, someContext)
+	if err != nil {
+		return false, err
+	}
+
+	return changedLinesOf(own) != changedLinesOf(began), nil
+}
+
+// changedLinesOf keeps a diff's files and the lines it adds and removes, so the same change read from another base,
+// where its hunks start on other lines, reads the same.
+func changedLinesOf(diff string) string {
+	var kept []string
+
+	for line := range strings.SplitSeq(diff, "\n") {
+		if strings.HasPrefix(line, "diff --git ") || strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
+			kept = append(kept, line)
+		}
+	}
+
+	return strings.Join(kept, "\n")
+}
+
 // Committed diffs what the checkout's HEAD contains against the point where the run started. It ignores the working tree.
 func (o Options) Committed(ctx context.Context, checkout string) (string, error) {
 	return o.committedDiff(ctx, checkout, BaseRef, wholeContext)

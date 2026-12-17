@@ -241,7 +241,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		serving.Freeze()
 	}
 
-	bases := markBases(ctx, space.Dir, run.Spec.Checkouts, log)
+	bases := markBases(ctx, space.Dir, run.ID, run.Spec.Checkouts, log)
 	archiver.started(ctx)
 
 	cwd := space.Dir

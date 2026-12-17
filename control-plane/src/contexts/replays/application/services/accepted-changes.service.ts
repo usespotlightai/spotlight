@@ -55,6 +55,25 @@ export class AcceptedChanges {
     return (await this.of(reference)) !== null;
   }
 
+  /**
+   * The pinned reference with the question the judge asks of its replays now,
+   * resolved from its own run and stacks; null where it no longer resolves.
+   */
+  async reasked(
+    reference: AcceptedReference,
+  ): Promise<AcceptedReference | null> {
+    const change = await this.of(reference);
+
+    return (
+      change &&
+      AcceptedReference.of({
+        run: reference.run,
+        stacks: reference.stacks,
+        question: referenceQuestionOf(change),
+      })
+    );
+  }
+
   async of(reference: AcceptedReference): Promise<AcceptedChange | null> {
     const stacks = reference.stacks.length > 0;
     const hunks = stacks ? await this.pulled.changeOf(reference.stacks) : [];

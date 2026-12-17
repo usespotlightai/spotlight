@@ -34,6 +34,9 @@ export interface RunJournalReadingsPort {
     through: number | null,
   ): readonly NumberedJournalStep[] | null;
 
+  /** Whether the run left a checkout other than the commit it began on, by its last journalled diff; null where untold. */
+  changedSinceStartIn(attempts: readonly RunJournal[]): boolean | null;
+
   /** Prefers the working copy's diff the runner journalled over the changes of edit tools. */
   hunksIn(
     attempts: readonly RunJournal[],

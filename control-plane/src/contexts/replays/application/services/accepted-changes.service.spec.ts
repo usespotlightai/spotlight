@@ -79,6 +79,25 @@ describe('AcceptedChanges', () => {
     ).toEqual({ source: 'accepted-handover', handover: REVIEWED });
   });
 
+  it('asks a pinned reference again by its own run and stacks, and gives nothing for one that no longer resolves', async () => {
+    const changes = changesOf();
+    const pinned = AcceptedReference.of({
+      run: RunId.of('accepted_reviewed'),
+      stacks: ['cs_implemented'],
+      question: 'change',
+    });
+
+    const reasked = await changes.reasked(pinned);
+
+    expect(reasked?.equals(pinned)).toBe(true);
+    expect(reasked?.question).toBe('handover');
+    expect(
+      await changes.reasked(
+        AcceptedReference.of({ run: RunId.of('accepted_bash'), stacks: [] }),
+      ),
+    ).toBeNull();
+  });
+
   it('gives the judge the note a run handed over with, where the run people accepted changed no file', async () => {
     const changes = changesOf();
 

@@ -3,6 +3,7 @@ import type {
   RunJournal,
 } from '@runs/application/contracts/run-journal.contract';
 import {
+  changedSinceStartIn,
   fileChangesOf,
   hunksOfRun,
 } from '@runs/application/read-models/file-changes';
@@ -129,7 +130,9 @@ describe('hunksOfRun', () => {
   it('prefers the last attempt’s diff of the working copy, which also holds what commands changed', () => {
     const diffed = {
       ...edited,
-      workingCopyDiff: [{ path: 'api', diff, changedLines: 2 }],
+      workingCopyDiff: [
+        { path: 'api', diff, changedLines: 2, changedSinceStart: null },
+      ],
     };
 
     expect(
@@ -154,11 +157,46 @@ describe('hunksOfRun', () => {
         [
           {
             ...edited,
-            workingCopyDiff: [{ path: 'api', diff: '', changedLines: 0 }],
+            workingCopyDiff: [
+              {
+                path: 'api',
+                diff: '',
+                changedLines: 0,
+                changedSinceStart: null,
+              },
+            ],
           },
         ],
         ['api'],
       ),
     ).toEqual([]);
+  });
+});
+
+describe('changedSinceStartIn', () => {
+  const told = (
+    attempt: number,
+    ...changed: (boolean | null)[]
+  ): RunJournal => ({
+    ...journal([]),
+    attempt,
+    workingCopyDiff: changed.map((changedSinceStart, at) => ({
+      path: `repo_${at}`,
+      diff: '',
+      changedLines: 0,
+      changedSinceStart,
+    })),
+  });
+
+  it('reads the last attempt: changed where any checkout changed, unchanged only where every one is told unchanged', () => {
+    expect(changedSinceStartIn([told(1, false, true)])).toBe(true);
+    expect(changedSinceStartIn([told(1, false, false)])).toBe(false);
+    expect(changedSinceStartIn([told(2, false), told(1, true)])).toBe(false);
+  });
+
+  it('does not know where the runner did not tell, or journalled no diff', () => {
+    expect(changedSinceStartIn([told(1, false, null)])).toBeNull();
+    expect(changedSinceStartIn([journal([])])).toBeNull();
+    expect(changedSinceStartIn([])).toBeNull();
   });
 });

@@ -325,6 +325,9 @@ type CheckoutDiff struct {
 	Diff         string `json:"diff"`
 	ChangedLines int    `json:"changedLines"`
 	Cut          bool   `json:"cut,omitempty"`
+	// ChangedSinceStart says whether the run left the checkout other than the commit it began on, uncommitted work
+	// included and a rebase onto its base branch left out; nil where that could not be told.
+	ChangedSinceStart *bool `json:"changedSinceStart,omitempty"`
 }
 
 type StepStart struct {

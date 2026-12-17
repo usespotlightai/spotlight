@@ -263,6 +263,18 @@ const READ_ONLY: RunJournal[] = ATTEMPTS.map((each) => ({
   steps: each.steps.filter((step) => step.change === null),
 }));
 
+// The attempts, with the runner telling whether the run left its checkout other than it began.
+const toldChanged = (
+  attempts: readonly RunJournal[],
+  changedSinceStart: boolean,
+): RunJournal[] =>
+  attempts.map((each) => ({
+    ...each,
+    workingCopyDiff: [
+      { path: 'api', diff: '', changedLines: 0, changedSinceStart },
+    ],
+  }));
+
 const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
   new RunEvidences(
     partial<RunFactsPort>({
@@ -314,6 +326,7 @@ const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
       hunksIn,
       fileChangesOf: (each) => realReadings.fileChangesOf(each),
       workingCopyPathsIn: (changes) => realReadings.workingCopyPathsIn(changes),
+      changedSinceStartIn: (each) => realReadings.changedSinceStartIn(each),
     }),
     partial<LineMapsPort>({
       findByStation: async (station: StationId) =>
@@ -377,15 +390,29 @@ describe('RunEvidences', () => {
     );
   });
 
-  it('says a run that left its checkouts on the commits it began on and edited no file in them made no change of its own', async () => {
-    expect((await evidences(READ_ONLY).of('run_1'))?.ownChange).toBe(false);
+  it('says whether a run made a change of its own by the tree its runner said it left, not by its tools or its HEAD', async () => {
+    // A review that read the branch, and a run that edited with sed and committed nothing.
+    expect(
+      (await evidences(toldChanged(READ_ONLY, false)).of('run_1'))?.ownChange,
+    ).toBe(false);
+    expect(
+      (await evidences(toldChanged(READ_ONLY, true)).of('run_1'))?.ownChange,
+    ).toBe(true);
+    expect(
+      (await evidences(toldChanged(ATTEMPTS, false)).of('run_1'))?.ownChange,
+    ).toBe(false);
   });
 
-  it('says a run that edited a file in its checkouts made a change of its own, though it committed nothing', async () => {
+  it('tells another context whether a run made a change of its own, and nothing for a run it cannot find', async () => {
+    expect(
+      await evidences(toldChanged(READ_ONLY, true)).ownChangeOf('run_1'),
+    ).toBe(true);
+    expect(await evidences().ownChangeOf('run_gone')).toBeNull();
+  });
+
+  it('says a run its runner did not tell about made a change of its own where its tools edited a file, and does not know otherwise', async () => {
     expect((await evidences().of('run_1'))?.ownChange).toBe(true);
-  });
-
-  it('does not know whether a run that reported no start and edited nothing made a change of its own', async () => {
+    expect((await evidences(READ_ONLY).of('run_1'))?.ownChange).toBeNull();
     expect((await evidences(READ_ONLY).of('replay_1'))?.ownChange).toBeNull();
   });
 

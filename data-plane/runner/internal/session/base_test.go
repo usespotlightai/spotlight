@@ -48,7 +48,7 @@ func TestMarkBasesRecordsWhereEachCheckoutBegan(t *testing.T) {
 	began := git(t, repository, "rev-parse", "HEAD")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, []protocol.Checkout{{Path: "widgets"}, {Path: "missing"}}, logger)
+	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets"}, {Path: "missing"}}, logger)
 
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "work")
 
@@ -60,6 +60,37 @@ func TestMarkBasesRecordsWhereEachCheckoutBegan(t *testing.T) {
 	}
 	if _, found := marked["missing"]; found {
 		t.Fatalf("reported a base for a checkout that is not there: %q", marked["missing"])
+	}
+}
+
+func TestMarkBasesKeepsTheCommitTheRunsFirstAttemptBeganOn(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+
+	dir := t.TempDir()
+	repository := filepath.Join(dir, "widgets")
+
+	if err := os.MkdirAll(repository, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	git(t, repository, "init", "--quiet")
+	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "start")
+	began := git(t, repository, "rev-parse", "HEAD")
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	checkouts := []protocol.Checkout{{Path: "widgets"}}
+	markBases(context.Background(), dir, "run_1", checkouts, logger)
+	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "the first attempt's work")
+	markBases(context.Background(), dir, "run_1", checkouts, logger)
+	markBases(context.Background(), dir, "run_2", checkouts, logger)
+
+	if got := git(t, repository, "rev-parse", stackcheck.StartRef("run_1")); got != began {
+		t.Fatalf("run_1 began on %s, want %s", got, began)
+	}
+	if got := git(t, repository, "rev-parse", stackcheck.StartRef("run_2")); got == began {
+		t.Fatalf("a later run on the working copy kept the first run's start %s", got)
 	}
 }
 
@@ -84,7 +115,7 @@ func TestMarkBasesRecordsWhereTheBranchLeftTheDefaultBranch(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "an earlier run")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, []protocol.Checkout{{Path: "widgets"}}, logger)
+	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets"}}, logger)
 
 	if got := git(t, repository, "rev-parse", stackcheck.BaseRef); got != branched {
 		t.Fatalf("base is %s, want where the branch left develop, %s", got, branched)
@@ -128,7 +159,7 @@ func TestMarkBasesRecordsWhereTheBranchLeftItsBaseBranch(t *testing.T) {
 	git(t, repository, "commit", "--quiet", "--allow-empty", "--message", "fix")
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	marked := markBases(context.Background(), dir, []protocol.Checkout{{Path: "widgets", Base: "release/1.x"}}, logger)
+	marked := markBases(context.Background(), dir, "run_1", []protocol.Checkout{{Path: "widgets", Base: "release/1.x"}}, logger)
 
 	if marked["widgets"] != released {
 		t.Fatalf("base is %q, want where the branch left release/1.x, %s", marked["widgets"], released)
