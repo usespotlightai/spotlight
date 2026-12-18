@@ -977,6 +977,8 @@ export class InMemoryReplays {
           each.pick?.outcome === 'declined' &&
           each.pick.reason === 'pattern-not-proven',
       ),
+    pullRequestOpenDeclines: async () =>
+      [...this.searches.values()].filter((each) => each.waitsForPullRequest),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>
@@ -1717,6 +1719,14 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
   async openAtStation(stationId: StationId): Promise<boolean> {
     return [...this.stored.values()].some(
       (each) => each.station.stationId.equals(stationId) && each.isOpen,
+    );
+  }
+
+  async openOfStation(stationId: StationId): Promise<ConfigPullRequest | null> {
+    return (
+      [...this.stored.values()].find(
+        (each) => each.station.stationId.equals(stationId) && each.isOpen,
+      ) ?? null
     );
   }
 

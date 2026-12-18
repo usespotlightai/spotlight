@@ -16,6 +16,7 @@ import {
   declinedWith,
   type SearchPick,
   type SearchPickDecline,
+  waitingPickOf,
 } from '@replays/domain/value-objects/search-pick';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -182,7 +183,7 @@ export const autoPickOf = (
   );
 
   if (fresh && constraints.pullRequestOpen) {
-    return { outcome: 'declined', reason: 'pull-request-open' };
+    return waitingPickOf(fresh.candidateId);
   }
   if (fresh) {
     return { outcome: 'picked', candidateId: fresh.candidateId };

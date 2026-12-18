@@ -2421,6 +2421,18 @@ export class Search extends EventRecorder {
         'leaves to a person only a candidate it proposed',
       );
     }
+
+    const waiting =
+      pick.outcome === 'declined' ? pick.waitingCandidate : undefined;
+
+    if (
+      waiting &&
+      !this.proposals.some((each) => each.candidateId.equals(waiting))
+    ) {
+      throw new InvalidSearchError(
+        'keeps waiting only a candidate it proposed',
+      );
+    }
     if (
       pick.proofs?.some(
         (proof) =>
@@ -2446,6 +2458,37 @@ export class Search extends EventRecorder {
     );
 
     return recorded;
+  }
+
+  // Its pick declined only because another config pull request was open at its station: it picks again once that one merged or closed (R11-P1-104).
+  get waitsForPullRequest(): boolean {
+    const { stage } = this.state;
+
+    return (
+      stage.kind === 'finished' &&
+      stage.pick?.outcome === 'declined' &&
+      stage.pick.reason === 'pull-request-open'
+    );
+  }
+
+  /**
+   * The pick again, once the config pull request it waited for merged or
+   * closed. A pick that still waits changes nothing; any other is recorded
+   * and told as a first pick is.
+   */
+  repicked(pick: SearchPick): Search {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'finished' || !this.waitsForPullRequest) {
+      throw new InvalidSearchError(
+        'picks again only while its pick waits for another config pull request',
+      );
+    }
+    if (pick.outcome === 'declined' && pick.reason === 'pull-request-open') {
+      return this;
+    }
+
+    return this.with({ stage: { ...stage, pick: null } }).picked(pick);
   }
 
   // A person takes the best candidate the pick left to a person, so its config pull request opens. Its proof holds only on the seed it was measured against, so the station's live config must still be that seed.
@@ -2488,6 +2531,7 @@ export class Search extends EventRecorder {
     return taken;
   }
 
+  // A pick withdrawn because another config pull request opened at its station first keeps its candidate waiting for that one (R11-P1-104).
   pickWithdrawn(reason: SearchPickDecline): Search {
     const { stage } = this.state;
 
@@ -2498,7 +2542,14 @@ export class Search extends EventRecorder {
     const withdrawn = this.with({
       stage: {
         ...stage,
-        pick: { outcome: 'declined', reason, proofs: stage.pick.proofs },
+        pick: {
+          outcome: 'declined',
+          reason,
+          ...(reason === 'pull-request-open'
+            ? { waitingCandidate: stage.pick.candidateId }
+            : {}),
+          proofs: stage.pick.proofs,
+        },
       },
     });
 

@@ -5,6 +5,10 @@ import type {
 import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import type {
+  LiveConfig,
+  StationConfigs,
+} from '@replays/application/services/station-configs.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -17,6 +21,10 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import {
+  changeStatusOf,
+  pickChangeOf,
+} from '@replays/domain/services/change-status';
 import {
   gateDecides,
   gatesOnNewTasks,
@@ -34,6 +42,10 @@ import {
 import { proofsOf } from '@replays/domain/services/search-proofs';
 import { changesAmong, scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
+import {
+  type WaitedLive,
+  waitedPickOf,
+} from '@replays/domain/services/waiting-picks';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import {
@@ -41,7 +53,10 @@ import {
   DEFAULT_GATE_WAIT_DAYS,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
-import type { SearchPick } from '@replays/domain/value-objects/search-pick';
+import {
+  type SearchPick,
+  waitingPickOf,
+} from '@replays/domain/value-objects/search-pick';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -51,9 +66,37 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
-// Declines from before an undecided gate (a) was told apart are few, and only need a look now and then.
+// Declines from before an undecided gate (a) was told apart are few, and only need a look now and then. So are picks that wait for another config pull request: the merge or close of that one picks them at once.
 const RECONSIDER_EVERY_MS = 60 * 60 * 1000;
+
+/**
+ * Which pick of a finished search: the first one; one again of a decline as
+ * not proven from before gate (a) told an undecided gate from a failed one;
+ * or one again of a pick that waited for another config pull request at its
+ * station, once that one merged or closed (R11-P1-104).
+ */
+type PickRound = 'first' | 'unproven' | 'waited';
+
+// The live config on the fields a pick writes: null without a live config, or for a decline.
+const waitedLiveOf = (
+  search: Search,
+  pick: SearchPick,
+  found: readonly Candidate[],
+  live: LiveConfig | null,
+): WaitedLive | null => {
+  if (!live || pick.outcome !== 'picked') {
+    return null;
+  }
+
+  const change = pickChangeOf(search, pick.candidateId, found);
+
+  return {
+    fingerprint: live.fingerprint,
+    status: change && changeStatusOf(change, live.block),
+  };
+};
 
 export class PickSearchCandidates implements PendingJobsPort {
   readonly name = 'PickSearchCandidates';
@@ -70,6 +113,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     private readonly signalled: SignalledReplays,
     private readonly lines: LinesPort,
     private readonly thresholds: SearchThresholds,
+    private readonly configs: StationConfigs,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -78,15 +122,24 @@ export class PickSearchCandidates implements PendingJobsPort {
 
   async searchEnded(event: SearchEnded): Promise<void> {
     if (event.state === 'finished') {
-      await this.pickFor(event.searchId, false);
+      await this.pickFor(event.searchId, 'first');
     }
   }
 
   gateSettled(searchId: SearchId): Promise<void> {
-    return this.pickFor(searchId, false);
+    return this.pickFor(searchId, 'first');
   }
 
-  // Declines made before an undecided gate (a) was told from a failed one: those with candidates to keep reopen their gate.
+  // A config pull request merged, closed or failed: the picks that waited for it at its station are made again, on the live config as it is now.
+  async pullRequestSettled(pullRequestId: ConfigPullRequestId): Promise<void> {
+    const settled = await this.pullRequests.find(pullRequestId);
+
+    if (settled) {
+      await this.pickWaiting(settled.station.stationId);
+    }
+  }
+
+  // Declines made before an undecided gate (a) was told from a failed one: those with candidates to keep reopen their gate. Picks that waited for another config pull request are made again once it no longer is open, also those a missed event or an earlier release left waiting.
   async processDue(): Promise<void> {
     const now = this.clock.now();
 
@@ -117,7 +170,7 @@ export class PickSearchCandidates implements PendingJobsPort {
 
     for (const search of undecided) {
       try {
-        await this.pickFor(search.id, true);
+        await this.pickFor(search.id, 'unproven');
       } catch (error) {
         this.logger.warn(
           { err: error, searchId: search.id.value },
@@ -125,20 +178,51 @@ export class PickSearchCandidates implements PendingJobsPort {
         );
       }
     }
+
+    await this.pickWaiting(null);
   }
 
-  // reconsidering: a finished pattern search that declined its candidates as not proven, before gate (a) told an undecided gate from a failed one.
-  private async pickFor(
-    searchId: SearchId,
-    reconsidering: boolean,
-  ): Promise<void> {
-    const picks = (search: Search | null): search is Search =>
-      search !== null &&
-      (reconsidering
-        ? search.gate === null &&
-          search.pick?.outcome === 'declined' &&
-          search.pick.reason === 'pattern-not-proven'
-        : search.awaitsPick);
+  // The picks that wait for another config pull request, at one station or at every one, made again where none is open now.
+  private async pickWaiting(stationId: StationId | null): Promise<void> {
+    const waiting = (await this.searches.pullRequestOpenDeclines()).filter(
+      (each) => stationId === null || each.station.stationId.equals(stationId),
+    );
+
+    for (const search of waiting) {
+      try {
+        if (
+          !(await this.pullRequests.openAtStation(search.station.stationId))
+        ) {
+          await this.pickFor(search.id, 'waited');
+        }
+      } catch (error) {
+        this.logger.warn(
+          { err: error, searchId: search.id.value },
+          'A search whose pick waited for another config pull request could not pick again. Spotlight tries again later.',
+        );
+      }
+    }
+  }
+
+  private async pickFor(searchId: SearchId, round: PickRound): Promise<void> {
+    const picks = (search: Search | null): search is Search => {
+      if (search === null) {
+        return false;
+      }
+
+      switch (round) {
+        case 'first':
+          return search.awaitsPick;
+        case 'unproven':
+          return (
+            search.gate === null &&
+            search.pick?.outcome === 'declined' &&
+            search.pick.reason === 'pattern-not-proven'
+          );
+        case 'waited':
+          return search.waitsForPullRequest;
+      }
+    };
     const seen = await this.searches.find(searchId);
 
     if (!picks(seen)) {
@@ -188,6 +272,11 @@ export class PickSearchCandidates implements PendingJobsPort {
     );
     const regressionLimit = threshold?.limit ?? null;
     const gateTerms = await this.gateTermsOf(seen);
+    // A pick made again is made on the live config as it is now.
+    const live =
+      round === 'waited'
+        ? await this.configs.live(seen.station.lineId, seen.station.stationId)
+        : null;
 
     await this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(searchId);
@@ -258,32 +347,44 @@ export class PickSearchCandidates implements PendingJobsPort {
         search.aim !== null &&
         gatesOnNewTasks(provenAimOf(search.aim, gateTerms));
 
-      if (best && waits) {
+      if (best && waits && round !== 'waited') {
         await this.searches.save(
           search.gateReopened(gateTerms, kept, this.clock.now()),
         );
         return;
       }
       // Looked at once: a decline that stays one is said as the pick reads it now, so it is not looked at again.
-      if (reconsidering) {
+      if (round === 'unproven') {
         if (pick.outcome === 'declined') {
           await this.searches.save(search.declineRestated({ ...pick, proofs }));
         }
         return;
       }
 
-      const forCanary =
-        best && !constraints.pullRequestOpen
-          ? ({
-              outcome: 'picked',
-              candidateId: best,
-              forCanary: true,
-            } as const)
-          : null;
+      // The best kept candidate goes to a canary; while another config pull request is open, it waits for that one (R11-P1-104).
+      const forCanary: SearchPick | null = best
+        ? constraints.pullRequestOpen
+          ? waitingPickOf(best)
+          : { outcome: 'picked', candidateId: best, forCanary: true }
+        : null;
+      const chosen: SearchPick = { ...(forCanary ?? pick), proofs };
 
-      await this.searches.save(
-        search.picked({ ...(forCanary ?? pick), proofs }),
-      );
+      if (round === 'waited') {
+        const again = search.repicked(
+          waitedPickOf(
+            chosen,
+            search.seed.fingerprint,
+            waitedLiveOf(search, chosen, found, live),
+          ),
+        );
+
+        if (again !== search) {
+          await this.searches.save(again);
+        }
+        return;
+      }
+
+      await this.searches.save(search.picked(chosen));
     });
   }
 

@@ -125,6 +125,7 @@ const picking = () =>
       suppliers.lines,
       calibrationsFor(memory, suppliers),
     ),
+    suppliers.configs,
     IDS,
     CLOCK,
     TRANSACTION,

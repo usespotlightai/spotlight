@@ -11115,6 +11115,7 @@
               "pattern-not-proven",
               "catastrophic-loss",
               "control-underpowered",
+              "live-changed",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"

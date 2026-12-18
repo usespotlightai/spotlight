@@ -240,6 +240,15 @@ export const stateOf = (pattern: Pattern): string => {
     return settlingOf(pattern, pattern.settling);
   }
 
+  // Its search's fix has no config pull request yet: it waits for another one, or for the station's file (R11-P1-104).
+  if (
+    pattern.state === 'fixing' &&
+    pattern.route?.kind === 'search' &&
+    pattern.searchBlock !== null
+  ) {
+    return pattern.searchBlock.reason;
+  }
+
   return pattern.state === 'fixing' && pattern.route?.kind === 'search'
     ? IN_STATION_SEARCH
     : STATES[pattern.state];

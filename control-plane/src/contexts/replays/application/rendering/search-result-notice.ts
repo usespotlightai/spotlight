@@ -134,7 +134,8 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
   'likely-overfit':
     'The best candidate did better on the searched tasks only, not on the held-out tasks.',
   'station-gone': 'The station is no longer on the line.',
-  'pull-request-open': 'A config pull request for the station is open.',
+  'pull-request-open':
+    "A proven fix waits for the station's open config pull request.",
   'rejected-before':
     'A person closed a config pull request with the same config before.',
   inconclusive:
@@ -150,6 +151,8 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
   'catastrophic-loss':
     'The best candidate lost more success on the control tasks than the line’s catastrophe margin allows.',
   'control-underpowered': `${UNTOLD}.`,
+  'live-changed':
+    'The live config changed what the fix writes while it waited for another config pull request.',
 };
 
 export interface FlaggedCandidate {
@@ -506,6 +509,20 @@ export const SearchResultWording = {
       headline: `The config pull request for ${stationOf(picked.stationName)} waits for its file in the repository`,
       points: [changeOf(picked), BLOCKED_PICK_KEPT, `Reason: ${reason}`],
     };
+  },
+
+  // Why the proven fix of a search has no config pull request yet: another one is open at the station (R11-P1-104).
+  waitingForPullRequest(number: number | null): string {
+    return number === null
+      ? "A proven fix waits for the station's open config pull request to merge or close."
+      : `A proven fix waits for config pull request #${number} to merge or close.`;
+  },
+
+  // In one sentence, for the pattern that waits on it: the file in the repository stops the pick's edit.
+  fixBlocked(reason: string | null): string {
+    return reason === null
+      ? "The fix waits for the station's file in the repository."
+      : `The fix waits for the station's file in the repository: ${reason}`;
   },
 
   // Why the pick of a search has no config pull request yet: the file in the repository stops its edit.

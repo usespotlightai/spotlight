@@ -57,6 +57,8 @@ interface Shape {
   readonly workspaceId?: string;
   readonly isActive?: boolean;
   readonly awaitsPick?: boolean;
+  readonly waitsForPullRequest?: boolean;
+  readonly endedAt?: Date;
   readonly pick?: SearchPick | null;
   readonly stopReason?: SearchStopReason | null;
   readonly asked?: readonly string[];
@@ -76,6 +78,8 @@ const aSearch = (shape: Shape): Search => {
     workspaceId: WorkspaceId.of(shape.workspaceId ?? 'ws_1'),
     isActive: shape.isActive ?? false,
     awaitsPick: shape.awaitsPick ?? false,
+    waitsForPullRequest: shape.waitsForPullRequest ?? false,
+    endedAt: shape.endedAt ?? null,
     pick: shape.pick ?? null,
     stopReason: shape.stopReason ?? null,
     requested: requests,
@@ -103,12 +107,14 @@ const progressOf = (
   searches: readonly Search[],
   pullRequest: ConfigPullRequest | null = null,
   candidates: readonly Candidate[] = [],
+  openAtStation: ConfigPullRequest | null = null,
 ) =>
   new StationSearchRequests(
     partial<StationChangeTests>({}),
     partial<SearchRepository>({ ofStation: async () => searches }),
     partial<ConfigPullRequestRepository>({
       forCandidate: async () => pullRequest,
+      openOfStation: async () => openAtStation,
     }),
     partial<CanaryRepository>({ ofPullRequest: async () => [] }),
     partial<CandidateRepository>({
@@ -194,13 +200,48 @@ describe('where a station search request is', () => {
         pullRequest: {
           state: 'blocked',
           url: null,
-          reason: expect.stringMatching(
-            /^Spotlight keeps the pick .* Reason: `prompt` changed in the repository\.$/,
-          ) as unknown,
+          reason:
+            "The fix waits for the station's file in the repository: `prompt` changed in the repository.",
           since: later(5),
           canary: null,
         },
       });
+    });
+
+    it('keeps a proven fix that waits for another config pull request with its search, naming that one, rather than ending (R11-P1-104)', async () => {
+      const waiting = [
+        aSearch({
+          pick: {
+            outcome: 'declined',
+            reason: 'pull-request-open',
+            waitingCandidate: CandidateId.of('cand_x'),
+          },
+          waitsForPullRequest: true,
+          endedAt: later(3),
+          stopReason: 'iterations-spent',
+        }),
+      ];
+      const blocked = (reason: string) => ({
+        state: 'proposed',
+        pullRequest: {
+          state: 'blocked',
+          url: null,
+          reason,
+          since: later(3),
+          canary: null,
+        },
+      });
+
+      expect(await progressOf(waiting, null, [], opened())).toEqual(
+        blocked(
+          'A proven fix waits for config pull request #7 to merge or close.',
+        ),
+      );
+      expect(await progressOf(waiting, null, [], pullRequest())).toEqual(
+        blocked(
+          "A proven fix waits for the station's open config pull request to merge or close.",
+        ),
+      );
     });
 
     it('names the merged pull request that proposed the live config, when the station took it, its search’s asks, and every merged search’s asks (R11-P2-82, R11-P1-102)', async () => {

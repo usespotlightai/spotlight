@@ -756,6 +756,17 @@ export const replaysSubscribers = (
     (event) => reactions.picking.candidatePicked(event),
     { callsOut: true },
   ),
+  subscribing<
+    ConfigPullRequestMerged | ConfigPullRequestClosed | ConfigPullRequestFailed
+  >(
+    'replays.pick-again-once-config-pull-request-settled',
+    [
+      'config-pull-request.merged',
+      'config-pull-request.closed',
+      'config-pull-request.failed',
+    ],
+    (event) => reactions.picking.pullRequestSettled(event.pullRequestId),
+  ),
   subscribing<ConfigPullRequestOpened>(
     'replays.notice-config-pull-request-opened',
     ['config-pull-request.opened'],

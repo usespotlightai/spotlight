@@ -88,6 +88,8 @@ export type SearchAskProgress =
       readonly searchId: SearchId;
       readonly candidateId: CandidateId;
     }
+  // It proved a fix whose pick waits for another config pull request at the station to merge or close, since it finished (R11-P1-104).
+  | { readonly state: 'pick-waiting'; readonly since: Date }
   | {
       readonly state: 'ended';
       readonly end: SearchEndWithoutChange;
@@ -142,6 +144,12 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
       state: 'proposed',
       searchId: search.id,
       candidateId: pick.candidateId,
+    };
+  }
+  if (search.waitsForPullRequest) {
+    return {
+      state: 'pick-waiting',
+      since: search.endedAt ?? search.startedAt,
     };
   }
 

@@ -1900,10 +1900,13 @@ describe('Search', () => {
 
       const withdrawn = picked.pickWithdrawn('pull-request-open');
 
+      // Another config pull request opened first: the pick waits for it (R11-P1-104).
       expect(withdrawn.pick).toEqual({
         outcome: 'declined',
         reason: 'pull-request-open',
+        waitingCandidate: CandidateId.of('candidate_one'),
       });
+      expect(withdrawn.waitsForPullRequest).toBe(true);
       expect(withdrawn.pullEvents()).toEqual([
         new SearchPickDeclined(
           SEARCH_ID,
@@ -1914,6 +1917,62 @@ describe('Search', () => {
       expect(() => withdrawn.pickWithdrawn('pull-request-open')).toThrow(
         InvalidSearchError,
       );
+    });
+
+    it('picks again once the config pull request it waited for merged or closed, and tells it as a first pick (R11-P1-104)', () => {
+      const finished = holdingOutFinished();
+      const waiting = finished.picked({
+        outcome: 'declined',
+        reason: 'pull-request-open',
+        waitingCandidate: CandidateId.of('candidate_one'),
+      });
+
+      waiting.pullEvents();
+
+      expect(
+        waiting.repicked({
+          outcome: 'declined',
+          reason: 'pull-request-open',
+          waitingCandidate: CandidateId.of('candidate_one'),
+        }),
+      ).toBe(waiting);
+
+      const picked = waiting.repicked({
+        outcome: 'picked',
+        candidateId: CandidateId.of('candidate_one'),
+      });
+
+      expect(picked.pick).toEqual({
+        outcome: 'picked',
+        candidateId: CandidateId.of('candidate_one'),
+      });
+      expect(picked.waitsForPullRequest).toBe(false);
+      expect(picked.pullEvents()).toEqual([
+        new SearchCandidatePicked(
+          SEARCH_ID,
+          picked.workspaceId,
+          CandidateId.of('candidate_one'),
+        ),
+      ]);
+
+      const changed = waiting.repicked({
+        outcome: 'declined',
+        reason: 'live-changed',
+      });
+
+      expect(changed.pullEvents()).toEqual([
+        new SearchPickDeclined(SEARCH_ID, picked.workspaceId, 'live-changed'),
+      ]);
+      expect(() =>
+        picked.repicked({ outcome: 'declined', reason: 'no-candidate' }),
+      ).toThrow(InvalidSearchError);
+      expect(() =>
+        finished.picked({
+          outcome: 'declined',
+          reason: 'pull-request-open',
+          waitingCandidate: CandidateId.of('candidate_none'),
+        }),
+      ).toThrow(InvalidSearchError);
     });
 
     it('lets a person take the best candidate it left to a person, and no other decline (R11-P3-25)', () => {

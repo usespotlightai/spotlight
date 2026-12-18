@@ -46,6 +46,7 @@ interface Shape {
   readonly gate?: SearchGate | null;
   readonly waiting?: boolean;
   readonly gateShort?: boolean;
+  readonly endedAt?: Date;
 }
 
 const askNamed = (name: string) =>
@@ -77,6 +78,10 @@ const aSearch = (shape: Shape): Search => {
     gate: shape.gate ?? null,
     waitsForGateTasks: shape.waiting ?? false,
     gateShort: shape.gateShort ?? false,
+    waitsForPullRequest:
+      shape.pick?.outcome === 'declined' &&
+      shape.pick.reason === 'pull-request-open',
+    endedAt: shape.endedAt ?? null,
   });
 };
 
@@ -110,6 +115,23 @@ describe('the progress of a candidate asked of a station search', () => {
       needed: 6,
       until: new Date('2026-12-22T00:00:00.000Z'),
     });
+  });
+
+  it('keeps a proven pick that waits for another config pull request from ending, since the search finished (R11-P1-104)', () => {
+    const endedAt = new Date('2026-12-02T00:00:00.000Z');
+
+    expect(
+      progressOf([
+        aSearch({
+          pick: {
+            outcome: 'declined',
+            reason: 'pull-request-open',
+            waitingCandidate: CandidateId.of('cand_x'),
+          },
+          endedAt,
+        }),
+      ]),
+    ).toEqual({ state: 'pick-waiting', since: endedAt });
   });
 
   it('ended inconclusive, saying why, when too few new tasks came within the wait', () => {

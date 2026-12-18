@@ -262,9 +262,14 @@ describe('picking a candidate for a pattern', () => {
         rejected: [CandidateId.of('fix')],
       }),
     ).toEqual({ outcome: 'declined', reason: 'rejected-before' });
+    // The proven candidate waits for the open config pull request, so Spotlight picks it once that one merges or closes (R11-P1-104).
     expect(
       patternPickOf(scores, drops, null, { ...proven, pullRequestOpen: true }),
-    ).toEqual({ outcome: 'declined', reason: 'pull-request-open' });
+    ).toEqual({
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      waitingCandidate: CandidateId.of('fix'),
+    });
     expect(patternPickOf(scoresOf(), new Map(), null, NO_CONSTRAINTS)).toEqual({
       outcome: 'declined',
       reason: 'no-candidate',
@@ -373,6 +378,20 @@ describe('picking a change to propose for a canary', () => {
     expect(canaryPickOf(scoresOf(), null, NO_CONSTRAINTS)).toEqual({
       outcome: 'declined',
       reason: 'no-candidate',
+    });
+    expect(
+      canaryPickOf(scoresOf(heldOut('fix')), null, {
+        ...gated({
+          candidateId: CandidateId.of('fix'),
+          pattern: null,
+          control: held(),
+        }),
+        pullRequestOpen: true,
+      }),
+    ).toEqual({
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      waitingCandidate: CandidateId.of('fix'),
     });
   });
 });

@@ -347,6 +347,34 @@ describe('following maintenance through', () => {
     expect(saved[1]?.searchEnd).toBeNull();
   });
 
+  it('follows a search again whose proven fix it ended on now waits for another config pull request, saying so (R11-P1-104)', async () => {
+    const reason =
+      'A proven fix waits for config pull request #1085 to merge or close.';
+    const since = new Date(FIXED_AT.getTime() + 60 * 1000);
+    const saved: Pattern[] = [];
+    const { following } = followingSearches(
+      [
+        aSearchedPattern('pattern_stranded', FIXED_AT).searchEnded(
+          'A config pull request for the station is open.',
+          FIXED_AT,
+        ),
+      ],
+      () => ({
+        state: 'proposed',
+        pullRequest: { state: 'blocked', reason, since },
+      }),
+      saved,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(firstOf(saved)).toMatchObject({
+      state: 'fixing',
+      searchEnd: null,
+      searchBlock: { since, reason },
+    });
+  });
+
   it('keeps what an ended search compared on, once, for a search that ended before Spotlight kept it (DOP-33)', async () => {
     const saved: Pattern[] = [];
     const { following } = followingSearches(

@@ -47,6 +47,9 @@ export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
         ...(stored.leftToAPerson === undefined
           ? {}
           : { leftToAPerson: CandidateId.of(stored.leftToAPerson) }),
+        ...(stored.waitingCandidate === undefined
+          ? {}
+          : { waitingCandidate: CandidateId.of(stored.waitingCandidate) }),
         ...proofsOf(stored.proofs),
       });
 
@@ -67,5 +70,8 @@ export const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
         ...(pick.leftToAPerson === undefined
           ? {}
           : { leftToAPerson: pick.leftToAPerson.value }),
+        ...(pick.waitingCandidate === undefined
+          ? {}
+          : { waitingCandidate: pick.waitingCandidate.value }),
         ...storedProofsOf(pick.proofs),
       });

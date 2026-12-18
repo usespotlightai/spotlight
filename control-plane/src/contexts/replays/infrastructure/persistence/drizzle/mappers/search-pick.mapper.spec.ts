@@ -24,4 +24,22 @@ describe('a stored search pick', () => {
       reason: 'needs-a-person',
     });
   });
+
+  it('keeps the candidate a pick waits with for another config pull request, and reads a waiting pick kept before it as waiting with none (R11-P1-104)', () => {
+    const waiting = {
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      waitingCandidate: CandidateId.of('cand_fix'),
+    } as const;
+
+    expect(storedPick(waiting)).toEqual({
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      waitingCandidate: 'cand_fix',
+    });
+    expect(pickOf(storedPick(waiting))).toEqual(waiting);
+    expect(
+      pickOf({ outcome: 'declined', reason: 'pull-request-open' }),
+    ).toEqual({ outcome: 'declined', reason: 'pull-request-open' });
+  });
 });
