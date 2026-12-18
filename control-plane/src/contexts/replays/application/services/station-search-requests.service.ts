@@ -104,9 +104,7 @@ const pullRequestOf = (
       return {
         state: 'blocked',
         url: null,
-        reason: SearchResultWording.fixBlocked(
-          pullRequest.reason?.message ?? null,
-        ),
+        reason: SearchResultWording.fixBlocked(),
         since: pullRequest.blockedSince ?? pullRequest.updatedAt,
       };
     case 'opening':
@@ -382,7 +380,11 @@ export class StationSearchRequests implements StationSearchRequestsPort {
             reason: SearchResultWording.waitingForPullRequest(
               open?.url?.number ?? null,
             ),
-            since: progress.since,
+            // The pick waits from when it finished, or from when the other pull request opened, if later.
+            since:
+              open && open.createdAt > progress.since
+                ? open.createdAt
+                : progress.since,
             canary: null,
           },
         };

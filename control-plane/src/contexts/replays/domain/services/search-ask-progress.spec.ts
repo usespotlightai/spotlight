@@ -123,11 +123,7 @@ describe('the progress of a candidate asked of a station search', () => {
     expect(
       progressOf([
         aSearch({
-          pick: {
-            outcome: 'declined',
-            reason: 'pull-request-open',
-            waitingCandidate: CandidateId.of('cand_x'),
-          },
+          pick: { outcome: 'declined', reason: 'pull-request-open' },
           endedAt,
         }),
       ]),

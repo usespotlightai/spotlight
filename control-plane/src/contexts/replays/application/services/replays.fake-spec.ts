@@ -979,6 +979,11 @@ export class InMemoryReplays {
       ),
     pullRequestOpenDeclines: async () =>
       [...this.searches.values()].filter((each) => each.waitsForPullRequest),
+    pullRequestOpenDeclinesAt: async (stationId) =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.waitsForPullRequest && each.station.stationId.equals(stationId),
+      ),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>

@@ -429,6 +429,7 @@ export const aSearch = (
     objective?: SearchObjective;
     calibrates?: boolean;
     requestedBy?: string;
+    at?: Date;
   } = {},
 ): Search => {
   const set = input.set ?? aSet(input.count ?? 10);
@@ -459,7 +460,7 @@ export const aSearch = (
           }),
         ]
       : [],
-    at: NOW,
+    at: input.at ?? NOW,
     by: BY,
   });
 

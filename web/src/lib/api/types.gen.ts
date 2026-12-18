@@ -10743,7 +10743,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | 'live-changed' | 'superseded' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */

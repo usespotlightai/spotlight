@@ -152,7 +152,8 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'The best candidate lost more success on the control tasks than the line’s catastrophe margin allows.',
   'control-underpowered': `${UNTOLD}.`,
   'live-changed':
-    'The live config changed what the fix writes while it waited for another config pull request.',
+    'The live config already has, or changed, what the fix writes.',
+  superseded: 'A newer search of the station has the newer result.',
 };
 
 export interface FlaggedCandidate {
@@ -518,11 +519,9 @@ export const SearchResultWording = {
       : `A proven fix waits for config pull request #${number} to merge or close.`;
   },
 
-  // In one sentence, for the pattern that waits on it: the file in the repository stops the pick's edit.
-  fixBlocked(reason: string | null): string {
-    return reason === null
-      ? "The fix waits for the station's file in the repository."
-      : `The fix waits for the station's file in the repository: ${reason}`;
+  // In one short sentence, for the pattern that waits on it: the file in the repository stops the pick's edit. The search's own result says why.
+  fixBlocked(): string {
+    return "The fix waits for the station's file in the repository.";
   },
 
   // Why the pick of a search has no config pull request yet: the file in the repository stops its edit.

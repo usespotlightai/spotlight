@@ -75,6 +75,10 @@ describe('a pick that waited for another config pull request (R11-P1-104)', () =
     ).toMatchObject({ outcome: 'declined', reason: 'live-changed' });
   });
 
+  it('stands without a live config: the station is gone, which the pick already says', () => {
+    expect(waitedPickOf(PICKED, SEED_FINGERPRINT, null)).toBe(PICKED);
+  });
+
   it('leaves a decline as it is', () => {
     const declined: SearchPick = {
       outcome: 'declined',

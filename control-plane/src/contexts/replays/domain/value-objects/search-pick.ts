@@ -18,6 +18,7 @@ export const SEARCH_PICK_DECLINES = [
   'catastrophic-loss',
   'control-underpowered',
   'live-changed',
+  'superseded',
 ] as const;
 
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];
@@ -38,8 +39,6 @@ export type SearchPick = (
       readonly compared?: number;
       // Needs-a-person only: the best candidate, which passed every other check, for a person to open.
       readonly leftToAPerson?: CandidateId;
-      // Pull-request-open only: the candidate that passed every check. Spotlight picks again once the open config pull request merges or closes (R11-P1-104).
-      readonly waitingCandidate?: CandidateId;
     }
 ) & { readonly proofs?: readonly CandidateProof[] };
 
@@ -52,10 +51,3 @@ export const declinedWith = (
   reason === 'needs-a-person' && !rejected.some((each) => each.equals(top))
     ? { outcome: 'declined', reason, leftToAPerson: top }
     : { outcome: 'declined', reason };
-
-// Another config pull request is open at the station: the candidate that passed every check waits for it, and is not lost (R11-P1-104).
-export const waitingPickOf = (candidateId: CandidateId): SearchPick => ({
-  outcome: 'declined',
-  reason: 'pull-request-open',
-  waitingCandidate: candidateId,
-});

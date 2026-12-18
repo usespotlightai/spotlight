@@ -1183,7 +1183,7 @@ describe('following a config pull request after it opened', () => {
     expect(only()).toMatchObject({ current: 'opened', checkedAt: now });
   });
 
-  it('withdraws a pick as pull-request-open when another config pull request is open at its station, keeping its candidate waiting (R11-P1-104)', async () => {
+  it('withdraws a pick as pull-request-open when another config pull request is open at its station, so it waits for that one (R11-P1-104)', async () => {
     const world = replayedWorld(true);
     const runIds = searchRunIds();
     const finished = world.search.heldOut.reduce(
@@ -1227,7 +1227,6 @@ describe('following a config pull request after it opened', () => {
     expect(memory.searches.get(search.id.value)?.pick).toEqual({
       outcome: 'declined',
       reason: 'pull-request-open',
-      waitingCandidate: TERSE,
     });
     expect(pullRequests.stored.size).toBe(1);
   });

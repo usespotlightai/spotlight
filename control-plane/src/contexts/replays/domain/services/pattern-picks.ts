@@ -18,7 +18,6 @@ import {
   declinedWith,
   type SearchPick,
   type SearchPickDecline,
-  waitingPickOf,
 } from '@replays/domain/value-objects/search-pick';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -220,7 +219,8 @@ export const patternPickOf = (
   );
 
   if (fresh && constraints.pullRequestOpen) {
-    return waitingPickOf(fresh.candidateId);
+    // A candidate passed every check: Spotlight picks again once the open config pull request merges or closes (R11-P1-104).
+    return { outcome: 'declined', reason: 'pull-request-open' };
   }
   if (fresh) {
     return { outcome: 'picked', candidateId: fresh.candidateId };
@@ -270,6 +270,31 @@ export const keptForGateOf = (
       );
     })
     .map((each) => each.candidateId);
+
+/**
+ * What becomes of the best candidate kept when gate (a) could not be decided.
+ * It waits for new tasks to gate it on, in every round of the pick, also one
+ * made again after another config pull request, as the line's policy says.
+ * Else, for a pattern too rare to wait for, it goes to a canary; while another
+ * config pull request is open at the station, it waits for that one first
+ * (R11-P1-104). Without a kept candidate, the pick stands as it is.
+ */
+export const keptRouteOf = (
+  best: Scored['candidateId'] | null,
+  waitsForNewTasks: boolean,
+  pullRequestOpen: boolean,
+): { readonly kind: 'reopen-gate' } | SearchPick | null => {
+  if (best === null) {
+    return null;
+  }
+  if (waitsForNewTasks) {
+    return { kind: 'reopen-gate' };
+  }
+
+  return pullRequestOpen
+    ? { outcome: 'declined', reason: 'pull-request-open' }
+    : { outcome: 'picked', candidateId: best, forCanary: true };
+};
 
 const canaryDeclineOf = (
   candidate: Scored,
@@ -336,7 +361,8 @@ export const canaryPickOf = (
   );
 
   if (fresh && constraints.pullRequestOpen) {
-    return waitingPickOf(fresh.candidateId);
+    // A candidate passed every check: Spotlight picks again once the open config pull request merges or closes (R11-P1-104).
+    return { outcome: 'declined', reason: 'pull-request-open' };
   }
   if (fresh) {
     return { outcome: 'picked', candidateId: fresh.candidateId };

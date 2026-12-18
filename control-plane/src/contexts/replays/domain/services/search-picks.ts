@@ -16,7 +16,6 @@ import {
   declinedWith,
   type SearchPick,
   type SearchPickDecline,
-  waitingPickOf,
 } from '@replays/domain/value-objects/search-pick';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -183,7 +182,8 @@ export const autoPickOf = (
   );
 
   if (fresh && constraints.pullRequestOpen) {
-    return waitingPickOf(fresh.candidateId);
+    // A candidate passed every check: Spotlight picks again once the open config pull request merges or closes (R11-P1-104).
+    return { outcome: 'declined', reason: 'pull-request-open' };
   }
   if (fresh) {
     return { outcome: 'picked', candidateId: fresh.candidateId };

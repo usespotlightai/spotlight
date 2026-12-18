@@ -5,10 +5,7 @@ import type {
 import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
-import type {
-  LiveConfig,
-  StationConfigs,
-} from '@replays/application/services/station-configs.service';
+import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -22,10 +19,6 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
-  changeStatusOf,
-  pickChangeOf,
-} from '@replays/domain/services/change-status';
-import {
   gateDecides,
   gatesOnNewTasks,
   provenAimOf,
@@ -33,6 +26,7 @@ import {
 import {
   canaryPickOf,
   keptForGateOf,
+  keptRouteOf,
   patternPickOf,
 } from '@replays/domain/services/pattern-picks';
 import {
@@ -43,8 +37,8 @@ import { proofsOf } from '@replays/domain/services/search-proofs';
 import { changesAmong, scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
 import {
-  type WaitedLive,
-  waitedPickOf,
+  waitedLiveOf,
+  waitTurnOf,
 } from '@replays/domain/services/waiting-picks';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -53,10 +47,7 @@ import {
   DEFAULT_GATE_WAIT_DAYS,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
-import {
-  type SearchPick,
-  waitingPickOf,
-} from '@replays/domain/value-objects/search-pick';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -78,25 +69,6 @@ const RECONSIDER_EVERY_MS = 60 * 60 * 1000;
  * station, once that one merged or closed (R11-P1-104).
  */
 type PickRound = 'first' | 'unproven' | 'waited';
-
-// The live config on the fields a pick writes: null without a live config, or for a decline.
-const waitedLiveOf = (
-  search: Search,
-  pick: SearchPick,
-  found: readonly Candidate[],
-  live: LiveConfig | null,
-): WaitedLive | null => {
-  if (!live || pick.outcome !== 'picked') {
-    return null;
-  }
-
-  const change = pickChangeOf(search, pick.candidateId, found);
-
-  return {
-    fingerprint: live.fingerprint,
-    status: change && changeStatusOf(change, live.block),
-  };
-};
 
 export class PickSearchCandidates implements PendingJobsPort {
   readonly name = 'PickSearchCandidates';
@@ -130,12 +102,17 @@ export class PickSearchCandidates implements PendingJobsPort {
     return this.pickFor(searchId, 'first');
   }
 
-  // A config pull request merged, closed or failed: the picks that waited for it at its station are made again, on the live config as it is now.
+  // A config pull request merged, closed or failed: the pick that waited for it at its station is made again, on the live config as it is now.
   async pullRequestSettled(pullRequestId: ConfigPullRequestId): Promise<void> {
     const settled = await this.pullRequests.find(pullRequestId);
 
     if (settled) {
-      await this.pickWaiting(settled.station.stationId);
+      await this.pickWaitingAt(
+        settled.station.stationId,
+        await this.searches.pullRequestOpenDeclinesAt(
+          settled.station.stationId,
+        ),
+      );
     }
   }
 
@@ -179,28 +156,58 @@ export class PickSearchCandidates implements PendingJobsPort {
       }
     }
 
-    await this.pickWaiting(null);
-  }
-
-  // The picks that wait for another config pull request, at one station or at every one, made again where none is open now.
-  private async pickWaiting(stationId: StationId | null): Promise<void> {
-    const waiting = (await this.searches.pullRequestOpenDeclines()).filter(
-      (each) => stationId === null || each.station.stationId.equals(stationId),
+    const waiting = await this.searches.pullRequestOpenDeclines();
+    const stations = new Map<string, StationId>(
+      waiting.map((each) => [
+        each.station.stationId.value,
+        each.station.stationId,
+      ]),
     );
 
-    for (const search of waiting) {
-      try {
-        if (
-          !(await this.pullRequests.openAtStation(search.station.stationId))
-        ) {
-          await this.pickFor(search.id, 'waited');
-        }
-      } catch (error) {
-        this.logger.warn(
-          { err: error, searchId: search.id.value },
-          'A search whose pick waited for another config pull request could not pick again. Spotlight tries again later.',
-        );
+    for (const stationId of stations.values()) {
+      await this.pickWaitingAt(
+        stationId,
+        waiting.filter((each) => each.station.stationId.equals(stationId)),
+      );
+    }
+  }
+
+  // At a station where no config pull request is open now, the newest search's pick that waited is made again; an older one ends as superseded.
+  private async pickWaitingAt(
+    stationId: StationId,
+    waiting: readonly Search[],
+  ): Promise<void> {
+    if (waiting.length === 0) {
+      return;
+    }
+
+    try {
+      if (await this.pullRequests.openAtStation(stationId)) {
+        return;
       }
+
+      const { turn, superseded } = waitTurnOf(
+        waiting,
+        await this.searches.newestAtStation(stationId),
+      );
+
+      for (const older of superseded) {
+        await this.transaction.inTransaction(async () => {
+          const locked = await this.searches.locked(older.id);
+
+          if (locked?.waitsForPullRequest) {
+            await this.searches.save(locked.superseded());
+          }
+        });
+      }
+      if (turn) {
+        await this.pickFor(turn.id, 'waited');
+      }
+    } catch (error) {
+      this.logger.warn(
+        { err: error, stationId: stationId.value },
+        'A pick that waited for another config pull request could not be made again. Spotlight tries again later.',
+      );
     }
   }
 
@@ -340,14 +347,15 @@ export class PickSearchCandidates implements PendingJobsPort {
                 !constraints.rejected.some((rejected) => rejected.equals(each)),
             )
           : [];
-      const best = firstOf(kept);
-
       // Gate (a) could not be decided: the candidates wait for new tasks to gate them on, or, for a pattern too rare to wait for, the best goes to a canary.
-      const waits =
+      const route = keptRouteOf(
+        firstOf(kept) ?? null,
         search.aim !== null &&
-        gatesOnNewTasks(provenAimOf(search.aim, gateTerms));
+          gatesOnNewTasks(provenAimOf(search.aim, gateTerms)),
+        constraints.pullRequestOpen,
+      );
 
-      if (best && waits && round !== 'waited') {
+      if (route !== null && 'kind' in route) {
         await this.searches.save(
           search.gateReopened(gateTerms, kept, this.clock.now()),
         );
@@ -361,21 +369,12 @@ export class PickSearchCandidates implements PendingJobsPort {
         return;
       }
 
-      // The best kept candidate goes to a canary; while another config pull request is open, it waits for that one (R11-P1-104).
-      const forCanary: SearchPick | null = best
-        ? constraints.pullRequestOpen
-          ? waitingPickOf(best)
-          : { outcome: 'picked', candidateId: best, forCanary: true }
-        : null;
-      const chosen: SearchPick = { ...(forCanary ?? pick), proofs };
+      const chosen: SearchPick = { ...(route ?? pick), proofs };
 
       if (round === 'waited') {
         const again = search.repicked(
-          waitedPickOf(
-            chosen,
-            search.seed.fingerprint,
-            waitedLiveOf(search, chosen, found, live),
-          ),
+          chosen,
+          waitedLiveOf(search, chosen, found, live),
         );
 
         if (again !== search) {

@@ -61,6 +61,10 @@ import {
   calibratingSeedOrderOf,
   replayOrderOf,
 } from '@replays/domain/services/seed-order';
+import {
+  type WaitedLive,
+  waitedPickOf,
+} from '@replays/domain/services/waiting-picks';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
@@ -2287,7 +2291,8 @@ export class Search extends EventRecorder {
       (stage.pick !== null &&
         (stage.pick.outcome !== 'declined' ||
           (stage.pick.reason !== 'pattern-not-proven' &&
-            stage.pick.reason !== 'inconclusive'))) ||
+            stage.pick.reason !== 'inconclusive' &&
+            stage.pick.reason !== 'pull-request-open'))) ||
       !keep.every((candidate) =>
         this.proposals.some((each) => each.candidateId.equals(candidate)),
       )
@@ -2421,18 +2426,6 @@ export class Search extends EventRecorder {
         'leaves to a person only a candidate it proposed',
       );
     }
-
-    const waiting =
-      pick.outcome === 'declined' ? pick.waitingCandidate : undefined;
-
-    if (
-      waiting &&
-      !this.proposals.some((each) => each.candidateId.equals(waiting))
-    ) {
-      throw new InvalidSearchError(
-        'keeps waiting only a candidate it proposed',
-      );
-    }
     if (
       pick.proofs?.some(
         (proof) =>
@@ -2473,10 +2466,10 @@ export class Search extends EventRecorder {
 
   /**
    * The pick again, once the config pull request it waited for merged or
-   * closed. A pick that still waits changes nothing; any other is recorded
-   * and told as a first pick is.
+   * closed, on the live config as it is now (waitedPickOf). A pick that still
+   * waits changes nothing; any other is recorded and told as a first pick is.
    */
-  repicked(pick: SearchPick): Search {
+  repicked(pick: SearchPick, live: WaitedLive | null): Search {
     const { stage } = this.state;
 
     if (stage.kind !== 'finished' || !this.waitsForPullRequest) {
@@ -2488,7 +2481,37 @@ export class Search extends EventRecorder {
       return this;
     }
 
-    return this.with({ stage: { ...stage, pick: null } }).picked(pick);
+    return this.with({ stage: { ...stage, pick: null } }).picked(
+      waitedPickOf(pick, this.state.seed.fingerprint, live),
+    );
+  }
+
+  // A pick that waits for another config pull request ends once a newer search of the station started: that one has the newer result.
+  superseded(): Search {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'finished' || !this.waitsForPullRequest) {
+      throw new InvalidSearchError(
+        'ends only a pick that waits for another config pull request',
+      );
+    }
+
+    const ended = this.with({
+      stage: {
+        ...stage,
+        pick: {
+          outcome: 'declined',
+          reason: 'superseded',
+          proofs: stage.pick?.proofs,
+        },
+      },
+    });
+
+    ended.record(
+      new SearchPickDeclined(this.id, this.workspaceId, 'superseded'),
+    );
+
+    return ended;
   }
 
   // A person takes the best candidate the pick left to a person, so its config pull request opens. Its proof holds only on the seed it was measured against, so the station's live config must still be that seed.
@@ -2531,7 +2554,7 @@ export class Search extends EventRecorder {
     return taken;
   }
 
-  // A pick withdrawn because another config pull request opened at its station first keeps its candidate waiting for that one (R11-P1-104).
+  // A pick withdrawn because another config pull request opened at its station first waits for that one (R11-P1-104).
   pickWithdrawn(reason: SearchPickDecline): Search {
     const { stage } = this.state;
 
@@ -2542,14 +2565,7 @@ export class Search extends EventRecorder {
     const withdrawn = this.with({
       stage: {
         ...stage,
-        pick: {
-          outcome: 'declined',
-          reason,
-          ...(reason === 'pull-request-open'
-            ? { waitingCandidate: stage.pick.candidateId }
-            : {}),
-          proofs: stage.pick.proofs,
-        },
+        pick: { outcome: 'declined', reason, proofs: stage.pick.proofs },
       },
     });
 

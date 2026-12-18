@@ -186,7 +186,7 @@ describe('where a station search request is', () => {
       }
     });
 
-    it('says its pick waits for the file in the repository, and why, rather than ending (DOP-15)', async () => {
+    it('says in one short sentence that its pick waits for the file in the repository, rather than ending (DOP-15)', async () => {
       const blocked = pullRequest().blocked(
         ConfigPullRequestReason.of({
           code: 'base-changed',
@@ -200,8 +200,7 @@ describe('where a station search request is', () => {
         pullRequest: {
           state: 'blocked',
           url: null,
-          reason:
-            "The fix waits for the station's file in the repository: `prompt` changed in the repository.",
+          reason: "The fix waits for the station's file in the repository.",
           since: later(5),
           canary: null,
         },
@@ -211,11 +210,7 @@ describe('where a station search request is', () => {
     it('keeps a proven fix that waits for another config pull request with its search, naming that one, rather than ending (R11-P1-104)', async () => {
       const waiting = [
         aSearch({
-          pick: {
-            outcome: 'declined',
-            reason: 'pull-request-open',
-            waitingCandidate: CandidateId.of('cand_x'),
-          },
+          pick: { outcome: 'declined', reason: 'pull-request-open' },
           waitsForPullRequest: true,
           endedAt: later(3),
           stopReason: 'iterations-spent',

@@ -258,17 +258,13 @@ describe('autoPickOf', () => {
     ).toEqual({ outcome: 'declined', reason: 'rejected-before' });
   });
 
-  it('keeps a passing candidate waiting while a config pull request of the station is open (R11-P1-104)', () => {
+  it('declines a passing candidate while a config pull request of the station is open', () => {
     expect(
       autoPickOf(scoresOf(scored('best')), 'success', THRESHOLD, {
         ...NO_CONSTRAINTS,
         pullRequestOpen: true,
       }),
-    ).toEqual({
-      outcome: 'declined',
-      reason: 'pull-request-open',
-      waitingCandidate: CandidateId.of('best'),
-    });
+    ).toEqual({ outcome: 'declined', reason: 'pull-request-open' });
     expect(
       autoPickOf(
         scoresOf(scored('flat', { heldOutSignificance: 'within-noise' })),

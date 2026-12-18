@@ -187,8 +187,6 @@ export type StoredSearchPick = (
       readonly compared?: number;
       // Absent on picks kept before R11-P3-25.
       readonly leftToAPerson?: string;
-      // Absent on picks kept before R11-P1-104.
-      readonly waitingCandidate?: string;
     }
 ) & { readonly proofs?: readonly StoredCandidateProof[] };
 

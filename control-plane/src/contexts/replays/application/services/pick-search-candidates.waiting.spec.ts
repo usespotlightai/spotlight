@@ -11,6 +11,7 @@ import {
   TRANSACTION,
   signalsShowing,
 } from '@replays/application/services/replays.fake-spec';
+import { resultPendingAt } from '@replays/application/services/result-pending';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -34,14 +35,20 @@ import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import {
+  type ReplaysReactions,
+  replaysSubscribers,
+} from '@replays/presentation/events/replays.subscribers';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -49,6 +56,8 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const FIX = CandidateId.of('candidate_fix');
+// A search that started a minute before the newest.
+const EARLIER = new Date(NOW.getTime() - 60_000);
 const FIX_PROMPT = 'Build it. The shell tool is Bash.';
 const RUN_ONE = RunId.of('search_run_1');
 const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
@@ -62,10 +71,12 @@ let pullRequests: InMemoryConfigPullRequests;
  * config on its held-out tasks: the live config failed every one of them,
  * the candidate none. Its pick proves it.
  */
-const provenSearch = async (): Promise<Search> => {
+const provenSearch = async (
+  input: { readonly id?: string; readonly at?: Date } = {},
+): Promise<Search> => {
   const set = aSet(30);
   const ids = searchRunIds();
-  const searching = aSearch({ set })
+  const searching = aSearch({ set, ...input })
     .recordReplayEndState(
       ReplayId.of('replay_seed'),
       'finished',
@@ -87,11 +98,27 @@ const provenSearch = async (): Promise<Search> => {
     searching.split.heldOutRuns.map((each) => each.value),
   );
   const seed = replayedAs(
-    replayFor(set, 'replay_seed', 'candidate_live', null, true),
+    replayFor(
+      set,
+      'replay_seed',
+      'candidate_live',
+      null,
+      true,
+      1,
+      searching.id,
+    ),
     (original) => (heldOutRuns.has(original) ? 'failed' : 'completed'),
   );
   const searched = replayedAs(
-    replayFor(set, 'replay_fix', FIX.value, searching.split.searchedRuns),
+    replayFor(
+      set,
+      'replay_fix',
+      FIX.value,
+      searching.split.searchedRuns,
+      false,
+      1,
+      searching.id,
+    ),
     () => 'completed',
   );
   let built = searching
@@ -124,7 +151,15 @@ const provenSearch = async (): Promise<Search> => {
     later(4),
   );
   const heldOut = replayedAs(
-    replayFor(set, 'replay_held_out_fix', FIX.value, holding.split.heldOutRuns),
+    replayFor(
+      set,
+      'replay_held_out_fix',
+      FIX.value,
+      holding.split.heldOutRuns,
+      false,
+      1,
+      searching.id,
+    ),
     () => 'completed',
   );
   const finished = holding.heldOut.reduce(
@@ -202,8 +237,8 @@ const ended = (search: Search) =>
 // Another search's pick at the same station, as #1085 of search A.
 const OTHER = ConfigPullRequestId.of('pr_other');
 
-const otherOpened = async (search: Search): Promise<ConfigPullRequest> => {
-  const opened = ConfigPullRequest.pick({
+const otherPicked = (search: Search): ConfigPullRequest =>
+  ConfigPullRequest.pick({
     id: OTHER,
     searchId: SearchId.of('search_other'),
     candidateId: CandidateId.of('candidate_other'),
@@ -217,7 +252,10 @@ const otherOpened = async (search: Search): Promise<ConfigPullRequest> => {
     },
     at: NOW,
     by: BY,
-  }).open(
+  });
+
+const otherOpened = async (search: Search): Promise<ConfigPullRequest> => {
+  const opened = otherPicked(search).open(
     {
       url: PullRequestUrl.of('https://github.com/acme/platform/pull/1085'),
       number: 1085,
@@ -234,16 +272,37 @@ const otherOpened = async (search: Search): Promise<ConfigPullRequest> => {
   return opened;
 };
 
-const otherMerged = async (): Promise<void> => {
-  const opened = await pullRequests.find(OTHER);
+const otherSettled = async (
+  settle: (other: ConfigPullRequest) => ConfigPullRequest,
+): Promise<void> => {
+  const other = await pullRequests.find(OTHER);
 
-  if (!opened) {
+  if (!other) {
     throw new Error('the other pull request is not stored');
   }
 
-  await pullRequests.save(
-    opened.recordHostClose({ merged: true, at: later(7) }),
+  await pullRequests.save(settle(other));
+};
+
+const otherMerged = () =>
+  otherSettled((other) =>
+    other.recordHostClose({ merged: true, at: later(7) }),
   );
+
+// The subscriber that picks again hears what the other pull request raised as it merged, closed or failed.
+const heard = async (): Promise<void> => {
+  const subscriber = present(
+    replaysSubscribers(partial<ReplaysReactions>({ picking: picking() })).find(
+      (each) =>
+        each.name === 'replays.pick-again-once-config-pull-request-settled',
+    ),
+  );
+
+  for (const event of pullRequests.events.splice(0)) {
+    if (subscriber.kinds.includes(event.kind)) {
+      await subscriber.handle(event, { id: 'outbox_1', recordedAt: later(8) });
+    }
+  }
 };
 
 // The merged pull request changed these fields of the live config.
@@ -262,6 +321,13 @@ const liveAfterMerge = (fields: Block) => {
 };
 
 const pickOf = (search: Search) => memory.searches.get(search.id.value)?.pick;
+
+const pendingAt = (search: Search) =>
+  resultPendingAt(
+    search.station.stationId,
+    memory.searchRepository,
+    pullRequests,
+  );
 
 const eventsOf = <T extends DomainEvent>(
   kind: new (...args: never[]) => T,
@@ -283,17 +349,21 @@ describe('a proven pick that finds another config pull request open at its stati
     expect(pickOf(search)).toMatchObject({
       outcome: 'declined',
       reason: 'pull-request-open',
-      waitingCandidate: FIX,
     });
 
-    // Still open: the reconsider pass leaves it waiting.
+    // Still open: the reconsider pass leaves it waiting, and the other pull request is the station's change, so no result is pending.
     memory.events.splice(0);
     await picking().reconsiderNow();
 
     expect(pickOf(search)).toMatchObject({ reason: 'pull-request-open' });
     expect(memory.events).toEqual([]);
+    expect(await pendingAt(search)).toBe(false);
 
     await otherMerged();
+
+    // Merged, but not yet picked again: a result is pending, so no new search starts before it.
+    expect(await pendingAt(search)).toBe(true);
+
     await picking().pullRequestSettled(OTHER);
 
     expect(pickOf(search)).toMatchObject({
@@ -321,7 +391,7 @@ describe('a proven pick that finds another config pull request open at its stati
     const proven = memory.searches.get(search.id.value);
     const proofs = proven?.pick?.proofs;
 
-    // As the release before kept it: the reason and proofs, no waiting candidate.
+    // As the release before kept it: the reason and its proofs.
     memory.searches.set(
       search.id.value,
       search.picked({
@@ -363,5 +433,156 @@ describe('a proven pick that finds another config pull request open at its stati
       'live-changed',
     ]);
     expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+  });
+
+  it('withdraws a pick whose config pull request had not opened when another opened first, waits, and picks again once that one merged', async () => {
+    const search = await provenSearch();
+
+    await picking().searchEnded(ended(search));
+
+    const picked = present(firstOf(eventsOf(SearchCandidatePicked)));
+
+    await otherOpened(search);
+    await picking().candidatePicked(picked);
+
+    expect(pickOf(search)).toMatchObject({
+      outcome: 'declined',
+      reason: 'pull-request-open',
+    });
+    expect(await pullRequests.forCandidate(search.id, FIX)).toBeNull();
+
+    memory.events.splice(0);
+    await otherMerged();
+    await heard();
+
+    expect(pickOf(search)).toMatchObject({
+      outcome: 'picked',
+      candidateId: FIX,
+    });
+
+    await picking().candidatePicked(
+      present(firstOf(eventsOf(SearchCandidatePicked))),
+    );
+
+    expect((await pullRequests.forCandidate(search.id, FIX))?.current).toBe(
+      'opening',
+    );
+  });
+
+  it.each([
+    [
+      'closed unmerged',
+      (other: ConfigPullRequest) =>
+        other.recordHostClose({ merged: false, at: later(7) }),
+      otherOpened,
+    ],
+    [
+      'failed to open',
+      (other: ConfigPullRequest) =>
+        other.failed(
+          ConfigPullRequestReason.of({
+            code: 'base-changed',
+            message: '`prompt` changed in the repository.',
+          }),
+          later(7),
+        ),
+      async (search: Search) => {
+        const opening = otherPicked(search);
+
+        await pullRequests.add(opening);
+
+        return opening;
+      },
+    ],
+  ])(
+    'picks again on the live config once the other pull request %s',
+    async (_, settle, open) => {
+      const search = await provenSearch();
+
+      await open(search);
+      await picking().searchEnded(ended(search));
+
+      expect(pickOf(search)).toMatchObject({ reason: 'pull-request-open' });
+
+      pullRequests.events.splice(0);
+      await otherSettled(settle);
+      await heard();
+
+      expect(pickOf(search)).toMatchObject({
+        outcome: 'picked',
+        candidateId: FIX,
+      });
+    },
+  );
+
+  it('picks again when Spotlight cannot read the live config, as the station still is on its line', async () => {
+    const search = await provenSearch();
+
+    await otherOpened(search);
+    await picking().searchEnded(ended(search));
+    await otherMerged();
+    suppliers.configs.live = async () => null;
+
+    await picking().pullRequestSettled(OTHER);
+
+    expect(pickOf(search)).toMatchObject({
+      outcome: 'picked',
+      candidateId: FIX,
+    });
+  });
+
+  it('ends an older waiting pick as superseded, and picks nothing, once a newer search of the station started', async () => {
+    const older = await provenSearch({ at: EARLIER });
+
+    await otherOpened(older);
+    await picking().searchEnded(ended(older));
+
+    const newer = aSearch({ id: 'search_newer' });
+
+    memory.searches.set(newer.id.value, newer);
+    memory.events.splice(0);
+    await otherMerged();
+
+    await picking().pullRequestSettled(OTHER);
+
+    expect(pickOf(older)).toMatchObject({
+      outcome: 'declined',
+      reason: 'superseded',
+    });
+    expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
+      'superseded',
+    ]);
+    expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+
+    // Looked at again, it stays ended.
+    await picking().reconsiderNow();
+
+    expect(eventsOf(SearchPickDeclined)).toHaveLength(1);
+  });
+
+  it('picks again only the newest of two waiting picks at a station, and ends the older as superseded', async () => {
+    const older = await provenSearch({ at: EARLIER });
+
+    await otherOpened(older);
+    await picking().searchEnded(ended(older));
+
+    const newer = await provenSearch({ id: 'search_newer' });
+
+    await picking().searchEnded(ended(newer));
+
+    expect(pickOf(newer)).toMatchObject({ reason: 'pull-request-open' });
+
+    memory.events.splice(0);
+    await otherMerged();
+    await picking().reconsiderNow();
+
+    expect(pickOf(newer)).toMatchObject({
+      outcome: 'picked',
+      candidateId: FIX,
+    });
+    expect(pickOf(older)).toMatchObject({ reason: 'superseded' });
+    expect(
+      eventsOf(SearchCandidatePicked).map((each) => each.searchId.value),
+    ).toEqual(['search_newer']);
   });
 });
