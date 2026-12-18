@@ -45,6 +45,17 @@ describe('runOutcomeText', () => {
       }).after(4),
       'Git could not fetch the repository in 4 tries.',
     ],
+    [
+      RunOutcome.of({
+        exitCode: ExitCode.notRun(),
+        failed: true,
+        setupFailed: true,
+        unfetched: true,
+        detail:
+          "git fetch in qa-tidepool: exit status 128: remote: Spotlight could not reach GitHub.\nfatal: unable to access 'http://control-plane:3000/api/git/run_1/qa-tidepool/': The requested URL returned error: 502",
+      }).after(4),
+      'Spotlight could not reach GitHub in 4 tries.',
+    ],
     [RunOutcome.of({ exitCode: ExitCode.clean(), failed: false }), null],
   ])('words %o from its code and facts', (outcome, text) => {
     expect(runOutcomeText(outcome)).toBe(text);

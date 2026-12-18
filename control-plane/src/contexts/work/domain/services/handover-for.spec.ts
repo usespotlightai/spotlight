@@ -627,6 +627,23 @@ describe('HandoverFor, for a run GitHub kept refusing to fetch for', () => {
   });
 });
 
+describe('HandoverFor.outcome of a run that could not fetch because Spotlight could not reach GitHub', () => {
+  it('says Spotlight, not the repository, was cut off (R11-P1-94)', () => {
+    const handover = HandoverFor.outcome(
+      RunResult.of({
+        exitCode: -1,
+        failure: 'unfetched',
+        message: 'Spotlight could not reach GitHub in 4 tries.',
+        stopped: false,
+      }),
+    );
+
+    expect(handover.body.value).toBe(
+      'Spotlight could not reach GitHub; answer the task to try again.',
+    );
+  });
+});
+
 describe('HandoverFor.outcome of a run the usage limit kept stopping', () => {
   const handover = HandoverFor.outcome(
     RunResult.of({

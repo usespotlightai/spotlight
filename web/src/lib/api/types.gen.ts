@@ -5,7 +5,7 @@ export type ClientOptions = {
 };
 
 export type HealthResponseDto = {
-  status: 'ok';
+  status: 'ok' | 'stuck';
 };
 
 export type ReadinessCheckDto = {
@@ -13238,6 +13238,12 @@ export type GetHealthData = {
   query?: never;
   url: '/health';
 };
+
+export type GetHealthErrors = {
+  503: HealthResponseDto;
+};
+
+export type GetHealthError = GetHealthErrors[keyof GetHealthErrors];
 
 export type GetHealthResponses = {
   200: HealthResponseDto;

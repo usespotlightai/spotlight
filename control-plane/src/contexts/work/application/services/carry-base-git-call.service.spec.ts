@@ -1,3 +1,4 @@
+import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import type {
   GitCall,
   RepositoryGitPort,
@@ -53,11 +54,19 @@ const carrying = (
   },
   connected = true,
   line = LINE,
+  unanswered = false,
 ) => {
   const calls: { repository: string; call: GitCall }[] = [];
   const git = partial<RepositoryGitPort>({
     call: vi.fn(async (_workspace, repository: Repository, call: GitCall) => {
       calls.push({ repository: repository.value, call });
+
+      if (unanswered) {
+        throw new GitHubUnansweredError(
+          'GET /info/refs',
+          new Error('getaddrinfo EAI_AGAIN github.com'),
+        );
+      }
 
       return { status: 200, headers: { 'x-git': 'yes' }, body: null };
     }),
@@ -91,6 +100,33 @@ describe('CarryBaseGitCall', () => {
       answer: { status: 200, headers: { 'x-git': 'yes' }, body: null },
     });
     expect(calls).toEqual([{ repository: 'acme/widgets', call: ADVERTISE }]);
+  });
+
+  it('tells git in plain text that Spotlight could not reach GitHub when GitHub sent no answer (R11-P1-94)', async () => {
+    const { service } = carrying(undefined, true, LINE, true);
+
+    const carried = await service.carry(
+      CREDENTIAL,
+      'sandbox_b',
+      'widgets',
+      'git-upload-pack',
+      ADVERTISE,
+    );
+
+    expect(carried).toMatchObject({
+      outcome: 'answered',
+      answer: {
+        status: 502,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      },
+    });
+    let text = '';
+    for await (const chunk of carried.outcome === 'answered'
+      ? (carried.answer.body ?? [])
+      : []) {
+      text += new TextDecoder().decode(chunk);
+    }
+    expect(text).toBe('Spotlight could not reach GitHub.\n');
   });
 
   it('carries no push', async () => {

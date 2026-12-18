@@ -1,6 +1,7 @@
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { saysGitHubUnreached } from '@shared-kernel/domain/github-unreached';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 
@@ -117,6 +118,13 @@ export class RunOutcome {
 
   static cancelled(reason: string): RunOutcome {
     return RunOutcome.failedWith('cancelled', reason);
+  }
+
+  // A fetch that failed because Spotlight's git proxy got no answer from GitHub, as the proxy told git (R11-P1-94).
+  get unreachedGitHub(): boolean {
+    return (
+      this.failure?.code === 'unfetched' && saysGitHubUnreached(this.detail)
+    );
   }
 
   // The same failure, as the last of the attempts its retry allows.

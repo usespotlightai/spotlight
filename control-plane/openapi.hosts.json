@@ -15,6 +15,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Liveness probe",
@@ -3361,7 +3371,8 @@
             "type": "string",
             "example": "ok",
             "enum": [
-              "ok"
+              "ok",
+              "stuck"
             ]
           }
         },
