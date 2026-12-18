@@ -307,8 +307,7 @@ describe('the outside change a pattern’s search waits on (R11-P2-82)', () => {
       NOW,
     );
     const ended = waiting.outsideChangeFollowed(
-      'config_scheduled',
-      null,
+      { fingerprint: 'config_scheduled', searchId: null, aim: null },
       new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000),
     );
     const [ofFixed, ofEnded] = await viewsOf([fixed, ended]).views.summaries([

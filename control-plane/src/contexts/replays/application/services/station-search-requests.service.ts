@@ -31,6 +31,7 @@ import {
 import { requestRetryAt } from '@replays/domain/services/search-schedule';
 import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -233,18 +234,36 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     }
 
     const merged = await this.pullRequests.mergedAt(stationId);
-    const newest = firstOf(
-      merged
-        .filter(
-          (each) =>
-            each.url !== null &&
-            each.proposing?.equals(live.fingerprint) === true,
-        )
-        .sort(
-          (one, other) =>
-            (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
-        ),
-    );
+    // The pull request that made the live run config: past a judge's or a ceiling's merged after it, to the one whose config they were based on, when one proposed it (R11-P1-102).
+    const passed = new Set<string>();
+    const newestProposing = (fingerprint: StationFingerprint) =>
+      firstOf(
+        merged
+          .filter(
+            (each) =>
+              each.url !== null &&
+              !passed.has(each.id.value) &&
+              each.proposing?.equals(fingerprint) === true,
+          )
+          .sort(
+            (one, other) =>
+              (other.mergedAt?.getTime() ?? 0) - (one.mergedAt?.getTime() ?? 0),
+          ),
+      );
+    let newest = newestProposing(live.fingerprint);
+
+    while (newest && !newest.changesRunConfig && newest.basedOn !== null) {
+      passed.add(newest.id.value);
+
+      const before = newestProposing(newest.basedOn);
+
+      if (!before) {
+        break;
+      }
+
+      newest = before;
+    }
+
     const url = newest?.url ?? null;
     const searchIds = [
       ...new Map(

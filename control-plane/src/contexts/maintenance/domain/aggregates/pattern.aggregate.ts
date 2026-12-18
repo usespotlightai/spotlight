@@ -244,6 +244,13 @@ export interface PatternOutsideChange {
   readonly searchId: string | null;
 }
 
+// The station's live run config as Spotlight reads it: null when it cannot; the search whose merged pull request made it, null when none did; and the patterns that search aimed at, null when none (R11-P1-102).
+export interface PatternLiveRunConfig {
+  readonly fingerprint: string | null;
+  readonly searchId: string | null;
+  readonly aim: readonly PatternId[] | null;
+}
+
 export interface PatternVerdictDue {
   readonly fix: PatternSearchFix;
   readonly by: Date;
@@ -2189,21 +2196,23 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  // The station's run config now, null when Spotlight cannot read it: once it is not the change, as when the change was reverted, or once the wait ended, its search goes ahead.
-  // aim: the patterns the change's search aimed at, null when no pattern or Spotlight cannot tell. A change aimed at other patterns never held its search: it goes ahead at once (R11-P1-102).
-  outsideChangeFollowed(
-    liveRunConfig: string | null,
-    aim: readonly PatternId[] | null,
-    now: Date,
-  ): Pattern {
+  // The station's run config now: once it is not the change, as when the change was reverted, or once the wait ended, its search goes ahead. While it is the change of the same search, a search aimed at other patterns never held its search: it goes ahead at once (R11-P1-102).
+  outsideChangeFollowed(live: PatternLiveRunConfig, now: Date): Pattern {
     const change = this.outsideFix;
 
     if (!this.waitsOnOutsideChange || change === null) {
       return this;
     }
 
-    return (liveRunConfig !== null && liveRunConfig !== change.fingerprint) ||
-      !this.matchesAim(aim) ||
+    const replaced =
+      live.fingerprint !== null && live.fingerprint !== change.fingerprint;
+    const sameSearch =
+      live.fingerprint === change.fingerprint &&
+      change.searchId !== null &&
+      live.searchId === change.searchId;
+
+    return replaced ||
+      (sameSearch && !this.matchesAim(live.aim)) ||
       now.getTime() >= change.until.getTime()
       ? this.outsideChangeLeft()
       : this;
@@ -2211,13 +2220,12 @@ export class Pattern extends EventRecorder {
 
   // Whether a station config change aimed at these patterns may fix it: it is one of them, is linked to one, or went to the search of one. A change with no aim may fix any pattern of its station.
   private matchesAim(aim: readonly PatternId[] | null): boolean {
-    if (aim === null) {
-      return true;
-    }
+    const own = [this.s.id, this.s.searchedWith, this.link?.to];
 
-    const own = [this.s.id, this.searchAsk, this.link?.to ?? this.s.id];
-
-    return own.some((id) => aim.some((each) => each.equals(id)));
+    return (
+      aim === null ||
+      aim.some((each) => own.some((id) => id?.equals(each) === true))
+    );
   }
 
   // A corrections pattern's verdict on the outside change, by the test of its search's change: helped resolves it; worse lets its search go ahead. None leaves it waiting.

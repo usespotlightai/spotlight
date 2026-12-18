@@ -1,4 +1,7 @@
-import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   StationLiveConfig,
@@ -111,7 +114,9 @@ const following = (input: {
         saved.push(pattern);
       },
     }),
-    partial<LinesPort>({ all: async () => [] }),
+    partial<LinesPort>({
+      all: async () => [partial<MaintainedLine>({ id: LINE })],
+    }),
     partial<StationLiveConfigsPort>({ liveConfig: async () => input.live }),
     partial<StationRunsPort>({
       between: async (_, read) =>
@@ -419,7 +424,8 @@ describe('a change of a search aimed at one pattern of the station (R11-P1-102)'
       evidence: runOn('config_found'),
     });
 
-    await outside.lineChanged(LINE);
+    // The first sweep after the control plane starts.
+    await outside.processDue();
 
     expect(saved[0]?.state).toBe('surfaced');
     expect(saved[0]?.searchesAutomatically(NOW)).toBe(true);

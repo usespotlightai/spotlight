@@ -11,9 +11,12 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -26,6 +29,7 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -253,6 +257,128 @@ describe('where a station search request is', () => {
         searchedFor: [NAME],
       });
       expect(await liveOf(null)).toBeNull();
+    });
+
+    it('credits the live run config to the search’s pull request past a judge’s or a ceiling’s merged after it (R11-P1-102)', async () => {
+      const agent = StationFingerprint.of('a'.repeat(64));
+      const searched = StationFingerprint.of('e'.repeat(64));
+      const judged = StationFingerprint.of('f'.repeat(64));
+      const applied = opened()
+        .recordHostClose({ merged: true, at: later(9) })
+        .liveSeen({ fingerprint: searched, status: null }, later(10));
+      const source = {
+        repository: Repository.of('acme/config'),
+        path: 'teams/core/delivery.tf',
+      };
+      const after = (
+        proposed: ConfigPullRequest,
+        number: number,
+        proposing: StationFingerprint,
+      ) =>
+        proposed
+          .open(
+            {
+              url: PullRequestUrl.of(
+                `https://github.com/acme/config/pull/${number}`,
+              ),
+              number,
+              hostId: number,
+              repository: Repository.of('acme/config'),
+              basedOn: searched,
+              proposing,
+            },
+            later(11),
+          )
+          .recordHostClose({ merged: true, at: later(12) });
+      // #982 on e34ae970: a ceiling raise that proposes the config it was based on.
+      const ceiling = after(
+        ConfigPullRequest.proposeCeiling({
+          id: ConfigPullRequestId.of('pr_ceiling'),
+          raise: present(
+            CeilingRaise.of({
+              ceiling: 'replay_check',
+              onStation: false,
+              written: Money.of(4, 'USD'),
+              needed: Money.of(5.5, 'USD'),
+            }),
+          ),
+          station: STATION,
+          stationKey: 'build',
+          lineKey: 'delivery',
+          source,
+          at: later(11),
+          by: BY,
+        }),
+        982,
+        searched,
+      );
+      // #972 on dd6de5aa: a judge's change, which only the full config shows.
+      const judge = after(
+        ConfigPullRequest.proposeJudge({
+          id: ConfigPullRequestId.of('pr_judge'),
+          proposalId: JudgeProposalId.of('proposal_1'),
+          station: STATION,
+          stationKey: 'build',
+          lineKey: 'delivery',
+          source,
+          at: later(11),
+          by: BY,
+        }),
+        972,
+        judged,
+      );
+      const liveOf = (live: StationFingerprint, merged: ConfigPullRequest[]) =>
+        new StationSearchRequests(
+          partial<StationChangeTests>({
+            liveFingerprints: async () => ({
+              fingerprint: live,
+              agentFingerprint: agent,
+            }),
+          }),
+          partial<SearchRepository>({
+            find: async () =>
+              partial<Search>({
+                asks: [
+                  SearchAsk.of({
+                    id: CandidateId.of('cand_x'),
+                    name: CandidateName.rehydrate(NAME),
+                    hypothesis: Hypothesis.of('Call Bash.'),
+                    requestedBy: null,
+                    from: 1,
+                  }),
+                ],
+              }),
+          }),
+          partial<ConfigPullRequestRepository>({
+            mergedAt: async () => merged,
+          }),
+          partial<CanaryRepository>({}),
+          partial<CandidateRepository>({}),
+          { now: () => later(13), sleep: async () => {} },
+          partial<TransactionPort>({}),
+        ).liveConfig({ lineId: 'line_1', stationId: 'station_build' });
+      const bySearch = {
+        url: URL,
+        searchId: 'search_1',
+        appliedAt: later(10),
+        asks: [NAME],
+      };
+
+      expect(ceiling.changesRunConfig).toBe(false);
+      expect(judge.changesRunConfig).toBe(false);
+      expect(applied.changesRunConfig).toBe(true);
+      expect((await liveOf(searched, [applied, ceiling]))?.pullRequest).toEqual(
+        bySearch,
+      );
+      expect((await liveOf(judged, [applied, judge]))?.pullRequest).toEqual(
+        bySearch,
+      );
+      // With no pull request behind it, the judge's is the newest Spotlight knows.
+      expect((await liveOf(judged, [judge]))?.pullRequest).toMatchObject({
+        url: 'https://github.com/acme/config/pull/972',
+        searchId: null,
+        asks: [],
+      });
     });
 
     it('names where and when its pull request merged, and how it was undone', async () => {

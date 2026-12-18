@@ -132,18 +132,12 @@ export class OutsideChanges implements PendingJobsPort {
         await this.verdictOf(pattern, now),
         now,
       );
-      const waitedOn = pattern.outsideFix;
-      // The aim counts only while the live config is still the change the pattern waits on, by the same search.
-      const sameChange =
-        live !== null &&
-        waitedOn !== null &&
-        live.runFingerprint === waitedOn.fingerprint &&
-        waitedOn.searchId !== null &&
-        live.change?.searchId === waitedOn.searchId;
-
       return measured.outsideChangeFollowed(
-        live?.runFingerprint ?? null,
-        sameChange ? aim : null,
+        {
+          fingerprint: live?.runFingerprint ?? null,
+          searchId: live?.change?.searchId ?? null,
+          aim,
+        },
         now,
       );
     }

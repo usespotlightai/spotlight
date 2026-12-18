@@ -437,6 +437,16 @@ export class ConfigPullRequest extends EventRecorder {
     );
   }
 
+  // Whether it may change the config the station's agents run on: a judge's change, or one that proposes the config it was based on (as a ceiling raise), leaves it as it was (R11-P1-102).
+  get changesRunConfig(): boolean {
+    const { basedOn, proposing } = this;
+
+    return (
+      this.state.origin.kind !== 'judge' &&
+      !(basedOn !== null && proposing !== null && basedOn.equals(proposing))
+    );
+  }
+
   get reverts(): ConfigPullRequestId | null {
     const { origin } = this.state;
 
