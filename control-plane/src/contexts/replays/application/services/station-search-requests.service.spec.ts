@@ -199,7 +199,7 @@ describe('where a station search request is', () => {
       });
     });
 
-    it('names the merged pull request that proposed the live config, when the station took it, and every merged search’s asks (R11-P2-82)', async () => {
+    it('names the merged pull request that proposed the live config, when the station took it, its search’s asks, and every merged search’s asks (R11-P2-82, R11-P1-102)', async () => {
       const proposing = StationFingerprint.of('e'.repeat(64));
       const agent = StationFingerprint.of('a'.repeat(64));
       const applied = opened()
@@ -241,6 +241,7 @@ describe('where a station search request is', () => {
           url: URL,
           searchId: 'search_1',
           appliedAt: later(10),
+          asks: [NAME],
         },
         searchedFor: [NAME],
       });

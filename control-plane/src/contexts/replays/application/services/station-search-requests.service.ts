@@ -253,8 +253,18 @@ export class StationSearchRequests implements StationSearchRequestsPort {
         ),
       ).values(),
     ];
-    const searches = await Promise.all(
-      searchIds.map((each) => this.searches.find(each)),
+    // The candidate names asked of each search, by its id.
+    const asks = new Map(
+      await Promise.all(
+        searchIds.map(async (each) => {
+          const search = await this.searches.find(each);
+
+          return [
+            each.value,
+            search ? search.asks.map((ask) => ask.name.value) : [],
+          ] as const;
+        }),
+      ),
     );
 
     return {
@@ -266,11 +276,12 @@ export class StationSearchRequests implements StationSearchRequestsPort {
               url: url.value,
               searchId: newest.searchId?.value ?? null,
               appliedAt: newest.appliedAt,
+              asks: newest.searchId
+                ? (asks.get(newest.searchId.value) ?? [])
+                : [],
             }
           : null,
-      searchedFor: searches.flatMap((search) =>
-        search ? search.asks.map((each) => each.name.value) : [],
-      ),
+      searchedFor: [...asks.values()].flat(),
     };
   }
 

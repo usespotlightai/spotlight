@@ -5,11 +5,12 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 
 export const STATION_LIVE_CONFIGS = Symbol('MAINTENANCE_STATION_LIVE_CONFIGS');
 
-// The newest merged config pull request that made a station's live config, and its search when a search proposed it. liveSince: on Spotlight's clock, when it saw the station take it; null until it did.
+// The newest merged config pull request that made a station's live config, and its search when a search proposed it. liveSince: on Spotlight's clock, when it saw the station take it; null until it did. askedBy: the patterns that asked that search, none for a person's pull request or a search no pattern asked.
 interface LiveConfigChange {
   readonly pullRequest: PullRequestUrl;
   readonly searchId: string | null;
   readonly liveSince: Date | null;
+  readonly askedBy: readonly PatternId[];
 }
 
 export interface StationLiveConfig {
