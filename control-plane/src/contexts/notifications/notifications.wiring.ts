@@ -49,6 +49,7 @@ import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { LIVE_FEED, type LiveFeedPort } from '@platform/live/live-feed.port';
+import { HostResolution } from '@platform/outbound/host-resolution';
 import type { OutboundGuard } from '@platform/outbound/outbound-guard';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import {
@@ -142,7 +143,11 @@ export const NOTIFICATIONS_PROVIDERS: readonly Provider[] = [
       new LiveNotificationStream(feed),
   },
 
-  { provide: PUSH_SERVICE_GUARD, useFactory: pushServiceGuard },
+  {
+    provide: PUSH_SERVICE_GUARD,
+    inject: [HostResolution],
+    useFactory: pushServiceGuard,
+  },
 
   {
     provide: WEB_PUSH,

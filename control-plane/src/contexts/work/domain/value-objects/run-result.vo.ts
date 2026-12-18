@@ -6,6 +6,8 @@ export class RunResult {
     readonly failure: { readonly code: RunFailureCode } | null,
     readonly message: string | null,
     readonly stopped: boolean,
+    // The run could not fetch because GitHub sent Spotlight no answer, as runs said.
+    readonly githubUnanswered: boolean,
   ) {}
 
   static of(input: {
@@ -13,12 +15,14 @@ export class RunResult {
     failure: RunFailureCode | null;
     message: string | null;
     stopped: boolean;
+    githubUnanswered?: boolean;
   }): RunResult {
     return new RunResult(
       input.exitCode,
       input.failure === null ? null : { code: input.failure },
       input.message,
       input.stopped,
+      input.githubUnanswered ?? false,
     );
   }
 

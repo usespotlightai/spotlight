@@ -1,7 +1,11 @@
-import { type LookupAddress, lookup } from 'node:dns';
+import type { LookupAddress } from 'node:dns';
 
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { fieldOf } from '@platform/json/field-of';
+import {
+  HostResolution,
+  type LookupCallback,
+} from '@platform/outbound/host-resolution';
 import { OutboundScope } from '@platform/outbound/outbound-scope';
 import { isAddress, unreachable } from '@platform/outbound/reachable-addresses';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -28,12 +32,6 @@ export class OutboundBlockedError extends Error {
   }
 }
 
-type LookupCallback = (
-  error: NodeJS.ErrnoException | null,
-  address: string | LookupAddress[],
-  family?: number,
-) => void;
-
 export class OutboundGuard implements OnApplicationShutdown {
   readonly fetch: Fetch;
   private readonly agent: Agent;
@@ -41,6 +39,7 @@ export class OutboundGuard implements OnApplicationShutdown {
   constructor(
     private readonly hosts: HostAllowList,
     private readonly loopbackAllowed = false,
+    private readonly resolution = new HostResolution(),
   ) {
     const connector = buildConnector({
       timeout: CONNECT_WITHIN_MS,
@@ -156,44 +155,50 @@ export class OutboundGuard implements OnApplicationShutdown {
     options: { all?: boolean },
     done: LookupCallback,
   ): void {
-    lookup(hostname, { ...options, all: true }, (error, addresses) => {
-      if (error) {
-        done(error, []);
-        return;
-      }
+    this.resolution.lookup(
+      hostname,
+      { ...options, all: true },
+      (error, found) => {
+        const addresses: LookupAddress[] = Array.isArray(found) ? found : [];
 
-      const named = this.hosts.named(hostname);
-
-      for (const each of addresses) {
-        const reason = unreachable(each.address, named, this.loopbackAllowed);
-
-        if (nonEmpty(reason)) {
-          done(
-            new OutboundBlockedError(
-              hostname.toLowerCase(),
-              `The host resolves to ${each.address}, which ${reason}`,
-            ),
-            [],
-          );
+        if (error) {
+          done(error, []);
           return;
         }
-      }
 
-      const first = firstOf(addresses);
+        const named = this.hosts.named(hostname);
 
-      if (options.all) {
-        done(null, addresses);
-      } else if (first !== undefined) {
-        done(null, first.address, first.family);
-      } else {
-        done(
-          Object.assign(new Error(`${hostname} resolves to nothing`), {
-            code: 'ENOTFOUND',
-          }),
-          [],
-        );
-      }
-    });
+        for (const each of addresses) {
+          const reason = unreachable(each.address, named, this.loopbackAllowed);
+
+          if (nonEmpty(reason)) {
+            done(
+              new OutboundBlockedError(
+                hostname.toLowerCase(),
+                `The host resolves to ${each.address}, which ${reason}`,
+              ),
+              [],
+            );
+            return;
+          }
+        }
+
+        const first = firstOf(addresses);
+
+        if (options.all) {
+          done(null, addresses);
+        } else if (first !== undefined) {
+          done(null, first.address, first.family);
+        } else {
+          done(
+            Object.assign(new Error(`${hostname} resolves to nothing`), {
+              code: 'ENOTFOUND',
+            }),
+            [],
+          );
+        }
+      },
+    );
   }
 }
 

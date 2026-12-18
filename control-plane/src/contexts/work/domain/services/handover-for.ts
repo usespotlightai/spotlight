@@ -171,7 +171,9 @@ export const HandoverFor = {
     if (outcome.failure?.code === 'unfetched') {
       return ResolvedHandover.failed(
         TaskNoteBody.of(
-          'Git kept failing to fetch the repository; answer the task to try again.',
+          outcome.githubUnanswered
+            ? 'Spotlight could not reach GitHub; answer the task to try again.'
+            : 'Git kept failing to fetch the repository; answer the task to try again.',
         ),
         TaskFailure.fromRun(outcome.failure.code),
       );

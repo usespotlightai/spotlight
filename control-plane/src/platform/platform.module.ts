@@ -58,8 +58,10 @@ import { LIVE_RANDOM, LiveStreams } from '@platform/live/live-streams';
 import { RedisLiveFeed } from '@platform/live/redis-live-feed';
 import { LoggingModule } from '@platform/logging/logging.module';
 import { DEPLOYMENT_HOSTS } from '@platform/outbound/deployment-hosts';
+import { HostResolution } from '@platform/outbound/host-resolution';
 import { OutboundCalls } from '@platform/outbound/outbound-calls';
 import { OutboundGuard } from '@platform/outbound/outbound-guard';
+import { OutboundResolution } from '@platform/outbound/outbound-resolution';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { DrizzleModule } from '@platform/persistence/drizzle/drizzle.module';
 import { DrizzleReading } from '@platform/persistence/drizzle/drizzle.reading';
@@ -168,11 +170,26 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
       useFactory: (env: Env) =>
         HostAllowList.listed(env.SPOTLIGHT_OUTBOUND_ALLOWED_HOSTS),
     },
+    { provide: HostResolution, useFactory: () => new HostResolution() },
+    {
+      provide: OutboundResolution,
+      inject: [HostResolution],
+      useFactory: (resolution: HostResolution) =>
+        new OutboundResolution(resolution),
+    },
     {
       provide: OutboundGuard,
-      inject: [DEPLOYMENT_HOSTS, ENV],
-      useFactory: (hosts: HostAllowList, env: Env) =>
-        new OutboundGuard(hosts, env.SPOTLIGHT_OUTBOUND_ALLOW_LOOPBACK),
+      inject: [DEPLOYMENT_HOSTS, ENV, HostResolution],
+      useFactory: (
+        hosts: HostAllowList,
+        env: Env,
+        resolution: HostResolution,
+      ) =>
+        new OutboundGuard(
+          hosts,
+          env.SPOTLIGHT_OUTBOUND_ALLOW_LOOPBACK,
+          resolution,
+        ),
     },
     ExpressionFailures,
     OutboxGauges,
@@ -312,6 +329,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
   ],
   exports: [
     DEPLOYMENT_HOSTS,
+    HostResolution,
     OutboundGuard,
     RedisConnection,
     Instance,

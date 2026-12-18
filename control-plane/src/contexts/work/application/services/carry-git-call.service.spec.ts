@@ -1,3 +1,4 @@
+import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import type {
   GitAnswer,
   GitCall,
@@ -352,6 +353,16 @@ const carrying = (
   return { service, git, checks, leases, tasks, logger, clock };
 };
 
+const textOf = async (
+  body: AsyncIterable<Uint8Array> | null,
+): Promise<string> => {
+  let text = '';
+  for await (const chunk of body ?? []) {
+    text += new TextDecoder().decode(chunk);
+  }
+  return text;
+};
+
 describe('CarryGitCall', () => {
   it('carries the call to the line’s repository named at the door', async () => {
     const { service, git } = carrying(claimedBy('runner_1'), task());
@@ -369,6 +380,41 @@ describe('CarryGitCall', () => {
       Repository.of('acme/widgets'),
       call,
     );
+  });
+
+  it('tells git in plain text that Spotlight could not reach GitHub when GitHub sent no answer', async () => {
+    const { service, git } = carrying(claimedBy('runner_1'), task());
+    git.call.mockRejectedValue(
+      new GitHubUnansweredError(
+        'GET /info/refs',
+        new Error('getaddrinfo EAI_AGAIN github.com'),
+      ),
+    );
+
+    const answer = await service.carry(
+      'run_1',
+      'runner_1',
+      'widgets',
+      'git-upload-pack',
+      call,
+    );
+
+    expect(answer).toMatchObject({
+      status: 502,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+    expect(await textOf(answer?.body ?? null)).toBe(
+      'Spotlight could not reach GitHub.\n',
+    );
+  });
+
+  it('passes on an error that is not GitHub going unanswered', async () => {
+    const { service, git } = carrying(claimedBy('runner_1'), task());
+    git.call.mockRejectedValue(new Error('disk full'));
+
+    await expect(
+      service.carry('run_1', 'runner_1', 'widgets', 'git-upload-pack', call),
+    ).rejects.toThrow('disk full');
   });
 
   it('carries a chat’s call to a repository of the chat', async () => {
@@ -574,7 +620,10 @@ describe('CarryGitCall', () => {
           return { status: 200, headers: { [own()]: head }, body: null };
         }
         if (carry === 'cut') {
-          throw new Error('other side closed');
+          throw new GitHubUnansweredError(
+            'POST /git-receive-pack',
+            new Error('other side closed'),
+          );
         }
         return { status: 200, headers: {}, body: null };
       });
@@ -598,7 +647,7 @@ describe('CarryGitCall', () => {
 
       await expect(
         service.carry('run_1', 'runner_1', 'widgets', 'git-receive-pack', push),
-      ).rejects.toThrow('other side closed');
+      ).resolves.toMatchObject({ status: 502 });
 
       await vi.waitFor(() =>
         expect(savedHeads(tasks)).toEqual([['acme/widgets', PUSHED]]),
