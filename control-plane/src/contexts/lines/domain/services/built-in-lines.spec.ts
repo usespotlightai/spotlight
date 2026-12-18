@@ -96,6 +96,17 @@ describe('the built-in Delivery line', () => {
     expect(prompt).toContain('spotlight handover --next implementation');
   });
 
+  it('tells code review to check the merge against the base branch, not the fork point, which never conflicts (R11-P1-99)', () => {
+    const prompt = opening('code-review')?.agentPrompt?.value;
+
+    expect(prompt).toContain(
+      'git merge-tree --write-tree HEAD refs/spotlight/base-branch',
+    );
+    expect(prompt).toMatch(
+      /not refs\/spotlight\/base: that is where the\s+branch forked, and a merge with it never conflicts/,
+    );
+  });
+
   it('tells implementation to push a rebased branch with a lease, which its harness lets through', () => {
     const prompt = opening('implementation')?.agentPrompt?.value;
 
