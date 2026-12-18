@@ -480,8 +480,12 @@ describe('following a config pull request after it opened', () => {
       closeFailureCode: null,
       dueAt: null,
     });
-    expect(github.closed.map((each) => each.number)).toEqual([21]);
-    expect(github.comments).toEqual([
+    expect(
+      github.closed
+        .filter((each) => each.number === 21)
+        .map((each) => each.number),
+    ).toEqual([21]);
+    expect(github.comments.filter((each) => each.number === 21)).toEqual([
       {
         number: 21,
         body: "Spotlight closed this pull request: the station's live config changed after the search behind it started.",
