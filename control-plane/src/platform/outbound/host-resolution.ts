@@ -241,22 +241,22 @@ export class HostResolution {
     return since === null ? null : new Date(since);
   }
 
-  /** Asks the system resolver and a fresh resolver for the fixed host side by side, and keeps what they show. */
+  /** Asks the system resolver for the fixed host and, when it fails, a fresh resolver too, and keeps what they show. */
   async check(): Promise<void> {
     const at = this.now();
     this.#checking = true;
     this.#checkedAt = at;
 
     try {
-      const [system, fresh] = await Promise.all([
-        this.#systemCheck(),
-        this.fresh(this.checkedHost, null).then(
+      const system = await this.#systemCheck();
+      const fresh =
+        system === 'failing' &&
+        (await this.fresh(this.checkedHost, null).then(
           () => true,
           () => false,
-        ),
-      ]);
+        ));
 
-      if (system !== 'failing' || !fresh) {
+      if (!fresh) {
         // The system resolver answered, or no name server did: a real outage, not a stuck process.
         this.#failingSince = null;
         this.#failingAt = null;

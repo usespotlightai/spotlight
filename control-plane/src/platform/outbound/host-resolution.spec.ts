@@ -366,6 +366,16 @@ describe('HostResolution', () => {
       );
     });
 
+    it('asks no fresh resolver while the system resolver answers its checks', async () => {
+      const { resolution, fresh } = resolutionOf({
+        system: () => ({ found: GITHUB }),
+        fresh: () => GITHUB,
+      });
+
+      expect(await probedFor(resolution, STUCK_AFTER_MS)).toBeNull();
+      expect(fresh).not.toHaveBeenCalled();
+    });
+
     it('is never stuck from sparse failures of one host, however far apart', async () => {
       let fails = false;
       const { resolution } = resolutionOf({
