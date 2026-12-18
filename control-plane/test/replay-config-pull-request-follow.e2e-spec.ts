@@ -11,10 +11,7 @@ import {
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
-import {
-  CloseStaleConfigPullRequests,
-  STALE_COMMENT,
-} from '@replays/application/services/close-stale-config-pull-requests.service';
+import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import {
@@ -404,6 +401,34 @@ describe('following a config pull request after it opened', () => {
         return schedule?.rejected.length === 1 ? schedule : null;
       }, WITHIN),
     ).toMatchObject({ rejected: [opened.proposing] });
+
+    // Reopened, the pick closes as stale once the live prompt it writes moves on, and the comment names that field (R11-P2-95).
+    const agentPrompt =
+      firstOf(
+        await db
+          .select({ agentPrompt: schema.station.agentPrompt })
+          .from(schema.station)
+          .where(eq(schema.station.id, BUILD)),
+      )?.agentPrompt ?? null;
+
+    await reopenedOnGitHub(1);
+    await prompted('Build it, another way.\n');
+    await lineChanged();
+    await closedAfterJob(opened.id);
+
+    expect(await pullRequestRow(opened.id)).toMatchObject({
+      closedBecause: 'stale',
+      movedFields: ['prompt'],
+    });
+    expect(github.comments).toContainEqual({
+      number: 1,
+      body: "Spotlight closed this pull request: the station's live `prompt` changed after the search behind it started.",
+    });
+
+    await db
+      .update(schema.station)
+      .set({ agentPrompt })
+      .where(eq(schema.station.id, BUILD));
   }, 300_000);
 
   it('declines the pick of a search that finishes while a config pull request of its station is open, and tells nobody', async () => {
@@ -455,8 +480,17 @@ describe('following a config pull request after it opened', () => {
       closeFailureCode: null,
       dueAt: null,
     });
-    expect(github.closed.map((each) => each.number)).toEqual([21]);
-    expect(github.comments).toEqual([{ number: 21, body: STALE_COMMENT }]);
+    expect(
+      github.closed
+        .filter((each) => each.number === 21)
+        .map((each) => each.number),
+    ).toEqual([21]);
+    expect(github.comments.filter((each) => each.number === 21)).toEqual([
+      {
+        number: 21,
+        body: "Spotlight closed this pull request: the station's live config changed after the search behind it started.",
+      },
+    ]);
 
     await closedOnGitHub(21, false);
 

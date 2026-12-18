@@ -42,7 +42,7 @@ const PICK = ConfigPullRequest.pick({
 })
   .open(opened(7), later(5))
   .recordHostClose({ merged: true, at: later(9) })
-  .liveSeen(PROPOSED, later(10));
+  .liveSeen({ fingerprint: PROPOSED, status: null }, later(10));
 
 const REVERT = ConfigPullRequest.proposeRevert({
   id: ConfigPullRequestId.of('pr_2'),
@@ -60,7 +60,10 @@ describe('the revert a refused search points to (R11-P3-45)', () => {
     expect(pendingRevertOf([REVERT], [PICK])).toBe(REVERT);
     expect(pendingRevertOf([closed], [PICK])).toBe(closed);
     expect(
-      pendingRevertOf([closed], [PICK.liveSeen(BASED_ON, later(23))]),
+      pendingRevertOf(
+        [closed],
+        [PICK.liveSeen({ fingerprint: BASED_ON, status: null }, later(23))],
+      ),
     ).toBeNull();
     expect(pendingRevertOf([], [PICK])).toBeNull();
   });

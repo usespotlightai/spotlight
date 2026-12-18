@@ -9,6 +9,7 @@ import {
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -123,6 +124,7 @@ export const candidateOf = (
   check: string | null = null,
   fingerprint = FINGERPRINT,
   hiding: readonly KeptFinding[] = [],
+  fields: Block = {},
 ): Candidate => {
   const made = {
     id: CandidateId.of(id),
@@ -141,6 +143,7 @@ export const candidateOf = (
           }
         : {}),
       ...(nonEmpty(check) ? { diffs: true, check } : {}),
+      ...fields,
     }),
     fingerprint,
     hashes: kind === 'live' ? LIVE_HASHES : HASHES,

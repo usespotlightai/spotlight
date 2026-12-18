@@ -15,6 +15,7 @@ import {
   type ConfigPullRequestEndEvent,
   type ConfigPullRequestEvent,
 } from '@replays/domain/lifecycles/config-pull-request.lifecycle';
+import type { ChangeStatus } from '@replays/domain/services/change-status';
 import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -115,15 +116,37 @@ export interface PullRequestOnHost extends OpenedPullRequest {
   readonly checkedAt: Date;
 }
 
-// Why Spotlight closes it: the live config moved on, or its canary did worse than live.
-type SpotlightCloses = Exclude<ConfigPullRequestCloseReason, 'by-person'>;
+// Why Spotlight closes it: the live config moved on, or its canary did worse than live. For a stale one, the fields it writes that the live config moved on from; null when Spotlight could not tell which fields it writes.
+type SpotlightCloses =
+  | {
+      readonly closingBecause: 'stale';
+      readonly movedFields: readonly string[] | null;
+    }
+  | { readonly closingBecause: 'canary-failed'; readonly movedFields: null };
 
 export type ClosedAs =
-  | { readonly closedBecause: 'by-person'; readonly closeFailure: null }
   | {
-      readonly closedBecause: SpotlightCloses;
+      readonly closedBecause: 'by-person';
+      readonly closeFailure: null;
+      readonly movedFields: null;
+    }
+  | {
+      readonly closedBecause: 'stale';
       readonly closeFailure: ConfigPullRequestReason | null;
+      readonly movedFields: readonly string[] | null;
+    }
+  | {
+      readonly closedBecause: 'canary-failed';
+      readonly closeFailure: ConfigPullRequestReason | null;
+      readonly movedFields: null;
     };
+
+// The station's live config now, compared with the change a pull request proposes.
+export interface LiveComparison {
+  readonly fingerprint: StationFingerprint;
+  // Null when Spotlight cannot tell which fields the change writes.
+  readonly status: ChangeStatus | null;
+}
 
 export type ConfigPullRequestStage = StateOf<
   ConfigPullRequestState,
@@ -136,10 +159,7 @@ export type ConfigPullRequestStage = StateOf<
       readonly blockedSince: Date;
     };
     opened: PullRequestOnHost;
-    closing: PullRequestOnHost & {
-      readonly dueAt: Date;
-      readonly closingBecause: SpotlightCloses;
-    };
+    closing: PullRequestOnHost & { readonly dueAt: Date } & SpotlightCloses;
     merged: PullRequestOnHost & {
       // When it merged, when the station first took the config it proposed, and how it was undone.
       readonly mergedAt: Date;
@@ -558,6 +578,17 @@ export class ConfigPullRequest extends EventRecorder {
     return stage.kind === 'closed' ? stage.closedBecause : null;
   }
 
+  // For one Spotlight closes, or closed, as stale: the fields it writes that the live config moved on from.
+  get movedFields(): readonly string[] | null {
+    const { stage } = this.state;
+
+    if (stage.kind === 'closing' || stage.kind === 'closed') {
+      return stage.movedFields;
+    }
+
+    return null;
+  }
+
   get closeFailure(): ConfigPullRequestReason | null {
     const { stage } = this.state;
 
@@ -704,19 +735,32 @@ export class ConfigPullRequest extends EventRecorder {
     return next;
   }
 
-  isStale(live: StationFingerprint | null): boolean {
+  // Stale once its station is gone, or the live config moved on from a field it writes. A change to a field it leaves alone keeps it open: merging keeps that field as the file has it (R11-P2-95). Without the fields it writes, any other live config makes it stale.
+  isStale(live: LiveComparison | null): boolean {
     const { stage } = this.state;
 
-    return (
-      isStageAt(
+    if (
+      !isStageAt(
         stage,
         CONFIG_PULL_REQUEST_LIFECYCLE.transitions.closeAsStale.from,
-      ) &&
-      !(live && (live.equals(stage.basedOn) || live.equals(stage.proposing)))
-    );
+      )
+    ) {
+      return false;
+    }
+    if (!live) {
+      return true;
+    }
+    if (
+      live.fingerprint.equals(stage.basedOn) ||
+      live.fingerprint.equals(stage.proposing)
+    ) {
+      return false;
+    }
+
+    return live.status === null || live.status.kind === 'drift';
   }
 
-  closeIfStale(live: StationFingerprint | null, at: Date): ConfigPullRequest {
+  closeIfStale(live: LiveComparison | null, at: Date): ConfigPullRequest {
     const { stage } = this.state;
 
     return isStageAt(
@@ -729,6 +773,8 @@ export class ConfigPullRequest extends EventRecorder {
             kind: this.next('closeAsStale'),
             dueAt: at,
             closingBecause: 'stale',
+            movedFields:
+              live?.status?.kind === 'drift' ? live.status.fields : null,
           },
           retries: 0,
           updatedAt: at,
@@ -750,6 +796,7 @@ export class ConfigPullRequest extends EventRecorder {
             kind: this.next('closeAfterCanary'),
             dueAt: at,
             closingBecause: 'canary-failed',
+            movedFields: null,
           },
           retries: 0,
           updatedAt: at,
@@ -825,21 +872,24 @@ export class ConfigPullRequest extends EventRecorder {
     return reopened;
   }
 
-  // The live config of a merged pull request's station: the first time it is the proposed config, the change took effect; once it did, a live config back at the one it was based on undoes it.
-  liveSeen(live: StationFingerprint | null, at: Date): ConfigPullRequest {
+  // The live config of a merged pull request's station: the first time it has the proposed change, the change took effect; once it did, a live config back at what the change was proved on undoes it. Where Spotlight can tell which fields the change writes, only those fields count, so a team's edit to another field before the merge does not hide either (R11-P2-95).
+  liveSeen(live: LiveComparison | null, at: Date): ConfigPullRequest {
     const { stage } = this.state;
 
     if (stage.kind !== 'merged' || stage.revert !== null || !live) {
       return this;
     }
 
-    if (live.equals(stage.proposing)) {
+    const kind = live.status?.kind ?? null;
+
+    if (live.fingerprint.equals(stage.proposing) || kind === 'live') {
       return stage.appliedAt === null
         ? this.with({ stage: { ...stage, appliedAt: at } })
         : this;
     }
 
-    return stage.appliedAt !== null && stage.basedOn.equals(live)
+    return stage.appliedAt !== null &&
+      (live.fingerprint.equals(stage.basedOn) || kind === 'pending')
       ? this.reverted({ at, by: null, reason: null })
       : this;
   }
@@ -917,8 +967,14 @@ export class ConfigPullRequest extends EventRecorder {
 
     const closedAs: ClosedAs =
       from.kind === 'closing'
-        ? { closedBecause: from.closingBecause, closeFailure }
-        : { closedBecause: 'by-person', closeFailure: null };
+        ? from.closingBecause === 'stale'
+          ? {
+              closedBecause: 'stale',
+              closeFailure,
+              movedFields: from.movedFields,
+            }
+          : { closedBecause: 'canary-failed', closeFailure, movedFields: null }
+        : { closedBecause: 'by-person', closeFailure: null, movedFields: null };
     const closed = this.with({
       stage: { ...onHost, ...closedAs, kind: this.next(event) },
       updatedAt: at,

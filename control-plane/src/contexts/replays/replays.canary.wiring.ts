@@ -297,14 +297,18 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       ConcludeCanaries,
       SearchSchedules,
       StartProposedCanaries,
+      ReadCanaries,
     ],
     useFactory: (
       subscribers: EventSubscribers,
       concluding: ConcludeCanaries,
       schedules: SearchSchedules,
       proposed: StartProposedCanaries,
+      reading: ReadCanaries,
     ) => {
-      subscribers.register(canarySubscribers(concluding, schedules, proposed));
+      subscribers.register(
+        canarySubscribers(concluding, schedules, proposed, reading),
+      );
       return true;
     },
   },

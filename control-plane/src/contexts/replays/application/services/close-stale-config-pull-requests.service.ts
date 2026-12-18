@@ -14,8 +14,31 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 
 const CLAIM_MS = 10 * 60_000;
 
-export const STALE_COMMENT =
-  "Spotlight closed this pull request. The station's live config changed after this pull request opened.";
+const named = (fields: readonly string[]): string => {
+  const quoted = fields.map((each) => `\`${each}\``);
+
+  return quoted.length > 1
+    ? `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}`
+    : quoted.join('');
+};
+
+// Since when Spotlight can vouch for the change: a search's pick is set against the seed its search started from, a revert against the pick it undoes, any other against the live config it opened on.
+const SINCE = {
+  search: 'the search behind it started',
+  revert: 'the pick it undoes took effect',
+  judge: 'it opened',
+  ceiling: 'it opened',
+} as const;
+
+export const staleCommentOf = (pullRequest: ConfigPullRequest): string => {
+  const fields = pullRequest.movedFields ?? [];
+  const what =
+    fields.length > 0
+      ? `the station's live ${named(fields)}`
+      : "the station's live config";
+
+  return `Spotlight closed this pull request: ${what} changed after ${SINCE[pullRequest.origin.kind]}.`;
+};
 
 export const CANARY_FAILED_COMMENT =
   "Spotlight closed this pull request. Its config did worse, or cost more, than the station's live config on the station's own tasks: see the canary on the station in Spotlight.";
@@ -105,7 +128,7 @@ export class CloseStaleConfigPullRequests implements PendingJobsPort {
         at,
         due.closedBecause === 'canary-failed'
           ? CANARY_FAILED_COMMENT
-          : STALE_COMMENT,
+          : staleCommentOf(due),
       )
       .catch((error: unknown) =>
         this.logger.warn(

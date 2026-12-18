@@ -1071,6 +1071,8 @@ export const configPullRequest = pgTable(
     proposing: text('proposing'),
     checkedAt: timestamptz('checked_at'),
     closedBecause: configPullRequestCloseReason('closed_because'),
+    // For one Spotlight closes as stale: the fields it writes that the live config moved on from.
+    movedFields: jsonb('moved_fields').$type<readonly string[]>(),
     closeFailureCode: configPullRequestError('close_failure_code'),
     closeFailureMessage: text('close_failure_message'),
     errorCode: configPullRequestError('error_code'),

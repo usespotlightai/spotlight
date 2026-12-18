@@ -50,7 +50,9 @@ const pick = (id: string, live: boolean): ConfigPullRequest => {
     )
     .recordHostClose({ merged: true, at: later(9) });
 
-  return live ? merged.liveSeen(PROPOSED, later(10)) : merged;
+  return live
+    ? merged.liveSeen({ fingerprint: PROPOSED, status: null }, later(10))
+    : merged;
 };
 
 const revertsWith = (...stored: ConfigPullRequest[]) => {

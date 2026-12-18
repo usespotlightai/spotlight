@@ -204,7 +204,7 @@ describe('where a station search request is', () => {
       const agent = StationFingerprint.of('a'.repeat(64));
       const applied = opened()
         .recordHostClose({ merged: true, at: later(9) })
-        .liveSeen(proposing, later(10));
+        .liveSeen({ fingerprint: proposing, status: null }, later(10));
       const liveOf = (live: StationFingerprint | null) =>
         new StationSearchRequests(
           partial<StationChangeTests>({
@@ -292,7 +292,13 @@ describe('where a station search request is', () => {
     it('says why its pull request closed without a merge, or never opened', async () => {
       const closed = opened().recordHostClose({ merged: false, at: later(9) });
       const stale = opened()
-        .closeIfStale(StationFingerprint.of('c'.repeat(64)), later(9))
+        .closeIfStale(
+          {
+            fingerprint: StationFingerprint.of('c'.repeat(64)),
+            status: null,
+          },
+          later(9),
+        )
         .closed(later(10));
 
       expect(await progressOf(picked, closed)).toEqual({

@@ -1,12 +1,27 @@
-import type { StationConfigs } from '@replays/application/services/station-configs.service';
-import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type {
+  LiveConfig,
+  StationConfigs,
+} from '@replays/application/services/station-configs.service';
+import type {
+  ConfigPullRequest,
+  LiveComparison,
+} from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type {
   ConfigPullRequestRepository,
   HostPullRequestKey,
 } from '@replays/domain/repositories/config-pull-request.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import {
+  changeStatusOf,
+  pickChangeOf,
+  type ProvedChange,
+  reverseOf,
+} from '@replays/domain/services/change-status';
+import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
-import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -47,6 +62,8 @@ export class FollowConfigPullRequests {
   constructor(
     private readonly pullRequests: ConfigPullRequestRepository,
     private readonly configs: StationConfigs,
+    private readonly searches: SearchRepository,
+    private readonly candidates: CandidateRepository,
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
   ) {}
@@ -108,20 +125,20 @@ export class FollowConfigPullRequests {
       lineId,
       new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
     );
-    const live = new Map<string, StationFingerprint | null>();
+    const live = new Map<string, LiveConfig | null>();
 
     for (const pullRequest of merged) {
       const { stationId } = pullRequest.station;
 
       if (!live.has(stationId.value)) {
-        live.set(
-          stationId.value,
-          (await this.configs.live(lineId, stationId))?.fingerprint ?? null,
-        );
+        live.set(stationId.value, await this.configs.live(lineId, stationId));
       }
 
       const next = pullRequest.liveSeen(
-        live.get(stationId.value) ?? null,
+        await this.liveComparisonOf(
+          pullRequest,
+          live.get(stationId.value) ?? null,
+        ),
         this.clock.now(),
       );
 
@@ -142,7 +159,7 @@ export class FollowConfigPullRequests {
       const { lineId, stationId } = pullRequest.station;
       const live = await this.configs.live(lineId, stationId);
       const checked = pullRequest.closeIfStale(
-        live?.fingerprint ?? null,
+        await this.liveComparisonOf(pullRequest, live),
         this.clock.now(),
       );
 
@@ -150,6 +167,62 @@ export class FollowConfigPullRequests {
         await this.pullRequests.save(checked);
       }
     });
+  }
+
+  private async liveComparisonOf(
+    pullRequest: ConfigPullRequest,
+    live: LiveConfig | null,
+  ): Promise<LiveComparison | null> {
+    if (!live) {
+      return null;
+    }
+
+    const change = await this.provedChangeOf(pullRequest);
+
+    return {
+      fingerprint: live.fingerprint,
+      status: change && changeStatusOf(change, live.block),
+    };
+  }
+
+  // Spotlight cannot tell what a judge proposal or a raised ceiling writes from the station block.
+  private async provedChangeOf(
+    pullRequest: ConfigPullRequest,
+  ): Promise<ProvedChange | null> {
+    const { origin } = pullRequest;
+
+    if (origin.kind === 'search') {
+      return this.pickOf(origin.searchId, origin.candidateId);
+    }
+    if (origin.kind !== 'revert') {
+      return null;
+    }
+
+    const pick = await this.pullRequests.find(origin.reverts);
+    const picked =
+      pick?.searchId && pick.candidateId
+        ? await this.pickOf(pick.searchId, pick.candidateId)
+        : null;
+
+    return picked && reverseOf(picked);
+  }
+
+  private async pickOf(
+    searchId: SearchId,
+    candidateId: CandidateId,
+  ): Promise<ProvedChange | null> {
+    const search = await this.searches.find(searchId);
+
+    return search
+      ? pickChangeOf(
+          search,
+          candidateId,
+          await this.candidates.findMany([
+            search.seed.candidateId,
+            candidateId,
+          ]),
+        )
+      : null;
   }
 
   private async blockedRetried(
@@ -173,7 +246,10 @@ export class FollowConfigPullRequests {
     const { lineId, stationId } = pullRequest.station;
     const live = await this.configs.live(lineId, stationId);
 
-    return pullRequest.liveSeen(live?.fingerprint ?? null, this.clock.now());
+    return pullRequest.liveSeen(
+      await this.liveComparisonOf(pullRequest, live),
+      this.clock.now(),
+    );
   }
 
   private async changed(
