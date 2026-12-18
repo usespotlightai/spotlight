@@ -292,7 +292,13 @@ describe('where a station search request is', () => {
     it('says why its pull request closed without a merge, or never opened', async () => {
       const closed = opened().recordHostClose({ merged: false, at: later(9) });
       const stale = opened()
-        .closeIfStale(StationFingerprint.of('c'.repeat(64)), later(9))
+        .closeIfStale(
+          {
+            fingerprint: StationFingerprint.of('c'.repeat(64)),
+            movedFields: null,
+          },
+          later(9),
+        )
         .closed(later(10));
 
       expect(await progressOf(picked, closed)).toEqual({

@@ -1898,16 +1898,27 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleConfigPullRequestRepository,
       StationConfigs,
+      DrizzleSearchRepository,
+      DrizzleCandidateRepository,
       TRANSACTION,
       CLOCK,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
       configs: StationConfigs,
+      searches: DrizzleSearchRepository,
+      candidates: DrizzleCandidateRepository,
       transaction: TransactionPort,
       clock: ClockPort,
     ) =>
-      new FollowConfigPullRequests(pullRequests, configs, transaction, clock),
+      new FollowConfigPullRequests(
+        pullRequests,
+        configs,
+        searches,
+        candidates,
+        transaction,
+        clock,
+      ),
   },
   {
     provide: DeleteConfigPullRequests,

@@ -118,12 +118,25 @@ export interface PullRequestOnHost extends OpenedPullRequest {
 // Why Spotlight closes it: the live config moved on, or its canary did worse than live.
 type SpotlightCloses = Exclude<ConfigPullRequestCloseReason, 'by-person'>;
 
+// For one Spotlight closes as stale, the fields it writes that the live config moved on from; null when Spotlight could not tell which fields it writes, or it closed for another reason.
 export type ClosedAs =
-  | { readonly closedBecause: 'by-person'; readonly closeFailure: null }
+  | {
+      readonly closedBecause: 'by-person';
+      readonly closeFailure: null;
+      readonly movedFields: null;
+    }
   | {
       readonly closedBecause: SpotlightCloses;
       readonly closeFailure: ConfigPullRequestReason | null;
+      readonly movedFields: readonly string[] | null;
     };
+
+// The station's live config now, set against the change a pull request proposes.
+export interface LiveAgainstChange {
+  readonly fingerprint: StationFingerprint;
+  // The fields the change writes that the live config moved on from; null when Spotlight cannot tell which fields it writes.
+  readonly movedFields: readonly string[] | null;
+}
 
 export type ConfigPullRequestStage = StateOf<
   ConfigPullRequestState,
@@ -139,6 +152,7 @@ export type ConfigPullRequestStage = StateOf<
     closing: PullRequestOnHost & {
       readonly dueAt: Date;
       readonly closingBecause: SpotlightCloses;
+      readonly movedFields: readonly string[] | null;
     };
     merged: PullRequestOnHost & {
       // When it merged, when the station first took the config it proposed, and how it was undone.
@@ -558,6 +572,17 @@ export class ConfigPullRequest extends EventRecorder {
     return stage.kind === 'closed' ? stage.closedBecause : null;
   }
 
+  // For one Spotlight closes, or closed, as stale: the fields it writes that the live config moved on from.
+  get movedFields(): readonly string[] | null {
+    const { stage } = this.state;
+
+    if (stage.kind === 'closing' || stage.kind === 'closed') {
+      return stage.movedFields;
+    }
+
+    return null;
+  }
+
   get closeFailure(): ConfigPullRequestReason | null {
     const { stage } = this.state;
 
@@ -704,19 +729,32 @@ export class ConfigPullRequest extends EventRecorder {
     return next;
   }
 
-  isStale(live: StationFingerprint | null): boolean {
+  // Stale once its station is gone, or the live config moved on from a field it writes. A change to a field it leaves alone keeps it open: merging keeps that field as the file has it (R11-P2-95). Without the fields it writes, any other live config makes it stale.
+  isStale(live: LiveAgainstChange | null): boolean {
     const { stage } = this.state;
 
-    return (
-      isStageAt(
+    if (
+      !isStageAt(
         stage,
         CONFIG_PULL_REQUEST_LIFECYCLE.transitions.closeAsStale.from,
-      ) &&
-      !(live && (live.equals(stage.basedOn) || live.equals(stage.proposing)))
-    );
+      )
+    ) {
+      return false;
+    }
+    if (!live) {
+      return true;
+    }
+    if (
+      live.fingerprint.equals(stage.basedOn) ||
+      live.fingerprint.equals(stage.proposing)
+    ) {
+      return false;
+    }
+
+    return live.movedFields === null || live.movedFields.length > 0;
   }
 
-  closeIfStale(live: StationFingerprint | null, at: Date): ConfigPullRequest {
+  closeIfStale(live: LiveAgainstChange | null, at: Date): ConfigPullRequest {
     const { stage } = this.state;
 
     return isStageAt(
@@ -729,6 +767,7 @@ export class ConfigPullRequest extends EventRecorder {
             kind: this.next('closeAsStale'),
             dueAt: at,
             closingBecause: 'stale',
+            movedFields: live?.movedFields ?? null,
           },
           retries: 0,
           updatedAt: at,
@@ -750,6 +789,7 @@ export class ConfigPullRequest extends EventRecorder {
             kind: this.next('closeAfterCanary'),
             dueAt: at,
             closingBecause: 'canary-failed',
+            movedFields: null,
           },
           retries: 0,
           updatedAt: at,
@@ -917,8 +957,12 @@ export class ConfigPullRequest extends EventRecorder {
 
     const closedAs: ClosedAs =
       from.kind === 'closing'
-        ? { closedBecause: from.closingBecause, closeFailure }
-        : { closedBecause: 'by-person', closeFailure: null };
+        ? {
+            closedBecause: from.closingBecause,
+            closeFailure,
+            movedFields: from.movedFields,
+          }
+        : { closedBecause: 'by-person', closeFailure: null, movedFields: null };
     const closed = this.with({
       stage: { ...onHost, ...closedAs, kind: this.next(event) },
       updatedAt: at,

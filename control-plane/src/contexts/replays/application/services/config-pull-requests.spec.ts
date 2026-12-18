@@ -14,7 +14,7 @@ import type {
 } from '@replays/application/ports/station-source-editor.port';
 import {
   CloseStaleConfigPullRequests,
-  STALE_COMMENT,
+  staleCommentOf,
 } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { ConfigReverts } from '@replays/application/services/config-reverts.service';
 import { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
@@ -67,6 +67,7 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -79,6 +80,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
@@ -324,6 +326,8 @@ const following = () =>
   new FollowConfigPullRequests(
     pullRequests,
     suppliers.configs,
+    memory.searchRepository,
+    memory.candidateRepository,
     TRANSACTION,
     clock,
   );
@@ -357,11 +361,28 @@ const reconciling = () =>
     { mergedLater: async () => {} },
   );
 
-const liveIs = (fingerprint: StationFingerprint) => {
+// The pick writes the station's prompt over the seed's; the live config may change fields of its own.
+const TERSE_PROMPT = 'Be terse.';
+
+const liveIs = (fingerprint: StationFingerprint, fields: Block = {}) => {
   const live = liveFrom(suppliers.configs);
 
-  suppliers.configs.live = async () => ({ ...(await live()), fingerprint });
+  suppliers.configs.live = async () => {
+    const read = await live();
+
+    return {
+      ...read,
+      fingerprint,
+      block: StationBlock.of({ ...read.block.value, ...fields }),
+    };
+  };
 };
+
+const MOVED_ON = StationFingerprint.of('c'.repeat(64));
+
+// Someone changed the prompt the pick writes.
+const liveMovedOn = () =>
+  liveIs(MOVED_ON, { prompt: 'Build it, differently.' });
 
 const onHost = (
   over: {
@@ -421,7 +442,9 @@ beforeEach(() => {
   memory.searches.set(search.id.value, search);
   for (const each of [
     candidateOf('live', search.seed.candidateId.value),
-    candidateOf('searched', TERSE.value, null, null, PROPOSED),
+    candidateOf('searched', TERSE.value, null, null, PROPOSED, [], {
+      prompt: TERSE_PROMPT,
+    }),
   ]) {
     memory.candidates.set(each.id.value, each);
   }
@@ -834,7 +857,7 @@ describe('following a config pull request after it opened', () => {
 
   it('closes it on GitHub, then comments, once the live config changed to another one', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
 
     expect(only()).toMatchObject({
@@ -858,12 +881,17 @@ describe('following a config pull request after it opened', () => {
       closeFailure: null,
     });
     expect(configs.closings).toEqual([1]);
-    expect(configs.comments).toEqual([{ number: 1, body: STALE_COMMENT }]);
+    expect(configs.comments).toEqual([
+      {
+        number: 1,
+        body: "Spotlight closed this pull request: the station's live `prompt` changed after the search behind it started.",
+      },
+    ]);
   });
 
   it('records the merge instead of closing when GitHub says the pull request already merged', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
     configs.statuses.set(1, { state: 'merged', closedAt: later(50) });
     await closing().processDue();
@@ -874,7 +902,7 @@ describe('following a config pull request after it opened', () => {
 
   it('records the close without closing again when GitHub says the pull request already closed', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
     configs.statuses.set(1, { state: 'closed', closedAt: later(50) });
     await closing().processDue();
@@ -885,7 +913,7 @@ describe('following a config pull request after it opened', () => {
 
   it('closes as stale with the failure recorded when GitHub refuses the close for good', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
     configs.closeFailing = new ConfigRepositoryError(
       'repository-unreachable',
@@ -901,7 +929,7 @@ describe('following a config pull request after it opened', () => {
 
   it('closes as stale with the failure recorded after the last transient failure', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
     configs.closeFailing = new Error('GitHub is down');
 
@@ -919,7 +947,7 @@ describe('following a config pull request after it opened', () => {
 
   it('records the close even when the comment fails', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
     configs.commentFailing = new Error('GitHub is down');
     await closing().processDue();
@@ -934,14 +962,66 @@ describe('following a config pull request after it opened', () => {
 
   it('closes it as stale once it opens when the live config changed while it was opening', async () => {
     await pick();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await opening().processDue();
     await following().check(only().id);
 
     expect(only()).toMatchObject({
       current: 'closing',
       closedBecause: 'stale',
+      movedFields: ['prompt'],
     });
+  });
+
+  it('keeps it open when a team changed only fields it leaves alone before it opened, as the judge claims of R11-P2-95', async () => {
+    await pick();
+    liveIs(MOVED_ON, {
+      judge: { claims: ['The change keeps the build green.'] },
+    });
+    await opening().processDue();
+    await following().check(only().id);
+    await following().lineChanged(STATION_VIEW.lineId);
+    await closing().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened', movedFields: null });
+    expect(configs.closings).toEqual([]);
+    expect(configs.comments).toEqual([]);
+  });
+
+  it('keeps it open when the live config changed only fields it leaves alone after it opened', async () => {
+    await opened();
+    liveIs(MOVED_ON, { tools: ['checks'] });
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(only().current).toBe('opened');
+  });
+
+  it('keeps it open when the live config already writes its prompt, whatever else changed', async () => {
+    await opened();
+    liveIs(MOVED_ON, { prompt: TERSE_PROMPT, tools: ['checks'] });
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(only().current).toBe('opened');
+  });
+
+  it('closes it as stale on any other live config when the seed or pick of its search is gone', async () => {
+    await opened();
+    memory.candidates.delete(TERSE.value);
+    liveIs(MOVED_ON, { tools: ['checks'] });
+    await following().lineChanged(STATION_VIEW.lineId);
+    await closing().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'closed',
+      closedBecause: 'stale',
+      movedFields: null,
+    });
+    expect(configs.comments).toEqual([
+      { number: 1, body: staleCommentOf(only()) },
+    ]);
+    expect(staleCommentOf(only())).toBe(
+      "Spotlight closed this pull request: the station's live config changed after the search behind it started.",
+    );
   });
 
   it('keeps it open when the live config became the one it proposes, and records the merge after', async () => {
@@ -959,7 +1039,7 @@ describe('following a config pull request after it opened', () => {
 
   it('records a merge that arrives after a stale close', async () => {
     await opened();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
     await closing().processDue();
     await closedOnHost(true);
@@ -979,7 +1059,7 @@ describe('following a config pull request after it opened', () => {
       revert: null,
     });
 
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await following().lineChanged(STATION_VIEW.lineId);
 
     expect(only().revert).toBeNull();
@@ -1253,7 +1333,7 @@ describe('following a config pull request after it opened', () => {
     ).toEqual([PROPOSED]);
 
     fresh();
-    liveIs(StationFingerprint.of('c'.repeat(64)));
+    liveMovedOn();
     await schedules().reverted(reverted);
 
     expect(

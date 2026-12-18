@@ -28,6 +28,7 @@ export interface StoredConfigPullRequestStage {
   readonly checkedAt: Date | null;
   readonly closedBecause: ConfigPullRequestCloseReason | null;
   readonly closeFailure: ConfigPullRequestReason | null;
+  readonly movedFields: readonly string[] | null;
   readonly reason: ConfigPullRequestReason | null;
   readonly dueAt: Date | null;
   readonly blockedSince: Date | null;
@@ -45,6 +46,9 @@ const CLOSE_FAILURE = 'records a close failure only once it closed as stale';
 
 const CLOSE_REASON =
   'says why it closed when, and only when, it closes or closed';
+
+const MOVED_FIELDS =
+  'names the fields the live config moved on from only once it closes, or closed, as stale';
 
 const REASON = 'says why when, and only when, it failed or is blocked';
 
@@ -124,19 +128,30 @@ const dueAtOf = (stored: Stored): Date => {
   return stored.dueAt;
 };
 
+const movedFieldsOf = (stored: Stored): readonly string[] | null => {
+  refuseIf(
+    stored.movedFields !== null &&
+      (stored.closedBecause !== 'stale' || stored.movedFields.length === 0),
+    MOVED_FIELDS,
+  );
+
+  return stored.movedFields;
+};
+
 const closedAsOf = (stored: Stored): ClosedAs => {
   const { closedBecause, closeFailure } = stored;
+  const movedFields = movedFieldsOf(stored);
 
   switch (closedBecause) {
     case 'stale':
     case 'canary-failed':
-      return { closedBecause, closeFailure };
+      return { closedBecause, closeFailure, movedFields };
     case 'by-person':
       if (closeFailure !== null) {
         throw inconsistent(CLOSE_FAILURE);
       }
 
-      return { closedBecause, closeFailure };
+      return { closedBecause, closeFailure, movedFields: null };
     case null:
       throw inconsistent(CLOSE_REASON);
   }
@@ -166,6 +181,9 @@ export const configPullRequestStageOf = (
   }
   if (state !== 'blocked') {
     refuseIf(stored.blockedSince !== null, BLOCKED);
+  }
+  if (state !== 'closing' && state !== 'closed') {
+    refuseIf(stored.movedFields !== null, MOVED_FIELDS);
   }
 
   switch (state) {
@@ -234,6 +252,7 @@ export const configPullRequestStageOf = (
         ...onHost,
         dueAt: dueAtOf(stored),
         closingBecause: closedBecause,
+        movedFields: movedFieldsOf(stored),
       };
     }
     case 'closed': {

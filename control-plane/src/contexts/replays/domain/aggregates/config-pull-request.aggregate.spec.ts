@@ -35,6 +35,11 @@ const BASED_ON = StationFingerprint.of('d'.repeat(64));
 
 const ELSEWHERE = StationFingerprint.of('c'.repeat(64));
 
+const liveAt = (
+  fingerprint: StationFingerprint,
+  movedFields: readonly string[] | null = null,
+) => ({ fingerprint, movedFields });
+
 const LINK = PullRequestUrl.of('https://github.com/acme/platform/pull/7');
 
 const OPENED = {
@@ -280,7 +285,7 @@ describe('ConfigPullRequest', () => {
     };
 
     const closing = () => {
-      const pullRequest = opened().closeIfStale(ELSEWHERE, later(6));
+      const pullRequest = opened().closeIfStale(liveAt(ELSEWHERE), later(6));
 
       pullRequest.pullEvents();
 
@@ -302,12 +307,43 @@ describe('ConfigPullRequest', () => {
     it('stays open while the live config is the one it was based on, or the one it proposes', () => {
       const pullRequest = opened();
 
-      expect(pullRequest.closeIfStale(BASED_ON, later(6))).toBe(pullRequest);
-      expect(pullRequest.closeIfStale(PROPOSED, later(6))).toBe(pullRequest);
+      expect(pullRequest.closeIfStale(liveAt(BASED_ON), later(6))).toBe(
+        pullRequest,
+      );
+      expect(pullRequest.closeIfStale(liveAt(PROPOSED), later(6))).toBe(
+        pullRequest,
+      );
     });
 
-    it('is due to close as stale, and still open for its station, when the live config changed to another one or the station is gone', () => {
-      for (const live of [ELSEWHERE, null]) {
+    it('stays open when the live config changed only fields it leaves alone, before or after it opened (R11-P2-95)', () => {
+      const pullRequest = opened();
+
+      expect(pullRequest.isStale(liveAt(ELSEWHERE, []))).toBe(false);
+      expect(pullRequest.closeIfStale(liveAt(ELSEWHERE, []), later(6))).toBe(
+        pullRequest,
+      );
+    });
+
+    it('is due to close as stale, naming them, once the live config moved on from fields it writes', () => {
+      const stale = opened().closeIfStale(
+        liveAt(ELSEWHERE, ['prompt', 'tools']),
+        later(6),
+      );
+
+      expect(stale).toMatchObject({
+        current: 'closing',
+        closedBecause: 'stale',
+        movedFields: ['prompt', 'tools'],
+      });
+      expect(stale.closed(later(7))).toMatchObject({
+        current: 'closed',
+        closedBecause: 'stale',
+        movedFields: ['prompt', 'tools'],
+      });
+    });
+
+    it('is due to close as stale, and still open for its station, when the live config changed to another one and Spotlight cannot tell which fields it writes, or the station is gone', () => {
+      for (const live of [liveAt(ELSEWHERE), null]) {
         const stale = opened().closeIfStale(live, later(6));
 
         expect(stale).toMatchObject({
@@ -455,7 +491,7 @@ describe('ConfigPullRequest', () => {
       expect(closed.recordHostClose({ merged: false, at: later(10) })).toBe(
         closed,
       );
-      expect(merged.closeIfStale(ELSEWHERE, later(10))).toBe(merged);
+      expect(merged.closeIfStale(liveAt(ELSEWHERE), later(10))).toBe(merged);
     });
 
     it('reopens once it closed, saying why it had closed, and ignores a reopen otherwise', () => {

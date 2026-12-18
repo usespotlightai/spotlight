@@ -43,6 +43,7 @@ const NOTHING = {
   checkedAt: null,
   closedBecause: null,
   closeFailure: null,
+  movedFields: null,
   reason: null,
   dueAt: null,
   blockedSince: null,
@@ -90,7 +91,17 @@ describe('configPullRequestStageOf', () => {
       ...ON_HOST,
       dueAt: AT,
       closingBecause: 'stale',
+      movedFields: null,
     });
+    expect(
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closing',
+        closedBecause: 'stale',
+        movedFields: ['tools'],
+        dueAt: AT,
+      }),
+    ).toMatchObject({ kind: 'closing', movedFields: ['tools'] });
     expect(
       configPullRequestStageOf({
         ...opened,
@@ -135,6 +146,7 @@ describe('configPullRequestStageOf', () => {
       ...ON_HOST,
       closedBecause: 'stale',
       closeFailure: REASON,
+      movedFields: null,
     });
     expect(
       configPullRequestStageOf({
@@ -147,6 +159,7 @@ describe('configPullRequestStageOf', () => {
       ...ON_HOST,
       closedBecause: 'by-person',
       closeFailure: null,
+      movedFields: null,
     });
     expect(
       configPullRequestStageOf({ ...NOTHING, state: 'failed', reason: REASON }),
@@ -223,6 +236,41 @@ describe('configPullRequestStageOf', () => {
         state: 'closing',
         closedBecause: 'by-person',
         dueAt: AT,
+      }),
+    ).toThrow(problem);
+  });
+
+  it('refuses the fields the live config moved on from unless it closes, or closed, as stale', () => {
+    const problem = refusal(
+      'names the fields the live config moved on from only once it closes, or closed, as stale',
+    );
+
+    expect(() =>
+      configPullRequestStageOf({ ...opened, movedFields: ['tools'] }),
+    ).toThrow(problem);
+    expect(() =>
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closed',
+        closedBecause: 'by-person',
+        movedFields: ['tools'],
+      }),
+    ).toThrow(problem);
+    expect(() =>
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closing',
+        closedBecause: 'canary-failed',
+        movedFields: ['tools'],
+        dueAt: AT,
+      }),
+    ).toThrow(problem);
+    expect(() =>
+      configPullRequestStageOf({
+        ...opened,
+        state: 'closed',
+        closedBecause: 'stale',
+        movedFields: [],
       }),
     ).toThrow(problem);
   });

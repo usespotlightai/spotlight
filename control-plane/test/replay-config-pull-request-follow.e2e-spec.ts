@@ -11,10 +11,7 @@ import {
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
-import {
-  CloseStaleConfigPullRequests,
-  STALE_COMMENT,
-} from '@replays/application/services/close-stale-config-pull-requests.service';
+import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import {
@@ -456,7 +453,12 @@ describe('following a config pull request after it opened', () => {
       dueAt: null,
     });
     expect(github.closed.map((each) => each.number)).toEqual([21]);
-    expect(github.comments).toEqual([{ number: 21, body: STALE_COMMENT }]);
+    expect(github.comments).toEqual([
+      {
+        number: 21,
+        body: "Spotlight closed this pull request: the station's live config changed after the search behind it started.",
+      },
+    ]);
 
     await closedOnGitHub(21, false);
 
