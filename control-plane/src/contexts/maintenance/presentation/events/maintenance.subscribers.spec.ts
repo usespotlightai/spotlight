@@ -601,6 +601,7 @@ const ENDED: RunEndedIntegrationEvent = {
   failure: null,
   exitCode: 0,
   message: null,
+  githubUnanswered: false,
   stopped: false,
   started: true,
   askedAPerson: true,

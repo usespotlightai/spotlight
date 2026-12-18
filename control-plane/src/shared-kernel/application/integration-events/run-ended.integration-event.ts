@@ -41,6 +41,8 @@ export type RunEndedIntegrationEvent = {
   readonly failure: string | null;
   readonly exitCode: number | null;
   readonly message: string | null;
+  // The run could not fetch because GitHub sent Spotlight no answer, not because of the repository.
+  readonly githubUnanswered: boolean;
   readonly stopped: boolean;
   readonly started: boolean;
   readonly askedAPerson: boolean;

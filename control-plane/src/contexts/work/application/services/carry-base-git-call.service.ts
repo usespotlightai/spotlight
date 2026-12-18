@@ -11,7 +11,7 @@ import type {
   HostCredential,
 } from '@work/application/ports/base-build-fetches.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
-import { unreachedAnswerFor } from '@work/application/services/github-unreached-answer';
+import { unansweredAnswerFor } from '@work/application/services/github-unanswered-answer';
 import { BaseBuildGitAccess } from '@work/domain/services/base-build-git-access';
 
 const UNKNOWN: BaseGitAnswerDto = { outcome: 'unknown' };
@@ -65,7 +65,7 @@ export class CarryBaseGitCall {
           headers: call.headers,
           body: call.body,
         })
-        .catch(unreachedAnswerFor);
+        .catch(unansweredAnswerFor);
 
       return {
         outcome: 'answered',

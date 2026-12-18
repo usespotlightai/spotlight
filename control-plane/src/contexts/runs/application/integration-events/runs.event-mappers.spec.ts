@@ -59,6 +59,47 @@ describe('RUNS_EVENT_MAPPERS', () => {
     ]);
   });
 
+  // Work decides its task note from this field, not from the run's wording (R11-P1-94).
+  it.each([
+    [
+      "git fetch in qa-tidepool: exit status 128: remote: Spotlight could not reach GitHub.\nfatal: unable to access 'http://control-plane:3000/api/git/run_1/qa-tidepool/': The requested URL returned error: 502",
+      true,
+    ],
+    ['fatal: The requested URL returned error: 403', false],
+  ])(
+    'publishes whether a run could not fetch because GitHub sent Spotlight no answer, for %j',
+    (detail, unanswered) => {
+      const [ended] = published(
+        new RunEnded(
+          RUN,
+          WORKSPACE,
+          SUBJECT,
+          RunOutcome.of({
+            exitCode: ExitCode.notRun(),
+            failed: true,
+            setupFailed: true,
+            unfetched: true,
+            detail,
+          }).after(4),
+          null,
+          null,
+          null,
+          RunAttempt.of(RUN, 1),
+          false,
+          true,
+          false,
+          ENDED_AT,
+          'turn',
+        ),
+      );
+
+      expect(ended).toMatchObject({
+        failure: 'unfetched',
+        githubUnanswered: unanswered,
+      });
+    },
+  );
+
   it('publishes the end of a task run, with its report, session and runner', () => {
     expect(
       published(
@@ -107,6 +148,7 @@ describe('RUNS_EVENT_MAPPERS', () => {
         failure: null,
         exitCode: 0,
         message: null,
+        githubUnanswered: false,
         stopped: false,
         started: true,
         askedAPerson: false,
@@ -390,6 +432,7 @@ describe('RUNS_EVENT_MAPPERS', () => {
         failure: null,
         exitCode: 0,
         message: null,
+        githubUnanswered: false,
         stopped: false,
         started: true,
         askedAPerson: true,

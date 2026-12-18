@@ -1,4 +1,3 @@
-import { saysGitHubUnreached } from '@shared-kernel/domain/github-unreached';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
@@ -172,7 +171,7 @@ export const HandoverFor = {
     if (outcome.failure?.code === 'unfetched') {
       return ResolvedHandover.failed(
         TaskNoteBody.of(
-          saysGitHubUnreached(outcome.message)
+          outcome.githubUnanswered
             ? 'Spotlight could not reach GitHub; answer the task to try again.'
             : 'Git kept failing to fetch the repository; answer the task to try again.',
         ),

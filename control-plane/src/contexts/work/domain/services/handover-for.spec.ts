@@ -627,19 +627,36 @@ describe('HandoverFor, for a run GitHub kept refusing to fetch for', () => {
   });
 });
 
-describe('HandoverFor.outcome of a run that could not fetch because Spotlight could not reach GitHub', () => {
+describe('HandoverFor.outcome of a run that could not fetch because GitHub sent Spotlight no answer', () => {
   it('says Spotlight, not the repository, was cut off (R11-P1-94)', () => {
     const handover = HandoverFor.outcome(
       RunResult.of({
         exitCode: -1,
         failure: 'unfetched',
         message: 'Spotlight could not reach GitHub in 4 tries.',
+        githubUnanswered: true,
         stopped: false,
       }),
     );
 
     expect(handover.body.value).toBe(
       'Spotlight could not reach GitHub; answer the task to try again.',
+    );
+  });
+
+  it('goes by what runs said, not by the words of the run’s message', () => {
+    const handover = HandoverFor.outcome(
+      RunResult.of({
+        exitCode: -1,
+        failure: 'unfetched',
+        message: 'Spotlight could not reach GitHub in 4 tries.',
+        githubUnanswered: false,
+        stopped: false,
+      }),
+    );
+
+    expect(handover.body.value).toBe(
+      'Git kept failing to fetch the repository; answer the task to try again.',
     );
   });
 });

@@ -39,12 +39,13 @@ export class HealthController {
   @ApiOkResponse({ type: HealthResponseDto })
   @ApiServiceUnavailableResponse({ type: HealthResponseDto })
   handle(@Res({ passthrough: true }) res: Response): HealthResponseDto {
-    const stuck = this.resolution.stuck();
+    const since = this.resolution.stuckSince();
+    const stuck = since !== null;
 
-    if (stuck && !this.#stuck) {
+    if (since !== null && !this.#stuck) {
       this.logger.error(
-        {},
-        'Name lookups are stuck in this process; it reports itself unhealthy',
+        { since: since.toISOString() },
+        `Name lookups have been stuck in this process since ${since.toISOString()}; it reports itself unhealthy`,
       );
     }
     this.#stuck = stuck;

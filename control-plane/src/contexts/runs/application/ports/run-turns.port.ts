@@ -9,6 +9,7 @@ interface TurnOutcomeFacts {
   readonly exitCode: number;
   readonly failure: string | null;
   readonly message: string | null;
+  readonly githubUnanswered: boolean;
   readonly stopped: boolean;
 }
 

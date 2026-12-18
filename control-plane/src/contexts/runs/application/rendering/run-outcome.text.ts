@@ -1,3 +1,7 @@
+import {
+  GITHUB_UNANSWERED_CLAUSE,
+  githubUnansweredFetch,
+} from '@runs/application/contracts/github-unanswered-fetch.contract';
 import type { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 
 export const runOutcomeText = (outcome: RunOutcome): string | null => {
@@ -13,8 +17,8 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
     case 'runner-lost':
       return `No runner finished the run after ${outcome.attempts} attempts.`;
     case 'unfetched': {
-      const who = outcome.unreachedGitHub
-        ? 'Spotlight could not reach GitHub'
+      const who = githubUnansweredFetch(outcome)
+        ? GITHUB_UNANSWERED_CLAUSE
         : 'Git could not fetch the repository';
 
       return outcome.attempts === null

@@ -1,3 +1,4 @@
+import { githubUnansweredFetch } from '@runs/application/contracts/github-unanswered-fetch.contract';
 import { runOutcomeText } from '@runs/application/rendering/run-outcome.text';
 import type { RunCancelled } from '@runs/domain/events/run-cancelled.event';
 import type { RunEnded } from '@runs/domain/events/run-ended.event';
@@ -45,6 +46,7 @@ interface Ending {
   readonly failure: string | null;
   readonly exitCode: number | null;
   readonly message: string | null;
+  readonly githubUnanswered: boolean;
   readonly stopped: boolean;
   readonly handsOver: boolean;
   readonly reported: boolean;
@@ -57,6 +59,7 @@ interface Ending {
 const NOT_REPORTED = {
   exitCode: null,
   message: null,
+  githubUnanswered: false,
   stopped: false,
   handsOver: false,
   reported: false,
@@ -80,6 +83,7 @@ const requestedRunEnded = (
   failure: ending.failure,
   exitCode: ending.exitCode,
   message: ending.message,
+  githubUnanswered: ending.githubUnanswered,
   stopped: ending.stopped,
   started: event.started,
   askedAPerson: event.asked,
@@ -139,6 +143,7 @@ export const RUNS_EVENT_MAPPERS = [
       failure: event.outcome.failure?.code ?? null,
       exitCode: event.outcome.exitCode.value,
       message: runOutcomeText(event.outcome),
+      githubUnanswered: githubUnansweredFetch(event.outcome),
       stopped: event.outcome.stopped,
       handsOver: event.outcome.handsOver,
       reported: event.reported,

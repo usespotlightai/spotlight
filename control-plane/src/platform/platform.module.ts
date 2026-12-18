@@ -329,6 +329,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
   ],
   exports: [
     DEPLOYMENT_HOSTS,
+    HostResolution,
     OutboundGuard,
     RedisConnection,
     Instance,

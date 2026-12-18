@@ -20,7 +20,7 @@ import type {
   ReviewWorkAccessPort,
   LeasedReviewWork,
 } from '@work/application/ports/review-work-access.port';
-import { unreachedAnswerFor } from '@work/application/services/github-unreached-answer';
+import { unansweredAnswerFor } from '@work/application/services/github-unanswered-answer';
 import type { RunWork } from '@work/application/services/run-work';
 import type {
   CheckedRepository,
@@ -109,7 +109,7 @@ export class CarryGitCall {
       })
       .catch((error: unknown) => {
         unknown();
-        return unreachedAnswerFor(error);
+        return unansweredAnswerFor(error);
       });
 
     const answer =

@@ -1,3 +1,4 @@
+import { githubUnansweredFetch } from '@runs/application/contracts/github-unanswered-fetch.contract';
 import type {
   HarnessHoldContract,
   HeldHarnessesPort,
@@ -148,6 +149,7 @@ const turnFactsOf = (run: Run): TurnFacts | null => {
           exitCode: run.outcome.exitCode.value,
           failure: run.outcome.failure?.code ?? null,
           message: runOutcomeText(run.outcome),
+          githubUnanswered: githubUnansweredFetch(run.outcome),
           stopped: run.outcome.stopped,
         },
         handover: turn.report.handover && {

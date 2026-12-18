@@ -28,6 +28,8 @@ interface ReportedOutcome {
   readonly exitCode: number | null;
   readonly failure: string | null;
   readonly message: string | null;
+  // Missing from an event published before runs said it.
+  readonly githubUnanswered?: boolean;
   readonly stopped: boolean;
 }
 
@@ -59,6 +61,7 @@ export const RunsTranslation = {
       exitCode: outcome.exitCode ?? -1,
       failure: RunsTranslation.failure(outcome.failure),
       message: outcome.message,
+      githubUnanswered: outcome.githubUnanswered ?? false,
       stopped: outcome.stopped,
     });
   },
