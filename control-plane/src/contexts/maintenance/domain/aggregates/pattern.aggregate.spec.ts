@@ -4228,7 +4228,12 @@ describe('a station pattern whose run config changed from outside its searches (
         { reason: 'This search needs 139.00 USD.', retryAt: at(1.5) },
         at(1),
       );
-  const waiting = () => refused().outsideChangeLive(SCHEDULED, [], at(3));
+  const waiting = () => refused().outsideChangeLive(SCHEDULED, [], null, at(3));
+  // The station's live run config, made by the scheduled search's pull request.
+  const liveOn = (
+    fingerprint: string | null,
+    aim: readonly PatternId[] | null = null,
+  ) => ({ fingerprint, searchId: SCHEDULED.searchId, aim });
 
   it('waits a week at most on a scheduled search’s change, and keeps its notice open', () => {
     const watched = waiting();
@@ -4267,20 +4272,24 @@ describe('a station pattern whose run config changed from outside its searches (
   it('searches once the wait ends unmeasured, and the same change does not hold it again', () => {
     const watched = waiting();
 
-    expect(watched.outsideChangeFollowed('config_scheduled', at(8))).toBe(
-      watched,
-    );
+    expect(
+      watched.outsideChangeFollowed(liveOn('config_scheduled'), at(8)),
+    ).toBe(watched);
 
-    const ended = watched.outsideChangeFollowed('config_scheduled', UNTIL);
+    const ended = watched.outsideChangeFollowed(
+      liveOn('config_scheduled'),
+      UNTIL,
+    );
 
     expect(ended.state).toBe('surfaced');
     expect(ended.outsideFix).toBeNull();
     expect(ended.searchesAutomatically(UNTIL)).toBe(true);
-    expect(ended.outsideChangeLive(SCHEDULED, [], at(10))).toBe(ended);
+    expect(ended.outsideChangeLive(SCHEDULED, [], null, at(10))).toBe(ended);
 
     const later = ended.outsideChangeLive(
       { ...SCHEDULED, fingerprint: 'config_later', liveSince: at(10) },
       [],
+      null,
       at(10),
     );
 
@@ -4291,14 +4300,14 @@ describe('a station pattern whose run config changed from outside its searches (
     const watched = waiting();
 
     for (const live of ['config_found', 'config_other']) {
-      const reverted = watched.outsideChangeFollowed(live, at(4));
+      const reverted = watched.outsideChangeFollowed(liveOn(live), at(4));
 
       expect(reverted.state).toBe('surfaced');
       expect(reverted.searchesAutomatically(at(4))).toBe(true);
     }
 
     // A station Spotlight cannot read waits out the week.
-    expect(watched.outsideChangeFollowed(null, at(4))).toBe(watched);
+    expect(watched.outsideChangeFollowed(liveOn(null), at(4))).toBe(watched);
   });
 
   it('searches again when it recurs on the runs after the change, or measures worse', () => {
@@ -4316,7 +4325,7 @@ describe('a station pattern whose run config changed from outside its searches (
 
   it('settles a usage pattern by its measure on the runs after the change, and not by an end of comparable runs', () => {
     const change = { ...SCHEDULED, pullRequest: null, searchId: null };
-    const watched = found().outsideChangeLive(change, [], at(3));
+    const watched = found().outsideChangeLive(change, [], null, at(3));
 
     expect(watched.state).toBe('fixing');
     expect(watched.fixRunsSince).toEqual(change.liveSince);
@@ -4342,33 +4351,78 @@ describe('a station pattern whose run config changed from outside its searches (
     const pattern = refused();
 
     expect(
-      pattern.outsideChangeLive({ ...SCHEDULED, liveSince: NOW }, [], at(3)),
+      pattern.outsideChangeLive(
+        { ...SCHEDULED, liveSince: NOW },
+        [],
+        null,
+        at(3),
+      ),
     ).toBe(pattern);
     expect(
       pattern.outsideChangeLive(
         { ...SCHEDULED, basedOn: 'config_scheduled' },
         [],
+        null,
         at(3),
       ),
     ).toBe(pattern);
     expect(
-      pattern.outsideChangeLive(SCHEDULED, [pattern.searchAsk], at(3)),
+      pattern.outsideChangeLive(SCHEDULED, [pattern.searchAsk], null, at(3)),
     ).toBe(pattern);
 
     const claimed = surfacedStation().claimedForSearch(at(1));
 
-    expect(claimed.outsideChangeLive(SCHEDULED, [], at(3))).toBe(claimed);
+    expect(claimed.outsideChangeLive(SCHEDULED, [], null, at(3))).toBe(claimed);
 
     const codebase = surfaced();
 
-    expect(codebase.outsideChangeLive(SCHEDULED, [], at(3))).toBe(codebase);
+    expect(codebase.outsideChangeLive(SCHEDULED, [], null, at(3))).toBe(
+      codebase,
+    );
 
     const ranOnIt = surfacedStation()
       .filed({ kind: 'search' }, at(1))
       .searchEnded('No candidate beat the live config.', at(2.5));
 
     expect(ranOnIt.state).toBe('surfaced');
-    expect(ranOnIt.outsideChangeLive(SCHEDULED, [], at(3))).toBe(ranOnIt);
+    expect(ranOnIt.outsideChangeLive(SCHEDULED, [], null, at(3))).toBe(ranOnIt);
+  });
+
+  it('takes a search’s change only when the search aimed at it, and leaves one it waits on aimed elsewhere at once (R11-P1-102)', () => {
+    const elsewhere = [PatternId.of('pattern_bash')];
+    const pattern = refused();
+
+    expect(
+      pattern.outsideChangeLive(SCHEDULED, elsewhere, elsewhere, at(3)),
+    ).toBe(pattern);
+    expect(
+      pattern.outsideChangeLive(SCHEDULED, [], [pattern.id], at(3))
+        .waitsOnOutsideChange,
+    ).toBe(true);
+
+    const released = waiting().outsideChangeFollowed(
+      liveOn('config_scheduled', elsewhere),
+      at(4),
+    );
+
+    expect(released.state).toBe('surfaced');
+    expect(released.searchesAutomatically(at(4))).toBe(true);
+    expect(released.outsideChangeLive(SCHEDULED, [], null, at(5))).toBe(
+      released,
+    );
+    expect(
+      waiting().outsideChangeFollowed(
+        liveOn('config_scheduled', [waiting().id]),
+        at(4),
+      ).waitsOnOutsideChange,
+    ).toBe(true);
+    // The aim of another search's change, as one live after it, is not this change's.
+    expect(
+      waiting().outsideChangeFollowed(
+        { ...liveOn('config_scheduled', elsewhere), searchId: 'search_other' },
+        at(4),
+      ).waitsOnOutsideChange,
+    ).toBe(true);
   });
 
   it('keeps its own search’s fix as #1421 settles it', () => {
@@ -4381,7 +4435,7 @@ describe('a station pattern whose run config changed from outside its searches (
       liveSince: at(1),
     });
 
-    expect(own.outsideChangeLive(SCHEDULED, [], at(3))).toBe(own);
+    expect(own.outsideChangeLive(SCHEDULED, [], null, at(3))).toBe(own);
     expect(own.outsideFix).toBeNull();
     expect(own.fixRunsSince).toEqual(at(1));
     expect(own.fixBasedOn).toBe('config_found');
@@ -4401,7 +4455,7 @@ describe('a station pattern whose run config changed from outside its searches (
     expect(own.state).toBe('fixing');
     expect(own.takesOutsideChange).toBe(false);
     expect(own.waitsOnOutsideChange).toBe(false);
-    expect(own.outsideChangeFollowed('config_other', at(30))).toBe(own);
+    expect(own.outsideChangeFollowed(liveOn('config_other'), at(30))).toBe(own);
 
     const reopened = own.changeJudged({
       kind: 'no-effect',
@@ -4415,7 +4469,9 @@ describe('a station pattern whose run config changed from outside its searches (
     expect(reopened.state).toBe('surfaced');
     expect(reopened.searchFix).not.toBeNull();
     expect(reopened.takesOutsideChange).toBe(false);
-    expect(reopened.outsideChangeLive(SCHEDULED, [], at(3))).toBe(reopened);
+    expect(reopened.outsideChangeLive(SCHEDULED, [], null, at(3))).toBe(
+      reopened,
+    );
   });
 
   it('rehydrates no outside change on a pattern about the code', () => {

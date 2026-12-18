@@ -1,4 +1,7 @@
-import type { LinesPort } from '@maintenance/application/ports/lines.port';
+import type {
+  LinesPort,
+  MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   StationLiveConfig,
@@ -37,9 +40,9 @@ const PULL_REQUEST = PullRequestUrl.of(
 );
 
 // r11-c's CHANGELOG pattern: about the station config, refused for budget.
-const refusedPattern = (): Pattern =>
+const refusedPattern = (id = 'pattern_changelog'): Pattern =>
   Pattern.ofCorrection({
-    id: PatternId.of('pattern_changelog'),
+    id: PatternId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     lineId: LINE,
@@ -67,6 +70,7 @@ const SCHEDULED: StationLiveConfig = {
     pullRequest: PULL_REQUEST,
     searchId: 'search_scheduled',
     liveSince: APPLIED,
+    askedBy: [],
   },
   searchedBy: [],
 };
@@ -92,6 +96,8 @@ const runOn = (
 
 const following = (input: {
   pattern: Pattern;
+  // The other patterns of the line.
+  others?: readonly Pattern[];
   live: StationLiveConfig | null;
   evidence: StationRun | null;
   // Newest first, as the station's runs are read.
@@ -103,12 +109,14 @@ const following = (input: {
   const saved: Pattern[] = [];
   const outside = new OutsideChanges(
     partial<PatternRepository>({
-      ofLine: async () => [input.pattern],
+      ofLine: async () => [input.pattern, ...(input.others ?? [])],
       save: async (pattern) => {
         saved.push(pattern);
       },
     }),
-    partial<LinesPort>({ all: async () => [] }),
+    partial<LinesPort>({
+      all: async () => [partial<MaintainedLine>({ id: LINE })],
+    }),
     partial<StationLiveConfigsPort>({ liveConfig: async () => input.live }),
     partial<StationRunsPort>({
       between: async (_, read) =>
@@ -294,5 +302,147 @@ describe('following outside changes of a line (R11-P2-82)', () => {
 
       expect(saved).toEqual([]);
     }
+  });
+});
+
+describe('a change of a search aimed at one pattern of the station (R11-P1-102)', () => {
+  // Search ca268b39 on r11-e asked for pattern f1392081 (Implementation calls bash), and its #1076 merged and was applied.
+  const AIMED_PULL_REQUEST = PullRequestUrl.of(
+    'https://github.com/acme/config/pull/1076',
+  );
+  const aimedAt = (askedBy: readonly PatternId[]): StationLiveConfig => ({
+    runFingerprint: 'config_bash',
+    change: {
+      pullRequest: AIMED_PULL_REQUEST,
+      searchId: 'search_bash',
+      liveSince: APPLIED,
+      askedBy,
+    },
+    searchedBy: askedBy,
+  });
+  const ASKER = 'pattern_bash';
+
+  it('leaves another pattern of the station to its own search: only the aimed pattern watches the change', async () => {
+    const asker = refusedPattern(ASKER);
+    // db3a1af6: the hand-written API spec, refused at the same station.
+    const other = refusedPattern('pattern_api_spec');
+    const { outside, saved } = following({
+      pattern: other,
+      others: [asker],
+      live: aimedAt([asker.id]),
+      evidence: runOn('config_found'),
+    });
+
+    await outside.lineChanged(LINE);
+
+    // Neither waits: the aimed one follows its own search's change, the other keeps its search's schedule.
+    expect(saved).toEqual([]);
+  });
+
+  it('has a pattern linked to the aimed one, or the one that claims its pull request, wait on the change', async () => {
+    const asker = refusedPattern(ASKER);
+    const linked = refusedPattern('pattern_linked').linkedTo(
+      asker,
+      'Both call bash.',
+      SEEN,
+    );
+    const linkedRun = following({
+      pattern: linked,
+      others: [asker],
+      live: aimedAt([asker.id]),
+      evidence: runOn('config_found'),
+    });
+
+    await linkedRun.outside.lineChanged(LINE);
+
+    expect(linkedRun.saved[0]?.waitsOnOutsideChange).toBe(true);
+    expect(linkedRun.saved[0]?.outsideFix?.searchId).toBe('search_bash');
+
+    // Its search's asks unread, the pattern whose fix is the pull request is the aim.
+    const claimer = partial<Pattern>({
+      id: PatternId.of(ASKER),
+      searchFix: {
+        pullRequest: AIMED_PULL_REQUEST,
+        mergedAt: APPLIED,
+        basedOn: null,
+        fingerprint: null,
+        liveSince: APPLIED,
+        verdict: null,
+      },
+      link: null,
+      searchedWith: null,
+      takesOutsideChange: false,
+      waitsOnOutsideChange: false,
+    });
+    const claimed = following({
+      pattern: refusedPattern('pattern_linked').linkedTo(
+        asker,
+        'Both call bash.',
+        SEEN,
+      ),
+      others: [claimer],
+      live: aimedAt([]),
+      evidence: runOn('config_found'),
+    });
+    const unrelated = following({
+      pattern: refusedPattern('pattern_api_spec'),
+      others: [claimer],
+      live: aimedAt([]),
+      evidence: runOn('config_found'),
+    });
+
+    await claimed.outside.lineChanged(LINE);
+    await unrelated.outside.lineChanged(LINE);
+
+    expect(claimed.saved[0]?.waitsOnOutsideChange).toBe(true);
+    expect(unrelated.saved).toEqual([]);
+  });
+
+  it('lets a pattern that waits on another pattern’s search’s change search at once, on the next sweep after deploy', async () => {
+    // As db3a1af6 waits on #1076 since before R11-P1-102: taken while no aim was read.
+    const { outside: before, saved: waited } = following({
+      pattern: refusedPattern('pattern_api_spec'),
+      live: aimedAt([]),
+      evidence: runOn('config_found'),
+    });
+
+    await before.lineChanged(LINE);
+
+    const waiting = itemAt(waited, 0);
+
+    expect(waiting?.waitsOnOutsideChange).toBe(true);
+
+    if (!waiting) {
+      return;
+    }
+
+    const asker = refusedPattern(ASKER);
+    const { outside, saved } = following({
+      pattern: waiting,
+      others: [asker],
+      live: aimedAt([asker.id]),
+      evidence: runOn('config_found'),
+    });
+
+    // The first sweep after the control plane starts.
+    await outside.processDue();
+
+    expect(saved[0]?.state).toBe('surfaced');
+    expect(saved[0]?.searchesAutomatically(NOW)).toBe(true);
+    expect(saved[0]?.outsideFix).toBeNull();
+  });
+
+  it('keeps a person’s change, which names no aim, holding every pattern of the station', async () => {
+    const asker = refusedPattern(ASKER);
+    const { outside, saved } = following({
+      pattern: refusedPattern('pattern_api_spec'),
+      others: [asker],
+      live: { ...BY_HAND, searchedBy: [asker.id] },
+      evidence: runOn('config_found'),
+    });
+
+    await outside.lineChanged(LINE);
+
+    expect(saved[0]?.waitsOnOutsideChange).toBe(true);
   });
 });

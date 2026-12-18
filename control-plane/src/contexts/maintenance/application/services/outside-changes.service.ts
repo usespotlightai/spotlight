@@ -18,7 +18,11 @@ import {
   earlyWindowsOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { CONFIG_BEFORE_FIX_WITHIN_MS } from '@maintenance/domain/services/config-fix';
-import { firstRunOn } from '@maintenance/domain/services/outside-change';
+import {
+  firstRunOn,
+  outsideChangeAimOf,
+} from '@maintenance/domain/services/outside-change';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -31,7 +35,27 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 const RUNS_READ_FOR_LIVE_SINCE = 200;
 
-// A station pattern whose station's run config changed from outside its own searches, after its evidence, has its search wait until the runs on the change measure it, for a week at most (R11-P2-82).
+interface StationLive {
+  readonly config: StationLiveConfig | null;
+  // The patterns of the line the live config's search aimed at, null when none (R11-P1-102).
+  readonly aim: readonly PatternId[] | null;
+}
+
+const liveOf = (
+  config: StationLiveConfig | null,
+  patterns: readonly Pattern[],
+): StationLive => ({
+  config,
+  aim: config?.change
+    ? outsideChangeAimOf(
+        config.change.askedBy,
+        config.change.pullRequest,
+        patterns,
+      )
+    : null,
+});
+
+// A station pattern whose station's run config changed from outside its own searches, after its evidence, has its search wait until the runs on the change measure it, for a week at most (R11-P2-82). A change of a search aimed at other patterns holds only those and the patterns linked to them (R11-P1-102).
 export class OutsideChanges implements PendingJobsPort {
   readonly name = 'Pattern outside changes';
 
@@ -74,25 +98,21 @@ export class OutsideChanges implements PendingJobsPort {
   }
 
   async lineChanged(lineId: LineId): Promise<void> {
-    const following = (await this.patterns.ofLine(lineId, 'skip')).filter(
+    const patterns = await this.patterns.ofLine(lineId, 'skip');
+    const following = patterns.filter(
       (each) => each.takesOutsideChange || each.waitsOnOutsideChange,
     );
-    const lives = new Map<string, StationLiveConfig | null>();
+    const lives = new Map<string, StationLive>();
 
     for (const pattern of following) {
       const stationId = pattern.searchedStation;
+      const live =
+        lives.get(stationId.value) ??
+        liveOf(await this.live.liveConfig(lineId, stationId), patterns);
 
-      if (!lives.has(stationId.value)) {
-        lives.set(
-          stationId.value,
-          await this.live.liveConfig(lineId, stationId),
-        );
-      }
+      lives.set(stationId.value, live);
 
-      const next = await this.followed(
-        pattern,
-        lives.get(stationId.value) ?? null,
-      );
+      const next = await this.followed(pattern, live.config, live.aim);
 
       if (next !== pattern) {
         await this.saved(next);
@@ -103,6 +123,7 @@ export class OutsideChanges implements PendingJobsPort {
   private async followed(
     pattern: Pattern,
     live: StationLiveConfig | null,
+    aim: readonly PatternId[] | null,
   ): Promise<Pattern> {
     const now = this.clock.now();
 
@@ -111,14 +132,20 @@ export class OutsideChanges implements PendingJobsPort {
         await this.verdictOf(pattern, now),
         now,
       );
-
-      return measured.outsideChangeFollowed(live?.runFingerprint ?? null, now);
+      return measured.outsideChangeFollowed(
+        {
+          fingerprint: live?.runFingerprint ?? null,
+          searchId: live?.change?.searchId ?? null,
+          aim,
+        },
+        now,
+      );
     }
 
     const change = live && (await this.changeOf(pattern, live, now));
 
     return change
-      ? pattern.outsideChangeLive(change, live.searchedBy, now)
+      ? pattern.outsideChangeLive(change, live.searchedBy, aim, now)
       : pattern;
   }
 
