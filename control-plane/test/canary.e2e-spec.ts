@@ -579,6 +579,51 @@ describe('a canary', () => {
     await canaryOn({ share: 0.3 });
   });
 
+  it('stops at once when the station’s live config changes while its pull request stays open, says so, and refuses to start on the new live config (R11-P2-95)', async () => {
+    await canaryOn({ share: 0.3 });
+    const pullRequest = await anOpenPullRequest('Build it, then rest.');
+    const canary = await started(pullRequest.id);
+    const agentPrompt =
+      firstOf(
+        await db
+          .select({ agentPrompt: schema.station.agentPrompt })
+          .from(schema.station)
+          .where(eq(schema.station.id, BUILD)),
+      )?.agentPrompt ?? null;
+
+    expect((await variantAtBuild())?.id).toBe(canary.canaryId);
+
+    await db
+      .update(schema.station)
+      .set({ agentPrompt: 'Build it, as the team now says.' })
+      .where(eq(schema.station.id, BUILD));
+    await app.get(ReadCanaries).lineChanged(LineId.of(DELIVERY));
+
+    expect(await canaryRead(canary.canaryId)).toMatchObject({
+      state: 'stopped',
+      ending: 'live-changed',
+    });
+    expect((await pullRequestRow(pullRequest.id))?.state).toBe('opened');
+    await eventually(async () => (await variantAtBuild()) === null, WITHIN);
+    await eventually(
+      async () =>
+        (await teamNotices()).some(
+          (each) =>
+            each.headline ===
+            "The canary stopped because the station's live config changed: merge or close the pull request",
+        ),
+      WITHIN,
+    );
+    await owner()
+      .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
+      .expect(409);
+
+    await db
+      .update(schema.station)
+      .set({ agentPrompt })
+      .where(eq(schema.station.id, BUILD));
+  });
+
   it('refuses to start where the station’s own volume cannot decide within the window, and says how long it would need', async () => {
     await canaryOn({ share: 0.3 });
     const pullRequest = await anOpenPullRequest('Build it, on a quiet day.');

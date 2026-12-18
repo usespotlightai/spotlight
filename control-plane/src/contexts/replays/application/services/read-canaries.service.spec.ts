@@ -141,3 +141,79 @@ describe('ReadCanaries', () => {
     ]);
   });
 });
+
+describe('ReadCanaries on a line change', () => {
+  const BASED_ON = StationFingerprint.of('c'.repeat(64));
+
+  const canaryOn = (id: string, lineId: string, stationId: string) => {
+    const stops: string[] = [];
+    const canary: Canary = partial<Canary>({
+      id: CanaryId.of(id),
+      pullRequestId: ConfigPullRequestId.of(`pr_${id}`),
+      basedOn: BASED_ON,
+      station: {
+        lineId: LineId.of(lineId),
+        stationId: StationId.of(stationId),
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+      },
+      stop: (because): Canary => {
+        stops.push(because);
+        return partial<Canary>({ id: CanaryId.of(id) });
+      },
+    });
+
+    return { canary, stops };
+  };
+
+  const changedAt = async (
+    running: readonly Canary[],
+    liveOf: (stationId: StationId) => StationFingerprint,
+  ) => {
+    const saved: string[] = [];
+
+    await new ReadCanaries(
+      partial<CanaryRepository>({
+        running: async () => running,
+        save: async (canary) => {
+          saved.push(canary.id.value);
+        },
+      }),
+      partial<ConfigPullRequestRepository>({
+        find: async () => partial<ConfigPullRequest>({ current: 'opened' }),
+      }),
+      partial<CanaryStationsPort>({
+        settingsOf: async () => partial<CanarySettings>({ enabled: true }),
+      }),
+      partial<StationConfigs>({
+        live: async (_lineId, stationId) =>
+          partial<LiveConfig>({ fingerprint: liveOf(stationId) }),
+      }),
+      partial<CanaryRunsPort>({}),
+      partial<RunSettlementsPort>({}),
+      partial<SearchRepository>({}),
+      partial<CanaryPatternsPort>({}),
+      partial<ClockPort>({ now: () => NOW }),
+      partial<LoggerPort>({ warn: () => undefined }),
+    ).lineChanged(LineId.of('line_1'));
+
+    return saved;
+  };
+
+  it('stops at once a canary whose station’s live config moved on while its pull request stayed open, and leaves the others running (R11-P2-95)', async () => {
+    const moved = canaryOn('moved', 'line_1', 'station_moved');
+    const kept = canaryOn('kept', 'line_1', 'station_kept');
+    const elsewhere = canaryOn('elsewhere', 'line_2', 'station_moved');
+    const saved = await changedAt(
+      [moved.canary, kept.canary, elsewhere.canary],
+      (stationId) =>
+        stationId.value === 'station_moved'
+          ? StationFingerprint.of('d'.repeat(64))
+          : BASED_ON,
+    );
+
+    expect(moved.stops).toEqual(['live-changed']);
+    expect([...kept.stops, ...elsewhere.stops]).toEqual([]);
+    expect(saved).toEqual(['moved']);
+  });
+});

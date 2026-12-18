@@ -22,7 +22,14 @@ const named = (fields: readonly string[]): string => {
     : quoted.join('');
 };
 
-// What changed, and when: a search's pick is set against the seed its search started from, any other against the live config it opened on.
+// Since when Spotlight can vouch for the change: a search's pick is set against the seed its search started from, a revert against the pick it undoes, any other against the live config it opened on.
+const SINCE = {
+  search: 'the search behind it started',
+  revert: 'the pick it undoes took effect',
+  judge: 'it opened',
+  ceiling: 'it opened',
+} as const;
+
 export const staleCommentOf = (pullRequest: ConfigPullRequest): string => {
   const fields = pullRequest.movedFields ?? [];
   const what =
@@ -30,9 +37,7 @@ export const staleCommentOf = (pullRequest: ConfigPullRequest): string => {
       ? `the station's live ${named(fields)}`
       : "the station's live config";
 
-  return pullRequest.origin.kind === 'search'
-    ? `Spotlight closed this pull request: ${what} changed after the search behind it started.`
-    : `Spotlight closed this pull request: ${what} changed after it opened.`;
+  return `Spotlight closed this pull request: ${what} changed after ${SINCE[pullRequest.origin.kind]}.`;
 };
 
 export const CANARY_FAILED_COMMENT =

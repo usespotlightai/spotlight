@@ -705,7 +705,10 @@ describe('StationChangeTests', () => {
     })
       .open(opened(7, 'd', 'e'), NOW)
       .recordHostClose({ merged: true, at: NOW })
-      .liveSeen(StationFingerprint.of('e'.repeat(64)), NOW);
+      .liveSeen(
+        { fingerprint: StationFingerprint.of('e'.repeat(64)), status: null },
+        NOW,
+      );
 
     await pullRequests.add(pick);
     await pullRequests.add(

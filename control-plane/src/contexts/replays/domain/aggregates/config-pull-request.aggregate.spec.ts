@@ -15,6 +15,7 @@ import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-re
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
 import { InvalidConfigPullRequestError } from '@replays/domain/exceptions/invalid-config-pull-request.error';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { ChangeStatus } from '@replays/domain/services/change-status';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
@@ -37,8 +38,12 @@ const ELSEWHERE = StationFingerprint.of('c'.repeat(64));
 
 const liveAt = (
   fingerprint: StationFingerprint,
-  movedFields: readonly string[] | null = null,
-) => ({ fingerprint, movedFields });
+  status: ChangeStatus | null = null,
+) => ({ fingerprint, status });
+
+const PENDING = { kind: 'pending' } as const;
+
+const LIVE = { kind: 'live' } as const;
 
 const LINK = PullRequestUrl.of('https://github.com/acme/platform/pull/7');
 
@@ -318,15 +323,15 @@ describe('ConfigPullRequest', () => {
     it('stays open when the live config changed only fields it leaves alone, before or after it opened (R11-P2-95)', () => {
       const pullRequest = opened();
 
-      expect(pullRequest.isStale(liveAt(ELSEWHERE, []))).toBe(false);
-      expect(pullRequest.closeIfStale(liveAt(ELSEWHERE, []), later(6))).toBe(
-        pullRequest,
-      );
+      expect(pullRequest.isStale(liveAt(ELSEWHERE, PENDING))).toBe(false);
+      expect(
+        pullRequest.closeIfStale(liveAt(ELSEWHERE, PENDING), later(6)),
+      ).toBe(pullRequest);
     });
 
     it('is due to close as stale, naming them, once the live config moved on from fields it writes', () => {
       const stale = opened().closeIfStale(
-        liveAt(ELSEWHERE, ['prompt', 'tools']),
+        liveAt(ELSEWHERE, { kind: 'drift', fields: ['prompt', 'tools'] }),
         later(6),
       );
 
@@ -556,20 +561,22 @@ describe('ConfigPullRequest', () => {
         revert: null,
       });
 
-      const applied = pullRequest.liveSeen(PROPOSED, later(10));
+      const applied = pullRequest.liveSeen(liveAt(PROPOSED), later(10));
 
       expect(applied.appliedAt).toEqual(later(10));
-      expect(applied.liveSeen(PROPOSED, later(11))).toBe(applied);
-      expect(pullRequest.liveSeen(BASED_ON, later(10))).toBe(pullRequest);
+      expect(applied.liveSeen(liveAt(PROPOSED), later(11))).toBe(applied);
+      expect(pullRequest.liveSeen(liveAt(BASED_ON), later(10))).toBe(
+        pullRequest,
+      );
       expect(pullRequest.liveSeen(null, later(10))).toBe(pullRequest);
     });
 
     it('is undone once an apply brings back the config it was based on after it took effect, and not by an unrelated config', () => {
-      const applied = merged().liveSeen(PROPOSED, later(10));
+      const applied = merged().liveSeen(liveAt(PROPOSED), later(10));
 
-      expect(applied.liveSeen(ELSEWHERE, later(11))).toBe(applied);
+      expect(applied.liveSeen(liveAt(ELSEWHERE), later(11))).toBe(applied);
 
-      const undone = applied.liveSeen(BASED_ON, later(12));
+      const undone = applied.liveSeen(liveAt(BASED_ON), later(12));
 
       expect(undone.revert).toEqual({ at: later(12), by: null, reason: null });
       expect(undone.pullEvents()).toEqual([
@@ -584,7 +591,30 @@ describe('ConfigPullRequest', () => {
           PROPOSED,
         ),
       ]);
-      expect(undone.liveSeen(PROPOSED, later(13))).toBe(undone);
+      expect(undone.liveSeen(liveAt(PROPOSED), later(13))).toBe(undone);
+    });
+
+    it('takes effect once every field it writes is live, though a team changed other fields before it merged, and is undone once they are back (R11-P2-95)', () => {
+      const pullRequest = merged();
+
+      expect(pullRequest.liveSeen(liveAt(ELSEWHERE, PENDING), later(10))).toBe(
+        pullRequest,
+      );
+
+      const applied = pullRequest.liveSeen(liveAt(ELSEWHERE, LIVE), later(10));
+
+      expect(applied).toMatchObject({ appliedAt: later(10), revertable: true });
+      expect(
+        applied.liveSeen(
+          liveAt(ELSEWHERE, { kind: 'drift', fields: ['tools'] }),
+          later(11),
+        ),
+      ).toBe(applied);
+
+      const undone = applied.liveSeen(liveAt(ELSEWHERE, PENDING), later(12));
+
+      expect(undone.revert).toEqual({ at: later(12), by: null, reason: null });
+      expect(undone.revertable).toBe(false);
     });
 
     it('records a revert pull request once, and only once merged', () => {
@@ -648,7 +678,7 @@ describe('ConfigPullRequest', () => {
       picked()
         .open(OPENED, later(5))
         .recordHostClose({ merged: true, at: later(9) })
-        .liveSeen(PROPOSED, later(10));
+        .liveSeen(liveAt(PROPOSED), later(10));
 
     const revertOf = (of: ConfigPullRequest) =>
       ConfigPullRequest.proposeRevert({
@@ -682,7 +712,7 @@ describe('ConfigPullRequest', () => {
         merged: true,
         at: later(9),
       });
-      const undone = live().liveSeen(BASED_ON, later(12));
+      const undone = live().liveSeen(liveAt(BASED_ON), later(12));
 
       for (const each of [unmerged, unapplied, undone]) {
         expect(each.revertable).toBe(false);

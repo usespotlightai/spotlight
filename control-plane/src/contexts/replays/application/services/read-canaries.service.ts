@@ -24,6 +24,7 @@ import {
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 const CANARY_READ_EVERY_MS = 10 * 60_000;
 
@@ -48,42 +49,33 @@ export class ReadCanaries implements PendingJobsPort {
     const now = this.clock.now();
 
     for (const canary of await this.canaries.running()) {
-      if (!this.due(canary, now)) {
-        continue;
+      if (this.due(canary, now)) {
+        await this.read(canary).catch((error: unknown) =>
+          this.warned(error, canary),
+        );
       }
+    }
+  }
 
-      await this.read(canary).catch((error: unknown) => {
-        if (!(error instanceof CanaryVersionConflictError)) {
-          this.logger.warn(
-            { err: error, canaryId: canary.id.value },
-            'A canary could not be read. Spotlight tries again later.',
-          );
-        }
-      });
+  // A canary's variant runs the whole block its pull request proposes, so a live change it was not proved on stops it at once, not at its next read: else its tasks would undo the team's newer live values (R11-P2-95).
+  async lineChanged(lineId: LineId): Promise<void> {
+    for (const canary of await this.canaries.running()) {
+      if (canary.station.lineId.equals(lineId)) {
+        await this.cutShort(canary).catch((error: unknown) =>
+          this.warned(error, canary),
+        );
+      }
     }
   }
 
   async read(canary: Canary): Promise<Canary> {
-    const now = this.clock.now();
-    const { lineId } = canary.station;
-    const { stationId } = canary.station;
-    const [pullRequest, settings, live] = await Promise.all([
-      this.pullRequests.find(canary.pullRequestId),
-      this.stations.settingsOf(lineId),
-      this.configs.live(lineId, stationId),
-    ]);
-    const ending = canaryCutShortBy({
-      pullRequest: pullRequest?.current ?? null,
-      canaryOn: settings?.enabled === true,
-      liveUnchanged: live?.fingerprint.equals(canary.basedOn) === true,
-    });
+    const stopped = await this.cutShort(canary);
 
-    if (ending) {
-      const stopped = canary.stop(ending, now);
-      await this.canaries.save(stopped);
+    if (stopped !== canary) {
       return stopped;
     }
 
+    const now = this.clock.now();
     const { runs, patternFrom } = await this.runsOf(canary);
     const read = canary.read(
       canaryReadingOf(
@@ -103,6 +95,38 @@ export class ReadCanaries implements PendingJobsPort {
 
     await this.canaries.save(read);
     return read;
+  }
+
+  private async cutShort(canary: Canary): Promise<Canary> {
+    const { lineId, stationId } = canary.station;
+    const [pullRequest, settings, live] = await Promise.all([
+      this.pullRequests.find(canary.pullRequestId),
+      this.stations.settingsOf(lineId),
+      this.configs.live(lineId, stationId),
+    ]);
+    const ending = canaryCutShortBy({
+      pullRequest: pullRequest?.current ?? null,
+      canaryOn: settings?.enabled === true,
+      liveUnchanged: live?.fingerprint.equals(canary.basedOn) === true,
+    });
+
+    if (!ending) {
+      return canary;
+    }
+
+    const stopped = canary.stop(ending, this.clock.now());
+
+    await this.canaries.save(stopped);
+    return stopped;
+  }
+
+  private warned(error: unknown, canary: Canary): void {
+    if (!(error instanceof CanaryVersionConflictError)) {
+      this.logger.warn(
+        { err: error, canaryId: canary.id.value },
+        'A canary could not be read. Spotlight tries again later.',
+      );
+    }
   }
 
   private due(canary: Canary, now: Date): boolean {

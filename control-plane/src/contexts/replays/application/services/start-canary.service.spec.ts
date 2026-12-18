@@ -64,6 +64,7 @@ const starting = (
   canaryCommitted: number,
   policy = POLICY,
   reading?: () => JudgeReading,
+  live = LIVE,
 ) =>
   new StartCanary(
     partial<CanaryRepository>({ runningAt: async () => null }),
@@ -84,7 +85,7 @@ const starting = (
     { find: async () => null },
     partial<StationConfigs>({
       live: async () =>
-        partial<LiveConfig>({ fingerprint: LIVE, search: policy }),
+        partial<LiveConfig>({ fingerprint: live, search: policy }),
     }),
     partial<LinesPort>({
       stationSettings: async () => partial<StationSettings>({ search: policy }),
@@ -116,6 +117,17 @@ const starting = (
   );
 
 describe('StartCanary', () => {
+  it('refuses to start on a live config its pull request was not proved on, though a change to fields it leaves alone kept the pull request open (R11-P2-95)', async () => {
+    expect(
+      await starting(
+        0,
+        POLICY,
+        undefined,
+        StationFingerprint.of('c'.repeat(64)),
+      ).start(ConfigPullRequestId.of('pr_1'), { by: 'spotlight' }),
+    ).toEqual({ outcome: 'refused', reason: 'live-changed', detail: null });
+  });
+
   it('refuses to start a canary while judging is held, so nothing is spent that cannot be judged', async () => {
     expect(
       await starting(0, POLICY, () => ({ status: 'unset' })).start(

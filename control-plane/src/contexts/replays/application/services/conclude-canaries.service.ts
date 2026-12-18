@@ -230,6 +230,12 @@ export class ConcludeCanaries {
             ));
         return;
       case 'stopped':
+        // A canary only runs on the live config it was proved on, and a pull request a live change kept open runs none again (R11-P2-95).
+        if (event.because === 'live-changed' && open) {
+          await notify(
+            "The canary stopped because the station's live config changed: merge or close the pull request",
+          );
+        }
         return;
     }
   }

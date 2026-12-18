@@ -4,7 +4,7 @@ import type {
 } from '@replays/application/services/station-configs.service';
 import type {
   ConfigPullRequest,
-  LiveAgainstChange,
+  LiveComparison,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
@@ -14,13 +14,14 @@ import type {
 } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
-  movedFields,
+  changeStatusOf,
+  pickChangeOf,
   type ProvedChange,
-} from '@replays/domain/services/moved-fields';
+  reverseOf,
+} from '@replays/domain/services/change-status';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
-import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -124,20 +125,20 @@ export class FollowConfigPullRequests {
       lineId,
       new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
     );
-    const live = new Map<string, StationFingerprint | null>();
+    const live = new Map<string, LiveConfig | null>();
 
     for (const pullRequest of merged) {
       const { stationId } = pullRequest.station;
 
       if (!live.has(stationId.value)) {
-        live.set(
-          stationId.value,
-          (await this.configs.live(lineId, stationId))?.fingerprint ?? null,
-        );
+        live.set(stationId.value, await this.configs.live(lineId, stationId));
       }
 
       const next = pullRequest.liveSeen(
-        live.get(stationId.value) ?? null,
+        await this.liveComparisonOf(
+          pullRequest,
+          live.get(stationId.value) ?? null,
+        ),
         this.clock.now(),
       );
 
@@ -158,7 +159,7 @@ export class FollowConfigPullRequests {
       const { lineId, stationId } = pullRequest.station;
       const live = await this.configs.live(lineId, stationId);
       const checked = pullRequest.closeIfStale(
-        live && (await this.against(pullRequest, live)),
+        await this.liveComparisonOf(pullRequest, live),
         this.clock.now(),
       );
 
@@ -168,19 +169,23 @@ export class FollowConfigPullRequests {
     });
   }
 
-  private async against(
+  private async liveComparisonOf(
     pullRequest: ConfigPullRequest,
-    live: LiveConfig,
-  ): Promise<LiveAgainstChange> {
+    live: LiveConfig | null,
+  ): Promise<LiveComparison | null> {
+    if (!live) {
+      return null;
+    }
+
     const change = await this.provedChangeOf(pullRequest);
 
     return {
       fingerprint: live.fingerprint,
-      movedFields: change && movedFields(change, live.block),
+      status: change && changeStatusOf(change, live.block),
     };
   }
 
-  // A search's pick writes its candidate over the seed it was tested against; a revert writes that seed back over the pick. Spotlight cannot tell what a judge proposal or a raised ceiling writes from the station block.
+  // Spotlight cannot tell what a judge proposal or a raised ceiling writes from the station block.
   private async provedChangeOf(
     pullRequest: ConfigPullRequest,
   ): Promise<ProvedChange | null> {
@@ -199,7 +204,7 @@ export class FollowConfigPullRequests {
         ? await this.pickOf(pick.searchId, pick.candidateId)
         : null;
 
-    return picked && { from: picked.to, to: picked.from };
+    return picked && reverseOf(picked);
   }
 
   private async pickOf(
@@ -208,18 +213,16 @@ export class FollowConfigPullRequests {
   ): Promise<ProvedChange | null> {
     const search = await this.searches.find(searchId);
 
-    if (!search) {
-      return null;
-    }
-
-    const found = await this.candidates.findMany([
-      search.seed.candidateId,
-      candidateId,
-    ]);
-    const seed = found.find((each) => each.id.equals(search.seed.candidateId));
-    const candidate = found.find((each) => each.id.equals(candidateId));
-
-    return seed && candidate ? { from: seed.block, to: candidate.block } : null;
+    return search
+      ? pickChangeOf(
+          search,
+          candidateId,
+          await this.candidates.findMany([
+            search.seed.candidateId,
+            candidateId,
+          ]),
+        )
+      : null;
   }
 
   private async blockedRetried(
@@ -243,7 +246,10 @@ export class FollowConfigPullRequests {
     const { lineId, stationId } = pullRequest.station;
     const live = await this.configs.live(lineId, stationId);
 
-    return pullRequest.liveSeen(live?.fingerprint ?? null, this.clock.now());
+    return pullRequest.liveSeen(
+      await this.liveComparisonOf(pullRequest, live),
+      this.clock.now(),
+    );
   }
 
   private async changed(

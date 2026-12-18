@@ -401,6 +401,34 @@ describe('following a config pull request after it opened', () => {
         return schedule?.rejected.length === 1 ? schedule : null;
       }, WITHIN),
     ).toMatchObject({ rejected: [opened.proposing] });
+
+    // Reopened, the pick closes as stale once the live prompt it writes moves on, and the comment names that field (R11-P2-95).
+    const agentPrompt =
+      firstOf(
+        await db
+          .select({ agentPrompt: schema.station.agentPrompt })
+          .from(schema.station)
+          .where(eq(schema.station.id, BUILD)),
+      )?.agentPrompt ?? null;
+
+    await reopenedOnGitHub(1);
+    await prompted('Build it, another way.\n');
+    await lineChanged();
+    await closedAfterJob(opened.id);
+
+    expect(await pullRequestRow(opened.id)).toMatchObject({
+      closedBecause: 'stale',
+      movedFields: ['prompt'],
+    });
+    expect(github.comments).toContainEqual({
+      number: 1,
+      body: "Spotlight closed this pull request: the station's live `prompt` changed after the search behind it started.",
+    });
+
+    await db
+      .update(schema.station)
+      .set({ agentPrompt })
+      .where(eq(schema.station.id, BUILD));
   }, 300_000);
 
   it('declines the pick of a search that finishes while a config pull request of its station is open, and tells nobody', async () => {

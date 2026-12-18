@@ -144,8 +144,9 @@ const closedAsOf = (stored: Stored): ClosedAs => {
 
   switch (closedBecause) {
     case 'stale':
-    case 'canary-failed':
       return { closedBecause, closeFailure, movedFields };
+    case 'canary-failed':
+      return { closedBecause, closeFailure, movedFields: null };
     case 'by-person':
       if (closeFailure !== null) {
         throw inconsistent(CLOSE_FAILURE);
@@ -247,12 +248,15 @@ export const configPullRequestStageOf = (
         throw inconsistent(CLOSE_REASON);
       }
 
+      const movedFields = movedFieldsOf(stored);
+
       return {
         kind: state,
         ...onHost,
         dueAt: dueAtOf(stored),
-        closingBecause: closedBecause,
-        movedFields: movedFieldsOf(stored),
+        ...(closedBecause === 'stale'
+          ? { closingBecause: closedBecause, movedFields }
+          : { closingBecause: closedBecause, movedFields: null }),
       };
     }
     case 'closed': {

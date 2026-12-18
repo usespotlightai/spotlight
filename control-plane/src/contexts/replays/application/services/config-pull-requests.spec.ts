@@ -1637,6 +1637,121 @@ describe('opening the pull request that raises a written ceiling (R11 F1)', () =
 });
 
 describe('opening the revert of a pick that made the station worse (R11-P3-45)', () => {
+  // A team's judge claims, changed after the search started: a field neither the pick nor its revert writes.
+  const OWN_CLAIMS = { judge: { claims: ['The build stays green.'] } };
+
+  const proposeRevert = async () => {
+    const pick = [...pullRequests.stored.values()].find(
+      (each) => each.reverts === null,
+    );
+
+    return new ConfigReverts(
+      pullRequests,
+      suppliers.lines,
+      IDS,
+      clock,
+      TRANSACTION,
+    ).propose({
+      workspaceId: STATION_VIEW.workspaceId.value,
+      pullRequest: present(present(pick).url).value,
+    });
+  };
+
+  const revertNow = () =>
+    present(
+      [...pullRequests.stored.values()].find((each) => each.reverts !== null),
+    );
+
+  const pickNow = () =>
+    present(
+      [...pullRequests.stored.values()].find((each) => each.reverts === null),
+    );
+
+  // The pick merges while the live config differs from its seed in the judge claims only, as qa-tidepool#1049 would have (R11-P2-95).
+  const mergedBesideOwnClaims = async () => {
+    liveIs(MOVED_ON, OWN_CLAIMS);
+    await opened();
+    await closedOnHost(true);
+
+    expect(pickNow()).toMatchObject({ current: 'merged', appliedAt: null });
+
+    liveIs(StationFingerprint.of('d'.repeat(64)), {
+      ...OWN_CLAIMS,
+      prompt: TERSE_PROMPT,
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+  };
+
+  it('takes effect, and can be reverted, once the live config has the prompt it writes beside the team’s own judge claims (R11-P2-95)', async () => {
+    await mergedBesideOwnClaims();
+
+    expect(pickNow()).toMatchObject({ appliedAt: now, revertable: true });
+    expect(await proposeRevert()).toMatchObject({ outcome: 'proposed' });
+  });
+
+  it('counts a merged pick undone once its prompt is back as the seed had it, whatever else the live config keeps (R11-P2-95)', async () => {
+    await mergedBesideOwnClaims();
+    liveIs(StationFingerprint.of('f'.repeat(64)), {
+      judge: { claims: ['Another claim.'] },
+      prompt: undefined,
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(pickNow().revert).toEqual({ at: now, by: null, reason: null });
+  });
+
+  it('counts a merged revert in effect once the prompt the pick wrote is gone, beside the team’s own judge claims (R11-P2-95)', async () => {
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await opening().processDue();
+    await following().closedOnHost({ ...onHost({ number: 2 }), merged: true });
+
+    expect(revertNow()).toMatchObject({ current: 'merged', appliedAt: null });
+
+    liveIs(StationFingerprint.of('f'.repeat(64)), {
+      ...OWN_CLAIMS,
+      prompt: undefined,
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(revertNow().appliedAt).toEqual(now);
+  });
+
+  it('keeps the revert open across a change to a field it leaves alone, and closes it once the prompt it writes back moves on (R11-P2-95)', async () => {
+    await mergedBesideOwnClaims();
+    await proposeRevert();
+    await opening().processDue();
+    await following().check(revertNow().id);
+
+    expect(revertNow().current).toBe('opened');
+
+    liveIs(StationFingerprint.of('f'.repeat(64)), {
+      judge: { claims: ['Another claim.'] },
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+    await closing().processDue();
+
+    expect(revertNow().current).toBe('opened');
+
+    liveIs(StationFingerprint.of('1'.repeat(64)), {
+      prompt: 'Build it, differently.',
+    });
+    await following().lineChanged(STATION_VIEW.lineId);
+    await closing().processDue();
+
+    expect(revertNow()).toMatchObject({
+      current: 'closed',
+      closedBecause: 'stale',
+      movedFields: ['prompt'],
+    });
+    expect(configs.comments).toEqual([
+      {
+        number: 2,
+        body: "Spotlight closed this pull request: the station's live `prompt` changed after the pick it undoes took effect.",
+      },
+    ]);
+  });
+
   it('writes the seed back over the live pick, and proposes the config it was based on', async () => {
     await opened();
     liveIs(PROPOSED);

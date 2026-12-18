@@ -204,7 +204,7 @@ describe('where a station search request is', () => {
       const agent = StationFingerprint.of('a'.repeat(64));
       const applied = opened()
         .recordHostClose({ merged: true, at: later(9) })
-        .liveSeen(proposing, later(10));
+        .liveSeen({ fingerprint: proposing, status: null }, later(10));
       const liveOf = (live: StationFingerprint | null) =>
         new StationSearchRequests(
           partial<StationChangeTests>({
@@ -295,7 +295,7 @@ describe('where a station search request is', () => {
         .closeIfStale(
           {
             fingerprint: StationFingerprint.of('c'.repeat(64)),
-            movedFields: null,
+            status: null,
           },
           later(9),
         )
