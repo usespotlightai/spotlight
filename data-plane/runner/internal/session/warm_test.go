@@ -39,7 +39,7 @@ func TestAWarmSandboxSetsUpOnceSoTheFirstRunSkipsSetup(t *testing.T) {
 	installs := filepath.Join(t.TempDir(), "installs")
 	setup := "echo installed >> " + installs
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	sandbox := &Sandbox{space: space, kept: &kept{archives: true}}
+	sandbox := &Sandbox{id: thisSandbox, space: space, kept: &kept{archives: true}}
 
 	if err := sandbox.Warm(context.Background(), protocol.WarmSandbox{
 		Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web", Setup: setup}},
@@ -52,7 +52,7 @@ func TestAWarmSandboxSetsUpOnceSoTheFirstRunSkipsSetup(t *testing.T) {
 	}
 
 	journal := &journalWriter{}
-	Options{}.setUp(context.Background(), space.Dir, []protocol.Checkout{{Path: "web", Setup: setup}}, sandboxEnv{}, sandbox.setUp, journal, log)
+	Options{}.setUp(context.Background(), space, sandbox.id, []protocol.Checkout{{Path: "web", Setup: setup}}, sandboxEnv{}, journal, log)
 
 	body, err := os.ReadFile(installs)
 	if err != nil {
@@ -71,7 +71,7 @@ func TestAWarmSandboxFailsWhenTheHostHasNoMirror(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sandbox := &Sandbox{space: space}
+	sandbox := &Sandbox{id: thisSandbox, space: space}
 
 	err = sandbox.Warm(context.Background(), protocol.WarmSandbox{Checkouts: []protocol.WarmCheckout{{Path: "web"}}},
 		WarmOptions{Mirrors: t.TempDir(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
@@ -91,7 +91,7 @@ func TestAWarmSandboxKeepsItsWorkWhenTheSandboxRestoredNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sandbox := &Sandbox{space: space}
+	sandbox := &Sandbox{id: thisSandbox, space: space}
 
 	if err := sandbox.Warm(context.Background(), protocol.WarmSandbox{
 		Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web", Setup: "true"}},
@@ -118,7 +118,7 @@ func TestAWarmBaseFailsWhenASetupFails(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	warm := protocol.WarmSandbox{Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web", Setup: "exit 3"}}}
 
-	if err := (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
+	if err := (&Sandbox{id: thisSandbox, space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
 		t.Fatalf("a warm sandbox failed on its setup: %v", err)
 	}
 
@@ -127,7 +127,7 @@ func TestAWarmBaseFailsWhenASetupFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log})
+	err = (&Sandbox{id: thisSandbox, space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log})
 	if err == nil || !strings.Contains(err.Error(), "setup failed for web") {
 		t.Errorf("a base with a failed setup warmed: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestAWarmBaseMovesAnExistingCheckoutToTheMirrorsHead(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	warm := protocol.WarmSandbox{Line: "line_1", Checkouts: []protocol.WarmCheckout{{Path: "web"}}}
-	if err := (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
+	if err := (&Sandbox{id: thisSandbox, space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(source, "README.md"), "two")
@@ -155,7 +155,7 @@ func TestAWarmBaseMovesAnExistingCheckoutToTheMirrorsHead(t *testing.T) {
 	warmGit(t, mirror, "fetch", "--quiet", source, "+refs/heads/*:refs/heads/*")
 
 	warm.Base = &protocol.WarmBase{Name: "base-v2", From: "base-v1"}
-	if err := (&Sandbox{space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
+	if err := (&Sandbox{id: thisSandbox, space: space}).Warm(context.Background(), warm, WarmOptions{Mirrors: mirrors, Log: log}); err != nil {
 		t.Fatal(err)
 	}
 

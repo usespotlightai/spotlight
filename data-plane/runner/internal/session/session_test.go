@@ -548,7 +548,7 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 		sandboxEnvErr: settings.fetchErr,
 	}
 	if settings.sandbox == nil {
-		settings.sandbox = new(session.Sandbox)
+		settings.sandbox = session.NewSandbox()
 	}
 	if settings.runID == "" {
 		settings.runID = "run_1"
@@ -2142,7 +2142,7 @@ func TestBackgroundWorkStillRunningAtTheLimitIsNamedInTheReminder(t *testing.T) 
 }
 
 func TestTheNextRunHearsWhichBackgroundTasksStopped(t *testing.T) {
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	root := t.TempDir()
 
 	run(t, backgrounding(t, "never"), func(o *runOptions) {

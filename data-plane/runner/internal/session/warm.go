@@ -45,11 +45,8 @@ func (s *Sandbox) Warm(ctx context.Context, warm protocol.WarmSandbox, opts Warm
 		s.kept = &kept{}
 	}
 	s.kept.archives = false
-	if s.setUp == nil {
-		s.setUp = setUps{}
-	}
 	setUp := Options{AgentUser: opts.AgentUser, ProxyEnv: opts.ProxyEnv}
-	failures := setUp.setUp(ctx, s.space.Dir, checkouts, sandboxEnv{}, s.setUp, &journalWriter{}, opts.Log)
+	failures := setUp.setUp(ctx, s.space, s.id, checkouts, sandboxEnv{}, &journalWriter{}, opts.Log)
 	if warm.Base != nil {
 		return baseSetupFailed(failures)
 	}

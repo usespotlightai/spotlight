@@ -113,8 +113,14 @@ type KeptServer struct {
 type Sandbox struct {
 	space        *workspace.Workspace
 	kept         *kept
-	setUp        setUps
 	runVariables []string
+	// id tells the setups this sandbox ran from those a restored working copy brought.
+	id sandboxID
+}
+
+// NewSandbox gives the sandbox a runner works in for as long as it lives.
+func NewSandbox() *Sandbox {
+	return &Sandbox{id: newSandboxID()}
 }
 
 func (s *Sandbox) RunVariables() []string {
@@ -122,7 +128,7 @@ func (s *Sandbox) RunVariables() []string {
 }
 
 func Execute(ctx context.Context, run protocol.Run, opts Options) error {
-	return new(Sandbox).Execute(ctx, run, opts)
+	return NewSandbox().Execute(ctx, run, opts)
 }
 
 func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (err error) {
@@ -189,7 +195,6 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	archiver.lease = held
 	defer func() { s.kept = new(archiver.keep()) }()
 	if s.kept == nil || archiver.replays() {
-		s.setUp = nil
 		if err := archiver.restore(ctx); err != nil {
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 		}
@@ -304,10 +309,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	markStarts(ctx, space.Dir, run.ID, run.Spec.Checkouts,
 		stackcheck.Options{Dir: space.Dir, RunAs: opts.AgentUser, Log: log, Env: opts.ProxyEnv}, log)
 
-	if s.setUp == nil {
-		s.setUp = setUps{}
-	}
-	unready := opts.setUp(ctx, space.Dir, run.Spec.Checkouts, secrets, s.setUp, journal, log)
+	unready := opts.setUp(ctx, space, s.id, run.Spec.Checkouts, secrets, journal, log)
 
 	if err := lifecycle.advance(Prepared()); err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
@@ -1233,33 +1235,56 @@ func (o Options) checkEgress(ctx context.Context, journal *journalWriter) {
 const parallelSetups = 4
 
 func (o Options) setUp(
-	ctx context.Context, dir string, checkouts []protocol.Checkout, secrets sandboxEnv, done setUps, journal *journalWriter, log *slog.Logger,
+	ctx context.Context, space *workspace.Workspace, sandbox sandboxID, checkouts []protocol.Checkout, secrets sandboxEnv,
+	journal *journalWriter, log *slog.Logger,
 ) []setupFailure {
-	var missed []protocol.Checkout
-	for _, checkout := range withDetectedSetups(ctx, dir, checkouts, journal, log) {
-		if done.unchanged(ctx, filepath.Join(dir, checkout.Path), checkout, secrets.fingerprint(), log) {
-			journal.note(setupStep, false, fmt.Sprintf(
-				"Skipped setup for %s: the setup command, the dependency files and the secrets in its environment did not change after the last setup in this sandbox.", checkout.Path,
-			))
-			continue
-		}
-		missed = append(missed, checkout)
+	dir := space.Dir
+	env := secrets.overlay(o.ProxyEnv)
+	setups := withDetectedSetups(ctx, dir, checkouts, env, journal, log)
+	if len(setups) == 0 {
+		return nil
 	}
 
-	env := secrets.overlay(o.ProxyEnv)
+	fingerprint := secrets.fingerprint()
+	now := sandboxNow{
+		sandbox:       sandbox,
+		toolchain:     sync.OnceValue(func() toolchainID { return toolchainOf(ctx, dir, o.AgentUser, env, log) }),
+		pythonTravels: func(s setup) bool { return o.pythonTravels(dir, s, log) },
+	}
+	last := readSetupRecord(space, log)
+	done := last.without(setUpCheckouts(checkouts, setups))
+	var missed []setup
+	for _, each := range setups {
+		digest, err := digestOf(ctx, filepath.Join(dir, each.path), each, fingerprint)
+		if err != nil {
+			log.Warn("could not compare the setup inputs; setting up again", "path", each.path, "error", err)
+		}
+		if err == nil && last.holds(each, digest, now) {
+			done[each.key()] = last[each.key()]
+			journal.note(setupStep, false, fmt.Sprintf("Skipped setup for %s: nothing it depends on changed since it last ran.", each.path))
+			continue
+		}
+		missed = append(missed, each)
+	}
+	// Keep only what is done before any setup starts, so one cut short leaves no record that it was done.
+	done.keep(space, o.AgentUser, log)
+	if len(missed) == 0 {
+		return nil
+	}
+
 	failed := make([]*setupFailure, len(missed))
 	slots := make(chan struct{}, parallelSetups)
 	var installing sync.WaitGroup
-	for i, checkout := range missed {
+	for i, each := range missed {
 		installing.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			settingUp := journal.begin(ctx, setupStep)
-			output, err := prepare.Setup(ctx, filepath.Join(dir, checkout.Path), checkout.Setup, o.AgentUser, o.SetupTimeout, env)
+			output, err := prepare.Setup(ctx, filepath.Join(dir, each.path), each.command, o.AgentUser, o.SetupTimeout, env)
 			if err != nil {
-				log.Warn("could not set up a checkout", "path", checkout.Path, "error", err)
-				failed[i] = &setupFailure{path: checkout.Path, command: checkout.Setup, err: err, output: output}
-				output = strings.TrimSpace(fmt.Sprintf("%s\n\nSetup failed for %s. Error: %v", output, checkout.Path, err))
+				log.Warn("could not set up a checkout", "path", each.path, "error", err)
+				failed[i] = &setupFailure{path: each.path, command: each.command, err: err, output: output}
+				output = strings.TrimSpace(fmt.Sprintf("%s\n\nSetup failed for %s. Error: %v", output, each.path, err))
 			}
 			settingUp.end(ctx, err != nil, output)
 		})
@@ -1267,26 +1292,40 @@ func (o Options) setUp(
 	installing.Wait()
 
 	var failures []setupFailure
-	for i, checkout := range missed {
+	for i, each := range missed {
 		if failed[i] != nil {
 			failures = append(failures, *failed[i])
 			continue
 		}
-		done.record(ctx, filepath.Join(dir, checkout.Path), checkout, secrets.fingerprint(), log)
+		digest, err := digestOf(ctx, filepath.Join(dir, each.path), each, fingerprint)
+		if err != nil {
+			log.Warn("could not record the setup inputs; the next run sets up again", "path", each.path, "error", err)
+			continue
+		}
+		recorded := recordedSetup{digest: digest, sandbox: sandbox, staysInTree: each.staysInTree && now.pythonTravels(each)}
+		if recorded.staysInTree {
+			recorded.toolchain = now.toolchain()
+		}
+		done[each.key()] = recorded
 	}
+	done.keep(space, o.AgentUser, log)
 	return failures
 }
 
-// withDetectedSetups gives the setup of each checkout: its own where the line names one, else one per lockfile
-// that Spotlight finds in it. A detected step runs in its own directory, so the steps of a monorepo set up apart
-// and at once. A checkout with neither is left out.
+// withDetectedSetups gives the setups of the checkouts, to run with env: each one's own where the line names one,
+// else one per lockfile that Spotlight finds in it. A detected step runs in its own directory, so the steps of a
+// monorepo set up apart and at once. A checkout with neither is left out.
 func withDetectedSetups(
-	ctx context.Context, dir string, checkouts []protocol.Checkout, journal *journalWriter, log *slog.Logger,
-) []protocol.Checkout {
-	var setUp []protocol.Checkout
+	ctx context.Context, dir string, checkouts []protocol.Checkout, env map[string]string, journal *journalWriter, log *slog.Logger,
+) []setup {
+	var setUp []setup
+	add := func(path, command string) {
+		staysInTree := prepare.InstallsInTree(filepath.Join(dir, filepath.FromSlash(path)), command, env)
+		setUp = append(setUp, setup{path: path, command: command, staysInTree: staysInTree})
+	}
 	for _, checkout := range checkouts {
 		if checkout.Setup != "" {
-			setUp = append(setUp, checkout)
+			add(checkout.Path, checkout.Setup)
 			continue
 		}
 
@@ -1304,7 +1343,7 @@ func withDetectedSetups(
 			"The line names no setup for %s. Spotlight found %s.", checkout.Path, prepare.Describe(steps),
 		))
 		for _, step := range steps {
-			setUp = append(setUp, protocol.Checkout{Path: filepath.ToSlash(filepath.Join(checkout.Path, step.Dir)), Setup: step.Command})
+			add(filepath.ToSlash(filepath.Join(checkout.Path, step.Dir)), step.Command)
 		}
 	}
 	return setUp
