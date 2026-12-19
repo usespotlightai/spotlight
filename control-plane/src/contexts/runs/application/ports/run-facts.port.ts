@@ -60,8 +60,10 @@ export interface RunWaitFact {
   readonly reason: RunWaitReasonFact;
   readonly since: Date;
   readonly quiet: QuietHostsFact | null;
-  // Until when its harness's model account is held at a usage limit; set for usage-limit.
+  // Until when its harness's model account is held at a usage limit, or for a rejected credential; set for usage-limit and rejected-credential.
   readonly until: Date | null;
+  // The held harness, so that a person can retry it; set for usage-limit and rejected-credential (R11-P3-91).
+  readonly harness: HarnessId | null;
 }
 
 export interface RunFacts {

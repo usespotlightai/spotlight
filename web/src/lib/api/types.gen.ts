@@ -2138,6 +2138,13 @@ export type RunnerActivityResponseDto = {
   workingCopies: Array<WorkingCopyResponseDto>;
 };
 
+export type RetryHeldHarnessesRequestDto = {
+  /**
+   * The held harness to try again, as the run’s wait names it
+   */
+  harness: string;
+};
+
 export type HarnessModelResponseDto = {
   id: string;
   name: string;
@@ -3409,6 +3416,10 @@ export type RunWaitingResponseDto = {
    * When the usage limit resets, or the run may start to see whether the credential works again; set for usage-limit and rejected-credential
    */
   until: string | null;
+  /**
+   * The held harness, which a retry lets start its next run; set for usage-limit and rejected-credential
+   */
+  harness: string | null;
 };
 
 export type InboxChatResponseDto = {
@@ -17415,7 +17426,7 @@ export type ListRunnerActivityResponses = {
 export type ListRunnerActivityResponse = ListRunnerActivityResponses[keyof ListRunnerActivityResponses];
 
 export type RetryHeldHarnessesData = {
-  body?: never;
+  body: RetryHeldHarnessesRequestDto;
   path: {
     slug: string;
   };
@@ -17432,11 +17443,19 @@ export type RetryHeldHarnessesErrors = {
    * No such workspace for this caller
    */
   404: unknown;
+  /**
+   * The run the last retry let through met the hold again; retry in a few minutes
+   */
+  409: unknown;
+  /**
+   * No harness named
+   */
+  422: unknown;
 };
 
 export type RetryHeldHarnessesResponses = {
   /**
-   * The next queued runs may start
+   * The next queued run may start
    */
   204: void;
 };

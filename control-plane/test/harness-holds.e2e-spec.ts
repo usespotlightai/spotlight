@@ -138,6 +138,14 @@ const resetCame = () =>
     })
     .where(eq(schema.harnessHold.workspaceId, team.workspaceId.value));
 
+// A member asks to try the held dev harness again.
+const retry = () =>
+  http()
+    .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+    .set(TEST_USER_HEADER, team.owner.value)
+    .send({ harness: 'dev' })
+    .expect(204);
+
 const waitingOf = async (runId: string) => {
   const [facts] = await app
     .get<RunFactsPort>(RUN_FACTS, { strict: false })
@@ -152,6 +160,7 @@ const stored = async (runId: string) => {
       state: schema.run.state,
       attempt: schema.run.attempt,
       heldAttempts: schema.run.heldAttempts,
+      retryProbeAttempts: schema.run.retryProbeAttempts,
       failure: schema.run.failure,
       failureAttempts: schema.run.failureAttempts,
     })
@@ -432,6 +441,97 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     expect(answers.filter((each) => each.status === 200)).toHaveLength(1);
   });
 
+  it('lets the next run through at once when a member retries, and holds again until the new reset, at no cost, when it meets the limit again (R11-P3-91)', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(2 * 60 * 60_000));
+
+    expect(await claim()).toBeNull();
+
+    await retry();
+
+    const probe = await eventually(claim);
+
+    expect(probe.work.run.id).toBe(runId);
+    expect(await claim()).toBeNull();
+
+    const next = resetsIn(3 * 60 * 60_000);
+
+    await http()
+      .post(`/api/runs/${runId}/completion`)
+      .set('Authorization', `Bearer ${probe.token}`)
+      .send({ exitCode: 1, outcome: 'failed', message: limitedUntil(next) })
+      .expect(204);
+
+    expect(await holdOf()).toMatchObject({
+      cause: 'usage-limit',
+      until: next,
+      strikes: 1,
+      probeRunId: null,
+    });
+    expect(await stored(runId)).toMatchObject({
+      state: 'queued',
+      heldAttempts: [1],
+      retryProbeAttempts: [2],
+    });
+    expect(await claim()).toBeNull();
+  });
+
+  it('refuses a retry for a few minutes after the last one met the limit again, and then lets the run through again at no cost (R11-P3-91)', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(2 * 60 * 60_000));
+    await retry();
+
+    const probe = await eventually(claim);
+
+    await http()
+      .post(`/api/runs/${runId}/completion`)
+      .set('Authorization', `Bearer ${probe.token}`)
+      .send({
+        exitCode: 1,
+        outcome: 'failed',
+        message: limitedUntil(resetsIn(2 * 60 * 60_000)),
+      })
+      .expect(204);
+    await http()
+      .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send({ harness: 'dev' })
+      .expect(409);
+
+    expect(await claim()).toBeNull();
+
+    await db
+      .update(schema.harnessHold)
+      .set({ retryCooldownUntil: new Date(Date.now() - 1_000) })
+      .where(eq(schema.harnessHold.workspaceId, team.workspaceId.value));
+    await retry();
+
+    expect((await eventually(claim)).work.run.id).toBe(runId);
+    expect(await stored(runId)).toMatchObject({
+      heldAttempts: [1],
+      retryProbeAttempts: [2],
+    });
+  });
+
+  it('lets no second run through when a member retries twice before the first reports (R11-P3-91)', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(2 * 60 * 60_000));
+    await aTaskWithQueuedRun();
+
+    for (const _second of [false, true]) {
+      await retry();
+    }
+
+    await eventually(claim);
+    await retry();
+
+    expect(await claim()).toBeNull();
+    expect(await holdOf()).toMatchObject({ strikes: 1 });
+  });
+
   it('hands the task to a person in one sentence once the limit stopped every attempt', async () => {
     const { taskId, runId } = await aTaskWithQueuedRun();
 
@@ -539,10 +639,7 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
 
     expect(await claim()).toBeNull();
 
-    await http()
-      .post(`/api/workspaces/${team.slug}/harnesses/retry`)
-      .set(TEST_USER_HEADER, team.owner.value)
-      .expect(204);
+    await retry();
 
     const probe = await eventually(claim);
 
@@ -564,10 +661,7 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
     await aTaskWithQueuedRun();
 
     for (const _second of [false, true]) {
-      await http()
-        .post(`/api/workspaces/${team.slug}/harnesses/retry`)
-        .set(TEST_USER_HEADER, team.owner.value)
-        .expect(204);
+      await retry();
     }
 
     await eventually(claim);
@@ -576,10 +670,18 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
     expect(await holdOf()).toMatchObject({ strikes: 1 });
   });
 
+  it('refuses a retry that names no harness (R11-P3-91)', async () => {
+    await http()
+      .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(422);
+  });
+
   it('retries nothing for a caller who is no member of the workspace', async () => {
     await http()
       .post(`/api/workspaces/${team.slug}/harnesses/retry`)
       .set(TEST_USER_HEADER, randomUUID())
+      .send({ harness: 'dev' })
       .expect(404);
   });
 

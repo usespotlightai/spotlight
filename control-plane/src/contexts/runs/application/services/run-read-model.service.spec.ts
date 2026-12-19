@@ -159,6 +159,7 @@ describe('RunReadModel.of', () => {
       quiet: null,
       since: NOW,
       until: new Date('2026-11-01T02:20:00.000Z'),
+      harness: HarnessId.of('dev'),
     });
   });
 

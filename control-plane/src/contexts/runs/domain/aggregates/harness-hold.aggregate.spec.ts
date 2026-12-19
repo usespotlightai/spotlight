@@ -1,4 +1,5 @@
 import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
+import { HarnessRetryCooldownError } from '@runs/domain/exceptions/harness-retry-cooldown.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -31,6 +32,21 @@ const rejected = () =>
     resetsAt: null,
     now: NOW,
   });
+
+// A hold as Spotlight keeps it.
+const stored = () => ({
+  workspaceId: WorkspaceId.of('ws_1'),
+  harness: HarnessId.of('claude-code'),
+  cause: 'usage-limit' as const,
+  since: NOW,
+  until: RESET,
+  strikes: 1,
+  probe: null,
+  retryRequestedAt: null,
+  retryCooldownUntil: null,
+  retryFailures: 0,
+  version: 3,
+});
 
 const letThrough = (hold: HarnessHold, runId: RunId, at: Date) => {
   const probing = hold.letThrough(runId, at);
@@ -175,24 +191,29 @@ describe('HarnessHold (R11-P3-4)', () => {
   });
 
   it('reads back only a hold that met the limit and ends after it began', () => {
-    const stored = {
-      workspaceId: WorkspaceId.of('ws_1'),
-      harness: HarnessId.of('claude-code'),
-      cause: 'usage-limit' as const,
-      since: NOW,
-      until: RESET,
-      strikes: 1,
-      probe: null,
-      version: 3,
-    };
+    const read = stored();
 
-    expect(HarnessHold.rehydrate(stored).version).toBe(3);
-    expect(() => HarnessHold.rehydrate({ ...stored, strikes: 0 })).toThrow(
+    expect(HarnessHold.rehydrate(read).version).toBe(3);
+    expect(() => HarnessHold.rehydrate({ ...read, strikes: 0 })).toThrow(
       InconsistentStateError,
     );
     expect(() =>
-      HarnessHold.rehydrate({ ...stored, until: later(-MINUTE) }),
+      HarnessHold.rehydrate({ ...read, until: later(-MINUTE) }),
     ).toThrow(InconsistentStateError);
+    expect(() => HarnessHold.rehydrate({ ...read, retryFailures: -1 })).toThrow(
+      InconsistentStateError,
+    );
+  });
+
+  it('keeps the run let through and drops a retry asked for at the same time, as a control plane from before retries may leave it (R11-P3-91)', () => {
+    const read = HarnessHold.rehydrate({
+      ...stored(),
+      probe: { runId: PROBE, at: NOW, passedAt: null, trigger: 'expiry' },
+      retryRequestedAt: NOW,
+    });
+
+    expect(read.probedBy(PROBE)).toBe(true);
+    expect(read.retryRequestedAt).toBeNull();
   });
 });
 
@@ -262,5 +283,177 @@ describe('HarnessHold for a rejected credential (R11-P3-14)', () => {
     expect(
       rejected().struck('usage-limit', RESET, later(MINUTE), RUN).cause,
     ).toBe('rejected-credential');
+  });
+});
+
+describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
+  const NEXT_RESET = new Date('2026-12-10T16:20:00.000Z');
+
+  it('lets the next claim through at once, before the limit resets', () => {
+    const at = later(2 * MINUTE);
+
+    expect(placed().holdsAt(at)).toBe(true);
+    expect(placed().retried(at).letThrough(PROBE, at)?.probedBy(PROBE)).toBe(
+      true,
+    );
+  });
+
+  it('opens for every run once the run let through ends without meeting the limit', () => {
+    const at = later(2 * MINUTE);
+    const lifted = letThrough(placed().retried(at), PROBE, at).passedBy(
+      PROBE,
+      later(MINUTE, at),
+    );
+
+    expect(lifted.holdsAt(later(MINUTE, at))).toBe(false);
+    expect(lifted.admit(OTHER, later(MINUTE, at))).toBe(lifted);
+  });
+
+  it('holds again until the new reset when the run let through meets the limit again', () => {
+    const at = later(2 * MINUTE);
+    const again = letThrough(placed().retried(at), PROBE, at).struck(
+      'usage-limit',
+      NEXT_RESET,
+      later(MINUTE, at),
+      PROBE,
+    );
+
+    expect(again.cause).toBe('usage-limit');
+    expect(again.probe).toBeNull();
+    expect(again.until).toEqual(NEXT_RESET);
+    expect(again.holdsAt(later(MINUTE, RESET))).toBe(true);
+    expect(again.letThrough(OTHER, later(MINUTE, at))).toBeNull();
+  });
+
+  it('costs no strike when the run a retry let through meets the limit again, unlike the run let through once the hold expired', () => {
+    const at = later(2 * MINUTE);
+    const retried = letThrough(placed(null).retried(at), PROBE, at);
+    const expired = letThrough(placed(null), PROBE, placed(null).until);
+
+    expect(retried.isRetryProbe(PROBE)).toBe(true);
+    expect(expired.isRetryProbe(PROBE)).toBe(false);
+    expect(
+      retried.struck('usage-limit', null, later(MINUTE, at), PROBE).strikes,
+    ).toBe(1);
+    expect(
+      expired.struck('usage-limit', null, placed(null).until, PROBE).strikes,
+    ).toBe(2);
+  });
+
+  it('refuses a retry for 5 min after the run the last retry let through met the limit again', () => {
+    const at = later(2 * MINUTE);
+    const met = letThrough(placed().retried(at), PROBE, at).struck(
+      'usage-limit',
+      NEXT_RESET,
+      at,
+      PROBE,
+    );
+
+    expect(() => met.retried(later(4 * MINUTE, at))).toThrow(
+      HarnessRetryCooldownError,
+    );
+    expect(
+      met
+        .retried(later(5 * MINUTE, at))
+        .letThrough(OTHER, later(5 * MINUTE, at))
+        ?.isRetryProbe(OTHER),
+    ).toBe(true);
+  });
+
+  it('keeps the hold’s end, so that a run that started before it and reports late only confirms it, and the retry stays', () => {
+    const at = later(2 * MINUTE);
+    const retried = placed().retried(at);
+    const late = retried.struck('usage-limit', null, later(MINUTE, at), RUN);
+
+    expect(retried.until).toEqual(RESET);
+    expect(late.strikes).toBe(1);
+    expect(late.until).toEqual(RESET);
+    expect(late.letThrough(PROBE, later(MINUTE, at))?.isRetryProbe(PROBE)).toBe(
+      true,
+    );
+  });
+
+  it('keeps the run a retry let through out when a run that started before the hold reports the limit late', () => {
+    const at = later(2 * MINUTE);
+    const probing = letThrough(placed().retried(at), PROBE, at);
+    const late = probing.struck('usage-limit', null, later(MINUTE, at), RUN);
+
+    expect(late.strikes).toBe(1);
+    expect(late.isRetryProbe(PROBE)).toBe(true);
+  });
+
+  it('charges the run a retry let through once it passed the hold and meets it later in the same run', () => {
+    const at = later(2 * MINUTE);
+    const passed = letThrough(placed().retried(at), PROBE, at).passedBy(
+      PROBE,
+      later(MINUTE, at),
+    );
+
+    expect(passed.isRetryProbe(PROBE)).toBe(false);
+    expect(
+      passed.struck('usage-limit', null, later(2 * MINUTE, at), PROBE).strikes,
+    ).toBe(2);
+  });
+
+  it('refuses retries for 5, 10, 20 and at most 60 min as retries in a row meet the hold again', () => {
+    const failedRetry = (hold: HarnessHold, at: Date) =>
+      letThrough(hold.retried(at), PROBE, at).struck(
+        'usage-limit',
+        RESET,
+        at,
+        PROBE,
+      );
+    let hold = placed();
+    let at = later(MINUTE);
+    const cooldowns: number[] = [];
+
+    for (let each = 0; each < 5; each++) {
+      hold = failedRetry(hold, at);
+      cooldowns.push(
+        ((hold.retryCooldownUntil?.getTime() ?? 0) - at.getTime()) / MINUTE,
+      );
+      at = hold.retryCooldownUntil ?? at;
+    }
+
+    expect(cooldowns).toEqual([5, 10, 20, 40, 60]);
+    expect(hold.retryFailures).toBe(5);
+  });
+
+  it('forgets failed retries once a run let through passes the hold, or a new hold starts', () => {
+    const at = later(MINUTE);
+    const failed = letThrough(placed().retried(at), PROBE, at).struck(
+      'usage-limit',
+      RESET,
+      at,
+      PROBE,
+    );
+    const passed = letThrough(failed, OTHER, RESET).passedBy(
+      OTHER,
+      later(MINUTE, RESET),
+    );
+    const anew = letThrough(failed, OTHER, RESET).struck(
+      'usage-limit',
+      null,
+      later(31 * MINUTE, RESET),
+      RUN,
+    );
+
+    expect(failed.retryFailures).toBe(1);
+    expect(passed).toMatchObject({
+      retryFailures: 0,
+      retryCooldownUntil: null,
+    });
+    expect(anew).toMatchObject({ retryFailures: 0, retryCooldownUntil: null });
+  });
+
+  it('lets one run through for two retries, and the next run when the one let through was never claimed', () => {
+    const at = later(2 * MINUTE);
+    const probing = letThrough(placed().retried(at).retried(at), PROBE, at);
+
+    expect(probing.retried(at)).toBe(probing);
+    expect(probing.letThrough(OTHER, at)).toBeNull();
+    expect(
+      probing.unprobedBy(PROBE).letThrough(OTHER, at)?.isRetryProbe(OTHER),
+    ).toBe(true);
   });
 });

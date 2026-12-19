@@ -127,6 +127,7 @@ describe('a run that meets its model account’s usage limit (R11-P3-4)', () => 
       unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
       heldAttempts: run.heldAttempts.map((each) => each.number),
       timedOutAttempts: run.timedOutAttempts.map((each) => each.number),
+      retryProbeAttempts: run.retryProbeAttempts.map((each) => each.number),
     });
 
     expect(stored.heldAttempts.map((each) => each.number)).toEqual([1]);
@@ -175,5 +176,59 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
     expect(last.state).toBe('failed');
     expect(last.outcome?.failure?.code).toBe('credential-rejected');
     expect(last.outcome?.attempts).toBe(6);
+  });
+});
+
+describe('a run that a person’s retry let through and that meets the hold again (R11-P3-91)', () => {
+  const retryProbeLimited = (run: Run): Run =>
+    run.complete(RUNNER, LIMITED, NO_REPORT, NOW, true);
+
+  it('goes back on the queue at no cost, however often a retry lets it through', () => {
+    let run = retryProbeLimited(claimed());
+
+    for (let attempt = 2; attempt <= 10; attempt++) {
+      run = retryProbeLimited(claimed(quiet(run)));
+    }
+
+    expect(run.state).toBe('queued');
+    expect(run.heldAttempts).toEqual([]);
+    expect(run.retryProbeAttempts).toHaveLength(10);
+    expect(
+      run.pullEvents().some((each) => each instanceof RunUsageLimited),
+    ).toBe(true);
+  });
+
+  it('keeps the six attempts the limit may stop for the runs let through once the hold expired', () => {
+    let run = retryProbeLimited(claimed());
+
+    for (let attempt = 1; attempt < 6; attempt++) {
+      run = limited(claimed(quiet(run)));
+    }
+
+    expect(run.state).toBe('queued');
+    expect(run.heldAttempts).toHaveLength(5);
+    expect(limited(claimed(quiet(run))).state).toBe('failed');
+  });
+
+  it('keeps its whole budget for runners lost later', () => {
+    let run = retryProbeLimited(claimed());
+
+    for (let attempt = 2; attempt <= 4; attempt++) {
+      run = retryProbeLimited(claimed(quiet(run)));
+    }
+
+    const again = claimed(quiet(run));
+    const lost = quiet(again.expireLease(leaseEndOf(again)));
+
+    expect(lost.state).toBe('queued');
+  });
+
+  it('still ends at once for a requester that re-runs it itself, such as a replay', () => {
+    const run = retryProbeLimited(
+      claimed(enqueued(orderedFor.isolated('replay_1'))),
+    );
+
+    expect(run.hasEnded).toBe(true);
+    expect(run.retryProbeAttempts).toEqual([]);
   });
 });

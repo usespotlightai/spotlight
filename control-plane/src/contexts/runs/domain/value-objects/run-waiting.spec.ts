@@ -4,6 +4,7 @@ import {
   isProvisionableAt,
   waitsForAnyRunnerAt,
 } from '@runs/domain/value-objects/run-waiting';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -97,6 +98,7 @@ describe('a waiting run', () => {
       quiet: null,
       since: NOW,
       until: null,
+      harness: null,
     });
     expect(currentWait(facts, null)).toBeNull();
     expect(currentWait({ ...facts, queuedAt: LATER }, wait)).toBeNull();
@@ -104,7 +106,7 @@ describe('a waiting run', () => {
     expect(currentWait({ ...facts, state: 'claimed' }, wait)).toBeNull();
   });
 
-  it('waits out a hold on its harness before any other reason, and says why (R11-P3-4, R11-P3-14)', () => {
+  it('waits out a hold on its harness before any other reason, and says why and which harness (R11-P3-4, R11-P3-14, R11-P3-91)', () => {
     const wait = {
       reason: 'no-pool-has-room' as const,
       quiet: null,
@@ -117,6 +119,7 @@ describe('a waiting run', () => {
       reserved: true,
     };
     const held = {
+      harness: HarnessId.of('claude-code'),
       cause: 'usage-limit' as const,
       since: EARLIER,
       until: LATER,
@@ -127,6 +130,7 @@ describe('a waiting run', () => {
       quiet: null,
       since: EARLIER,
       until: LATER,
+      harness: HarnessId.of('claude-code'),
     });
     expect(
       currentWait(facts, wait, { ...held, cause: 'rejected-credential' }),
@@ -135,6 +139,7 @@ describe('a waiting run', () => {
       quiet: null,
       since: EARLIER,
       until: LATER,
+      harness: HarnessId.of('claude-code'),
     });
     expect(currentWait({ ...facts, state: 'claimed' }, wait, held)).toBeNull();
   });

@@ -109,6 +109,7 @@ describe('ListTaskRunsHandler', () => {
           since: new Date('2026-08-28T16:40:00.000Z'),
           quiet: null,
           until: null,
+          harness: null,
         },
       }),
       summary({
@@ -121,6 +122,7 @@ describe('ListTaskRunsHandler', () => {
             since: new Date('2026-08-28T16:00:00.000Z'),
           },
           until: null,
+          harness: null,
         },
       }),
     ]);
@@ -144,12 +146,14 @@ describe('ListTaskRunsHandler', () => {
       since: '2026-08-28T16:40:00.000Z',
       quiet: null,
       until: null,
+      harness: null,
     });
     expect(itemAt(listed, 2)?.waiting).toEqual({
       reason: 'hosts-offline',
       since: '2026-08-28T16:40:00.000Z',
       quiet: { hosts: ['dev-host'], since: '2026-08-28T16:00:00.000Z' },
       until: null,
+      harness: null,
     });
   });
 
