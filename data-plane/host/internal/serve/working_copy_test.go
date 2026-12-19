@@ -49,13 +49,8 @@ type workingCopy struct {
 func newWorkingCopies(t *testing.T) *workingCopies {
 	t.Helper()
 
-	// A unix socket path must be short, so keep the copies under a short temporary directory.
-	root, err := os.MkdirTemp("", "wc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	return &workingCopies{root: root}
+	// Keep the copies deeper than a Unix socket path can name, as a host's state directory may be.
+	return &workingCopies{root: filepath.Join(t.TempDir(), strings.Repeat("state-", 20))}
 }
 
 func (w *workingCopies) Check(context.Context, protocol.WorkingCopyStore) error {
@@ -320,7 +315,20 @@ func TestMakesTheSnapshotTheSandboxAsksForOnItsSocket(t *testing.T) {
 	pool.work <- continuing("runner_1")
 	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
 
-	socket := filepath.Join(copies.root, "runner_1", "socket", "host.sock")
+	sockets := filepath.Join(copies.root, "runner_1", "socket")
+	if len(sockets) < 150 {
+		t.Fatalf("the socket directory is only %d bytes long", len(sockets))
+	}
+	// A client of a long socket path reaches it through a short name, as the sandbox does at its mount.
+	short, err := os.MkdirTemp("", "wc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	if err := os.Symlink(sockets, filepath.Join(short, "s")); err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(short, "s", "host.sock")
 	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var dialer net.Dialer
 		return dialer.DialContext(ctx, "unix", socket)
