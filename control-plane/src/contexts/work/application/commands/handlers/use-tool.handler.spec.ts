@@ -73,6 +73,7 @@ import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-c
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { PersonRule } from '@work/domain/services/stricter-rule';
+import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import {
@@ -1570,8 +1571,8 @@ describe('UseToolHandler', () => {
       expect(retried.called).toEqual([]);
     });
 
-    it('does not look up a call that may still be running', async () => {
-      const effects = await unanswered(new Date(NOW.getTime() - 60_000));
+    it('does not look up a call that may still be running, and tells when it will', async () => {
+      const effects = await unanswered(new Date(NOW.getTime() - 60_500));
       const retried = using(claimed(), {
         effects,
         reconciliation: { kind: 'no-effect' },
@@ -1579,8 +1580,29 @@ describe('UseToolHandler', () => {
 
       await expect(retried.useTool('pull-request')).rejects.toMatchObject({
         kind: 'conflict',
+        message:
+          'Spotlight did not learn how pull-request ended and checks it at 09:09 UTC; call again then.',
       });
       expect(retried.reconciled).toEqual([]);
+      expect(retried.called).toEqual([]);
+    });
+
+    it('keeps the claim for a person who answers while the call may still run, and tells when Spotlight checks', async () => {
+      const effects = await unanswered(new Date(NOW.getTime() - 2 * 60_000));
+      const askedAt = new Date(NOW.getTime() - 60_000);
+      await effects.releaseStarted(
+        RunEffectScopes.ofRun(RunId.of('run_1')),
+        UnknownOutcomes.releaseCutoff(askedAt, NOW),
+      );
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'no-effect' },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+        message: expect.stringContaining('checks it at 09:08 UTC') as unknown,
+      });
       expect(retried.called).toEqual([]);
     });
 

@@ -304,11 +304,15 @@ export class UseToolHandler implements CommandHandlerPort<
     const { run, tool, resolved } = using;
     const started = { state: 'started', startedAt: claim.startedAt } as const;
 
-    if (
-      !resolved.reconcile ||
-      !UnknownOutcomes.reconcilable(claim.startedAt, this.clock.now())
-    ) {
+    if (!resolved.reconcile) {
       return started;
+    }
+
+    if (!UnknownOutcomes.reconcilable(claim.startedAt, this.clock.now())) {
+      throw new ToolMayHaveTakenEffectError(
+        tool.value,
+        UnknownOutcomes.reconcilableAt(claim.startedAt),
+      );
     }
 
     // The lookup can write to the task and the ledger, so the run must still hold its runner, as for the call.

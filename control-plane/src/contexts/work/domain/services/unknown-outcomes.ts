@@ -10,11 +10,21 @@ import type { Voice } from '@work/domain/value-objects/voice.vo';
  */
 const TOOL_CALL_TIMEOUT_MS = 10 * 60_000;
 
+const MINUTE_MS = 60_000;
+
 /** The calls of a run whose outcome Spotlight did not learn. */
 export const UnknownOutcomes = {
-  /** A call started before the timeout has ended, so what it did can be looked up. A younger one may still be running. */
+  /** A call started a timeout ago has ended, so what it did can be looked up. A younger one may still be running. */
   reconcilable(startedAt: Date, now: Date): boolean {
-    return now.getTime() - startedAt.getTime() > TOOL_CALL_TIMEOUT_MS;
+    return now.getTime() >= startedAt.getTime() + TOOL_CALL_TIMEOUT_MS;
+  },
+
+  /** When a call can be looked up, to the next whole minute, so a run told the time is never early. */
+  reconcilableAt(startedAt: Date): Date {
+    return new Date(
+      Math.ceil((startedAt.getTime() + TOOL_CALL_TIMEOUT_MS) / MINUTE_MS) *
+        MINUTE_MS,
+    );
   },
 
   /** A person who answers a question of the current run clears the calls that the run made before it asked. An approval or a connection answers only what it asks for. */

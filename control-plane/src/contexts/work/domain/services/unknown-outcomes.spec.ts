@@ -33,9 +33,20 @@ describe('UnknownOutcomes (R11-P2-96)', () => {
     expect(UnknownOutcomes.cutoffOf(null, PERSON, RUN)).toBeNull();
   });
 
-  it('looks up only a call older than the tool-call timeout', () => {
+  it('looks up only a call started a tool-call timeout ago', () => {
     expect(UnknownOutcomes.reconcilable(ASKED_AT, minutes(9))).toBe(false);
-    expect(UnknownOutcomes.reconcilable(ASKED_AT, minutes(11))).toBe(true);
+    expect(UnknownOutcomes.reconcilable(ASKED_AT, minutes(10))).toBe(true);
+  });
+
+  it('tells when a call can be looked up, to the next whole minute', () => {
+    expect(UnknownOutcomes.reconcilableAt(ASKED_AT)).toEqual(minutes(10));
+    expect(
+      UnknownOutcomes.reconcilableAt(new Date(ASKED_AT.getTime() + 1)),
+    ).toEqual(minutes(11));
+    const at = UnknownOutcomes.reconcilableAt(new Date(ASKED_AT.getTime() + 1));
+    expect(
+      UnknownOutcomes.reconcilable(new Date(ASKED_AT.getTime() + 1), at),
+    ).toBe(true);
   });
 
   it('clears only calls that have ended, though they started before the question', () => {
