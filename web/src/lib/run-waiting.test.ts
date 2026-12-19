@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatDate } from '@/lib/date-format';
-import { offlineWordsOf, pausedWordsOf, quietHostsOf } from '@/lib/run-waiting';
+import {
+  holdCauseOf,
+  offlineWordsOf,
+  pausedWordsOf,
+  quietHostsOf,
+} from '@/lib/run-waiting';
 
 const SINCE = '2026-11-27T20:00:00.000Z';
 
@@ -110,5 +115,35 @@ describe('pausedWordsOf a rejected credential (R11-P3-14)', () => {
         until: SINCE,
       }),
     ).toBe('Paused: the model provider rejected the runner’s credential.');
+  });
+});
+
+describe('holdCauseOf (R11-P3-91)', () => {
+  it('names a usage limit and a rejected credential, so that a person can retry either, and nothing for other waits', () => {
+    expect(
+      holdCauseOf({
+        reason: 'usage-limit',
+        since: SINCE,
+        quiet: null,
+        until: SINCE,
+      }),
+    ).toBe('usage-limit');
+    expect(
+      holdCauseOf({
+        reason: 'rejected-credential',
+        since: SINCE,
+        quiet: null,
+        until: SINCE,
+      }),
+    ).toBe('rejected-credential');
+    expect(
+      holdCauseOf({
+        reason: 'hosts-pull',
+        since: SINCE,
+        quiet: null,
+        until: null,
+      }),
+    ).toBeNull();
+    expect(holdCauseOf(null)).toBeNull();
   });
 });

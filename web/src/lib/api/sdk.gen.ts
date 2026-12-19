@@ -1096,9 +1096,9 @@ export const recordEgressConnections = <ThrowOnError extends boolean = false>(op
 export const listRunnerActivity = <ThrowOnError extends boolean = false>(options: Options<ListRunnerActivityData, ThrowOnError>): RequestResult<ListRunnerActivityResponses, ListRunnerActivityErrors, ThrowOnError> => (options.client ?? client).get<ListRunnerActivityResponses, ListRunnerActivityErrors, ThrowOnError>({ url: '/workspaces/{slug}/runner-activity', ...options });
 
 /**
- * Try the harnesses held for a rejected credential again
+ * Try the held harnesses of the workspace again
  *
- * After the runner credential was fixed, each harness of the workspace that its provider rejected the credential of lets its next queued run start, to see whether the credential works now.
+ * After the runner credential was fixed or moved to another account, each held harness of the workspace lets its next queued run start, to see whether it works now. When that run meets the usage limit again, the harness stays held until the new reset.
  */
 export const retryHeldHarnesses = <ThrowOnError extends boolean = false>(options: Options<RetryHeldHarnessesData, ThrowOnError>): RequestResult<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError> => (options.client ?? client).post<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError>({ url: '/workspaces/{slug}/harnesses/retry', ...options });
 

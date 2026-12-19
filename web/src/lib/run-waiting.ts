@@ -49,9 +49,18 @@ export const pausedWordsOf = (
     : null;
 };
 
-export const rejectsCredential = (
+export type HoldCause = Extract<
+  RunWaiting['reason'],
+  'usage-limit' | 'rejected-credential'
+>;
+
+// Why the run's harness is held, so that a person can retry it: after a fix of its credential, or after a switch to another account (R11-P3-14, R11-P3-91).
+export const holdCauseOf = (
   waiting: RunWaiting | null | undefined,
-): boolean => waiting?.reason === 'rejected-credential';
+): HoldCause | null =>
+  waiting?.reason === 'usage-limit' || waiting?.reason === 'rejected-credential'
+    ? waiting.reason
+    : null;
 
 export const secretsPath = (slug: string): string =>
   `${workspacePath(slug)}/settings/secrets`;

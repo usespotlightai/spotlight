@@ -1,10 +1,10 @@
 import { useParams } from 'react-router';
 
-import { CredentialFix } from '@/components/features/runs/CredentialFix';
+import { HoldFix } from '@/components/features/runs/HoldFix';
 import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Run, waitReason } from '@/lib/run';
-import { pausedWordsOf, rejectsCredential } from '@/lib/run-waiting';
+import { holdCauseOf, pausedWordsOf } from '@/lib/run-waiting';
 import { since } from '@/lib/since';
 
 type RunRunnerNoticeProps = {
@@ -15,6 +15,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
   const { slug } = useParams();
   const reason = waitReason(run);
   const paused = run.state === 'queued' ? pausedWordsOf(run.waiting) : null;
+  const held = holdCauseOf(run.waiting);
 
   if (nonEmpty(paused)) {
     return (
@@ -25,10 +26,10 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
         className="px-3 pb-2 text-muted-foreground text-xs"
       >
         {paused}
-        {rejectsCredential(run.waiting) && nonEmpty(slug) && (
+        {held !== null && nonEmpty(slug) && (
           <>
             {' '}
-            <CredentialFix slug={slug} />
+            <HoldFix slug={slug} cause={held} />
           </>
         )}
       </p>

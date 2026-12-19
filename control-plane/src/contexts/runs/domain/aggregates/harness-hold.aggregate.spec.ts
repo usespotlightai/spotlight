@@ -264,3 +264,43 @@ describe('HarnessHold for a rejected credential (R11-P3-14)', () => {
     ).toBe('rejected-credential');
   });
 });
+
+describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
+  const NEXT_RESET = new Date('2026-12-10T16:20:00.000Z');
+
+  it('lets the next claim through at once, before the limit resets', () => {
+    const at = later(2 * MINUTE);
+
+    expect(placed().holdsAt(at)).toBe(true);
+    expect(placed().retried(at).letThrough(PROBE, at)?.probedBy(PROBE)).toBe(
+      true,
+    );
+  });
+
+  it('opens for every run once the run let through ends without meeting the limit', () => {
+    const at = later(2 * MINUTE);
+    const lifted = letThrough(placed().retried(at), PROBE, at).passedBy(
+      PROBE,
+      later(MINUTE, at),
+    );
+
+    expect(lifted.holdsAt(later(MINUTE, at))).toBe(false);
+    expect(lifted.admit(OTHER, later(MINUTE, at))).toBe(lifted);
+  });
+
+  it('holds again until the new reset when the run let through meets the limit again', () => {
+    const at = later(2 * MINUTE);
+    const again = letThrough(placed().retried(at), PROBE, at).struck(
+      'usage-limit',
+      NEXT_RESET,
+      later(MINUTE, at),
+      PROBE,
+    );
+
+    expect(again.cause).toBe('usage-limit');
+    expect(again.probe).toBeNull();
+    expect(again.until).toEqual(NEXT_RESET);
+    expect(again.holdsAt(later(MINUTE, RESET))).toBe(true);
+    expect(again.letThrough(OTHER, later(MINUTE, at))).toBeNull();
+  });
+});

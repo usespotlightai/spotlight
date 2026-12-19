@@ -41,15 +41,11 @@ export class HarnessHolds {
     );
   }
 
-  /** A person fixed the runner's credential and asked to try again now: each harness of the workspace held for a rejected credential lets its next claim through (R11-P3-14). */
+  /** A person asked to try again now, after they fixed the runner's credential or moved it to another account: each held harness of the workspace lets its next claim through, held for a usage limit too (R11-P3-14, R11-P3-91). */
   async retriedIn(workspaceId: WorkspaceId, now: Date): Promise<void> {
-    const held = (await this.holds.in([workspaceId])).filter(
-      (each) => each.cause === 'rejected-credential',
-    );
-
-    for (const hold of held) {
+    for (const hold of await this.holds.in([workspaceId])) {
       await this.changedOn(workspaceId, hold.harness, (found) =>
-        found ? found.keyChanged(now) : null,
+        found ? found.retried(now) : null,
       );
     }
   }

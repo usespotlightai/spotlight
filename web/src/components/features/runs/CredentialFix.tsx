@@ -1,6 +1,5 @@
+import { HoldRetry } from '@/components/features/runs/HoldRetry';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
-import { Button } from '@/components/ui/button';
-import { useRetryHeldHarnesses } from '@/hooks/api/useRetryHeldHarnesses';
 import { secretsPath } from '@/lib/run-waiting';
 
 type CredentialFixProps = {
@@ -9,8 +8,6 @@ type CredentialFixProps = {
 
 // Where to fix a credential the model provider rejected, and a retry once it is fixed (R11-P3-14).
 export function CredentialFix({ slug }: CredentialFixProps) {
-  const retry = useRetryHeldHarnesses(slug);
-
   return (
     <span className="inline-flex items-center gap-2">
       <TrailLink
@@ -19,14 +16,7 @@ export function CredentialFix({ slug }: CredentialFixProps) {
       >
         Fix it in Secrets
       </TrailLink>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={retry.isPending || retry.isSuccess}
-        onClick={() => retry.mutate()}
-      >
-        {retry.isSuccess ? 'Retrying' : 'Retry'}
-      </Button>
+      <HoldRetry slug={slug} />
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,23 +22,25 @@ const working = (
   waiting: RunWaiting | null,
 ) =>
   render(
-    <MemoryRouter initialEntries={['/w/acme/inbox/item_1']}>
-      <Routes>
-        <Route
-          path="/w/:slug/inbox/:itemId"
-          element={
-            <InboxWorking
-              station="Triage"
-              stationColor="blue"
-              stationPosition={0}
-              stationCount={3}
-              progress={progress}
-              waiting={waiting}
-            />
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/w/acme/inbox/item_1']}>
+        <Routes>
+          <Route
+            path="/w/:slug/inbox/:itemId"
+            element={
+              <InboxWorking
+                station="Triage"
+                stationColor="blue"
+                stationPosition={0}
+                stationCount={3}
+                progress={progress}
+                waiting={waiting}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 describe('InboxWorking', () => {
@@ -78,6 +81,18 @@ describe('InboxWorking', () => {
       screen.getByText(/^Paused: usage limit until .+\.$/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/when a runner is free/)).not.toBeInTheDocument();
+  });
+
+  it('offers a retry of the usage limit for after a switch to another account (R11-P3-91)', () => {
+    working('queued', {
+      reason: 'usage-limit',
+      since: OFFLINE.since,
+      quiet: null,
+      until: new Date(Date.now() + 60 * 60_000).toISOString(),
+    });
+
+    expect(screen.getByText('Switched accounts?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
 
   it('waits for a free runner while the hosts are only busy', () => {

@@ -9,7 +9,7 @@ import { inboxKeys } from '@/hooks/api/useInbox';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
 import { retryHeldHarnesses } from '@/lib/api';
 
-// Lets the harnesses held for a rejected credential start their next run, once the credential is fixed (R11-P3-14); the waits it lifts show on the inbox, chats and runs.
+// Lets the held harnesses start their next run, once the credential is fixed or moved to another account (R11-P3-14, R11-P3-91); the waits it lifts show on the inbox, chats and runs.
 export function useRetryHeldHarnesses(
   slug: string,
 ): UseMutationResult<void, Error, void> {

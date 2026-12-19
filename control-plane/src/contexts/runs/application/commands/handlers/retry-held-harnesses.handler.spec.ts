@@ -30,8 +30,8 @@ const handlerFor = (member: boolean) => {
   return { handler, retriedIn };
 };
 
-describe('RetryHeldHarnessesHandler (R11-P3-14)', () => {
-  it('lets each harness of the workspace held for a rejected credential try again now', async () => {
+describe('RetryHeldHarnessesHandler (R11-P3-14, R11-P3-91)', () => {
+  it('lets each held harness of the workspace try again now', async () => {
     const { handler, retriedIn } = handlerFor(true);
 
     expect(

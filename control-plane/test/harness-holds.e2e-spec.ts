@@ -432,6 +432,38 @@ describe('a run whose model account met its usage limit (R11-P3-4)', () => {
     expect(answers.filter((each) => each.status === 200)).toHaveLength(1);
   });
 
+  it('lets the next run through at once when a member retries, and holds again until the new reset when it meets the limit again (R11-P3-91)', async () => {
+    const { runId } = await aTaskWithQueuedRun();
+
+    await limited(runId, resetsIn(2 * 60 * 60_000));
+
+    expect(await claim()).toBeNull();
+
+    await http()
+      .post(`/api/workspaces/${team.slug}/harnesses/retry`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(204);
+
+    const probe = await eventually(claim);
+
+    expect(await claim()).toBeNull();
+
+    const next = resetsIn(3 * 60 * 60_000);
+
+    await http()
+      .post(`/api/runs/${probe.work.run.id}/completion`)
+      .set('Authorization', `Bearer ${probe.token}`)
+      .send({ exitCode: 1, outcome: 'failed', message: limitedUntil(next) })
+      .expect(204);
+
+    expect(await holdOf()).toMatchObject({
+      cause: 'usage-limit',
+      until: next,
+      probeRunId: null,
+    });
+    expect(await claim()).toBeNull();
+  });
+
   it('hands the task to a person in one sentence once the limit stopped every attempt', async () => {
     const { taskId, runId } = await aTaskWithQueuedRun();
 
