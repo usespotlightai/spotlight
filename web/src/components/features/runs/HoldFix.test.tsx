@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RunRunnerNotice } from '@/components/features/runs/RunRunnerNotice';
+import { HoldFix } from '@/components/features/runs/HoldFix';
 import { retryHeldHarnesses } from '@/lib/api';
+import type { HeldHarness } from '@/lib/run-waiting';
 import { partial } from '@/test/partial';
 
 vi.mock('@/lib/api', () => ({ retryHeldHarnesses: vi.fn() }));
@@ -14,52 +16,76 @@ const retry = vi.mocked(retryHeldHarnesses);
 
 type Retried = Awaited<ReturnType<typeof retryHeldHarnesses>>;
 
-const SINCE = '2026-12-19T09:00:00.000Z';
+const UNTIL = '2026-12-19T13:00:00.000Z';
+const NEXT_UNTIL = '2026-12-19T14:00:00.000Z';
 
-describe('RunRunnerNotice of a run whose usage limit holds its harness (R11-P3-91)', () => {
-  it('offers a retry for after a switch to another account, in one short sentence', async () => {
+const limited = (until = UNTIL): HeldHarness => ({
+  harness: 'claude-code',
+  cause: 'usage-limit',
+  until,
+});
+
+const client = new QueryClient();
+
+const shown = (node: ReactNode) => (
+  <QueryClientProvider client={client}>
+    <MemoryRouter>{node}</MemoryRouter>
+  </QueryClientProvider>
+);
+
+describe('HoldFix of a usage limit (R11-P3-91)', () => {
+  beforeEach(() => {
+    retry.mockReset();
+  });
+
+  it('offers a retry of the held harness for after a switch to another account, in one short sentence', async () => {
     retry.mockResolvedValue(partial<Retried>({ data: undefined }));
 
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={['/w/acme/runs']}>
-          <Routes>
-            <Route
-              path="/w/:slug/runs"
-              element={
-                <RunRunnerNotice
-                  run={{
-                    state: 'queued',
-                    waiting: {
-                      reason: 'usage-limit',
-                      since: SINCE,
-                      quiet: null,
-                      until: new Date(Date.now() + 60 * 60_000).toISOString(),
-                    },
-                  }}
-                />
-              }
-            />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    render(shown(<HoldFix slug="acme" held={limited()} />));
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /^Paused: usage limit until .+\. Switched accounts\?Retry$/,
-    );
+    const button = screen.getByRole('button', { name: 'Retry' });
+
+    expect(button).toHaveAccessibleDescription('Switched accounts?');
     expect(
       screen.queryByRole('link', { name: 'Fix it in Secrets' }),
     ).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await userEvent.click(button);
 
     expect(retry).toHaveBeenCalledWith({
       path: { slug: 'acme' },
+      body: { harness: 'claude-code' },
       throwOnError: true,
     });
     expect(
       await screen.findByRole('button', { name: 'Retrying' }),
     ).toBeDisabled();
+  });
+
+  it('offers the retry again once the hold comes back with a new reset', async () => {
+    retry.mockResolvedValue(partial<Retried>({ data: undefined }));
+
+    const { rerender } = render(
+      shown(<HoldFix slug="acme" held={limited()} />),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('button', { name: 'Retrying' });
+
+    rerender(shown(<HoldFix slug="acme" held={limited(NEXT_UNTIL)} />));
+
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  it('says to retry later when the last retry met the limit only minutes ago', async () => {
+    retry.mockRejectedValue(new Error('The last retry met the hold again.'));
+
+    render(shown(<HoldFix slug="acme" held={limited()} />));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Retry later' }),
+    ).toBeEnabled();
   });
 });

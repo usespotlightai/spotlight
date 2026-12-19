@@ -4,6 +4,7 @@ import type { HarnessHolds } from '@runs/application/services/harness-holds.serv
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 // False when the caller is no member of the workspace.
@@ -28,7 +29,11 @@ export class RetryHeldHarnessesHandler implements CommandHandlerPort<
         return false;
       }
 
-      await this.holds.retriedIn(membership.workspaceId, this.clock.now());
+      await this.holds.retriedIn(
+        membership.workspaceId,
+        HarnessId.of(command.harness),
+        this.clock.now(),
+      );
 
       return true;
     } catch (error) {

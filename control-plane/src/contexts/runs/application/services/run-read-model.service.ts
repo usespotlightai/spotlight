@@ -267,7 +267,12 @@ export class RunReadModel
           },
           noted.get(run.id.value) ?? null,
           hold
-            ? { cause: hold.cause, since: hold.since, until: hold.opensAt }
+            ? {
+                harness: hold.harness,
+                cause: hold.cause,
+                since: hold.since,
+                until: hold.opensAt,
+              }
             : null,
         );
 

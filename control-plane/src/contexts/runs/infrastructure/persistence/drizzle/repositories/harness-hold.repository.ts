@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
+import {
+  HarnessHold,
+  isProbeTrigger,
+  type ProbeTrigger,
+} from '@runs/domain/aggregates/harness-hold.aggregate';
 import { HarnessHoldVersionConflictError } from '@runs/domain/exceptions/harness-hold-version-conflict.error';
 import type { HarnessHoldRepository } from '@runs/domain/repositories/harness-hold.repository';
 import {
@@ -25,6 +29,17 @@ const causeOf = (raw: string): HoldCause => {
   return raw;
 };
 
+const triggerOf = (raw: string): ProbeTrigger => {
+  if (!isProbeTrigger(raw)) {
+    throw new InconsistentStateError(
+      'harness hold',
+      `let a run through for ${raw}`,
+    );
+  }
+
+  return raw;
+};
+
 const toHold = (row: Row): HarnessHold =>
   HarnessHold.rehydrate({
     workspaceId: WorkspaceId.of(row.workspaceId),
@@ -39,8 +54,11 @@ const toHold = (row: Row): HarnessHold =>
             runId: RunId.of(row.probeRunId),
             at: row.probedAt,
             passedAt: row.probePassedAt,
+            trigger: triggerOf(row.probeTrigger),
           }
         : null,
+    retryRequestedAt: row.retryRequestedAt,
+    retryCooldownUntil: row.retryCooldownUntil,
     version: row.version,
   });
 
@@ -52,6 +70,9 @@ const stateOf = (hold: HarnessHold) => ({
   probeRunId: hold.probe?.runId.value ?? null,
   probedAt: hold.probe?.at ?? null,
   probePassedAt: hold.probe?.passedAt ?? null,
+  probeTrigger: hold.probe?.trigger ?? 'expiry',
+  retryRequestedAt: hold.retryRequestedAt,
+  retryCooldownUntil: hold.retryCooldownUntil,
   opensAt: hold.opensAt,
 });
 

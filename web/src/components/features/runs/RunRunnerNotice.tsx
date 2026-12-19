@@ -4,7 +4,7 @@ import { HoldFix } from '@/components/features/runs/HoldFix';
 import { formatDate } from '@/lib/date-format';
 import { nonEmpty } from '@/lib/non-empty';
 import { type Run, waitReason } from '@/lib/run';
-import { holdCauseOf, pausedWordsOf } from '@/lib/run-waiting';
+import { heldHarnessOf, pausedWordsOf } from '@/lib/run-waiting';
 import { since } from '@/lib/since';
 
 type RunRunnerNoticeProps = {
@@ -15,7 +15,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
   const { slug } = useParams();
   const reason = waitReason(run);
   const paused = run.state === 'queued' ? pausedWordsOf(run.waiting) : null;
-  const held = holdCauseOf(run.waiting);
+  const held = heldHarnessOf(run.waiting);
 
   if (nonEmpty(paused)) {
     return (
@@ -29,7 +29,7 @@ export function RunRunnerNotice({ run }: RunRunnerNoticeProps) {
         {held !== null && nonEmpty(slug) && (
           <>
             {' '}
-            <HoldFix slug={slug} cause={held} />
+            <HoldFix slug={slug} held={held} />
           </>
         )}
       </p>

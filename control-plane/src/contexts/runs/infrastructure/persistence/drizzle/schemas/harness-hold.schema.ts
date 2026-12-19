@@ -14,6 +14,10 @@ export const harnessHold = pgTable(
     probeRunId: text('probe_run_id'),
     probedAt: timestamptz('probed_at'),
     probePassedAt: timestamptz('probe_passed_at'),
+    // Why the run was let through; read only while probe_run_id is set (R11-P3-91).
+    probeTrigger: text('probe_trigger').notNull().default('expiry'),
+    retryRequestedAt: timestamptz('retry_requested_at'),
+    retryCooldownUntil: timestamptz('retry_cooldown_until'),
     opensAt: timestamptz('opens_at').notNull(),
     version: integer('version').notNull().default(0),
   },
@@ -24,6 +28,10 @@ export const harnessHold = pgTable(
       sql`${table.cause} in ('usage-limit', 'rejected-credential')`,
     ),
     check('harness_hold_strikes_positive', sql`${table.strikes} >= 1`),
+    check(
+      'harness_hold_probe_trigger_known',
+      sql`${table.probeTrigger} in ('expiry', 'retry')`,
+    ),
     check(
       'harness_hold_passed_probe',
       sql`${table.probePassedAt} is null or ${table.probeRunId} is not null`,

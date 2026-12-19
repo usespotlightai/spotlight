@@ -226,6 +226,7 @@ describe('AgentWorking', () => {
       since: OFFLINE_SINCE,
       quiet: { hosts, since: OFFLINE_SINCE },
       until: null,
+      harness: null,
     });
 
     const queued = (waiting: RunWaiting | null) =>
@@ -284,6 +285,7 @@ describe('AgentWorking', () => {
         since: OFFLINE_SINCE,
         quiet: null,
         until: null,
+        harness: null,
       });
 
       expect(

@@ -89,8 +89,19 @@ export class CompleteRunHandler implements CommandHandlerPort<
         heads: command.heads.map((each) => CheckoutHead.of(each)),
       });
 
+      const retryProbe =
+        outcome.failure?.code === 'usage-limited' ||
+        outcome.failure?.code === 'credential-rejected'
+          ? await this.holds.isRetryProbe(run)
+          : false;
       const reported = await this.changed(runId, (current) =>
-        current.reportTurn(runnerId, outcome, report, this.clock.now()),
+        current.reportTurn(
+          runnerId,
+          outcome,
+          report,
+          this.clock.now(),
+          retryProbe,
+        ),
       );
 
       await this.holdAfter(reported, outcome, command.message ?? null);

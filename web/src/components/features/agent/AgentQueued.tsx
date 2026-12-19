@@ -5,7 +5,7 @@ import { useRunners } from '@/hooks/api/useRunners';
 import { useWorkspace } from '@/hooks/api/useWorkspace';
 import { isAdmin } from '@/lib/role';
 import {
-  holdCauseOf,
+  heldHarnessOf,
   pausedWordsOf,
   quietHostsOf,
   type RunWaiting,
@@ -22,7 +22,7 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
   const { data: workspace } = useWorkspace(slug);
   const quiet = quietHostsOf(waiting);
   const paused = pausedWordsOf(waiting);
-  const held = holdCauseOf(waiting);
+  const held = heldHarnessOf(waiting);
 
   if (paused !== null) {
     return (
@@ -31,7 +31,7 @@ export function AgentQueued({ slug, waiting }: AgentQueuedProps) {
         {held !== null && (
           <>
             {' '}
-            <HoldFix slug={slug} cause={held} />
+            <HoldFix slug={slug} held={held} />
           </>
         )}
       </span>

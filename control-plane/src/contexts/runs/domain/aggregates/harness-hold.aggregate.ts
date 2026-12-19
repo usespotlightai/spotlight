@@ -1,3 +1,4 @@
+import { HarnessRetryCooldownError } from '@runs/domain/exceptions/harness-retry-cooldown.error';
 import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -16,11 +17,23 @@ const LONGEST_WAIT_MS = 120 * MINUTE;
 // A weekly limit resets within a week; a reset said to be further off is not believed.
 const LONGEST_RESET_MS = 7 * 24 * 60 * MINUTE;
 
-/** The run let through once the hold expired, and when it ended without meeting it again, if it did. */
+// After a run that a retry let through meets the hold again, a person's retry is refused for this long, so that retries cannot hammer the account (R11-P3-91).
+const RETRY_COOLDOWN_MS = 5 * MINUTE;
+
+// Why a run was let through: the hold expired, or a person asked to try again or the harness's key changed.
+const PROBE_TRIGGERS = ['expiry', 'retry'] as const;
+
+export type ProbeTrigger = (typeof PROBE_TRIGGERS)[number];
+
+export const isProbeTrigger = (raw: string): raw is ProbeTrigger =>
+  (PROBE_TRIGGERS as readonly string[]).includes(raw);
+
+/** The run let through, why, and when it ended without meeting the hold again, if it did. */
 export interface Probe {
   readonly runId: RunId;
   readonly at: Date;
   readonly passedAt: Date | null;
+  readonly trigger: ProbeTrigger;
 }
 
 const waitAfter = (strikes: number): number =>
@@ -36,7 +49,7 @@ const untilOf = (resetsAt: Date | null, strikes: number, now: Date): Date =>
     ? resetsAt
     : new Date(now.getTime() + waitAfter(strikes));
 
-/** A harness's model account in a workspace met its usage limit, or its provider rejected the runner's credential: Spotlight starts no run with it until the limit resets or a while passed, then lets one run through to see (R11-P3-4, R11-P3-14). */
+/** A harness's model account in a workspace met its usage limit, or its provider rejected the runner's credential: Spotlight starts no run with it until the limit resets or a while passed, then lets one run through to see. A person's retry lets one run through before that, for example after a switch to another account; that run costs no strike, and its attempt costs the run nothing (R11-P3-4, R11-P3-14, R11-P3-91). */
 export class HarnessHold {
   private constructor(
     readonly workspaceId: WorkspaceId,
@@ -46,6 +59,10 @@ export class HarnessHold {
     readonly until: Date,
     readonly strikes: number,
     readonly probe: Probe | null,
+    // When a person asked to try again, or the harness's key changed, while no run is let through yet: the next claim is let through.
+    readonly retryRequestedAt: Date | null,
+    // Until when a person's retry is refused, because the run the last retry let through met the hold again.
+    readonly retryCooldownUntil: Date | null,
     readonly version: number,
   ) {}
 
@@ -64,6 +81,8 @@ export class HarnessHold {
       untilOf(input.resetsAt, 1, input.now),
       1,
       null,
+      null,
+      null,
       0,
     );
   }
@@ -76,6 +95,8 @@ export class HarnessHold {
     readonly until: Date;
     readonly strikes: number;
     readonly probe: Probe | null;
+    readonly retryRequestedAt: Date | null;
+    readonly retryCooldownUntil: Date | null;
     readonly version: number;
   }): HarnessHold {
     if (!Number.isInteger(input.strikes) || input.strikes < 1) {
@@ -90,6 +111,12 @@ export class HarnessHold {
         `on ${input.harness.value} ends before it began`,
       );
     }
+    if (input.probe !== null && input.retryRequestedAt !== null) {
+      throw new InconsistentStateError(
+        'harness hold',
+        `on ${input.harness.value} waits for a retry while a run is let through`,
+      );
+    }
 
     return new HarnessHold(
       input.workspaceId,
@@ -99,11 +126,13 @@ export class HarnessHold {
       input.until,
       input.strikes,
       input.probe,
+      input.retryRequestedAt,
+      input.retryCooldownUntil,
       input.version,
     );
   }
 
-  /** A run met the limit, or had its credential rejected. One that started before the hold only confirms it, though a reset it names is believed and a rejected credential outweighs a limit. Once the hold expired, meeting it again waits longer, also for the run let through, which says what holds the harness now; a run meeting either after the hold lifted starts it over. */
+  /** A run met the limit, or had its credential rejected. One that started before the hold only confirms it, also while the run a retry let through is out, though a reset it names is believed and a rejected credential outweighs a limit; a retry asked for stays. The run a retry let through says what holds the harness now, with no strike, and retries wait a while. Once the hold expired, meeting it again waits longer, also for the run let through; a run meeting either after the hold lifted starts it over. */
   struck(
     cause: HoldCause,
     resetsAt: Date | null,
@@ -117,6 +146,8 @@ export class HarnessHold {
         until: untilOf(resetsAt, 1, now),
         strikes: 1,
         probe: null,
+        retryRequestedAt: null,
+        retryCooldownUntil: null,
       });
     }
 
@@ -127,6 +158,30 @@ export class HarnessHold {
       });
     }
 
+    // Only a run claimed before the hold can report while the run a retry let through is out, so it only confirms the hold too.
+    if (this.probe?.trigger === 'retry' && !this.probedBy(by)) {
+      return this.with({
+        cause: cause === 'rejected-credential' ? cause : this.cause,
+        until: believed(resetsAt, now) ? resetsAt : this.until,
+      });
+    }
+
+    if (this.isRetryProbe(by)) {
+      return this.with({
+        cause,
+        until: believed(resetsAt, now)
+          ? resetsAt
+          : new Date(
+              Math.max(
+                this.until.getTime(),
+                now.getTime() + waitAfter(this.strikes),
+              ),
+            ),
+        probe: null,
+        retryCooldownUntil: new Date(now.getTime() + RETRY_COOLDOWN_MS),
+      });
+    }
+
     const strikes = this.strikes + 1;
 
     return this.with({
@@ -134,27 +189,41 @@ export class HarnessHold {
       until: untilOf(resetsAt, strikes, now),
       strikes,
       probe: null,
+      retryRequestedAt: null,
     });
   }
 
-  /** A person asked to try again, or the credential a rejection held the harness for changed: the next claim is let through to see, unless a run let through is still out. */
+  /** A person asked to try again: the next claim is let through to see, unless a run let through is still out or the hold no longer holds. A retry is refused for a few minutes after the run the last retry let through met the hold again. */
   retried(now: Date): HarnessHold {
-    return this.probe === null && now.getTime() < this.until.getTime()
-      ? this.with({
-          until: new Date(Math.max(now.getTime(), this.since.getTime())),
-        })
-      : this;
+    if (
+      this.retryCooldownUntil !== null &&
+      now.getTime() < this.retryCooldownUntil.getTime()
+    ) {
+      throw new HarnessRetryCooldownError(
+        this.harness.value,
+        this.retryCooldownUntil,
+      );
+    }
+
+    return this.retryRequested(now);
   }
 
   /** The workspace's key for the harness changed: a hold for a rejected credential lets the next claim through to see whether the new one works. */
   keyChanged(now: Date): HarnessHold {
-    return this.cause === 'rejected-credential' ? this.retried(now) : this;
+    return this.cause === 'rejected-credential'
+      ? this.retryRequested(now)
+      : this;
   }
 
-  /** When runs may start again: when the limit resets or the wait ends, or once the run let through ended without meeting the hold's cause, or after a while should it never report. */
+  /** Whether this run is the one a retry let through, so that meeting the hold again costs it no attempt. */
+  isRetryProbe(runId: RunId): boolean {
+    return this.probedBy(runId) && this.probe?.trigger === 'retry';
+  }
+
+  /** When runs may start again: when the limit resets or the wait ends, or at once for the one run a retry lets through, or once the run let through ended without meeting the hold's cause, or after a while should it never report. */
   get opensAt(): Date {
     if (!this.probe) {
-      return this.until;
+      return this.retryRequestedAt ?? this.until;
     }
 
     return (
@@ -168,7 +237,7 @@ export class HarnessHold {
   }
 
   letsAProbeAt(now: Date): boolean {
-    return this.probe === null && now.getTime() >= this.until.getTime();
+    return this.probe === null && now.getTime() >= this.opensAt.getTime();
   }
 
   liftedAt(now: Date): boolean {
@@ -179,11 +248,21 @@ export class HarnessHold {
     return this.probe?.runId.equals(runId) ?? false;
   }
 
-  /** Lets this run through to see whether the limit reset; null when the hold lets none through now. */
+  /** Lets this run through to see whether the limit reset, or whether a retry works; null when the hold lets none through now. */
   letThrough(runId: RunId, now: Date): HarnessHold | null {
-    return this.letsAProbeAt(now)
-      ? this.with({ probe: { runId, at: now, passedAt: null } })
-      : null;
+    if (!this.letsAProbeAt(now)) {
+      return null;
+    }
+
+    const trigger: ProbeTrigger =
+      this.retryRequestedAt !== null && now.getTime() < this.until.getTime()
+        ? 'retry'
+        : 'expiry';
+
+    return this.with({
+      probe: { runId, at: now, passedAt: null, trigger },
+      retryRequestedAt: null,
+    });
   }
 
   /** A claim of this run: the hold with the run let through as its probe, this hold when it no longer holds, or null while it keeps the run waiting. */
@@ -204,14 +283,41 @@ export class HarnessHold {
       : this;
   }
 
-  /** The run let through was never claimed after all, so the next run may be let through. */
+  /** The run let through was never claimed after all, so the next run may be let through, for the retry it was let through for too. */
   unprobedBy(runId: RunId): HarnessHold {
-    return this.probedBy(runId) ? this.with({ probe: null }) : this;
+    if (!this.probe || !this.probedBy(runId)) {
+      return this;
+    }
+
+    return this.with({
+      probe: null,
+      retryRequestedAt: this.probe.trigger === 'retry' ? this.probe.at : null,
+    });
+  }
+
+  // The hold keeps its end, so that a run that started before it still only confirms it.
+  private retryRequested(now: Date): HarnessHold {
+    return this.probe === null && this.holdsAt(now)
+      ? this.with({
+          retryRequestedAt: new Date(
+            Math.max(now.getTime(), this.since.getTime()),
+          ),
+        })
+      : this;
   }
 
   private with(
     part: Partial<
-      Pick<HarnessHold, 'cause' | 'since' | 'until' | 'strikes' | 'probe'>
+      Pick<
+        HarnessHold,
+        | 'cause'
+        | 'since'
+        | 'until'
+        | 'strikes'
+        | 'probe'
+        | 'retryRequestedAt'
+        | 'retryCooldownUntil'
+      >
     >,
   ): HarnessHold {
     return new HarnessHold(
@@ -222,6 +328,12 @@ export class HarnessHold {
       part.until ?? this.until,
       part.strikes ?? this.strikes,
       part.probe === undefined ? this.probe : part.probe,
+      part.retryRequestedAt === undefined
+        ? this.retryRequestedAt
+        : part.retryRequestedAt,
+      part.retryCooldownUntil === undefined
+        ? this.retryCooldownUntil
+        : part.retryCooldownUntil,
       this.version,
     );
   }

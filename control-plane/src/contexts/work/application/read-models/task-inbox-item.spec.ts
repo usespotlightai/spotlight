@@ -233,6 +233,7 @@ describe('groupOf', () => {
       since: at(1).toISOString(),
       quiet: { hosts: ['dev-host'], since: at(0).toISOString() },
       until: null,
+      harness: null,
     } as const;
     const run: InboxRunSummary = {
       kind: 'run',

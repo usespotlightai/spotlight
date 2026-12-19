@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatDate } from '@/lib/date-format';
 import {
-  holdCauseOf,
+  heldHarnessOf,
   offlineWordsOf,
   pausedWordsOf,
   quietHostsOf,
@@ -20,6 +20,7 @@ describe('quietHostsOf', () => {
         since: SINCE,
         quiet,
         until: null,
+        harness: null,
       }),
     ).toBe(quiet);
     expect(
@@ -28,6 +29,7 @@ describe('quietHostsOf', () => {
         since: SINCE,
         quiet: null,
         until: null,
+        harness: null,
       }),
     ).toBeNull();
     expect(quietHostsOf(null)).toBeNull();
@@ -89,6 +91,7 @@ describe('pausedWordsOf (R11-P3-4)', () => {
         since: SINCE,
         quiet: null,
         until: until.toISOString(),
+        harness: 'claude-code',
       }),
     ).toBe(
       `Paused: usage limit until ${formatDate(until, { hour: '2-digit', minute: '2-digit' })}.`,
@@ -99,6 +102,7 @@ describe('pausedWordsOf (R11-P3-4)', () => {
         since: SINCE,
         quiet: null,
         until: null,
+        harness: null,
       }),
     ).toBeNull();
     expect(pausedWordsOf(null)).toBeNull();
@@ -113,37 +117,41 @@ describe('pausedWordsOf a rejected credential (R11-P3-14)', () => {
         since: SINCE,
         quiet: null,
         until: SINCE,
+        harness: 'claude-code',
       }),
     ).toBe('Paused: the model provider rejected the runner’s credential.');
   });
 });
 
-describe('holdCauseOf (R11-P3-91)', () => {
-  it('names a usage limit and a rejected credential, so that a person can retry either, and nothing for other waits', () => {
+describe('heldHarnessOf (R11-P3-91)', () => {
+  it('names the held harness, why and until when, so that a person can retry it, and nothing for other waits', () => {
     expect(
-      holdCauseOf({
+      heldHarnessOf({
         reason: 'usage-limit',
         since: SINCE,
         quiet: null,
         until: SINCE,
+        harness: 'claude-code',
       }),
-    ).toBe('usage-limit');
+    ).toEqual({ harness: 'claude-code', cause: 'usage-limit', until: SINCE });
     expect(
-      holdCauseOf({
+      heldHarnessOf({
         reason: 'rejected-credential',
         since: SINCE,
         quiet: null,
         until: SINCE,
+        harness: 'codex',
       }),
-    ).toBe('rejected-credential');
+    ).toEqual({ harness: 'codex', cause: 'rejected-credential', until: SINCE });
     expect(
-      holdCauseOf({
+      heldHarnessOf({
         reason: 'hosts-pull',
         since: SINCE,
         quiet: null,
         until: null,
+        harness: null,
       }),
     ).toBeNull();
-    expect(holdCauseOf(null)).toBeNull();
+    expect(heldHarnessOf(null)).toBeNull();
   });
 });

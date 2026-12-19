@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -9,6 +10,9 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -22,6 +26,7 @@ import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
 import { RetryHeldHarnessesCommand } from '@runs/application/commands/harness-hold.commands';
 import type { HarnessDto } from '@runs/application/dto/harness.dto';
 import { ListHarnessesQuery } from '@runs/application/queries/list-harnesses.query';
+import { RetryHeldHarnessesRequestDto } from '@runs/presentation/http/dto/harness-retry.request.dto';
 import {
   HarnessModelResponseDto,
   HarnessResponseDto,
@@ -41,20 +46,33 @@ export class HarnessController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     operationId: 'retryHeldHarnesses',
-    summary: 'Try the held harnesses of the workspace again',
+    summary: 'Try a held harness again',
     description:
-      'After the runner credential was fixed or moved to another account, each held harness of the workspace lets its next queued run start, to see whether it works now. When that run meets the usage limit again, the harness stays held until the new reset.',
+      'After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes.',
   })
-  @ApiNoContentResponse({ description: 'The next queued runs may start' })
+  @ApiNoContentResponse({ description: 'The next queued run may start' })
+  @ApiBadRequestResponse({ description: 'No harness named' })
+  @ApiConflictResponse({
+    description:
+      'The run the last retry let through met the hold again; retry in a few minutes',
+  })
   @ApiNotFoundResponse({ description: 'No such workspace for this caller' })
+  @ApiBody({ type: RetryHeldHarnessesRequestDto })
   async retry(
     @Param('slug') slug: string,
+    @Body() body: RetryHeldHarnessesRequestDto | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     const retried = await this.commandBus.execute<
       RetryHeldHarnessesCommand,
       boolean
-    >(new RetryHeldHarnessesCommand(slug, user.id));
+    >(
+      new RetryHeldHarnessesCommand(
+        slug,
+        user.id,
+        typeof body?.harness === 'string' ? body.harness : '',
+      ),
+    );
 
     if (!retried) {
       throw new NotFoundException();

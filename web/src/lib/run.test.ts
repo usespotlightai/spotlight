@@ -275,6 +275,7 @@ describe('waitReason', () => {
     since: '2026-08-30T12:00:00.000Z',
     quiet: null,
     until: null,
+    harness: null,
   } as const;
 
   it('says why a queued run waits', () => {
@@ -310,6 +311,7 @@ describe('waitReason', () => {
           since: waiting.since,
           quiet: { hosts: ['dev-host'], since: waiting.since },
           until: null,
+          harness: null,
         },
       }),
     ).toBeNull();

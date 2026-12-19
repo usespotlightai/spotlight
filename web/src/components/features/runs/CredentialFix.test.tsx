@@ -35,6 +35,7 @@ describe('RunRunnerNotice of a run whose credential the model provider rejected 
                       since: SINCE,
                       quiet: null,
                       until: SINCE,
+                      harness: 'claude-code',
                     },
                   }}
                 />
@@ -56,6 +57,7 @@ describe('RunRunnerNotice of a run whose credential the model provider rejected 
 
     expect(retry).toHaveBeenCalledWith({
       path: { slug: 'acme' },
+      body: { harness: 'claude-code' },
       throwOnError: true,
     });
     expect(

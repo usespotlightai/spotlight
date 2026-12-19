@@ -1,4 +1,5 @@
 import { HarnessHold } from '@runs/domain/aggregates/harness-hold.aggregate';
+import { HarnessRetryCooldownError } from '@runs/domain/exceptions/harness-retry-cooldown.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -183,6 +184,8 @@ describe('HarnessHold (R11-P3-4)', () => {
       until: RESET,
       strikes: 1,
       probe: null,
+      retryRequestedAt: null,
+      retryCooldownUntil: null,
       version: 3,
     };
 
@@ -192,6 +195,13 @@ describe('HarnessHold (R11-P3-4)', () => {
     );
     expect(() =>
       HarnessHold.rehydrate({ ...stored, until: later(-MINUTE) }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      HarnessHold.rehydrate({
+        ...stored,
+        probe: { runId: PROBE, at: NOW, passedAt: null, trigger: 'retry' },
+        retryRequestedAt: NOW,
+      }),
     ).toThrow(InconsistentStateError);
   });
 });
@@ -302,5 +312,73 @@ describe('HarnessHold for a usage limit a person retries (R11-P3-91)', () => {
     expect(again.until).toEqual(NEXT_RESET);
     expect(again.holdsAt(later(MINUTE, RESET))).toBe(true);
     expect(again.letThrough(OTHER, later(MINUTE, at))).toBeNull();
+  });
+
+  it('costs no strike when the run a retry let through meets the limit again, unlike the run let through once the hold expired', () => {
+    const at = later(2 * MINUTE);
+    const retried = letThrough(placed(null).retried(at), PROBE, at);
+    const expired = letThrough(placed(null), PROBE, placed(null).until);
+
+    expect(retried.isRetryProbe(PROBE)).toBe(true);
+    expect(expired.isRetryProbe(PROBE)).toBe(false);
+    expect(
+      retried.struck('usage-limit', null, later(MINUTE, at), PROBE).strikes,
+    ).toBe(1);
+    expect(
+      expired.struck('usage-limit', null, placed(null).until, PROBE).strikes,
+    ).toBe(2);
+  });
+
+  it('refuses a retry for 5 min after the run the last retry let through met the limit again', () => {
+    const at = later(2 * MINUTE);
+    const met = letThrough(placed().retried(at), PROBE, at).struck(
+      'usage-limit',
+      NEXT_RESET,
+      at,
+      PROBE,
+    );
+
+    expect(() => met.retried(later(4 * MINUTE, at))).toThrow(
+      HarnessRetryCooldownError,
+    );
+    expect(
+      met
+        .retried(later(5 * MINUTE, at))
+        .letThrough(OTHER, later(5 * MINUTE, at))
+        ?.isRetryProbe(OTHER),
+    ).toBe(true);
+  });
+
+  it('keeps the hold’s end, so that a run that started before it and reports late only confirms it, and the retry stays', () => {
+    const at = later(2 * MINUTE);
+    const retried = placed().retried(at);
+    const late = retried.struck('usage-limit', null, later(MINUTE, at), RUN);
+
+    expect(retried.until).toEqual(RESET);
+    expect(late.strikes).toBe(1);
+    expect(late.until).toEqual(RESET);
+    expect(late.letThrough(PROBE, later(MINUTE, at))?.isRetryProbe(PROBE)).toBe(
+      true,
+    );
+  });
+
+  it('keeps the run a retry let through out when a run that started before the hold reports the limit late', () => {
+    const at = later(2 * MINUTE);
+    const probing = letThrough(placed().retried(at), PROBE, at);
+    const late = probing.struck('usage-limit', null, later(MINUTE, at), RUN);
+
+    expect(late.strikes).toBe(1);
+    expect(late.isRetryProbe(PROBE)).toBe(true);
+  });
+
+  it('lets one run through for two retries, and the next run when the one let through was never claimed', () => {
+    const at = later(2 * MINUTE);
+    const probing = letThrough(placed().retried(at).retried(at), PROBE, at);
+
+    expect(probing.retried(at)).toBe(probing);
+    expect(probing.letThrough(OTHER, at)).toBeNull();
+    expect(
+      probing.unprobedBy(PROBE).letThrough(OTHER, at)?.isRetryProbe(OTHER),
+    ).toBe(true);
   });
 });

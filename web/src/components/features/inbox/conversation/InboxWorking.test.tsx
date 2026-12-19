@@ -15,6 +15,7 @@ const OFFLINE: RunWaiting = {
   since: '2026-09-14T08:31:00.000Z',
   quiet: { hosts: ['dev-host'], since: '2026-09-14T08:30:00.000Z' },
   until: null,
+  harness: null,
 };
 
 const working = (
@@ -60,6 +61,7 @@ describe('InboxWorking', () => {
       ...OFFLINE,
       quiet: { hosts: [], since: null },
       until: null,
+      harness: null,
     });
 
     expect(
@@ -75,6 +77,7 @@ describe('InboxWorking', () => {
       since: OFFLINE.since,
       quiet: null,
       until: new Date(Date.now() + 60 * 60_000).toISOString(),
+      harness: 'claude-code',
     });
 
     expect(
@@ -89,10 +92,13 @@ describe('InboxWorking', () => {
       since: OFFLINE.since,
       quiet: null,
       until: new Date(Date.now() + 60 * 60_000).toISOString(),
+      harness: 'claude-code',
     });
 
-    expect(screen.getByText('Switched accounts?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Retry' }),
+    ).toHaveAccessibleDescription('Switched accounts?');
   });
 
   it('waits for a free runner while the hosts are only busy', () => {
@@ -101,6 +107,7 @@ describe('InboxWorking', () => {
       since: OFFLINE.since,
       quiet: null,
       until: null,
+      harness: null,
     });
 
     expect(

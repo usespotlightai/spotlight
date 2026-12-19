@@ -218,6 +218,8 @@ export class Run extends EventRecorder {
     readonly heldAttempts: readonly RunAttempt[],
     // Attempts whose agent ran past its time limit, each run again after (R11 outside-cause).
     readonly timedOutAttempts: readonly RunAttempt[],
+    // Attempts that a person's retry let through and that met the hold again; they cost the run nothing (R11-P3-91).
+    readonly retryProbeAttempts: readonly RunAttempt[],
     readonly startedFrom: StartingPoint | null,
     readonly askedAPerson: boolean,
     readonly version: number,
@@ -278,6 +280,7 @@ export class Run extends EventRecorder {
       RunAttempt.first(input.id),
       Provisioning.none(),
       RequeueCount.none(),
+      [],
       [],
       [],
       [],
@@ -413,6 +416,7 @@ export class Run extends EventRecorder {
     unfetchedAttempts?: readonly number[];
     heldAttempts?: readonly number[];
     timedOutAttempts?: readonly number[];
+    retryProbeAttempts?: readonly number[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     version: number;
@@ -448,6 +452,9 @@ export class Run extends EventRecorder {
       ),
       (input.heldAttempts ?? []).map((each) => RunAttempt.of(input.id, each)),
       (input.timedOutAttempts ?? []).map((each) =>
+        RunAttempt.of(input.id, each),
+      ),
+      (input.retryProbeAttempts ?? []).map((each) =>
         RunAttempt.of(input.id, each),
       ),
       input.startedFrom ?? null,
@@ -981,7 +988,8 @@ export class Run extends EventRecorder {
       this.attempt.number -
       this.suspendedAttempts.length -
       this.unfetchedAttempts.length -
-      this.heldAttempts.length
+      this.heldAttempts.length -
+      this.retryProbeAttempts.length
     );
   }
 
@@ -1163,6 +1171,7 @@ export class Run extends EventRecorder {
     outcome: RunOutcome,
     report: HandoverReport,
     now: Date,
+    retryProbe = false,
   ): Run {
     this.leasedTo(by, 'complete');
 
@@ -1174,7 +1183,7 @@ export class Run extends EventRecorder {
       outcome.failure?.code === 'usage-limited' ||
       outcome.failure?.code === 'credential-rejected'
     ) {
-      return this.afterTheHold(by, outcome, report, now);
+      return this.afterTheHold(by, outcome, report, now, retryProbe);
     }
 
     if (outcome.failure?.code !== 'unfetched') {
@@ -1189,12 +1198,13 @@ export class Run extends EventRecorder {
       : this.fetchedAgainAt(at, by, now);
   }
 
-  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most.
+  // A run that waits out holds goes back on the queue, where its harness's hold keeps it until the limit resets or the credential works again, a few times at most. The run a person's retry let through goes back at no cost, as it never chose to start then (R11-P3-91).
   private afterTheHold(
     by: RunnerId,
     outcome: RunOutcome,
     report: HandoverReport,
     now: Date,
+    retryProbe: boolean,
   ): Run {
     if (!this.policy.waitsOutHolds || !outcome.failure) {
       return this.endedTurn(by, outcome, report, now);
@@ -1202,13 +1212,15 @@ export class Run extends EventRecorder {
 
     const tries = this.heldAttempts.length + 1;
 
-    if (outcome.failure.retry.exhaustedAfter(tries)) {
+    if (!retryProbe && outcome.failure.retry.exhaustedAfter(tries)) {
       return this.endedTurn(by, outcome.after(tries), report, now);
     }
 
-    const again = this.backOnTheQueue('requeue', now).with({
-      heldAttempts: [...this.heldAttempts, this.attempt],
-    });
+    const again = this.backOnTheQueue('requeue', now).with(
+      retryProbe
+        ? { retryProbeAttempts: [...this.retryProbeAttempts, this.attempt] }
+        : { heldAttempts: [...this.heldAttempts, this.attempt] },
+    );
 
     again.record(
       outcome.failure.code === 'credential-rejected'
@@ -1304,9 +1316,10 @@ export class Run extends EventRecorder {
     outcome: RunOutcome,
     report: HandoverReport,
     now: Date,
+    retryProbe = false,
   ): Run {
     if (!this.policy.holdsTurn || !outcome.handsOver) {
-      return this.complete(by, outcome, report, now);
+      return this.complete(by, outcome, report, now, retryProbe);
     }
 
     const stage = this.leasedTo(by, 'hand over');
@@ -1957,6 +1970,7 @@ export class Run extends EventRecorder {
     unfetchedAttempts?: readonly RunAttempt[];
     heldAttempts?: readonly RunAttempt[];
     timedOutAttempts?: readonly RunAttempt[];
+    retryProbeAttempts?: readonly RunAttempt[];
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     queuedAt?: Date;
@@ -1980,6 +1994,7 @@ export class Run extends EventRecorder {
       part.unfetchedAttempts ?? this.unfetchedAttempts,
       part.heldAttempts ?? this.heldAttempts,
       part.timedOutAttempts ?? this.timedOutAttempts,
+      part.retryProbeAttempts ?? this.retryProbeAttempts,
       part.startedFrom !== undefined ? part.startedFrom : this.startedFrom,
       part.askedAPerson ?? this.askedAPerson,
       this.version,

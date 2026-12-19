@@ -14,4 +14,5 @@ export interface RunWaitingDto {
   readonly since: string;
   readonly quiet: QuietHostsDto | null;
   readonly until: string | null;
+  readonly harness: string | null;
 }

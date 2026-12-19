@@ -14,7 +14,7 @@ import { ARRIVING, type RunJournal, workingWordsOf } from '@/lib/inbox';
 import { nonEmpty } from '@/lib/non-empty';
 import type { ShownProgress } from '@/lib/run';
 import {
-  holdCauseOf,
+  heldHarnessOf,
   pausedWordsOf,
   quietHostsOf,
   type RunWaiting,
@@ -54,7 +54,7 @@ export function InboxWorking({
   const { slug } = useParams();
   const quiet = progress === 'queued' ? quietHostsOf(waiting) : null;
   const paused = progress === 'queued' ? pausedWordsOf(waiting) : null;
-  const held = holdCauseOf(waiting);
+  const held = heldHarnessOf(waiting);
   const background =
     progress === 'in-progress' ? (session?.background ?? []) : [];
 
@@ -78,7 +78,7 @@ export function InboxWorking({
           </span>
         )}
         {paused !== null && held !== null && nonEmpty(slug) && (
-          <HoldFix slug={slug} cause={held} />
+          <HoldFix slug={slug} held={held} />
         )}
       </div>
 

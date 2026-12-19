@@ -12,6 +12,7 @@ export const RunWaitingMapper = {
           since: waiting.quiet.since?.toISOString() ?? null,
         },
         until: waiting.until?.toISOString() ?? null,
+        harness: waiting.harness?.value ?? null,
       }
     );
   },

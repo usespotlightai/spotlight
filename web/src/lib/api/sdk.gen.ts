@@ -1096,11 +1096,18 @@ export const recordEgressConnections = <ThrowOnError extends boolean = false>(op
 export const listRunnerActivity = <ThrowOnError extends boolean = false>(options: Options<ListRunnerActivityData, ThrowOnError>): RequestResult<ListRunnerActivityResponses, ListRunnerActivityErrors, ThrowOnError> => (options.client ?? client).get<ListRunnerActivityResponses, ListRunnerActivityErrors, ThrowOnError>({ url: '/workspaces/{slug}/runner-activity', ...options });
 
 /**
- * Try the held harnesses of the workspace again
+ * Try a held harness again
  *
- * After the runner credential was fixed or moved to another account, each held harness of the workspace lets its next queued run start, to see whether it works now. When that run meets the usage limit again, the harness stays held until the new reset.
+ * After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes.
  */
-export const retryHeldHarnesses = <ThrowOnError extends boolean = false>(options: Options<RetryHeldHarnessesData, ThrowOnError>): RequestResult<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError> => (options.client ?? client).post<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError>({ url: '/workspaces/{slug}/harnesses/retry', ...options });
+export const retryHeldHarnesses = <ThrowOnError extends boolean = false>(options: Options<RetryHeldHarnessesData, ThrowOnError>): RequestResult<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError> => (options.client ?? client).post<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError>({
+  url: '/workspaces/{slug}/harnesses/retry',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
 
 /**
  * List the harnesses a run can use
