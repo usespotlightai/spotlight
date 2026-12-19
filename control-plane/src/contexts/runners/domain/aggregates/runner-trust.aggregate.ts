@@ -140,8 +140,7 @@ export class RunnerTrust extends EventRecorder {
     const updated = this.with({
       workload: definition.workload,
       labels: definition.labels,
-      workingCopies:
-        definition.workingCopies?.succeeding(this.workingCopies) ?? null,
+      workingCopies: definition.workingCopies ?? null,
     });
 
     updated.record(

@@ -1,4 +1,4 @@
-import type { KeptWorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
+import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import { CompleteWorkingCopyArchiveHandler } from '@runs/application/commands/handlers/complete-working-copy-archive.handler';
 import { GrantWorkingCopyArchiveHandler } from '@runs/application/commands/handlers/grant-working-copy-archive.handler';
@@ -32,7 +32,7 @@ const setUp = (...runs: Run[]) => setUpWith({ runs, keptStore: null });
 
 const setUpWith = (input: {
   runs: Run[];
-  keptStore: KeptWorkingCopyStoreContract | null;
+  keptStore: WorkingCopyStoreContract | null;
 }) => {
   const { runs, keptStore } = input;
   const runRepository = runsOf(
@@ -274,7 +274,7 @@ describe('archiving a working copy between runs', () => {
 });
 
 describe('archiving a working copy in the store of the hosts', () => {
-  const STORE = { store: 's3://team-a', base: 'base-v1', formerBase: null };
+  const STORE = { store: 's3://team-a', base: 'base-v1' };
 
   it('grants a snapshot in the store of the runner’s pool, as Spotlight knows it', async () => {
     const { grant, complete, read, archives } = setUpWith({

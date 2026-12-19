@@ -3,9 +3,3 @@ export interface WorkingCopyStoreContract {
   readonly store: string;
   readonly base: string | null;
 }
-
-// The store as Runs checks an archive against it: formerBase is the base that base replaced in the same store, which a
-// working copy opened before the change still descends from.
-export interface KeptWorkingCopyStoreContract extends WorkingCopyStoreContract {
-  readonly formerBase: string | null;
-}

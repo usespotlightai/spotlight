@@ -693,29 +693,6 @@ describe('RunnerPool working copies', () => {
     expect(changeOf(updated)?.detail?.recorded()).toEqual({ mode: 'pull' });
   });
 
-  it('remembers the base a new base replaces, so working copies opened from it can still be archived', () => {
-    const pool = aPullPool({ tokenVersion: 1 }).update(
-      { ...definition('ephemeral'), workingCopies: STORE },
-      { mode: 'pull', tokenHash: null, tokenVersion: 1 },
-      BY,
-    );
-
-    const updated = pool.update(
-      {
-        ...definition('ephemeral'),
-        workingCopies: WorkingCopyStore.of({
-          store: 's3://team-a',
-          base: 'base-v2',
-        }),
-      },
-      { mode: 'pull', tokenHash: null, tokenVersion: 1 },
-      BY,
-    );
-
-    expect(updated.workingCopies?.base?.value).toBe('base-v2');
-    expect(updated.workingCopies?.formerBase?.value).toBe('base-v1');
-  });
-
   it('goes back to Spotlight’s archives when it names no store', () => {
     const pool = aPullPool({ tokenVersion: 1 }).update(
       { ...definition('ephemeral'), workingCopies: STORE },
