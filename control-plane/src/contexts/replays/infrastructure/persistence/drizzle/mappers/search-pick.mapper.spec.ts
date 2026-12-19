@@ -24,4 +24,33 @@ describe('a stored search pick', () => {
       reason: 'needs-a-person',
     });
   });
+
+  it('keeps when a pick was made, that it was made again, and how often that failed, and reads a pick kept before as having none (R11-P1-105)', () => {
+    const decidedAt = new Date('2026-10-01T22:44:00.000Z');
+    const again = {
+      outcome: 'picked',
+      candidateId: CandidateId.of('cand_fix'),
+      decidedAt,
+      repicked: true,
+    } as const;
+    const waits = {
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      decidedAt,
+      repickFailures: 2,
+    } as const;
+
+    expect(storedPick(again)).toEqual({
+      outcome: 'picked',
+      candidateId: 'cand_fix',
+      decidedAt: '2026-10-01T22:44:00.000Z',
+      repicked: true,
+    });
+    expect(pickOf(storedPick(again))).toEqual(again);
+    expect(pickOf(storedPick(waits))).toEqual(waits);
+    expect(pickOf({ outcome: 'declined', reason: 'superseded' })).toEqual({
+      outcome: 'declined',
+      reason: 'superseded',
+    });
+  });
 });

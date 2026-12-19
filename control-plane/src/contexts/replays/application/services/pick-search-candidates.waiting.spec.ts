@@ -1,6 +1,5 @@
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import {
-  CLOCK,
   calibrationsFor,
   FakeSuppliers,
   IDS,
@@ -71,6 +70,9 @@ const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
+// When Spotlight decides: a test moves it to when each search ended.
+let clockAt: Date;
+const clock = { now: () => clockAt, sleep: async () => {} };
 
 /**
  * A finished search whose one candidate did clearly better than the live
@@ -246,7 +248,7 @@ const picking = (signalled: SignalledReplays = signalsShowing()) =>
     ),
     suppliers.configs,
     IDS,
-    CLOCK,
+    clock,
     TRANSACTION,
     QUIET,
   );
@@ -264,11 +266,12 @@ const ended = (search: Search) =>
 // Another search's pick at the same station, as #1085 of search A.
 const OTHER = ConfigPullRequestId.of('pr_other');
 
-const otherPicked = (search: Search): ConfigPullRequest =>
+// owner: the search whose pick it is, when the test has it; else another search's.
+const otherPicked = (search: Search, owner?: Search): ConfigPullRequest =>
   ConfigPullRequest.pick({
     id: OTHER,
-    searchId: SearchId.of('search_other'),
-    candidateId: CandidateId.of('candidate_other'),
+    searchId: owner?.id ?? SearchId.of('search_other'),
+    candidateId: owner ? FIX : CandidateId.of('candidate_other'),
     station: search.station,
     stationKey: 'build',
     candidateName: CandidateName.rehydrate('other'),
@@ -281,8 +284,11 @@ const otherPicked = (search: Search): ConfigPullRequest =>
     by: BY,
   });
 
-const otherOpened = async (search: Search): Promise<ConfigPullRequest> => {
-  const opened = otherPicked(search).open(
+const otherOpened = async (
+  search: Search,
+  owner?: Search,
+): Promise<ConfigPullRequest> => {
+  const opened = otherPicked(search, owner).open(
     {
       url: PullRequestUrl.of('https://github.com/acme/platform/pull/1085'),
       number: 1085,
@@ -364,6 +370,7 @@ beforeEach(() => {
   memory = new InMemoryReplays();
   suppliers = new FakeSuppliers();
   pullRequests = new InMemoryConfigPullRequests();
+  clockAt = NOW;
 });
 
 describe('a proven pick that finds another config pull request open at its station (R11-P1-104)', () => {
@@ -559,7 +566,12 @@ describe('a proven pick that finds another config pull request open at its stati
   });
 
   describe('at station 4f8dd738, whose searches ran into each other (R11-P1-105)', () => {
-    // 68871d5b: a search for another pattern, which started while the first one ran, finished first, and picked; its config pull request is the other one.
+    // Spotlight picks for a search when it ends.
+    const decided = async (search: Search): Promise<void> => {
+      clockAt = search.endedAt ?? NOW;
+      await picking().searchEnded(ended(search));
+    };
+    // 68871d5b: a search which started while the first one ran, finished first, and picked; its config pull request is the other one.
     const bashSearch = async (): Promise<Search> => {
       const bash = await provenSearch({
         id: 'search_bash',
@@ -567,11 +579,11 @@ describe('a proven pick that finds another config pull request open at its stati
         endsAt: AT('21:25'),
       });
 
-      await picking().searchEnded(ended(bash));
+      await decided(bash);
 
       expect(pickOf(bash)).toMatchObject({ outcome: 'picked' });
 
-      await otherOpened(bash);
+      await otherOpened(bash, bash);
 
       return bash;
     };
@@ -583,14 +595,26 @@ describe('a proven pick that finds another config pull request open at its stati
         endsAt: AT('22:44'),
       });
 
-      await picking().searchEnded(ended(openapi));
+      await decided(openapi);
 
       expect(pickOf(openapi)).toMatchObject({ reason: 'pull-request-open' });
 
       return openapi;
     };
+    // A search of the station that started after it declined, and found the other config pull request open too.
+    const laterSearch = async (): Promise<Search> => {
+      const later = await provenSearch({
+        id: 'search_later',
+        at: AT('23:00'),
+        endsAt: AT('23:30'),
+      });
 
-    it('picks again the long-waiting search, not one that started before it declined and settled before', async () => {
+      await decided(later);
+
+      return later;
+    };
+
+    it('picks again the long-waiting search, not one that started before it declined and settled before, and is pending until its config pull request opens', async () => {
       await bashSearch();
 
       const openapi = await openapiSearch();
@@ -599,14 +623,18 @@ describe('a proven pick that finds another config pull request open at its stati
       await otherMerged();
       expect(await pendingAt(openapi)).toBe(true);
       memory.events.splice(0);
+      clockAt = AT('23:50');
 
       await picking().pullRequestSettled(OTHER);
 
       expect(pickOf(openapi)).toMatchObject({
         outcome: 'picked',
         candidateId: FIX,
+        repicked: true,
+        decidedAt: AT('23:50'),
       });
       expect(eventsOf(SearchPickDeclined)).toEqual([]);
+      // Made again, but not the newest search: its config pull request is still to open.
       expect(await pendingAt(openapi)).toBe(true);
 
       await picking().candidatePicked(
@@ -616,6 +644,7 @@ describe('a proven pick that finds another config pull request open at its stati
       expect((await pullRequests.forCandidate(openapi.id, FIX))?.current).toBe(
         'opening',
       );
+      expect(pickOf(openapi)).not.toHaveProperty('repicked');
     });
 
     it('picks again the waiting search that declined last, of two that waited at once', async () => {
@@ -627,7 +656,7 @@ describe('a proven pick that finds another config pull request open at its stati
       });
 
       await otherOpened(bash);
-      await picking().searchEnded(ended(bash));
+      await decided(bash);
 
       expect(pickOf(bash)).toMatchObject({ reason: 'pull-request-open' });
 
@@ -644,14 +673,16 @@ describe('a proven pick that finds another config pull request open at its stati
       ).toEqual(['search_openapi']);
     });
 
-    it('ends the waiting search as superseded once a search started after it declined, and leaves it so however often it looks again', async () => {
+    it('ends the waiting search as superseded once a search that started after it declined has a result, and leaves it so however often it looks again', async () => {
       await bashSearch();
 
       const openapi = await openapiSearch();
-      const afterDecline = aSearch({ id: 'search_later', at: AT('23:00') });
+      const later = await laterSearch();
 
-      memory.searches.set(afterDecline.id.value, afterDecline);
+      expect(pickOf(later)).toMatchObject({ reason: 'pull-request-open' });
+
       memory.events.splice(0);
+      clockAt = AT('23:50');
       await otherMerged();
 
       await picking().pullRequestSettled(OTHER);
@@ -660,30 +691,62 @@ describe('a proven pick that finds another config pull request open at its stati
         outcome: 'declined',
         reason: 'superseded',
       });
+      expect(pickOf(later)).toMatchObject({ outcome: 'picked' });
       expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
         'superseded',
       ]);
-      expect(await pendingAt(openapi)).toBe(false);
 
       // No loop: it stays superseded.
       await picking().reconsiderNow();
       await picking().pullRequestSettled(OTHER);
 
       expect(eventsOf(SearchPickDeclined)).toHaveLength(1);
-      expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+      expect(eventsOf(SearchCandidatePicked)).toHaveLength(1);
+    });
+
+    it('holds the waiting pick while a search that started after it declined runs, and picks it again once that one stopped without a result', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+      const running = aSearch({ id: 'search_running', at: AT('23:00') });
+
+      memory.searches.set(running.id.value, running);
+      memory.events.splice(0);
+      await otherMerged();
+
+      await picking().pullRequestSettled(OTHER);
+
+      // Neither picked again nor superseded: it looks again once that one ends.
+      expect(pickOf(openapi)).toMatchObject({ reason: 'pull-request-open' });
+      expect(memory.events).toEqual([]);
+
+      const stopped = running.turnOff(AT('23:05'));
+
+      stopped.pullEvents();
+      memory.searches.set(running.id.value, stopped);
+
+      await picking().reconsiderNow();
+
+      expect(pickOf(openapi)).toMatchObject({
+        outcome: 'picked',
+        candidateId: FIX,
+      });
     });
 
     it('picks again, after deploy, a search superseded by mistake for one that started before it declined, and opens its config pull request', async () => {
       await bashSearch();
 
       const openapi = await openapiSearch();
+      const proofs = pickOf(openapi)?.proofs;
 
       await otherMerged();
 
-      // As the release before left it: superseded on the newest start, though that search started before it declined.
-      const mistaken = present(
-        memory.searches.get(openapi.id.value),
-      ).superseded();
+      // As the release before left it: superseded on the newest start, with no time of its own.
+      const mistaken = openapi.picked({
+        outcome: 'declined',
+        reason: 'superseded',
+        ...(proofs ? { proofs } : {}),
+      });
 
       mistaken.pullEvents();
       memory.searches.set(openapi.id.value, mistaken);
@@ -713,27 +776,23 @@ describe('a proven pick that finds another config pull request open at its stati
       expect(memory.events).toEqual([]);
     });
 
-    it('leaves a superseded pick so when a search started after it declined, and reads only the newest search to tell', async () => {
+    it('never looks again at a pick superseded since R11-P1-105, nor reads the station for it', async () => {
       await bashSearch();
 
       const openapi = await openapiSearch();
       const superseded = present(
         memory.searches.get(openapi.id.value),
-      ).superseded();
+      ).superseded(AT('23:50'));
 
       superseded.pullEvents();
       memory.searches.set(openapi.id.value, superseded);
-
-      const afterDecline = aSearch({ id: 'search_later', at: AT('23:00') });
-
-      memory.searches.set(afterDecline.id.value, afterDecline);
       await otherMerged();
       memory.events.splice(0);
 
-      const readAll = memory.searchRepository.ofStation;
+      const readAll = memory.searchRepository.picksAtStation;
       let reads = 0;
 
-      memory.searchRepository.ofStation = async (stationId) => {
+      memory.searchRepository.picksAtStation = async (stationId) => {
         reads += 1;
         return readAll(stationId);
       };
@@ -743,6 +802,35 @@ describe('a proven pick that finds another config pull request open at its stati
       expect(pickOf(openapi)).toMatchObject({ reason: 'superseded' });
       expect(memory.events).toEqual([]);
       expect(reads).toBe(0);
+    });
+
+    it('ends a waiting pick it cannot make again six times, so the station takes new searches again', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+
+      await otherMerged();
+      // Its seed candidate is gone: the pick again fails each time.
+      memory.candidates.delete('candidate_live');
+
+      for (let attempt = 1; attempt < 6; attempt += 1) {
+        await picking().reconsiderNow();
+
+        expect(pickOf(openapi)).toMatchObject({
+          reason: 'pull-request-open',
+          repickFailures: attempt,
+        });
+        expect(await pendingAt(openapi)).toBe(true);
+      }
+
+      memory.events.splice(0);
+      await picking().reconsiderNow();
+
+      expect(pickOf(openapi)).toMatchObject({ reason: 'repick-failed' });
+      expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
+        'repick-failed',
+      ]);
+      expect(await pendingAt(openapi)).toBe(false);
     });
   });
 

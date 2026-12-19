@@ -1,4 +1,3 @@
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { changeStatusOf } from '@replays/domain/services/change-status';
 import {
   outranked,
@@ -11,7 +10,8 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const block = (fields: Record<string, unknown> = {}) =>
@@ -100,71 +100,209 @@ describe('a pick that waited for another config pull request (R11-P1-104)', () =
 
 const AT = (time: string): Date => new Date(`2026-10-01T${time}:00.000Z`);
 
+const OPENAPI = '{"mode":"failing-tool-call","failure":"openapi"}';
+const BASH = '{"mode":"failing-tool-call","failure":"bash"}';
+
 const searchOf = (
   id: string,
-  started: string,
-  ended: string | null,
-  pick: 'waits' | 'superseded' | 'other' = 'other',
-): Search =>
-  partial<Search>({
-    id: SearchId.of(id),
-    startedAt: AT(started),
-    endedAt: ended === null ? null : AT(ended),
-    current: ended === null ? 'searching' : 'finished',
-    waitsForPullRequest: pick === 'waits',
-    pickSuperseded: pick === 'superseded',
+  over: {
+    readonly started: string;
+    readonly ended?: string;
+    readonly pattern?: string;
+    readonly state?: StationPick['state'];
+    readonly pick?: SearchPick | null;
+  },
+): StationPick => ({
+  searchId: SearchId.of(id),
+  stationId: StationId.of('station_4f8dd738'),
+  pattern: over.pattern ?? OPENAPI,
+  objective: 'pattern',
+  state: over.state ?? (over.ended === undefined ? 'searching' : 'finished'),
+  pick: over.pick ?? null,
+  startedAt: AT(over.started),
+  endedAt: over.ended === undefined ? null : AT(over.ended),
+});
+
+const WAITS: SearchPick = { outcome: 'declined', reason: 'pull-request-open' };
+const PICKED_FIX: SearchPick = {
+  outcome: 'picked',
+  candidateId: CandidateId.of('candidate_fix'),
+};
+const turnOf = (
+  candidates: readonly StationPick[],
+  atStation: readonly StationPick[],
+  over: { pullRequestOpen?: boolean; opened?: readonly string[] } = {},
+) =>
+  waitTurnOf({
+    candidates,
+    atStation,
+    pullRequestOpen: over.pullRequestOpen ?? false,
+    opened: new Set(over.opened ?? []),
   });
 
 describe('which pick that waited for another config pull request is made again (R11-P1-105)', () => {
-  // Station 4f8dd738: the openapi search started first and declined last; the bash search started and finished while it ran.
-  const openapi = searchOf('openapi', '12:34', '22:44', 'waits');
-  const bash = searchOf('bash', '18:08', '21:25');
+  // Station 4f8dd738: the openapi search started first and declined last; the bash search, for another pattern, started and picked while it ran.
+  const openapi = searchOf('openapi', {
+    started: '12:34',
+    ended: '22:44',
+    pick: WAITS,
+  });
+  const bash = searchOf('bash', {
+    started: '18:08',
+    ended: '21:25',
+    pattern: BASH,
+    pick: PICKED_FIX,
+  });
 
-  it('is one no search that started before it declined, and finished before, outranks', () => {
+  it('is the long-waiting pick, which no search for its pattern decided after', () => {
     expect(outranked(openapi, [openapi, bash])).toBe(false);
-    expect(waitTurnOf([openapi], [openapi, bash])).toEqual({
+    expect(turnOf([openapi], [openapi, bash])).toEqual({
       turn: openapi,
       superseded: [],
+      pending: 'waiting',
     });
-    // One still running has no result yet.
-    expect(outranked(openapi, [searchOf('running', '20:00', null)])).toBe(
-      false,
-    );
   });
 
-  it('is outranked by a search that started after it declined, or finished after it, the id breaking a tie', () => {
-    expect(outranked(openapi, [searchOf('after', '23:00', null)])).toBe(true);
-    expect(outranked(openapi, [searchOf('longer', '20:00', '23:10')])).toBe(
+  it('is outranked only by a search for its pattern with a result decided after it, the id breaking a tie', () => {
+    const decided = (id: string, ended: string, pick: SearchPick) =>
+      searchOf(id, { started: '20:00', ended, pick });
+
+    expect(outranked(openapi, [decided('later', '23:10', PICKED_FIX)])).toBe(
       true,
     );
-    expect(outranked(openapi, [searchOf('z_tie', '20:00', '22:44')])).toBe(
+    expect(outranked(openapi, [decided('later', '23:10', WAITS)])).toBe(true);
+    expect(outranked(openapi, [decided('z_tie', '22:44', PICKED_FIX)])).toBe(
       true,
     );
-    expect(outranked(openapi, [searchOf('a_tie', '20:00', '22:44')])).toBe(
+    expect(outranked(openapi, [decided('a_tie', '22:44', PICKED_FIX)])).toBe(
       false,
     );
+    // Another pattern has no newer result for this one.
+    expect(
+      outranked(openapi, [
+        searchOf('bash', {
+          started: '23:00',
+          ended: '23:30',
+          pattern: BASH,
+          pick: PICKED_FIX,
+        }),
+      ]),
+    ).toBe(false);
   });
 
-  it('of two that waited, is the one that declined last, not the one that started last', () => {
-    const earlier = searchOf('bash', '18:08', '21:25', 'waits');
-
-    expect(waitTurnOf([openapi, earlier], [openapi, earlier])).toEqual({
-      turn: openapi,
-      superseded: [earlier],
+  it('is not outranked by a search with no result: stopped, running, or ended without a change', () => {
+    const stopped = searchOf('stopped', {
+      started: '23:00',
+      ended: '23:00',
+      state: 'stopped',
     });
-  });
-
-  it('takes back a superseded pick no search outranks, and never one that a search outranks, so it does not loop', () => {
-    const mistaken = searchOf('openapi', '12:34', '22:44', 'superseded');
-    const after = searchOf('after', '23:00', null);
-
-    expect(waitTurnOf([mistaken], [mistaken, bash])).toEqual({
-      turn: mistaken,
-      superseded: [],
+    const declined = searchOf('declined', {
+      started: '23:00',
+      ended: '23:30',
+      pick: { outcome: 'declined', reason: 'no-candidate' },
     });
-    expect(waitTurnOf([mistaken], [mistaken, bash, after])).toEqual({
+    const running = searchOf('running', { started: '23:00' });
+
+    for (const other of [stopped, declined, running]) {
+      expect(outranked(openapi, [openapi, other])).toBe(false);
+    }
+    expect(turnOf([openapi], [openapi, stopped, declined]).turn).toBe(openapi);
+    // One for its pattern still runs, started after it decided: it waits for that result, and is not superseded.
+    expect(turnOf([openapi], [openapi, running])).toEqual({
       turn: null,
       superseded: [],
+      pending: null,
     });
+  });
+
+  it('decides when it was made, not when its search ended, as after a reopened gate (a)', () => {
+    // Its gate reopened, and it declined weeks after its search ended.
+    const reopened = searchOf('openapi', {
+      started: '12:34',
+      ended: '13:00',
+      pick: { ...WAITS, decidedAt: new Date('2026-10-20T09:00:00.000Z') },
+    });
+    const between = searchOf('between', {
+      started: '14:00',
+      ended: '15:00',
+      pick: PICKED_FIX,
+    });
+
+    expect(outranked(reopened, [reopened, between])).toBe(false);
+    expect(turnOf([reopened], [reopened, between]).turn).toBe(reopened);
+  });
+
+  it('of two for one pattern, is the one decided last; of two patterns, the one decided first goes first', () => {
+    const earlier = searchOf('earlier', {
+      started: '18:08',
+      ended: '21:25',
+      pick: WAITS,
+    });
+
+    expect(turnOf([openapi, earlier], [openapi, earlier])).toEqual({
+      turn: openapi,
+      superseded: [earlier],
+      pending: 'waiting',
+    });
+
+    const bashWaits = searchOf('bash', {
+      started: '18:08',
+      ended: '21:25',
+      pattern: BASH,
+      pick: WAITS,
+    });
+
+    expect(turnOf([openapi, bashWaits], [openapi, bashWaits])).toEqual({
+      turn: bashWaits,
+      superseded: [],
+      pending: 'waiting',
+    });
+  });
+
+  it('waits while a config pull request is open or one made again is to open', () => {
+    expect(turnOf([openapi], [openapi], { pullRequestOpen: true })).toEqual({
+      turn: null,
+      superseded: [],
+      pending: null,
+    });
+
+    const again = searchOf('again', {
+      started: '10:00',
+      ended: '11:00',
+      pattern: BASH,
+      pick: { ...PICKED_FIX, repicked: true },
+    });
+
+    expect(turnOf([openapi, again], [openapi, again]).pending).toBe('opening');
+    expect(turnOf([openapi, again], [openapi, again]).turn).toBeNull();
+    expect(
+      turnOf([openapi, again], [openapi, again], { opened: ['again'] }).turn,
+    ).toBe(openapi);
+  });
+
+  it('takes back a pick superseded before R11-P1-105 that no search outranks, never one superseded since, so it does not loop', () => {
+    const mistaken = searchOf('openapi', {
+      started: '12:34',
+      ended: '22:44',
+      pick: { outcome: 'declined', reason: 'superseded' },
+    });
+    const since = searchOf('openapi', {
+      started: '12:34',
+      ended: '22:44',
+      pick: {
+        outcome: 'declined',
+        reason: 'superseded',
+        decidedAt: AT('23:40'),
+      },
+    });
+    const after = searchOf('after', {
+      started: '23:00',
+      ended: '23:30',
+      pick: PICKED_FIX,
+    });
+
+    expect(turnOf([mistaken], [mistaken, bash]).turn).toBe(mistaken);
+    expect(turnOf([mistaken], [mistaken, bash, after]).turn).toBeNull();
+    expect(turnOf([since], [since, bash]).turn).toBeNull();
   });
 });

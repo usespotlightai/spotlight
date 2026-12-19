@@ -19,6 +19,7 @@ export const SEARCH_PICK_DECLINES = [
   'control-underpowered',
   'live-changed',
   'superseded',
+  'repick-failed',
 ] as const;
 
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];
@@ -40,7 +41,15 @@ export type SearchPick = (
       // Needs-a-person only: the best candidate, which passed every other check, for a person to open.
       readonly leftToAPerson?: CandidateId;
     }
-) & { readonly proofs?: readonly CandidateProof[] };
+) & {
+  readonly proofs?: readonly CandidateProof[];
+  // When the search made this pick; absent on picks kept before R11-P1-105, whose search's end stands for it.
+  readonly decidedAt?: Date;
+  // Made again after it waited for another config pull request: its config pull request is to open (R11-P1-105).
+  readonly repicked?: boolean;
+  // A pick that waits: how often Spotlight could not make it again (R11-P1-105).
+  readonly repickFailures?: number;
+};
 
 // A candidate whose config a person closed before, while the live config stays the same, is not handed back to them.
 export const declinedWith = (

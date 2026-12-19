@@ -8,6 +8,8 @@ import {
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 // The station's live config: its fingerprint and block.
 export interface LiveStation {
@@ -65,63 +67,127 @@ export const waitedLiveOf = (
   };
 };
 
-// When a pick that waits declined: when its search finished.
-const declinedAt = (search: Search): number =>
-  (search.endedAt ?? search.startedAt).getTime();
+// When a search made its pick; for a pick kept before R11-P1-105, when the search ended.
+const decidedAtOf = (search: StationPick): Date =>
+  search.pick?.decidedAt ?? search.endedAt ?? search.startedAt;
+
+// Its pick waits for another config pull request (R11-P1-104).
+const waits = (search: StationPick): boolean =>
+  search.state === 'finished' &&
+  search.pick?.outcome === 'declined' &&
+  search.pick.reason === 'pull-request-open';
+
+// Ended as superseded before R11-P1-105 knew which search has a newer result: it may be taken back. One superseded since is not.
+const supersededBefore = (search: StationPick): boolean =>
+  search.state === 'finished' &&
+  search.pick?.outcome === 'declined' &&
+  search.pick.reason === 'superseded' &&
+  search.pick.decidedAt === undefined;
+
+// Made again, and its config pull request is to open.
+const opens = (search: StationPick): boolean =>
+  search.pick?.outcome === 'picked' && search.pick.repicked === true;
+
+// A result for the station: a change picked, or one that waits for another config pull request.
+const hasResult = (search: StationPick): boolean =>
+  search.state === 'finished' &&
+  (search.pick?.outcome === 'picked' || waits(search));
+
+// Not stopped, and no pick yet: it runs, or waits for its gate tasks.
+const resultToCome = (search: StationPick): boolean =>
+  search.state !== 'stopped' && search.pick === null;
+
+// The same pattern, or, for searches that aim at none, the same objective. A change for another pattern is no newer result for this one; one that wrote the same fields is told on the pick again (waitedPickOf).
+const samePattern = (one: StationPick, other: StationPick): boolean =>
+  one.pattern === other.pattern &&
+  (one.pattern !== null || one.objective === other.objective);
+
+const decidedLater = (one: StationPick, other: StationPick): boolean => {
+  const oneAt = decidedAtOf(one).getTime();
+  const otherAt = decidedAtOf(other).getTime();
+
+  return (
+    oneAt > otherAt ||
+    (oneAt === otherAt && one.searchId.value > other.searchId.value)
+  );
+};
 
 /**
  * Another search of the station has a newer result than a pick that waited
- * for another config pull request: one that started after it declined, so it
- * judged the station as it is now, or one that finished after it declined,
- * the search id breaking a tie. A search that started before the decline and
- * finished before it, or has not finished yet, has no newer result
- * (R11-P1-105). These are facts that only grow, so a pick another search
- * outranks stays outranked.
+ * for another config pull request: a search for the same pattern that has a
+ * result, decided after this pick, the search id breaking a tie. A search
+ * that stopped, failed, or ended without a change has no result; one for
+ * another pattern has none for this pattern (R11-P1-105).
  */
 export const outranked = (
-  waiting: Search,
-  atStation: readonly Search[],
-): boolean => {
-  const declined = declinedAt(waiting);
-
-  return atStation.some((other) => {
-    if (other.id.equals(waiting.id)) {
-      return false;
-    }
-    if (other.startedAt.getTime() > declined) {
-      return true;
-    }
-
-    const ended = other.current === 'finished' ? other.endedAt : null;
-
-    return (
-      ended !== null &&
-      (ended.getTime() > declined ||
-        (ended.getTime() === declined && other.id.value > waiting.id.value))
-    );
-  });
-};
-
-// The picks at one station that wait for another config pull request, or ended as superseded, and what becomes of each.
-export interface WaitTurn {
-  // The pick no other search of the station outranks, if any: the only one made again. One ended as superseded by mistake waits again (R11-P1-105).
-  readonly turn: Search | null;
-  // Each pick that waits and another search outranks: it ends as superseded.
-  readonly superseded: readonly Search[];
-}
-
-export const waitTurnOf = (
-  waiting: readonly Search[],
-  atStation: readonly Search[],
-): WaitTurn => {
-  const mayPickAgain = waiting.filter(
-    (each) => each.waitsForPullRequest || each.pickSuperseded,
+  waiting: StationPick,
+  atStation: readonly StationPick[],
+): boolean =>
+  atStation.some(
+    (other) =>
+      !other.searchId.equals(waiting.searchId) &&
+      samePattern(other, waiting) &&
+      hasResult(other) &&
+      decidedLater(other, waiting),
   );
 
+// A search for the same pattern that started after the pick decided and has its result to come: the pick waits for it, then looks again.
+const heldBack = (
+  waiting: StationPick,
+  atStation: readonly StationPick[],
+): boolean =>
+  atStation.some(
+    (other) =>
+      !other.searchId.equals(waiting.searchId) &&
+      samePattern(other, waiting) &&
+      resultToCome(other) &&
+      other.startedAt.getTime() > decidedAtOf(waiting).getTime(),
+  );
+
+// The picks at one station that wait for another config pull request, and what becomes of each.
+export interface WaitTurn {
+  // The pick made again now, if any: no search outranks it, none holds it back, and no config pull request is open or to open at the station. The one that decided first goes first.
+  readonly turn: StationPick | null;
+  // Each pick that waits and another search outranks: it ends as superseded.
+  readonly superseded: readonly StationPick[];
+  // A pick made again whose config pull request is to open, or one that waits to be made again: a result to come at the station (pendingPickOf).
+  readonly pending: 'waiting' | 'opening' | null;
+}
+
+/**
+ * candidates: the station's picks that wait, ended as superseded, or were
+ * made again (repickCandidatesAt). atStation: every search of the station.
+ * opened: the searches among candidates whose config pull request exists.
+ */
+export const waitTurnOf = (input: {
+  readonly candidates: readonly StationPick[];
+  readonly atStation: readonly StationPick[];
+  readonly pullRequestOpen: boolean;
+  readonly opened: ReadonlySet<string>;
+}): WaitTurn => {
+  const { candidates, atStation } = input;
+  const superseded = candidates.filter(
+    (each) => waits(each) && outranked(each, atStation),
+  );
+  const opening = candidates.some(
+    (each) => opens(each) && !input.opened.has(each.searchId.value),
+  );
+  const turn = firstOf(
+    candidates
+      .filter(
+        (each) =>
+          (waits(each) || supersededBefore(each)) &&
+          !outranked(each, atStation) &&
+          !heldBack(each, atStation),
+      )
+      .sort((one, other) => (decidedLater(one, other) ? 1 : -1)),
+  );
+  const ready =
+    !input.pullRequestOpen && !opening && turn !== undefined ? turn : null;
+
   return {
-    turn: mayPickAgain.find((each) => !outranked(each, atStation)) ?? null,
-    superseded: mayPickAgain.filter(
-      (each) => each.waitsForPullRequest && outranked(each, atStation),
-    ),
+    turn: ready,
+    superseded,
+    pending: opening ? 'opening' : ready ? 'waiting' : null,
   };
 };

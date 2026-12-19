@@ -153,7 +153,8 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
   'control-underpowered': `${UNTOLD}.`,
   'live-changed':
     'The live config already has, or changed, what the fix writes.',
-  superseded: 'A newer search of the station has the newer result.',
+  superseded: 'Another search of the station has a newer result.',
+  'repick-failed': 'Spotlight could not make the waiting pick again.',
 };
 
 export interface FlaggedCandidate {

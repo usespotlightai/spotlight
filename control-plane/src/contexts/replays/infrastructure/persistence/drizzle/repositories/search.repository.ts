@@ -32,6 +32,7 @@ import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { StationPick } from '@replays/domain/value-objects/station-pick';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { searchIterationWorkOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-iteration-work.mapper';
 import {
@@ -367,6 +368,9 @@ const toSearch = (
     version: row.version,
   });
 
+// A pick that waits for another config pull request, one ended as superseded before R11-P1-105, or one made again whose config pull request is to open.
+const REPICK = sql`(${replaySearch.pick}->>'reason' = 'pull-request-open' or (${replaySearch.pick}->>'reason' = 'superseded' and ${replaySearch.pick}->>'decidedAt' is null) or (${replaySearch.pick}->>'outcome' = 'picked' and ${replaySearch.pick}->>'repicked' = 'true'))`;
+
 @Injectable()
 export class DrizzleSearchRepository implements SearchRepository {
   constructor(
@@ -505,23 +509,52 @@ export class DrizzleSearchRepository implements SearchRepository {
     );
   }
 
-  waitingDeclines(): Promise<readonly Search[]> {
-    return this.withIterations(
+  repickCandidates(): Promise<readonly StationPick[]> {
+    return this.stationPicks(and(eq(replaySearch.state, 'finished'), REPICK));
+  }
+
+  repickCandidatesAt(stationId: StationId): Promise<readonly StationPick[]> {
+    return this.stationPicks(
       and(
+        eq(replaySearch.stationId, stationId.value),
         eq(replaySearch.state, 'finished'),
-        sql`${replaySearch.pick}->>'reason' in ('pull-request-open', 'superseded')`,
+        REPICK,
       ),
     );
   }
 
-  waitingDeclinesAt(stationId: StationId): Promise<readonly Search[]> {
-    return this.withIterations(
-      and(
-        eq(replaySearch.stationId, stationId.value),
-        eq(replaySearch.state, 'finished'),
-        sql`${replaySearch.pick}->>'reason' in ('pull-request-open', 'superseded')`,
-      ),
-    );
+  picksAtStation(stationId: StationId): Promise<readonly StationPick[]> {
+    return this.stationPicks(eq(replaySearch.stationId, stationId.value));
+  }
+
+  // Without iterations: the columns a pick reads (R11-P1-105).
+  private async stationPicks(
+    where: SQL | undefined,
+  ): Promise<readonly StationPick[]> {
+    const rows = await this.context.db
+      .select({
+        id: replaySearch.id,
+        stationId: replaySearch.stationId,
+        aim: replaySearch.aim,
+        objective: replaySearch.objective,
+        state: replaySearch.state,
+        pick: replaySearch.pick,
+        startedAt: replaySearch.startedAt,
+        endedAt: replaySearch.endedAt,
+      })
+      .from(replaySearch)
+      .where(where);
+
+    return rows.map((row) => ({
+      searchId: SearchId.of(row.id),
+      stationId: StationId.of(row.stationId),
+      pattern: row.aim?.code ?? null,
+      objective: row.objective,
+      state: row.state,
+      pick: pickOf(row.pick),
+      startedAt: row.startedAt,
+      endedAt: row.endedAt,
+    }));
   }
 
   ofTeam(teamId: TeamId): Promise<readonly Search[]> {

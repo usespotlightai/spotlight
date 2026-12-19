@@ -15,22 +15,21 @@ export interface PickingSearch {
 /**
  * The pick a station has yet to make: its newest search chooses or opens its
  * own config pull request; or a pick that waited for another config pull
- * request is to be made again (waitingTurn: waitTurnOf finds one, and no
- * config pull request is open at the station). That pick need not be the
- * newest search's: a search that started before it declined has no newer
- * result (R11-P1-105). While another config pull request is open, that one is
- * the station's change, and no result is to come (R11-P1-104).
+ * request is to be made again, or was made again and its config pull request
+ * is to open (repick, from waitTurnOf). That pick need not be the newest
+ * search's (R11-P1-105). While another config pull request is open, that one
+ * is the station's change, and no result is to come (R11-P1-104).
  */
 export const pendingPickOf = (
   newest: PickingSearch | null,
   pickHasPullRequest: boolean,
-  waitingTurn: boolean,
+  repick: 'waiting' | 'opening' | null,
 ): PickPhase | null => {
   if (newest?.awaitsPick) {
     return 'choosing';
   }
-  if (waitingTurn) {
-    return 'waiting';
+  if (repick !== null) {
+    return repick;
   }
 
   return newest && newest.pickedCandidate !== null && !pickHasPullRequest

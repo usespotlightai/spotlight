@@ -2,7 +2,7 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
-import { waitTurnAt } from '@replays/application/services/result-pending';
+import { repickTurnAt } from '@replays/application/services/repick-turns';
 import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
@@ -47,6 +47,7 @@ import {
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
+import type { StationPick } from '@replays/domain/value-objects/station-pick';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -107,7 +108,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     if (settled) {
       await this.pickWaitingAt(
         settled.station.stationId,
-        await this.searches.waitingDeclinesAt(settled.station.stationId),
+        await this.searches.repickCandidatesAt(settled.station.stationId),
       );
     }
   }
@@ -152,51 +153,71 @@ export class PickSearchCandidates implements PendingJobsPort {
       }
     }
 
-    const waiting = await this.searches.waitingDeclines();
+    const candidates = await this.searches.repickCandidates();
     const stations = new Map<string, StationId>(
-      waiting.map((each) => [
-        each.station.stationId.value,
-        each.station.stationId,
-      ]),
+      candidates.map((each) => [each.stationId.value, each.stationId]),
     );
 
     for (const stationId of stations.values()) {
       await this.pickWaitingAt(
         stationId,
-        waiting.filter((each) => each.station.stationId.equals(stationId)),
+        candidates.filter((each) => each.stationId.equals(stationId)),
       );
     }
   }
 
-  // At a station where no config pull request is open now, the pick no other search outranks is made again; one another search outranks ends as superseded (waitTurnOf).
+  // At a station where no config pull request is open or to open, the pick that has its turn is made again; one another search outranks ends as superseded (waitTurnOf). One that keeps failing ends, so its station takes new searches again.
   private async pickWaitingAt(
     stationId: StationId,
-    declines: readonly Search[],
+    candidates: readonly StationPick[],
   ): Promise<void> {
+    let turn: StationPick | null = null;
+
     try {
-      const { turn, superseded } = await waitTurnAt(
+      const found = await repickTurnAt(
         stationId,
-        declines,
+        candidates,
         this.searches,
         this.pullRequests,
       );
 
-      for (const older of superseded) {
+      for (const outranked of found.superseded) {
         await this.transaction.inTransaction(async () => {
-          const locked = await this.searches.locked(older.id);
+          const locked = await this.searches.locked(outranked.searchId);
 
           if (locked?.waitsForPullRequest) {
-            await this.searches.save(locked.superseded());
+            await this.searches.save(locked.superseded(this.clock.now()));
           }
         });
       }
+      turn = found.turn;
       if (turn) {
-        await this.pickFor(turn.id, 'waited');
+        await this.pickFor(turn.searchId, 'waited');
       }
     } catch (error) {
       this.logger.warn(
         { err: error, stationId: stationId.value },
         'A pick that waited for another config pull request could not be made again. Spotlight tries again later.',
+      );
+      if (turn) {
+        await this.repickFailed(turn.searchId);
+      }
+    }
+  }
+
+  private async repickFailed(searchId: SearchId): Promise<void> {
+    try {
+      await this.transaction.inTransaction(async () => {
+        const locked = await this.searches.locked(searchId);
+
+        if (locked && (locked.waitsForPullRequest || locked.isSuperseded)) {
+          await this.searches.save(locked.repickFailed(this.clock.now()));
+        }
+      });
+    } catch (error) {
+      this.logger.warn(
+        { err: error, searchId: searchId.value },
+        'Spotlight could not count a failed pick again.',
       );
     }
   }
@@ -217,7 +238,7 @@ export class PickSearchCandidates implements PendingJobsPort {
             search.pick.reason === 'pattern-not-proven'
           );
         case 'waited':
-          return search.waitsForPullRequest || search.pickSuperseded;
+          return search.waitsForPullRequest || search.isSuperseded;
       }
     };
     const seen = await this.searches.find(searchId);
@@ -365,6 +386,7 @@ export class PickSearchCandidates implements PendingJobsPort {
         const again = search.repicked(
           chosen,
           waitedLiveOf(search, chosen, found, live),
+          this.clock.now(),
         );
 
         if (again !== search) {
@@ -373,7 +395,7 @@ export class PickSearchCandidates implements PendingJobsPort {
         return;
       }
 
-      await this.searches.save(search.picked(chosen));
+      await this.searches.save(search.picked(chosen, this.clock.now()));
     });
   }
 
@@ -458,7 +480,9 @@ export class PickSearchCandidates implements PendingJobsPort {
       const locked = await this.searches.locked(search.id);
 
       if (locked?.pick?.outcome === 'picked') {
-        await this.searches.save(locked.pickWithdrawn('pull-request-open'));
+        await this.searches.save(
+          locked.pickWithdrawn('pull-request-open', this.clock.now()),
+        );
       }
     });
   }
@@ -476,8 +500,8 @@ export class PickSearchCandidates implements PendingJobsPort {
     }
 
     try {
-      await this.transaction.inTransaction(() =>
-        this.pullRequests.add(
+      await this.transaction.inTransaction(async () => {
+        await this.pullRequests.add(
           ConfigPullRequest.pick({
             id: ConfigPullRequestId.of(this.ids.generate()),
             searchId: search.id,
@@ -490,8 +514,17 @@ export class PickSearchCandidates implements PendingJobsPort {
             at: this.clock.now(),
             by,
           }),
-        ),
-      );
+        );
+
+        // A pick made again has its config pull request now: it is no result to come any more (R11-P1-105).
+        if (search.pick?.outcome === 'picked' && search.pick.repicked) {
+          const locked = await this.searches.locked(search.id);
+
+          if (locked) {
+            await this.searches.save(locked.pickOpened());
+          }
+        }
+      });
 
       return true;
     } catch (error) {

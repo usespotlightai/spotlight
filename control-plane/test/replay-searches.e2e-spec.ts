@@ -213,7 +213,7 @@ describe('DrizzleSearchRepository', () => {
     );
   });
 
-  it('stores what it held out and how it ended', async () => {
+  it('stores what it held out and how it ended, and reads the picks its station may make again', async () => {
     const runs = searchRunIds();
     let search = travelled(aSearch({ budget: aBudget({ iterations: 2 }) }));
 
@@ -267,6 +267,45 @@ describe('DrizzleSearchRepository', () => {
     expect(found.heldOut[0]?.replay.end).toBe('ceiling-reached');
     expect(found.heldOut[0]?.replay.spent?.amount).toBe(1);
     expect(await searches.activeAtStation(STATION.stationId)).toBeNull();
+
+    // R11-P1-105: a pick that waits for another config pull request is read with when it was made, without iterations; one superseded since is not read again.
+    await searches.save(
+      found.picked(
+        { outcome: 'declined', reason: 'pull-request-open' },
+        later(6),
+      ),
+    );
+
+    const waits = {
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      decidedAt: later(6),
+    };
+
+    expect(
+      (await searches.repickCandidatesAt(STATION.stationId)).map(
+        (each) => each.pick,
+      ),
+    ).toEqual([waits]);
+    expect(await searches.repickCandidates()).toHaveLength(1);
+    expect(await searches.picksAtStation(STATION.stationId)).toEqual([
+      {
+        searchId: SEARCH_ID,
+        stationId: STATION.stationId,
+        pattern: null,
+        objective: 'success',
+        state: 'finished',
+        pick: waits,
+        startedAt: NOW,
+        endedAt: later(5),
+      },
+    ]);
+
+    await searches.save(
+      present(await searches.find(SEARCH_ID)).superseded(later(7)),
+    );
+
+    expect(await searches.repickCandidatesAt(STATION.stationId)).toEqual([]);
   });
 
   it('stores what the seed measured, what each candidate was funded with, and an inconclusive pick', async () => {
