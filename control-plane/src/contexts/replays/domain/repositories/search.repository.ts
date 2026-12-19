@@ -1,7 +1,7 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
-import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import type { StationSearchView } from '@replays/domain/views/station-search.view';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -37,12 +37,14 @@ export interface SearchRepository {
   unprovenDeclines(): Promise<readonly Search[]>;
 
   // The picks that wait for another config pull request (R11-P1-104), those ended as superseded before R11-P1-105, and those made again whose config pull request is to open: at every station, and at one.
-  repickCandidates(): Promise<readonly StationPick[]>;
+  repickCandidates(): Promise<readonly StationSearchView[]>;
 
-  repickCandidatesAt(stationId: StationId): Promise<readonly StationPick[]>;
+  repickCandidatesAt(
+    stationId: StationId,
+  ): Promise<readonly StationSearchView[]>;
 
   // Every search of a station, without its iterations.
-  picksAtStation(stationId: StationId): Promise<readonly StationPick[]>;
+  picksAtStation(stationId: StationId): Promise<readonly StationSearchView[]>;
 
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 

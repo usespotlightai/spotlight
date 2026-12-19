@@ -10,6 +10,7 @@ import {
   type ResourceUpdated,
 } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
@@ -24,6 +25,7 @@ export class OpenLeftCandidatePullRequestHandler implements CommandHandlerPort<
     private readonly searches: SearchRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
     private readonly healths: SetHealths,
+    private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
 
@@ -60,6 +62,7 @@ export class OpenLeftCandidatePullRequestHandler implements CommandHandlerPort<
           locked.leftCandidateTaken(
             ChangeActor.of(command.actor, locked.workspaceId),
             fingerprint,
+            this.clock.now(),
           ),
         );
       });

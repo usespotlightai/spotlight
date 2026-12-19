@@ -47,8 +47,8 @@ export type SearchPick = (
   readonly decidedAt?: Date;
   // Made again after it waited for another config pull request: its config pull request is to open (R11-P1-105).
   readonly repicked?: boolean;
-  // A pick that waits: how often Spotlight could not make it again (R11-P1-105).
-  readonly repickFailures?: number;
+  // A pick that waits: since when Spotlight could not make it again, while it has not since (R11-P1-105).
+  readonly firstRepickFailure?: Date;
 };
 
 // A candidate whose config a person closed before, while the live config stays the same, is not handed back to them.

@@ -33,26 +33,26 @@ const storedProofsOf = (
 // When the pick was made, and how it was made again (R11-P1-105).
 const pickTimingOf = (
   stored: StoredSearchPick,
-): Pick<SearchPick, 'decidedAt' | 'repicked' | 'repickFailures'> => ({
+): Pick<SearchPick, 'decidedAt' | 'repicked' | 'firstRepickFailure'> => ({
   ...(stored.decidedAt === undefined
     ? {}
     : { decidedAt: new Date(stored.decidedAt) }),
   ...(stored.repicked ? { repicked: true } : {}),
-  ...(stored.repickFailures === undefined
+  ...(stored.firstRepickFailure === undefined
     ? {}
-    : { repickFailures: stored.repickFailures }),
+    : { firstRepickFailure: new Date(stored.firstRepickFailure) }),
 });
 
 const storedTimingOf = (
   pick: SearchPick,
-): Pick<StoredSearchPick, 'decidedAt' | 'repicked' | 'repickFailures'> => ({
+): Pick<StoredSearchPick, 'decidedAt' | 'repicked' | 'firstRepickFailure'> => ({
   ...(pick.decidedAt === undefined
     ? {}
     : { decidedAt: pick.decidedAt.toISOString() }),
   ...(pick.repicked ? { repicked: true } : {}),
-  ...(pick.repickFailures === undefined
+  ...(pick.firstRepickFailure === undefined
     ? {}
-    : { repickFailures: pick.repickFailures }),
+    : { firstRepickFailure: pick.firstRepickFailure.toISOString() }),
 });
 
 export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>

@@ -10,7 +10,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import type { StationSearchView } from '@replays/domain/views/station-search.view';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -109,10 +109,10 @@ const searchOf = (
     readonly started: string;
     readonly ended?: string;
     readonly pattern?: string;
-    readonly state?: StationPick['state'];
+    readonly state?: StationSearchView['state'];
     readonly pick?: SearchPick | null;
   },
-): StationPick => ({
+): StationSearchView => ({
   searchId: SearchId.of(id),
   stationId: StationId.of('station_4f8dd738'),
   pattern: over.pattern ?? OPENAPI,
@@ -129,8 +129,8 @@ const PICKED_FIX: SearchPick = {
   candidateId: CandidateId.of('candidate_fix'),
 };
 const turnOf = (
-  candidates: readonly StationPick[],
-  atStation: readonly StationPick[],
+  candidates: readonly StationSearchView[],
+  atStation: readonly StationSearchView[],
   over: { pullRequestOpen?: boolean; opened?: readonly string[] } = {},
 ) =>
   waitTurnOf({
@@ -159,6 +159,7 @@ describe('which pick that waited for another config pull request is made again (
     expect(turnOf([openapi], [openapi, bash])).toEqual({
       turn: openapi,
       superseded: [],
+      confirmed: [],
       pending: 'waiting',
     });
   });
@@ -211,6 +212,7 @@ describe('which pick that waited for another config pull request is made again (
     expect(turnOf([openapi], [openapi, running])).toEqual({
       turn: null,
       superseded: [],
+      confirmed: [],
       pending: null,
     });
   });
@@ -242,6 +244,7 @@ describe('which pick that waited for another config pull request is made again (
     expect(turnOf([openapi, earlier], [openapi, earlier])).toEqual({
       turn: openapi,
       superseded: [earlier],
+      confirmed: [],
       pending: 'waiting',
     });
 
@@ -255,6 +258,7 @@ describe('which pick that waited for another config pull request is made again (
     expect(turnOf([openapi, bashWaits], [openapi, bashWaits])).toEqual({
       turn: bashWaits,
       superseded: [],
+      confirmed: [],
       pending: 'waiting',
     });
   });
@@ -263,6 +267,7 @@ describe('which pick that waited for another config pull request is made again (
     expect(turnOf([openapi], [openapi], { pullRequestOpen: true })).toEqual({
       turn: null,
       superseded: [],
+      confirmed: [],
       pending: null,
     });
 
@@ -302,7 +307,13 @@ describe('which pick that waited for another config pull request is made again (
     });
 
     expect(turnOf([mistaken], [mistaken, bash]).turn).toBe(mistaken);
-    expect(turnOf([mistaken], [mistaken, bash, after]).turn).toBeNull();
+    expect(turnOf([mistaken], [mistaken, bash]).confirmed).toEqual([]);
+    // Outranked after all: it gets the time this is known, and is not looked at again.
+    expect(turnOf([mistaken], [mistaken, bash, after])).toMatchObject({
+      turn: null,
+      superseded: [],
+      confirmed: [mistaken],
+    });
     expect(turnOf([since], [since, bash]).turn).toBeNull();
   });
 });

@@ -20,6 +20,7 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
+import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
 import {
   aSearch,
   aSet,
@@ -63,6 +64,7 @@ const FIX = CandidateId.of('candidate_fix');
 const FIX_SCREEN = { tasks: 4, seedRecurs: 4, candidateRecurs: 0 };
 // A time of the day the searches ran, as at station 4f8dd738 (R11-P1-105).
 const AT = (time: string): Date => new Date(`2026-10-01T${time}:00.000Z`);
+const DAY = 24 * 60 * 60 * 1000;
 const FIX_PROMPT = 'Build it. The shell tool is Bash.';
 const RUN_ONE = RunId.of('search_run_1');
 const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
@@ -614,6 +616,60 @@ describe('a proven pick that finds another config pull request open at its stati
       return later;
     };
 
+    // Signals that read gate (a) of a pattern search as proven, failed, or not yet.
+    const gatesReading = (
+      read: 'proven' | 'failed' | 'unread',
+    ): SignalledReplays => {
+      const tally =
+        read === 'proven'
+          ? { wins: 12, losses: 0, ties: 0 }
+          : { wins: 0, losses: 12, ties: 0 };
+
+      // A pick reads no other signals.
+      return partial<SignalledReplays>({
+        gatesOf: async () =>
+          read === 'unread'
+            ? null
+            : {
+                screens: new Map([[FIX.value, FIX_SCREEN]]),
+                gates: new Map([
+                  [
+                    FIX.value,
+                    {
+                      ...signTestOf(tally, 1),
+                      searchedDrop: 1,
+                      heldOutDrop: read === 'proven' ? 1 : 0,
+                      fitted: true,
+                    },
+                  ],
+                ]),
+              },
+      });
+    };
+    // A search of another pattern, at the station, that proved its fix and found the other config pull request open, before 4016e646 did.
+    const patternSearch = async (id: string): Promise<Search> => {
+      const search = await provenSearch({
+        id,
+        at: AT('10:00'),
+        endsAt: AT('11:00'),
+        aim: (set) =>
+          PatternAim.of({
+            code: '{"mode":"failing-tool-call","failure":"curl"}',
+            shows: 'The run calls curl, and the call fails',
+            gate: 'yes',
+            tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+            runs: [],
+          }),
+      });
+
+      clockAt = AT('11:00');
+      await picking(gatesReading('proven')).searchEnded(ended(search));
+
+      expect(pickOf(search)).toMatchObject({ reason: 'pull-request-open' });
+
+      return search;
+    };
+
     it('picks again the long-waiting search, not one that started before it declined and settled before, and is pending until its config pull request opens', async () => {
       await bashSearch();
 
@@ -804,7 +860,38 @@ describe('a proven pick that finds another config pull request open at its stati
       expect(reads).toBe(0);
     });
 
-    it('ends a waiting pick it cannot make again six times, so the station takes new searches again', async () => {
+    it('keeps a waiting pick while making it again fails for less than 3 days, and picks it once the error cleared', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+
+      await otherMerged();
+      // Its seed candidate cannot be read: the pick again fails while that lasts.
+      const seed = present(memory.candidates.get('candidate_live'));
+
+      memory.candidates.delete('candidate_live');
+      clockAt = AT('23:50');
+      await picking().reconsiderNow();
+      clockAt = new Date(AT('23:50').getTime() + 3 * DAY - 1);
+      await picking().reconsiderNow();
+
+      expect(pickOf(openapi)).toMatchObject({
+        reason: 'pull-request-open',
+        firstRepickFailure: AT('23:50'),
+      });
+      expect(await pendingAt(openapi)).toBe(true);
+
+      memory.candidates.set('candidate_live', seed);
+      await picking().reconsiderNow();
+
+      expect(pickOf(openapi)).toMatchObject({
+        outcome: 'picked',
+        candidateId: FIX,
+      });
+      expect(pickOf(openapi)).not.toHaveProperty('firstRepickFailure');
+    });
+
+    it('ends a waiting pick it could not make again for 3 days, so the station takes new searches again', async () => {
       await bashSearch();
 
       const openapi = await openapiSearch();
@@ -812,25 +899,95 @@ describe('a proven pick that finds another config pull request open at its stati
       await otherMerged();
       // Its seed candidate is gone: the pick again fails each time.
       memory.candidates.delete('candidate_live');
-
-      for (let attempt = 1; attempt < 6; attempt += 1) {
-        await picking().reconsiderNow();
-
-        expect(pickOf(openapi)).toMatchObject({
-          reason: 'pull-request-open',
-          repickFailures: attempt,
-        });
-        expect(await pendingAt(openapi)).toBe(true);
-      }
-
+      clockAt = AT('23:50');
+      await picking().reconsiderNow();
       memory.events.splice(0);
+      clockAt = new Date(AT('23:50').getTime() + 3 * DAY);
       await picking().reconsiderNow();
 
-      expect(pickOf(openapi)).toMatchObject({ reason: 'repick-failed' });
+      expect(pickOf(openapi)).toMatchObject({
+        reason: 'repick-failed',
+        decidedAt: clockAt,
+      });
       expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
         'repick-failed',
       ]);
       expect(await pendingAt(openapi)).toBe(false);
+    });
+
+    it('does not count an error that clears by itself against a waiting pick: unread signals, or a change saved first', async () => {
+      await bashSearch();
+
+      const waiting = await patternSearch('search_pattern');
+
+      await otherMerged();
+      clockAt = AT('23:50');
+      await picking(gatesReading('unread')).reconsiderNow();
+
+      const save = memory.searchRepository.save;
+
+      memory.searchRepository.save = async () => {
+        throw new SearchVersionConflictError(waiting.id.value);
+      };
+      await picking(gatesReading('proven')).reconsiderNow();
+      memory.searchRepository.save = save;
+
+      expect(pickOf(waiting)).toMatchObject({ reason: 'pull-request-open' });
+      expect(pickOf(waiting)).not.toHaveProperty('firstRepickFailure');
+    });
+
+    it('stamps a pick superseded by mistake that a newer search outranks after all, so it is not looked at again', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+      const proofs = pickOf(openapi)?.proofs;
+      // As the release before left it: superseded, with no time of its own.
+      const mistaken = openapi.picked({
+        outcome: 'declined',
+        reason: 'superseded',
+        ...(proofs ? { proofs } : {}),
+      });
+
+      mistaken.pullEvents();
+      memory.searches.set(openapi.id.value, mistaken);
+
+      const later = await laterSearch();
+
+      await otherMerged();
+      clockAt = AT('23:50');
+      await picking().reconsiderNow();
+
+      expect(pickOf(later)).toMatchObject({ outcome: 'picked' });
+      expect(pickOf(openapi)).toMatchObject({
+        reason: 'superseded',
+        decidedAt: AT('23:50'),
+      });
+      expect(
+        (await memory.searchRepository.repickCandidates()).map(
+          (each) => each.searchId.value,
+        ),
+      ).not.toContain(openapi.id.value);
+    });
+
+    it('gives the next pick its turn in the same pass, once the turn before ended in another decline', async () => {
+      await bashSearch();
+
+      // Another pattern, which decided first: its turn comes first.
+      const other = await patternSearch('search_other_pattern');
+      const openapi = await openapiSearch();
+
+      await otherMerged();
+      memory.events.splice(0);
+      clockAt = AT('23:50');
+      // Gate (a) of the other pattern fails now.
+      await picking(gatesReading('failed')).pullRequestSettled(OTHER);
+
+      expect(pickOf(other)).toMatchObject({ outcome: 'declined' });
+      expect(pickOf(other)).not.toMatchObject({ reason: 'pull-request-open' });
+      expect(pickOf(openapi)).toMatchObject({
+        outcome: 'picked',
+        candidateId: FIX,
+      });
     });
   });
 

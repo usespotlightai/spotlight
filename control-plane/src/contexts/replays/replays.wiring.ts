@@ -1558,6 +1558,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchRepository,
       DrizzleConfigPullRequestRepository,
       SetHealths,
+      CLOCK,
       TRANSACTION,
     ],
   ),

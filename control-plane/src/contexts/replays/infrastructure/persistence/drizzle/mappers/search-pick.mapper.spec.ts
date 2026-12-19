@@ -37,7 +37,7 @@ describe('a stored search pick', () => {
       outcome: 'declined',
       reason: 'pull-request-open',
       decidedAt,
-      repickFailures: 2,
+      firstRepickFailure: decidedAt,
     } as const;
 
     expect(storedPick(again)).toEqual({

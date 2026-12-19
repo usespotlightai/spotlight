@@ -4,10 +4,15 @@ import {
   type WaitTurn,
   waitTurnOf,
 } from '@replays/domain/services/waiting-picks';
-import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import type { StationSearchView } from '@replays/domain/views/station-search.view';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
-const NONE: WaitTurn = { turn: null, superseded: [], pending: null };
+const NONE: WaitTurn = {
+  turn: null,
+  superseded: [],
+  confirmed: [],
+  pending: null,
+};
 
 /**
  * The picks at a station that wait for another config pull request, and what
@@ -16,7 +21,7 @@ const NONE: WaitTurn = { turn: null, superseded: [], pending: null };
  */
 export const repickTurnAt = async (
   stationId: StationId,
-  candidates: readonly StationPick[],
+  candidates: readonly StationSearchView[],
   searches: SearchRepository,
   pullRequests: ConfigPullRequestRepository,
 ): Promise<WaitTurn> => {

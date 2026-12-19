@@ -12,8 +12,11 @@ import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-reques
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { CandidateVersionConflictError } from '@replays/domain/exceptions/candidate-version-conflict.error';
+import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-signals-unread.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
+import { SearchVersionConflictError } from '@replays/domain/exceptions/search-version-conflict.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
@@ -47,7 +50,7 @@ import {
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
-import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import type { StationSearchView } from '@replays/domain/views/station-search.view';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -68,6 +71,16 @@ const RECONSIDER_EVERY_MS = 60 * 60 * 1000;
  * station, once that one merged or closed (R11-P1-104).
  */
 type PickRound = 'first' | 'unproven' | 'waited';
+
+// How often one pass makes a pick that waited again at a station: once more after a turn that ended in another decline, and no more, so it cannot loop.
+const REPICK_PASSES = 2;
+
+// An error that clears by itself: the pattern's signals are not read yet, or another change saved the same search, candidate or config pull request first.
+const transient = (error: unknown): boolean =>
+  error instanceof PatternSignalsUnreadError ||
+  error instanceof SearchVersionConflictError ||
+  error instanceof CandidateVersionConflictError ||
+  error instanceof ConfigPullRequestVersionConflictError;
 
 export class PickSearchCandidates implements PendingJobsPort {
   readonly name = 'PickSearchCandidates';
@@ -166,12 +179,29 @@ export class PickSearchCandidates implements PendingJobsPort {
     }
   }
 
-  // At a station where no config pull request is open or to open, the pick that has its turn is made again; one another search outranks ends as superseded (waitTurnOf). One that keeps failing ends, so its station takes new searches again.
+  // At a station where no config pull request is open or to open, the pick that has its turn is made again; one another search outranks ends as superseded (waitTurnOf). A turn that ends in another decline gives the next pick its turn in the same pass.
   private async pickWaitingAt(
     stationId: StationId,
-    candidates: readonly StationPick[],
+    candidates: readonly StationSearchView[],
   ): Promise<void> {
-    let turn: StationPick | null = null;
+    let atStation = candidates;
+
+    for (let pass = 0; pass < REPICK_PASSES; pass += 1) {
+      const decided = await this.repickTurnOf(stationId, atStation);
+
+      if (!decided) {
+        return;
+      }
+      atStation = await this.searches.repickCandidatesAt(stationId);
+    }
+  }
+
+  // Makes the pick that has its turn again; true only once it ended in a decline other than another wait, so the next pick can have its turn.
+  private async repickTurnOf(
+    stationId: StationId,
+    candidates: readonly StationSearchView[],
+  ): Promise<boolean> {
+    let turn: StationSearchView | null = null;
 
     try {
       const found = await repickTurnAt(
@@ -190,18 +220,39 @@ export class PickSearchCandidates implements PendingJobsPort {
           }
         });
       }
-      turn = found.turn;
-      if (turn) {
-        await this.pickFor(turn.searchId, 'waited');
+      for (const outranked of found.confirmed) {
+        await this.transaction.inTransaction(async () => {
+          const locked = await this.searches.locked(outranked.searchId);
+
+          if (locked?.isSuperseded) {
+            await this.searches.save(
+              locked.supersededConfirmed(this.clock.now()),
+            );
+          }
+        });
       }
+      turn = found.turn;
+      if (!turn) {
+        return false;
+      }
+      await this.pickFor(turn.searchId, 'waited');
+
+      const pick = (await this.searches.find(turn.searchId))?.pick;
+
+      return (
+        pick?.outcome === 'declined' && pick.reason !== 'pull-request-open'
+      );
     } catch (error) {
       this.logger.warn(
         { err: error, stationId: stationId.value },
         'A pick that waited for another config pull request could not be made again. Spotlight tries again later.',
       );
-      if (turn) {
+      // An error that clears by itself does not count against the pick.
+      if (turn && !transient(error)) {
         await this.repickFailed(turn.searchId);
       }
+
+      return false;
     }
   }
 
@@ -375,7 +426,9 @@ export class PickSearchCandidates implements PendingJobsPort {
       // Looked at once: a decline that stays one is said as the pick reads it now, so it is not looked at again.
       if (round === 'unproven') {
         if (pick.outcome === 'declined') {
-          await this.searches.save(search.declineRestated({ ...pick, proofs }));
+          await this.searches.save(
+            search.declineRestated({ ...pick, proofs }, this.clock.now()),
+          );
         }
         return;
       }

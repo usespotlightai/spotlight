@@ -32,7 +32,7 @@ import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import type { StationPick } from '@replays/domain/value-objects/station-pick';
+import type { StationSearchView } from '@replays/domain/views/station-search.view';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { searchIterationWorkOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-iteration-work.mapper';
 import {
@@ -509,11 +509,13 @@ export class DrizzleSearchRepository implements SearchRepository {
     );
   }
 
-  repickCandidates(): Promise<readonly StationPick[]> {
+  repickCandidates(): Promise<readonly StationSearchView[]> {
     return this.stationPicks(and(eq(replaySearch.state, 'finished'), REPICK));
   }
 
-  repickCandidatesAt(stationId: StationId): Promise<readonly StationPick[]> {
+  repickCandidatesAt(
+    stationId: StationId,
+  ): Promise<readonly StationSearchView[]> {
     return this.stationPicks(
       and(
         eq(replaySearch.stationId, stationId.value),
@@ -523,14 +525,14 @@ export class DrizzleSearchRepository implements SearchRepository {
     );
   }
 
-  picksAtStation(stationId: StationId): Promise<readonly StationPick[]> {
+  picksAtStation(stationId: StationId): Promise<readonly StationSearchView[]> {
     return this.stationPicks(eq(replaySearch.stationId, stationId.value));
   }
 
   // Without iterations: the columns a pick reads (R11-P1-105).
   private async stationPicks(
     where: SQL | undefined,
-  ): Promise<readonly StationPick[]> {
+  ): Promise<readonly StationSearchView[]> {
     const rows = await this.context.db
       .select({
         id: replaySearch.id,

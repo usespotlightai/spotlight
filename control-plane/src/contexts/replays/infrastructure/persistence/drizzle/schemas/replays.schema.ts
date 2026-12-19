@@ -193,7 +193,7 @@ export type StoredSearchPick = (
   // Absent on picks kept before R11-P1-105.
   readonly decidedAt?: string;
   readonly repicked?: boolean;
-  readonly repickFailures?: number;
+  readonly firstRepickFailure?: string;
 };
 
 export const replaySearchIterationState = pgEnum(
