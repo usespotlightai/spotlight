@@ -1,5 +1,5 @@
 {
-  "id": "e95b500a-dc8c-46e1-9680-d1861bfaa22a",
+  "id": "fb822729-2970-40fb-94d1-23a19af593f1",
   "prevId": "873f11ab-e724-4759-94be-170d0ae7a992",
   "version": "7",
   "dialect": "postgresql",
@@ -61,6 +61,22 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "effect_scope_pattern_idx": {
+          "name": "effect_scope_pattern_idx",
+          "columns": [
+            {
+              "expression": "scope",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "text_pattern_ops"
             }
           ],
           "isUnique": false,
@@ -20713,25 +20729,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "probe_trigger": {
-          "name": "probe_trigger",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'expiry'"
-        },
-        "retry_requested_at": {
-          "name": "retry_requested_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retry_cooldown_until": {
-          "name": "retry_cooldown_until",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "opens_at": {
           "name": "opens_at",
           "type": "timestamp (3) with time zone",
@@ -20767,10 +20764,6 @@
         "harness_hold_strikes_positive": {
           "name": "harness_hold_strikes_positive",
           "value": "\"harness_hold\".\"strikes\" >= 1"
-        },
-        "harness_hold_probe_trigger_known": {
-          "name": "harness_hold_probe_trigger_known",
-          "value": "\"harness_hold\".\"probe_trigger\" in ('expiry', 'retry')"
         },
         "harness_hold_passed_probe": {
           "name": "harness_hold_passed_probe",
@@ -21492,13 +21485,6 @@
         },
         "timed_out_attempts": {
           "name": "timed_out_attempts",
-          "type": "integer[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::integer[]"
-        },
-        "retry_probe_attempts": {
-          "name": "retry_probe_attempts",
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true,

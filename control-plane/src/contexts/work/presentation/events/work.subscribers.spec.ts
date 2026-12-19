@@ -115,6 +115,7 @@ describe('workSubscribers', () => {
       WorkspaceId.of('ws_1'),
       RunId.of('run_1'),
       null,
+      new Date('2026-09-29T09:00:00.000Z'),
     );
 
     await taking?.handle(answered, anOutboxRecord());

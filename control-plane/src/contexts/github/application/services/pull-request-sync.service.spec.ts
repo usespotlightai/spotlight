@@ -38,6 +38,7 @@ const snapshotOf = (
   body: null,
   author: 'ada',
   authorIsBot: false,
+  base: null,
   branch: null,
   size: null,
   openedAt: new Date('2026-09-20T08:00:00Z'),

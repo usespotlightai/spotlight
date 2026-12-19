@@ -117,6 +117,7 @@ import {
   stationRoundOf,
 } from '@work/domain/services/station-round';
 import { takesUpRun } from '@work/domain/services/taking-up';
+import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import { anyUnread } from '@work/domain/services/unread';
 import type { ActionKind } from '@work/domain/value-objects/action-kind';
 import type { Anchor } from '@work/domain/value-objects/anchor.vo';
@@ -156,6 +157,12 @@ import {
   NoteMove,
 } from '@work/domain/value-objects/note-move.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import {
+  type BranchPullRequest,
+  GITHUB_CLOCK_SKEW_MS,
+  type OpeningReconciliation,
+  type UnknownOpening,
+} from '@work/domain/value-objects/opening-reconciliation';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import type { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { PullRequestStep } from '@work/domain/value-objects/pull-request-step';
@@ -1283,6 +1290,55 @@ export class Task extends EventRecorder {
     }
 
     return this.ownedPullRequest(url, at, line);
+  }
+
+  /**
+   * Settles an opening whose outcome Spotlight did not learn. Where the task has its pull request in the repository, the call was an edit, which is safe to send again.
+   * Otherwise it needs the newest pull request GitHub has from the task's branch (`lookedUp`; null asks for it). An opening that took effect made the newest one, so none, or a closed one older than the claim, means nothing opened.
+   * A newer one is the run's only where a bot opened it as asked: open, with the title asked for, against the task's base. Anything else, an older one still open included, stays unknown.
+   */
+  reconcileOpening(
+    by: RunId,
+    opening: UnknownOpening,
+    lookedUp: { readonly newest: BranchPullRequest | null } | null,
+    at: Date,
+    line: LineMap,
+  ): OpeningReconciliation<Task> {
+    if (this.pullRequestIn(opening.repository)) {
+      return { kind: 'not-opened' };
+    }
+
+    if (!lookedUp) {
+      return { kind: 'look-up' };
+    }
+
+    const { newest } = lookedUp;
+
+    if (!newest) {
+      return { kind: 'not-opened' };
+    }
+
+    if (
+      newest.openedAt.getTime() <
+      opening.startedAt.getTime() - GITHUB_CLOCK_SKEW_MS
+    ) {
+      return newest.open ? { kind: 'unknown' } : { kind: 'not-opened' };
+    }
+
+    const asked =
+      newest.open &&
+      newest.authorIsBot &&
+      newest.title === opening.title &&
+      (newest.url.repository?.equals(opening.repository) ?? false) &&
+      (this.base === null || newest.base === this.base.value);
+
+    return asked
+      ? {
+          kind: 'opened',
+          task: this.recordPullRequest(by, newest.url, at, line),
+          pullRequest: newest.url,
+        }
+      : { kind: 'unknown' };
   }
 
   /** Whether Spotlight still opens the pull request GitHub's API limit kept a run from opening in the repository: not once the task finished, reviews another's, or has one there. */
@@ -3591,6 +3647,7 @@ export class Task extends EventRecorder {
           this.workspaceId,
           this.currentRunId,
           this.awaitedTurn,
+          UnknownOutcomes.cutoffOf(asking, newNote.voice, this.currentRunId),
         ),
       );
     }

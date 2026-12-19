@@ -37,6 +37,12 @@ export interface ChatToolContext {
 
 export type ToolContext = TaskToolContext | ChatToolContext;
 
+/** What a tool finds out about an earlier call whose outcome Spotlight did not learn. */
+export type ToolReconciliation =
+  | { readonly kind: 'took-effect'; readonly output: unknown }
+  | { readonly kind: 'no-effect' }
+  | { readonly kind: 'unknown' };
+
 export interface ResolvedTool {
   readonly declared: DeclaredTool;
   readonly actingAs: ToolActingAs | null;
@@ -45,4 +51,6 @@ export interface ResolvedTool {
   defaultFor(input: ToolInput): unknown;
   effectKey(inputs: ToolInputs): string | null;
   call(inputs: ToolInputs): Promise<ToolCallResultDto>;
+  // Only a tool that can look up what an earlier call did has it. Spotlight calls it only for a claim older than the tool-call timeout (UnknownOutcomes.reconcilable), so the earlier call has ended; startedAt is when it was claimed.
+  reconcile?(inputs: ToolInputs, startedAt: Date): Promise<ToolReconciliation>;
 }

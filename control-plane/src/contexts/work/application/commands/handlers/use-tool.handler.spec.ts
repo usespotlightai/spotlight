@@ -7,6 +7,7 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -32,6 +33,7 @@ import type {
   ResolvedTool,
   TaskToolContext,
   ToolContext,
+  ToolReconciliation,
 } from '@work/application/ports/integration-tools.port';
 import type {
   BeforeHookEvent,
@@ -52,6 +54,7 @@ import { BuiltInTools } from '@work/application/services/built-in-tools.service'
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import type { IntegrationToolResolver } from '@work/application/services/integration-tools.service';
 import { RunCatalog } from '@work/application/services/run-catalog.service';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import {
   aChatDispatch,
   aTrialDispatch,
@@ -70,6 +73,7 @@ import { TaskVersionConflictError } from '@work/domain/exceptions/task-version-c
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { PersonRule } from '@work/domain/services/stricter-rule';
+import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import {
@@ -315,6 +319,8 @@ const using = (
     failing?: boolean | 'without-an-answer';
     effectKey?: string;
     effects?: InMemoryEffects;
+    openingUnanswered?: boolean;
+    reconciliation?: ToolReconciliation;
     changedWhileCalling?: boolean;
     movedOnWhileCalling?: boolean;
     decision?: HookDecision;
@@ -332,6 +338,7 @@ const using = (
   } = {},
 ) => {
   const called: Called[] = [];
+  const reconciled: Date[] = [];
   const denial = (id: string): CatalogDenial => ({
     id,
     reason: over.denied?.reason ?? 'unknown',
@@ -411,7 +418,18 @@ const using = (
         tool: PULL_REQUEST,
         call: async (context, inputs) => {
           called.push({ tool: PULL_REQUEST.value, context, inputs });
+          if (over.openingUnanswered) {
+            throw new UpstreamError(
+              'GitHub would not open it',
+              'Server Error',
+              502,
+            );
+          }
           return 'https://github.com/acme/widgets/pull/7';
+        },
+        reconcile: async (_context, _inputs, startedAt) => {
+          reconciled.push(startedAt);
+          return over.reconciliation ?? { kind: 'unknown' };
         },
       },
       {
@@ -587,6 +605,7 @@ const using = (
   return {
     useTool,
     called,
+    reconciled,
     current: () => current,
     hooked,
     recorded,
@@ -1488,6 +1507,137 @@ describe('UseToolHandler', () => {
 
       expect(called).toHaveLength(2);
       expect(effects.rows.size).toBe(0);
+    });
+  });
+
+  describe('a pull request whose opening Spotlight did not learn the outcome of (R11-P2-96)', () => {
+    const OPENED = {
+      output: 'https://github.com/acme/widgets/pull/7',
+      actingAs: null,
+    };
+    const CLAIMED_AT = new Date(NOW.getTime() - 20 * 60_000);
+
+    const unanswered = async (at = CLAIMED_AT) => {
+      const first = using(claimed(), {
+        openingUnanswered: true,
+        effects: new InMemoryEffects(() => at),
+      });
+
+      await expect(first.useTool('pull-request')).rejects.toThrow(
+        'Server Error',
+      );
+
+      return first.effects;
+    };
+
+    it('answers with the one GitHub has open from the branch, and opens none', async () => {
+      const effects = await unanswered();
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'took-effect', output: OPENED.output },
+      });
+
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.reconciled).toEqual([CLAIMED_AT]);
+      expect(retried.called).toEqual([]);
+      expect(retried.recorded).toHaveLength(1);
+    });
+
+    it('opens it where GitHub has none from the branch', async () => {
+      const effects = await unanswered();
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'no-effect' },
+      });
+
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.called).toHaveLength(1);
+    });
+
+    it('stays unknown, and opens none, while GitHub cannot be reached', async () => {
+      const effects = await unanswered();
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'unknown' },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+        message: expect.stringContaining(
+          'Spotlight did not learn how it ended',
+        ) as unknown,
+      });
+      expect(retried.called).toEqual([]);
+    });
+
+    it('does not look up a call that may still be running, and tells when it will', async () => {
+      const effects = await unanswered(new Date(NOW.getTime() - 60_500));
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'no-effect' },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+        message:
+          'Spotlight did not learn how pull-request ended and checks it at 09:09 UTC; call again then.',
+      });
+      expect(retried.reconciled).toEqual([]);
+      expect(retried.called).toEqual([]);
+    });
+
+    it('keeps the claim for a person who answers while the call may still run, and tells when Spotlight checks', async () => {
+      const effects = await unanswered(new Date(NOW.getTime() - 2 * 60_000));
+      const askedAt = new Date(NOW.getTime() - 60_000);
+      await effects.releaseStarted(
+        RunEffectScopes.ofRun(RunId.of('run_1')),
+        UnknownOutcomes.releaseCutoff(askedAt, NOW),
+      );
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'no-effect' },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+        message: expect.stringContaining('checks it at 09:08 UTC') as unknown,
+      });
+      expect(retried.called).toEqual([]);
+    });
+
+    it('looks up nothing for a run that lost its runner', async () => {
+      const effects = await unanswered();
+      const leased = claimed();
+      const retried = using(leased, {
+        effects,
+        reconciliation: { kind: 'took-effect', output: OPENED.output },
+        movedOnTo: { ...leased, attempt: 2 },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      expect(retried.reconciled).toEqual([]);
+      await expect(
+        effects.find({
+          scope: 'run:run_1:tool:pull-request',
+          key: null,
+          request: { title: 'Fix the queue' },
+        }),
+      ).resolves.toMatchObject({ state: 'started' });
+    });
+
+    it('opens it once a person cleared the unknown outcome of the run', async () => {
+      const effects = await unanswered();
+      await effects.releaseStarted(
+        RunEffectScopes.ofRun(RunId.of('run_1')),
+        NOW,
+      );
+      const retried = using(claimed(), { effects });
+
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.called).toHaveLength(1);
     });
   });
 

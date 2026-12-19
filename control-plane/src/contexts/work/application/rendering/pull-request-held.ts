@@ -1,4 +1,4 @@
-const clockTime = (at: Date): string => `${at.toISOString().slice(11, 16)} UTC`;
+import { clockTime } from '@work/application/rendering/clock-time';
 
 /** What a run hears when GitHub's API limit kept its pull request from opening. */
 export const pullRequestHeld = (until: Date): string =>

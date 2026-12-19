@@ -88,6 +88,8 @@ export interface PullRequestSnapshot {
   readonly author: string | null;
   readonly authorIsBot: boolean;
   readonly branch: string | null;
+  // The branch it merges into.
+  readonly base: string | null;
   readonly size: PullRequestSize | null;
   readonly openedAt: Date;
   readonly draft: boolean;

@@ -1,6 +1,6 @@
 {
-  "id": "8b00f24a-afe2-4d78-aadb-97a0bd70b283",
-  "prevId": "e95b500a-dc8c-46e1-9680-d1861bfaa22a",
+  "id": "e31fa7eb-976e-43e6-b937-1b41368df08c",
+  "prevId": "fb822729-2970-40fb-94d1-23a19af593f1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -61,6 +61,22 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "effect_scope_pattern_idx": {
+          "name": "effect_scope_pattern_idx",
+          "columns": [
+            {
+              "expression": "scope",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "text_pattern_ops"
             }
           ],
           "isUnique": false,

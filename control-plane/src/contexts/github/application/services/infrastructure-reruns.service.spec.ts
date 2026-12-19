@@ -25,6 +25,7 @@ const opened = (): PullRequest => {
       body: null,
       author: 'ada',
       authorIsBot: false,
+      base: null,
       branch: 'cap-responder',
       size: null,
       openedAt: new Date('2026-12-10T09:00:00Z'),

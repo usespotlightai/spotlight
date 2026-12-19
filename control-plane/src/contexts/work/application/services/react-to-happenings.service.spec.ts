@@ -742,6 +742,7 @@ describe('ReactToHappenings', () => {
         savedTask().workspaceId,
         RunId.of('run_1'),
         null,
+        null,
       ),
     );
     expect(dispatched).toHaveLength(0);

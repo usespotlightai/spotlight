@@ -1,3 +1,4 @@
+import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import { NoGitHubInstallationError } from '@github/application/errors/no-github-installation.error';
 import type {
   OpenedPullRequestDto,
@@ -52,6 +53,10 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-08-31T09:00:00.000Z');
+
+type NewestPullRequest = NonNullable<
+  Awaited<ReturnType<PullRequestPort['newestFromBranch']>>
+>;
 
 const RUN = RunId.of('run_1');
 
@@ -137,6 +142,7 @@ const opening = (
     viewed?: boolean;
     listening?: boolean;
     limitedUntil?: Date;
+    newest?: NewestPullRequest | null | 'unreachable';
   } = {},
 ) => {
   const holds = new Map<string, PullRequestOpeningHold>();
@@ -147,6 +153,7 @@ const opening = (
   const compared: unknown[][] = [];
   const listened: [string, string][] = [];
   let stored: Task | null = null;
+  let asked = 0;
   const opened: Parameters<PullRequestPort['open']>[0][] = [];
   const edited: Parameters<PullRequestPort['edit']>[0][] = [];
 
@@ -172,6 +179,13 @@ const opening = (
     },
     edit: async (request: Parameters<PullRequestPort['edit']>[0]) => {
       edited.push(request);
+    },
+    newestFromBranch: async () => {
+      asked += 1;
+      if (over.newest === 'unreachable') {
+        throw new GitHubUnansweredError('GET /pulls', new Error('timeout'));
+      }
+      return over.newest ?? null;
     },
     changedOn: async (...on: unknown[]) => {
       compared.push(on);
@@ -263,11 +277,20 @@ const opening = (
       return answered;
     },
     attempt,
+    reconcile: (task: Task, startedAt = NOW) => {
+      stored = task;
+      return service.reconcile(
+        { runId: RUN, taskId: task.id, stationId: task.stationId },
+        { title: PullRequestTitle.of('Fix the queue'), repository: null },
+        startedAt,
+      );
+    },
     openHeld: (task: Task | null, hold: PullRequestOpeningHold) => {
       stored = task;
       return service.openHeld(hold);
     },
     stored: () => stored,
+    asked: () => asked,
     holds,
     warned,
     stations,
@@ -771,5 +794,88 @@ describe('a pull request GitHub’s API limit kept from opening', () => {
     await open(task());
 
     expect(holds.size).toBe(0);
+  });
+});
+
+describe('OpenPullRequest, an opening whose outcome Spotlight did not learn (R11-P2-96)', () => {
+  const URL_7 = 'https://github.com/acme/widgets/pull/7';
+  const snapshot = (over: Partial<NewestPullRequest> = {}) =>
+    partial<NewestPullRequest>({
+      url: PullRequestUrl.of(URL_7),
+      repository: Repository.of('acme/widgets'),
+      number: 7,
+      state: 'open',
+      openedAt: new Date(NOW.getTime() + 60_000),
+      base: 'main',
+      title: 'Fix the queue',
+      authorIsBot: true,
+      ...over,
+    });
+
+  it('takes the one a bot opened from the branch as asked, and records it on the task', async () => {
+    const { reconcile, saved, opened } = opening({ newest: snapshot() });
+
+    await expect(reconcile(task())).resolves.toEqual({
+      kind: 'opened',
+      url: URL_7,
+    });
+    expect(saved.map((each) => each.pullRequests)).toEqual([
+      [PullRequestUrl.of(URL_7)],
+    ]);
+    expect(opened).toEqual([]);
+  });
+
+  it('finds none opened where GitHub has none, or only an older closed one, and records nothing', async () => {
+    const none = opening({ newest: null });
+    const older = opening({
+      newest: snapshot({
+        openedAt: new Date(NOW.getTime() - 3_600_000),
+        state: 'closed',
+      }),
+    });
+
+    await expect(none.reconcile(task())).resolves.toEqual({
+      kind: 'not-opened',
+    });
+    await expect(older.reconcile(task())).resolves.toEqual({
+      kind: 'not-opened',
+    });
+    expect([...none.saved, ...older.saved]).toEqual([]);
+  });
+
+  it('stays unknown for a newer one that a person opened, or an older one still open', async () => {
+    const byAPerson = opening({ newest: snapshot({ authorIsBot: false }) });
+    const olderOpen = opening({
+      newest: snapshot({ openedAt: new Date(NOW.getTime() - 3_600_000) }),
+    });
+
+    await expect(byAPerson.reconcile(task())).resolves.toEqual({
+      kind: 'unknown',
+    });
+    await expect(olderOpen.reconcile(task())).resolves.toEqual({
+      kind: 'unknown',
+    });
+    expect([...byAPerson.saved, ...olderOpen.saved]).toEqual([]);
+  });
+
+  it('has the edit sent again where the task has its pull request, without asking GitHub', async () => {
+    const { reconcile, asked } = opening({ newest: 'unreachable' });
+    const owning = task().recordPullRequest(
+      RUN,
+      PullRequestUrl.of(URL_7),
+      NOW,
+      delivery(),
+    );
+
+    await expect(reconcile(owning)).resolves.toEqual({ kind: 'not-opened' });
+    expect(asked()).toBe(0);
+  });
+
+  it('throws while GitHub cannot be reached', async () => {
+    const { reconcile } = opening({ newest: 'unreachable' });
+
+    await expect(reconcile(task())).rejects.toBeInstanceOf(
+      GitHubUnansweredError,
+    );
   });
 });
