@@ -133,7 +133,7 @@ func TestHoldsNoSandboxForARunThatKeepsNoWorkspace(t *testing.T) {
 
 func TestTheNextRunInTheLiveSandboxKeepsItsWorkspace(t *testing.T) {
 	archives := newArchives(t)
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	inSandbox := func(o *runOptions) {
 		o.archives = archives
 		o.held = &heldSandbox{archives: archives}

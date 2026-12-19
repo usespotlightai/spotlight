@@ -33,7 +33,7 @@ func TestATurnArchivesTheWorkspaceThenReportsAndTheRunIsOver(t *testing.T) {
 func TestALaterRunInTheSameSandboxKeepsTheWorkspaceAndRestoresNothing(t *testing.T) {
 	archives := newArchives(t)
 	root := t.TempDir()
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	inSandbox := func(o *runOptions) {
 		o.root = root
 		o.sandbox = sandbox
@@ -71,7 +71,7 @@ output = fs.readFileSync("notes.md", "utf8") + " | " + fs.readFileSync("left.txt
 func TestALaterRunSaysItStartedFromTheArchiveTheLastRunLeft(t *testing.T) {
 	archives := newArchives(t)
 	root := t.TempDir()
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	inSandbox := func(o *runOptions) {
 		o.root = root
 		o.sandbox = sandbox
@@ -137,7 +137,7 @@ func TestASandboxRestoresTheNewestArchiveBeforeItsFirstRun(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	own := &sandboxArchives{archives: archives}
 	if err := sandbox.Open(context.Background(), sandboxOptions(root, own)); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestASandboxRestoresTheNewestArchiveBeforeItsFirstRun(t *testing.T) {
 func TestASandboxWithNoRunStartsEmptyWhenNothingWasArchived(t *testing.T) {
 	root := t.TempDir()
 	own := &sandboxArchives{archives: newArchives(t)}
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 
 	if err := sandbox.Open(context.Background(), sandboxOptions(root, own)); err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestASandboxArchivesEditsMadeBetweenRunsWithItsOwnToken(t *testing.T) {
 	archives := newArchives(t)
 	root := t.TempDir()
 	own := &sandboxArchives{archives: archives}
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	if err := sandbox.Open(context.Background(), sandboxOptions(root, own)); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestASandboxArchivesEditsMadeBetweenRunsWithItsOwnToken(t *testing.T) {
 	}
 
 	fresh := t.TempDir()
-	if err := new(session.Sandbox).Open(context.Background(), sandboxOptions(fresh, &sandboxArchives{archives: archives})); err != nil {
+	if err := session.NewSandbox().Open(context.Background(), sandboxOptions(fresh, &sandboxArchives{archives: archives})); err != nil {
 		t.Fatal(err)
 	}
 	if body, err := os.ReadFile(filepath.Join(fresh, "notes.md")); err != nil || string(body) != "edited in the editor" {
@@ -225,7 +225,7 @@ func TestASandboxDoesNotArchiveAfterARunThatKeepsNoWorkspace(t *testing.T) {
 	archives := newArchives(t)
 	root := t.TempDir()
 	own := &sandboxArchives{archives: archives}
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	if err := sandbox.Open(context.Background(), sandboxOptions(root, own)); err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestARunThatOnlyRestoresItsWorkspaceKeepsNoneForALaterRun(t *testing.T) {
 
 	root := t.TempDir()
 	own := &sandboxArchives{archives: archives}
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	if err := sandbox.Open(context.Background(), sandboxOptions(root, own)); err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestASandboxThatDrainsGivesASnapshotOfItsWorkingCopyMoreTimeThanATar(t *tes
 			own := &sandboxArchives{archives: newArchives(t)}
 			opts := sandboxOptions(root, own)
 			opts.WorkingCopy = tc.workingCopy
-			sandbox := new(session.Sandbox)
+			sandbox := session.NewSandbox()
 			if err := sandbox.Open(context.Background(), opts); err != nil {
 				t.Fatal(err)
 			}

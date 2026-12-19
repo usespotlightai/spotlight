@@ -240,7 +240,7 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	r := runner{
 		cfg:     config.Config{URL: plane.server.URL, Workspace: workspace, AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:     quiet,
-		sandbox: new(session.Sandbox),
+		sandbox: session.NewSandbox(),
 	}
 	ctx, drain := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -287,7 +287,7 @@ func TestASandboxKeepsTheServersEarlierSandboxesOfItsTaskKept(t *testing.T) {
 	r := runner{
 		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:     quiet,
-		sandbox: new(session.Sandbox),
+		sandbox: session.NewSandbox(),
 		servers: store,
 	}
 	r.openSandbox(context.Background(), protocol.Assignment{SandboxID: "sandbox_a", SandboxToken: "sandbox-token"}, quiet)
@@ -313,7 +313,7 @@ func TestASandboxKeepsTryingToKeepTheServersEarlierSandboxesKept(t *testing.T) {
 	r := runner{
 		cfg:               config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:               quiet,
-		sandbox:           new(session.Sandbox),
+		sandbox:           session.NewSandbox(),
 		servers:           store,
 		keepEarlierPauses: keepEarlierPauses{first: time.Millisecond, longest: 5 * time.Millisecond},
 	}
@@ -338,7 +338,7 @@ func TestASandboxThatBuildsABaseEndsOnceItIsWarm(t *testing.T) {
 	r := runner{
 		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:     quiet,
-		sandbox: new(session.Sandbox),
+		sandbox: session.NewSandbox(),
 	}
 
 	err := r.supervise(context.Background(), protocol.Assignment{
@@ -365,7 +365,7 @@ func TestASandboxThatBuildsABaseFailsWhenItCannotWarm(t *testing.T) {
 	r := runner{
 		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
 		log:     quiet,
-		sandbox: new(session.Sandbox),
+		sandbox: session.NewSandbox(),
 	}
 
 	err := r.supervise(context.Background(), protocol.Assignment{

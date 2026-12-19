@@ -159,7 +159,7 @@ func run(args []string, version string, agentCommands []string) error {
 	}
 
 	r := runner{
-		cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox), release: version, agentCommands: agentCommands,
+		cfg: cfg, agentUser: agentUser, log: log, sandbox: session.NewSandbox(), release: version, agentCommands: agentCommands,
 		servers: &keptservers.Store{Path: keptServersPath},
 		titles:  &pagetitle.Titles{},
 	}

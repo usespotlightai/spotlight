@@ -202,7 +202,7 @@ func (a *archiver) restoredFromHost(archiveID string) {
 }
 
 func (a *archiver) unpacked(ctx context.Context, stored protocol.StoredArchive) error {
-	if err := unpackInto(ctx, a.space, a.through, stored, a.rebuilt(ctx), a.scratch, a.log); err != nil {
+	if err := unpackInto(ctx, a.space, a.through, stored, a.preserved(ctx), a.scratch, a.log); err != nil {
 		return err
 	}
 
@@ -493,22 +493,27 @@ func (a *archiver) rebuilt(ctx context.Context) []string {
 	if a.host != nil {
 		return nil
 	}
-
-	var setUp []string
-	for _, checkout := range a.run.Spec.Checkouts {
-		if checkout.Setup != "" {
-			setUp = append(setUp, checkout.Path)
-		}
-	}
-	if len(setUp) == 0 {
-		return nil
-	}
-
-	ignored, err := a.space.Ignored(ctx, setUp)
+	leaveOut, _, err := setupOutputs(ctx, a.space, a.run.Spec.Checkouts)
 	if err != nil {
 		a.log.Warn("could not tell what the checkouts ignore", "error", err)
 	}
-	return ignored
+	return leaveOut
+}
+
+// preserved names what a restore in the same sandbox keeps of its own working copy, as the archive left it out. A
+// replay keeps no record of this sandbox's setups: it starts from what was archived.
+func (a *archiver) preserved(ctx context.Context) []string {
+	if a.host != nil {
+		return nil
+	}
+	_, keep, err := setupOutputs(ctx, a.space, a.run.Spec.Checkouts)
+	if err != nil {
+		a.log.Warn("could not tell what the checkouts ignore; setting them up again", "error", err)
+	}
+	if a.replays() {
+		return withoutSetupRecord(keep)
+	}
+	return keep
 }
 
 func (a *archiver) noted(name string, failed bool, format string, args ...any) {

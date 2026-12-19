@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -219,6 +220,119 @@ func commandFor(tree, dir, lockfile string) string {
 	default:
 		return "go mod download"
 	}
+}
+
+// inTreeInstaller is an install that puts what it installs under the directory it runs in: node_modules, .venv
+// or vendor.
+type inTreeInstaller struct {
+	words []string
+	// needs is the flag without which the install runs the dependencies' own scripts, which write where they like,
+	// as Puppeteer, Cypress and Playwright download browsers into the home directory.
+	needs string
+}
+
+// inTreeInstallers are the installs known to build in the tree. Poetry, Bundler, Yarn 2 and later, Cargo and Go
+// install into the home directory instead. pnpm and Bun link node_modules from a store in the home directory,
+// which a working copy carries as files unless pnpm is set to a global virtual store.
+var inTreeInstallers = []inTreeInstaller{
+	{words: []string{"npm", "ci"}, needs: "--ignore-scripts"},
+	{words: []string{"npm", "install"}, needs: "--ignore-scripts"},
+	{words: []string{"npm", "i"}, needs: "--ignore-scripts"},
+	{words: []string{"pnpm", "install"}, needs: "--ignore-scripts"},
+	{words: []string{"yarn", "install"}, needs: "--ignore-scripts"},
+	{words: []string{"composer", "install"}, needs: "--no-scripts"},
+	{words: []string{"bun", "install"}, needs: "--ignore-scripts"},
+	{words: []string{"uv", "sync"}},
+	{words: []string{"python3", "-m", "venv", ".venv"}},
+	{words: []string{".venv/bin/pip", "install", "-r", "requirements.txt"}},
+}
+
+// elsewhereFlags are the installers' flags that put what they install, or the directory they work in, somewhere
+// else than where they run.
+var elsewhereFlags = []string{
+	"-g", "--global", "--location", "--prefix", "--modules-folder", "--target", "--store-dir", "--virtual-store-dir",
+	"-C", "--dir", "--cwd", "--directory", "--project", "-d", "--working-dir", "--vendor-dir", "--root", "-t",
+	"-p", "--python", "--no-project", "--active", "--link-mode", "--backend",
+}
+
+// elsewhereEnv are the variables of a setup's environment, in any case, that put what the installers install
+// elsewhere.
+var elsewhereEnv = []string{
+	"UV_LINK_MODE", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON_INSTALL_DIR",
+	"npm_config_global", "npm_config_prefix", "npm_config_store_dir", "npm_config_virtual_store_dir",
+}
+
+var (
+	commandParts = regexp.MustCompile(`\s*(?:\|\||&&)\s*`)
+	plainWord    = regexp.MustCompile(`^[A-Za-z0-9._/=:@+,-]+$`)
+	plainFlag    = regexp.MustCompile(`^(?:-[A-Za-z]|--[a-z][a-z0-9-]*(?:=[A-Za-z0-9._/:@+,-]*)?)$`)
+)
+
+// InstallsInTree says whether command, run in dir with env over the runner's own environment, is known to install
+// only under dir, so what it installs moves with the working copy. It is when the command is installs of
+// inTreeInstallers joined by || or &&, each with the flag it needs, plain flags and none of elsewhereFlags; Yarn
+// only as Yarn 1, and neither environment sets one of elsewhereEnv. Anything else, from another program to a
+// variable, a redirect or a quote, is not known to.
+//
+// The installers' own configuration files are not read, so one that moves the install elsewhere goes unseen: pnpm's
+// store or global virtual store in .npmrc or pnpm-workspace.yaml, Bun's backend or global directory in
+// bunfig.toml, Yarn's modules folder in .yarnrc, Composer's vendor-dir in composer.json.
+func InstallsInTree(dir, command string, env map[string]string) bool {
+	if setsElsewhere(env) {
+		return false
+	}
+	for _, part := range commandParts.Split(strings.TrimSpace(command), -1) {
+		if !installsInTree(dir, strings.Fields(part)) {
+			return false
+		}
+	}
+	return true
+}
+
+func installsInTree(dir string, words []string) bool {
+	for _, word := range words {
+		if !plainWord.MatchString(word) {
+			return false
+		}
+	}
+	for _, installer := range inTreeInstallers {
+		if len(words) < len(installer.words) || !slices.Equal(words[:len(installer.words)], installer.words) {
+			continue
+		}
+		flags := words[len(installer.words):]
+		switch {
+		case installer.needs != "" && !slices.Contains(flags, installer.needs):
+			return false
+		case installer.words[0] == "yarn" && berry(dir, "."):
+			return false
+		}
+		for _, flag := range flags {
+			name, _, _ := strings.Cut(flag, "=")
+			if !plainFlag.MatchString(flag) || slices.Contains(elsewhereFlags, name) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// setsElsewhere says whether env, or the runner's own environment under it, sets one of elsewhereEnv.
+func setsElsewhere(env map[string]string) bool {
+	elsewhere := func(name, value string) bool {
+		return value != "" && slices.ContainsFunc(elsewhereEnv, func(each string) bool { return strings.EqualFold(each, name) })
+	}
+	for name, value := range env {
+		if elsewhere(name, value) {
+			return true
+		}
+	}
+	for _, entry := range os.Environ() {
+		if name, value, _ := strings.Cut(entry, "="); elsewhere(name, value) {
+			return true
+		}
+	}
+	return false
 }
 
 // berry says whether a Yarn project uses Yarn 2 or later, which takes --immutable instead of --frozen-lockfile.

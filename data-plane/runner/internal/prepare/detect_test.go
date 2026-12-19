@@ -2,6 +2,8 @@ package prepare_test
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -209,5 +211,104 @@ func TestSetupAllRunsEveryStepAndNamesTheOnesThatFailed(t *testing.T) {
 		if !strings.Contains(output, part) {
 			t.Errorf("output %q lacks %q", output, part)
 		}
+	}
+}
+
+func TestInstallsThatStayInTheTreeAreKnownByTheirCommand(t *testing.T) {
+	dir, berry := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(berry, ".yarnrc.yml"), "nodeLinker: node-modules\n")
+
+	for command, want := range map[string]bool{
+		"npm ci --ignore-scripts || npm install --ignore-scripts":                        true,
+		"  npm i --ignore-scripts  &&  pnpm install --frozen-lockfile --ignore-scripts ": true,
+		"yarn install --frozen-lockfile --ignore-scripts":                                true,
+		"composer install --no-interaction --no-scripts":                                 true,
+		"bun install --frozen-lockfile --ignore-scripts":                                 true,
+		"uv sync --frozen": true,
+		"python3 -m venv .venv && .venv/bin/pip install -r requirements.txt": true,
+		"bun install --frozen-lockfile":                                      false,
+		"npm ci --ignore-scripts || npm install":                             false,
+		"npm ci":                                                             false,
+		"pnpm install --frozen-lockfile":                                     false,
+		"yarn install --frozen-lockfile":                                     false,
+		"composer install --no-interaction":                                  false,
+		"npm ci --ignore-scripts -g":                                         false,
+		"npm ci --ignore-scripts --global":                                   false,
+		"npm ci --ignore-scripts --prefix /x":                                false,
+		"npm ci --ignore-scripts --prefix=/x":                                false,
+		"npm ci --ignore-scripts && make":                                    false,
+		"cd web && npm ci --ignore-scripts":                                  false,
+		"FOO=1 npm ci --ignore-scripts":                                      false,
+		"npm ci --ignore-scripts; make":                                      false,
+		"npm ci --ignore-scripts | tee log":                                  false,
+		"npm ci --ignore-scripts > log":                                      false,
+		"npm ci --ignore-scripts --cache $HOME/x":                            false,
+		"npm ci '--ignore-scripts'":                                          false,
+		"npm install --ignore-scripts lodash":                                false,
+		"poetry install":                                                     false,
+		"uv sync --python 3.12":                                              false,
+		"uv sync --link-mode=symlink":                                        false,
+		"npm ci --ignore-scripts --root=/x":                                  false,
+		"uv sync -t":                                                         false,
+		"bun install --backend=symlink":                                      false,
+		"composer install --no-scripts -d web":                               false,
+		"pnpm install --ignore-scripts --store-dir=x":                        false,
+		"npm ci --ignore-scripts &&":                                         false,
+		"":                                                                   false,
+	} {
+		if got := prepare.InstallsInTree(dir, command, nil); got != want {
+			t.Errorf("InstallsInTree(%q) = %v, want %v", command, got, want)
+		}
+	}
+	if prepare.InstallsInTree(berry, "yarn install --frozen-lockfile --ignore-scripts", nil) {
+		t.Error("Yarn 2 and later install into a global cache, yet count as staying in the tree")
+	}
+	if prepare.InstallsInTree(dir, "uv sync", map[string]string{"UV_PROJECT_ENVIRONMENT": "/venvs/web"}) ||
+		prepare.InstallsInTree(dir, "npm ci --ignore-scripts", map[string]string{"NPM_CONFIG_PREFIX": "/x"}) ||
+		prepare.InstallsInTree(dir, "pnpm install --ignore-scripts", map[string]string{"npm_config_store_dir": "/x"}) {
+		t.Error("an install that the setup's environment moves elsewhere counts as staying in the tree")
+	}
+}
+
+func TestTheToolchainNamesTheMachineItRunsOn(t *testing.T) {
+	machine, err := exec.Command("uname", "-m").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	toolchain, err := prepare.Toolchain(context.Background(), t.TempDir(), nil, nil)
+
+	if err != nil || !strings.Contains(toolchain, strings.TrimSpace(string(machine))) {
+		t.Errorf("the toolchain is %q (%v), want it to name %s", toolchain, err, machine)
+	}
+}
+
+func TestAVirtualEnvironmentTravelsOnlyWithAPythonOutsideHome(t *testing.T) {
+	workingCopy, home, image := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, python := range []string{filepath.Join(home, "uv", "python3"), filepath.Join(image, "python3")} {
+		write(t, python, "")
+	}
+	venv := func(python string) string {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, ".venv", "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(python, filepath.Join(dir, ".venv", "bin", "python")); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	if !prepare.PythonTravels(workingCopy, t.TempDir(), home) {
+		t.Error("a setup that left no virtual environment does not travel")
+	}
+	if !prepare.PythonTravels(workingCopy, venv(filepath.Join(image, "python3")), home) {
+		t.Error("a virtual environment on the image's Python does not travel")
+	}
+	if prepare.PythonTravels(workingCopy, venv(filepath.Join(home, "uv", "python3")), home) {
+		t.Error("a virtual environment on a Python that uv downloaded into home travels")
+	}
+	if prepare.PythonTravels(workingCopy, venv(filepath.Join(home, "gone")), home) {
+		t.Error("a virtual environment whose Python is gone travels")
 	}
 }

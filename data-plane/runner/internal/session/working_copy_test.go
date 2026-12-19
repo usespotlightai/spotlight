@@ -162,7 +162,7 @@ func TestOpensASandboxOnTheWorkingCopyTheHostRestored(t *testing.T) {
 	run(t, harness(t, `require("node:fs").writeFileSync("notes.md", "halfway"); output = "wrote";`, "end_turn"),
 		inStore(archives, kept, &session.HostWorkingCopy{Store: store, Host: host}))
 
-	sandbox := new(session.Sandbox)
+	sandbox := session.NewSandbox()
 	options := sandboxOptions(kept, &sandboxArchives{archives: archives})
 	options.WorkingCopy = &session.HostWorkingCopy{Store: store, Restored: "archive_1", Host: host}
 	if err := sandbox.Open(context.Background(), options); err != nil {

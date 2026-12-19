@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"usespotlight.ai/data-plane/protocol"
+	"usespotlight.ai/data-plane/runner/internal/workspace"
 )
 
 func endedOf(t *testing.T, event protocol.Event) protocol.StepEnd {
@@ -123,10 +124,10 @@ func TestASetupIsSentWhileItRuns(t *testing.T) {
 	}
 	journal := &journalWriter{runID: "run", journal: sink}
 
-	failures := Options{}.setUp(context.Background(), dir, []protocol.Checkout{
+	failures := Options{}.setUp(context.Background(), &workspace.Workspace{Dir: dir}, thisSandbox, []protocol.Checkout{
 		{Path: "web", Setup: "touch installed"},
 		{Path: "api", Setup: "exit 3"},
-	}, sandboxEnv{}, setUps{}, journal, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}, sandboxEnv{}, journal, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	journal.drain(context.Background())
 
 	if len(failures) != 1 || failures[0].path != "api" {
