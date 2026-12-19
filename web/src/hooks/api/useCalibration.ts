@@ -11,7 +11,9 @@ import { searchabilityKeys } from '@/hooks/api/useStationSearchability';
 import {
   type CalibrationPlanResponseDto,
   type CeilingRaiseProposedResponseDto,
+  type JudgeDraftProposedResponseDto,
   proposeCeilingRaise,
+  proposeJudgeDraft,
   type RaisedCeiling,
   readCalibrationPlan,
   startStationCalibration,
@@ -89,5 +91,26 @@ export function useProposeCeilingRaise(): UseMutationResult<
         queryClient.invalidateQueries({ queryKey: searchabilityKeys.all }),
         queryClient.invalidateQueries({ queryKey: planKeys.all }),
       ]),
+  });
+}
+
+// Opens a config pull request with the judge claims Spotlight drafted, in the caller's name; the team takes them by merging.
+export function useProposeJudgeDraft(): UseMutationResult<
+  JudgeDraftProposedResponseDto,
+  Error,
+  { teamId: string; stationId: string }
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ teamId, stationId }) => {
+      const { data } = await proposeJudgeDraft({
+        path: { teamId, stationId },
+        throwOnError: true,
+      });
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: searchabilityKeys.all }),
   });
 }

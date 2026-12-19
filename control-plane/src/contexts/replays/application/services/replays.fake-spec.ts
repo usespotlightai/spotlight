@@ -403,6 +403,12 @@ export class InMemoryReplays {
           each.station.stationId.equals(stationId) &&
           each.evidence === evidence,
       ),
+    ofEvidence: async (stationId, evidence) =>
+      [...this.proposals.values()].find(
+        (each) =>
+          each.station.stationId.equals(stationId) &&
+          each.evidence === evidence,
+      ) ?? null,
     startedAtSince: async (stationId, since) =>
       [...this.proposals.values()].filter(
         (each) =>
@@ -444,6 +450,7 @@ export class InMemoryReplays {
           kept: proposal.kept,
           hardened: proposal.hardened,
           tightened: proposal.tightened,
+          reworded: proposal.reworded,
           marks: proposal.marks,
           effects: proposal.effects,
           estimate: proposal.estimate,

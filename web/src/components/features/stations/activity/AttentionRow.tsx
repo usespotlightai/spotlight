@@ -8,6 +8,8 @@ type AttentionRowProps = {
   detail: string;
   // Further lines under the detail, each its own sentence.
   notes?: readonly string[];
+  // Links under the notes, such as the runs a reason rests on.
+  links?: ReactNode;
   action?: ReactNode;
 };
 
@@ -16,6 +18,7 @@ export function AttentionRow({
   title,
   detail,
   notes = [],
+  links,
   action,
 }: AttentionRowProps) {
   return (
@@ -30,6 +33,7 @@ export function AttentionRow({
               {note}
             </span>
           ))}
+          {links}
         </span>
       </span>
       {action}

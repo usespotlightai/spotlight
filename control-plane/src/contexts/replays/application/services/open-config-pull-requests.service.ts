@@ -16,6 +16,7 @@ import {
   type ConfigPullRequestFacts,
 } from '@replays/application/rendering/config-pull-request-body';
 import { ConfigRevertBody } from '@replays/application/rendering/config-revert-body';
+import { JudgeDraftBody } from '@replays/application/rendering/judge-draft-body';
 import { JudgeProposalBody } from '@replays/application/rendering/judge-proposal-body';
 import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
@@ -683,7 +684,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         'The config pull request has no target repository.',
       );
     }
-    if (!proposal?.after || !station || !nonEmpty(teamKey)) {
+    // A person's draft has no reading after it; a proof always has one.
+    if (
+      !proposal ||
+      (!proposal.after && !proposal.isDraft) ||
+      !station ||
+      !nonEmpty(teamKey)
+    ) {
       return goneAs(
         'block-not-found',
         'The judge proposal or its station is gone.',
@@ -739,24 +746,24 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       0,
     );
     const title = JudgeProposalBody.titleOf({ stationKey: station.key });
+    const { after } = proposal;
 
     await committed(
       await this.configs.committed(pullRequest.workspaceId, repository, {
         branch: pullRequest.branch,
         base: written.file.commit,
         replacing: pullRequest.lastCommit,
-        message: `${title}\n\nProposed by Spotlight from what people send the ${station.key} station's work back for.`,
+        message: `${title}\n\n${
+          after
+            ? `Proposed by Spotlight from what people send the ${station.key} station's work back for.`
+            : `Drafted by Spotlight from its last calibration of the ${station.key} station.`
+        }`,
         files: written.edited.files,
       }),
     );
 
-    const opened = await this.configs.opened(
-      pullRequest.workspaceId,
-      repository,
-      {
-        branch: pullRequest.branch,
-        title,
-        body: JudgeProposalBody.of({
+    const body = after
+      ? JudgeProposalBody.of({
           stationKey: station.key,
           lineKey: station.lineKey,
           added: proposal.takenAdded,
@@ -766,7 +773,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           tightened: proposal.takenTightened,
           effects: proposal.effects,
           before: proposal.before,
-          after: proposal.after,
+          after,
           agreement:
             proposal.takenTightened.length > 0 ? proposal.agreement : null,
           standard: this.calibrations.standard,
@@ -778,8 +785,18 @@ export class OpenConfigPullRequests implements PendingJobsPort {
             spent > 0
               ? `${spent.toFixed(2)} ${proposal.estimate.currency}`
               : null,
-        }),
-      },
+        })
+      : JudgeDraftBody.of({
+          stationKey: station.key,
+          lineKey: station.lineKey,
+          added: proposal.takenAdded,
+          reworded: proposal.takenReworded,
+          before: proposal.before,
+        });
+    const opened = await this.configs.opened(
+      pullRequest.workspaceId,
+      repository,
+      { branch: pullRequest.branch, title, body },
     );
 
     return {

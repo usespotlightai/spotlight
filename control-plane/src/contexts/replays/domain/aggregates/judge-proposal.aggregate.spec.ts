@@ -588,3 +588,123 @@ describe('a judge proposal that loosens the judge, read on no work people sent b
     ).toThrow(NoHeldJudgeProposalError);
   });
 });
+
+const stateOf = (proposal: JudgeProposal) => ({
+  id: proposal.id,
+  station: proposal.station,
+  stationKey: proposal.stationKey,
+  setId: proposal.setId,
+  replayId: proposal.replayId,
+  seedCandidateId: proposal.seedCandidateId,
+  fingerprint: proposal.fingerprint,
+  rubricVersion: proposal.rubricVersion,
+  evidence: proposal.evidence,
+  claims: proposal.claims,
+  passThreshold: proposal.passThreshold,
+  mustHold: proposal.mustHold,
+  added: proposal.added,
+  removed: proposal.removed,
+  kept: proposal.kept,
+  hardened: proposal.hardened,
+  tightened: proposal.tightened,
+  reworded: proposal.reworded,
+  marks: proposal.marks,
+  effects: proposal.effects,
+  estimate: proposal.estimate,
+  stage: proposal.stage,
+  before: proposal.before,
+  after: proposal.after,
+  agreement: proposal.agreement,
+  declined: proposal.declined,
+  pullRequestId: proposal.pullRequestId,
+  createdAt: proposal.createdAt,
+  concludedAt: proposal.concludedAt,
+  version: proposal.version,
+});
+
+describe('a judge draft a person takes (R11-P2-93, R11-P2-97)', () => {
+  const LOOSER = 'Adds a test, where the task asks for it.';
+
+  const drafted = (
+    over: { readonly mustHold?: string[]; readonly added?: boolean } = {},
+  ) =>
+    JudgeProposal.drafted({
+      id: JudgeProposalId.of('proposal_draft'),
+      station: {
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        lineId: LineId.of('line_1'),
+        stationId: StationId.of('station_1'),
+      },
+      stationKey: 'implementation',
+      setId: ReplaySetId.of('set_1'),
+      replayId: ReplayId.of('replay_1'),
+      seedCandidateId: CandidateId.of('candidate_1'),
+      fingerprint: StationFingerprint.of('a'.repeat(64)),
+      rubricVersion: null,
+      evidence: 'draft_1',
+      claims: ['Does the task.', 'Adds a test.'],
+      passThreshold: 1,
+      mustHold: over.mustHold ?? [],
+      added:
+        over.added === false
+          ? []
+          : [{ claim: CHANGELOG, themes: [THEME], mustHold: true }],
+      reworded: [
+        {
+          claim: 'Adds a test.',
+          rewrite: LOOSER,
+          failed: 4,
+          reasons: ['The task fixes a typo.'],
+        },
+      ],
+      before: FIGURES,
+      pullRequestId: ConfigPullRequestId.of('pr_draft'),
+      currency: 'USD',
+      at: AT,
+    });
+
+  it('concludes proposed with its pull request, unproved and free', () => {
+    const draft = drafted();
+
+    expect(draft.isDraft).toBe(true);
+    expect(draft.stage).toBe('proposed');
+    expect(draft.after).toBeNull();
+    expect(draft.marks).toEqual([]);
+    expect(draft.estimate.amount).toBe(0);
+    expect(draft.pullRequestId?.value).toBe('pr_draft');
+  });
+
+  it('rewords the claim in place and adds the drafted claim as must-hold', () => {
+    const draft = drafted({ mustHold: ['Adds a test.'] });
+
+    expect(draft.proposedClaims).toEqual(['Does the task.', LOOSER, CHANGELOG]);
+    expect(draft.proposedMustHold).toEqual([LOOSER, CHANGELOG]);
+    expect(drafted({ added: false }).proposedClaims).toEqual([
+      'Does the task.',
+      LOOSER,
+    ]);
+  });
+
+  it('rewords only in a draft, and only a claim of the judge', () => {
+    expect(() =>
+      JudgeProposal.rehydrate({
+        ...stateOf(drafted()),
+        stage: 'proving',
+        pullRequestId: null,
+      }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      JudgeProposal.rehydrate({
+        ...stateOf(drafted()),
+        reworded: [
+          { claim: 'Not a claim.', rewrite: LOOSER, failed: 1, reasons: [] },
+        ],
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('is no draft while Spotlight proves it', () => {
+    expect(started().isDraft).toBe(false);
+  });
+});

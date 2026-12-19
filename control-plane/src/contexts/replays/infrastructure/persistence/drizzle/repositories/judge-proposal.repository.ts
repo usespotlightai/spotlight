@@ -150,6 +150,10 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
       themes: each.themes.map(themeOf),
     })),
     tightened: row.tightened.map((each) => ({ ...each })),
+    reworded: row.reworded.map((each) => ({
+      ...each,
+      reasons: [...each.reasons],
+    })),
     removed: row.removed.map((each) => ({ ...each })),
     kept: row.kept.map((each) => ({
       ...each,
@@ -277,6 +281,26 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
     return found.length > 0;
   }
 
+  async ofEvidence(
+    stationId: StationId,
+    evidence: string,
+  ): Promise<JudgeProposal | null> {
+    const found = firstOf(
+      await this.context.db
+        .select()
+        .from(judgeProposal)
+        .where(
+          and(
+            eq(judgeProposal.stationId, stationId.value),
+            eq(judgeProposal.evidence, evidence),
+          ),
+        )
+        .limit(1),
+    );
+
+    return found ? toProposal(found) : null;
+  }
+
   async startedAtSince(stationId: StationId, since: Date): Promise<number> {
     const rows = await this.context.db
       .select({ started: count() })
@@ -338,6 +362,10 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
       })),
       removed: [...proposal.removed],
       tightened: proposal.tightened.map((each) => ({ ...each })),
+      reworded: proposal.reworded.map((each) => ({
+        ...each,
+        reasons: [...each.reasons],
+      })),
       kept: proposal.kept.map((each) => ({
         ...each,
         since: each.since.toISOString(),

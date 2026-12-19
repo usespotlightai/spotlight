@@ -1,6 +1,7 @@
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import { calibrationRetryOf } from '@replays/domain/services/calibration-stop';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const OFF_LIVE = {
@@ -34,6 +35,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       blocking: true,
       severity: 'warning',
       retryCeiling: null,
+      draft: null,
     });
   });
 
@@ -438,6 +440,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       blocking: true,
       severity: 'warning',
       retryCeiling: null,
+      draft: null,
     });
   });
 
@@ -478,6 +481,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       blocking: true,
       severity: 'info',
       retryCeiling: null,
+      draft: null,
     });
   });
 
@@ -523,6 +527,132 @@ describe('a station refused because the judge passed every sent-back task it saw
       reason: 'The judge passed every sent-back task it saw.',
       todo: 'The judge passed every sent-back task it saw (2 of 2 runs people sent back, as they received them). Please give the judge a claim for what people send work back for, so it fails that work too. Then start a calibration again.',
       blocking: true,
+    });
+  });
+});
+
+describe('what Spotlight drafts for a person to take instead of a judge search (R11-P2-93, R11-P2-97)', () => {
+  const SPEC = {
+    id: 'pat_spec',
+    key: 'api-spec-not-updated',
+    summary:
+      'The agent skipped updating the hand-written API spec file (openapi.yaml).',
+    surfaced: true,
+    corrections: [],
+  };
+  const CLAIM =
+    'The change updates the hand-written API spec file (openapi.yaml).';
+  const LOOSE = {
+    ...OFF_LIVE,
+    shortfalls: ['sent-back'],
+    discordance: 0.1,
+    sentBackRuns: 27,
+    sentBackSucceeded: 15,
+    sentBackTasks: 27,
+    sentBackMeasure: 'own-work',
+  } as const;
+  const STRICT = {
+    ...OFF_LIVE,
+    shortfalls: ['success'],
+    discordance: 0.1,
+    success: 0.4,
+    succeeded: 8,
+    missedClaims: [
+      {
+        claim: 'The note says how the team will know when it fails.',
+        failed: 12,
+        mustHold: false,
+      },
+    ],
+  } as const;
+  const passed = [RunId.of('run_1'), RunId.of('run_2'), RunId.of('run_3')];
+  const titles = new Map([
+    ['run_1', 'Add the orders endpoint'],
+    ['run_2', 'Rename the user field'],
+  ]);
+
+  it('names what people sent the passed runs back for, and proposes the claim instead of asking for one', () => {
+    const said = notSearchableText(LOOSE, null, false, {
+      draft: {
+        sentBack: { passed, theme: SPEC, corrected: 2, claim: CLAIM },
+        accepted: null,
+      },
+      titles,
+      proposed: null,
+    });
+
+    expect(said.todo).toBe(
+      `The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). People sent 2 of the 3 runs it passed back for api-spec-not-updated. Propose the must-hold claim “${CLAIM}” to fail them.`,
+    );
+    expect(said.draft).toEqual({
+      sentBack: {
+        runs: [
+          { runId: 'run_1', title: 'Add the orders endpoint' },
+          { runId: 'run_2', title: 'Rename the user field' },
+          { runId: 'run_3', title: null },
+        ],
+        pattern: { id: 'pat_spec', key: 'api-spec-not-updated' },
+        claim: CLAIM,
+      },
+      accepted: null,
+      proposable: true,
+      proposed: null,
+    });
+  });
+
+  it('keeps the fix by hand when no claim could be drafted, and still names the runs', () => {
+    const said = notSearchableText(LOOSE, null, false, {
+      draft: {
+        sentBack: { passed, theme: null, corrected: 0, claim: null },
+        accepted: null,
+      },
+      titles,
+      proposed: null,
+    });
+
+    expect(said.todo).toContain(
+      'Please give the judge a claim for what people send work back for, so it fails that work too.',
+    );
+    expect(said.draft?.sentBack?.runs).toHaveLength(3);
+    expect(said.draft?.proposable).toBe(false);
+  });
+
+  it('offers the rewording first, before a proposal that waits on the month', () => {
+    const said = notSearchableText(STRICT, null, true, {
+      draft: {
+        sentBack: null,
+        accepted: {
+          claim: 'The note says how the team will know when it fails.',
+          rewrite:
+            'The note says how the team will know when it fails, where the task asks for it.',
+          failed: [RunId.of('run_a'), RunId.of('run_b')],
+          reasons: ['The task fixes a typo, so there is nothing to monitor.'],
+        },
+      },
+      titles: new Map(),
+      proposed: {
+        url: 'https://github.com/acme/lines/pull/7',
+        open: true,
+        failed: null,
+      },
+    });
+
+    expect(said.todo).toBe(
+      'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “The note says how the team will know when it fails.” (failed in 12) may be stricter than the team. Propose rewording “The note says how the team will know when it fails.” as “The note says how the team will know when it fails, where the task asks for it.”',
+    );
+    expect(said.draft).toMatchObject({
+      accepted: {
+        runs: [
+          { runId: 'run_a', title: null },
+          { runId: 'run_b', title: null },
+        ],
+      },
+      proposable: true,
+      proposed: {
+        url: 'https://github.com/acme/lines/pull/7',
+        open: true,
+        failed: null,
+      },
     });
   });
 });

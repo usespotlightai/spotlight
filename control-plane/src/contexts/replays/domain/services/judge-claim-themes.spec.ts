@@ -61,6 +61,16 @@ describe('a claim from what people keep correcting', () => {
     ).toBe('The change adds or updates a test that fails without it.');
   });
 
+  it('reads what a pattern says the agent skipped as what the change does (R11-P2-93)', () => {
+    expect(
+      claimOfTheme(
+        'The agent skipped updating the hand-written API spec file (openapi.yaml) for the changed endpoints.',
+      ),
+    ).toBe(
+      'The change updates the hand-written API spec file (openapi.yaml) for the changed endpoints.',
+    );
+  });
+
   it('names the mistake when the theme does not say what was left out', () => {
     expect(
       claimOfTheme(

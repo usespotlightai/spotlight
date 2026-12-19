@@ -1,0 +1,1 @@
+ALTER TABLE "judge_proposal" ADD COLUMN "reworded" jsonb DEFAULT '[]'::jsonb NOT NULL;

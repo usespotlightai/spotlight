@@ -542,6 +542,7 @@ const aTheme = (
   tasks: readonly string[],
   at: Date,
 ): StationTheme => ({
+  id: `pat_${key}`,
   key,
   summary,
   surfaced: true,

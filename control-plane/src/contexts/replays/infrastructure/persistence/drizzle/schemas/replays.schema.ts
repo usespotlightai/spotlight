@@ -64,6 +64,7 @@ import type {
   StoredKeptClaim,
   StoredProposalMark,
   StoredRemovedClaim,
+  StoredRewordedClaim,
   StoredSelfAgreement,
   StoredTightenedClaim,
 } from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
@@ -1521,6 +1522,11 @@ export const judgeProposal = pgTable(
       .default([]),
     tightened: jsonb('tightened')
       .$type<StoredTightenedClaim[]>()
+      .notNull()
+      .default([]),
+    // Rewordings a person's draft takes, never proved on replays (R11-P2-97).
+    reworded: jsonb('reworded')
+      .$type<StoredRewordedClaim[]>()
       .notNull()
       .default([]),
     marks: jsonb('marks').$type<StoredProposalMark[]>().notNull(),

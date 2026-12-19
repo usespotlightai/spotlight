@@ -38,6 +38,13 @@ export interface StoredTightenedClaim {
   readonly flipped: number;
 }
 
+export interface StoredRewordedClaim {
+  readonly claim: string;
+  readonly rewrite: string;
+  readonly failed: number;
+  readonly reasons: readonly string[];
+}
+
 export type StoredProposalMark = {
   readonly run: string;
   readonly position: number;
@@ -88,7 +95,7 @@ export interface StoredCalibrationFigures {
 
 export interface StoredClaimEffect {
   readonly claim: string;
-  readonly change: 'add' | 'harden' | 'remove' | 'tighten';
+  readonly change: 'add' | 'harden' | 'remove' | 'tighten' | 'reword';
   readonly after: StoredCalibrationFigures;
   readonly taken: boolean;
   /** Absent where the change was not marked twice. */

@@ -53,6 +53,7 @@ export class StationThemes implements StationThemesPort {
     const leadMs = clockLeadMsOf(this.clock.now(), this.wall.now());
 
     return themed.map(({ pattern, members }) => ({
+      id: pattern.id.value,
       key: pattern.key,
       summary: pattern.summary,
       surfaced: pattern.state !== 'watching',

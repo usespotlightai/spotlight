@@ -59,6 +59,7 @@ import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-re
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import {
   aSearch,
+  BY,
   candidateOf,
   FINGERPRINT,
   later,
@@ -818,6 +819,85 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     );
     expect(configs.openings[0]?.body).toContain(
       '| Replays of first runs people sent back that succeed | 100% (12 of 12) | 0% (0 of 12) | at most 30% |',
+    );
+  });
+
+  it('opens a draft a person took, unproved, with what it rests on in the body (R11-P2-93)', async () => {
+    const live = await liveFrom(suppliers.configs)();
+    const claim =
+      'The change updates the hand-written API spec file (openapi.yaml).';
+
+    await memory.proposalRepository.add(
+      JudgeProposal.drafted({
+        id: JudgeProposalId.of('proposal_draft'),
+        station: search.station,
+        stationKey: 'build',
+        setId: search.setId,
+        replayId: ReplayId.of('replay_seed'),
+        seedCandidateId: CandidateId.of('candidate_live'),
+        fingerprint: live.fingerprint,
+        rubricVersion: live.scoring.rubricVersion,
+        evidence: 'draft_1',
+        claims: live.scoring.judge.claims,
+        passThreshold: live.scoring.judge.passThreshold,
+        mustHold: [],
+        added: [
+          {
+            claim,
+            themes: [
+              {
+                key: 'api-spec-not-updated',
+                summary:
+                  'The agent skipped updating the hand-written API spec file (openapi.yaml).',
+                corrections: 10,
+                tasks: 8,
+              },
+            ],
+            mustHold: true,
+          },
+        ],
+        reworded: [],
+        before: figuresOf({
+          runs: 12,
+          succeeded: 12,
+          uncorrectedTasks: 6,
+          pairedTasks: 12,
+          discordantTasks: 0,
+          sentBackRuns: 27,
+          sentBackSucceeded: 15,
+          sentBackTasks: 27,
+        }),
+        pullRequestId: ConfigPullRequestId.of('pr_draft'),
+        currency: 'USD',
+        at: NOW,
+      }),
+    );
+    await pullRequests.add(
+      ConfigPullRequest.proposeJudge({
+        id: ConfigPullRequestId.of('pr_draft'),
+        proposalId: JudgeProposalId.of('proposal_draft'),
+        station: search.station,
+        stationKey: 'build',
+        lineKey: 'delivery',
+        source: STATION_VIEW.source,
+        at: NOW,
+        by: BY,
+      }),
+    );
+
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened' });
+    expect(editor.edits[0]?.candidate.value).toEqual({
+      ...live.block.value,
+      judge: expect.objectContaining({
+        claims: [...live.scoring.judge.claims, claim],
+        mustHold: [claim],
+      }) as unknown,
+    });
+    expect(configs.openings[0]?.body).toContain('Spotlight did not replay it.');
+    expect(configs.openings[0]?.body).toContain(
+      'The judge passed 15 of 27 runs people sent back.',
     );
   });
 

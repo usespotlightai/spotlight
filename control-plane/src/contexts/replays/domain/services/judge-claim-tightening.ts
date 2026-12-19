@@ -24,6 +24,9 @@ const WORDED_CLAIMS: ReadonlySet<string> = new Set(
   ].map(normalizedClaim),
 );
 
+export const isWordedClaim = (claim: string): boolean =>
+  WORDED_CLAIMS.has(normalizedClaim(claim));
+
 const STATED = 'in so many words';
 
 const COUNTER_EXAMPLE = 'counter-example';
@@ -87,7 +90,7 @@ export const tightenedClaimOf = (claim: string): string | null => {
 
   if (
     text.length === 0 ||
-    WORDED_CLAIMS.has(normalizedClaim(claim)) ||
+    isWordedClaim(claim) ||
     text.includes(STATED) ||
     text.includes(COUNTER_EXAMPLE)
   ) {

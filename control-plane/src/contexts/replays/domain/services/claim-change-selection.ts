@@ -14,9 +14,10 @@ import {
 import type { CalibrationFigures } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 
+// reword: a rewording a person drafts takes, never proved on replays (R11-P2-97).
 export interface ClaimRef {
   readonly claim: string;
-  readonly change: 'add' | 'harden' | 'remove' | 'tighten';
+  readonly change: 'add' | 'harden' | 'remove' | 'tighten' | 'reword';
 }
 
 // What one change does to the reading on its own, and whether the proposal takes it.

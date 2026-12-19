@@ -243,6 +243,9 @@ const namedMistakeOf = (summary: string): string =>
     `The run avoids what this station's work was sent back for: ${summary.slice(0, CUT)}`,
   );
 
+// What a summary says was left out: "without adding …", or, as maintenance words a pattern, "skipped updating …" (R11-P2-93).
+const LEFT_OUT = /\b(?:without|skipped|skipping|omitted|omitting)\s+(.*)$/is;
+
 const HANDS_OFF = /\bhand(ed|s)?[- ]?(off|over)\b/i;
 
 /**
@@ -250,10 +253,12 @@ const HANDS_OFF = /\bhand(ed|s)?[- ]?(off|over)\b/i;
  * "The change was made without adding a CHANGELOG entry" becomes "The change
  * adds a CHANGELOG entry.", and "The branch was handed off without rebasing on
  * the latest main" becomes "The branch is rebased on the latest main before
- * hand-off.". A summary with no "without …" names the mistake instead.
+ * hand-off.", and "The agent skipped updating the API spec" becomes "The change
+ * updates the API spec.". A summary that names nothing left out names the
+ * mistake instead.
  */
 export const claimOfTheme = (summary: string): string => {
-  const left = /\bwithout\s+(.*)$/is.exec(summary.trim())?.[1] ?? '';
+  const left = LEFT_OUT.exec(summary.trim())?.[1] ?? '';
   const words = clauseOf(left);
   const first = firstOf(words);
 

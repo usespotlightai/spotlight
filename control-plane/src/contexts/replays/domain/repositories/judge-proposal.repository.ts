@@ -20,6 +20,12 @@ export interface JudgeProposalRepository {
 
   madeFrom(stationId: StationId, evidence: string): Promise<boolean>;
 
+  // The proposal made from this evidence at the station, such as a draft a person took.
+  ofEvidence(
+    stationId: StationId,
+    evidence: string,
+  ): Promise<JudgeProposal | null>;
+
   startedAtSince(stationId: StationId, since: Date): Promise<number>;
 
   ofLineStartedSince(

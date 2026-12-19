@@ -141,6 +141,7 @@ const CHANGE_VERBS: Readonly<Record<ClaimEffect['change'], string>> = {
   harden: 'Make must-hold',
   remove: 'Remove',
   tighten: 'Reword',
+  reword: 'Reword',
 };
 
 const agreed = (agreement: SelfAgreement): string =>
