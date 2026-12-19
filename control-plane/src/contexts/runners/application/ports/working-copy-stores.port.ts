@@ -1,4 +1,5 @@
 import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
@@ -7,10 +8,13 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const WORKING_COPY_STORES = Symbol('WORKING_COPY_STORES');
 
-// The store that the pool or trust of a runner or a sandbox keeps working copies in, as Spotlight knows it, never as
-// the runner says. Null when Spotlight keeps them as archives, or when the runner or sandbox is not known.
+// Where the working copy of a run or a sandbox is kept, and the base it was opened from, as Spotlight told its host,
+// never as the runner says. Null when Spotlight keeps it as archives, or when the run or sandbox is not known.
 export interface WorkingCopyStoresPort {
-  ofRunner(runnerId: RunnerId): Promise<WorkingCopyStoreContract | null>;
+  ofRun(
+    runId: RunId,
+    runnerId: RunnerId,
+  ): Promise<WorkingCopyStoreContract | null>;
 
   ofSandbox(sandboxId: SandboxId): Promise<WorkingCopyStoreContract | null>;
 

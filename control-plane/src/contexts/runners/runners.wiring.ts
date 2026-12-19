@@ -200,6 +200,7 @@ import { SandboxForwards } from '@runners/application/services/sandbox-forwards.
 import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
+import { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
 import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
 import { WorkingCopyStores } from '@runners/application/services/working-copy-stores.service';
@@ -593,6 +594,8 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       TOKEN_ISSUER,
       CLOCK,
       LOGGER,
+      DrizzleRunnerPoolRepository,
+      DrizzleRunnerTrustRepository,
     ],
     useFactory: (
       sandboxes: DrizzleSandboxRepository,
@@ -603,6 +606,8 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       tokens: TokenIssuer,
       clock: ClockPort,
       logger: LoggerPort,
+      pools: DrizzleRunnerPoolRepository,
+      trusts: DrizzleRunnerTrustRepository,
     ) =>
       new Sandboxes(
         sandboxes,
@@ -617,6 +622,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         tokens,
         clock,
         logger,
+        new SourceWorkingCopies(pools, trusts),
       ),
   },
   { provide: SANDBOXES, useExisting: Sandboxes },

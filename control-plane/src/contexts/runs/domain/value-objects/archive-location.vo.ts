@@ -64,12 +64,10 @@ export class StoreSnapshot {
 
 export type ArchiveLocation = SpotlightStorage | StoreSnapshot;
 
-// The store the pool or trust of a runner keeps working copies in, as Spotlight knows it. formerBase is the base that
-// base replaced in the same store.
+// The store a working copy was opened in, and the base it was opened from, as Spotlight told the host.
 export interface KeptStore {
   readonly store: WorkingCopyStoreName;
   readonly base: SnapshotName | null;
-  readonly formerBase: SnapshotName | null;
 }
 
 // What a runner asks to archive: a tar it uploads, or a snapshot its host makes, which descends from base.
@@ -80,10 +78,22 @@ export type RequestedArchive =
 const baseOf = (raw: string | null): SnapshotName | null =>
   raw === null ? null : SnapshotName.of(raw);
 
-// Where an archive is kept follows from the runner's pool or trust, never from what the runner names. A runner whose
-// pool keeps a store makes snapshots in it; another uploads tars. The base of a snapshot is the store's current base,
-// the base that one replaced, or the base of the working copy the run restored: nothing else. The former base keeps
-// the archive of a working copy opened before a base change, or by a host that had not yet heard of it.
+const refusalOf = (base: SnapshotName | null, kept: KeptStore): string => {
+  const store = `store ${kept.store.value}`;
+
+  if (base === null) {
+    return `has no base, but ${store} has one`;
+  }
+
+  return kept.base
+    ? `descends from base ${base.value}, but ${store} has base ${kept.base.value}`
+    : `descends from base ${base.value}, but ${store} has no base`;
+};
+
+// Where an archive is kept follows from where Spotlight told the host to open the working copy, never from what the
+// runner names. A runner whose working copy is kept in a store makes snapshots in it; another uploads tars. The base of
+// a snapshot is the base the working copy was opened from, or the base of the working copy the run restored: nothing
+// else. A later base of the pool or trust does not change the base of a working copy that is open already.
 export const archiveLocationOf = (
   requested: RequestedArchive,
   kept: KeptStore | null,
@@ -114,15 +124,8 @@ export const archiveLocationOf = (
       ? restoring
       : null;
 
-  const known =
-    SnapshotName.same(base, kept.base) ||
-    SnapshotName.same(base, kept.formerBase) ||
-    restored?.descendsFrom(base) === true;
-
-  if (!known) {
-    throw new InvalidWorkingCopyArchiveError(
-      `descends from ${base ? `base ${base.value}` : 'no base'}, which is not a base of store ${kept.store.value}`,
-    );
+  if (!SnapshotName.same(base, kept.base) && !restored?.descendsFrom(base)) {
+    throw new InvalidWorkingCopyArchiveError(refusalOf(base, kept));
   }
 
   return StoreSnapshot.of(kept.store, base);

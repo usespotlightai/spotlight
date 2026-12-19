@@ -106,7 +106,12 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
     return id;
   };
 
-  const claimed = async (runId: string): Promise<string> => {
+  const claimed = async (runId: string): Promise<string> =>
+    (await assigned(runId)).token;
+
+  const assigned = async (
+    runId: string,
+  ): Promise<{ token: string; workingCopies: unknown }> => {
     await db
       .update(schema.sandbox)
       .set({ state: 'gone', goneAt: new Date() })
@@ -131,7 +136,11 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
       })
       .expect(200);
 
-    const assignment = bodyOf<{ token: string; work: { run: { id: string } } }>(
+    const assignment = bodyOf<{
+      token: string;
+      workingCopies: unknown;
+      work: { run: { id: string } };
+    }>(
       await http()
         .post('/api/hosts/claim')
         .set('Authorization', `Bearer ${token}`)
@@ -141,7 +150,7 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
 
     expect(assignment.work.run.id).toBe(runId);
 
-    return assignment.token;
+    return assignment;
   };
 
   const finished = async (runId: string) => {
@@ -363,55 +372,81 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
     });
   });
 
-  it('keeps the archive of a working copy opened before its pool’s store had a base, or before the base changed', async () => {
-    await rebase({ store: STORE });
-    const unbased = await queue(randomUUID());
-    const unbasedToken = await claimed(unbased);
-    const onFirst = await queue(randomUUID());
-    await rebase(WORKING_COPIES);
-    const onFirstToken = await claimed(onFirst);
-
-    const fromNoBase = await runner(unbasedToken).post(
-      `/api/runs/${unbased}/working-copy-archive`,
-      { snapshot: { base: null } },
-    );
-    await rebase({ store: STORE, base: 'base-v2' });
-    const fromFormerBase = await runner(onFirstToken).post(
-      `/api/runs/${onFirst}/working-copy-archive`,
-      { snapshot: { base: 'base-v1' } },
-    );
-    const required = await asHost('get', '/api/hosts/requirements').expect(200);
-
-    expect(fromNoBase.status).toBe(201);
-    expect(fromFormerBase.status).toBe(201);
-    expect(required.body).toMatchObject({
-      workingCopies: { store: STORE, base: 'base-v2' },
+  const archiveOf = (run: string, runToken: string, base: string | null) =>
+    runner(runToken).post(`/api/runs/${run}/working-copy-archive`, {
+      snapshot: { base },
     });
-    expect(
-      await db
-        .select({
-          base: schema.workingCopyArchive.snapshotBase,
-        })
-        .from(schema.workingCopyArchive)
-        .where(eq(schema.workingCopyArchive.workspaceId, workspaceId)),
-    ).toEqual(expect.arrayContaining([{ base: null }, { base: 'base-v1' }]));
+
+  const archivedBy = async (run: string) =>
+    db
+      .select({
+        store: schema.workingCopyArchive.snapshotStore,
+        base: schema.workingCopyArchive.snapshotBase,
+      })
+      .from(schema.workingCopyArchive)
+      .where(eq(schema.workingCopyArchive.grantedToRunId, run));
+
+  it('opens a run’s working copy from the base its pool got after the host last heard, and keeps its archive', async () => {
+    await rebase({ store: STORE });
+    await asHost('get', '/api/hosts/requirements').expect(200);
+    await rebase(WORKING_COPIES);
+    const run = await queue(randomUUID());
+
+    const assignment = await assigned(run);
+    const archived = await archiveOf(run, assignment.token, 'base-v1');
+
+    expect(assignment.workingCopies).toEqual(WORKING_COPIES);
+    expect(archived.status).toBe(201);
+    expect(await archivedBy(run)).toEqual([{ store: STORE, base: 'base-v1' }]);
   });
 
-  it('refuses the archive of a working copy whose base its pool replaced twice, and says why', async () => {
+  it('keeps the archive of a run whose pool moved its base twice while it ran', async () => {
     const run = await queue(randomUUID());
     const runToken = await claimed(run);
     await rebase({ store: STORE, base: 'base-v2' });
     await rebase({ store: STORE, base: 'base-v3' });
 
-    const refused = await runner(runToken).post(
-      `/api/runs/${run}/working-copy-archive`,
-      { snapshot: { base: 'base-v1' } },
-    );
+    const archived = await archiveOf(run, runToken, 'base-v1');
+
+    expect(archived.status).toBe(201);
+    expect(await archivedBy(run)).toEqual([{ store: STORE, base: 'base-v1' }]);
+  });
+
+  it('refuses an archive with no base from a run whose working copy opened from a base, and says why', async () => {
+    const run = await queue(randomUUID());
+    const runToken = await claimed(run);
+
+    const refused = await archiveOf(run, runToken, null);
 
     expect(refused.status).toBe(422);
     expect(refused.body).toMatchObject({
-      message: `Working copy archive descends from base base-v1, which is not a base of store ${STORE}.`,
+      message: `Working copy archive has no base, but store ${STORE} has one.`,
     });
+    expect(await archivedBy(run)).toEqual([]);
+  });
+
+  it('refuses an archive with no base after its pool moved to another store with a base', async () => {
+    const elsewhere = 's3://acme-e2e/elsewhere';
+    await rebase({ store: STORE });
+    await rebase({ store: elsewhere, base: 'base-v1' });
+    const run = await queue(randomUUID());
+    await db
+      .update(schema.run)
+      .set({ workingCopyStore: elsewhere })
+      .where(eq(schema.run.id, run));
+
+    const assignment = await assigned(run);
+    const refused = await archiveOf(run, assignment.token, null);
+
+    expect(assignment.workingCopies).toEqual({
+      store: elsewhere,
+      base: 'base-v1',
+    });
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({
+      message: `Working copy archive has no base, but store ${elsewhere} has one.`,
+    });
+    expect(await archivedBy(run)).toEqual([]);
   });
 
   it('refuses a request that names both a tar and a snapshot, or neither', async () => {

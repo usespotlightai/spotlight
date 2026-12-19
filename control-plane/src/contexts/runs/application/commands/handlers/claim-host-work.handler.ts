@@ -1,3 +1,4 @@
+import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
 import type { RunnerAuthenticatorPort } from '@runners/application/ports/runner-authenticator.port';
 import type {
   RegisteredClaimant,
@@ -85,6 +86,7 @@ type Claimed =
       readonly sandboxId: string | null;
       readonly sandboxToken: string | null;
       readonly reused: boolean;
+      readonly workingCopies: WorkingCopyStoreContract | null;
     }
   | {
       readonly kind: 'sandbox';
@@ -193,6 +195,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
           sandboxId: claimed.sandbox.id,
           sandboxToken: claimed.sandbox.token,
           allowedHosts: this.sandboxHosts.hosts(),
+          workingCopies: claimed.sandbox.workingCopies,
           warm: claimed.warm,
         };
       }
@@ -205,6 +208,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         sandboxId: claimed.sandboxId,
         sandboxToken: claimed.sandboxToken,
         reused: claimed.reused,
+        workingCopies: claimed.workingCopies,
         work: claimed.work,
       };
     } catch (error) {
@@ -291,6 +295,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       sandboxId: null,
       sandboxToken: null,
       reused: false,
+      workingCopies: null,
     };
   }
 
@@ -329,6 +334,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       sandboxId: sandbox.id,
       sandboxToken: sandbox.token,
       reused: false,
+      workingCopies: sandbox.workingCopies,
     };
   }
 
@@ -709,6 +715,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       sandboxId,
       sandboxToken: null,
       reused: true,
+      workingCopies: null,
     };
   }
 }

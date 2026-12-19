@@ -99,6 +99,7 @@ const reporting = (
       sandboxTokens(),
       partial<ClockPort>({ now: () => now }),
       partial<LoggerPort>({ info: vi.fn() }),
+      { of: async () => null },
     ),
     partial<ClockPort>({ now: () => now }),
   );

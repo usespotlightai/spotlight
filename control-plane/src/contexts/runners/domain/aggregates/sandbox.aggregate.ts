@@ -22,6 +22,7 @@ import type { SandboxDrainPolicy } from '@runners/domain/value-objects/sandbox-d
 import type { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { SandboxLease } from '@runners/domain/value-objects/sandbox-lease.vo';
 import type { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
+import type { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
@@ -60,10 +61,13 @@ const START_WINDOW_MS = 60_000;
 
 export const GONE_RETENTION_MS = 24 * 60 * 60_000;
 
+// workingCopies is where the host opens the sandbox's working copy, and the base it opens it from: the store of the
+// host's pool or trust when the sandbox started. A later change of the pool or trust leaves an open working copy as it is.
 export interface SandboxPlacement {
   readonly hostId: HostId;
   readonly source: CredentialSource;
   readonly tokenHash: TokenHash;
+  readonly workingCopies: WorkingCopyStore | null;
 }
 
 type OpenPurpose =
@@ -121,6 +125,7 @@ export class Sandbox extends EventRecorder {
     key: SandboxKey | null;
     host: RunnerHost;
     tokenHash: TokenHash;
+    workingCopies: WorkingCopyStore | null;
     runId: RunId;
     at: Date;
   }): Sandbox {
@@ -138,6 +143,7 @@ export class Sandbox extends EventRecorder {
           hostId: input.host.id,
           source: input.host.source,
           tokenHash: input.tokenHash,
+          workingCopies: input.workingCopies,
         },
       },
       leases: [SandboxLease.of(LeaseHolder.run(input.runId), input.at)],
@@ -395,6 +401,10 @@ export class Sandbox extends EventRecorder {
     return this.placement?.source ?? null;
   }
 
+  get workingCopies(): WorkingCopyStore | null {
+    return this.placement?.workingCopies ?? null;
+  }
+
   get tokenHash(): TokenHash | null {
     return this.placement?.tokenHash ?? null;
   }
@@ -626,7 +636,12 @@ export class Sandbox extends EventRecorder {
     );
   }
 
-  placeOn(host: RunnerHost, tokenHash: TokenHash, at: Date): Sandbox {
+  placeOn(
+    host: RunnerHost,
+    tokenHash: TokenHash,
+    workingCopies: WorkingCopyStore | null,
+    at: Date,
+  ): Sandbox {
     if (this.warm !== null) {
       throw new InconsistentStateError(
         'sandbox',
@@ -634,13 +649,14 @@ export class Sandbox extends EventRecorder {
       );
     }
 
-    return this.placedOn(host, tokenHash, at);
+    return this.placedOn(host, tokenHash, workingCopies, at);
   }
 
   placeWarmOn(
     host: RunnerHost,
     offer: RunnerOffer,
     tokenHash: TokenHash,
+    workingCopies: WorkingCopyStore | null,
     at: Date,
   ): Sandbox {
     if (!this.warmFitsOn(host, offer, at)) {
@@ -650,10 +666,15 @@ export class Sandbox extends EventRecorder {
       );
     }
 
-    return this.placedOn(host, tokenHash, at);
+    return this.placedOn(host, tokenHash, workingCopies, at);
   }
 
-  private placedOn(host: RunnerHost, tokenHash: TokenHash, at: Date): Sandbox {
+  private placedOn(
+    host: RunnerHost,
+    tokenHash: TokenHash,
+    workingCopies: WorkingCopyStore | null,
+    at: Date,
+  ): Sandbox {
     const { stage } = this.state;
 
     if (stage.kind !== 'open' || stage.placement !== null) {
@@ -668,7 +689,12 @@ export class Sandbox extends EventRecorder {
     return this.with({
       stage: {
         ...stage,
-        placement: { hostId: host.id, source: host.source, tokenHash },
+        placement: {
+          hostId: host.id,
+          source: host.source,
+          tokenHash,
+          workingCopies,
+        },
       },
       startedAt: at,
       idleSince: at,

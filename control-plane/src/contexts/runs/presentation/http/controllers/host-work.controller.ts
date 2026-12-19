@@ -509,6 +509,7 @@ export class HostWorkController {
         sandboxToken: claimed.sandboxToken,
         allowedHosts: claimed.allowedHosts,
         reused: false,
+        workingCopies: HostWorkingCopiesResponseDto.of(claimed.workingCopies),
         work: new ClaimedWorkResponseDto(
           'sandbox',
           null,
@@ -539,6 +540,7 @@ export class HostWorkController {
       sandboxToken: claimed.sandboxToken,
       allowedHosts: [],
       reused: claimed.reused,
+      workingCopies: HostWorkingCopiesResponseDto.of(claimed.workingCopies),
       work: ClaimedWorkHttpMapper.toResponse(claimed.work),
     });
   }

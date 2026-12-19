@@ -211,9 +211,10 @@ const pulling = (
     waitingPlacements: vi.fn(async () => []),
   };
   const sandboxes = {
-    holdForRun: vi.fn(async () => ({
+    holdForRun: vi.fn(async (): Promise<StartedSandbox> => ({
       id: 'sandbox_1',
       token: 'sandbox-token',
+      workingCopies: { store: 'pando-qa', base: 'base-v1' },
     })),
     takingRuns: vi.fn(async () => over.taking ?? null),
     holdInSandbox: vi.fn(async () => over.holds ?? true),
@@ -225,7 +226,7 @@ const pulling = (
     requestedIn: vi.fn(async () => over.requested ?? []),
     startRequested: vi.fn(async (id: string) =>
       over.startsRequested === undefined
-        ? { id, token: 'requested-token' }
+        ? { id, token: 'requested-token', workingCopies: null }
         : over.startsRequested,
     ),
     drain: vi.fn(async () => {}),
@@ -448,6 +449,7 @@ describe('ClaimHostWorkHandler', () => {
       sandboxId: 'sandbox_1',
       sandboxToken: 'sandbox-token',
       reused: false,
+      workingCopies: { store: 'pando-qa', base: 'base-v1' },
       work: { kind: 'run', run: { id: 'run_1', harness: 'claude-code' } },
     });
     expect(claimNext).toHaveBeenCalledWith(
@@ -807,6 +809,7 @@ describe('ClaimHostWorkHandler', () => {
         sandboxId: 'sandbox_r',
         sandboxToken: 'requested-token',
         allowedHosts: ['archives.example.com'],
+        workingCopies: null,
         warm: null,
       });
       expect(sandboxes.startRequested).toHaveBeenCalledWith(
@@ -920,6 +923,7 @@ describe('ClaimHostWorkHandler', () => {
     const warm: StartedWarmSandbox = {
       id: 'sandbox_w',
       token: 'warm-token',
+      workingCopies: null,
       warm: {
         line: 'line_1',
         checkouts: [{ path: 'widgets', setup: 'npm ci' }],
@@ -966,6 +970,7 @@ describe('ClaimHostWorkHandler', () => {
         sandboxId: 'sandbox_w',
         sandboxToken: 'warm-token',
         allowedHosts: ['archives.example.com'],
+        workingCopies: null,
         warm: warm.warm,
       });
       expect(sandboxes.startWarm).toHaveBeenCalledWith(

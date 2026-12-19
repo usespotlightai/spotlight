@@ -42,7 +42,7 @@ export class GrantWorkingCopyArchiveHandler implements CommandHandlerPort<
         workingCopyKey: run.workingCopyKey,
         grantee: ArchiveGrantee.run(run.id),
         requested: command.archive,
-        kept: keptStoreOf(await this.stores.ofRunner(runner)),
+        kept: keptStoreOf(await this.stores.ofRun(run.id, runner)),
         restoring: restoring?.location ?? null,
       });
     } catch (error) {

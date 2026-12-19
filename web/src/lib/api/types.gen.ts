@@ -1890,6 +1890,10 @@ export type HostClaimResponseDto = {
    * The run goes into the live sandbox the claim named, not into a new one. The host delivers its assignment into that container.
    */
   reused: boolean;
+  /**
+   * Where the host opens the working copy of a new sandbox, and the base it opens it from. Null when Spotlight keeps working copies as archives, when the run reuses a live sandbox, and for a check.
+   */
+  workingCopies: HostWorkingCopiesResponseDto | null;
   work: ClaimedWorkResponseDto;
 };
 

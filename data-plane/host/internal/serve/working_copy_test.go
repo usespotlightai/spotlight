@@ -512,3 +512,44 @@ func TestGivesASandboxWhoseWorkingCopyIsInAStoreTimeToSnapshotItWhenItDrains(t *
 		})
 	}
 }
+
+func TestOpensTheWorkingCopyFromTheBaseTheAssignmentNames(t *testing.T) {
+	engine, pool, copies := harnessed(), newPool(), newWorkingCopies(t)
+	pool.workingCopies = &protocol.WorkingCopyStore{Store: "s3://team-a"}
+	opts := options(t)
+	opts.WorkingCopies = copies
+	serving(t, opts, engine, pool)
+
+	base := "base-v1"
+	work := continuing("runner_1")
+	work.WorkingCopies = &protocol.WorkingCopyStore{Store: "s3://team-a", Base: &base}
+	pool.work <- work
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+	env := engine.sandbox(engine.workSandboxes()[0]).Env
+
+	if len(copies.stores) != 1 || copies.stores[0].Base == nil || *copies.stores[0].Base != base {
+		t.Errorf("opened the working copy in %+v, wanted the assignment's base", copies.stores)
+	}
+	if !slices.Contains(env, "SPOTLIGHT_WORKING_COPY_BASE=base-v1") {
+		t.Errorf("did not tell the runner the base it opened from: %v", env)
+	}
+}
+
+func TestOpensTheWorkingCopyFromThePoolsStoreWhenTheAssignmentNamesNone(t *testing.T) {
+	engine, pool, copies := harnessed(), newPool(), newWorkingCopies(t)
+	inStore(pool)
+	opts := options(t)
+	opts.WorkingCopies = copies
+	serving(t, opts, engine, pool)
+
+	pool.work <- continuing("runner_1")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+	env := engine.sandbox(engine.workSandboxes()[0]).Env
+
+	if len(copies.stores) != 1 || copies.stores[0].Store != "s3://team-a" {
+		t.Errorf("opened the working copy in %+v, wanted the pool's store", copies.stores)
+	}
+	if !slices.Contains(env, "SPOTLIGHT_WORKING_COPY_BASE=base-v1") {
+		t.Errorf("did not open from the pool's base: %v", env)
+	}
+}

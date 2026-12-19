@@ -47,6 +47,7 @@ const warm = (id: string, requestedAt: Date): Sandbox =>
     aHost({ id: HOST, at: NOW }),
     RunnerOffer.of(['gpu']),
     tokenHashOf(id),
+    null,
     requestedAt,
   );
 

@@ -29,6 +29,8 @@ const aRow = (over: Partial<SandboxRow> = {}): SandboxRow => ({
   poolId: 'pool_1',
   trustId: null,
   tokenHash: tokenHashOf('sandbox_1').value,
+  workingCopyStore: null,
+  workingCopyBase: null,
   state: 'open',
   leases: [],
   idleSince: STARTED_AT,
@@ -224,6 +226,21 @@ describe('toSandbox', () => {
       expect(() =>
         toSandbox(baseRow({ ...BASE, store: 's3://team-b' })),
       ).toThrow(InconsistentStateError);
+    });
+  });
+
+  it('reads and writes the store and base the sandbox opened its working copy with', () => {
+    const row = aRow({
+      workingCopyStore: 's3://team-a',
+      workingCopyBase: 'base-v1',
+    });
+    const sandbox = toSandbox(row);
+
+    expect(sandbox.workingCopies?.store.value).toBe('s3://team-a');
+    expect(sandbox.workingCopies?.base?.value).toBe('base-v1');
+    expect(toSandboxRow(sandbox)).toMatchObject({
+      workingCopyStore: 's3://team-a',
+      workingCopyBase: 'base-v1',
     });
   });
 });

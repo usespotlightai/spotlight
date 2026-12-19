@@ -24,6 +24,7 @@ import {
   ATTACHED_LEASE_MS,
 } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
+import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -66,6 +67,7 @@ const serving = (
     reported?: string[];
     stopping?: boolean;
     now?: Date;
+    workingCopies?: WorkingCopyStore | null;
   } = {},
 ) => {
   const { stored, sandboxes, placements } = storedSandboxes(
@@ -99,6 +101,7 @@ const serving = (
     sandboxTokens(),
     { now: () => input.now ?? STARTED_AT, sleep: async () => {} },
     partial<LoggerPort>({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+    { of: async () => input.workingCopies ?? null },
   );
 
   return { stored, sandboxes, placements, hosts: hostsStored, service };
@@ -125,6 +128,23 @@ describe('Sandboxes', () => {
     expect(sandbox?.tokenHash?.equals(tokenHashOf(token))).toBe(true);
     expect(sandbox?.key?.value).toBe('task-task_1');
     expect(sandbox?.holdsRun(RunId.of('run_1'))).toBe(true);
+  });
+
+  it('records the store and base of the host’s pool when the sandbox starts, and tells the host', async () => {
+    const { stored, service } = serving({
+      workingCopies: WorkingCopyStore.of({
+        store: 's3://team-a',
+        base: 'base-v1',
+      }),
+    });
+
+    const started = await service.holdForRun(forRun('run_1'), STARTED_AT);
+
+    expect(started.workingCopies).toEqual({
+      store: 's3://team-a',
+      base: 'base-v1',
+    });
+    expect(stored.get(started.id)?.workingCopies?.base?.value).toBe('base-v1');
   });
 
   it('keeps the pool or trust of the host it starts on, and starts none on a host it does not know', async () => {
@@ -803,6 +823,7 @@ describe('Sandboxes', () => {
       expect(started).toEqual({
         id: 'sandbox_w',
         token: expect.any(String) as unknown,
+        workingCopies: null,
         warm: {
           line: 'line_1',
           checkouts: [{ path: 'widgets', setup: 'npm ci' }],

@@ -1,3 +1,4 @@
+import { workingCopyStoreContract } from '@runners/application/mappers/working-copy-store.mapper';
 import type {
   Attachment,
   AttachedSandbox,
@@ -18,6 +19,7 @@ import type {
   StartedWarmSandbox,
 } from '@runners/application/ports/sandboxes.port';
 import { reviseSandbox } from '@runners/application/services/sandbox-revisions';
+import type { SourceWorkingCopies } from '@runners/application/services/source-working-copies.service';
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
@@ -83,6 +85,7 @@ export class Sandboxes
     private readonly tokens: TokenIssuer,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
+    private readonly sources: Pick<SourceWorkingCopies, 'of'>,
   ) {}
 
   async holdForRun(run: SandboxForRun, at: Date): Promise<StartedSandbox> {
@@ -93,6 +96,9 @@ export class Sandboxes
     if (!host) {
       throw new UnknownHostError(run.hostId);
     }
+
+    const workingCopies = await this.sources.of(host.source);
+    const kept = workingCopyStoreContract(workingCopies);
 
     for (let attempt = 1; ; attempt++) {
       const issued = this.tokens.issue();
@@ -105,11 +111,15 @@ export class Sandboxes
 
         if (open?.isRequested) {
           const placed = open
-            .placeOn(host, tokenHash, at)
+            .placeOn(host, tokenHash, workingCopies, at)
             .holdRun(RunId.of(run.runId), at);
 
           await this.sandboxes.save(placed);
-          return { id: placed.id.value, token: issued.token };
+          return {
+            id: placed.id.value,
+            token: issued.token,
+            workingCopies: kept,
+          };
         }
 
         if (open) {
@@ -126,12 +136,17 @@ export class Sandboxes
           key,
           host,
           tokenHash,
+          workingCopies,
           runId: RunId.of(run.runId),
           at,
         });
 
         await this.sandboxes.add(started);
-        return { id: started.id.value, token: issued.token };
+        return {
+          id: started.id.value,
+          token: issued.token,
+          workingCopies: kept,
+        };
       } catch (error) {
         if (
           !(error instanceof SandboxVersionConflictError) ||
@@ -401,10 +416,11 @@ export class Sandboxes
     }
 
     const issued = this.tokens.issue();
+    const workingCopies = await this.sources.of(host.source);
 
     try {
       await this.sandboxes.save(
-        found.placeOn(host, TokenHash.of(issued.hash), at),
+        found.placeOn(host, TokenHash.of(issued.hash), workingCopies, at),
       );
     } catch (error) {
       if (error instanceof SandboxVersionConflictError) {
@@ -414,7 +430,11 @@ export class Sandboxes
       throw error;
     }
 
-    return { id: found.id.value, token: issued.token };
+    return {
+      id: found.id.value,
+      token: issued.token,
+      workingCopies: workingCopyStoreContract(workingCopies),
+    };
   }
 
   async requestedWarmIn(workspaceId: string): Promise<readonly string[]> {
@@ -439,10 +459,17 @@ export class Sandboxes
     }
 
     const issued = this.tokens.issue();
+    const workingCopies = await this.sources.of(host.source);
 
     try {
       await this.sandboxes.save(
-        found.placeWarmOn(host, offer, TokenHash.of(issued.hash), at),
+        found.placeWarmOn(
+          host,
+          offer,
+          TokenHash.of(issued.hash),
+          workingCopies,
+          at,
+        ),
       );
     } catch (error) {
       if (error instanceof SandboxVersionConflictError) {
@@ -460,6 +487,7 @@ export class Sandboxes
     return {
       id: found.id.value,
       token: issued.token,
+      workingCopies: workingCopyStoreContract(workingCopies),
       warm: {
         line: found.warm.lineId.value,
         checkouts: found.warm.checkouts.map((each) => ({

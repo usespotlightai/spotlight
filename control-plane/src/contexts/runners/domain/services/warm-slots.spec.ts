@@ -49,6 +49,7 @@ const warmOn = (id: string, requestedAt = NOW): Sandbox =>
     hostReporting(),
     RunnerOffer.of(['gpu']),
     tokenHashOf(id),
+    null,
     requestedAt,
   );
 

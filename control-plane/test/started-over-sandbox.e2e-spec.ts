@@ -74,6 +74,7 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
+    { of: async () => null },
   );
 }, 60_000);
 
@@ -119,6 +120,7 @@ const startedOverTask = async () => {
       key: SandboxKey.of(WorkRequesters.taskWorkingCopyKey(taskId)),
       host,
       tokenHash: TokenHash.of(new RandomTokenIssuer().hash(sandboxId)),
+      workingCopies: null,
       runId: earlierRun,
       at: NOW,
     })

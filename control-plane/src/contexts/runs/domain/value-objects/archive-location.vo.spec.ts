@@ -14,17 +14,9 @@ import { describe, expect, it } from 'vitest';
 
 const SHA256 = 'a'.repeat(64);
 
-const snapshot = (name: string | null) =>
-  name === null ? null : SnapshotName.of(name);
-
-const kept = (
-  base: string | null,
-  store = 's3://team-a',
-  formerBase: string | null = null,
-): KeptStore => ({
+const kept = (base: string | null, store = 's3://team-a'): KeptStore => ({
   store: WorkingCopyStoreName.of(store),
-  base: snapshot(base),
-  formerBase: snapshot(formerBase),
+  base: base === null ? null : SnapshotName.of(base),
 });
 
 const snapshotIn = (store: string, base: string | null) =>
@@ -103,36 +95,34 @@ describe('where an archive is kept', () => {
         kept('base-v2'),
         snapshotIn('s3://team-b', 'base-v1'),
       ),
-    ).toThrow(/which is not a base of store s3:\/\/team-a/);
+    ).toThrow(/but store s3:\/\/team-a has base base-v2/);
   });
 
-  it('keeps the snapshot of a working copy opened from the base the store’s current base replaced', () => {
-    expect(
-      archiveLocationOf(
-        { kind: 'snapshot', base: 'base-v1' },
-        kept('base-v2', 's3://team-a', 'base-v1'),
-        null,
-      ),
-    ).toMatchObject({ base: SnapshotName.of('base-v1') });
-    expect(
-      archiveLocationOf(
-        { kind: 'snapshot', base: null },
-        kept('base-v1', 's3://team-a', null),
-        null,
-      ),
-    ).toMatchObject({ base: null });
-  });
-
-  it('refuses the snapshot of a working copy opened from a base the store replaced twice', () => {
+  it('refuses a snapshot with no base of a working copy opened from a base, in one sentence', () => {
     expect(() =>
       archiveLocationOf(
-        { kind: 'snapshot', base: 'base-v1' },
-        kept('base-v3', 's3://team-a', 'base-v2'),
+        { kind: 'snapshot', base: null },
+        kept('base-v1'),
         null,
       ),
     ).toThrow(
-      'Working copy archive descends from base base-v1, which is not a base of store s3://team-a.',
+      'Working copy archive has no base, but store s3://team-a has one.',
     );
+    expect(() =>
+      archiveLocationOf(
+        { kind: 'snapshot', base: 'base-v1' },
+        kept(null),
+        null,
+      ),
+    ).toThrow(
+      'Working copy archive descends from base base-v1, but store s3://team-a has no base.',
+    );
+  });
+
+  it('keeps the snapshot of a working copy opened with no base', () => {
+    expect(
+      archiveLocationOf({ kind: 'snapshot', base: null }, kept(null), null),
+    ).toMatchObject({ base: null });
   });
 
   it('refuses a tar with no size or no SHA-256', () => {

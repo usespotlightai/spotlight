@@ -103,6 +103,7 @@ beforeAll(async () => {
     new RandomTokenIssuer(),
     clock,
     silent,
+    { of: async () => null },
   );
   warm = new WarmSandboxes(sandboxes, ids, silent);
   slots = new HostWarmSlots(
@@ -168,7 +169,7 @@ const warmOn = async (place: Place, id: string): Promise<void> => {
       workspaceId: place.workspaceId,
       warm: WARM,
       at: NOW,
-    }).placeWarmOn(place.host, OFFER, tokenOf(id), NOW),
+    }).placeWarmOn(place.host, OFFER, tokenOf(id), null, NOW),
   );
 };
 
@@ -457,7 +458,7 @@ const startRace = async (input: Crowd): Promise<StartRace> => {
         workspaceId: place.workspaceId,
         key: SandboxKey.of(`task-${at}`),
         at: NOW,
-      }).placeOn(place.host, tokenOf(id), NOW),
+      }).placeOn(place.host, tokenOf(id), null, NOW),
     );
   }
 

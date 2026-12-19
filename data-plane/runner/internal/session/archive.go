@@ -369,7 +369,6 @@ func (a *archiver) archived(ctx context.Context, calls storeCalls) (string, bool
 
 	stored, err := store(ctx, a.host, a.space, a.through, leaveOut, a.scratch, calls, a.log)
 	if err != nil {
-		a.log.Warn("could not archive the workspace", "error", err)
 		return "Skipped: " + refusalOf(err), false
 	}
 	a.baseline, a.leftOut, a.current = now, leaveOut, stored.id

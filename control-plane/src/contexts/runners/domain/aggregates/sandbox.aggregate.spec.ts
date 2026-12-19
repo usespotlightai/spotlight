@@ -27,6 +27,7 @@ import {
   SandboxLease,
 } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
+import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -144,6 +145,7 @@ describe('Sandbox', () => {
         key: null,
         host: reporting,
         tokenHash: tokenHashOf('token'),
+        workingCopies: null,
         runId: RunId.of('run_1'),
         at: STARTED_AT,
       }),
@@ -593,12 +595,29 @@ describe('Sandbox', () => {
       ).toBe(false);
     });
 
+    it('keeps the store and base its host opens the working copy with', () => {
+      const store = WorkingCopyStore.of({
+        store: 's3://team-a',
+        base: 'base-v1',
+      });
+      const placed = requested().placeOn(
+        aHost({ at: STARTED_AT, id: HOST }),
+        tokenHashOf('token'),
+        store,
+        later(5_000),
+      );
+
+      expect(placed.workingCopies?.equals(store)).toBe(true);
+      expect(requested().workingCopies).toBeNull();
+    });
+
     it('starts on the host that claims it and becomes idle from then', () => {
       const pool = CredentialSource.ofId(aPullPool().id);
       const host = aHost({ at: STARTED_AT, id: HOST });
       const placed = requested().placeOn(
         host,
         tokenHashOf('token'),
+        null,
         later(5_000),
       );
 
@@ -614,7 +633,7 @@ describe('Sandbox', () => {
         ),
       ).toBe(true);
       expect(() =>
-        placed.placeOn(host, tokenHashOf('token'), later(6_000)),
+        placed.placeOn(host, tokenHashOf('token'), null, later(6_000)),
       ).toThrow(InconsistentStateError);
     });
 
@@ -630,6 +649,7 @@ describe('Sandbox', () => {
         elsewhere.placeOn(
           aHost({ at: STARTED_AT, id: HOST }),
           tokenHashOf('token'),
+          null,
           later(5_000),
         ),
       ).toThrow(UnknownHostError);
@@ -1070,6 +1090,7 @@ describe('Sandbox', () => {
         reporting,
         fitting,
         tokenHashOf('sandbox_1'),
+        null,
         STARTED_AT,
       );
     const firstRun = {
@@ -1098,11 +1119,17 @@ describe('Sandbox', () => {
           reporting,
           RunnerOffer.of(['linux']),
           tokenHashOf('sandbox_1'),
+          null,
           STARTED_AT,
         ),
       ).toThrow(InconsistentStateError);
       expect(() =>
-        requested().placeOn(reporting, tokenHashOf('sandbox_1'), STARTED_AT),
+        requested().placeOn(
+          reporting,
+          tokenHashOf('sandbox_1'),
+          null,
+          STARTED_AT,
+        ),
       ).toThrow(InconsistentStateError);
       expect(placed().isOn(HOST)).toBe(true);
       expect(placed().isIdle).toBe(true);

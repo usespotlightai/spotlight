@@ -2,7 +2,10 @@ import { WorkingCopyStores } from '@runners/application/services/working-copy-st
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggregate';
 import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
-import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
+import type {
+  Sandbox,
+  SandboxPlacement,
+} from '@runners/domain/aggregates/sandbox.aggregate';
 import { WorkspaceRunners } from '@runners/domain/aggregates/workspace-runners.aggregate';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
@@ -15,6 +18,7 @@ import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-sto
 import { WorkspaceRunnersId } from '@runners/domain/value-objects/workspace-runners-id.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
@@ -23,9 +27,12 @@ import { describe, expect, it } from 'vitest';
 
 const STORE = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v1' });
 
+const OPENED = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v0' });
+
 const stores = (input: {
   runner?: CredentialSource;
-  sandbox?: CredentialSource | null;
+  sandbox?: WorkingCopyStore | null;
+  holding?: WorkingCopyStore | null;
   pool?: Partial<RunnerPool>;
   trust?: Partial<RunnerTrust>;
   declared?: WorkspaceRunners;
@@ -41,7 +48,16 @@ const stores = (input: {
       find: async () =>
         input.sandbox === undefined
           ? null
-          : partial<Sandbox>({ source: input.sandbox }),
+          : partial<Sandbox>({ workingCopies: input.sandbox }),
+      holdingRun: async () =>
+        input.holding === undefined
+          ? []
+          : [
+              partial<Sandbox>({
+                placement: partial<SandboxPlacement>({}),
+                workingCopies: input.holding,
+              }),
+            ],
     }),
     partial<RunnerPoolRepository>({
       ownedIn: async () =>
@@ -70,27 +86,53 @@ const stores = (input: {
 
 const pool = CredentialSource.ofId(PoolId.of('pool_1'));
 const trust = CredentialSource.ofId(RunnerTrustId.of('trust_1'));
+const RUN = RunId.of('run_1');
 
 describe('WorkingCopyStores', () => {
-  it('reads the store of a runner from its pool, never from the runner', async () => {
+  it('reads the store and base a run’s sandbox opened its working copy with, not the pool’s base now', async () => {
     await expect(
-      stores({ runner: pool, pool: { workingCopies: STORE } }).ofRunner(
+      stores({
+        runner: pool,
+        pool: { workingCopies: STORE },
+        holding: OPENED,
+      }).ofRun(RUN, RunnerId.of('runner_1')),
+    ).resolves.toEqual({ store: 's3://team-a', base: 'base-v0' });
+    await expect(
+      stores({
+        runner: pool,
+        pool: { workingCopies: STORE },
+        holding: null,
+      }).ofRun(RUN, RunnerId.of('runner_1')),
+    ).resolves.toBeNull();
+  });
+
+  it('reads the store of a run no sandbox holds from its runner’s pool, never from the runner', async () => {
+    await expect(
+      stores({ runner: pool, pool: { workingCopies: STORE } }).ofRun(
+        RUN,
+        RunnerId.of('runner_1'),
+      ),
+    ).resolves.toEqual({ store: 's3://team-a', base: 'base-v1' });
+    await expect(
+      stores({ runner: trust, trust: { workingCopies: STORE } }).ofRun(
+        RUN,
         RunnerId.of('runner_1'),
       ),
     ).resolves.toEqual({ store: 's3://team-a', base: 'base-v1' });
   });
 
-  it('reads the store of a sandbox from the trust of its host', async () => {
+  it('reads the store and base a sandbox opened its working copy with', async () => {
     await expect(
-      stores({ sandbox: trust, trust: { workingCopies: STORE } }).ofSandbox(
+      stores({ sandbox: OPENED, trust: { workingCopies: STORE } }).ofSandbox(
         SandboxId.of('sandbox_1'),
       ),
-    ).resolves.toEqual({ store: 's3://team-a', base: 'base-v1' });
+    ).resolves.toEqual({ store: 's3://team-a', base: 'base-v0' });
   });
 
-  it('names no store for a pool that keeps none, a deleted one, or a runner or sandbox it does not know', async () => {
+  it('names no store for a pool that keeps none, a deleted one, or a run or sandbox it does not know', async () => {
     await expect(
-      stores({ runner: pool, pool: { workingCopies: null } }).ofRunner(
+      stores({ runner: pool, pool: { workingCopies: null } }).ofRun(
+        RUN,
         RunnerId.of('runner_1'),
       ),
     ).resolves.toBeNull();
@@ -98,13 +140,16 @@ describe('WorkingCopyStores', () => {
       stores({
         runner: pool,
         pool: { workingCopies: STORE, isDeleted: true },
-      }).ofRunner(RunnerId.of('runner_1')),
+      }).ofRun(RUN, RunnerId.of('runner_1')),
     ).resolves.toBeNull();
     await expect(
-      stores({}).ofRunner(RunnerId.of('runner_1')),
+      stores({}).ofRun(RUN, RunnerId.of('runner_1')),
     ).resolves.toBeNull();
     await expect(
       stores({ sandbox: null }).ofSandbox(SandboxId.of('sandbox_1')),
+    ).resolves.toBeNull();
+    await expect(
+      stores({}).ofSandbox(SandboxId.of('sandbox_1')),
     ).resolves.toBeNull();
   });
 

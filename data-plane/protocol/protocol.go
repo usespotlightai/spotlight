@@ -524,14 +524,17 @@ type WarmCheckout struct {
 }
 
 type Assignment struct {
-	RunnerID     string        `json:"runnerId"`
-	Token        string        `json:"token"`
-	EgressToken  string        `json:"egressToken,omitempty"`
-	SandboxID    string        `json:"sandboxId,omitempty"`
-	SandboxToken string        `json:"sandboxToken,omitempty"`
-	AllowedHosts []string      `json:"allowedHosts,omitempty"`
-	Reused       bool          `json:"reused,omitempty"`
-	Work         ClaimResponse `json:"work"`
+	RunnerID     string   `json:"runnerId"`
+	Token        string   `json:"token"`
+	EgressToken  string   `json:"egressToken,omitempty"`
+	SandboxID    string   `json:"sandboxId,omitempty"`
+	SandboxToken string   `json:"sandboxToken,omitempty"`
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
+	Reused       bool     `json:"reused,omitempty"`
+	// WorkingCopies is where the host opens a new sandbox's working copy, and the base it opens it from, as Spotlight
+	// recorded it for the sandbox. Nil from a control plane that names none, and for work that opens no working copy.
+	WorkingCopies *WorkingCopyStore `json:"workingCopies,omitempty"`
+	Work          ClaimResponse     `json:"work"`
 }
 
 func (a Assignment) StartsSandboxOnly() bool {

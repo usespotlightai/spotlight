@@ -87,6 +87,7 @@ const placedOn = (host: RunnerHost, sandbox: Sandbox): Sandbox =>
   sandbox.placeOn(
     host,
     TokenHash.of(new RandomTokenIssuer().hash(sandbox.id.value)),
+    null,
     NOW,
   );
 

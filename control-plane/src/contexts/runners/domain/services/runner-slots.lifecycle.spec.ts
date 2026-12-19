@@ -427,7 +427,7 @@ const heldForRun = (
   if (open?.isRequested) {
     return replaced(world, open, (each) =>
       each
-        .placeOn(world.host, tokenHashOf(each.id.value), now)
+        .placeOn(world.host, tokenHashOf(each.id.value), null, now)
         .holdRun(run, now),
     );
   }
@@ -448,6 +448,7 @@ const heldForRun = (
         key: SandboxKey.of(key),
         host: world.host,
         tokenHash: tokenHashOf(id),
+        workingCopies: null,
         runId: run,
         at: now,
       }),
@@ -506,6 +507,7 @@ const claimedFresh = (
                 entered.host,
                 runner.offer,
                 tokenHashOf(each.id.value),
+                null,
                 now,
               ),
             )
@@ -521,7 +523,7 @@ const claimedFresh = (
       const requested = firstRequested(entered, false, runner);
       const started = requested
         ? replaced(entered, requested, (each) =>
-            each.placeOn(entered.host, tokenHashOf(each.id.value), now),
+            each.placeOn(entered.host, tokenHashOf(each.id.value), null, now),
           )
         : entered;
 
