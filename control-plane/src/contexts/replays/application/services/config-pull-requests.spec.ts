@@ -1227,6 +1227,7 @@ describe('following a config pull request after it opened', () => {
     expect(memory.searches.get(search.id.value)?.pick).toEqual({
       outcome: 'declined',
       reason: 'pull-request-open',
+      decidedAt: now,
     });
     expect(pullRequests.stored.size).toBe(1);
   });

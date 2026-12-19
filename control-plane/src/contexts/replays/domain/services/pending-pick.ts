@@ -9,31 +9,30 @@ export type PickPhase = (typeof PICK_PHASES)[number];
 export interface PickingSearch {
   readonly id: SearchId;
   readonly awaitsPick: boolean;
-  readonly waitsForPullRequest: boolean;
   readonly pickedCandidate: CandidateId | null;
 }
 
 /**
- * The pick the newest search of a station has yet to make. A pick that waits
- * while another config pull request is open is no result to come: that pull
- * request is the station's change, as before the pick waited (R11-P1-104).
+ * The pick a station has yet to make: its newest search chooses or opens its
+ * own config pull request; or a pick that waited for another config pull
+ * request is to be made again, or was made again and its config pull request
+ * is to open (repick, from waitTurnOf). That pick need not be the newest
+ * search's (R11-P1-105). While another config pull request is open, that one
+ * is the station's change, and no result is to come (R11-P1-104).
  */
 export const pendingPickOf = (
   newest: PickingSearch | null,
   pickHasPullRequest: boolean,
-  pullRequestOpen: boolean,
+  repick: 'waiting' | 'opening' | null,
 ): PickPhase | null => {
-  if (!newest) {
-    return null;
-  }
-  if (newest.awaitsPick) {
+  if (newest?.awaitsPick) {
     return 'choosing';
   }
-  if (newest.waitsForPullRequest) {
-    return pullRequestOpen ? null : 'waiting';
+  if (repick !== null) {
+    return repick;
   }
 
-  return newest.pickedCandidate !== null && !pickHasPullRequest
+  return newest && newest.pickedCandidate !== null && !pickHasPullRequest
     ? 'opening'
     : null;
 };

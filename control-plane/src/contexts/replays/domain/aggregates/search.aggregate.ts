@@ -99,6 +99,7 @@ import {
 } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type {
+  RepickFailure,
   SearchPick,
   SearchPickDecline,
 } from '@replays/domain/value-objects/search-pick';
@@ -117,6 +118,7 @@ import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger
 import type { SeedCandidate } from '@replays/domain/value-objects/seed-candidate.vo';
 import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -130,6 +132,33 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const STALLED_AFTER = 2;
+
+// How long Spotlight tries to make a waiting pick again, while each try fails, before it ends it: longer than a host outage (R11-P1-105).
+const REPICK_FAILING_MS = 3 * 24 * 60 * 60 * 1000;
+// The same, while each error clears by itself, as signals not read yet: longer, but a station that waits for it still gets an end.
+const REPICK_CLEARING_MS = 14 * 24 * 60 * 60 * 1000;
+// A longer gap between two failed tries than the hourly passes leave: nothing was tried in between, so the tries count from the start again.
+const REPICK_GAP_MS = 2 * 60 * 60 * 1000;
+
+// The failed tries to make a waiting pick again, with one more at `at`.
+const repickFailureOf = (
+  before: RepickFailure | undefined,
+  at: Date,
+  lasting: boolean,
+): RepickFailure => {
+  const kept =
+    before !== undefined &&
+    at.getTime() - before.last.getTime() <= REPICK_GAP_MS
+      ? before
+      : undefined;
+  const lastingSince = kept?.lastingSince ?? (lasting ? at : undefined);
+
+  return {
+    since: kept?.since ?? at,
+    ...(lastingSince === undefined ? {} : { lastingSince }),
+    last: at,
+  };
+};
 
 const REFLECTION_AND_ONE_MORE = 2;
 
@@ -2292,7 +2321,8 @@ export class Search extends EventRecorder {
         (stage.pick.outcome !== 'declined' ||
           (stage.pick.reason !== 'pattern-not-proven' &&
             stage.pick.reason !== 'inconclusive' &&
-            stage.pick.reason !== 'pull-request-open'))) ||
+            stage.pick.reason !== 'pull-request-open' &&
+            stage.pick.reason !== 'superseded'))) ||
       !keep.every((candidate) =>
         this.proposals.some((each) => each.candidateId.equals(candidate)),
       )
@@ -2309,7 +2339,7 @@ export class Search extends EventRecorder {
   }
 
   // A decline as not proven from before an undecided gate (a) was told apart, said again as the pick now reads it; no one is told twice.
-  declineRestated(pick: SearchPick): Search {
+  declineRestated(pick: SearchPick, at: Date): Search {
     const { stage } = this.state;
 
     if (
@@ -2323,7 +2353,7 @@ export class Search extends EventRecorder {
       );
     }
 
-    return this.with({ stage: { ...stage, pick } });
+    return this.with({ stage: { ...stage, pick: { ...pick, decidedAt: at } } });
   }
 
   // Proposed for a canary: by its aim, because gate (a) could not be decided and the pattern comes too rarely to wait for, or because gate (b) had too few held-out tasks to tell (R10-31).
@@ -2405,7 +2435,8 @@ export class Search extends EventRecorder {
       : this;
   }
 
-  picked(pick: SearchPick): Search {
+  // at: when it decided, kept on the pick, so a pick made long after its search ended is placed right among the station's results (R11-P1-105).
+  picked(pick: SearchPick, at: Date | null = null): Search {
     const { stage } = this.state;
 
     if (stage.kind !== 'finished' || stage.pick !== null) {
@@ -2437,7 +2468,10 @@ export class Search extends EventRecorder {
       throw new InvalidSearchError('proves only candidates it proposed');
     }
 
-    const routed = routedPickOf(pick, this.state.aim?.provesOnCanary === true);
+    const routed = routedPickOf(
+      at === null ? pick : { ...pick, decidedAt: at },
+      this.state.aim?.provesOnCanary === true,
+    );
     const recorded = this.with({ stage: { ...stage, pick: routed } });
 
     recorded.record(
@@ -2464,30 +2498,155 @@ export class Search extends EventRecorder {
     );
   }
 
-  /**
-   * The pick again, once the config pull request it waited for merged or
-   * closed, on the live config as it is now (waitedPickOf). A pick that still
-   * waits changes nothing; any other is recorded and told as a first pick is.
-   */
-  repicked(pick: SearchPick, live: WaitedLive | null): Search {
+  get stationSearchRead(): StationSearchRead {
+    return {
+      searchId: this.id,
+      stationId: this.station.stationId,
+      pattern: this.state.aim?.code ?? null,
+      objective: this.state.objective,
+      state: this.current,
+      pick: this.pick,
+      startedAt: this.startedAt,
+      endedAt: this.endedAt,
+    };
+  }
+
+  // Its pick that waited for another config pull request ended as superseded (R11-P1-104).
+  get isSuperseded(): boolean {
     const { stage } = this.state;
 
-    if (stage.kind !== 'finished' || !this.waitsForPullRequest) {
-      throw new InvalidSearchError(
-        'picks again only while its pick waits for another config pull request',
-      );
-    }
-    if (pick.outcome === 'declined' && pick.reason === 'pull-request-open') {
-      return this;
-    }
-
-    return this.with({ stage: { ...stage, pick: null } }).picked(
-      waitedPickOf(pick, this.state.seed.fingerprint, live),
+    return (
+      stage.kind === 'finished' &&
+      stage.pick?.outcome === 'declined' &&
+      stage.pick.reason === 'superseded'
     );
   }
 
-  // A pick that waits for another config pull request ends once a newer search of the station started: that one has the newer result.
-  superseded(): Search {
+  /**
+   * The pick again, once the config pull request it waited for merged or
+   * closed, on the live config as it is now (waitedPickOf). A pick ended as
+   * superseded before R11-P1-105 is made again too when no other search of
+   * the station has a newer result (waitTurnOf). A pick that still waits
+   * changes nothing, and one ended as superseded waits again, told to no one
+   * twice; any other is recorded and told as a first pick is.
+   */
+  repicked(pick: SearchPick, live: WaitedLive | null, at: Date): Search {
+    const { stage } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      !(this.waitsForPullRequest || this.isSuperseded)
+    ) {
+      throw new InvalidSearchError(
+        'picks again only while its pick waits for another config pull request, or ended as superseded',
+      );
+    }
+    if (pick.outcome === 'declined' && pick.reason === 'pull-request-open') {
+      if (!this.waitsForPullRequest) {
+        return this.with({
+          stage: { ...stage, pick: { ...pick, decidedAt: at } },
+        });
+      }
+      if (stage.pick?.repickFailure === undefined) {
+        return this;
+      }
+
+      // Made again without an error: it fails no more.
+      const { repickFailure: _cleared, ...waiting } = stage.pick;
+
+      return this.with({ stage: { ...stage, pick: waiting } });
+    }
+
+    const again = waitedPickOf(pick, this.state.seed.fingerprint, live);
+
+    return this.with({ stage: { ...stage, pick: null } }).picked(
+      again.outcome === 'picked' ? { ...again, repicked: true } : again,
+      at,
+    );
+  }
+
+  // The config pull request of a pick made again exists: the pick is no result to come any more (R11-P1-105).
+  pickOpened(): Search {
+    const { stage } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      stage.pick?.outcome !== 'picked' ||
+      !stage.pick.repicked
+    ) {
+      return this;
+    }
+
+    const { repicked: _repicked, ...opened } = stage.pick;
+
+    return this.with({ stage: { ...stage, pick: opened } });
+  }
+
+  // A pick superseded before R11-P1-105 that another search outranks after all: it gets the time this is known, so it is not looked at again (waitTurnOf).
+  supersededConfirmed(at: Date): Search {
+    const { stage } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      !this.isSuperseded ||
+      stage.pick?.decidedAt !== undefined
+    ) {
+      return this;
+    }
+
+    return this.with({
+      stage: { ...stage, pick: stage.pick && { ...stage.pick, decidedAt: at } },
+    });
+  }
+
+  // A pick that waits for another config pull request ends once another search of the station has a newer result (waitTurnOf).
+  superseded(at: Date): Search {
+    return this.waitEnded('superseded', at);
+  }
+
+  /**
+   * A pick that waits could not be made again: an error stopped it. It stays
+   * a result to come for its station while it fails for less than 3 days, or
+   * 14 days while each error clears by itself (lasting false); then it ends,
+   * so the station takes new searches again (R11-P1-105).
+   */
+  repickFailed(at: Date, lasting: boolean): Search {
+    const { stage } = this.state;
+
+    if (
+      stage.kind !== 'finished' ||
+      !(this.waitsForPullRequest || this.isSuperseded)
+    ) {
+      throw new InvalidSearchError(
+        'fails to pick again only a pick that waits for another config pull request, or ended as superseded',
+      );
+    }
+
+    const failure = repickFailureOf(stage.pick?.repickFailure, at, lasting);
+    const failing = (since: Date | undefined, ms: number) =>
+      since !== undefined && at.getTime() - since.getTime() >= ms;
+
+    return failing(failure.lastingSince, REPICK_FAILING_MS) ||
+      failing(failure.since, REPICK_CLEARING_MS)
+      ? this.with({
+          stage: {
+            ...stage,
+            pick: {
+              outcome: 'declined',
+              reason: 'pull-request-open',
+              ...(stage.pick?.proofs ? { proofs: stage.pick.proofs } : {}),
+            },
+          },
+        }).waitEnded('repick-failed', at)
+      : this.with({
+          stage: {
+            ...stage,
+            pick: stage.pick && { ...stage.pick, repickFailure: failure },
+          },
+        });
+  }
+
+  private waitEnded(reason: 'superseded' | 'repick-failed', at: Date): Search {
     const { stage } = this.state;
 
     if (stage.kind !== 'finished' || !this.waitsForPullRequest) {
@@ -2501,21 +2660,24 @@ export class Search extends EventRecorder {
         ...stage,
         pick: {
           outcome: 'declined',
-          reason: 'superseded',
-          proofs: stage.pick?.proofs,
+          reason,
+          decidedAt: at,
+          ...(stage.pick?.proofs ? { proofs: stage.pick.proofs } : {}),
         },
       },
     });
 
-    ended.record(
-      new SearchPickDeclined(this.id, this.workspaceId, 'superseded'),
-    );
+    ended.record(new SearchPickDeclined(this.id, this.workspaceId, reason));
 
     return ended;
   }
 
   // A person takes the best candidate the pick left to a person, so its config pull request opens. Its proof holds only on the seed it was measured against, so the station's live config must still be that seed.
-  leftCandidateTaken(by: ChangeActor, live: StationFingerprint | null): Search {
+  leftCandidateTaken(
+    by: ChangeActor,
+    live: StationFingerprint | null,
+    at: Date,
+  ): Search {
     const { stage } = this.state;
     const pick = stage.kind === 'finished' ? stage.pick : null;
     const candidateId =
@@ -2540,6 +2702,7 @@ export class Search extends EventRecorder {
           {
             outcome: 'picked',
             candidateId,
+            decidedAt: at,
             ...(pick.proofs ? { proofs: pick.proofs } : {}),
           },
           this.state.aim?.provesOnCanary === true,
@@ -2555,7 +2718,7 @@ export class Search extends EventRecorder {
   }
 
   // A pick withdrawn because another config pull request opened at its station first waits for that one (R11-P1-104).
-  pickWithdrawn(reason: SearchPickDecline): Search {
+  pickWithdrawn(reason: SearchPickDecline, at: Date | null = null): Search {
     const { stage } = this.state;
 
     if (stage.kind !== 'finished' || stage.pick?.outcome !== 'picked') {
@@ -2565,7 +2728,12 @@ export class Search extends EventRecorder {
     const withdrawn = this.with({
       stage: {
         ...stage,
-        pick: { outcome: 'declined', reason, proofs: stage.pick.proofs },
+        pick: {
+          outcome: 'declined',
+          reason,
+          proofs: stage.pick.proofs,
+          ...(at === null ? {} : { decidedAt: at }),
+        },
       },
     });
 

@@ -11117,6 +11117,7 @@
               "control-underpowered",
               "live-changed",
               "superseded",
+              "repick-failed",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"

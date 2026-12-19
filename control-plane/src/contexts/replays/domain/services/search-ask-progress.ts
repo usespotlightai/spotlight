@@ -149,7 +149,7 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
   if (search.waitsForPullRequest) {
     return {
       state: 'pick-waiting',
-      since: search.endedAt ?? search.startedAt,
+      since: search.pick?.decidedAt ?? search.endedAt ?? search.startedAt,
     };
   }
 

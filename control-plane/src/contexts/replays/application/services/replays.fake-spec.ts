@@ -153,6 +153,7 @@ import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.v
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -219,6 +220,15 @@ export const pullRequestRowOf = (
     reason: pullRequest.reason,
   };
 };
+
+// As the repository reads them: a pick that waits, one superseded before R11-P1-105, or one made again.
+const repickCandidate = (each: StationSearchRead): boolean =>
+  each.state === 'finished' &&
+  (each.pick?.outcome === 'picked'
+    ? each.pick.repicked === true
+    : each.pick?.reason === 'pull-request-open' ||
+      (each.pick?.reason === 'superseded' &&
+        each.pick.decidedAt === undefined));
 
 export class InMemoryReplays {
   readonly sets = new Map<string, ReplaySet>();
@@ -979,13 +989,20 @@ export class InMemoryReplays {
           each.pick?.outcome === 'declined' &&
           each.pick.reason === 'pattern-not-proven',
       ),
-    pullRequestOpenDeclines: async () =>
-      [...this.searches.values()].filter((each) => each.waitsForPullRequest),
-    pullRequestOpenDeclinesAt: async (stationId) =>
-      [...this.searches.values()].filter(
-        (each) =>
-          each.waitsForPullRequest && each.station.stationId.equals(stationId),
-      ),
+    repickCandidates: async () =>
+      [...this.searches.values()]
+        .map((each) => each.stationSearchRead)
+        .filter(repickCandidate),
+    repickCandidatesAt: async (stationId) =>
+      [...this.searches.values()]
+        .map((each) => each.stationSearchRead)
+        .filter(
+          (each) => repickCandidate(each) && each.stationId.equals(stationId),
+        ),
+    picksAtStation: async (stationId) =>
+      [...this.searches.values()]
+        .filter((each) => each.station.stationId.equals(stationId))
+        .map((each) => each.stationSearchRead),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>

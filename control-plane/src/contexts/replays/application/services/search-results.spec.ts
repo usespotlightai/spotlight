@@ -351,6 +351,7 @@ describe('PickSearchCandidates', () => {
       outcome: 'declined',
       reason: 'no-candidate',
       proofs: [],
+      decidedAt: NOW,
     });
     expect(declined).toHaveLength(1);
 
@@ -372,6 +373,7 @@ describe('PickSearchCandidates', () => {
       outcome: 'declined',
       reason: 'station-gone',
       proofs: [],
+      decidedAt: NOW,
     });
   });
 

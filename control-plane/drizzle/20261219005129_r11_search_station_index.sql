@@ -1,0 +1,1 @@
+CREATE INDEX "replay_search_station_started_idx" ON "replay_search" USING btree ("station_id","started_at");

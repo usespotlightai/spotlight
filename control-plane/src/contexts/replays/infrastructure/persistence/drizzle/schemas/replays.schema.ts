@@ -188,7 +188,17 @@ export type StoredSearchPick = (
       // Absent on picks kept before R11-P3-25.
       readonly leftToAPerson?: string;
     }
-) & { readonly proofs?: readonly StoredCandidateProof[] };
+) & {
+  readonly proofs?: readonly StoredCandidateProof[];
+  // Absent on picks kept before R11-P1-105.
+  readonly decidedAt?: string;
+  readonly repicked?: boolean;
+  readonly repickFailure?: {
+    readonly since: string;
+    readonly lastingSince?: string;
+    readonly last: string;
+  };
+};
 
 export const replaySearchIterationState = pgEnum(
   'replay_search_iteration_state',
@@ -913,6 +923,11 @@ export const replaySearch = pgTable(
     index('replay_search_team_idx').on(table.teamId),
     index('replay_search_set_idx').on(table.setId),
     index('replay_search_line_started_idx').on(table.lineId, table.startedAt),
+    // The searches of a station: its newest, and the picks that wait for another config pull request (R11-P1-105).
+    index('replay_search_station_started_idx').on(
+      table.stationId,
+      table.startedAt,
+    ),
     uniqueIndex('replay_search_active_idx')
       .on(table.stationId)
       .where(sql`${table.active}`),

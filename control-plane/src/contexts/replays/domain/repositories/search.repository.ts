@@ -1,6 +1,7 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -35,11 +36,15 @@ export interface SearchRepository {
   // Finished pattern searches that declined their candidates as not proven, before gate (a) told an undecided gate from a failed one.
   unprovenDeclines(): Promise<readonly Search[]>;
 
-  // Finished searches whose pick waits for another config pull request at their station to merge or close (R11-P1-104).
-  pullRequestOpenDeclines(): Promise<readonly Search[]>;
+  // The picks that wait for another config pull request (R11-P1-104), those ended as superseded before R11-P1-105, and those made again whose config pull request is to open: at every station, and at one.
+  repickCandidates(): Promise<readonly StationSearchRead[]>;
 
-  // The same, at one station.
-  pullRequestOpenDeclinesAt(stationId: StationId): Promise<readonly Search[]>;
+  repickCandidatesAt(
+    stationId: StationId,
+  ): Promise<readonly StationSearchRead[]>;
+
+  // Every search of a station, without its iterations.
+  picksAtStation(stationId: StationId): Promise<readonly StationSearchRead[]>;
 
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 

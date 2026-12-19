@@ -172,6 +172,9 @@ const stalled = (
     searching(aSearch({ budget }), runIds),
   );
 
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
 describe('Search', () => {
   describe('starting', () => {
     it('seeds itself from the live config, saying who started it, with what budget', () => {
@@ -1920,10 +1923,10 @@ describe('Search', () => {
 
     it('picks again once the config pull request it waited for merged or closed, on the live config as it is now, and tells it as a first pick (R11-P1-104)', () => {
       const finished = holdingOutFinished();
-      const waiting = finished.picked({
-        outcome: 'declined',
-        reason: 'pull-request-open',
-      });
+      const waiting = finished.picked(
+        { outcome: 'declined', reason: 'pull-request-open' },
+        later(10),
+      );
       const seed = { fingerprint: finished.seed.fingerprint, status: null };
       const moved = {
         fingerprint: StationFingerprint.of('f'.repeat(64)),
@@ -1934,18 +1937,26 @@ describe('Search', () => {
         candidateId: CandidateId.of('candidate_one'),
       } as const;
 
+      expect(waiting.pick?.decidedAt).toEqual(later(10));
+
       waiting.pullEvents();
 
       expect(
         waiting.repicked(
           { outcome: 'declined', reason: 'pull-request-open' },
           seed,
+          later(20),
         ),
       ).toBe(waiting);
 
-      const picked = waiting.repicked(one, seed);
+      const picked = waiting.repicked(one, seed, later(20));
 
-      expect(picked.pick).toEqual(one);
+      // Made again, and when: its config pull request is to open.
+      expect(picked.pick).toEqual({
+        ...one,
+        repicked: true,
+        decidedAt: later(20),
+      });
       expect(picked.waitsForPullRequest).toBe(false);
       expect(picked.pullEvents()).toEqual([
         new SearchCandidatePicked(
@@ -1954,23 +1965,83 @@ describe('Search', () => {
           CandidateId.of('candidate_one'),
         ),
       ]);
+      expect(picked.pickOpened().pick).toEqual({
+        ...one,
+        decidedAt: later(20),
+      });
 
       // The live config moved on the fields the fix writes, or Spotlight cannot tell them: its proof does not hold.
-      const changed = waiting.repicked(one, moved);
+      const changed = waiting.repicked(one, moved, later(20));
 
       expect(changed.pick).toEqual({
         outcome: 'declined',
         reason: 'live-changed',
+        decidedAt: later(20),
       });
       expect(changed.pullEvents()).toEqual([
         new SearchPickDeclined(SEARCH_ID, picked.workspaceId, 'live-changed'),
       ]);
       expect(() =>
-        picked.repicked({ outcome: 'declined', reason: 'no-candidate' }, seed),
+        picked.repicked(
+          { outcome: 'declined', reason: 'no-candidate' },
+          seed,
+          later(30),
+        ),
       ).toThrow(InvalidSearchError);
     });
 
-    it('ends a pick that waits for another config pull request as superseded, once a newer search of the station has the newer result (R11-P1-104)', () => {
+    it('picks again a pick superseded by mistake, or waits again, told to no one twice, when another config pull request is open (R11-P1-105)', () => {
+      const finished = holdingOutFinished();
+      const superseded = finished
+        .picked({ outcome: 'declined', reason: 'pull-request-open' })
+        .superseded(later(10));
+      const seed = { fingerprint: finished.seed.fingerprint, status: null };
+
+      superseded.pullEvents();
+
+      expect(superseded.isSuperseded).toBe(true);
+      expect(superseded.pick?.decidedAt).toEqual(later(10));
+
+      const picked = superseded.repicked(
+        { outcome: 'picked', candidateId: CandidateId.of('candidate_one') },
+        seed,
+        later(20),
+      );
+
+      expect(picked.pick).toMatchObject({ outcome: 'picked' });
+      expect(picked.pullEvents().map((each) => each.kind)).toEqual([
+        'search.candidate-picked',
+      ]);
+
+      // The new pick's proofs, none here, replace the superseded pick's.
+      const proofs = [] as const;
+      const waitingAgain = superseded.repicked(
+        { outcome: 'declined', reason: 'pull-request-open', proofs },
+        seed,
+        later(20),
+      );
+
+      expect(waitingAgain.waitsForPullRequest).toBe(true);
+      expect(waitingAgain.isSuperseded).toBe(false);
+      // The new pick whole, and no notice again.
+      expect(waitingAgain.pick).toEqual({
+        outcome: 'declined',
+        reason: 'pull-request-open',
+        proofs,
+        decidedAt: later(20),
+      });
+      expect(waitingAgain.pullEvents()).toEqual([]);
+      expect(waitingAgain.superseded(later(30)).isSuperseded).toBe(true);
+      expect(() =>
+        picked.repicked(
+          { outcome: 'declined', reason: 'no-candidate' },
+          seed,
+          later(30),
+        ),
+      ).toThrow(InvalidSearchError);
+    });
+
+    it('ends a pick that waits for another config pull request as superseded, once another search of the station has a newer result (R11-P1-104)', () => {
       const waiting = holdingOutFinished().picked({
         outcome: 'declined',
         reason: 'pull-request-open',
@@ -1978,17 +2049,122 @@ describe('Search', () => {
 
       waiting.pullEvents();
 
-      const superseded = waiting.superseded();
+      const superseded = waiting.superseded(later(10));
 
       expect(superseded.pick).toMatchObject({
         outcome: 'declined',
         reason: 'superseded',
+        decidedAt: later(10),
       });
       expect(superseded.waitsForPullRequest).toBe(false);
       expect(superseded.pullEvents()).toEqual([
         new SearchPickDeclined(SEARCH_ID, waiting.workspaceId, 'superseded'),
       ]);
-      expect(() => superseded.superseded()).toThrow(InvalidSearchError);
+      expect(() => superseded.superseded(later(11))).toThrow(
+        InvalidSearchError,
+      );
+    });
+
+    // A pick that waits, and fails to be made again on each hourly pass from one time to another.
+    const failingHourly = (
+      search: Search,
+      from: number,
+      to: number,
+      lasting = true,
+    ): Search => {
+      let failing = search;
+
+      for (let at = from; at <= to; at += HOUR) {
+        failing = failing.repickFailed(later(at), lasting);
+      }
+
+      return failing;
+    };
+    const waitingPick = (): Search => {
+      const waiting = holdingOutFinished().picked({
+        outcome: 'declined',
+        reason: 'pull-request-open',
+      });
+
+      waiting.pullEvents();
+
+      return waiting;
+    };
+
+    it('keeps a pick that waits while it could not be made again for less than 3 days, and clears that once it is made again (R11-P1-105)', () => {
+      const failing = failingHourly(waitingPick(), HOUR, 3 * DAY);
+
+      expect(failing.waitsForPullRequest).toBe(true);
+      expect(failing.pick?.repickFailure).toEqual({
+        since: later(HOUR),
+        lastingSince: later(HOUR),
+        last: later(3 * DAY),
+      });
+      expect(failing.pullEvents()).toEqual([]);
+
+      const again = failing.repicked(
+        { outcome: 'declined', reason: 'pull-request-open' },
+        null,
+        later(3 * DAY + 1),
+      );
+
+      expect(again.waitsForPullRequest).toBe(true);
+      expect(again.pick?.repickFailure).toBeUndefined();
+      expect(again.pullEvents()).toEqual([]);
+    });
+
+    it('ends a pick that waits once it could not be made again for 3 days, so its station takes new searches again (R11-P1-105)', () => {
+      const ended = failingHourly(waitingPick(), HOUR, 3 * DAY + HOUR);
+
+      expect(ended.pick).toMatchObject({
+        outcome: 'declined',
+        reason: 'repick-failed',
+        decidedAt: later(3 * DAY + HOUR),
+      });
+      expect(ended.pullEvents()).toEqual([
+        new SearchPickDeclined(SEARCH_ID, ended.workspaceId, 'repick-failed'),
+      ]);
+      expect(() => ended.repickFailed(later(3 * DAY + 2 * HOUR), true)).toThrow(
+        InvalidSearchError,
+      );
+    });
+
+    it('counts the failed tries from the start again after a gap with no try, as while another config pull request stayed open (R11-P1-105)', () => {
+      // One failed try, then 3 days with no turn, then a failed try again.
+      const failing = waitingPick()
+        .repickFailed(later(HOUR), true)
+        .repickFailed(later(3 * DAY + 2 * HOUR), true);
+
+      expect(failing.waitsForPullRequest).toBe(true);
+      expect(failing.pick?.repickFailure).toEqual({
+        since: later(3 * DAY + 2 * HOUR),
+        lastingSince: later(3 * DAY + 2 * HOUR),
+        last: later(3 * DAY + 2 * HOUR),
+      });
+    });
+
+    it('ends a pick that waits after 14 days of errors that clear by themselves, and after 3 days from the first that does not (R11-P1-105)', () => {
+      const clearing = failingHourly(waitingPick(), HOUR, 14 * DAY, false);
+
+      expect(clearing.waitsForPullRequest).toBe(true);
+      expect(clearing.pick?.repickFailure).toEqual({
+        since: later(HOUR),
+        last: later(14 * DAY),
+      });
+      expect(
+        clearing.repickFailed(later(14 * DAY + HOUR), false).pick,
+      ).toMatchObject({ reason: 'repick-failed' });
+
+      const lasting = failingHourly(
+        failingHourly(waitingPick(), HOUR, 5 * DAY, false),
+        5 * DAY + HOUR,
+        8 * DAY,
+      );
+
+      expect(lasting.waitsForPullRequest).toBe(true);
+      expect(
+        lasting.repickFailed(later(8 * DAY + HOUR), false).pick,
+      ).toMatchObject({ reason: 'repick-failed' });
     });
 
     it('lets a person take the best candidate it left to a person, and no other decline (R11-P3-25)', () => {
@@ -2001,11 +2177,16 @@ describe('Search', () => {
 
       left.pullEvents();
 
-      const taken = left.leftCandidateTaken(BY, finished.seed.fingerprint);
+      const taken = left.leftCandidateTaken(
+        BY,
+        finished.seed.fingerprint,
+        later(1),
+      );
 
       expect(taken.pick).toEqual({
         outcome: 'picked',
         candidateId: CandidateId.of('candidate_one'),
+        decidedAt: later(1),
       });
       expect(taken.pullEvents()).toEqual([
         new SearchCandidatePicked(
@@ -2016,17 +2197,17 @@ describe('Search', () => {
         ),
       ]);
       expect(() =>
-        taken.leftCandidateTaken(BY, finished.seed.fingerprint),
+        taken.leftCandidateTaken(BY, finished.seed.fingerprint, later(2)),
       ).toThrow(NoLeftCandidateError);
       expect(() =>
         finished
           .picked({ outcome: 'declined', reason: 'needs-a-person' })
-          .leftCandidateTaken(BY, finished.seed.fingerprint),
+          .leftCandidateTaken(BY, finished.seed.fingerprint, later(2)),
       ).toThrow(NoLeftCandidateError);
       expect(() =>
         finished
           .picked({ outcome: 'declined', reason: 'no-candidate' })
-          .leftCandidateTaken(BY, finished.seed.fingerprint),
+          .leftCandidateTaken(BY, finished.seed.fingerprint, later(2)),
       ).toThrow(NoLeftCandidateError);
       expect(() =>
         finished.picked({
@@ -2045,9 +2226,13 @@ describe('Search', () => {
       });
 
       expect(() =>
-        left.leftCandidateTaken(BY, StationFingerprint.of('f'.repeat(64))),
+        left.leftCandidateTaken(
+          BY,
+          StationFingerprint.of('f'.repeat(64)),
+          later(1),
+        ),
       ).toThrow(LiveConfigChangedError);
-      expect(() => left.leftCandidateTaken(BY, null)).toThrow(
+      expect(() => left.leftCandidateTaken(BY, null, later(1))).toThrow(
         LiveConfigChangedError,
       );
     });
@@ -3289,7 +3474,6 @@ describe('a search that aims at a pattern', () => {
 });
 
 describe('a pattern search that gates on new tasks', () => {
-  const DAY = 24 * 60 * 60 * 1000;
   const set = aSet(10);
   const ask = SearchAsk.of({
     id: CandidateId.of('ask_pattern'),
@@ -4097,18 +4281,22 @@ describe('a pattern search that gates on new tasks', () => {
       .picked({ outcome: 'declined', reason: 'pattern-not-proven' });
 
     declined.pullEvents();
-    const restated = declined.declineRestated({
-      outcome: 'declined',
-      reason: 'catastrophic-loss',
-    });
+    const restated = declined.declineRestated(
+      { outcome: 'declined', reason: 'catastrophic-loss' },
+      later(31 * DAY),
+    );
 
     expect(restated.pick).toEqual({
       outcome: 'declined',
       reason: 'catastrophic-loss',
+      decidedAt: later(31 * DAY),
     });
     expect(restated.pullEvents()).toEqual([]);
     expect(() =>
-      restated.declineRestated({ outcome: 'declined', reason: 'inconclusive' }),
+      restated.declineRestated(
+        { outcome: 'declined', reason: 'inconclusive' },
+        later(32 * DAY),
+      ),
     ).toThrow(InvalidSearchError);
   });
 

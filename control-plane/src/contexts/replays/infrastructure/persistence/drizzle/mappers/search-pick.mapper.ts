@@ -30,6 +30,47 @@ const storedProofsOf = (
         })),
       };
 
+// When the pick was made, and how it was made again (R11-P1-105).
+const pickTimingOf = (
+  stored: StoredSearchPick,
+): Pick<SearchPick, 'decidedAt' | 'repicked' | 'repickFailure'> => ({
+  ...(stored.decidedAt === undefined
+    ? {}
+    : { decidedAt: new Date(stored.decidedAt) }),
+  ...(stored.repicked ? { repicked: true } : {}),
+  ...(stored.repickFailure === undefined
+    ? {}
+    : {
+        repickFailure: {
+          since: new Date(stored.repickFailure.since),
+          ...(stored.repickFailure.lastingSince === undefined
+            ? {}
+            : { lastingSince: new Date(stored.repickFailure.lastingSince) }),
+          last: new Date(stored.repickFailure.last),
+        },
+      }),
+});
+
+const storedTimingOf = (
+  pick: SearchPick,
+): Pick<StoredSearchPick, 'decidedAt' | 'repicked' | 'repickFailure'> => ({
+  ...(pick.decidedAt === undefined
+    ? {}
+    : { decidedAt: pick.decidedAt.toISOString() }),
+  ...(pick.repicked ? { repicked: true } : {}),
+  ...(pick.repickFailure === undefined
+    ? {}
+    : {
+        repickFailure: {
+          since: pick.repickFailure.since.toISOString(),
+          ...(pick.repickFailure.lastingSince === undefined
+            ? {}
+            : { lastingSince: pick.repickFailure.lastingSince.toISOString() }),
+          last: pick.repickFailure.last.toISOString(),
+        },
+      }),
+});
+
 export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
   stored &&
   (stored.outcome === 'picked'
@@ -39,6 +80,7 @@ export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
         ...(stored.forCanary ? { forCanary: true } : {}),
         ...(stored.controlUntold ? { controlUntold: true } : {}),
         ...proofsOf(stored.proofs),
+        ...pickTimingOf(stored),
       }
     : {
         outcome: 'declined',
@@ -48,6 +90,7 @@ export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
           ? {}
           : { leftToAPerson: CandidateId.of(stored.leftToAPerson) }),
         ...proofsOf(stored.proofs),
+        ...pickTimingOf(stored),
       });
 
 export const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
@@ -59,6 +102,7 @@ export const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
         ...(pick.forCanary ? { forCanary: true } : {}),
         ...(pick.controlUntold ? { controlUntold: true } : {}),
         ...storedProofsOf(pick.proofs),
+        ...storedTimingOf(pick),
       }
     : {
         outcome: 'declined',
@@ -68,4 +112,5 @@ export const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
           ? {}
           : { leftToAPerson: pick.leftToAPerson.value }),
         ...storedProofsOf(pick.proofs),
+        ...storedTimingOf(pick),
       });

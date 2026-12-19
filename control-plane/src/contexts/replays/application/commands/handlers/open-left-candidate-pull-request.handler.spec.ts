@@ -11,7 +11,7 @@ import type { TeamAccess } from '@replays/application/services/team-access';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { LiveConfigChangedError } from '@replays/domain/exceptions/live-config-changed.error';
-import { SEARCH_ID, STATION } from '@replays/domain/replays.fake-spec';
+import { NOW, SEARCH_ID, STATION } from '@replays/domain/replays.fake-spec';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -29,7 +29,7 @@ const leftToAPersonSearch = (): Search => {
     id: SEARCH_ID,
     workspaceId: STATION.workspaceId,
     station: STATION,
-    leftCandidateTaken: (by, live) => {
+    leftCandidateTaken: (by, live, at) => {
       if (!live?.equals(LIVE)) {
         throw new LiveConfigChangedError();
       }
@@ -40,7 +40,7 @@ const leftToAPersonSearch = (): Search => {
 
       return partial<Search>({
         ...search,
-        pick: { outcome: 'picked', candidateId: LEFT },
+        pick: { outcome: 'picked', candidateId: LEFT, decidedAt: at },
         pullEvents: () => events,
       });
     },
@@ -75,6 +75,7 @@ const opening = async (
         fingerprint: live,
       }),
     }),
+    { now: () => NOW, sleep: async () => {} },
     TRANSACTION,
   ).execute(
     new OpenLeftCandidatePullRequestCommand(
@@ -94,7 +95,7 @@ describe('opening the config pull request of a candidate a search left to a pers
 
     expect(outcome).toEqual({ outcome: 'updated', id: SEARCH_ID.value });
     expect(saved.map((each) => each.pick)).toEqual([
-      { outcome: 'picked', candidateId: LEFT },
+      { outcome: 'picked', candidateId: LEFT, decidedAt: NOW },
     ]);
     expect(saved[0]?.pullEvents()).toEqual([
       new SearchCandidatePicked(
