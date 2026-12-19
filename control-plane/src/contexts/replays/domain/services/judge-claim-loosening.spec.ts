@@ -72,6 +72,11 @@ describe('limiting a judge claim stricter than the team to the task (R11-P2-97)'
       'Adds code except in generated files.',
       'Writes to the database solely through the repository.',
       'Adds a test that fails without the fix.',
+      'Includes all required license headers.',
+      'Always updates the lockfile.',
+      'Every public function documents its errors.',
+      'Adds the mandatory migration note.',
+      'The note must say how the change was tested.',
     ]) {
       expect(loosenedClaimOf(claim), claim).toBeNull();
     }

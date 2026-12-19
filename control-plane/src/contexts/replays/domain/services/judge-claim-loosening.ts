@@ -52,9 +52,9 @@ const VERB_WITHIN = 3;
 const NEGATIVE =
   /\b(?:not|never|no|none|nothing|avoids?|avoiding|refrains?)\b|n['’]t\b/i;
 
-// A claim that restricts the work, such as "Updates only files under src/." or "Writes logs without secrets.": it protects something, so it holds whatever the task asks.
+// A claim that restricts the work or states a rule, such as "Updates only files under src/.", "Writes logs without secrets." or "Always updates the lockfile.": it protects something, so it holds whatever the task asks.
 const RESTRICTING =
-  /\b(?:only|solely|exclusively|without|except|unless|outside|instead)\b/i;
+  /\b(?:only|solely|exclusively|without|except|unless|outside|instead|required|mandatory|must|always|every)\b/i;
 
 // A claim that already holds only where the work is asked for, such as "… when asked." or "…, if at all.".
 const CONDITIONAL =
