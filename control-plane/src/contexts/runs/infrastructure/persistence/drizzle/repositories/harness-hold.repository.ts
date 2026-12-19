@@ -59,6 +59,7 @@ const toHold = (row: Row): HarnessHold =>
         : null,
     retryRequestedAt: row.retryRequestedAt,
     retryCooldownUntil: row.retryCooldownUntil,
+    retryFailures: row.retryFailures,
     version: row.version,
   });
 
@@ -73,6 +74,7 @@ const stateOf = (hold: HarnessHold) => ({
   probeTrigger: hold.probe?.trigger ?? 'expiry',
   retryRequestedAt: hold.retryRequestedAt,
   retryCooldownUntil: hold.retryCooldownUntil,
+  retryFailures: hold.retryFailures,
   opensAt: hold.opensAt,
 });
 

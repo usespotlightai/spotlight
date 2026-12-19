@@ -1098,7 +1098,7 @@ export const listRunnerActivity = <ThrowOnError extends boolean = false>(options
 /**
  * Try a held harness again
  *
- * After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes.
+ * After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes, twice as long for each retry in a row that meets it, 60 at most.
  */
 export const retryHeldHarnesses = <ThrowOnError extends boolean = false>(options: Options<RetryHeldHarnessesData, ThrowOnError>): RequestResult<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError> => (options.client ?? client).post<RetryHeldHarnessesResponses, RetryHeldHarnessesErrors, ThrowOnError>({
   url: '/workspaces/{slug}/harnesses/retry',

@@ -48,7 +48,7 @@ export class HarnessController {
     operationId: 'retryHeldHarnesses',
     summary: 'Try a held harness again',
     description:
-      'After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes.',
+      'After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes, twice as long for each retry in a row that meets it, 60 at most.',
   })
   @ApiNoContentResponse({ description: 'The next queued run may start' })
   @ApiBadRequestResponse({ description: 'No harness named' })

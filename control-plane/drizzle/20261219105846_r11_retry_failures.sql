@@ -1,0 +1,2 @@
+ALTER TABLE "harness_hold" ADD COLUMN "retry_failures" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "harness_hold" ADD CONSTRAINT "harness_hold_retry_failures_counted" CHECK ("harness_hold"."retry_failures" >= 0);

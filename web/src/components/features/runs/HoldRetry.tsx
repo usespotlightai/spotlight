@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { useRetryHeldHarnesses } from '@/hooks/api/useRetryHeldHarnesses';
+import { conflicts } from '@/lib/error';
 
 type HoldRetryProps = {
   slug: string;
@@ -20,7 +21,11 @@ export function HoldRetry({ slug, harness, describedBy }: HoldRetryProps) {
       disabled={retry.isPending || retry.isSuccess}
       onClick={() => retry.mutate()}
     >
-      {retry.isSuccess ? 'Retrying' : retry.isError ? 'Retry later' : 'Retry'}
+      {retry.isSuccess
+        ? 'Retrying'
+        : conflicts(retry.error)
+          ? 'Retry later'
+          : 'Retry'}
     </Button>
   );
 }

@@ -18,6 +18,7 @@ export const harnessHold = pgTable(
     probeTrigger: text('probe_trigger').notNull().default('expiry'),
     retryRequestedAt: timestamptz('retry_requested_at'),
     retryCooldownUntil: timestamptz('retry_cooldown_until'),
+    retryFailures: integer('retry_failures').notNull().default(0),
     opensAt: timestamptz('opens_at').notNull(),
     version: integer('version').notNull().default(0),
   },
@@ -28,6 +29,10 @@ export const harnessHold = pgTable(
       sql`${table.cause} in ('usage-limit', 'rejected-credential')`,
     ),
     check('harness_hold_strikes_positive', sql`${table.strikes} >= 1`),
+    check(
+      'harness_hold_retry_failures_counted',
+      sql`${table.retryFailures} >= 0`,
+    ),
     check(
       'harness_hold_probe_trigger_known',
       sql`${table.probeTrigger} in ('expiry', 'retry')`,

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -78,7 +78,10 @@ describe('HoldFix of a usage limit (R11-P3-91)', () => {
   });
 
   it('says to retry later when the last retry met the limit only minutes ago', async () => {
-    retry.mockRejectedValue(new Error('The last retry met the hold again.'));
+    retry.mockRejectedValue({
+      statusCode: 409,
+      message: 'The last retry of claude-code met the hold again.',
+    });
 
     render(shown(<HoldFix slug="acme" held={limited()} />));
 
@@ -87,5 +90,21 @@ describe('HoldFix of a usage limit (R11-P3-91)', () => {
     expect(
       await screen.findByRole('button', { name: 'Retry later' }),
     ).toBeEnabled();
+  });
+
+  it('offers the retry again when it failed for another reason', async () => {
+    retry.mockRejectedValue(new Error('Failed to fetch'));
+
+    render(shown(<HoldFix slug="acme" held={limited()} />));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled(),
+    );
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole('button', { name: 'Retry later' }),
+    ).not.toBeInTheDocument();
   });
 });
