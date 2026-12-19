@@ -12,8 +12,8 @@ describe('limiting a judge claim stricter than the team to the task (R11-P2-97)'
     expect(loosenedClaimOf('Updates api/openapi.yaml for API changes.')).toBe(
       'Updates api/openapi.yaml for API changes, where the task asks for it.',
     );
-    expect(loosenedClaimOf('Adds a test that fails without the fix.')).toBe(
-      'Adds a test that fails without the fix, where the task asks for it.',
+    expect(loosenedClaimOf('Adds a test that fails on the old code.')).toBe(
+      'Adds a test that fails on the old code, where the task asks for it.',
     );
     expect(loosenedClaimOf('Documents new settings in the README.')).toBe(
       'Documents new settings in the README, where the task asks for it.',
@@ -58,6 +58,39 @@ describe('limiting a judge claim stricter than the team to the task (R11-P2-97)'
     ]) {
       expect(loosenedClaimOf(claim), claim).toBeNull();
     }
+  });
+
+  it('leaves a claim that restricts the work, which protects something whatever the task asks', () => {
+    for (const claim of [
+      'Updates only the files the task names.',
+      'Updates only files under src/.',
+      'Adds dependencies only from the approved list.',
+      'Includes only redacted values in logs.',
+      'Writes logs without secrets.',
+      'Writes migrations without dropping columns.',
+      'Updates the lockfile without changing versions.',
+      'Adds code except in generated files.',
+      'Writes to the database solely through the repository.',
+      'Adds a test that fails without the fix.',
+    ]) {
+      expect(loosenedClaimOf(claim), claim).toBeNull();
+    }
+  });
+
+  it('leaves a claim that records or writes what is required, such as an audit trail', () => {
+    expect(
+      loosenedClaimOf('Records every admin action in the audit log.'),
+    ).toBeNull();
+    expect(loosenedClaimOf('Writes a changelog entry.')).toBeNull();
+  });
+
+  it('leaves a claim that already holds only where the work is asked for', () => {
+    expect(
+      loosenedClaimOf('The change mentions the ticket when asked.'),
+    ).toBeNull();
+    expect(
+      loosenedClaimOf('Says how the change was tested, if at all.'),
+    ).toBeNull();
   });
 
   it('leaves a claim Spotlight reads by its words, one already limited, and one that would grow too long', () => {
