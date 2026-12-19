@@ -1,5 +1,5 @@
 {
-  "id": "046d6810-a006-443b-bcb1-ce37f2bc5b4d",
+  "id": "fb822729-2970-40fb-94d1-23a19af593f1",
   "prevId": "873f11ab-e724-4759-94be-170d0ae7a992",
   "version": "7",
   "dialect": "postgresql",
@@ -61,6 +61,22 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "effect_scope_pattern_idx": {
+          "name": "effect_scope_pattern_idx",
+          "columns": [
+            {
+              "expression": "scope",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "text_pattern_ops"
             }
           ],
           "isUnique": false,
@@ -15375,14 +15391,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "origin": {
-          "name": "origin",
-          "type": "judge_proposal_origin",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'proof'"
-        },
         "evidence": {
           "name": "evidence",
           "type": "text",
@@ -15435,13 +15443,6 @@
         },
         "tightened": {
           "name": "tightened",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "loosened": {
-          "name": "loosened",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -27419,14 +27420,6 @@
         "no-better",
         "unjudged",
         "kept"
-      ]
-    },
-    "public.judge_proposal_origin": {
-      "name": "judge_proposal_origin",
-      "schema": "public",
-      "values": [
-        "proof",
-        "draft"
       ]
     },
     "public.judge_proposal_stage": {

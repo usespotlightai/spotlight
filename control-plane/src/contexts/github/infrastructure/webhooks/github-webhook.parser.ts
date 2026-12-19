@@ -114,6 +114,7 @@ interface Pull extends DetailsPayload {
   readonly changed_files?: unknown;
   readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
   readonly base?: {
+    readonly ref?: unknown;
     readonly sha?: unknown;
     readonly repo?: { readonly full_name?: unknown };
   };
@@ -451,6 +452,7 @@ const snapshotIn = (
       author: text(pull.user?.login),
       authorIsBot: pull.user?.type === 'Bot',
       branch: text(pull.head?.ref),
+      base: text(pull.base?.ref),
       size: sizeOf(pull),
       openedAt,
       draft: pull.draft === true,

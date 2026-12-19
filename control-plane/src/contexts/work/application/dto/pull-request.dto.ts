@@ -6,3 +6,9 @@ export interface OpenedPullRequest {
 export interface HeldPullRequest {
   readonly heldUntil: Date;
 }
+
+/** What GitHub shows of an opening whose outcome Spotlight did not learn. */
+export type ReconciledOpening =
+  | { readonly kind: 'opened'; readonly url: string }
+  | { readonly kind: 'not-opened' }
+  | { readonly kind: 'unknown' };

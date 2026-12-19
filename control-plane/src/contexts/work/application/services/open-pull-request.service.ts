@@ -11,6 +11,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
   HeldPullRequest,
   OpenedPullRequest,
+  ReconciledOpening,
 } from '@work/application/dto/pull-request.dto';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { PullRequestOpeningHoldsPort } from '@work/application/ports/pull-request-opening-holds.port';
@@ -19,6 +20,7 @@ import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { OpeningReconciliation } from '@work/domain/value-objects/opening-reconciliation';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import type { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { RepositoryName } from '@work/domain/value-objects/repository-name.vo';
@@ -138,6 +140,78 @@ export class OpenPullRequest {
 
       return opened;
     });
+  }
+
+  /** Settles an opening whose outcome Spotlight did not learn, from the newest pull request GitHub has from the task's branch (Task.reconcileOpening). GitHub not answering throws. */
+  async reconcile(
+    target: PullRequestFor,
+    input: Pick<PullRequestInput, 'title' | 'repository'>,
+    startedAt: Date,
+  ): Promise<ReconciledOpening> {
+    const task = await this.found(target.taskId);
+    const line = await this.lines.findByStation(target.stationId);
+
+    if (!line) {
+      throw new UnknownStationError(target.stationId.value);
+    }
+
+    const repository = line.opening(
+      input.repository === null ? null : RepositoryName.of(input.repository),
+    );
+
+    const opening = { repository, title: input.title.value, startedAt };
+    const first = task.reconcileOpening(
+      target.runId,
+      opening,
+      null,
+      this.clock.now(),
+      line,
+    );
+
+    if (first.kind !== 'look-up') {
+      return this.settledOpening(first);
+    }
+
+    const newest = await this.pullRequests.newestFromBranch(
+      task.workspaceId,
+      repository,
+      task.branch.value,
+    );
+
+    return this.transaction.inTransaction(async () => {
+      const current = await this.found(target.taskId);
+      const reconciled = current.reconcileOpening(
+        target.runId,
+        opening,
+        {
+          newest: newest && {
+            url: newest.url,
+            open: newest.state === 'open',
+            openedAt: newest.openedAt,
+            base: newest.base,
+            title: newest.title,
+            authorIsBot: newest.authorIsBot,
+          },
+        },
+        this.clock.now(),
+        line,
+      );
+
+      return this.settledOpening(reconciled);
+    });
+  }
+
+  private async settledOpening(
+    reconciled: OpeningReconciliation<Task>,
+  ): Promise<ReconciledOpening> {
+    if (reconciled.kind === 'opened') {
+      await this.tasks.save(reconciled.task);
+
+      return { kind: 'opened', url: reconciled.pullRequest.value };
+    }
+
+    // GitHub's answer was given, so a lookup asked for again tells nothing more.
+    return reconciled.kind === 'look-up' ? { kind: 'unknown' } : reconciled;
   }
 
   /** Opens a pull request GitHub's API limit held, once due; GitHub refusing it again holds it until the next reset. */

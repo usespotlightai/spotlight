@@ -34,6 +34,7 @@ const snapshotOf = (
   body: null,
   author: 'ada',
   authorIsBot: false,
+  base: null,
   branch: 'fix/uploads',
   size: { additions: 40, deletions: 3, changedFiles: 2 },
   openedAt: OPENED,
