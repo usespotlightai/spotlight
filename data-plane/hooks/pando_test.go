@@ -24,7 +24,13 @@ checkpoints)
   for c in "$ROOT"/checkpoints/*; do
     if [ -e "$c" ]; then echo '{"event":"checkpoint","checkpoint":"'"$(basename "$c")"'","store":"'"$4"'"}'; fi
   done ;;
-checkpoint) touch "$ROOT/checkpoints/$4"; echo '{"event":"checkpointed","checkpoint":"'"$4"'"}' ;;
+checkpoint)
+  if [ -f "$ROOT/device-busy" ] || [ -f "$ROOT/device-busy-once" ]; then
+    rm -f "$ROOT/device-busy-once"
+    echo '{"event":"error","message":"detach volume '"$3"': /dev/ublkb4096 is in use: open exclusively"}'; exit 1
+  fi
+  [ -f "$ROOT/checkpoint-refused" ] && { echo '{"event":"error","message":"the store refused the checkpoint"}'; exit 1; }
+  touch "$ROOT/checkpoints/$4"; echo '{"event":"checkpointed","checkpoint":"'"$4"'"}' ;;
 delete-checkpoint) rm "$ROOT/checkpoints/$5"; echo '{"event":"deleted-checkpoint"}' ;;
 esac
 `
@@ -138,6 +144,18 @@ func (h host) created(t *testing.T, name string) string {
 }
 
 var branch = regexp.MustCompile(` -o branch=spotlight-runner_1-[0-9a-f]{12}`)
+
+// ran counts the times the hook ran command.
+func (h host) ran(t *testing.T, command string) int {
+	t.Helper()
+	times := 0
+	for _, each := range h.commands(t) {
+		if each == command {
+			times++
+		}
+	}
+	return times
+}
 
 func (h host) commands(t *testing.T) []string {
 	t.Helper()
@@ -298,6 +316,47 @@ func TestCheckpointsTheVolumeAsTheSnapshot(t *testing.T) {
 	h.has(t, "checkpoints", "spotlight-archive_2")
 	if !slices.Contains(h.commands(t), "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2") {
 		t.Errorf("ran %q", h.commands(t))
+	}
+}
+
+func TestCheckpointsAgainWhileTheSandboxsMountStillHoldsTheDevice(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "device-busy-once")
+
+	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
+
+	if err != nil || len(answered) != 0 {
+		t.Fatalf("snapshot answered %v, %v", answered, err)
+	}
+	h.has(t, "checkpoints", "spotlight-archive_2")
+	if times := h.ran(t, "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"); times != 2 {
+		t.Errorf("checkpointed %d times", times)
+	}
+}
+
+func TestSaysWhyTheDeviceStaysInUse(t *testing.T) {
+	h := setUp(t)
+	h.env = []string{"PANDO_HOOK_WAIT=0"}
+	h.touch(t, "device-busy")
+
+	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
+
+	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: detach volume spotlight-runner_1: /dev/ublkb4096 is in use: open exclusively" {
+		t.Errorf("snapshot answered %v, %v", answered, err)
+	}
+}
+
+func TestDoesNotCheckpointAgainForALastingFailure(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "checkpoint-refused")
+
+	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
+
+	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the store refused the checkpoint" {
+		t.Errorf("snapshot answered %v, %v", answered, err)
+	}
+	if times := h.ran(t, "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"); times != 1 {
+		t.Errorf("checkpointed %d times", times)
 	}
 }
 
