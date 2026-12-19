@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 )
@@ -532,10 +533,41 @@ type Assignment struct {
 	AllowedHosts []string `json:"allowedHosts,omitempty"`
 	Reused       bool     `json:"reused,omitempty"`
 	// WorkingCopies is where the host opens a new sandbox's working copy, and the base it opens it from, as Spotlight
-	// recorded it for the sandbox. Nil from a control plane that names none, and for work that opens no working copy.
-	WorkingCopies *WorkingCopyStore `json:"workingCopies,omitempty"`
-	Work          ClaimResponse     `json:"work"`
+	// recorded it for the sandbox. Absent from a control plane that names none.
+	WorkingCopies AssignedWorkingCopies `json:"workingCopies,omitzero"`
+	Work          ClaimResponse         `json:"work"`
 }
+
+// AssignedWorkingCopies is the workingCopies of an assignment. Named says the control plane sent the key: then a nil
+// Store means the work opens no working copy in a store. Unnamed, the host keeps to the store it last heard of.
+type AssignedWorkingCopies struct {
+	Named bool
+	Store *WorkingCopyStore
+}
+
+func (a *AssignedWorkingCopies) UnmarshalJSON(data []byte) error {
+	a.Named = true
+	if string(bytes.TrimSpace(data)) == "null" {
+		a.Store = nil
+		return nil
+	}
+
+	var store WorkingCopyStore
+	if err := json.Unmarshal(data, &store); err != nil {
+		return err
+	}
+	a.Store = &store
+	return nil
+}
+
+func (a AssignedWorkingCopies) MarshalJSON() ([]byte, error) {
+	if a.Store == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(a.Store)
+}
+
+func (a AssignedWorkingCopies) IsZero() bool { return !a.Named }
 
 func (a Assignment) StartsSandboxOnly() bool {
 	return a.Work.Kind == ClaimedSandbox

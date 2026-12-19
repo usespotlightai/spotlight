@@ -36,7 +36,7 @@ export class StoredWorkingCopyArchiveHandler implements QueryHandlerPort<
         return { leased: true, archive: null };
       }
 
-      const kept = keptStoreOf(await this.stores.ofRun(run.id, runner));
+      const kept = keptStoreOf(await this.stores.ofRun(run.id));
 
       return {
         leased: true,

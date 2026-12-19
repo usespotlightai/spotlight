@@ -79,15 +79,13 @@ const baseOf = (raw: string | null): SnapshotName | null =>
   raw === null ? null : SnapshotName.of(raw);
 
 const refusalOf = (base: SnapshotName | null, kept: KeptStore): string => {
-  const store = `store ${kept.store.value}`;
-
   if (base === null) {
-    return `has no base, but ${store} has one`;
+    return `has no base, but its working copy opened from base ${kept.base?.value}`;
   }
 
   return kept.base
-    ? `descends from base ${base.value}, but ${store} has base ${kept.base.value}`
-    : `descends from base ${base.value}, but ${store} has no base`;
+    ? `descends from base ${base.value}, not base ${kept.base.value} its working copy opened from`
+    : `descends from base ${base.value}, but its working copy opened from no base`;
 };
 
 // Where an archive is kept follows from where Spotlight told the host to open the working copy, never from what the
@@ -102,7 +100,7 @@ export const archiveLocationOf = (
   if (requested.kind === 'tar') {
     if (kept) {
       throw new InvalidWorkingCopyArchiveError(
-        `of a runner whose pool or trust keeps working copies in store ${kept.store.value} is a snapshot its host makes, not a tar`,
+        `is a tar, but its working copy opened in store ${kept.store.value}`,
       );
     }
 
@@ -114,7 +112,7 @@ export const archiveLocationOf = (
 
   if (!kept) {
     throw new InvalidWorkingCopyArchiveError(
-      'of a runner whose pool or trust keeps no working copy store is a tar it uploads, not a snapshot',
+      'is a snapshot, but its working copy opened in no store',
     );
   }
 

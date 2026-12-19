@@ -133,13 +133,16 @@ func needsWorkingCopy(assignment protocol.Assignment) bool {
 }
 
 // workingCopyStoreFor is where the assignment's working copy opens: the store and base Spotlight recorded for the
-// sandbox, so the archive descends from the base Spotlight expects. From a control plane that names none, it is the
-// store of the pool or trust as the host last heard it.
+// sandbox, so the archive descends from the base Spotlight expects; none when Spotlight named none. Only from a control
+// plane that sends no workingCopies is it the store of the pool or trust as the host last heard it.
 func (h *Host) workingCopyStoreFor(assignment protocol.Assignment) *protocol.WorkingCopyStore {
-	if assignment.WorkingCopies != nil && assignment.WorkingCopies.Store != "" {
-		return assignment.WorkingCopies
+	if !assignment.WorkingCopies.Named {
+		return h.workingCopyStore()
 	}
-	return h.workingCopyStore()
+	if store := assignment.WorkingCopies.Store; store != nil && store.Store != "" {
+		return store
+	}
+	return nil
 }
 
 // openWorkingCopy gives the sandbox its workspace from the store of its pool or trust, when it keeps working copies there.

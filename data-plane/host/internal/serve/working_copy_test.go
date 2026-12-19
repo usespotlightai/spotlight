@@ -522,7 +522,10 @@ func TestOpensTheWorkingCopyFromTheBaseTheAssignmentNames(t *testing.T) {
 
 	base := "base-v1"
 	work := continuing("runner_1")
-	work.WorkingCopies = &protocol.WorkingCopyStore{Store: "s3://team-a", Base: &base}
+	work.WorkingCopies = protocol.AssignedWorkingCopies{
+		Named: true,
+		Store: &protocol.WorkingCopyStore{Store: "s3://team-a", Base: &base},
+	}
 	pool.work <- work
 	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
 	env := engine.sandbox(engine.workSandboxes()[0]).Env
@@ -551,5 +554,22 @@ func TestOpensTheWorkingCopyFromThePoolsStoreWhenTheAssignmentNamesNone(t *testi
 	}
 	if !slices.Contains(env, "SPOTLIGHT_WORKING_COPY_BASE=base-v1") {
 		t.Errorf("did not open from the pool's base: %v", env)
+	}
+}
+
+func TestOpensNoWorkingCopyWhenTheAssignmentNamesNoStore(t *testing.T) {
+	engine, pool, copies := harnessed(), newPool(), newWorkingCopies(t)
+	inStore(pool)
+	opts := options(t)
+	opts.WorkingCopies = copies
+	serving(t, opts, engine, pool)
+
+	work := continuing("runner_1")
+	work.WorkingCopies = protocol.AssignedWorkingCopies{Named: true}
+	pool.work <- work
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+
+	if len(copies.opened) != 0 {
+		t.Errorf("opened working copies %q in the store it last heard of, though the assignment named none", copies.opened)
 	}
 }

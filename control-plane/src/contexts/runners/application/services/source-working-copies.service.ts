@@ -1,9 +1,10 @@
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
+import { storeKeptFor } from '@runners/domain/services/stores-kept';
 import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 
-// The store that the pool or trust of a host keeps working copies in now, with its current base.
+// Loads the pool or trust a host came in through, for the store its new sandbox opens a working copy with.
 export class SourceWorkingCopies {
   constructor(
     private readonly pools: RunnerPoolRepository,
@@ -15,8 +16,7 @@ export class SourceWorkingCopies {
     const trust = source?.trustId
       ? await this.trusts.find(source.trustId)
       : null;
-    const holder = pool ?? trust;
 
-    return holder && !holder.isDeleted ? holder.workingCopies : null;
+    return storeKeptFor(pool, trust);
   }
 }

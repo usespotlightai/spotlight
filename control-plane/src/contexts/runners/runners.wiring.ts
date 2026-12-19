@@ -594,8 +594,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       TOKEN_ISSUER,
       CLOCK,
       LOGGER,
-      DrizzleRunnerPoolRepository,
-      DrizzleRunnerTrustRepository,
+      SourceWorkingCopies,
     ],
     useFactory: (
       sandboxes: DrizzleSandboxRepository,
@@ -606,8 +605,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       tokens: TokenIssuer,
       clock: ClockPort,
       logger: LoggerPort,
-      pools: DrizzleRunnerPoolRepository,
-      trusts: DrizzleRunnerTrustRepository,
+      sources: SourceWorkingCopies,
     ) =>
       new Sandboxes(
         sandboxes,
@@ -622,8 +620,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         tokens,
         clock,
         logger,
-        new SourceWorkingCopies(pools, trusts),
+        sources,
       ),
+  },
+  {
+    provide: SourceWorkingCopies,
+    inject: [DrizzleRunnerPoolRepository, DrizzleRunnerTrustRepository],
+    useFactory: (
+      pools: DrizzleRunnerPoolRepository,
+      trusts: DrizzleRunnerTrustRepository,
+    ) => new SourceWorkingCopies(pools, trusts),
   },
   { provide: SANDBOXES, useExisting: Sandboxes },
   { provide: ATTACHED_SANDBOXES, useExisting: Sandboxes },
@@ -807,19 +813,17 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   {
     provide: WORKING_COPY_STORES,
     inject: [
-      DrizzleRunnerRepository,
       DrizzleSandboxRepository,
       DrizzleRunnerPoolRepository,
       DrizzleRunnerTrustRepository,
       DrizzleWorkspaceRunnersRepository,
     ],
     useFactory: (
-      runners: DrizzleRunnerRepository,
       sandboxes: DrizzleSandboxRepository,
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
       declared: DrizzleWorkspaceRunnersRepository,
-    ) => new WorkingCopyStores(runners, sandboxes, pools, trusts, declared),
+    ) => new WorkingCopyStores(sandboxes, pools, trusts, declared),
   },
   {
     provide: RUNNER_CLAIMANTS,

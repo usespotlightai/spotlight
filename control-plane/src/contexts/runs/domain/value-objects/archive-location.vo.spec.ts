@@ -56,10 +56,14 @@ describe('where an archive is kept', () => {
         kept('base-v1'),
         null,
       ),
-    ).toThrow(/is a snapshot its host makes, not a tar/);
+    ).toThrow(
+      'Working copy archive is a tar, but its working copy opened in store s3://team-a.',
+    );
     expect(() =>
       archiveLocationOf({ kind: 'snapshot', base: null }, null, null),
-    ).toThrow(/is a tar it uploads, not a snapshot/);
+    ).toThrow(
+      'Working copy archive is a snapshot, but its working copy opened in no store.',
+    );
   });
 
   it('takes as the base of a snapshot the store’s base, or the base of the working copy the run restored', () => {
@@ -95,7 +99,9 @@ describe('where an archive is kept', () => {
         kept('base-v2'),
         snapshotIn('s3://team-b', 'base-v1'),
       ),
-    ).toThrow(/but store s3:\/\/team-a has base base-v2/);
+    ).toThrow(
+      'Working copy archive descends from base base-v1, not base base-v2 its working copy opened from.',
+    );
   });
 
   it('refuses a snapshot with no base of a working copy opened from a base, in one sentence', () => {
@@ -106,7 +112,7 @@ describe('where an archive is kept', () => {
         null,
       ),
     ).toThrow(
-      'Working copy archive has no base, but store s3://team-a has one.',
+      'Working copy archive has no base, but its working copy opened from base base-v1.',
     );
     expect(() =>
       archiveLocationOf(
@@ -115,7 +121,7 @@ describe('where an archive is kept', () => {
         null,
       ),
     ).toThrow(
-      'Working copy archive descends from base base-v1, but store s3://team-a has no base.',
+      'Working copy archive descends from base base-v1, but its working copy opened from no base.',
     );
   });
 
