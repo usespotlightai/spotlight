@@ -7,7 +7,8 @@
 # Settings, all optional, in /etc/pando/spotlight-hook.env:
 #   PANDO_HOOK_SIZE  size of a working copy with neither a snapshot nor a base, default 50G
 #   PANDO_HOOK_WAIT  seconds close waits for the volume's branch to publish, and snapshot for the volume's
-#                    device to come free, default 540, within the host's 10 minutes
+#                    device to come free, default 540, within the 10 minutes the host gives a close and the
+#                    15 it gives a snapshot
 set -u
 
 settings=/etc/pando/spotlight-hook.env
@@ -128,14 +129,14 @@ snapshot)
   listing
   holds "$snapshot" && fail "the store $store already holds the checkpoint $snapshot"
   # Right after a sandbox goes, its mount can hold the device for a moment, and pando cannot detach the volume yet.
-  # A failed detach comes before pando writes any checkpoint, so the retry cannot meet a partial one.
+  # Pando exits 3, in-use, and changes nothing, so the retry cannot meet a partial checkpoint.
   deadline=$(($(date +%s) + wait))
   until made=$(pando_json volume checkpoint "$(volume_of "$name")" "$snapshot"); do
-    case "$made" in *"is in use"*) [ "$(date +%s)" -lt "$deadline" ] && {
+    status=$?
+    if [ "$status" -eq 3 ] && [ "$(date +%s)" -lt "$deadline" ]; then
       sleep 2
       continue
-    } ;;
-    esac
+    fi
     fail "checkpoint $snapshot: $made"
   done
   echo '{}'

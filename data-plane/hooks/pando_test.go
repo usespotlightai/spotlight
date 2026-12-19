@@ -27,9 +27,10 @@ checkpoints)
 checkpoint)
   if [ -f "$ROOT/device-busy" ] || [ -f "$ROOT/device-busy-once" ]; then
     rm -f "$ROOT/device-busy-once"
-    echo '{"event":"error","message":"detach volume '"$3"': /dev/ublkb4096 is in use: open exclusively"}'; exit 1
+    echo '{"event":"error","kind":"in-use","code":3,"message":"detach volume '"$3"': /dev/ublkb4096 is in use: open exclusively"}'; exit 3
   fi
   [ -f "$ROOT/checkpoint-refused" ] && { echo '{"event":"error","message":"the store refused the checkpoint"}'; exit 1; }
+  [ -f "$ROOT/branch-locked" ] && { echo '{"event":"error","kind":"failed","code":1,"message":"the branch state /var/lib/pando/b is in use: locked"}'; exit 1; }
   touch "$ROOT/checkpoints/$4"; echo '{"event":"checkpointed","checkpoint":"'"$4"'"}' ;;
 delete-checkpoint) rm "$ROOT/checkpoints/$5"; echo '{"event":"deleted-checkpoint"}' ;;
 esac
@@ -353,6 +354,20 @@ func TestDoesNotCheckpointAgainForALastingFailure(t *testing.T) {
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
 	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the store refused the checkpoint" {
+		t.Errorf("snapshot answered %v, %v", answered, err)
+	}
+	if times := h.ran(t, "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"); times != 1 {
+		t.Errorf("checkpointed %d times", times)
+	}
+}
+
+func TestDoesNotCheckpointAgainForAnotherFailureThatSaysInUse(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "branch-locked")
+
+	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
+
+	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the branch state /var/lib/pando/b is in use: locked" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 	if times := h.ran(t, "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"); times != 1 {
