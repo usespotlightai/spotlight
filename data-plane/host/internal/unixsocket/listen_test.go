@@ -88,7 +88,12 @@ func TestLeavesNoShortNameBehind(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := filepath.Glob(filepath.Join(os.TempDir(), "spotlight-*"))
+	temp, err := os.MkdirTemp("", "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(temp) })
+	t.Setenv("TMPDIR", temp)
 
 	listener, err := unixsocket.Listen(filepath.Join(dir, "host.sock"))
 	if err != nil {
@@ -96,8 +101,64 @@ func TestLeavesNoShortNameBehind(t *testing.T) {
 	}
 	defer listener.Close()
 
-	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "spotlight-*"))
-	if len(after) != len(before) {
-		t.Errorf("left temporary names %q", after)
+	if left, _ := os.ReadDir(temp); len(left) != 0 {
+		t.Errorf("left %d temporary names", len(left))
+	}
+}
+
+func TestReportsTheRealPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), strings.Repeat("d", 150), "host.sock")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := unixsocket.Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	if got := listener.Addr().String(); got != path {
+		t.Errorf("reports the address %s", got)
+	}
+}
+
+func TestClosesOnceAndLeavesTheSocketBoundAfter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), strings.Repeat("d", 150), "host.sock")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := unixsocket.Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The host that takes the sandbox over binds the path again.
+	second, err := unixsocket.Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	_ = first.Close()
+	if _, err := os.Lstat(path); err != nil {
+		t.Errorf("a second close removed the socket bound since: %v", err)
+	}
+}
+
+func TestNamesTheRealPathOnceWhenItCannotBind(t *testing.T) {
+	path := filepath.Join(t.TempDir(), strings.Repeat("d", 150), "missing", "host.sock")
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(path)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := unixsocket.Listen(path)
+
+	if err == nil || !strings.HasPrefix(err.Error(), "bind "+filepath.Dir(path)) || strings.Count(err.Error(), "host.sock") > 1 ||
+		strings.Contains(err.Error(), "/proc/") || strings.Contains(err.Error(), "spotlight-") {
+		t.Errorf("said %v", err)
 	}
 }
