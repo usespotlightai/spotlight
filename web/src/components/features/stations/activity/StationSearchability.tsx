@@ -5,6 +5,10 @@ import {
   ATTENTION_ICON,
   AttentionRow,
 } from '@/components/features/stations/activity/AttentionRow';
+import {
+  JudgeDraftLinks,
+  ProposeJudgeDraft,
+} from '@/components/features/stations/activity/JudgeDraft';
 import { ProposeCeilingRaise } from '@/components/features/stations/activity/ProposeCeilingRaise';
 import { StartCalibration } from '@/components/features/stations/activity/StartCalibration';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
@@ -17,6 +21,7 @@ import { RAISE_DETAIL, searchRaiseNote } from '@/lib/ceiling-raise';
 import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
 import { spentIn } from '@/lib/inbox';
+import { offersDraft } from '@/lib/judge-draft';
 import { failed } from '@/lib/query';
 import {
   asksForCalibration,
@@ -211,6 +216,16 @@ function Reason({
         prompt={prompt}
       />
     ) : null;
+  // The drafted claims come first: a person takes them without a judge search (R11-P2-93, R11-P2-97).
+  const draft = reason.draft;
+  const propose =
+    draft !== null && offersDraft(draft) ? (
+      <ProposeJudgeDraft
+        draft={draft}
+        teamId={teamId}
+        stationId={targetStation.stationId}
+      />
+    ) : null;
 
   return (
     <AttentionRow
@@ -237,9 +252,15 @@ function Reason({
         </>
       }
       detail={reason.todo}
+      links={
+        draft !== null ? (
+          <JudgeDraftLinks draft={draft} slug={slug} teamId={teamId} />
+        ) : undefined
+      }
       action={
         calibrate ? (
           <span className="flex shrink-0 items-start gap-2">
+            {propose}
             <StartCalibration
               teamId={teamId}
               stationId={targetStation.stationId}
@@ -247,6 +268,11 @@ function Reason({
                 ? { label: retryLabel(reason.retryCeiling) }
                 : {})}
             />
+            {improve}
+          </span>
+        ) : propose !== null ? (
+          <span className="flex shrink-0 items-start gap-2">
+            {propose}
             {improve}
           </span>
         ) : (

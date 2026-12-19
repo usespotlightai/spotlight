@@ -1,4 +1,11 @@
 import {
+  type JudgeDraftFacts,
+  type JudgeDraftText,
+  draftTakesOver,
+  judgeDraftSentences,
+  judgeDraftText,
+} from '@replays/application/rendering/judge-draft.text';
+import {
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
@@ -39,6 +46,8 @@ export interface NotSearchableText {
   readonly severity: Severity;
   // The ceiling a retry replays under, offered when the last calibration stopped short.
   readonly retryCeiling: Money | null;
+  // What a person can take instead of a judge search while replays do not track live runs.
+  readonly draft: JudgeDraftText | null;
 }
 
 const money = (amount: Money): string =>
@@ -50,6 +59,7 @@ interface Words {
   readonly reason: string;
   readonly todo: string;
   readonly retryCeiling?: Money;
+  readonly draft?: JudgeDraftText;
 }
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
@@ -73,11 +83,31 @@ const offLiveFigure = (
   }
 };
 
-// proposalWaits: a judge proposal for the station waits on the line's monthly search ceiling, so its wait says what to do instead of a fix by hand (R11-P3-57).
-const offLiveWords = (reason: OffLive, proposalWaits: boolean): Words => {
-  const figures = shortfallsFirst(reason.shortfalls)
-    .filter((each) => reason.shortfalls.includes(each))
-    .map((each) => offLiveFigure(reason, each));
+// Each figure that fell short, then what Spotlight drafted for it (R11-P2-93, R11-P2-97).
+const figureSentences = (
+  reason: OffLive,
+  shortfall: CalibrationShortfall,
+  draft: JudgeDraftFacts | null,
+): readonly string[] => [
+  offLiveFigure(reason, shortfall),
+  ...(draft && shortfall !== 'discordance'
+    ? judgeDraftSentences(draft, shortfall)
+    : []),
+];
+
+// proposalWaits: a judge proposal for the station waits on the line's monthly search ceiling, so its wait says what to do instead of a fix by hand (R11-P3-57). A drafted change takes the place of the fix by hand for its figure, and comes before the wait.
+const offLiveWords = (
+  reason: OffLive,
+  proposalWaits: boolean,
+  draft: JudgeDraftFacts | null,
+): Words => {
+  const short = shortfallsFirst(reason.shortfalls).filter((each) =>
+    reason.shortfalls.includes(each),
+  );
+  const figures = short.flatMap((each) => figureSentences(reason, each, draft));
+  const byHand = short.filter(
+    (each) => !draft || each === 'discordance' || !draftTakesOver(draft, each),
+  );
   const oneSided = oneSidedReading(reason);
 
   return {
@@ -89,12 +119,11 @@ const offLiveWords = (reason: OffLive, proposalWaits: boolean): Words => {
       ...figures,
       ...(oneSided === null ? [] : [sentence(oneSided)]),
       ...leftOutText(reason),
-      ...(proposalWaits
+      ...(proposalWaits || byHand.length === 0
         ? []
-        : [
-            `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
-          ]),
+        : [`Please ${offLiveFixes(byHand)}. Then start a calibration again.`]),
     ].join(' '),
+    ...(draft ? { draft: judgeDraftText(draft) } : {}),
   };
 };
 
@@ -274,6 +303,7 @@ const wordsOf = (
   reason: NotSearchable,
   retry: CalibrationRetry | null,
   proposalWaits: boolean,
+  draft: JudgeDraftFacts | null,
 ): Words => {
   switch (reason.kind) {
     case 'searches-off':
@@ -294,7 +324,7 @@ const wordsOf = (
     case 'no-runs-to-replay':
       return noRunsWords(reason);
     case 'replay-off-live':
-      return offLiveWords(reason, proposalWaits);
+      return offLiveWords(reason, proposalWaits, draft);
     case 'replay-uncalibrated':
       return uncalibratedWords(reason, retry);
     case 'judge-unstable':
@@ -313,13 +343,18 @@ const wordsOf = (
   }
 };
 
-// retry: set when the station's last calibration stopped short; proposalWaits: a judge proposal waits on the line's monthly search ceiling.
+// retry: set when the station's last calibration stopped short; proposalWaits: a judge proposal waits on the line's monthly search ceiling; draft: what Spotlight drafted from a reading off live.
 export const notSearchableText = (
   reason: NotSearchable,
   retry: CalibrationRetry | null = null,
   proposalWaits = false,
+  draft: JudgeDraftFacts | null = null,
 ): NotSearchableText => {
-  const { retryCeiling, ...words } = wordsOf(reason, retry, proposalWaits);
+  const {
+    retryCeiling,
+    draft: drafted,
+    ...words
+  } = wordsOf(reason, retry, proposalWaits, draft);
 
   return {
     kind: reason.kind,
@@ -327,5 +362,6 @@ export const notSearchableText = (
     blocking: blocksSearch(reason),
     severity: severityOf(reason),
     retryCeiling: retryCeiling ?? null,
+    draft: drafted ?? null,
   };
 };

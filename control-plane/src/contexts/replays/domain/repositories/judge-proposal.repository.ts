@@ -20,6 +20,13 @@ export interface JudgeProposalRepository {
 
   madeFrom(stationId: StationId, evidence: string): Promise<boolean>;
 
+  // The drafts people took at the station from this evidence, oldest first. A take after a failed pull request adds its number to the evidence: "<evidence>#1".
+  drafts(
+    stationId: StationId,
+    evidence: string,
+  ): Promise<readonly JudgeProposal[]>;
+
+  // The proofs Spotlight started at the station since then; drafts cost no judge session, so they are not counted.
   startedAtSince(stationId: StationId, since: Date): Promise<number>;
 
   ofLineStartedSince(
@@ -27,6 +34,7 @@ export interface JudgeProposalRepository {
     since: Date,
   ): Promise<readonly JudgeProposal[]>;
 
+  // Throws JudgeProposalExistsError where the station has a proposal made from the same evidence.
   add(proposal: JudgeProposal): Promise<void>;
 
   save(proposal: JudgeProposal): Promise<void>;

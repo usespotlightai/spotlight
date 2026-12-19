@@ -5,15 +5,25 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { StationSearchability } from '@/components/features/stations/activity/StationSearchability';
-import type { NotSearchableResponseDto } from '@/lib/api';
+import type {
+  JudgeDraftResponseDto,
+  NotSearchableResponseDto,
+} from '@/lib/api';
 
 const propose = vi.fn();
+const proposeDraft = vi.fn();
 
 vi.mock('@/hooks/api/useCalibration', () => ({
   useCalibrationPlan: () => ({ data: undefined, isPending: true }),
   useStartCalibration: () => ({ mutate: vi.fn(), isPending: false }),
   useProposeCeilingRaise: () => ({
     mutate: propose,
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+  }),
+  useProposeJudgeDraft: () => ({
+    mutate: proposeDraft,
     isPending: false,
     isSuccess: false,
     isError: false,
@@ -27,6 +37,7 @@ const UNCALIBRATED: NotSearchableResponseDto = {
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
+  draft: null,
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
@@ -36,6 +47,7 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
   blocking: true,
   severity: 'info',
   retryCeiling: null,
+  draft: null,
 };
 
 const NO_RUNS: NotSearchableResponseDto = {
@@ -45,6 +57,7 @@ const NO_RUNS: NotSearchableResponseDto = {
   blocking: true,
   severity: 'info',
   retryCeiling: null,
+  draft: null,
 };
 
 const NO_REPLAY_CHECK: NotSearchableResponseDto = {
@@ -54,6 +67,7 @@ const NO_REPLAY_CHECK: NotSearchableResponseDto = {
   blocking: true,
   severity: 'warning',
   retryCeiling: null,
+  draft: null,
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
@@ -63,6 +77,7 @@ const NO_JUDGE: NotSearchableResponseDto = {
   blocking: false,
   severity: 'info',
   retryCeiling: null,
+  draft: null,
 };
 
 const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
@@ -72,6 +87,7 @@ const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
   blocking: true,
   severity: 'info',
   retryCeiling: null,
+  draft: null,
 };
 
 type Query = ComponentProps<typeof StationSearchability>['searchability'];
@@ -453,5 +469,201 @@ describe('StationSearchability', () => {
     const { container } = show(failing({ status: 404 }));
 
     expect(container.textContent).toBe('');
+  });
+
+  describe('a reading off live with a drafted judge claim (R11-P2-93, R11-P2-97)', () => {
+    const DRAFT: JudgeDraftResponseDto = {
+      sentBack: {
+        runs: ['run_1', 'run_2', 'run_3', 'run_4', 'run_5'].map(
+          (runId, at) => ({
+            runId,
+            title: at === 0 ? 'Add GET /widgets' : null,
+          }),
+        ),
+        pattern: {
+          id: 'pat_spec',
+          key: 'api-spec-not-updated',
+          summary: 'The agent skipped updating openapi.yaml.',
+        },
+        claim: 'The change updates openapi.yaml.',
+      },
+      accepted: null,
+      proposable: true,
+      proposed: null,
+    };
+
+    const OFF_LIVE: NotSearchableResponseDto = {
+      kind: 'replay-off-live',
+      reason: 'Replays of the live config don’t track live runs.',
+      todo: 'The judge passes 15 of 27 runs people sent back. People sent 9 of the 15 runs it passed back for api-spec-not-updated. Propose the must-hold claim “The change updates openapi.yaml.” to fail them.',
+      blocking: true,
+      severity: 'warning',
+      retryCeiling: null,
+      draft: DRAFT,
+    };
+
+    it('links the sent-back runs the judge passed and their pattern, with a count of the rest', () => {
+      show(loaded([OFF_LIVE]));
+
+      const [only] = reasons();
+      expect(
+        within(only)
+          .getByRole('link', { name: 'Add GET /widgets' })
+          .getAttribute('href'),
+      ).toBe('/w/acme/team/team_1/runs/run_1');
+      expect(within(only).getByRole('link', { name: 'run_3' })).toBeTruthy();
+      expect(within(only).queryByRole('link', { name: 'run_4' })).toBeNull();
+      expect(only.textContent).toContain('and 2 more');
+      expect(
+        within(only)
+          .getByRole('link', {
+            name: 'The agent skipped updating openapi.yaml.',
+          })
+          .getAttribute('href'),
+      ).toContain('patterns');
+    });
+
+    it('offers to propose the drafted claim before a calibration', async () => {
+      show(loaded([OFF_LIVE]));
+
+      const [only] = reasons();
+      const buttons = within(only).getAllByRole('button');
+      expect(buttons[0]?.textContent).toBe('Propose');
+      expect(only.textContent).toContain('Not replayed.');
+      await userEvent.click(buttons[0]);
+      expect(proposeDraft).toHaveBeenCalledWith({
+        teamId: 'team_1',
+        stationId: 'station_1',
+      });
+    });
+
+    it('links the pull request a person already opened instead of offering it again', () => {
+      show(
+        loaded([
+          {
+            ...OFF_LIVE,
+            draft: {
+              sentBack: null,
+              accepted: {
+                runs: [{ runId: 'run_9', title: 'Fix a typo' }],
+                claim: 'The note names a signal.',
+                rewrite: 'The note names a signal, where the task asks for it.',
+              },
+              proposable: false,
+              proposed: {
+                url: 'https://github.com/acme/platform/pull/7',
+                state: 'opened',
+                reason: null,
+              },
+            },
+          },
+        ]),
+      );
+
+      const [only] = reasons();
+      expect(
+        within(only).queryByRole('button', { name: 'Propose' }),
+      ).toBeNull();
+      expect(
+        within(only)
+          .getByRole('link', { name: 'Its pull request is open.' })
+          .getAttribute('href'),
+      ).toBe('https://github.com/acme/platform/pull/7');
+      expect(only.textContent).toContain('Accepted, judge failed: Fix a typo');
+    });
+
+    it('says the pull request was closed, and offers no second one', () => {
+      show(
+        loaded([
+          {
+            ...OFF_LIVE,
+            draft: {
+              ...DRAFT,
+              proposable: false,
+              proposed: { url: null, state: 'closed', reason: null },
+            },
+          },
+        ]),
+      );
+
+      const [only] = reasons();
+      expect(
+        within(only).queryByRole('button', { name: 'Propose' }),
+      ).toBeNull();
+      expect(only.textContent).toContain('Its pull request was closed.');
+    });
+
+    it('says the pull request was merged, and why one is blocked', () => {
+      show(
+        loaded([
+          {
+            ...OFF_LIVE,
+            draft: {
+              ...DRAFT,
+              proposable: false,
+              proposed: {
+                url: 'https://github.com/acme/platform/pull/7',
+                state: 'merged',
+                reason: null,
+              },
+            },
+          },
+          {
+            ...OFF_LIVE,
+            reason: 'Replays of another config don’t track live runs.',
+            draft: {
+              ...DRAFT,
+              proposable: false,
+              proposed: {
+                url: null,
+                state: 'blocked',
+                reason:
+                  'Spotlight cannot open the pull request yet: the file is gone.',
+              },
+            },
+          },
+        ]),
+      );
+
+      const [merged, blocked] = reasons();
+      expect(
+        within(merged).getByRole('link', {
+          name: 'Its pull request was merged.',
+        }),
+      ).toBeTruthy();
+      expect(within(blocked).getByRole('alert').textContent).toBe(
+        'Spotlight cannot open the pull request yet: the file is gone.',
+      );
+      expect(
+        within(blocked).queryByRole('button', { name: 'Propose' }),
+      ).toBeNull();
+    });
+
+    it('offers a draft whose pull request failed again, and says it failed', () => {
+      show(
+        loaded([
+          {
+            ...OFF_LIVE,
+            draft: {
+              ...DRAFT,
+              proposable: true,
+              proposed: {
+                url: null,
+                state: 'failed',
+                reason: 'Spotlight could not open the pull request.',
+              },
+            },
+          },
+        ]),
+      );
+
+      const [only] = reasons();
+      expect(
+        within(only).getByRole('button', { name: 'Propose' }),
+      ).toBeTruthy();
+      expect(within(only).getByRole('alert').textContent).toBe(
+        'Spotlight could not open the pull request.',
+      );
+    });
   });
 });

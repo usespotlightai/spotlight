@@ -338,6 +338,7 @@ describe('the Changes tab', () => {
           stationId: 'station_impl',
           appliedAt: '2026-09-25T10:30:47.000Z',
           pullRequest: 'https://github.com/acme/infra/pull/705',
+          proven: true,
           readings: [
             {
               side: 'accepted',
@@ -388,6 +389,34 @@ describe('the Changes tab', () => {
       'Sent back the judge passes 79% → 32% (at most 30%)',
       'A/A discordance 43% → 14% (at most 20%)',
     ]);
+  });
+
+  it('lists judge claims a person took as Spotlight drafted them as not replayed, with no reading (R11-P2-93)', () => {
+    answer.changes = queried({
+      ...CHANGES,
+      judgeChanges: [
+        {
+          lineId: 'line_1',
+          stationId: 'station_impl',
+          appliedAt: '2026-09-25T10:30:47.000Z',
+          pullRequest: 'https://github.com/acme/infra/pull/706',
+          proven: false,
+          readings: [],
+        },
+      ],
+    });
+
+    showing();
+
+    const changes = screen.getByRole('list', { name: 'Config changes' });
+    const judge = htmlElement(
+      htmlElement(changes).querySelector('[data-slot="judge-change"]'),
+    );
+
+    expect(judge).toHaveTextContent(
+      'Judge claims Spotlight drafted, not replayed before merge',
+    );
+    expect(judge).not.toHaveTextContent('re-judged');
   });
 
   it('lists each config change with what changed, and opens its impact', async () => {

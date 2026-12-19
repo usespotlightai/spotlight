@@ -8520,6 +8520,10 @@ export type JudgeChangeResponseDto = {
   appliedAt: string;
   pullRequest: string | null;
   /**
+   * False for judge claims a person took as Spotlight drafted them: nothing re-judged them before merge, so readings is empty
+   */
+  proven: boolean;
+  /**
    * The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result
    */
   readings: Array<JudgeReadingResponseDto>;
@@ -11458,6 +11462,96 @@ export type StationCalibrationResponseDto = {
   judge: JudgeStatusResponseDto;
 };
 
+export type DraftRunResponseDto = {
+  /**
+   * The first run
+   */
+  runId: string;
+  /**
+   * Its task’s title; null when Spotlight no longer has it
+   */
+  title: string | null;
+};
+
+export type DraftPatternResponseDto = {
+  /**
+   * The correction pattern
+   */
+  id: string;
+  /**
+   * Its key
+   */
+  key: string;
+  /**
+   * What people corrected, as one sentence
+   */
+  summary: string;
+};
+
+export type SentBackDraftResponseDto = {
+  /**
+   * The first runs people sent back whose own work the judge passed, on the reading’s replay
+   */
+  runs: Array<DraftRunResponseDto>;
+  /**
+   * The correction pattern of the station that corrects most of those runs’ tasks; null when none does
+   */
+  pattern: DraftPatternResponseDto | null;
+  /**
+   * The must-hold claim drafted from the pattern; null when a claim of the judge already checks it, too few of the runs show it, or the pattern names no work left out
+   */
+  claim: string | null;
+};
+
+export type AcceptedDraftResponseDto = {
+  /**
+   * The first runs people accepted whose replays the judge failed on the claim
+   */
+  runs: Array<DraftRunResponseDto>;
+  /**
+   * The judge’s claim it fails accepted work on
+   */
+  claim: string;
+  /**
+   * The claim limited to hold only where the task asks for it
+   */
+  rewrite: string;
+};
+
+export type DraftProposedResponseDto = {
+  /**
+   * Its link on the host; null until the host has opened it
+   */
+  url: string | null;
+  /**
+   * Where the pull request is
+   */
+  state: 'opening' | 'blocked' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
+  /**
+   * Why Spotlight cannot open it yet (blocked) or could not open it (failed), as one sentence; null in any other state
+   */
+  reason: string | null;
+};
+
+export type JudgeDraftResponseDto = {
+  /**
+   * Set when the judge passes work people sent back
+   */
+  sentBack: SentBackDraftResponseDto | null;
+  /**
+   * Set when the judge fails work people accepted on a claim Spotlight can limit to where the task asks for it
+   */
+  accepted: AcceptedDraftResponseDto | null;
+  /**
+   * Whether a person can propose the draft now: POST the station’s judge-draft/pull-request. False while it changes no claim, while its pull request is open or merged, or while another config pull request is open at the station
+   */
+  proposable: boolean;
+  /**
+   * The config pull request of the last take of this draft; null while no person took it
+   */
+  proposed: DraftProposedResponseDto | null;
+};
+
 export type NotSearchableResponseDto = {
   kind: 'searches-off' | 'no-judge' | 'no-replay-check' | 'no-runs-to-replay' | 'replay-off-live' | 'replay-uncalibrated' | 'noisy' | 'judge-unstable' | 'flaky-checks' | 'no-headroom' | 'awaiting-live-runs';
   /**
@@ -11480,6 +11574,10 @@ export type NotSearchableResponseDto = {
    * Set when the last calibration stopped short and a calibration started now can pay for what it needs: the ceiling it replays under
    */
   retryCeiling: MoneyResponseDto | null;
+  /**
+   * Set on replay-off-live when Spotlight drafted what a person can take instead of a judge search: the runs it rests on, and claims to propose as a config pull request
+   */
+  draft: JudgeDraftResponseDto | null;
 };
 
 export type SentBackLackResponseDto = {
@@ -11687,6 +11785,13 @@ export type CeilingRaiseProposedResponseDto = {
    */
   pullRequestId: string;
   raise: CeilingRaiseResponseDto;
+};
+
+export type JudgeDraftProposedResponseDto = {
+  /**
+   * The config pull request Spotlight opens on the line’s repository, in the caller’s name
+   */
+  pullRequestId: string;
 };
 
 export type RunningSearchPlanResponseDto = {
@@ -26440,6 +26545,60 @@ export type SendHeldJudgeProposalResponses = {
 };
 
 export type SendHeldJudgeProposalResponse = SendHeldJudgeProposalResponses[keyof SendHeldJudgeProposalResponses];
+
+export type ProposeJudgeDraftData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/judge-draft/pull-request';
+};
+
+export type ProposeJudgeDraftErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The station has no drafted claim, the line has no source repository (no-source), or another config pull request is open at the station (pull-request-open)
+   */
+  409: ProblemResponseDto;
+};
+
+export type ProposeJudgeDraftError = ProposeJudgeDraftErrors[keyof ProposeJudgeDraftErrors];
+
+export type ProposeJudgeDraftResponses = {
+  /**
+   * The config pull request is opening
+   */
+  202: JudgeDraftProposedResponseDto;
+};
+
+export type ProposeJudgeDraftResponse = ProposeJudgeDraftResponses[keyof ProposeJudgeDraftResponses];
 
 export type ReadStationRunningReplaysData = {
   body?: never;

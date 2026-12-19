@@ -26,6 +26,7 @@ import {
   type JudgeBudgetWaitKind,
 } from '@replays/domain/value-objects/judge-budget-wait.vo';
 import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
+import { JudgeDraftResponseDto } from '@replays/presentation/http/dto/judge-draft.response.dto';
 import { JudgeStatusResponseDto } from '@replays/presentation/http/dto/judge-status.response.dto';
 
 export class NotSearchableResponseDto {
@@ -67,6 +68,14 @@ export class NotSearchableResponseDto {
   })
   readonly retryCeiling: MoneyResponseDto | null;
 
+  @ApiProperty({
+    type: JudgeDraftResponseDto,
+    nullable: true,
+    description:
+      'Set on replay-off-live when Spotlight drafted what a person can take instead of a judge search: the runs it rests on, and claims to propose as a config pull request',
+  })
+  readonly draft: JudgeDraftResponseDto | null;
+
   constructor(reason: NotSearchableText) {
     this.kind = reason.kind;
     this.reason = reason.reason;
@@ -75,6 +84,7 @@ export class NotSearchableResponseDto {
     this.severity = reason.severity;
     this.retryCeiling =
       reason.retryCeiling && new MoneyResponseDto(reason.retryCeiling);
+    this.draft = reason.draft && new JudgeDraftResponseDto(reason.draft);
   }
 }
 

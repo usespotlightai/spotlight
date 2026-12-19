@@ -26,11 +26,13 @@ import {
 import { ProblemException } from '@platform/http/resources/problem.exception';
 import { respondUpdated } from '@platform/http/resources/resource-responses';
 import { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
+import { ProposeJudgeDraftCommand } from '@replays/application/commands/propose-judge-draft.command';
 import { SendHeldJudgeProposalCommand } from '@replays/application/commands/send-held-judge-proposal.command';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import type { CeilingRaiseProposed } from '@replays/application/dto/ceiling-raise-proposed.dto';
+import type { JudgeDraftProposed } from '@replays/application/dto/judge-draft-proposed.dto';
 import type {
   StationCalibrationDto,
   StationCalibrationStarted,
@@ -54,6 +56,7 @@ import {
   ProposeCeilingRaiseRequestDto,
   problemRaiseOf,
 } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
+import { JudgeDraftProposedResponseDto } from '@replays/presentation/http/dto/judge-draft-proposed.response.dto';
 import { StationCalibrationResponseDto } from '@replays/presentation/http/dto/station-calibration.response.dto';
 import { StationSearchabilityResponseDto } from '@replays/presentation/http/dto/station-searchability.response.dto';
 import type { ResourceUpdated } from '@shared-kernel/application/dto/resource-outcomes.dto';
@@ -380,6 +383,61 @@ export class StationCalibrationsController {
       >(new SendHeldJudgeProposalCommand(teamId, stationId, actor)),
       async () => undefined,
     );
+  }
+
+  @Post('stations/:stationId/judge-draft/pull-request')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    operationId: 'proposeJudgeDraft',
+    summary:
+      'Propose the judge claims Spotlight drafted while replays do not track live runs: Spotlight opens a config pull request on the line’s repository, in the caller’s name',
+    description:
+      'The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened, unless that one failed to open.',
+  })
+  @ApiResponse({
+    status: HttpStatus.ACCEPTED,
+    description: 'The config pull request is opening',
+    type: JudgeDraftProposedResponseDto,
+  })
+  @ApiProblemResponse(
+    HttpStatus.CONFLICT,
+    'The station has no drafted claim, the line has no source repository (no-source), or another config pull request is open at the station (pull-request-open)',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async proposeJudgeDraft(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @CurrentActor() actor: Actor,
+  ): Promise<JudgeDraftProposedResponseDto> {
+    const proposed = await this.commandBus.execute<
+      ProposeJudgeDraftCommand,
+      JudgeDraftProposed
+    >(new ProposeJudgeDraftCommand(teamId, stationId, actor));
+
+    switch (proposed.outcome) {
+      case 'forbidden':
+        throw ProblemException.forbidden(KIND, proposed.act);
+      case 'no-source':
+        throw ProblemException.of({
+          slug: 'no-source',
+          title: 'Line has no source repository',
+          status: HttpStatus.CONFLICT,
+          detail:
+            'Spotlight opens config pull requests on the line’s source repository. Please set the line’s source.',
+        });
+      case 'pull-request-open':
+        throw ProblemException.of({
+          slug: 'pull-request-open',
+          title: 'Another config pull request is open at this station',
+          status: HttpStatus.CONFLICT,
+          detail: 'Merge or close the open config pull request first.',
+        });
+      case 'proposed':
+        return new JudgeDraftProposedResponseDto(proposed.pullRequestId);
+    }
   }
 
   private async toResponse(

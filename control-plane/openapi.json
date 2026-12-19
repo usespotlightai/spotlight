@@ -25650,6 +25650,124 @@
         ]
       }
     },
+    "/teams/{teamId}/stations/{stationId}/judge-draft/pull-request": {
+      "post": {
+        "description": "The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened, unless that one failed to open.",
+        "operationId": "proposeJudgeDraft",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The config pull request is opening",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgeDraftProposedResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The station has no drafted claim, the line has no source repository (no-source), or another config pull request is open at the station (pull-request-open)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose the judge claims Spotlight drafted while replays do not track live runs: Spotlight opens a config pull request on the line’s repository, in the caller’s name",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/lines/{lineId}/stations/{stationId}/running-replays": {
       "get": {
         "operationId": "readStationRunningReplays",
@@ -49093,6 +49211,10 @@
             "nullable": true,
             "example": "https://github.com/acme/infra/pull/705"
           },
+          "proven": {
+            "type": "boolean",
+            "description": "False for judge claims a person took as Spotlight drafted them: nothing re-judged them before merge, so readings is empty"
+          },
           "readings": {
             "description": "The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result",
             "type": "array",
@@ -49106,6 +49228,7 @@
           "stationId",
           "appliedAt",
           "pullRequest",
+          "proven",
           "readings"
         ]
       },
@@ -55859,6 +55982,182 @@
           "judge"
         ]
       },
+      "DraftRunResponseDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "The first run"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its task’s title; null when Spotlight no longer has it"
+          }
+        },
+        "required": [
+          "runId",
+          "title"
+        ]
+      },
+      "DraftPatternResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The correction pattern"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its key",
+            "example": "api-spec-not-updated"
+          },
+          "summary": {
+            "type": "string",
+            "description": "What people corrected, as one sentence"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "summary"
+        ]
+      },
+      "SentBackDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "description": "The first runs people sent back whose own work the judge passed, on the reading’s replay",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftRunResponseDto"
+            }
+          },
+          "pattern": {
+            "nullable": true,
+            "description": "The correction pattern of the station that corrects most of those runs’ tasks; null when none does",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftPatternResponseDto"
+              }
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "nullable": true,
+            "description": "The must-hold claim drafted from the pattern; null when a claim of the judge already checks it, too few of the runs show it, or the pattern names no work left out"
+          }
+        },
+        "required": [
+          "runs",
+          "pattern",
+          "claim"
+        ]
+      },
+      "AcceptedDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "description": "The first runs people accepted whose replays the judge failed on the claim",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftRunResponseDto"
+            }
+          },
+          "claim": {
+            "type": "string",
+            "description": "The judge’s claim it fails accepted work on"
+          },
+          "rewrite": {
+            "type": "string",
+            "description": "The claim limited to hold only where the task asks for it"
+          }
+        },
+        "required": [
+          "runs",
+          "claim",
+          "rewrite"
+        ]
+      },
+      "DraftProposedResponseDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its link on the host; null until the host has opened it"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "opening",
+              "blocked",
+              "opened",
+              "closing",
+              "merged",
+              "closed",
+              "failed"
+            ],
+            "description": "Where the pull request is"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why Spotlight cannot open it yet (blocked) or could not open it (failed), as one sentence; null in any other state"
+          }
+        },
+        "required": [
+          "url",
+          "state",
+          "reason"
+        ]
+      },
+      "JudgeDraftResponseDto": {
+        "type": "object",
+        "properties": {
+          "sentBack": {
+            "nullable": true,
+            "description": "Set when the judge passes work people sent back",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SentBackDraftResponseDto"
+              }
+            ]
+          },
+          "accepted": {
+            "nullable": true,
+            "description": "Set when the judge fails work people accepted on a claim Spotlight can limit to where the task asks for it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AcceptedDraftResponseDto"
+              }
+            ]
+          },
+          "proposable": {
+            "type": "boolean",
+            "description": "Whether a person can propose the draft now: POST the station’s judge-draft/pull-request. False while it changes no claim, while its pull request is open or merged, or while another config pull request is open at the station"
+          },
+          "proposed": {
+            "nullable": true,
+            "description": "The config pull request of the last take of this draft; null while no person took it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftProposedResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sentBack",
+          "accepted",
+          "proposable",
+          "proposed"
+        ]
+      },
       "NotSearchableResponseDto": {
         "type": "object",
         "properties": {
@@ -55909,6 +56208,16 @@
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "draft": {
+            "nullable": true,
+            "description": "Set on replay-off-live when Spotlight drafted what a person can take instead of a judge search: the runs it rests on, and claims to propose as a config pull request",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JudgeDraftResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -55917,7 +56226,8 @@
           "todo",
           "blocking",
           "severity",
-          "retryCeiling"
+          "retryCeiling",
+          "draft"
         ]
       },
       "SentBackLackResponseDto": {
@@ -56358,6 +56668,18 @@
         "required": [
           "pullRequestId",
           "raise"
+        ]
+      },
+      "JudgeDraftProposedResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequestId": {
+            "type": "string",
+            "description": "The config pull request Spotlight opens on the line’s repository, in the caller’s name"
+          }
+        },
+        "required": [
+          "pullRequestId"
         ]
       },
       "RunningSearchPlanResponseDto": {

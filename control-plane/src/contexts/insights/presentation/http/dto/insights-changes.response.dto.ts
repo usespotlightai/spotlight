@@ -162,6 +162,12 @@ export class JudgeChangeResponseDto {
   readonly pullRequest: string | null;
 
   @ApiProperty({
+    description:
+      'False for judge claims a person took as Spotlight drafted them: nothing re-judged them before merge, so readings is empty',
+  })
+  readonly proven: boolean;
+
+  @ApiProperty({
     type: JudgeReadingResponseDto,
     isArray: true,
     description:
@@ -174,6 +180,7 @@ export class JudgeChangeResponseDto {
     this.stationId = change.stationId;
     this.appliedAt = change.appliedAt;
     this.pullRequest = change.pullRequest;
+    this.proven = change.proven;
     this.readings = change.readings.map(
       (each) => new JudgeReadingResponseDto(each),
     );

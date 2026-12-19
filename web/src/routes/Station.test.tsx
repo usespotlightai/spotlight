@@ -339,7 +339,10 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
           data: {
             searchable: !searchReasons().some((each) => each.blocking),
             calibration: null,
-            reasons: searchReasons(),
+            reasons: searchReasons().map((each) => ({
+              ...each,
+              draft: null,
+            })),
             sentBackLack: lackOf(sentBackNote()),
             judge: {
               judgedBy: 'Judged by claude-opus-5-5 (high) on profile careful.',

@@ -1,7 +1,13 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
-import type { LinesPort } from '@replays/application/ports/lines.port';
+import type {
+  LinesPort,
+  StationView,
+} from '@replays/application/ports/lines.port';
 import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
-import type { StationThemesPort } from '@replays/application/ports/station-themes.port';
+import type {
+  StationTheme,
+  StationThemesPort,
+} from '@replays/application/ports/station-themes.port';
 import {
   HELD_FOR_SENT_BACK,
   keptLine,
@@ -25,7 +31,6 @@ import {
   type KeptClaim,
   type Reading,
   type RemovedClaim,
-  type ThemeRef,
   type TightenedClaim,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import {
@@ -35,8 +40,10 @@ import {
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
+import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
@@ -60,6 +67,14 @@ import {
 } from '@replays/domain/services/judge-claim-themes';
 import { claimsToTightenOf } from '@replays/domain/services/judge-claim-tightening';
 import {
+  draftChanges,
+  draftsChange,
+  type FailedAcceptedRun,
+  type JudgeDraft,
+  judgeDraftOf,
+  themeRefOf,
+} from '@replays/domain/services/judge-draft';
+import {
   judgedTwiceOf,
   selfAgreementWith,
 } from '@replays/domain/services/judge-self-agreement';
@@ -67,7 +82,10 @@ import {
   type AddedMarks,
   rejudgedReadingOf,
 } from '@replays/domain/services/rejudged-calibration';
-import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
+import type {
+  CalibrationFigures,
+  CalibrationOriginals,
+} from '@replays/domain/services/replay-calibration';
 import { fitsMonth } from '@replays/domain/services/search-month';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import {
@@ -82,12 +100,15 @@ import {
 } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { MAX_CLAIMS } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -127,19 +148,45 @@ const waitOn = (
     at,
   });
 
-const themeRefOf = (theme: CorrectionTheme): ThemeRef => ({
-  key: theme.key,
-  summary: theme.summary,
-  corrections: theme.corrections.length,
-  tasks: new Set(theme.corrections.map((each) => each.taskId)).size,
-});
-
 interface ToMark {
   readonly run: RunId;
   readonly position: number;
   readonly judgedTwice: boolean;
   readonly reference: RunId;
   readonly referenceStacks: readonly string[];
+}
+
+// What a person can take instead of a judge search: the draft, the last take of it and its config pull request, and whether a person can take it now.
+export interface StationDraft {
+  readonly draft: JudgeDraft<StationTheme>;
+  readonly taken: JudgeProposal | null;
+  readonly pullRequest: ConfigPullRequest | null;
+  // False while it changes no claim, while its take is alive, or while another config pull request is open at the station.
+  readonly proposable: boolean;
+}
+
+// The drafts people took from this evidence, and the evidence of a new take.
+interface DraftTake {
+  readonly taken: JudgeProposal | null;
+  readonly pullRequest: ConfigPullRequest | null;
+  readonly evidence: string;
+  // A take whose pull request failed to open, or is gone, lets a person take the draft again.
+  readonly retakable: boolean;
+}
+
+interface DraftBasis {
+  readonly draft: JudgeDraft<StationTheme>;
+  readonly evidence: string;
+  readonly replay: Replay;
+  readonly figures: CalibrationFigures;
+  readonly fingerprint: StationFingerprint;
+  readonly rubricVersion: RubricVersion | null;
+  readonly judge: {
+    readonly claims: readonly string[];
+    readonly passThreshold: number;
+    readonly mustHold: readonly string[];
+  };
+  readonly view: StationView;
 }
 
 interface Plan {
@@ -345,6 +392,202 @@ export class JudgeProposals implements PendingJobsPort {
     }
 
     return sent;
+  }
+
+  // What a person can take instead of a judge search while the station's reading is off live (R11-P2-93, R11-P2-97); null while there is none.
+  async stationDraft(set: ReplaySet): Promise<StationDraft | null> {
+    const basis = await this.draftBasisOf(set);
+
+    if (!basis) {
+      return null;
+    }
+    if (!draftsChange(basis.draft)) {
+      return {
+        draft: basis.draft,
+        taken: null,
+        pullRequest: null,
+        proposable: false,
+      };
+    }
+
+    const take = await this.draftTake(set.station.stationId, basis.evidence);
+
+    return {
+      draft: basis.draft,
+      taken: take.taken,
+      pullRequest: take.pullRequest,
+      proposable:
+        take.retakable &&
+        !(await this.pullRequests.openAtStation(set.station.stationId)),
+    };
+  }
+
+  // A person takes the draft as it is: its config pull request opens in their name, unproved on replays. A second take finds the first, unless its pull request failed to open.
+  async proposeDraft(set: ReplaySet, by: ChangeActor): Promise<JudgeProposal> {
+    const { stationId } = set.station;
+    const basis = await this.draftBasisOf(set);
+
+    if (!basis || !draftsChange(basis.draft)) {
+      throw new NoJudgeDraftError(stationId);
+    }
+
+    const take = await this.draftTake(stationId, basis.evidence);
+
+    if (take.taken && !take.retakable) {
+      return take.taken;
+    }
+    if (await this.pullRequests.openAtStation(stationId)) {
+      throw new PullRequestOpenAtStationError(stationId);
+    }
+
+    const { view } = basis;
+    const now = this.clock.now();
+    const id = ConfigPullRequestId.of(this.ids.generate());
+    const proposal = JudgeProposal.draft({
+      id: JudgeProposalId.of(this.ids.generate()),
+      station: set.station,
+      stationKey: view.key,
+      setId: set.id,
+      replayId: basis.replay.id,
+      seedCandidateId: basis.replay.candidateId,
+      fingerprint: basis.fingerprint,
+      rubricVersion: basis.rubricVersion,
+      evidence: take.evidence,
+      ...basis.judge,
+      ...draftChanges(basis.draft),
+      before: basis.figures,
+      pullRequestId: id,
+      // A draft costs no judge session; the replay it rests on names the currency.
+      currency: basis.replay.ceiling.currency,
+      at: now,
+    });
+
+    try {
+      await this.transaction.inTransaction(async () => {
+        await this.proposals.add(proposal);
+        await this.pullRequests.add(
+          ConfigPullRequest.proposeJudge({
+            id,
+            proposalId: proposal.id,
+            station: proposal.station,
+            stationKey: view.key,
+            lineKey: view.lineKey,
+            source: view.source,
+            at: now,
+            by,
+          }),
+        );
+      });
+    } catch (error) {
+      // Another take at the same time came first: this one finds it.
+      if (error instanceof JudgeProposalExistsError) {
+        const first = (await this.draftTake(stationId, basis.evidence)).taken;
+
+        if (first) {
+          return first;
+        }
+      }
+      throw error;
+    }
+
+    return proposal;
+  }
+
+  private async draftTake(
+    stationId: StationId,
+    evidence: string,
+  ): Promise<DraftTake> {
+    const takes = await this.proposals.drafts(stationId, evidence);
+    const taken = itemAt(takes, takes.length - 1) ?? null;
+    const pullRequest = taken?.pullRequestId
+      ? await this.pullRequests.find(taken.pullRequestId)
+      : null;
+
+    return {
+      taken,
+      pullRequest,
+      evidence: takes.length > 0 ? `${evidence}#${takes.length}` : evidence,
+      retakable:
+        taken === null ||
+        pullRequest === null ||
+        pullRequest.current === 'failed',
+    };
+  }
+
+  // The draft from the station's reading off live, on its live judge.
+  private async draftBasisOf(set: ReplaySet): Promise<DraftBasis | null> {
+    if (!this.enabled) {
+      return null;
+    }
+
+    const { station } = set;
+    const status = await this.calibrations.statusOf(set);
+
+    if (status?.kind !== 'off-live' || status.measuring) {
+      return null;
+    }
+
+    const { calibration, shortfalls } = status;
+    const [live, view, replay] = await Promise.all([
+      this.configs.live(station.lineId, station.stationId),
+      this.lines.station(station.lineId, station.stationId),
+      this.replays.find(calibration.replayId),
+    ]);
+    if (
+      !live ||
+      !view ||
+      !live.fingerprint.equals(calibration.fingerprint) ||
+      live.scoring.rubricVersion !== calibration.rubricVersion ||
+      !replay?.answered(set)
+    ) {
+      return null;
+    }
+
+    const { claims, passThreshold, mustHold } = live.scoring.judge;
+    const [themes, originals, own] = await Promise.all([
+      this.themes.at(station.lineId, station.stationId),
+      this.uncorrected.among(replay.outcome().originals),
+      this.ownWorkOf(replay),
+    ]);
+    const draft = judgeDraftOf({
+      shortfalls,
+      claims,
+      mustHold,
+      acceptedRuns: calibration.figures.runs,
+      themes,
+      passed: own.runs
+        .filter(
+          (each) =>
+            each.succeeded === true &&
+            originals.sentBack.has(each.original.value),
+        )
+        .map((each) => ({ run: each.original, taskId: each.taskId.value })),
+      missed: calibration.figures.missedClaims,
+      failingOf: (claim) =>
+        this.failingAcceptedOf(replay, set, originals, claim),
+    });
+
+    return {
+      draft,
+      // What the draft rests on, apart from what a proof rests on, so a person takes each draft once.
+      evidence: this.hash.sha256(
+        JSON.stringify({
+          drafted: replay.id.value,
+          fingerprint: calibration.fingerprint.value,
+          rubric: calibration.rubricVersion,
+          added: draft.sentBack?.claim ?? null,
+          loosened: draft.accepted
+            ? [draft.accepted.claim, draft.accepted.rewrite]
+            : null,
+        }),
+      ),
+      replay,
+      figures: calibration.figures,
+      fingerprint: calibration.fingerprint,
+      rubricVersion: calibration.rubricVersion,
+      judge: { claims, passThreshold, mustHold },
+      view,
+    };
   }
 
   private async consider(
@@ -724,7 +967,7 @@ export class JudgeProposals implements PendingJobsPort {
             themes: each.themes.map(themeRefOf),
           }))
       : [];
-    // A judge that gives a different verdict twice for the same run gets its least stable claims reworded.
+    // A judge that gives a different verdict twice for the same run gets its least stable claims loosened.
     const touched = [...removed, ...kept, ...hardened].map(
       (each) => each.claim,
     );
@@ -747,26 +990,47 @@ export class JudgeProposals implements PendingJobsPort {
     originals: CalibrationOriginals,
     claim: string,
   ): readonly Date[] {
-    const failing = new Set(
-      replay.entries
-        .filter((each) => {
-          const verdict = each.verdict;
-          const at = verdict?.claims.indexOf(claim) ?? -1;
-
-          return (
-            originals.uncorrected.has(each.original.value) &&
-            verdict !== null &&
-            at >= 0 &&
-            !verdict.claimResults[at] &&
-            !verdict.inapplicable.includes(at)
-          );
-        })
-        .map((each) => each.original.value),
+    return this.failingAcceptedOf(replay, set, originals, claim).map(
+      (each) => each.endedAt,
     );
+  }
 
-    return set.entries
-      .filter((each) => failing.has(each.runId.value))
-      .map((each) => each.endedAt);
+  // The accepted first runs whose replays failed on the claim, each with what the judge said about it on every such replay.
+  private failingAcceptedOf(
+    replay: Replay,
+    set: ReplaySet,
+    originals: CalibrationOriginals,
+    claim: string,
+  ): readonly FailedAcceptedRun[] {
+    const reasons = new Map<string, string[]>();
+
+    for (const each of replay.entries) {
+      const verdict = each.verdict;
+      const at = verdict?.claims.indexOf(claim) ?? -1;
+
+      if (
+        originals.uncorrected.has(each.original.value) &&
+        verdict !== null &&
+        at >= 0 &&
+        !verdict.claimResults[at] &&
+        !verdict.inapplicable.includes(at)
+      ) {
+        reasons.set(each.original.value, [
+          ...(reasons.get(each.original.value) ?? []),
+          ...verdict.reasons
+            .filter((reason) => reason.claim === at)
+            .map((reason) => reason.text),
+        ]);
+      }
+    }
+
+    return set.entries.flatMap((each) => {
+      const said = reasons.get(each.runId.value);
+
+      return said
+        ? [{ run: each.runId, endedAt: each.endedAt, reasons: said }]
+        : [];
+    });
   }
 
   // The judged replays of accepted first runs, the judged own work of those people sent back, and with rewrites the replays judged twice, each to be marked against the reference its verdict had, else the set's.

@@ -1062,6 +1062,7 @@ describe('ReplayCalibrations', () => {
       );
       memory.stationThemes = [
         {
+          id: 'pat_changelog',
           key: 'missing-changelog-entry',
           summary:
             'The agent left out the CHANGELOG line under Unreleased for a user-visible change.',

@@ -5,6 +5,8 @@ export const STATION_THEMES = Symbol('REPLAYS_STATION_THEMES');
 
 // A correction pattern and its corrections of one station's work.
 export interface StationTheme {
+  // The pattern's id, so a view links to it.
+  readonly id: string;
   readonly key: string;
   readonly summary: string;
   readonly surfaced: boolean;
