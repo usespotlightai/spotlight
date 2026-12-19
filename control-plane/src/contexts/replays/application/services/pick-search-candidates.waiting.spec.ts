@@ -14,7 +14,9 @@ import {
 import { resultPendingAt } from '@replays/application/services/result-pending';
 import { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
+import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
@@ -31,6 +33,7 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { scoresOf } from '@replays/domain/services/search-scores';
+import { signTestOf } from '@replays/domain/services/sign-test';
 import type { Block } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -38,6 +41,7 @@ import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-r
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -56,6 +60,8 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const FIX = CandidateId.of('candidate_fix');
+// The fix's searched replay showed the pattern on none of 4 tasks the live config showed it on.
+const FIX_SCREEN = { tasks: 4, seedRecurs: 4, candidateRecurs: 0 };
 // A search that started a minute before the newest.
 const EARLIER = new Date(NOW.getTime() - 60_000);
 const FIX_PROMPT = 'Build it. The shell tool is Bash.';
@@ -72,11 +78,20 @@ let pullRequests: InMemoryConfigPullRequests;
  * the candidate none. Its pick proves it.
  */
 const provenSearch = async (
-  input: { readonly id?: string; readonly at?: Date } = {},
+  input: {
+    readonly id?: string;
+    readonly at?: Date;
+    readonly aim?: (set: ReplaySet) => PatternAim;
+  } = {},
 ): Promise<Search> => {
   const set = aSet(30);
   const ids = searchRunIds();
-  const searching = aSearch({ set, ...input })
+  const searching = aSearch({
+    set,
+    ...(input.id === undefined ? {} : { id: input.id }),
+    ...(input.at === undefined ? {} : { at: input.at }),
+    ...(input.aim === undefined ? {} : { aim: input.aim(set) }),
+  })
     .recordReplayEndState(
       ReplayId.of('replay_seed'),
       'finished',
@@ -84,6 +99,12 @@ const provenSearch = async (
       NOW,
       ids,
       true,
+    )
+    // A pattern search reads first whether its seed shows the pattern: on 4 of 6 replays of its tasks, 1 of 14 of the others.
+    .reproduced(
+      { tasks: 3, shown: 4, scored: 6, otherShown: 1, otherScored: 14 },
+      NOW,
+      ids,
     )
     .acceptProposal(
       RUN_ONE,
@@ -149,6 +170,8 @@ const provenSearch = async (
     ),
     () => ReplayId.of('replay_held_out_fix'),
     later(4),
+    // A pattern search holds out the candidate whose searched replay cut the pattern.
+    new Map([[FIX.value, FIX_SCREEN]]),
   );
   const heldOut = replayedAs(
     replayFor(
@@ -198,7 +221,7 @@ const provenSearch = async (
   return finished;
 };
 
-const picking = () =>
+const picking = (signalled: SignalledReplays = signalsShowing()) =>
   new PickSearchCandidates(
     memory.searchRepository,
     memory.replayRepository,
@@ -210,7 +233,7 @@ const picking = () =>
       memory.replayRepository,
       memory.candidateRepository,
     ),
-    signalsShowing(),
+    signalled,
     suppliers.lines,
     new SearchThresholds(
       memory.setRepository,
@@ -584,5 +607,60 @@ describe('a proven pick that finds another config pull request open at its stati
     expect(
       eventsOf(SearchCandidatePicked).map((each) => each.searchId.value),
     ).toEqual(['search_newer']);
+  });
+
+  it('reopens gate (a) on new tasks once the other pull request merged, when its own tasks cannot decide the fix and the line waits for new ones', async () => {
+    // The pattern of the first 3 tasks of the set, with no runs to tell how often it comes: the line's gate waits for new tasks.
+    const search = await provenSearch({
+      aim: (set) =>
+        PatternAim.of({
+          code: '{"mode":"failing-tool-call","failure":"f"}',
+          shows: 'The run calls bash, and the call fails',
+          gate: 'yes',
+          tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+          runs: [],
+        }),
+    });
+    // Gate (a) on its held-out tasks: one win, which no sign test can pass.
+    const undecided = partial<SignalledReplays>({
+      gatesOf: async () => ({
+        screens: new Map([[FIX.value, FIX_SCREEN]]),
+        gates: new Map([
+          [
+            FIX.value,
+            {
+              ...signTestOf({ wins: 1, losses: 0, ties: 0 }, 1),
+              searchedDrop: 1,
+              heldOutDrop: 1,
+              fitted: false,
+            },
+          ],
+        ]),
+      }),
+    });
+
+    await otherOpened(search);
+    // As the first round left it: the pick waits for the other pull request.
+    const waiting = search.picked({
+      outcome: 'declined',
+      reason: 'pull-request-open',
+    });
+
+    waiting.pullEvents();
+    memory.searches.set(search.id.value, waiting);
+    await otherMerged();
+    memory.events.splice(0);
+
+    await picking(undecided).pullRequestSettled(OTHER);
+
+    const reopened = present(memory.searches.get(search.id.value));
+
+    expect(reopened.pick).toBeNull();
+    expect(reopened.waitsForGateTasks).toBe(true);
+    expect(reopened.gate?.isReopened).toBe(true);
+    expect(reopened.gate?.keep).toEqual([FIX]);
+    expect(reopened.goesToCanary).toBe(false);
+    expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+    expect(eventsOf(SearchPickDeclined)).toEqual([]);
   });
 });

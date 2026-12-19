@@ -177,6 +177,11 @@ export class NoticeSearchResults {
   }
 
   async requestersOfDecline(event: SearchPickDeclined): Promise<void> {
+    // A newer search of the station has the newer result, and its requesters get that one (R11-P1-104).
+    if (event.reason === 'superseded') {
+      return;
+    }
+
     await this.toRequesters(
       event.searchId,
       null,
@@ -224,7 +229,11 @@ export class NoticeSearchResults {
   }
 
   async pickDeclined(event: SearchPickDeclined): Promise<void> {
-    const search = await this.searches.find(event.searchId);
+    // A superseded pick ended a search that finished long ago: the newer search advises, if it must.
+    const search =
+      event.reason === 'superseded'
+        ? null
+        : await this.searches.find(event.searchId);
     const fixes = search ? await this.findings.stallFixesOf(search) : [];
 
     if (!search || fixes.length === 0) {

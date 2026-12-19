@@ -28,7 +28,7 @@ export interface WaitedLive {
  * open (R11-P2-95): while the live config is still the seed it was proved
  * on, or still holds what it was proved on in each field it writes. Else its
  * proof does not hold on what the station runs now (R11-P1-104). Without a
- * live config, the station is gone, which the pick already says.
+ * live config Spotlight can read, the pick stands as it was made.
  */
 export const waitedPickOf = (
   pick: SearchPick,

@@ -4066,6 +4066,30 @@ describe('a pattern search that gates on new tasks', () => {
     ]);
   });
 
+  it('reopens gate (a) once for a pick that waited for another config pull request, as its own tasks could not decide it (R11-P1-104)', () => {
+    const waitingForPullRequest = waiting()
+      .gateTasksFound([1, 2].map(gateTask))
+      .gateTimedOut(later(30 * DAY))
+      .picked({ outcome: 'declined', reason: 'pull-request-open' });
+    const keep = [CandidateId.of('candidate_one')];
+
+    expect(waitingForPullRequest.waitsForPullRequest).toBe(true);
+
+    const reopened = waitingForPullRequest.gateReopened(
+      { needed: 3, waitDays: 21 },
+      keep,
+      later(31 * DAY),
+    );
+
+    expect(reopened.pick).toBeNull();
+    expect(reopened.waitsForPullRequest).toBe(false);
+    expect(reopened.waitsForGateTasks).toBe(true);
+    expect(reopened.gate?.isReopened).toBe(true);
+    expect(() =>
+      reopened.gateReopened({ needed: 3, waitDays: 21 }, keep, later(32 * DAY)),
+    ).toThrow(InvalidSearchError);
+  });
+
   it('restates an old decline as not proven as the pick reads it now, and nothing else', () => {
     const declined = waiting()
       .gateTasksFound([1].map(gateTask))

@@ -956,7 +956,9 @@ export class InMemoryReplays {
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
         .sort(
-          (one, other) => other.startedAt.getTime() - one.startedAt.getTime(),
+          (one, other) =>
+            other.startedAt.getTime() - one.startedAt.getTime() ||
+            other.id.value.localeCompare(one.id.value),
         )[0] ?? null,
     activeOfSet: async (setId) =>
       [...this.searches.values()].find(
