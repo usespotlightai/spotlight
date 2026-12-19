@@ -505,21 +505,21 @@ export class DrizzleSearchRepository implements SearchRepository {
     );
   }
 
-  pullRequestOpenDeclines(): Promise<readonly Search[]> {
+  waitingDeclines(): Promise<readonly Search[]> {
     return this.withIterations(
       and(
         eq(replaySearch.state, 'finished'),
-        sql`${replaySearch.pick}->>'reason' = 'pull-request-open'`,
+        sql`${replaySearch.pick}->>'reason' in ('pull-request-open', 'superseded')`,
       ),
     );
   }
 
-  pullRequestOpenDeclinesAt(stationId: StationId): Promise<readonly Search[]> {
+  waitingDeclinesAt(stationId: StationId): Promise<readonly Search[]> {
     return this.withIterations(
       and(
         eq(replaySearch.stationId, stationId.value),
         eq(replaySearch.state, 'finished'),
-        sql`${replaySearch.pick}->>'reason' = 'pull-request-open'`,
+        sql`${replaySearch.pick}->>'reason' in ('pull-request-open', 'superseded')`,
       ),
     );
   }

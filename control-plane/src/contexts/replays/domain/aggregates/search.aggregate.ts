@@ -2292,7 +2292,8 @@ export class Search extends EventRecorder {
         (stage.pick.outcome !== 'declined' ||
           (stage.pick.reason !== 'pattern-not-proven' &&
             stage.pick.reason !== 'inconclusive' &&
-            stage.pick.reason !== 'pull-request-open'))) ||
+            stage.pick.reason !== 'pull-request-open' &&
+            stage.pick.reason !== 'superseded'))) ||
       !keep.every((candidate) =>
         this.proposals.some((each) => each.candidateId.equals(candidate)),
       )
@@ -2464,21 +2465,50 @@ export class Search extends EventRecorder {
     );
   }
 
+  // Its pick that waited for another config pull request ended as superseded (R11-P1-104).
+  get pickSuperseded(): boolean {
+    const { stage } = this.state;
+
+    return (
+      stage.kind === 'finished' &&
+      stage.pick?.outcome === 'declined' &&
+      stage.pick.reason === 'superseded'
+    );
+  }
+
   /**
    * The pick again, once the config pull request it waited for merged or
-   * closed, on the live config as it is now (waitedPickOf). A pick that still
+   * closed, on the live config as it is now (waitedPickOf). A pick ended as
+   * superseded is made again too when no search of the station has the newer
+   * result after all (waitTurnOf, R11-P1-105). A pick that still
    * waits changes nothing; any other is recorded and told as a first pick is.
    */
   repicked(pick: SearchPick, live: WaitedLive | null): Search {
     const { stage } = this.state;
 
-    if (stage.kind !== 'finished' || !this.waitsForPullRequest) {
+    if (
+      stage.kind !== 'finished' ||
+      !(this.waitsForPullRequest || this.pickSuperseded)
+    ) {
       throw new InvalidSearchError(
-        'picks again only while its pick waits for another config pull request',
+        'picks again only while its pick waits for another config pull request, or ended as superseded',
       );
     }
     if (pick.outcome === 'declined' && pick.reason === 'pull-request-open') {
-      return this;
+      if (this.waitsForPullRequest) {
+        return this;
+      }
+
+      // Superseded no more: it waits again.
+      const waiting = this.with({
+        stage: { ...stage, pick: { ...pick, proofs: stage.pick?.proofs } },
+      });
+
+      waiting.record(
+        new SearchPickDeclined(this.id, this.workspaceId, 'pull-request-open'),
+      );
+
+      return waiting;
     }
 
     return this.with({ stage: { ...stage, pick: null } }).picked(
@@ -2486,7 +2516,7 @@ export class Search extends EventRecorder {
     );
   }
 
-  // A pick that waits for another config pull request ends once a newer search of the station started: that one has the newer result.
+  // A pick that waits for another config pull request ends once another search of the station has the newer result (waitTurnOf).
   superseded(): Search {
     const { stage } = this.state;
 

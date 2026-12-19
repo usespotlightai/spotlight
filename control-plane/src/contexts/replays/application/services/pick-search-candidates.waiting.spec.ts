@@ -62,8 +62,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const FIX = CandidateId.of('candidate_fix');
 // The fix's searched replay showed the pattern on none of 4 tasks the live config showed it on.
 const FIX_SCREEN = { tasks: 4, seedRecurs: 4, candidateRecurs: 0 };
-// A search that started a minute before the newest.
-const EARLIER = new Date(NOW.getTime() - 60_000);
+// A time of the day the searches ran, as at station 4f8dd738 (R11-P1-105).
+const AT = (time: string): Date => new Date(`2026-10-01T${time}:00.000Z`);
 const FIX_PROMPT = 'Build it. The shell tool is Bash.';
 const RUN_ONE = RunId.of('search_run_1');
 const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
@@ -80,12 +80,16 @@ let pullRequests: InMemoryConfigPullRequests;
 const provenSearch = async (
   input: {
     readonly id?: string;
+    // When it started, and when it finished; else just after NOW.
     readonly at?: Date;
+    readonly endsAt?: Date;
     readonly aim?: (set: ReplaySet) => PatternAim;
   } = {},
 ): Promise<Search> => {
   const set = aSet(30);
   const ids = searchRunIds();
+  const start = input.at ?? NOW;
+  const step = (ms: number) => new Date(start.getTime() + ms);
   const searching = aSearch({
     set,
     ...(input.id === undefined ? {} : { id: input.id }),
@@ -96,14 +100,14 @@ const provenSearch = async (
       ReplayId.of('replay_seed'),
       'finished',
       charged,
-      NOW,
+      start,
       ids,
       true,
     )
     // A pattern search reads first whether its seed shows the pattern: on 4 of 6 replays of its tasks, 1 of 14 of the others.
     .reproduced(
       { tasks: 3, shown: 4, scored: 6, otherShown: 1, otherScored: 14 },
-      NOW,
+      start,
       ids,
     )
     .acceptProposal(
@@ -143,13 +147,13 @@ const provenSearch = async (
     () => 'completed',
   );
   let built = searching
-    .recordRunEnd(RUN_ONE, { failed: false, started: true }, later(1), ids)
-    .recordAgentSpend(RUN_ONE, ModelSpent.of([], 0), later(1), ids)
+    .recordRunEnd(RUN_ONE, { failed: false, started: true }, step(1), ids)
+    .recordAgentSpend(RUN_ONE, ModelSpent.of([], 0), step(1), ids)
     .recordReplayEndState(
       ReplayId.of('replay_fix'),
       'finished',
       charged,
-      later(2),
+      step(2),
       ids,
       true,
     );
@@ -158,8 +162,8 @@ const provenSearch = async (
     const run = built.activeRun;
 
     built = built
-      .recordRunEnd(run, { failed: false, started: true }, later(3), ids)
-      .recordAgentSpend(run, ModelSpent.of([], 0), later(3), ids);
+      .recordRunEnd(run, { failed: false, started: true }, step(3), ids)
+      .recordAgentSpend(run, ModelSpent.of([], 0), step(3), ids);
   }
 
   const holding = built.heldOutFrom(
@@ -169,7 +173,7 @@ const provenSearch = async (
       0.05,
     ),
     () => ReplayId.of('replay_held_out_fix'),
-    later(4),
+    step(4),
     // A pattern search holds out the candidate whose searched replay cut the pattern.
     new Map([[FIX.value, FIX_SCREEN]]),
   );
@@ -191,7 +195,7 @@ const provenSearch = async (
         held.replay.replayId,
         'finished',
         charged,
-        later(5),
+        input.endsAt ?? step(5),
         ids,
         true,
       ),
@@ -554,59 +558,192 @@ describe('a proven pick that finds another config pull request open at its stati
     });
   });
 
-  it('ends an older waiting pick as superseded, and picks nothing, once a newer search of the station started', async () => {
-    const older = await provenSearch({ at: EARLIER });
+  describe('at station 4f8dd738, whose searches ran into each other (R11-P1-105)', () => {
+    // 68871d5b: a search for another pattern, which started while the first one ran, finished first, and picked; its config pull request is the other one.
+    const bashSearch = async (): Promise<Search> => {
+      const bash = await provenSearch({
+        id: 'search_bash',
+        at: AT('18:08'),
+        endsAt: AT('21:25'),
+      });
 
-    await otherOpened(older);
-    await picking().searchEnded(ended(older));
+      await picking().searchEnded(ended(bash));
 
-    const newer = aSearch({ id: 'search_newer' });
+      expect(pickOf(bash)).toMatchObject({ outcome: 'picked' });
 
-    memory.searches.set(newer.id.value, newer);
-    memory.events.splice(0);
-    await otherMerged();
+      await otherOpened(bash);
 
-    await picking().pullRequestSettled(OTHER);
+      return bash;
+    };
+    // 4016e646: it started first, waited for its gate (a) until late, proved its fix, and found the other config pull request open.
+    const openapiSearch = async (): Promise<Search> => {
+      const openapi = await provenSearch({
+        id: 'search_openapi',
+        at: AT('12:34'),
+        endsAt: AT('22:44'),
+      });
 
-    expect(pickOf(older)).toMatchObject({
-      outcome: 'declined',
-      reason: 'superseded',
+      await picking().searchEnded(ended(openapi));
+
+      expect(pickOf(openapi)).toMatchObject({ reason: 'pull-request-open' });
+
+      return openapi;
+    };
+
+    it('picks again the long-waiting search, not one that started before it declined and settled before', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+
+      // A result is to come at the station, so no new search starts, and supersedes it, before it is picked again.
+      await otherMerged();
+      expect(await pendingAt(openapi)).toBe(true);
+      memory.events.splice(0);
+
+      await picking().pullRequestSettled(OTHER);
+
+      expect(pickOf(openapi)).toMatchObject({
+        outcome: 'picked',
+        candidateId: FIX,
+      });
+      expect(eventsOf(SearchPickDeclined)).toEqual([]);
+      expect(await pendingAt(openapi)).toBe(true);
+
+      await picking().candidatePicked(
+        present(firstOf(eventsOf(SearchCandidatePicked))),
+      );
+
+      expect((await pullRequests.forCandidate(openapi.id, FIX))?.current).toBe(
+        'opening',
+      );
     });
-    expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
-      'superseded',
-    ]);
-    expect(eventsOf(SearchCandidatePicked)).toEqual([]);
 
-    // Looked at again, it stays ended.
-    await picking().reconsiderNow();
+    it('picks again the waiting search that declined last, of two that waited at once', async () => {
+      // It started after the first one but declined before it: the first one has the newer result.
+      const bash = await provenSearch({
+        id: 'search_bash',
+        at: AT('18:08'),
+        endsAt: AT('21:25'),
+      });
 
-    expect(eventsOf(SearchPickDeclined)).toHaveLength(1);
-  });
+      await otherOpened(bash);
+      await picking().searchEnded(ended(bash));
 
-  it('picks again only the newest of two waiting picks at a station, and ends the older as superseded', async () => {
-    const older = await provenSearch({ at: EARLIER });
+      expect(pickOf(bash)).toMatchObject({ reason: 'pull-request-open' });
 
-    await otherOpened(older);
-    await picking().searchEnded(ended(older));
+      const openapi = await openapiSearch();
 
-    const newer = await provenSearch({ id: 'search_newer' });
+      memory.events.splice(0);
+      await otherMerged();
+      await picking().reconsiderNow();
 
-    await picking().searchEnded(ended(newer));
-
-    expect(pickOf(newer)).toMatchObject({ reason: 'pull-request-open' });
-
-    memory.events.splice(0);
-    await otherMerged();
-    await picking().reconsiderNow();
-
-    expect(pickOf(newer)).toMatchObject({
-      outcome: 'picked',
-      candidateId: FIX,
+      expect(pickOf(openapi)).toMatchObject({ outcome: 'picked' });
+      expect(pickOf(bash)).toMatchObject({ reason: 'superseded' });
+      expect(
+        eventsOf(SearchCandidatePicked).map((each) => each.searchId.value),
+      ).toEqual(['search_openapi']);
     });
-    expect(pickOf(older)).toMatchObject({ reason: 'superseded' });
-    expect(
-      eventsOf(SearchCandidatePicked).map((each) => each.searchId.value),
-    ).toEqual(['search_newer']);
+
+    it('ends the waiting search as superseded once a search started after it declined, and leaves it so however often it looks again', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+      const afterDecline = aSearch({ id: 'search_later', at: AT('23:00') });
+
+      memory.searches.set(afterDecline.id.value, afterDecline);
+      memory.events.splice(0);
+      await otherMerged();
+
+      await picking().pullRequestSettled(OTHER);
+
+      expect(pickOf(openapi)).toMatchObject({
+        outcome: 'declined',
+        reason: 'superseded',
+      });
+      expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
+        'superseded',
+      ]);
+      expect(await pendingAt(openapi)).toBe(false);
+
+      // No loop: it stays superseded.
+      await picking().reconsiderNow();
+      await picking().pullRequestSettled(OTHER);
+
+      expect(eventsOf(SearchPickDeclined)).toHaveLength(1);
+      expect(eventsOf(SearchCandidatePicked)).toEqual([]);
+    });
+
+    it('picks again, after deploy, a search superseded by mistake for one that started before it declined, and opens its config pull request', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+
+      await otherMerged();
+
+      // As the release before left it: superseded on the newest start, though that search started before it declined.
+      const mistaken = present(
+        memory.searches.get(openapi.id.value),
+      ).superseded();
+
+      mistaken.pullEvents();
+      memory.searches.set(openapi.id.value, mistaken);
+      memory.events.splice(0);
+
+      expect(await pendingAt(openapi)).toBe(true);
+
+      await picking().reconsiderNow();
+
+      expect(pickOf(openapi)).toMatchObject({
+        outcome: 'picked',
+        candidateId: FIX,
+      });
+
+      await picking().candidatePicked(
+        present(firstOf(eventsOf(SearchCandidatePicked))),
+      );
+
+      expect((await pullRequests.forCandidate(openapi.id, FIX))?.current).toBe(
+        'opening',
+      );
+
+      // Picked, it is not looked at again.
+      memory.events.splice(0);
+      await picking().reconsiderNow();
+
+      expect(memory.events).toEqual([]);
+    });
+
+    it('leaves a superseded pick so when a search started after it declined, and reads only the newest search to tell', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+      const superseded = present(
+        memory.searches.get(openapi.id.value),
+      ).superseded();
+
+      superseded.pullEvents();
+      memory.searches.set(openapi.id.value, superseded);
+
+      const afterDecline = aSearch({ id: 'search_later', at: AT('23:00') });
+
+      memory.searches.set(afterDecline.id.value, afterDecline);
+      await otherMerged();
+      memory.events.splice(0);
+
+      const readAll = memory.searchRepository.ofStation;
+      let reads = 0;
+
+      memory.searchRepository.ofStation = async (stationId) => {
+        reads += 1;
+        return readAll(stationId);
+      };
+
+      await picking().reconsiderNow();
+
+      expect(pickOf(openapi)).toMatchObject({ reason: 'superseded' });
+      expect(memory.events).toEqual([]);
+      expect(reads).toBe(0);
+    });
   });
 
   it('reopens gate (a) on new tasks once the other pull request merged, when its own tasks cannot decide the fix and the line waits for new ones', async () => {

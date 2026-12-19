@@ -65,25 +65,63 @@ export const waitedLiveOf = (
   };
 };
 
-// The picks at one station that wait for another config pull request, and what becomes of each.
+// When a pick that waits declined: when its search finished.
+const declinedAt = (search: Search): number =>
+  (search.endedAt ?? search.startedAt).getTime();
+
+/**
+ * Another search of the station has a newer result than a pick that waited
+ * for another config pull request: one that started after it declined, so it
+ * judged the station as it is now, or one that finished after it declined,
+ * the search id breaking a tie. A search that started before the decline and
+ * finished before it, or has not finished yet, has no newer result
+ * (R11-P1-105). These are facts that only grow, so a pick another search
+ * outranks stays outranked.
+ */
+export const outranked = (
+  waiting: Search,
+  atStation: readonly Search[],
+): boolean => {
+  const declined = declinedAt(waiting);
+
+  return atStation.some((other) => {
+    if (other.id.equals(waiting.id)) {
+      return false;
+    }
+    if (other.startedAt.getTime() > declined) {
+      return true;
+    }
+
+    const ended = other.current === 'finished' ? other.endedAt : null;
+
+    return (
+      ended !== null &&
+      (ended.getTime() > declined ||
+        (ended.getTime() === declined && other.id.value > waiting.id.value))
+    );
+  });
+};
+
+// The picks at one station that wait for another config pull request, or ended as superseded, and what becomes of each.
 export interface WaitTurn {
-  // The newest search of the station, when its pick waits: the only one picked again, as only its result is pending (pendingPickOf).
+  // The pick no other search of the station outranks, if any: the only one made again. One ended as superseded by mistake waits again (R11-P1-105).
   readonly turn: Search | null;
-  // Every other: a newer search of the station has the newer result.
+  // Each pick that waits and another search outranks: it ends as superseded.
   readonly superseded: readonly Search[];
 }
 
 export const waitTurnOf = (
   waiting: readonly Search[],
-  newest: Search | null,
+  atStation: readonly Search[],
 ): WaitTurn => {
-  const turn = newest?.waitsForPullRequest ? newest : null;
+  const mayPickAgain = waiting.filter(
+    (each) => each.waitsForPullRequest || each.pickSuperseded,
+  );
 
   return {
-    turn,
-    superseded: waiting.filter(
-      (each) =>
-        each.waitsForPullRequest && (turn === null || !each.id.equals(turn.id)),
+    turn: mayPickAgain.find((each) => !outranked(each, atStation)) ?? null,
+    superseded: mayPickAgain.filter(
+      (each) => each.waitsForPullRequest && outranked(each, atStation),
     ),
   };
 };

@@ -1970,6 +1970,48 @@ describe('Search', () => {
       ).toThrow(InvalidSearchError);
     });
 
+    it('picks again a pick ended as superseded by mistake, or waits again when another config pull request is open (R11-P1-105)', () => {
+      const finished = holdingOutFinished();
+      const superseded = finished
+        .picked({ outcome: 'declined', reason: 'pull-request-open' })
+        .superseded();
+      const seed = { fingerprint: finished.seed.fingerprint, status: null };
+
+      superseded.pullEvents();
+
+      expect(superseded.pickSuperseded).toBe(true);
+
+      const picked = superseded.repicked(
+        { outcome: 'picked', candidateId: CandidateId.of('candidate_one') },
+        seed,
+      );
+
+      expect(picked.pick).toMatchObject({ outcome: 'picked' });
+      expect(picked.pullEvents().map((each) => each.kind)).toEqual([
+        'search.candidate-picked',
+      ]);
+
+      const waitingAgain = superseded.repicked(
+        { outcome: 'declined', reason: 'pull-request-open' },
+        seed,
+      );
+
+      expect(waitingAgain.waitsForPullRequest).toBe(true);
+      expect(waitingAgain.pickSuperseded).toBe(false);
+      expect(waitingAgain.pullEvents()).toEqual([
+        new SearchPickDeclined(
+          SEARCH_ID,
+          finished.workspaceId,
+          'pull-request-open',
+        ),
+      ]);
+      // Superseded again for a real reason, it is never taken back by the aggregate itself.
+      expect(waitingAgain.superseded().pickSuperseded).toBe(true);
+      expect(() =>
+        picked.repicked({ outcome: 'declined', reason: 'no-candidate' }, seed),
+      ).toThrow(InvalidSearchError);
+    });
+
     it('ends a pick that waits for another config pull request as superseded, once a newer search of the station has the newer result (R11-P1-104)', () => {
       const waiting = holdingOutFinished().picked({
         outcome: 'declined',

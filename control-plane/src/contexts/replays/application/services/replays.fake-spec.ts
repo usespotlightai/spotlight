@@ -979,12 +979,15 @@ export class InMemoryReplays {
           each.pick?.outcome === 'declined' &&
           each.pick.reason === 'pattern-not-proven',
       ),
-    pullRequestOpenDeclines: async () =>
-      [...this.searches.values()].filter((each) => each.waitsForPullRequest),
-    pullRequestOpenDeclinesAt: async (stationId) =>
+    waitingDeclines: async () =>
+      [...this.searches.values()].filter(
+        (each) => each.waitsForPullRequest || each.pickSuperseded,
+      ),
+    waitingDeclinesAt: async (stationId) =>
       [...this.searches.values()].filter(
         (each) =>
-          each.waitsForPullRequest && each.station.stationId.equals(stationId),
+          (each.waitsForPullRequest || each.pickSuperseded) &&
+          each.station.stationId.equals(stationId),
       ),
     advancing: async () =>
       [...this.searches.values()].filter(

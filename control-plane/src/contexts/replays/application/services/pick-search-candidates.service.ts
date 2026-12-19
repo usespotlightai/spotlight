@@ -2,6 +2,7 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
+import { waitTurnAt } from '@replays/application/services/result-pending';
 import type { SearchThresholds } from '@replays/application/services/search-thresholds.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
@@ -36,10 +37,7 @@ import {
 import { proofsOf } from '@replays/domain/services/search-proofs';
 import { changesAmong, scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
-import {
-  waitedLiveOf,
-  waitTurnOf,
-} from '@replays/domain/services/waiting-picks';
+import { waitedLiveOf } from '@replays/domain/services/waiting-picks';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import {
@@ -109,9 +107,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     if (settled) {
       await this.pickWaitingAt(
         settled.station.stationId,
-        await this.searches.pullRequestOpenDeclinesAt(
-          settled.station.stationId,
-        ),
+        await this.searches.waitingDeclinesAt(settled.station.stationId),
       );
     }
   }
@@ -156,7 +152,7 @@ export class PickSearchCandidates implements PendingJobsPort {
       }
     }
 
-    const waiting = await this.searches.pullRequestOpenDeclines();
+    const waiting = await this.searches.waitingDeclines();
     const stations = new Map<string, StationId>(
       waiting.map((each) => [
         each.station.stationId.value,
@@ -172,23 +168,17 @@ export class PickSearchCandidates implements PendingJobsPort {
     }
   }
 
-  // At a station where no config pull request is open now, the newest search's pick that waited is made again; an older one ends as superseded.
+  // At a station where no config pull request is open now, the pick no other search outranks is made again; one another search outranks ends as superseded (waitTurnOf).
   private async pickWaitingAt(
     stationId: StationId,
-    waiting: readonly Search[],
+    declines: readonly Search[],
   ): Promise<void> {
-    if (waiting.length === 0) {
-      return;
-    }
-
     try {
-      if (await this.pullRequests.openAtStation(stationId)) {
-        return;
-      }
-
-      const { turn, superseded } = waitTurnOf(
-        waiting,
-        await this.searches.newestAtStation(stationId),
+      const { turn, superseded } = await waitTurnAt(
+        stationId,
+        declines,
+        this.searches,
+        this.pullRequests,
       );
 
       for (const older of superseded) {
@@ -227,7 +217,7 @@ export class PickSearchCandidates implements PendingJobsPort {
             search.pick.reason === 'pattern-not-proven'
           );
         case 'waited':
-          return search.waitsForPullRequest;
+          return search.waitsForPullRequest || search.pickSuperseded;
       }
     };
     const seen = await this.searches.find(searchId);
