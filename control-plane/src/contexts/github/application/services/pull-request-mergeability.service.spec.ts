@@ -43,6 +43,7 @@ const recorded = (
       body: null,
       author: 'spotlight[bot]',
       authorIsBot: true,
+      base: null,
       branch: `spotlight/task_${number}`,
       size: null,
       openedAt: new Date('2026-11-19T08:00:00Z'),

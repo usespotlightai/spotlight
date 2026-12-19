@@ -178,7 +178,10 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
-import { EFFECTS } from '@shared-kernel/application/ports/effects.port';
+import {
+  EFFECTS,
+  type EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
 import {
   ID_GENERATOR,
   type IdGeneratorPort,
@@ -2396,6 +2399,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TASK_PROPOSAL_SETS,
       HOST_OUTAGES,
       VariantLines,
+      EFFECTS,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2437,6 +2441,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       proposalSets: TaskProposalSetRepository,
       hostOutages: HostOutagesPort,
       variantLines: VariantLines,
+      effects: EffectsPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2458,6 +2463,8 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             dispatches,
             lines,
             resuming,
+            effects,
+            clock,
           ),
           turns,
           chatOutcomes: new ChatOutcomes(chats, chatDispatch, journals),

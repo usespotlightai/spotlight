@@ -13,6 +13,7 @@ import { RunWorksNoTaskError } from '@work/application/errors/run-works-no-task.
 import { ToolAlreadyUsedError } from '@work/application/errors/tool-already-used.error';
 import { ToolMayHaveTakenEffectError } from '@work/application/errors/tool-may-have-taken-effect.error';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import type { RunLoader } from '@work/application/services/run-loader.service';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ReviewCommentHandle } from '@work/domain/value-objects/review-comment-handle.vo';
@@ -84,7 +85,7 @@ export class ReplyToReviewCommentHandler implements CommandHandlerPort<
       const performed = await performOnce(
         this.effects,
         {
-          scope: `run:${run.runId.value}:review-comment-reply`,
+          scope: `${RunEffectScopes.ofRun(run.runId)}review-comment-reply`,
           key: handle,
           request: { body: command.body, resolve: command.resolve },
         },

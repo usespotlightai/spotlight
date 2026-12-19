@@ -1422,6 +1422,13 @@
       "when": 1797641489471,
       "tag": "20261219005129_r11_search_station_index",
       "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1797676038807,
+      "tag": "20261219102718_r11_effect_scope_pattern_index",
+      "breakpoints": true
     }
   ]
 }

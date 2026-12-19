@@ -98,6 +98,34 @@ describe('the effects ledger', () => {
     });
   });
 
+  it('frees the effects under a scope prefix that started before the cutoff, and keeps the settled ones and the other scopes', async () => {
+    next += 1;
+    const run = `run:release_${next}:`;
+    const started = anEffect({ scope: `${run}tool:pull-request` });
+    const settled = anEffect({ scope: `${run}review-comment-reply` });
+    const other = anEffect({ scope: `run:release_${next}x:tool:pull-request` });
+    await effects.claim(started);
+    await effects.claim(settled);
+    await effects.settle(settled, 'done');
+    await effects.claim(other);
+
+    await effects.releaseStarted(run, new Date(Date.now() - 3_600_000));
+
+    await expect(effects.find(started)).resolves.toMatchObject({
+      state: 'started',
+    });
+
+    await effects.releaseStarted(run, new Date(Date.now() + 3_600_000));
+
+    await expect(effects.find(started)).resolves.toEqual({ state: 'none' });
+    await expect(effects.find(settled)).resolves.toMatchObject({
+      state: 'settled',
+    });
+    await expect(effects.find(other)).resolves.toMatchObject({
+      state: 'started',
+    });
+  });
+
   it('keeps a claim and a settle that a transaction around them rolls back', async () => {
     const effect = anEffect();
 
@@ -125,6 +153,8 @@ describe('the effects ledger', () => {
 
     await expect(effects.find(old)).resolves.toEqual({ state: 'none' });
     await expect(effects.prune(new Date(0), 10)).resolves.toBe(0);
-    await expect(effects.find(kept)).resolves.toEqual({ state: 'started' });
+    await expect(effects.find(kept)).resolves.toMatchObject({
+      state: 'started',
+    });
   });
 });

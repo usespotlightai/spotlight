@@ -3,6 +3,7 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type {
+  Effect,
   EffectRecord,
   EffectsPort,
 } from '@shared-kernel/application/ports/effects.port';
@@ -18,6 +19,7 @@ import { ToolAlreadyUsedError } from '@work/application/errors/tool-already-used
 import { ToolMayHaveTakenEffectError } from '@work/application/errors/tool-may-have-taken-effect.error';
 import { ToolActingAsMapper } from '@work/application/mappers/tool-acting-as.mapper';
 import type { ToolCallResultDto } from '@work/application/ports/integration-tool-calls.port';
+import type { ResolvedTool } from '@work/application/ports/integration-tools.port';
 import type {
   HookDecision,
   LifecycleHooksPort,
@@ -27,6 +29,7 @@ import type {
   TaskViewsPort,
 } from '@work/application/ports/task-views.port';
 import type { ToolUsesPort } from '@work/application/ports/tool-uses.port';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import type { RunWorks } from '@work/application/services/run-works.service';
 import { ToolCallFailures } from '@work/application/services/tool-call-failures';
 import type { ToolSources } from '@work/application/services/tool-sources.service';
@@ -43,6 +46,7 @@ import { ToolNeedsWorkError } from '@work/domain/exceptions/tool-needs-work.erro
 import { UnknownToolError } from '@work/domain/exceptions/unknown-tool.error';
 import { StricterRule } from '@work/domain/services/stricter-rule';
 import { ToolEnablement } from '@work/domain/services/tool-enablement';
+import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import type { ToolActingAs } from '@work/domain/value-objects/tool-acting-as.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { ToolOutput } from '@work/domain/value-objects/tool-output.vo';
@@ -139,13 +143,21 @@ export class UseToolHandler implements CommandHandlerPort<
       const effect = declared.readOnly
         ? null
         : {
-            scope: `run:${run.runId.value}:tool:${tool.value}`,
+            scope: RunEffectScopes.ofTool(run.runId, tool),
             key: resolved.effectKey(accepted),
             request: accepted.values,
           };
-      const earlier = effect
+      const found = effect
         ? await this.effects.find(effect)
         : ({ state: 'none' } as const);
+      const earlier =
+        effect && found.state === 'started'
+          ? await this.reconciled(
+              { run, runnerId: command.runnerId, tool, resolved },
+              { effect, startedAt: found.startedAt },
+              accepted,
+            )
+          : found;
 
       if (earlier.state !== 'none') {
         return this.answeredBefore(tool, earlier, resolved.actingAs);
@@ -278,9 +290,68 @@ export class UseToolHandler implements CommandHandlerPort<
     }
   }
 
+  // The tool looks up what the earlier call did, once that call has ended: what took effect is the answer, and what took none may be called again.
+  private async reconciled(
+    using: {
+      readonly run: LeasedRunFacts;
+      readonly runnerId: string;
+      readonly tool: Tool;
+      readonly resolved: ResolvedTool;
+    },
+    claim: { readonly effect: Effect; readonly startedAt: Date },
+    inputs: ToolInputs,
+  ): Promise<EffectRecord> {
+    const { run, tool, resolved } = using;
+    const started = { state: 'started', startedAt: claim.startedAt } as const;
+
+    if (!resolved.reconcile) {
+      return started;
+    }
+
+    if (!UnknownOutcomes.reconcilable(claim.startedAt, this.clock.now())) {
+      throw new ToolMayHaveTakenEffectError(
+        tool.value,
+        UnknownOutcomes.reconcilableAt(claim.startedAt),
+      );
+    }
+
+    // The lookup can write to the task and the ledger, so the run must still hold its runner, as for the call.
+    await this.works.stillOn(run, using.runnerId);
+
+    const reconciliation = await resolved.reconcile(inputs, claim.startedAt);
+
+    if (reconciliation.kind === 'no-effect') {
+      await this.effects.release(claim.effect);
+
+      return { state: 'none' };
+    }
+
+    if (reconciliation.kind === 'unknown') {
+      return started;
+    }
+
+    await this.effects.settle(claim.effect, reconciliation.output);
+    await this.used(
+      run,
+      tool,
+      inputs,
+      ToolOutput.answered(reconciliation.output),
+      false,
+      resolved.actingAs,
+    );
+
+    return {
+      state: 'settled',
+      result: reconciliation.output,
+      sameRequest: true,
+    };
+  }
+
   private answeredBefore(
     tool: Tool,
-    earlier: Exclude<EffectRecord, { state: 'none' }>,
+    earlier:
+      | { readonly state: 'started' }
+      | Extract<EffectRecord, { state: 'settled' }>,
     actingAs: ToolActingAs | null,
   ): ToolAnswerDto {
     if (earlier.state === 'started') {

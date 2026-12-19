@@ -1302,7 +1302,7 @@ describe('a message to a station run', () => {
     expect(sent.openHold).toBeNull();
     expect(sent.pendingConversation).toBeNull();
     expect(sent.pullEvents()).toContainEqual(
-      new TaskAnswered(sent.id, sent.workspaceId, LINE_RUN, null),
+      new TaskAnswered(sent.id, sent.workspaceId, LINE_RUN, null, NOW),
     );
   });
 

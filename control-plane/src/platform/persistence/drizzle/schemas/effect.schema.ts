@@ -25,6 +25,11 @@ export const effect = pgTable(
   (table) => [
     primaryKey({ columns: [table.scope, table.key] }),
     index('effect_started_at_idx').on(table.startedAt),
+    // Finds the effects under a scope prefix whatever the collation of the database.
+    index('effect_scope_pattern_idx').using(
+      'btree',
+      table.scope.op('text_pattern_ops'),
+    ),
     check(
       'effect_state_known',
       sql`${table.state} in (${literals(EFFECT_STATES)})`,

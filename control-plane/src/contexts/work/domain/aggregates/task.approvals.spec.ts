@@ -12,6 +12,7 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
 import { RunAwaitsDecisionError } from '@work/domain/exceptions/run-awaits-decision.error';
 import { TeamMembershipRequiredError } from '@work/domain/exceptions/team-membership-required.error';
@@ -294,6 +295,15 @@ describe('clearing a tool call that needs approval', () => {
 });
 
 describe('deciding an approval', () => {
+  it('clears no call of the run whose outcome Spotlight did not learn, as a decision answers only its approval (R11-P2-96)', () => {
+    const { task } = decided('approved');
+
+    expect(
+      task.pullEvents().find((each) => each instanceof TaskAnswered)
+        ?.unknownOutcomeCutoff,
+    ).toBeNull();
+  });
+
   it('records who decided, when, and the reason they gave', () => {
     const { task } = decided('dismissed', 'Not before the release.');
     const approval = task.approvalFor(CALL)?.approval;
