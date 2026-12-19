@@ -10,7 +10,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import type { StationSearchView } from '@replays/domain/views/station-search.view';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -109,10 +109,10 @@ const searchOf = (
     readonly started: string;
     readonly ended?: string;
     readonly pattern?: string;
-    readonly state?: StationSearchView['state'];
+    readonly state?: StationSearchRead['state'];
     readonly pick?: SearchPick | null;
   },
-): StationSearchView => ({
+): StationSearchRead => ({
   searchId: SearchId.of(id),
   stationId: StationId.of('station_4f8dd738'),
   pattern: over.pattern ?? OPENAPI,
@@ -129,8 +129,8 @@ const PICKED_FIX: SearchPick = {
   candidateId: CandidateId.of('candidate_fix'),
 };
 const turnOf = (
-  candidates: readonly StationSearchView[],
-  atStation: readonly StationSearchView[],
+  candidates: readonly StationSearchRead[],
+  atStation: readonly StationSearchRead[],
   over: { pullRequestOpen?: boolean; opened?: readonly string[] } = {},
 ) =>
   waitTurnOf({

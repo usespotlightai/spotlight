@@ -64,7 +64,8 @@ const FIX = CandidateId.of('candidate_fix');
 const FIX_SCREEN = { tasks: 4, seedRecurs: 4, candidateRecurs: 0 };
 // A time of the day the searches ran, as at station 4f8dd738 (R11-P1-105).
 const AT = (time: string): Date => new Date(`2026-10-01T${time}:00.000Z`);
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const FIX_PROMPT = 'Build it. The shell tool is Bash.';
 const RUN_ONE = RunId.of('search_run_1');
 const charged = { spent: Money.of(1, 'USD'), unpriced: 0 };
@@ -860,6 +861,19 @@ describe('a proven pick that finds another config pull request open at its stati
       expect(reads).toBe(0);
     });
 
+    // Reconsiders the station each hour from one time to another, as the hourly pass does.
+    const hourlyPasses = async (
+      from: Date,
+      to: Date,
+      signals: SignalledReplays = signalsShowing(),
+    ): Promise<void> => {
+      for (let at = from.getTime(); at <= to.getTime(); at += HOUR) {
+        clockAt = new Date(at);
+        await picking(signals).reconsiderNow();
+      }
+    };
+    const after = (ms: number): Date => new Date(AT('23:50').getTime() + ms);
+
     it('keeps a waiting pick while making it again fails for less than 3 days, and picks it once the error cleared', async () => {
       await bashSearch();
 
@@ -870,25 +884,22 @@ describe('a proven pick that finds another config pull request open at its stati
       const seed = present(memory.candidates.get('candidate_live'));
 
       memory.candidates.delete('candidate_live');
-      clockAt = AT('23:50');
-      await picking().reconsiderNow();
-      clockAt = new Date(AT('23:50').getTime() + 3 * DAY - 1);
-      await picking().reconsiderNow();
+      await hourlyPasses(after(0), after(3 * DAY - HOUR));
 
       expect(pickOf(openapi)).toMatchObject({
         reason: 'pull-request-open',
-        firstRepickFailure: AT('23:50'),
+        repickFailure: { since: AT('23:50'), lastingSince: AT('23:50') },
       });
       expect(await pendingAt(openapi)).toBe(true);
 
       memory.candidates.set('candidate_live', seed);
-      await picking().reconsiderNow();
+      await hourlyPasses(after(3 * DAY), after(3 * DAY));
 
       expect(pickOf(openapi)).toMatchObject({
         outcome: 'picked',
         candidateId: FIX,
       });
-      expect(pickOf(openapi)).not.toHaveProperty('firstRepickFailure');
+      expect(pickOf(openapi)).not.toHaveProperty('repickFailure');
     });
 
     it('ends a waiting pick it could not make again for 3 days, so the station takes new searches again', async () => {
@@ -899,15 +910,13 @@ describe('a proven pick that finds another config pull request open at its stati
       await otherMerged();
       // Its seed candidate is gone: the pick again fails each time.
       memory.candidates.delete('candidate_live');
-      clockAt = AT('23:50');
-      await picking().reconsiderNow();
+      await hourlyPasses(after(0), after(3 * DAY - HOUR));
       memory.events.splice(0);
-      clockAt = new Date(AT('23:50').getTime() + 3 * DAY);
-      await picking().reconsiderNow();
+      await hourlyPasses(after(3 * DAY), after(3 * DAY));
 
       expect(pickOf(openapi)).toMatchObject({
         reason: 'repick-failed',
-        decidedAt: clockAt,
+        decidedAt: after(3 * DAY),
       });
       expect(eventsOf(SearchPickDeclined).map((each) => each.reason)).toEqual([
         'repick-failed',
@@ -915,25 +924,65 @@ describe('a proven pick that finds another config pull request open at its stati
       expect(await pendingAt(openapi)).toBe(false);
     });
 
-    it('does not count an error that clears by itself against a waiting pick: unread signals, or a change saved first', async () => {
+    it('counts failed tries from the start again after another config pull request stayed open for 3 days, so the first error after it does not end the pick', async () => {
+      await bashSearch();
+
+      const openapi = await openapiSearch();
+
+      await otherMerged();
+      memory.candidates.delete('candidate_live');
+      await hourlyPasses(after(0), after(0));
+
+      // Another config pull request is open for 3 days: no turn, no try.
+      const openAtStation = pullRequests.openAtStation.bind(pullRequests);
+
+      pullRequests.openAtStation = async () => true;
+      await hourlyPasses(after(HOUR), after(3 * DAY + HOUR));
+      pullRequests.openAtStation = openAtStation;
+      await hourlyPasses(after(3 * DAY + 2 * HOUR), after(3 * DAY + 2 * HOUR));
+
+      expect(pickOf(openapi)).toMatchObject({
+        reason: 'pull-request-open',
+        repickFailure: { since: after(3 * DAY + 2 * HOUR) },
+      });
+      expect(await pendingAt(openapi)).toBe(true);
+    });
+
+    it('counts errors that clear by themselves for 14 days, so a station that waits on them still gets an end: unread signals, or a change saved first', async () => {
       await bashSearch();
 
       const waiting = await patternSearch('search_pattern');
-
-      await otherMerged();
-      clockAt = AT('23:50');
-      await picking(gatesReading('unread')).reconsiderNow();
-
       const save = memory.searchRepository.save;
 
+      await otherMerged();
+      // A change saved first: the try is not saved, and neither is its count.
       memory.searchRepository.save = async () => {
         throw new SearchVersionConflictError(waiting.id.value);
       };
-      await picking(gatesReading('proven')).reconsiderNow();
+      await hourlyPasses(after(0), after(0), gatesReading('proven'));
       memory.searchRepository.save = save;
 
-      expect(pickOf(waiting)).toMatchObject({ reason: 'pull-request-open' });
-      expect(pickOf(waiting)).not.toHaveProperty('firstRepickFailure');
+      expect(pickOf(waiting)).not.toHaveProperty('repickFailure');
+
+      await hourlyPasses(
+        after(0),
+        after(14 * DAY - HOUR),
+        gatesReading('unread'),
+      );
+
+      expect(pickOf(waiting)).toMatchObject({
+        reason: 'pull-request-open',
+        repickFailure: { since: AT('23:50') },
+      });
+      expect(pickOf(waiting)?.repickFailure).not.toHaveProperty('lastingSince');
+
+      await hourlyPasses(
+        after(14 * DAY),
+        after(14 * DAY),
+        gatesReading('unread'),
+      );
+
+      expect(pickOf(waiting)).toMatchObject({ reason: 'repick-failed' });
     });
 
     it('stamps a pick superseded by mistake that a newer search outranks after all, so it is not looked at again', async () => {

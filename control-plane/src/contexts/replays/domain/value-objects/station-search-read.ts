@@ -9,7 +9,7 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
  * waited for another config pull request is made again, without its
  * iterations (R11-P1-105).
  */
-export interface StationSearchView {
+export interface StationSearchRead {
   readonly searchId: SearchId;
   readonly stationId: StationId;
   // The code of the pattern it aims at; null for one that aims at none.

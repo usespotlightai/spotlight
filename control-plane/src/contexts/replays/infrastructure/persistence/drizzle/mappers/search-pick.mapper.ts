@@ -33,26 +33,42 @@ const storedProofsOf = (
 // When the pick was made, and how it was made again (R11-P1-105).
 const pickTimingOf = (
   stored: StoredSearchPick,
-): Pick<SearchPick, 'decidedAt' | 'repicked' | 'firstRepickFailure'> => ({
+): Pick<SearchPick, 'decidedAt' | 'repicked' | 'repickFailure'> => ({
   ...(stored.decidedAt === undefined
     ? {}
     : { decidedAt: new Date(stored.decidedAt) }),
   ...(stored.repicked ? { repicked: true } : {}),
-  ...(stored.firstRepickFailure === undefined
+  ...(stored.repickFailure === undefined
     ? {}
-    : { firstRepickFailure: new Date(stored.firstRepickFailure) }),
+    : {
+        repickFailure: {
+          since: new Date(stored.repickFailure.since),
+          ...(stored.repickFailure.lastingSince === undefined
+            ? {}
+            : { lastingSince: new Date(stored.repickFailure.lastingSince) }),
+          last: new Date(stored.repickFailure.last),
+        },
+      }),
 });
 
 const storedTimingOf = (
   pick: SearchPick,
-): Pick<StoredSearchPick, 'decidedAt' | 'repicked' | 'firstRepickFailure'> => ({
+): Pick<StoredSearchPick, 'decidedAt' | 'repicked' | 'repickFailure'> => ({
   ...(pick.decidedAt === undefined
     ? {}
     : { decidedAt: pick.decidedAt.toISOString() }),
   ...(pick.repicked ? { repicked: true } : {}),
-  ...(pick.firstRepickFailure === undefined
+  ...(pick.repickFailure === undefined
     ? {}
-    : { firstRepickFailure: pick.firstRepickFailure.toISOString() }),
+    : {
+        repickFailure: {
+          since: pick.repickFailure.since.toISOString(),
+          ...(pick.repickFailure.lastingSince === undefined
+            ? {}
+            : { lastingSince: pick.repickFailure.lastingSince.toISOString() }),
+          last: pick.repickFailure.last.toISOString(),
+        },
+      }),
 });
 
 export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>

@@ -4,7 +4,7 @@ import {
   type WaitTurn,
   waitTurnOf,
 } from '@replays/domain/services/waiting-picks';
-import type { StationSearchView } from '@replays/domain/views/station-search.view';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const NONE: WaitTurn = {
@@ -21,7 +21,7 @@ const NONE: WaitTurn = {
  */
 export const repickTurnAt = async (
   stationId: StationId,
-  candidates: readonly StationSearchView[],
+  candidates: readonly StationSearchRead[],
   searches: SearchRepository,
   pullRequests: ConfigPullRequestRepository,
 ): Promise<WaitTurn> => {

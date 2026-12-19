@@ -153,7 +153,7 @@ import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.v
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import type { StationSearchView } from '@replays/domain/views/station-search.view';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -222,7 +222,7 @@ export const pullRequestRowOf = (
 };
 
 // As the repository reads them: a pick that waits, one superseded before R11-P1-105, or one made again.
-const repickCandidate = (each: StationSearchView): boolean =>
+const repickCandidate = (each: StationSearchRead): boolean =>
   each.state === 'finished' &&
   (each.pick?.outcome === 'picked'
     ? each.pick.repicked === true
@@ -991,18 +991,18 @@ export class InMemoryReplays {
       ),
     repickCandidates: async () =>
       [...this.searches.values()]
-        .map((each) => each.stationSearchView)
+        .map((each) => each.stationSearchRead)
         .filter(repickCandidate),
     repickCandidatesAt: async (stationId) =>
       [...this.searches.values()]
-        .map((each) => each.stationSearchView)
+        .map((each) => each.stationSearchRead)
         .filter(
           (each) => repickCandidate(each) && each.stationId.equals(stationId),
         ),
     picksAtStation: async (stationId) =>
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
-        .map((each) => each.stationSearchView),
+        .map((each) => each.stationSearchRead),
     advancing: async () =>
       [...this.searches.values()].filter(
         (each) =>

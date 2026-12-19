@@ -37,7 +37,16 @@ describe('a stored search pick', () => {
       outcome: 'declined',
       reason: 'pull-request-open',
       decidedAt,
-      firstRepickFailure: decidedAt,
+      repickFailure: {
+        since: decidedAt,
+        lastingSince: decidedAt,
+        last: decidedAt,
+      },
+    } as const;
+    const unread = {
+      outcome: 'declined',
+      reason: 'pull-request-open',
+      repickFailure: { since: decidedAt, last: decidedAt },
     } as const;
 
     expect(storedPick(again)).toEqual({
@@ -48,6 +57,7 @@ describe('a stored search pick', () => {
     });
     expect(pickOf(storedPick(again))).toEqual(again);
     expect(pickOf(storedPick(waits))).toEqual(waits);
+    expect(pickOf(storedPick(unread))).toEqual(unread);
     expect(pickOf({ outcome: 'declined', reason: 'superseded' })).toEqual({
       outcome: 'declined',
       reason: 'superseded',

@@ -47,9 +47,23 @@ export type SearchPick = (
   readonly decidedAt?: Date;
   // Made again after it waited for another config pull request: its config pull request is to open (R11-P1-105).
   readonly repicked?: boolean;
-  // A pick that waits: since when Spotlight could not make it again, while it has not since (R11-P1-105).
-  readonly firstRepickFailure?: Date;
+  // A pick that waits: the tries to make it again that failed, while none has worked since (R11-P1-105).
+  readonly repickFailure?: RepickFailure;
 };
+
+/**
+ * The tries to make a waiting pick again that failed one after the other.
+ * A long gap between two of them means nothing was tried, as another config
+ * pull request was open: the tries after it count from the start again.
+ */
+export interface RepickFailure {
+  // The first failed try.
+  readonly since: Date;
+  // The first failed try whose error does not clear by itself; absent while each error cleared by itself.
+  readonly lastingSince?: Date;
+  // The last failed try.
+  readonly last: Date;
+}
 
 // A candidate whose config a person closed before, while the live config stays the same, is not handed back to them.
 export const declinedWith = (

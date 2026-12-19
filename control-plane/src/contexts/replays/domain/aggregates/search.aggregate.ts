@@ -99,6 +99,7 @@ import {
 } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type {
+  RepickFailure,
   SearchPick,
   SearchPickDecline,
 } from '@replays/domain/value-objects/search-pick';
@@ -117,7 +118,7 @@ import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger
 import type { SeedCandidate } from '@replays/domain/value-objects/seed-candidate.vo';
 import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import type { StationSearchView } from '@replays/domain/views/station-search.view';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -134,6 +135,30 @@ const STALLED_AFTER = 2;
 
 // How long Spotlight tries to make a waiting pick again, while each try fails, before it ends it: longer than a host outage (R11-P1-105).
 const REPICK_FAILING_MS = 3 * 24 * 60 * 60 * 1000;
+// The same, while each error clears by itself, as signals not read yet: longer, but a station that waits for it still gets an end.
+const REPICK_CLEARING_MS = 14 * 24 * 60 * 60 * 1000;
+// A longer gap between two failed tries than the hourly passes leave: nothing was tried in between, so the tries count from the start again.
+const REPICK_GAP_MS = 2 * 60 * 60 * 1000;
+
+// The failed tries to make a waiting pick again, with one more at `at`.
+const repickFailureOf = (
+  before: RepickFailure | undefined,
+  at: Date,
+  lasting: boolean,
+): RepickFailure => {
+  const kept =
+    before !== undefined &&
+    at.getTime() - before.last.getTime() <= REPICK_GAP_MS
+      ? before
+      : undefined;
+  const lastingSince = kept?.lastingSince ?? (lasting ? at : undefined);
+
+  return {
+    since: kept?.since ?? at,
+    ...(lastingSince === undefined ? {} : { lastingSince }),
+    last: at,
+  };
+};
 
 const REFLECTION_AND_ONE_MORE = 2;
 
@@ -2473,7 +2498,7 @@ export class Search extends EventRecorder {
     );
   }
 
-  get stationSearchView(): StationSearchView {
+  get stationSearchRead(): StationSearchRead {
     return {
       searchId: this.id,
       stationId: this.station.stationId,
@@ -2522,12 +2547,12 @@ export class Search extends EventRecorder {
           stage: { ...stage, pick: { ...pick, decidedAt: at } },
         });
       }
-      if (stage.pick?.firstRepickFailure === undefined) {
+      if (stage.pick?.repickFailure === undefined) {
         return this;
       }
 
       // Made again without an error: it fails no more.
-      const { firstRepickFailure: _cleared, ...waiting } = stage.pick;
+      const { repickFailure: _cleared, ...waiting } = stage.pick;
 
       return this.with({ stage: { ...stage, pick: waiting } });
     }
@@ -2581,10 +2606,11 @@ export class Search extends EventRecorder {
 
   /**
    * A pick that waits could not be made again: an error stopped it. It stays
-   * a result to come for its station while it fails for less than 3 days;
-   * then it ends, so the station takes new searches again (R11-P1-105).
+   * a result to come for its station while it fails for less than 3 days, or
+   * 14 days while each error clears by itself (lasting false); then it ends,
+   * so the station takes new searches again (R11-P1-105).
    */
-  repickFailed(at: Date): Search {
+  repickFailed(at: Date, lasting: boolean): Search {
     const { stage } = this.state;
 
     if (
@@ -2596,9 +2622,12 @@ export class Search extends EventRecorder {
       );
     }
 
-    const first = stage.pick?.firstRepickFailure ?? at;
+    const failure = repickFailureOf(stage.pick?.repickFailure, at, lasting);
+    const failing = (since: Date | undefined, ms: number) =>
+      since !== undefined && at.getTime() - since.getTime() >= ms;
 
-    return at.getTime() - first.getTime() >= REPICK_FAILING_MS
+    return failing(failure.lastingSince, REPICK_FAILING_MS) ||
+      failing(failure.since, REPICK_CLEARING_MS)
       ? this.with({
           stage: {
             ...stage,
@@ -2612,7 +2641,7 @@ export class Search extends EventRecorder {
       : this.with({
           stage: {
             ...stage,
-            pick: stage.pick && { ...stage.pick, firstRepickFailure: first },
+            pick: stage.pick && { ...stage.pick, repickFailure: failure },
           },
         });
   }

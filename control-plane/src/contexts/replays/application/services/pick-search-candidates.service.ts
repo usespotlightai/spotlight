@@ -50,7 +50,7 @@ import {
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
-import type { StationSearchView } from '@replays/domain/views/station-search.view';
+import type { StationSearchRead } from '@replays/domain/value-objects/station-search-read';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -75,7 +75,7 @@ type PickRound = 'first' | 'unproven' | 'waited';
 // How often one pass makes a pick that waited again at a station: once more after a turn that ended in another decline, and no more, so it cannot loop.
 const REPICK_PASSES = 2;
 
-// An error that clears by itself: the pattern's signals are not read yet, or another change saved the same search, candidate or config pull request first.
+// An error that clears by itself: the pattern's signals are not read yet, or another change saved the same search, candidate or config pull request first. It counts against the pick for longer (Search.repickFailed).
 const transient = (error: unknown): boolean =>
   error instanceof PatternSignalsUnreadError ||
   error instanceof SearchVersionConflictError ||
@@ -110,8 +110,8 @@ export class PickSearchCandidates implements PendingJobsPort {
     }
   }
 
-  gateSettled(searchId: SearchId): Promise<void> {
-    return this.pickFor(searchId, 'first');
+  async gateSettled(searchId: SearchId): Promise<void> {
+    await this.pickFor(searchId, 'first');
   }
 
   // A config pull request merged, closed or failed: the pick that waited for it at its station is made again, on the live config as it is now.
@@ -182,7 +182,7 @@ export class PickSearchCandidates implements PendingJobsPort {
   // At a station where no config pull request is open or to open, the pick that has its turn is made again; one another search outranks ends as superseded (waitTurnOf). A turn that ends in another decline gives the next pick its turn in the same pass.
   private async pickWaitingAt(
     stationId: StationId,
-    candidates: readonly StationSearchView[],
+    candidates: readonly StationSearchRead[],
   ): Promise<void> {
     let atStation = candidates;
 
@@ -199,9 +199,9 @@ export class PickSearchCandidates implements PendingJobsPort {
   // Makes the pick that has its turn again; true only once it ended in a decline other than another wait, so the next pick can have its turn.
   private async repickTurnOf(
     stationId: StationId,
-    candidates: readonly StationSearchView[],
+    candidates: readonly StationSearchRead[],
   ): Promise<boolean> {
-    let turn: StationSearchView | null = null;
+    let turn: StationSearchRead | null = null;
 
     try {
       const found = await repickTurnAt(
@@ -235,9 +235,7 @@ export class PickSearchCandidates implements PendingJobsPort {
       if (!turn) {
         return false;
       }
-      await this.pickFor(turn.searchId, 'waited');
-
-      const pick = (await this.searches.find(turn.searchId))?.pick;
+      const pick = await this.pickFor(turn.searchId, 'waited');
 
       return (
         pick?.outcome === 'declined' && pick.reason !== 'pull-request-open'
@@ -247,22 +245,26 @@ export class PickSearchCandidates implements PendingJobsPort {
         { err: error, stationId: stationId.value },
         'A pick that waited for another config pull request could not be made again. Spotlight tries again later.',
       );
-      // An error that clears by itself does not count against the pick.
-      if (turn && !transient(error)) {
-        await this.repickFailed(turn.searchId);
+      if (turn) {
+        await this.repickFailed(turn.searchId, !transient(error));
       }
 
       return false;
     }
   }
 
-  private async repickFailed(searchId: SearchId): Promise<void> {
+  private async repickFailed(
+    searchId: SearchId,
+    lasting: boolean,
+  ): Promise<void> {
     try {
       await this.transaction.inTransaction(async () => {
         const locked = await this.searches.locked(searchId);
 
         if (locked && (locked.waitsForPullRequest || locked.isSuperseded)) {
-          await this.searches.save(locked.repickFailed(this.clock.now()));
+          await this.searches.save(
+            locked.repickFailed(this.clock.now(), lasting),
+          );
         }
       });
     } catch (error) {
@@ -273,7 +275,11 @@ export class PickSearchCandidates implements PendingJobsPort {
     }
   }
 
-  private async pickFor(searchId: SearchId, round: PickRound): Promise<void> {
+  // The pick the search has after this round; null when it did not pick, or reopened its gate (a).
+  private async pickFor(
+    searchId: SearchId,
+    round: PickRound,
+  ): Promise<SearchPick | null> {
     const picks = (search: Search | null): search is Search => {
       if (search === null) {
         return false;
@@ -295,7 +301,7 @@ export class PickSearchCandidates implements PendingJobsPort {
     const seen = await this.searches.find(searchId);
 
     if (!picks(seen)) {
-      return;
+      return null;
     }
 
     const standard = await this.healths.standardAt(seen.station);
@@ -347,11 +353,11 @@ export class PickSearchCandidates implements PendingJobsPort {
         ? await this.configs.live(seen.station.lineId, seen.station.stationId)
         : null;
 
-    await this.transaction.inTransaction(async () => {
+    return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(searchId);
 
       if (!picks(search)) {
-        return;
+        return null;
       }
 
       const outcomes = (await this.replays.ofSearch(search.id)).map((each) =>
@@ -421,16 +427,21 @@ export class PickSearchCandidates implements PendingJobsPort {
         await this.searches.save(
           search.gateReopened(gateTerms, kept, this.clock.now()),
         );
-        return;
+        return null;
       }
       // Looked at once: a decline that stays one is said as the pick reads it now, so it is not looked at again.
       if (round === 'unproven') {
-        if (pick.outcome === 'declined') {
-          await this.searches.save(
-            search.declineRestated({ ...pick, proofs }, this.clock.now()),
-          );
+        if (pick.outcome !== 'declined') {
+          return search.pick;
         }
-        return;
+
+        const restated = search.declineRestated(
+          { ...pick, proofs },
+          this.clock.now(),
+        );
+
+        await this.searches.save(restated);
+        return restated.pick;
       }
 
       const chosen: SearchPick = { ...(route ?? pick), proofs };
@@ -445,10 +456,13 @@ export class PickSearchCandidates implements PendingJobsPort {
         if (again !== search) {
           await this.searches.save(again);
         }
-        return;
+        return again.pick;
       }
 
-      await this.searches.save(search.picked(chosen, this.clock.now()));
+      const picked = search.picked(chosen, this.clock.now());
+
+      await this.searches.save(picked);
+      return picked.pick;
     });
   }
 

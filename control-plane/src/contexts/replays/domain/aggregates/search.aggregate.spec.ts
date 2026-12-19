@@ -172,7 +172,8 @@ const stalled = (
     searching(aSearch({ budget }), runIds),
   );
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 describe('Search', () => {
   describe('starting', () => {
@@ -2064,7 +2065,22 @@ describe('Search', () => {
       );
     });
 
-    it('keeps a pick that waits while it could not be made again for less than 3 days, and clears that once it is made again (R11-P1-105)', () => {
+    // A pick that waits, and fails to be made again on each hourly pass from one time to another.
+    const failingHourly = (
+      search: Search,
+      from: number,
+      to: number,
+      lasting = true,
+    ): Search => {
+      let failing = search;
+
+      for (let at = from; at <= to; at += HOUR) {
+        failing = failing.repickFailed(later(at), lasting);
+      }
+
+      return failing;
+    };
+    const waitingPick = (): Search => {
       const waiting = holdingOutFinished().picked({
         outcome: 'declined',
         reason: 'pull-request-open',
@@ -2072,48 +2088,83 @@ describe('Search', () => {
 
       waiting.pullEvents();
 
-      const failing = waiting
-        .repickFailed(later(1))
-        .repickFailed(later(3 * DAY - 2));
+      return waiting;
+    };
+
+    it('keeps a pick that waits while it could not be made again for less than 3 days, and clears that once it is made again (R11-P1-105)', () => {
+      const failing = failingHourly(waitingPick(), HOUR, 3 * DAY);
 
       expect(failing.waitsForPullRequest).toBe(true);
-      expect(failing.pick?.firstRepickFailure).toEqual(later(1));
+      expect(failing.pick?.repickFailure).toEqual({
+        since: later(HOUR),
+        lastingSince: later(HOUR),
+        last: later(3 * DAY),
+      });
       expect(failing.pullEvents()).toEqual([]);
 
       const again = failing.repicked(
         { outcome: 'declined', reason: 'pull-request-open' },
         null,
-        later(3 * DAY - 1),
+        later(3 * DAY + 1),
       );
 
       expect(again.waitsForPullRequest).toBe(true);
-      expect(again.pick?.firstRepickFailure).toBeUndefined();
+      expect(again.pick?.repickFailure).toBeUndefined();
       expect(again.pullEvents()).toEqual([]);
     });
 
     it('ends a pick that waits once it could not be made again for 3 days, so its station takes new searches again (R11-P1-105)', () => {
-      const waiting = holdingOutFinished().picked({
-        outcome: 'declined',
-        reason: 'pull-request-open',
-      });
-
-      waiting.pullEvents();
-
-      const ended = waiting
-        .repickFailed(later(1))
-        .repickFailed(later(3 * DAY + 1));
+      const ended = failingHourly(waitingPick(), HOUR, 3 * DAY + HOUR);
 
       expect(ended.pick).toMatchObject({
         outcome: 'declined',
         reason: 'repick-failed',
-        decidedAt: later(3 * DAY + 1),
+        decidedAt: later(3 * DAY + HOUR),
       });
       expect(ended.pullEvents()).toEqual([
         new SearchPickDeclined(SEARCH_ID, ended.workspaceId, 'repick-failed'),
       ]);
-      expect(() => ended.repickFailed(later(3 * DAY + 2))).toThrow(
+      expect(() => ended.repickFailed(later(3 * DAY + 2 * HOUR), true)).toThrow(
         InvalidSearchError,
       );
+    });
+
+    it('counts the failed tries from the start again after a gap with no try, as while another config pull request stayed open (R11-P1-105)', () => {
+      // One failed try, then 3 days with no turn, then a failed try again.
+      const failing = waitingPick()
+        .repickFailed(later(HOUR), true)
+        .repickFailed(later(3 * DAY + 2 * HOUR), true);
+
+      expect(failing.waitsForPullRequest).toBe(true);
+      expect(failing.pick?.repickFailure).toEqual({
+        since: later(3 * DAY + 2 * HOUR),
+        lastingSince: later(3 * DAY + 2 * HOUR),
+        last: later(3 * DAY + 2 * HOUR),
+      });
+    });
+
+    it('ends a pick that waits after 14 days of errors that clear by themselves, and after 3 days from the first that does not (R11-P1-105)', () => {
+      const clearing = failingHourly(waitingPick(), HOUR, 14 * DAY, false);
+
+      expect(clearing.waitsForPullRequest).toBe(true);
+      expect(clearing.pick?.repickFailure).toEqual({
+        since: later(HOUR),
+        last: later(14 * DAY),
+      });
+      expect(
+        clearing.repickFailed(later(14 * DAY + HOUR), false).pick,
+      ).toMatchObject({ reason: 'repick-failed' });
+
+      const lasting = failingHourly(
+        failingHourly(waitingPick(), HOUR, 5 * DAY, false),
+        5 * DAY + HOUR,
+        8 * DAY,
+      );
+
+      expect(lasting.waitsForPullRequest).toBe(true);
+      expect(
+        lasting.repickFailed(later(8 * DAY + HOUR), false).pick,
+      ).toMatchObject({ reason: 'repick-failed' });
     });
 
     it('lets a person take the best candidate it left to a person, and no other decline (R11-P3-25)', () => {
