@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"usespotlight.ai/data-plane/host/internal/sandbox"
+	"usespotlight.ai/data-plane/host/internal/unixsocket"
 	"usespotlight.ai/data-plane/protocol"
 )
 
@@ -329,7 +329,7 @@ func (c *sandboxCopy) serve(log *slog.Logger) error {
 		return fmt.Errorf("clear the host socket: %w", err)
 	}
 
-	listener, err := net.Listen("unix", socket)
+	listener, err := unixsocket.Listen(socket)
 	if err != nil {
 		return fmt.Errorf("serve the host socket: %w", err)
 	}
