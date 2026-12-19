@@ -7,6 +7,7 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -32,6 +33,7 @@ import type {
   ResolvedTool,
   TaskToolContext,
   ToolContext,
+  ToolReconciliation,
 } from '@work/application/ports/integration-tools.port';
 import type {
   BeforeHookEvent,
@@ -52,6 +54,7 @@ import { BuiltInTools } from '@work/application/services/built-in-tools.service'
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import type { IntegrationToolResolver } from '@work/application/services/integration-tools.service';
 import { RunCatalog } from '@work/application/services/run-catalog.service';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import {
   aChatDispatch,
   aTrialDispatch,
@@ -315,6 +318,8 @@ const using = (
     failing?: boolean | 'without-an-answer';
     effectKey?: string;
     effects?: InMemoryEffects;
+    openingUnanswered?: boolean;
+    reconciliation?: ToolReconciliation;
     changedWhileCalling?: boolean;
     movedOnWhileCalling?: boolean;
     decision?: HookDecision;
@@ -411,8 +416,16 @@ const using = (
         tool: PULL_REQUEST,
         call: async (context, inputs) => {
           called.push({ tool: PULL_REQUEST.value, context, inputs });
+          if (over.openingUnanswered) {
+            throw new UpstreamError(
+              'GitHub would not open it',
+              'Server Error',
+              502,
+            );
+          }
           return 'https://github.com/acme/widgets/pull/7';
         },
+        reconcile: async () => over.reconciliation ?? { kind: 'unknown' },
       },
       {
         tool: PROPOSE_TASK,
@@ -1488,6 +1501,72 @@ describe('UseToolHandler', () => {
 
       expect(called).toHaveLength(2);
       expect(effects.rows.size).toBe(0);
+    });
+  });
+
+  describe('a pull request whose opening Spotlight did not learn the outcome of (R11-P2-96)', () => {
+    const OPENED = {
+      output: 'https://github.com/acme/widgets/pull/7',
+      actingAs: null,
+    };
+
+    const unanswered = async () => {
+      const first = using(claimed(), { openingUnanswered: true });
+
+      await expect(first.useTool('pull-request')).rejects.toThrow(
+        'Server Error',
+      );
+
+      return first.effects;
+    };
+
+    it('answers with the one GitHub has open from the branch, and opens none', async () => {
+      const effects = await unanswered();
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'took-effect', output: OPENED.output },
+      });
+
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.called).toEqual([]);
+      expect(retried.recorded).toHaveLength(1);
+    });
+
+    it('opens it where GitHub has none from the branch', async () => {
+      const effects = await unanswered();
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'no-effect' },
+      });
+
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.called).toHaveLength(1);
+    });
+
+    it('stays unknown, and opens none, while GitHub cannot be reached', async () => {
+      const effects = await unanswered();
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'unknown' },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+        message: expect.stringContaining(
+          'Spotlight did not learn how it ended',
+        ) as unknown,
+      });
+      expect(retried.called).toEqual([]);
+    });
+
+    it('opens it once a person cleared the unknown outcome of the run', async () => {
+      const effects = await unanswered();
+      await effects.releaseStarted(RunEffectScopes.ofRun(RunId.of('run_1')));
+      const retried = using(claimed(), { effects });
+
+      await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.called).toHaveLength(1);
     });
   });
 

@@ -1,3 +1,4 @@
+import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -22,6 +23,7 @@ const TASK = TaskId.of('task_1');
 
 const takingUp = (takesUp = true) => {
   const runs = recordingRuns();
+  const effects = new InMemoryEffects();
   const dispatches = partial<DispatchRepository>({
     find: async () => null,
   });
@@ -37,13 +39,26 @@ const takingUp = (takesUp = true) => {
     dispatches,
     partial<LineMapsPort>({ findByStation: async () => null }),
     resumingWith(runs, dispatches),
+    effects,
   );
 
-  return { handler, runs };
+  return { handler, runs, effects };
 };
 
-const answered = (turn: AwaitedTurn | null) =>
-  new TaskAnswered(TASK, WorkspaceId.of('ws_1'), RUN, turn);
+const answered = (turn: AwaitedTurn | null, clearsUnknownOutcomes = false) =>
+  new TaskAnswered(
+    TASK,
+    WorkspaceId.of('ws_1'),
+    RUN,
+    turn,
+    clearsUnknownOutcomes,
+  );
+
+const OPENING = {
+  scope: 'run:run_1:tool:pull-request',
+  key: null,
+  request: { title: 'Fix the queue' },
+};
 
 describe('TakeUpAnsweredRun', () => {
   it('resumes the turn an answer was to (R7)', async () => {
@@ -97,5 +112,55 @@ describe('TakeUpAnsweredRun', () => {
     await handler.on(answered(AwaitedTurn.of(RUN, 1)));
 
     expect(runs.resume).not.toHaveBeenCalled();
+  });
+
+  describe('a call of the run whose outcome Spotlight did not learn (R11-P2-96)', () => {
+    it('is cleared by the answer of a person, so the run may call again', async () => {
+      const { handler, effects } = takingUp();
+      await effects.claim(OPENING);
+
+      await handler.on(answered(null, true));
+
+      await expect(effects.find(OPENING)).resolves.toEqual({ state: 'none' });
+    });
+
+    it('is cleared though the run still runs and hears the answer itself', async () => {
+      const { handler, effects, runs } = takingUp(false);
+      await effects.claim(OPENING);
+
+      await handler.on(answered(null, true));
+
+      await expect(effects.find(OPENING)).resolves.toEqual({ state: 'none' });
+      expect(runs.resume).not.toHaveBeenCalled();
+    });
+
+    it('stays for an answer that clears nothing', async () => {
+      const { handler, effects } = takingUp();
+      await effects.claim(OPENING);
+
+      await handler.on(answered(null, false));
+
+      await expect(effects.find(OPENING)).resolves.toEqual({
+        state: 'started',
+      });
+    });
+
+    it('stays for another run, and a settled call stays settled', async () => {
+      const { handler, effects } = takingUp();
+      const other = { ...OPENING, scope: 'run:run_10:tool:pull-request' };
+      const settled = { ...OPENING, request: { title: 'Fix the docs' } };
+      await effects.claim(other);
+      await effects.claim(settled);
+      await effects.settle(settled, {
+        url: 'https://github.com/acme/widgets/pull/7',
+      });
+
+      await handler.on(answered(null, true));
+
+      await expect(effects.find(other)).resolves.toEqual({ state: 'started' });
+      await expect(effects.find(settled)).resolves.toMatchObject({
+        state: 'settled',
+      });
+    });
   });
 });

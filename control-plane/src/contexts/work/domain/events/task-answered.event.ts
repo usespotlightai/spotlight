@@ -12,5 +12,7 @@ export class TaskAnswered implements DomainEvent {
     readonly workspaceId: WorkspaceId,
     readonly currentRunId: RunId,
     readonly awaitedTurn: AwaitedTurn | null,
+    // Whether the answer clears the calls of the run whose outcome Spotlight did not learn.
+    readonly clearsUnknownOutcomes: boolean,
   ) {}
 }

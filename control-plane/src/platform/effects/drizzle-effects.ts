@@ -81,6 +81,17 @@ export class DrizzleEffects implements EffectsPort {
       .where(and(matching(effect), eq(effectTable.state, 'started')));
   }
 
+  async releaseStarted(scopePrefix: string): Promise<void> {
+    await this.root
+      .delete(effectTable)
+      .where(
+        and(
+          sql`starts_with(${effectTable.scope}, ${scopePrefix})`,
+          eq(effectTable.state, 'started'),
+        ),
+      );
+  }
+
   async prune(before: Date, limit: number): Promise<number> {
     const old = this.root
       .select({ scope: effectTable.scope, key: effectTable.key })

@@ -140,6 +140,51 @@ export class OpenPullRequest {
     });
   }
 
+  /** Settles an opening whose outcome Spotlight did not learn: the pull request GitHub has open from the task's branch, or null for none. GitHub not answering throws. */
+  async reconcile(
+    target: PullRequestFor,
+    named: string | null,
+  ): Promise<OpenedPullRequest | null> {
+    const task = await this.found(target.taskId);
+    const line = await this.lines.findByStation(target.stationId);
+
+    if (!line) {
+      throw new UnknownStationError(target.stationId.value);
+    }
+
+    const repository = line.opening(
+      named === null ? null : RepositoryName.of(named),
+    );
+    const known = task.pullRequestIn(repository);
+
+    if (known) {
+      return { url: known.value };
+    }
+
+    const newest = await this.pullRequests.newestFromBranch(
+      task.workspaceId,
+      repository,
+      task.branch.value,
+    );
+
+    return this.transaction.inTransaction(async () => {
+      const current = await this.found(target.taskId);
+      const reconciled = current.reconcileOpening(
+        target.runId,
+        repository,
+        newest && { url: newest.url, open: newest.state === 'open' },
+        this.clock.now(),
+        line,
+      );
+
+      if (reconciled.task !== current) {
+        await this.tasks.save(reconciled.task);
+      }
+
+      return reconciled.pullRequest && { url: reconciled.pullRequest.value };
+    });
+  }
+
   /** Opens a pull request GitHub's API limit held, once due; GitHub refusing it again holds it until the next reset. */
   async openHeld(hold: PullRequestOpeningHold): Promise<void> {
     const task = await this.tasks.find(hold.taskId);

@@ -1285,6 +1285,30 @@ export class Task extends EventRecorder {
     return this.ownedPullRequest(url, at, line);
   }
 
+  /** Settles an opening whose outcome Spotlight did not learn, from the newest pull request GitHub has from the task's branch: an open one is the run's opening, and none means nothing opened. */
+  reconcileOpening(
+    by: RunId,
+    repository: Repository,
+    newest: { readonly url: PullRequestUrl; readonly open: boolean } | null,
+    at: Date,
+    line: LineMap,
+  ): { readonly task: Task; readonly pullRequest: PullRequestUrl | null } {
+    const known = this.pullRequestIn(repository);
+
+    if (known) {
+      return { task: this, pullRequest: known };
+    }
+
+    if (!newest?.open || !newest.url.repository?.equals(repository)) {
+      return { task: this, pullRequest: null };
+    }
+
+    return {
+      task: this.recordPullRequest(by, newest.url, at, line),
+      pullRequest: newest.url,
+    };
+  }
+
   /** Whether Spotlight still opens the pull request GitHub's API limit kept a run from opening in the repository: not once the task finished, reviews another's, or has one there. */
   takesHeldPullRequestIn(repository: Repository): boolean {
     return (
@@ -3591,6 +3615,11 @@ export class Task extends EventRecorder {
           this.workspaceId,
           this.currentRunId,
           this.awaitedTurn,
+          // Only a person who answers a question clears them. An approval or a connection answers only what it asks for.
+          newNote.voice.isPerson &&
+            by !== null &&
+            !asking?.approval &&
+            !asking?.connectionAsk,
         ),
       );
     }

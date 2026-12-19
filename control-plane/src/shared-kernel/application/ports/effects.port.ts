@@ -24,4 +24,7 @@ export interface EffectsPort {
   settle(effect: Effect, result: unknown): Promise<void>;
 
   release(effect: Effect): Promise<void>;
+
+  // Releases each started effect whose scope starts with the prefix. Settled effects stay.
+  releaseStarted(scopePrefix: string): Promise<void>;
 }

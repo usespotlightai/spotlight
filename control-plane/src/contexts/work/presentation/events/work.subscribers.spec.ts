@@ -115,6 +115,7 @@ describe('workSubscribers', () => {
       WorkspaceId.of('ws_1'),
       RunId.of('run_1'),
       null,
+      true,
     );
 
     await taking?.handle(answered, anOutboxRecord());

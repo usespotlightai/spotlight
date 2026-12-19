@@ -213,7 +213,7 @@ describe('a task put to a person by its current run', () => {
     expect(received.awaitingReview).toBe(false);
     expect(received.notes[1]?.kind).toBe('answered');
     expect(received.pullEvents()).toContainEqual(
-      new TaskAnswered(received.id, received.workspaceId, RUN, null),
+      new TaskAnswered(received.id, received.workspaceId, RUN, null, true),
     );
   });
 
@@ -267,10 +267,18 @@ describe('a task put to a person by its current run', () => {
     const task = answer(paused());
 
     expect(task.pullEvents()).toContainEqual(
-      new TaskAnswered(task.id, task.workspaceId, RUN, null),
+      new TaskAnswered(task.id, task.workspaceId, RUN, null, true),
     );
     expect(task.takesUp(RUN)).toBe(true);
     expect(paused().takesUp(RUN)).toBe(false);
+  });
+
+  it('clears the calls of its run whose outcome Spotlight did not learn with the answer of a person (R11-P2-96)', () => {
+    expect(
+      answer(paused())
+        .pullEvents()
+        .find((each) => each instanceof TaskAnswered)?.clearsUnknownOutcomes,
+    ).toBe(true);
   });
 
   it('passes an answer its run never received to the next run’s briefing once it leaves its run', () => {

@@ -1,7 +1,11 @@
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
-import type { TaskToolContext } from '@work/application/ports/integration-tools.port';
+import type {
+  TaskToolContext,
+  ToolReconciliation,
+} from '@work/application/ports/integration-tools.port';
 import { pullRequestHeld } from '@work/application/rendering/pull-request-held';
 import type { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import type { TaskRunProposer } from '@work/application/services/task-run-proposer';
@@ -48,6 +52,30 @@ export class PullRequestToolUse implements BuiltInToolUse<TaskToolContext> {
       url: opened.url,
       rest: await this.rest(context, restTitle, opened.url),
     };
+  }
+
+  // Only GitHub not answering leaves the outcome unknown.
+  async reconcile(
+    context: TaskToolContext,
+    inputs: ToolInputs,
+  ): Promise<ToolReconciliation> {
+    const { runId, taskId, stationId } = context;
+
+    try {
+      const found = await this.opening.reconcile(
+        { runId, taskId, stationId },
+        inputs.text('repository')?.trim() ?? null,
+      );
+
+      return found
+        ? { kind: 'took-effect', output: { url: found.url } }
+        : { kind: 'no-effect' };
+    } catch (error) {
+      if (error instanceof UpstreamError) {
+        return { kind: 'unknown' };
+      }
+      throw error;
+    }
   }
 
   // The pull request is open by now, so a rest that cannot be proposed is said, not thrown.

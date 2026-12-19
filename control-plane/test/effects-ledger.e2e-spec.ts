@@ -98,6 +98,26 @@ describe('the effects ledger', () => {
     });
   });
 
+  it('frees the started effects under a scope prefix, and keeps the settled ones and the other scopes', async () => {
+    next += 1;
+    const run = `run:run_${next}:`;
+    const started = anEffect({ scope: `${run}tool:pull-request` });
+    const settled = anEffect({ scope: `${run}review-comment-reply` });
+    const longer = anEffect({ scope: `run:run_${next}0:tool:pull-request` });
+    await effects.claim(started);
+    await effects.claim(settled);
+    await effects.settle(settled, 'done');
+    await effects.claim(longer);
+
+    await effects.releaseStarted(run);
+
+    await expect(effects.find(started)).resolves.toEqual({ state: 'none' });
+    await expect(effects.find(settled)).resolves.toMatchObject({
+      state: 'settled',
+    });
+    await expect(effects.find(longer)).resolves.toEqual({ state: 'started' });
+  });
+
   it('keeps a claim and a settle that a transaction around them rolls back', async () => {
     const effect = anEffect();
 

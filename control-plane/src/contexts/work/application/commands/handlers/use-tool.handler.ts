@@ -3,6 +3,7 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type {
+  Effect,
   EffectRecord,
   EffectsPort,
 } from '@shared-kernel/application/ports/effects.port';
@@ -18,6 +19,7 @@ import { ToolAlreadyUsedError } from '@work/application/errors/tool-already-used
 import { ToolMayHaveTakenEffectError } from '@work/application/errors/tool-may-have-taken-effect.error';
 import { ToolActingAsMapper } from '@work/application/mappers/tool-acting-as.mapper';
 import type { ToolCallResultDto } from '@work/application/ports/integration-tool-calls.port';
+import type { ResolvedTool } from '@work/application/ports/integration-tools.port';
 import type {
   HookDecision,
   LifecycleHooksPort,
@@ -27,6 +29,7 @@ import type {
   TaskViewsPort,
 } from '@work/application/ports/task-views.port';
 import type { ToolUsesPort } from '@work/application/ports/tool-uses.port';
+import { RunEffectScopes } from '@work/application/services/run-effect-scopes';
 import type { RunWorks } from '@work/application/services/run-works.service';
 import { ToolCallFailures } from '@work/application/services/tool-call-failures';
 import type { ToolSources } from '@work/application/services/tool-sources.service';
@@ -139,13 +142,17 @@ export class UseToolHandler implements CommandHandlerPort<
       const effect = declared.readOnly
         ? null
         : {
-            scope: `run:${run.runId.value}:tool:${tool.value}`,
+            scope: RunEffectScopes.ofTool(run.runId, tool),
             key: resolved.effectKey(accepted),
             request: accepted.values,
           };
-      const earlier = effect
+      const found = effect
         ? await this.effects.find(effect)
         : ({ state: 'none' } as const);
+      const earlier =
+        effect && found.state === 'started'
+          ? await this.reconciled(run, tool, resolved, effect, accepted)
+          : found;
 
       if (earlier.state !== 'none') {
         return this.answeredBefore(tool, earlier, resolved.actingAs);
@@ -276,6 +283,45 @@ export class UseToolHandler implements CommandHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  // The tool looks up what the earlier call did: what took effect is the answer, and what took none may be called again.
+  private async reconciled(
+    run: LeasedRunFacts,
+    tool: Tool,
+    resolved: ResolvedTool,
+    effect: Effect,
+    inputs: ToolInputs,
+  ): Promise<EffectRecord> {
+    const reconciliation = resolved.reconcile
+      ? await resolved.reconcile(inputs)
+      : ({ kind: 'unknown' } as const);
+
+    if (reconciliation.kind === 'no-effect') {
+      await this.effects.release(effect);
+
+      return { state: 'none' };
+    }
+
+    if (reconciliation.kind === 'unknown') {
+      return { state: 'started' };
+    }
+
+    await this.effects.settle(effect, reconciliation.output);
+    await this.used(
+      run,
+      tool,
+      inputs,
+      ToolOutput.answered(reconciliation.output),
+      false,
+      resolved.actingAs,
+    );
+
+    return {
+      state: 'settled',
+      result: reconciliation.output,
+      sameRequest: true,
+    };
   }
 
   private answeredBefore(

@@ -1890,6 +1890,59 @@ describe('Task, what it is doing', () => {
       );
     });
 
+    describe('whose outcome Spotlight did not learn (R11-P2-96)', () => {
+      const widgets = Repository.of('acme/widgets');
+      const working = () => added().assignRun(RUN, LINE);
+
+      it('takes the open one GitHub has from its branch as the run’s', () => {
+        const reconciled = working().reconcileOpening(
+          RUN,
+          widgets,
+          { url, open: true },
+          NOW,
+          LINE,
+        );
+
+        expect(reconciled.pullRequest).toEqual(url);
+        expect(reconciled.task.pullRequests).toEqual([url]);
+      });
+
+      it('finds nothing opened where GitHub has none, or only a closed one', () => {
+        const task = working();
+
+        expect(task.reconcileOpening(RUN, widgets, null, NOW, LINE)).toEqual({
+          task,
+          pullRequest: null,
+        });
+        expect(
+          task.reconcileOpening(RUN, widgets, { url, open: false }, NOW, LINE),
+        ).toEqual({ task, pullRequest: null });
+      });
+
+      it('takes none from another repository', () => {
+        const task = working();
+
+        expect(
+          task.reconcileOpening(
+            RUN,
+            Repository.of('acme/docs'),
+            { url, open: true },
+            NOW,
+            LINE,
+          ).pullRequest,
+        ).toBeNull();
+      });
+
+      it('answers with the one it has in the repository already', () => {
+        const owning = working().recordPullRequest(RUN, url, NOW, LINE);
+
+        expect(owning.reconcileOpening(RUN, widgets, null, NOW, LINE)).toEqual({
+          task: owning,
+          pullRequest: url,
+        });
+      });
+    });
+
     describe('that GitHub’s API limit held', () => {
       const widgets = Repository.of('acme/widgets');
 

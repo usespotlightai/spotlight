@@ -63,6 +63,14 @@ export class InMemoryEffects implements EffectsPort {
       this.rows.delete(keyOf(effect));
     }
   }
+
+  async releaseStarted(scopePrefix: string): Promise<void> {
+    for (const [key, row] of this.rows) {
+      if (key.startsWith(scopePrefix) && !row.settled) {
+        this.rows.delete(key);
+      }
+    }
+  }
 }
 
 export class EveryScope {

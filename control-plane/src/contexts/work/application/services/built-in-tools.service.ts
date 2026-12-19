@@ -44,6 +44,10 @@ export class BuiltInTools {
             outcome: 'answered',
             output: await use.call(context, inputs),
           }),
+          reconcile: async (inputs) =>
+            use.reconcile
+              ? use.reconcile(context, inputs)
+              : { kind: 'unknown' },
         }
       : null;
   }

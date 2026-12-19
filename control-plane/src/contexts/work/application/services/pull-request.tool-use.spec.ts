@@ -1,3 +1,4 @@
+import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -211,6 +212,71 @@ describe('PullRequestToolUse', () => {
       ),
     ).resolves.toMatchObject({
       rest: { notProposed: 'The pull request is not open yet.' },
+    });
+  });
+
+  describe('an opening whose outcome Spotlight did not learn (R11-P2-96)', () => {
+    const reconciling = (found: () => Promise<{ url: string } | null>) => {
+      const asked: { target: PullRequestFor; repository: string | null }[] = [];
+      const tool = new PullRequestToolUse(
+        partial<OpenPullRequest>({
+          reconcile: async (
+            target: PullRequestFor,
+            repository: string | null,
+          ) => {
+            asked.push({ target, repository });
+            return found();
+          },
+        }),
+        { proposeRest: async () => 2 },
+      );
+
+      return { tool, asked };
+    };
+
+    it('took effect where GitHub has the pull request, and answers with it', async () => {
+      const { tool, asked } = reconciling(async () => ({
+        url: 'https://github.com/acme/widgets/pull/7',
+      }));
+
+      await expect(
+        tool.reconcile(
+          CONTEXT,
+          ToolInputs.of({ title: 'Fix the queue', repository: ' api ' }),
+        ),
+      ).resolves.toEqual({
+        kind: 'took-effect',
+        output: { url: 'https://github.com/acme/widgets/pull/7' },
+      });
+      expect(asked[0]?.repository).toBe('api');
+    });
+
+    it('took no effect where GitHub has none', async () => {
+      const { tool } = reconciling(async () => null);
+
+      await expect(
+        tool.reconcile(CONTEXT, ToolInputs.of({ title: 'Fix the queue' })),
+      ).resolves.toEqual({ kind: 'no-effect' });
+    });
+
+    it('stays unknown while GitHub cannot be reached', async () => {
+      const { tool } = reconciling(async () => {
+        throw new GitHubUnansweredError('GET /pulls', new Error('timeout'));
+      });
+
+      await expect(
+        tool.reconcile(CONTEXT, ToolInputs.of({ title: 'Fix the queue' })),
+      ).resolves.toEqual({ kind: 'unknown' });
+    });
+
+    it('throws what is not GitHub', async () => {
+      const { tool } = reconciling(async () => {
+        throw new Error('the database is down');
+      });
+
+      await expect(
+        tool.reconcile(CONTEXT, ToolInputs.of({ title: 'Fix the queue' })),
+      ).rejects.toThrow('the database is down');
     });
   });
 });
