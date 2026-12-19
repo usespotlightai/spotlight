@@ -21,8 +21,9 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 // The judge's reasons a draft quotes, the most given first.
 const MOST_REASONS = 3;
 
-// Passed sent-back runs on tasks a theme corrects, at least, before a draft offers its claim.
+// Passed sent-back runs on tasks a theme corrects, at least, and their share of the passed runs, before a draft offers its claim.
 const MIN_CORRECTED = 2;
+const MIN_CORRECTED_SHARE = 0.2;
 
 // Accepted runs that fail a claim, at least, and their share of the replays of accepted work, before a draft limits it: one run shows nothing.
 const MIN_FAILED = 3;
@@ -105,10 +106,12 @@ const themeOf = <Theme extends CorrectionTheme>(
 const claimOf = (
   theme: CorrectionTheme | null,
   corrected: number,
+  passed: number,
   claims: readonly string[],
 ): string | null =>
   theme === null ||
   corrected < MIN_CORRECTED ||
+  corrected / passed < MIN_CORRECTED_SHARE ||
   !isRecurring(theme) ||
   claims.some((each) => claimCovers(each, theme.summary))
     ? null
@@ -130,7 +133,7 @@ const sentBackDraftOf = <Theme extends CorrectionTheme>({
     passed: passed.map((each) => each.run),
     theme,
     corrected,
-    claim: claimOf(theme, corrected, claims),
+    claim: claimOf(theme, corrected, passed.length, claims),
   };
 };
 

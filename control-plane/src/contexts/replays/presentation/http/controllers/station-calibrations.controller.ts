@@ -431,9 +431,9 @@ export class StationCalibrationsController {
       case 'pull-request-open':
         throw ProblemException.of({
           slug: 'pull-request-open',
-          title: 'Another config pull request is open at this station.',
+          title: 'Another config pull request is open at this station',
           status: HttpStatus.CONFLICT,
-          detail: 'Merge or close it first.',
+          detail: 'Merge or close the open config pull request first.',
         });
       case 'proposed':
         return new JudgeDraftProposedResponseDto(proposed.pullRequestId);

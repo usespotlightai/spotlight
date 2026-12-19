@@ -5,10 +5,8 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 export class JudgeProposalExistsError extends DomainError {
   readonly kind = 'conflict' as const;
 
-  constructor(stationId: StationId) {
-    super(
-      `Station ${stationId.value} has a judge proposal made from this evidence already.`,
-    );
+  constructor(readonly stationId: StationId) {
+    super('This draft was proposed already.');
     this.name = 'JudgeProposalExistsError';
   }
 }

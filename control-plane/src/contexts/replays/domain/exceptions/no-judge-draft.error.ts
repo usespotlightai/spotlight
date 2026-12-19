@@ -4,8 +4,8 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 export class NoJudgeDraftError extends DomainError {
   readonly kind = 'conflict' as const;
 
-  constructor(stationId: StationId) {
-    super(`Station ${stationId.value} has no judge claim drafted to propose.`);
+  constructor(readonly stationId: StationId) {
+    super('Nothing is drafted to propose.');
     this.name = 'NoJudgeDraftError';
   }
 }

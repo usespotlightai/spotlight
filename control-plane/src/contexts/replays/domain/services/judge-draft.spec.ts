@@ -312,6 +312,26 @@ describe('a judge draft while replays do not track live runs (R11-P2-93, R11-P2-
     expect(once.sentBack?.corrected).toBe(1);
   });
 
+  it('drafts no claim where the pattern shows on too small a share of the passed runs', () => {
+    const draft = judgeDraftOf({
+      shortfalls: ['sent-back'],
+      claims: CLAIMS,
+      mustHold: [],
+      acceptedRuns: 10,
+      themes: [SPEC],
+      passed: passed(
+        'task_1',
+        'task_2',
+        ...[...Array(9).keys()].map((each) => `task_other_${each}`),
+      ),
+      missed: NO_MISSES,
+      failingOf: failing([]),
+    });
+
+    expect(draft.sentBack).toMatchObject({ corrected: 2, claim: null });
+    expect(draft.sentBack?.passed).toHaveLength(11);
+  });
+
   it('names no pattern that corrects none of the passed runs', () => {
     const draft = judgeDraftOf({
       shortfalls: ['sent-back'],
