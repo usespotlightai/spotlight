@@ -337,6 +337,7 @@ const using = (
   } = {},
 ) => {
   const called: Called[] = [];
+  const reconciled: Date[] = [];
   const denial = (id: string): CatalogDenial => ({
     id,
     reason: over.denied?.reason ?? 'unknown',
@@ -425,7 +426,10 @@ const using = (
           }
           return 'https://github.com/acme/widgets/pull/7';
         },
-        reconcile: async () => over.reconciliation ?? { kind: 'unknown' },
+        reconcile: async (_context, _inputs, startedAt) => {
+          reconciled.push(startedAt);
+          return over.reconciliation ?? { kind: 'unknown' };
+        },
       },
       {
         tool: PROPOSE_TASK,
@@ -600,6 +604,7 @@ const using = (
   return {
     useTool,
     called,
+    reconciled,
     current: () => current,
     hooked,
     recorded,
@@ -1509,9 +1514,13 @@ describe('UseToolHandler', () => {
       output: 'https://github.com/acme/widgets/pull/7',
       actingAs: null,
     };
+    const CLAIMED_AT = new Date(NOW.getTime() - 10 * 60_000);
 
-    const unanswered = async () => {
-      const first = using(claimed(), { openingUnanswered: true });
+    const unanswered = async (at = CLAIMED_AT) => {
+      const first = using(claimed(), {
+        openingUnanswered: true,
+        effects: new InMemoryEffects(() => at),
+      });
 
       await expect(first.useTool('pull-request')).rejects.toThrow(
         'Server Error',
@@ -1529,6 +1538,7 @@ describe('UseToolHandler', () => {
 
       await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
       await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);
+      expect(retried.reconciled).toEqual([CLAIMED_AT]);
       expect(retried.called).toEqual([]);
       expect(retried.recorded).toHaveLength(1);
     });
@@ -1560,9 +1570,48 @@ describe('UseToolHandler', () => {
       expect(retried.called).toEqual([]);
     });
 
+    it('does not look up a call that may still be running', async () => {
+      const effects = await unanswered(new Date(NOW.getTime() - 60_000));
+      const retried = using(claimed(), {
+        effects,
+        reconciliation: { kind: 'no-effect' },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      expect(retried.reconciled).toEqual([]);
+      expect(retried.called).toEqual([]);
+    });
+
+    it('looks up nothing for a run that lost its runner', async () => {
+      const effects = await unanswered();
+      const leased = claimed();
+      const retried = using(leased, {
+        effects,
+        reconciliation: { kind: 'took-effect', output: OPENED.output },
+        movedOnTo: { ...leased, attempt: 2 },
+      });
+
+      await expect(retried.useTool('pull-request')).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      expect(retried.reconciled).toEqual([]);
+      await expect(
+        effects.find({
+          scope: 'run:run_1:tool:pull-request',
+          key: null,
+          request: { title: 'Fix the queue' },
+        }),
+      ).resolves.toMatchObject({ state: 'started' });
+    });
+
     it('opens it once a person cleared the unknown outcome of the run', async () => {
       const effects = await unanswered();
-      await effects.releaseStarted(RunEffectScopes.ofRun(RunId.of('run_1')));
+      await effects.releaseStarted(
+        RunEffectScopes.ofRun(RunId.of('run_1')),
+        NOW,
+      );
       const retried = using(claimed(), { effects });
 
       await expect(retried.useTool('pull-request')).resolves.toEqual(OPENED);

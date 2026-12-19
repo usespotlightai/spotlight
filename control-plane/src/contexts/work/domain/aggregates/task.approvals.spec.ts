@@ -300,8 +300,8 @@ describe('deciding an approval', () => {
 
     expect(
       task.pullEvents().find((each) => each instanceof TaskAnswered)
-        ?.clearsUnknownOutcomes,
-    ).toBe(false);
+        ?.unknownOutcomeCutoff,
+    ).toBeNull();
   });
 
   it('records who decided, when, and the reason they gave', () => {

@@ -30,6 +30,7 @@ import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
 import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
@@ -213,7 +214,7 @@ describe('a task put to a person by its current run', () => {
     expect(received.awaitingReview).toBe(false);
     expect(received.notes[1]?.kind).toBe('answered');
     expect(received.pullEvents()).toContainEqual(
-      new TaskAnswered(received.id, received.workspaceId, RUN, null, true),
+      new TaskAnswered(received.id, received.workspaceId, RUN, null, NOW),
     );
   });
 
@@ -267,18 +268,46 @@ describe('a task put to a person by its current run', () => {
     const task = answer(paused());
 
     expect(task.pullEvents()).toContainEqual(
-      new TaskAnswered(task.id, task.workspaceId, RUN, null, true),
+      new TaskAnswered(task.id, task.workspaceId, RUN, null, NOW),
     );
     expect(task.takesUp(RUN)).toBe(true);
     expect(paused().takesUp(RUN)).toBe(false);
   });
 
-  it('clears the calls of its run whose outcome Spotlight did not learn with the answer of a person (R11-P2-96)', () => {
-    expect(
-      answer(paused())
-        .pullEvents()
-        .find((each) => each instanceof TaskAnswered)?.clearsUnknownOutcomes,
-    ).toBe(true);
+  describe('clearing the calls of its run whose outcome Spotlight did not learn (R11-P2-96)', () => {
+    const cutoffOf = (task: Task) =>
+      task.pullEvents().find((each) => each instanceof TaskAnswered)
+        ?.unknownOutcomeCutoff;
+    const answeredIn = (voice: Voice) =>
+      paused().reactTo(
+        {
+          kind: 'answers',
+          to: NotePosition.of(0),
+          line,
+          body: TaskNoteBody.of('The default one.'),
+          anchor: null,
+          aside: null,
+        },
+        {
+          at: new Date(NOW.getTime() + 60_000),
+          voice,
+          attachments: [],
+          ranksAtDestination: [],
+          members: TeamMembers.of([]),
+        },
+      );
+
+    it('clears the calls made before the question with the answer of a person', () => {
+      expect(cutoffOf(answer(paused()))).toEqual(NOW);
+    });
+
+    it('clears none with an answer from the line or from a station run', () => {
+      const byTheLine = answeredIn(Voice.world());
+      const byARun = answeredIn(Voice.station(RUN));
+
+      expect(byTheLine && cutoffOf(byTheLine)).toBeNull();
+      expect(byARun && cutoffOf(byARun)).toBeNull();
+    });
   });
 
   it('passes an answer its run never received to the next run’s briefing once it leaves its run', () => {

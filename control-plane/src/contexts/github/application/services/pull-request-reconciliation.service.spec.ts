@@ -33,6 +33,7 @@ const onGitHub = (
   body: null,
   author: 'spotlight[bot]',
   authorIsBot: true,
+  base: null,
   branch: 'spotlight/task_66',
   size: null,
   openedAt: new Date('2026-11-30T22:00:00Z'),

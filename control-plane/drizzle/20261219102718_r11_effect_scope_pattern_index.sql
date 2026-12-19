@@ -1,0 +1,1 @@
+CREATE INDEX "effect_scope_pattern_idx" ON "effect" USING btree ("scope" text_pattern_ops);

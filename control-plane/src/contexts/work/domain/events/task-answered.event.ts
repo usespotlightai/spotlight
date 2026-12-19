@@ -12,7 +12,7 @@ export class TaskAnswered implements DomainEvent {
     readonly workspaceId: WorkspaceId,
     readonly currentRunId: RunId,
     readonly awaitedTurn: AwaitedTurn | null,
-    // Whether the answer clears the calls of the run whose outcome Spotlight did not learn.
-    readonly clearsUnknownOutcomes: boolean,
+    // The calls of the run that started before it, and whose outcome Spotlight did not learn, are cleared. Null clears none; an event recorded before R11-P2-96 has no value, which clears none too.
+    readonly unknownOutcomeCutoff: Date | null,
   ) {}
 }

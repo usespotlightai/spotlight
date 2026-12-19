@@ -46,6 +46,7 @@ import { ToolNeedsWorkError } from '@work/domain/exceptions/tool-needs-work.erro
 import { UnknownToolError } from '@work/domain/exceptions/unknown-tool.error';
 import { StricterRule } from '@work/domain/services/stricter-rule';
 import { ToolEnablement } from '@work/domain/services/tool-enablement';
+import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 import type { ToolActingAs } from '@work/domain/value-objects/tool-acting-as.vo';
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { ToolOutput } from '@work/domain/value-objects/tool-output.vo';
@@ -151,7 +152,11 @@ export class UseToolHandler implements CommandHandlerPort<
         : ({ state: 'none' } as const);
       const earlier =
         effect && found.state === 'started'
-          ? await this.reconciled(run, tool, resolved, effect, accepted)
+          ? await this.reconciled(
+              { run, runnerId: command.runnerId, tool, resolved },
+              { effect, startedAt: found.startedAt },
+              accepted,
+            )
           : found;
 
       if (earlier.state !== 'none') {
@@ -285,29 +290,43 @@ export class UseToolHandler implements CommandHandlerPort<
     }
   }
 
-  // The tool looks up what the earlier call did: what took effect is the answer, and what took none may be called again.
+  // The tool looks up what the earlier call did, once that call has ended: what took effect is the answer, and what took none may be called again.
   private async reconciled(
-    run: LeasedRunFacts,
-    tool: Tool,
-    resolved: ResolvedTool,
-    effect: Effect,
+    using: {
+      readonly run: LeasedRunFacts;
+      readonly runnerId: string;
+      readonly tool: Tool;
+      readonly resolved: ResolvedTool;
+    },
+    claim: { readonly effect: Effect; readonly startedAt: Date },
     inputs: ToolInputs,
   ): Promise<EffectRecord> {
-    const reconciliation = resolved.reconcile
-      ? await resolved.reconcile(inputs)
-      : ({ kind: 'unknown' } as const);
+    const { run, tool, resolved } = using;
+    const started = { state: 'started', startedAt: claim.startedAt } as const;
+
+    if (
+      !resolved.reconcile ||
+      !UnknownOutcomes.reconcilable(claim.startedAt, this.clock.now())
+    ) {
+      return started;
+    }
+
+    // The lookup can write to the task and the ledger, so the run must still hold its runner, as for the call.
+    await this.works.stillOn(run, using.runnerId);
+
+    const reconciliation = await resolved.reconcile(inputs, claim.startedAt);
 
     if (reconciliation.kind === 'no-effect') {
-      await this.effects.release(effect);
+      await this.effects.release(claim.effect);
 
       return { state: 'none' };
     }
 
     if (reconciliation.kind === 'unknown') {
-      return { state: 'started' };
+      return started;
     }
 
-    await this.effects.settle(effect, reconciliation.output);
+    await this.effects.settle(claim.effect, reconciliation.output);
     await this.used(
       run,
       tool,
@@ -326,7 +345,9 @@ export class UseToolHandler implements CommandHandlerPort<
 
   private answeredBefore(
     tool: Tool,
-    earlier: Exclude<EffectRecord, { state: 'none' }>,
+    earlier:
+      | { readonly state: 'started' }
+      | Extract<EffectRecord, { state: 'settled' }>,
     actingAs: ToolActingAs | null,
   ): ToolAnswerDto {
     if (earlier.state === 'started') {

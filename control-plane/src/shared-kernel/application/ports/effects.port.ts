@@ -8,7 +8,7 @@ export interface Effect {
 
 export type EffectRecord =
   | { readonly state: 'none' }
-  | { readonly state: 'started' }
+  | { readonly state: 'started'; readonly startedAt: Date }
   | {
       readonly state: 'settled';
       readonly result: unknown;
@@ -25,6 +25,6 @@ export interface EffectsPort {
 
   release(effect: Effect): Promise<void>;
 
-  // Releases each started effect whose scope starts with the prefix. Settled effects stay.
-  releaseStarted(scopePrefix: string): Promise<void>;
+  // Releases each effect that started before the cutoff and whose scope starts with the prefix. Settled effects stay.
+  releaseStarted(scopePrefix: string, cutoff: Date): Promise<void>;
 }

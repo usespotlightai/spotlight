@@ -10,6 +10,10 @@ export const BUILT_IN_TOOL_USES = Symbol('BUILT_IN_TOOL_USES');
 export interface BuiltInToolUse<C extends ToolContext = ToolContext> {
   readonly tool: Tool;
   call(context: C, inputs: ToolInputs): Promise<unknown>;
-  // Only a tool that can look up what an earlier call did has it.
-  reconcile?(context: C, inputs: ToolInputs): Promise<ToolReconciliation>;
+  // As ResolvedTool.reconcile.
+  reconcile?(
+    context: C,
+    inputs: ToolInputs,
+    startedAt: Date,
+  ): Promise<ToolReconciliation>;
 }

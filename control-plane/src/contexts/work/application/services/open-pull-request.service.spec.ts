@@ -153,6 +153,7 @@ const opening = (
   const compared: unknown[][] = [];
   const listened: [string, string][] = [];
   let stored: Task | null = null;
+  let asked = 0;
   const opened: Parameters<PullRequestPort['open']>[0][] = [];
   const edited: Parameters<PullRequestPort['edit']>[0][] = [];
 
@@ -180,6 +181,7 @@ const opening = (
       edited.push(request);
     },
     newestFromBranch: async () => {
+      asked += 1;
       if (over.newest === 'unreachable') {
         throw new GitHubUnansweredError('GET /pulls', new Error('timeout'));
       }
@@ -275,11 +277,12 @@ const opening = (
       return answered;
     },
     attempt,
-    reconcile: (task: Task, repository: string | null = null) => {
+    reconcile: (task: Task, startedAt = NOW) => {
       stored = task;
       return service.reconcile(
         { runId: RUN, taskId: task.id, stationId: task.stationId },
-        repository,
+        { title: PullRequestTitle.of('Fix the queue'), repository: null },
+        startedAt,
       );
     },
     openHeld: (task: Task | null, hold: PullRequestOpeningHold) => {
@@ -287,6 +290,7 @@ const opening = (
       return service.openHeld(hold);
     },
     stored: () => stored,
+    asked: () => asked,
     holds,
     warned,
     stations,
@@ -795,37 +799,58 @@ describe('a pull request GitHub’s API limit kept from opening', () => {
 
 describe('OpenPullRequest, an opening whose outcome Spotlight did not learn (R11-P2-96)', () => {
   const URL_7 = 'https://github.com/acme/widgets/pull/7';
-  const snapshot = (state: 'open' | 'closed') =>
+  const snapshot = (over: Partial<NewestPullRequest> = {}) =>
     partial<NewestPullRequest>({
       url: PullRequestUrl.of(URL_7),
       repository: Repository.of('acme/widgets'),
       number: 7,
-      state,
+      state: 'open',
+      openedAt: new Date(NOW.getTime() + 60_000),
+      base: 'main',
+      title: 'Fix the queue',
+      authorIsBot: true,
+      ...over,
     });
 
-  it('takes the one GitHub has open from the branch, and records it on the task', async () => {
-    const { reconcile, saved, opened } = opening({
-      newest: snapshot('open'),
-    });
+  it('takes the one Spotlight’s app opened from the branch as asked, and records it on the task', async () => {
+    const { reconcile, saved, opened } = opening({ newest: snapshot() });
 
-    await expect(reconcile(task())).resolves.toEqual({ url: URL_7 });
+    await expect(reconcile(task())).resolves.toEqual({
+      kind: 'opened',
+      url: URL_7,
+    });
     expect(saved.map((each) => each.pullRequests)).toEqual([
       [PullRequestUrl.of(URL_7)],
     ]);
     expect(opened).toEqual([]);
   });
 
-  it('finds none where GitHub has none, or only a closed one, and records nothing', async () => {
+  it('finds none opened where GitHub has none, or only an older one, and records nothing', async () => {
     const none = opening({ newest: null });
-    const closed = opening({ newest: snapshot('closed') });
+    const older = opening({
+      newest: snapshot({ openedAt: new Date(NOW.getTime() - 3_600_000) }),
+    });
 
-    await expect(none.reconcile(task())).resolves.toBeNull();
-    await expect(closed.reconcile(task())).resolves.toBeNull();
-    expect([...none.saved, ...closed.saved]).toEqual([]);
+    await expect(none.reconcile(task())).resolves.toEqual({
+      kind: 'not-opened',
+    });
+    await expect(older.reconcile(task())).resolves.toEqual({
+      kind: 'not-opened',
+    });
+    expect([...none.saved, ...older.saved]).toEqual([]);
   });
 
-  it('answers with the one the task has already, without asking GitHub', async () => {
-    const { reconcile } = opening({ newest: 'unreachable' });
+  it('stays unknown for a newer one that a person opened', async () => {
+    const { reconcile, saved } = opening({
+      newest: snapshot({ authorIsBot: false }),
+    });
+
+    await expect(reconcile(task())).resolves.toEqual({ kind: 'unknown' });
+    expect(saved).toEqual([]);
+  });
+
+  it('has the edit sent again where the task has its pull request, without asking GitHub', async () => {
+    const { reconcile, asked } = opening({ newest: 'unreachable' });
     const owning = task().recordPullRequest(
       RUN,
       PullRequestUrl.of(URL_7),
@@ -833,7 +858,8 @@ describe('OpenPullRequest, an opening whose outcome Spotlight did not learn (R11
       delivery(),
     );
 
-    await expect(reconcile(owning)).resolves.toEqual({ url: URL_7 });
+    await expect(reconcile(owning)).resolves.toEqual({ kind: 'not-opened' });
+    expect(asked()).toBe(0);
   });
 
   it('throws while GitHub cannot be reached', async () => {

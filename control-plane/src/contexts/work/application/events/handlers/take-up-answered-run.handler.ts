@@ -20,15 +20,18 @@ export class TakeUpAnsweredRun {
   async on(event: TaskAnswered): Promise<void> {
     const runId = event.currentRunId;
 
-    // Before the run is taken up, so that its next call of the tool goes through.
-    if (event.clearsUnknownOutcomes) {
-      await this.effects.releaseStarted(RunEffectScopes.ofRun(runId));
-    }
-
     const task = await this.tasks.find(event.taskId);
 
     if (!task?.takesUp(runId)) {
       return;
+    }
+
+    // Only a run that waits is cleared, and before it is taken up, so none of its calls still runs. A subscriber of its own could not tell a waiting run from one taken up again. An event recorded before the cutoff existed has none.
+    if (event.unknownOutcomeCutoff) {
+      await this.effects.releaseStarted(
+        RunEffectScopes.ofRun(runId),
+        event.unknownOutcomeCutoff,
+      );
     }
 
     const subject = (await this.dispatches.find(runId))?.subject;

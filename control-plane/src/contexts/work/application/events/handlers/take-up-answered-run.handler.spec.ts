@@ -23,7 +23,8 @@ const TASK = TaskId.of('task_1');
 
 const takingUp = (takesUp = true) => {
   const runs = recordingRuns();
-  const effects = new InMemoryEffects();
+  let now = ASKED_AT;
+  const effects = new InMemoryEffects(() => now);
   const dispatches = partial<DispatchRepository>({
     find: async () => null,
   });
@@ -42,17 +43,23 @@ const takingUp = (takesUp = true) => {
     effects,
   );
 
-  return { handler, runs, effects };
+  return {
+    handler,
+    runs,
+    effects,
+    claimAt: (at: Date, effect = OPENING) => {
+      now = at;
+      return effects.claim(effect);
+    },
+  };
 };
 
-const answered = (turn: AwaitedTurn | null, clearsUnknownOutcomes = false) =>
-  new TaskAnswered(
-    TASK,
-    WorkspaceId.of('ws_1'),
-    RUN,
-    turn,
-    clearsUnknownOutcomes,
-  );
+const ASKED_AT = new Date('2026-09-29T09:00:00.000Z');
+const BEFORE = new Date(ASKED_AT.getTime() - 60_000);
+const AFTER = new Date(ASKED_AT.getTime() + 60_000);
+
+const answered = (turn: AwaitedTurn | null, cutoff: Date | null = null) =>
+  new TaskAnswered(TASK, WorkspaceId.of('ws_1'), RUN, turn, cutoff);
 
 const OPENING = {
   scope: 'run:run_1:tool:pull-request',
@@ -115,49 +122,68 @@ describe('TakeUpAnsweredRun', () => {
   });
 
   describe('a call of the run whose outcome Spotlight did not learn (R11-P2-96)', () => {
-    it('is cleared by the answer of a person, so the run may call again', async () => {
-      const { handler, effects } = takingUp();
-      await effects.claim(OPENING);
+    it('is cleared by an answer that clears the calls before the question, so the run may call again', async () => {
+      const { handler, effects, claimAt } = takingUp();
+      await claimAt(BEFORE);
 
-      await handler.on(answered(null, true));
+      await handler.on(answered(null, ASKED_AT));
 
       await expect(effects.find(OPENING)).resolves.toEqual({ state: 'none' });
     });
 
-    it('is cleared though the run still runs and hears the answer itself', async () => {
-      const { handler, effects, runs } = takingUp(false);
-      await effects.claim(OPENING);
+    it('stays when it started after the question, as it may still be running', async () => {
+      const { handler, effects, claimAt } = takingUp();
+      await claimAt(AFTER);
 
-      await handler.on(answered(null, true));
+      await handler.on(answered(null, ASKED_AT));
 
-      await expect(effects.find(OPENING)).resolves.toEqual({ state: 'none' });
+      await expect(effects.find(OPENING)).resolves.toEqual({
+        state: 'started',
+        startedAt: AFTER,
+      });
+    });
+
+    it('stays while the run still runs, and on a delivery again once it is taken up', async () => {
+      const { handler, effects, runs, claimAt } = takingUp(false);
+      await claimAt(BEFORE);
+
+      await handler.on(answered(null, ASKED_AT));
+
+      await expect(effects.find(OPENING)).resolves.toMatchObject({
+        state: 'started',
+      });
       expect(runs.resume).not.toHaveBeenCalled();
     });
 
-    it('stays for an answer that clears nothing', async () => {
-      const { handler, effects } = takingUp();
-      await effects.claim(OPENING);
+    it('stays for an answer that clears nothing, an event recorded before the cutoff existed included', async () => {
+      const { handler, effects, claimAt } = takingUp();
+      await claimAt(BEFORE);
+      const recordedBefore = answered(null);
+      Reflect.deleteProperty(recordedBefore, 'unknownOutcomeCutoff');
 
-      await handler.on(answered(null, false));
+      await handler.on(answered(null));
+      await handler.on(recordedBefore);
 
-      await expect(effects.find(OPENING)).resolves.toEqual({
+      await expect(effects.find(OPENING)).resolves.toMatchObject({
         state: 'started',
       });
     });
 
     it('stays for another run, and a settled call stays settled', async () => {
-      const { handler, effects } = takingUp();
+      const { handler, effects, claimAt } = takingUp();
       const other = { ...OPENING, scope: 'run:run_10:tool:pull-request' };
       const settled = { ...OPENING, request: { title: 'Fix the docs' } };
-      await effects.claim(other);
-      await effects.claim(settled);
+      await claimAt(BEFORE, other);
+      await claimAt(BEFORE, settled);
       await effects.settle(settled, {
         url: 'https://github.com/acme/widgets/pull/7',
       });
 
-      await handler.on(answered(null, true));
+      await handler.on(answered(null, ASKED_AT));
 
-      await expect(effects.find(other)).resolves.toEqual({ state: 'started' });
+      await expect(effects.find(other)).resolves.toMatchObject({
+        state: 'started',
+      });
       await expect(effects.find(settled)).resolves.toMatchObject({
         state: 'settled',
       });

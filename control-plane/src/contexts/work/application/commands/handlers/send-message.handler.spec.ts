@@ -361,7 +361,7 @@ describe('SendMessageHandler', () => {
         WorkspaceId.of('ws_1'),
         RUN,
         null,
-        true,
+        NOW,
       ),
     );
   });

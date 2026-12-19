@@ -1,6 +1,7 @@
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { ReconciledOpening } from '@work/application/dto/pull-request.dto';
 import type { BuiltInToolUse } from '@work/application/ports/built-in-tool-uses.port';
 import type {
   TaskToolContext,
@@ -24,14 +25,13 @@ export class PullRequestToolUse implements BuiltInToolUse<TaskToolContext> {
 
   async call(context: TaskToolContext, inputs: ToolInputs): Promise<unknown> {
     const { runId, taskId, stationId } = context;
-    const rest = inputs.text('rest')?.trim();
-    const restTitle = nonEmpty(rest) ? TaskTitle.of(rest) : null;
+    const restTitle = this.restOf(inputs);
     const opened = await this.opening.open(
       { runId, taskId, stationId },
       {
         title: PullRequestTitle.of(inputs.requiredText(this.tool, 'title')),
         body: inputs.text('body') ?? null,
-        repository: inputs.text('repository')?.trim() ?? null,
+        repository: this.repositoryOf(inputs),
       },
     );
 
@@ -44,38 +44,68 @@ export class PullRequestToolUse implements BuiltInToolUse<TaskToolContext> {
       };
     }
 
-    if (!restTitle) {
-      return { url: opened.url };
-    }
-
-    return {
-      url: opened.url,
-      rest: await this.rest(context, restTitle, opened.url),
-    };
+    return this.answer(context, opened.url, restTitle);
   }
 
-  // Only GitHub not answering leaves the outcome unknown.
+  // Only GitHub not answering leaves the outcome unknown. An opening that took effect answers as the call would have, its rest included.
   async reconcile(
     context: TaskToolContext,
     inputs: ToolInputs,
+    startedAt: Date,
   ): Promise<ToolReconciliation> {
     const { runId, taskId, stationId } = context;
+    let reconciled: ReconciledOpening;
 
     try {
-      const found = await this.opening.reconcile(
+      reconciled = await this.opening.reconcile(
         { runId, taskId, stationId },
-        inputs.text('repository')?.trim() ?? null,
+        {
+          title: PullRequestTitle.of(inputs.requiredText(this.tool, 'title')),
+          repository: this.repositoryOf(inputs),
+        },
+        startedAt,
       );
-
-      return found
-        ? { kind: 'took-effect', output: { url: found.url } }
-        : { kind: 'no-effect' };
     } catch (error) {
       if (error instanceof UpstreamError) {
         return { kind: 'unknown' };
       }
       throw error;
     }
+
+    if (reconciled.kind === 'not-opened') {
+      return { kind: 'no-effect' };
+    }
+
+    if (reconciled.kind === 'unknown') {
+      return { kind: 'unknown' };
+    }
+
+    return {
+      kind: 'took-effect',
+      output: await this.answer(context, reconciled.url, this.restOf(inputs)),
+    };
+  }
+
+  private async answer(
+    context: TaskToolContext,
+    url: string,
+    restTitle: TaskTitle | null,
+  ): Promise<unknown> {
+    if (!restTitle) {
+      return { url };
+    }
+
+    return { url, rest: await this.rest(context, restTitle, url) };
+  }
+
+  private restOf(inputs: ToolInputs): TaskTitle | null {
+    const rest = inputs.text('rest')?.trim();
+
+    return nonEmpty(rest) ? TaskTitle.of(rest) : null;
+  }
+
+  private repositoryOf(inputs: ToolInputs): string | null {
+    return inputs.text('repository')?.trim() ?? null;
   }
 
   // The pull request is open by now, so a rest that cannot be proposed is said, not thrown.

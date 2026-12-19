@@ -16,6 +16,15 @@ const CLAIM_TRIES = 3;
 const keyOf = (effect: Effect): string =>
   effect.key ?? `request:${fingerprintOf(effect.request)}`;
 
+// The first text after every text that starts with the prefix.
+const pastPrefix = (prefix: string): string => {
+  if (prefix === '') {
+    throw new Error('An empty scope prefix names every effect');
+  }
+
+  return `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`;
+};
+
 const matching = (effect: Effect) =>
   and(eq(effectTable.scope, effect.scope), eq(effectTable.key, keyOf(effect)));
 
@@ -30,6 +39,7 @@ export class DrizzleEffects implements EffectsPort {
           state: effectTable.state,
           fingerprint: effectTable.fingerprint,
           result: effectTable.result,
+          startedAt: effectTable.startedAt,
         })
         .from(effectTable)
         .where(matching(effect)),
@@ -45,7 +55,7 @@ export class DrizzleEffects implements EffectsPort {
           result: row.result,
           sameRequest: row.fingerprint === fingerprintOf(effect.request),
         }
-      : { state: 'started' };
+      : { state: 'started', startedAt: row.startedAt };
   }
 
   async claim(effect: Effect): Promise<EffectRecord> {
@@ -61,7 +71,8 @@ export class DrizzleEffects implements EffectsPort {
       }
     }
 
-    return { state: 'started' };
+    // The claim changed hands on each try, so another caller holds it now.
+    return { state: 'started', startedAt: new Date() };
   }
 
   async settle(effect: Effect, result: unknown): Promise<void> {
@@ -81,15 +92,16 @@ export class DrizzleEffects implements EffectsPort {
       .where(and(matching(effect), eq(effectTable.state, 'started')));
   }
 
-  async releaseStarted(scopePrefix: string): Promise<void> {
-    await this.root
-      .delete(effectTable)
-      .where(
-        and(
-          sql`starts_with(${effectTable.scope}, ${scopePrefix})`,
-          eq(effectTable.state, 'started'),
-        ),
-      );
+  async releaseStarted(scopePrefix: string, cutoff: Date): Promise<void> {
+    await this.root.delete(effectTable).where(
+      and(
+        // Pattern operators, so effect_scope_pattern_idx bounds the scan.
+        sql`${effectTable.scope} ~>=~ ${scopePrefix}`,
+        sql`${effectTable.scope} ~<~ ${pastPrefix(scopePrefix)}`,
+        eq(effectTable.state, 'started'),
+        lt(effectTable.startedAt, cutoff),
+      ),
+    );
   }
 
   async prune(before: Date, limit: number): Promise<number> {

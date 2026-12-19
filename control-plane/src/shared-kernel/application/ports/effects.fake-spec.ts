@@ -7,6 +7,7 @@ import { canonicalJson } from '@shared-kernel/domain/canonical-json';
 
 interface Row {
   readonly request: string;
+  readonly startedAt: Date;
   readonly settled: { readonly result: unknown } | null;
 }
 
@@ -15,6 +16,8 @@ const keyOf = (effect: Effect): string =>
 
 export class InMemoryEffects implements EffectsPort {
   readonly rows = new Map<string, Row>();
+
+  constructor(private readonly now: () => Date = () => new Date()) {}
 
   async find(effect: Effect): Promise<EffectRecord> {
     const row = this.rows.get(keyOf(effect));
@@ -29,7 +32,7 @@ export class InMemoryEffects implements EffectsPort {
           result: row.settled.result,
           sameRequest: row.request === canonicalJson(effect.request),
         }
-      : { state: 'started' };
+      : { state: 'started', startedAt: row.startedAt };
   }
 
   async claim(effect: Effect): Promise<EffectRecord> {
@@ -38,6 +41,7 @@ export class InMemoryEffects implements EffectsPort {
     if (earlier.state === 'none') {
       this.rows.set(keyOf(effect), {
         request: canonicalJson(effect.request),
+        startedAt: this.now(),
         settled: null,
       });
     }
@@ -64,9 +68,13 @@ export class InMemoryEffects implements EffectsPort {
     }
   }
 
-  async releaseStarted(scopePrefix: string): Promise<void> {
+  async releaseStarted(scopePrefix: string, cutoff: Date): Promise<void> {
     for (const [key, row] of this.rows) {
-      if (key.startsWith(scopePrefix) && !row.settled) {
+      if (
+        key.startsWith(scopePrefix) &&
+        !row.settled &&
+        row.startedAt < cutoff
+      ) {
         this.rows.delete(key);
       }
     }

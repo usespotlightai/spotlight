@@ -45,6 +45,7 @@ import { UnreviewablePullRequestError } from '@work/domain/exceptions/unreviewab
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { DeferredMove } from '@work/domain/value-objects/deferred-move.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
@@ -58,6 +59,7 @@ import {
 } from '@work/domain/value-objects/line-map.fake-spec';
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
+import type { BranchPullRequest } from '@work/domain/value-objects/opening-reconciliation';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
 import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
@@ -1893,53 +1895,96 @@ describe('Task, what it is doing', () => {
     describe('whose outcome Spotlight did not learn (R11-P2-96)', () => {
       const widgets = Repository.of('acme/widgets');
       const working = () => added().assignRun(RUN, LINE);
+      const opening = {
+        repository: widgets,
+        title: 'Fix the queue',
+        startedAt: NOW,
+      };
+      const minutes = (count: number) =>
+        new Date(NOW.getTime() + count * 60_000);
+      const newest = (over: Partial<BranchPullRequest> = {}) => ({
+        url,
+        open: true,
+        openedAt: minutes(1),
+        base: null,
+        title: 'Fix the queue',
+        authorIsBot: true,
+        ...over,
+      });
 
-      it('takes the open one GitHub has from its branch as the run’s', () => {
+      it('takes the one Spotlight’s app opened as asked as the run’s, and records it', () => {
         const reconciled = working().reconcileOpening(
           RUN,
-          widgets,
-          { url, open: true },
+          opening,
+          newest(),
           NOW,
           LINE,
         );
 
-        expect(reconciled.pullRequest).toEqual(url);
-        expect(reconciled.task.pullRequests).toEqual([url]);
-      });
-
-      it('finds nothing opened where GitHub has none, or only a closed one', () => {
-        const task = working();
-
-        expect(task.reconcileOpening(RUN, widgets, null, NOW, LINE)).toEqual({
-          task,
-          pullRequest: null,
-        });
+        expect(reconciled.kind).toBe('opened');
         expect(
-          task.reconcileOpening(RUN, widgets, { url, open: false }, NOW, LINE),
-        ).toEqual({ task, pullRequest: null });
+          reconciled.kind === 'opened' && reconciled.task.pullRequests,
+        ).toEqual([url]);
       });
 
-      it('takes none from another repository', () => {
+      it('takes one opened a little before the claim, as GitHub’s clock may differ', () => {
+        expect(
+          working().reconcileOpening(
+            RUN,
+            opening,
+            newest({ openedAt: minutes(-1) }),
+            NOW,
+            LINE,
+          ).kind,
+        ).toBe('opened');
+      });
+
+      it('finds nothing opened where GitHub has none, or only one older than the claim', () => {
         const task = working();
 
+        expect(task.reconcileOpening(RUN, opening, null, NOW, LINE)).toEqual({
+          kind: 'not-opened',
+        });
         expect(
           task.reconcileOpening(
             RUN,
-            Repository.of('acme/docs'),
-            { url, open: true },
+            opening,
+            newest({ openedAt: minutes(-10) }),
             NOW,
             LINE,
-          ).pullRequest,
-        ).toBeNull();
+          ),
+        ).toEqual({ kind: 'not-opened' });
       });
 
-      it('answers with the one it has in the repository already', () => {
-        const owning = working().recordPullRequest(RUN, url, NOW, LINE);
+      it('stays unknown for a newer one that is not as the run asked', () => {
+        const task = Task.rehydrate({
+          ...added(),
+          base: Branch.of('release/1.2'),
+        }).assignRun(RUN, LINE);
 
-        expect(owning.reconcileOpening(RUN, widgets, null, NOW, LINE)).toEqual({
-          task: owning,
-          pullRequest: url,
-        });
+        for (const other of [
+          newest({ authorIsBot: false, base: 'release/1.2' }),
+          newest({ title: 'Fix the docs', base: 'release/1.2' }),
+          newest({ base: 'main' }),
+          newest({ open: false, base: 'release/1.2' }),
+          newest({
+            url: PullRequestUrl.of('https://github.com/acme/docs/pull/7'),
+            base: 'release/1.2',
+          }),
+        ]) {
+          expect(task.reconcileOpening(RUN, opening, other, NOW, LINE)).toEqual(
+            { kind: 'unknown' },
+          );
+        }
+        expect(
+          task.reconcileOpening(
+            RUN,
+            opening,
+            newest({ base: 'release/1.2' }),
+            NOW,
+            LINE,
+          ).kind,
+        ).toBe('opened');
       });
     });
 

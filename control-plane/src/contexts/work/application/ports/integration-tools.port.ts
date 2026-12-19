@@ -51,6 +51,6 @@ export interface ResolvedTool {
   defaultFor(input: ToolInput): unknown;
   effectKey(inputs: ToolInputs): string | null;
   call(inputs: ToolInputs): Promise<ToolCallResultDto>;
-  // Only a tool that can look up what an earlier call did has it.
-  reconcile?(inputs: ToolInputs): Promise<ToolReconciliation>;
+  // Only a tool that can look up what an earlier call did has it. Spotlight calls it only for a claim older than the tool-call timeout (UnknownOutcomes.reconcilable), so the earlier call has ended; startedAt is when it was claimed.
+  reconcile?(inputs: ToolInputs, startedAt: Date): Promise<ToolReconciliation>;
 }

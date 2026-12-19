@@ -11,6 +11,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type {
   HeldPullRequest,
   OpenedPullRequest,
+  ReconciledOpening,
 } from '@work/application/dto/pull-request.dto';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { PullRequestOpeningHoldsPort } from '@work/application/ports/pull-request-opening-holds.port';
@@ -140,11 +141,12 @@ export class OpenPullRequest {
     });
   }
 
-  /** Settles an opening whose outcome Spotlight did not learn: the pull request GitHub has open from the task's branch, or null for none. GitHub not answering throws. */
+  /** Settles an opening whose outcome Spotlight did not learn, from the newest pull request GitHub has from the task's branch (Task.reconcileOpening). GitHub not answering throws. */
   async reconcile(
     target: PullRequestFor,
-    named: string | null,
-  ): Promise<OpenedPullRequest | null> {
+    input: Pick<PullRequestInput, 'title' | 'repository'>,
+    startedAt: Date,
+  ): Promise<ReconciledOpening> {
     const task = await this.found(target.taskId);
     const line = await this.lines.findByStation(target.stationId);
 
@@ -153,12 +155,12 @@ export class OpenPullRequest {
     }
 
     const repository = line.opening(
-      named === null ? null : RepositoryName.of(named),
+      input.repository === null ? null : RepositoryName.of(input.repository),
     );
-    const known = task.pullRequestIn(repository);
 
-    if (known) {
-      return { url: known.value };
+    // The call was an edit of the one the task has, which is safe to send again.
+    if (task.pullRequestStep(repository).kind !== 'open') {
+      return { kind: 'not-opened' };
     }
 
     const newest = await this.pullRequests.newestFromBranch(
@@ -171,17 +173,26 @@ export class OpenPullRequest {
       const current = await this.found(target.taskId);
       const reconciled = current.reconcileOpening(
         target.runId,
-        repository,
-        newest && { url: newest.url, open: newest.state === 'open' },
+        { repository, title: input.title.value, startedAt },
+        newest && {
+          url: newest.url,
+          open: newest.state === 'open',
+          openedAt: newest.openedAt,
+          base: newest.base,
+          title: newest.title,
+          authorIsBot: newest.authorIsBot,
+        },
         this.clock.now(),
         line,
       );
 
-      if (reconciled.task !== current) {
-        await this.tasks.save(reconciled.task);
+      if (reconciled.kind !== 'opened') {
+        return reconciled;
       }
 
-      return reconciled.pullRequest && { url: reconciled.pullRequest.value };
+      await this.tasks.save(reconciled.task);
+
+      return { kind: 'opened', url: reconciled.pullRequest.value };
     });
   }
 

@@ -185,7 +185,7 @@ describe('Task connection asks', () => {
         WorkspaceId.of('ws_1'),
         RUN,
         null,
-        false,
+        null,
       ),
     );
   });
