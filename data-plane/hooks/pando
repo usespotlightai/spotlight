@@ -40,32 +40,34 @@ store=$(field store)
 
 volume_of() { printf 'spotlight-%s' "$1"; }
 
+# Pando prints its JSON events on stdout, and repeats an error on stderr as "Error: <message>".
+# The error event is the reason; the stderr line is a last resort, for an argument error or a crash with no event.
 pando_json() {
-  out=$(pando --json "$@" 2>/dev/null)
+  out=$(pando --json "$@" 2>&1)
   status=$?
   if [ "$status" -ne 0 ]; then
-    message=$(printf '%s\n' "$out" | jq -r 'select(.event == "error") | .message' 2>/dev/null | tail -n 1)
+    message=$(printf '%s\n' "$out" | jq -rR 'fromjson? | select(.event? == "error") | .message' 2>/dev/null | tail -n 1)
+    [ -n "$message" ] || message=$(printf '%s\n' "$out" | grep -v '^{' | sed 's/^Error: //' | tail -n 1)
     printf '%s' "${message:-pando $1 $2 exited with status $status}"
     return "$status"
   fi
-  printf '%s' "$out"
+  printf '%s\n' "$out" | grep '^{'
+  return 0
 }
 
+# Listing reads every checkpoint of the store, one by one, so only check lists, to prove the store answers.
+# The other events ask pando the one thing they need: open a checkpoint, checkpoint a new name, delete one.
 checkpoints() { pando_json volume checkpoints --store "$store"; }
 
-listing() {
-  listed=$(checkpoints) && return 0
+reachable() {
+  unlisted=$(checkpoints) && return 0
   case $? in
   1 | 75)
     sleep 2
-    listed=$(checkpoints) && return 0
+    unlisted=$(checkpoints) && return 0
     ;;
   esac
-  fail "pando could not list the checkpoints of the store $store: $listed"
-}
-
-holds() {
-  printf '%s\n' "$listed" | jq -e -s --arg name "$1" 'any(.[]; .event == "checkpoint" and .checkpoint == $name)' >/dev/null 2>&1
+  fail "pando could not list the checkpoints of the store $store: $unlisted"
 }
 
 create() {
@@ -90,9 +92,24 @@ release() {
   done
 }
 
+# restore opens the volume from the snapshot, once more after a failure other than a snapshot that is gone.
+# When neither try opens it, unrestored keeps why, for the error should the base not open.
+restore() {
+  made=$(create -o checkpoint="$from") && return 0
+  case "$made" in
+  *"no checkpoint $from") return 1 ;;
+  esac
+  release "$volume" 0
+  sleep 2
+  made=$(create -o checkpoint="$from") && return 0
+  unrestored="; the snapshot $from did not open: $made"
+  release "$volume" 0
+  return 1
+}
+
 case "${1:-}" in
 check)
-  listing
+  reachable
   echo '{}'
   ;;
 
@@ -103,19 +120,21 @@ open)
   from=$(field from)
   base=$(field base)
 
-  listing
   release "$volume" 0
-  if [ -n "$from" ] && holds "$from"; then
-    if create -o checkpoint="$from" >/dev/null; then
-      jq -cn --arg volume "$volume" '{volume: $volume, restored: true}'
-      exit 0
-    fi
-    release "$volume" 0
+  # A snapshot the store does not hold, or that neither try opens, falls back to the base.
+  unrestored=
+  if [ -n "$from" ] && restore; then
+    jq -cn --arg volume "$volume" '{volume: $volume, restored: true}'
+    exit 0
   fi
 
   if [ -n "$base" ]; then
-    holds "$base" || fail "the store $store holds no checkpoint $base, the base the pool or trust names"
-    made=$(create -o checkpoint="$base") || fail "open $volume from $base: $made"
+    if ! made=$(create -o checkpoint="$base"); then
+      case "$made" in
+      *"no checkpoint $base") fail "the store $store holds no checkpoint $base, the base the pool or trust names$unrestored" ;;
+      esac
+      fail "open $volume from $base: $made$unrestored"
+    fi
   else
     made=$(create -o size="$size") || fail "open $volume: $made"
   fi
@@ -126,8 +145,8 @@ snapshot)
   name=$(field name)
   snapshot=$(field snapshot)
   [ -n "$name" ] && [ -n "$snapshot" ] || fail "the request names no working copy or no snapshot"
-  listing
-  holds "$snapshot" && fail "the store $store already holds the checkpoint $snapshot"
+  # Pando refuses a name the store already holds, and changes nothing.
+  # While the device is held, such a name may answer in-use first; snapshot names are unique, so that is rare.
   # Right after a sandbox goes, its mount can hold the device for a moment, and pando cannot detach the volume yet.
   # Pando exits 3, in-use, and changes nothing, so the retry cannot meet a partial checkpoint.
   deadline=$(($(date +%s) + wait))
@@ -137,6 +156,9 @@ snapshot)
       sleep 2
       continue
     fi
+    case "$made" in
+    *"checkpoint $snapshot already exists") fail "the store $store already holds the checkpoint $snapshot" ;;
+    esac
     fail "checkpoint $snapshot: $made"
   done
   echo '{}'
@@ -152,10 +174,8 @@ close)
 remove)
   snapshot=$(field snapshot)
   [ -n "$snapshot" ] || fail "the request names no snapshot"
-  listing
-  if holds "$snapshot"; then
-    deleted=$(pando_json volume delete-checkpoint --store "$store" "$snapshot") || fail "delete $snapshot: $deleted"
-  fi
+  # Pando deletes a checkpoint the store does not hold without complaint.
+  deleted=$(pando_json volume delete-checkpoint --store "$store" "$snapshot") || fail "delete $snapshot: $deleted"
   echo '{}'
   ;;
 

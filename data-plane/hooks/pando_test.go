@@ -12,13 +12,20 @@ import (
 )
 
 // fakePando and fakeDocker keep checkpoints and volumes as files under $ROOT, and log each command to $ROOT/commands.
+// Like pando --json volume, fakePando prints an error as an event on stdout and as "Error: <message>" on stderr.
 const fakePando = `#!/bin/sh
 echo "pando $*" >> "$ROOT/commands"
+failed() {
+  echo '{"event":"error","kind":"'"$2"'","code":'"$1"',"message":"'"$3"'"}'
+  echo "Error: $3" >&2
+  exit "$1"
+}
 [ "$1" = --json ] && shift
-[ -f "$ROOT/unreachable" ] && { echo '{"event":"error","kind":"store-unreachable","message":"the store did not answer"}'; exit 4; }
-[ -f "$ROOT/conflict-once" ] && { rm "$ROOT/conflict-once"; echo '{"event":"error","message":"checkpoints/base-v1: 409 Conflict"}'; exit 1; }
-[ -f "$ROOT/conflict" ] && { echo '{"event":"error","message":"checkpoints/base-v1: 409 Conflict"}'; exit 1; }
-[ -f "$ROOT/fenced" ] && { echo '{"event":"error","kind":"fenced","message":"another host writes the branch"}'; exit 5; }
+[ -f "$ROOT/crash" ] && { echo "Error: invalid value for '--store'" >&2; exit 2; }
+[ -f "$ROOT/unreachable" ] && failed 4 store-unreachable "the store did not answer"
+[ -f "$ROOT/conflict-once" ] && { rm "$ROOT/conflict-once"; failed 1 failed "checkpoints/base-v1: 409 Conflict"; }
+[ -f "$ROOT/conflict" ] && failed 1 failed "checkpoints/base-v1: 409 Conflict"
+[ -f "$ROOT/fenced" ] && failed 5 fenced "another host writes the branch"
 case "$2" in
 checkpoints)
   for c in "$ROOT"/checkpoints/*; do
@@ -27,12 +34,13 @@ checkpoints)
 checkpoint)
   if [ -f "$ROOT/device-busy" ] || [ -f "$ROOT/device-busy-once" ]; then
     rm -f "$ROOT/device-busy-once"
-    echo '{"event":"error","kind":"in-use","code":3,"message":"detach volume '"$3"': /dev/ublkb4096 is in use: open exclusively"}'; exit 3
+    failed 3 in-use "detach volume $3: /dev/ublkb4096 is in use: open exclusively"
   fi
-  [ -f "$ROOT/checkpoint-refused" ] && { echo '{"event":"error","message":"the store refused the checkpoint"}'; exit 1; }
-  [ -f "$ROOT/branch-locked" ] && { echo '{"event":"error","kind":"failed","code":1,"message":"the branch state /var/lib/pando/b is in use: locked"}'; exit 1; }
+  [ -f "$ROOT/checkpoint-refused" ] && failed 1 failed "the store refused the checkpoint"
+  [ -f "$ROOT/branch-locked" ] && failed 1 failed "the branch state /var/lib/pando/b is in use: locked"
+  [ -f "$ROOT/checkpoints/$4" ] && failed 1 failed "checkpoint $4 already exists"
   touch "$ROOT/checkpoints/$4"; echo '{"event":"checkpointed","checkpoint":"'"$4"'"}' ;;
-delete-checkpoint) rm "$ROOT/checkpoints/$5"; echo '{"event":"deleted-checkpoint"}' ;;
+delete-checkpoint) rm -f "$ROOT/checkpoints/$5"; echo '{"checkpoint":"'"$5"'","event":"deleted-checkpoint","store":"'"$4"'"}' ;;
 esac
 `
 
@@ -41,8 +49,19 @@ echo "docker $*" >> "$ROOT/commands"
 shift
 case "$1" in
 create)
-  case "$*" in *checkpoint=broken*) echo "the plugin failed" >&2; exit 1 ;; esac
-  eval "name=\${$#}"; [ -f "$ROOT/volumes/$name" ] || echo "$*" > "$ROOT/volumes/$name"; echo "$name" ;;
+  eval "name=\${$#}"
+  for arg; do
+    case "$arg" in
+    checkpoint=broken) echo "the plugin failed" >&2; exit 1 ;;
+    checkpoint=flaky)
+      [ -f "$ROOT/flaky-failed" ] || { touch "$ROOT/flaky-failed"; echo "the plugin timed out" >&2; exit 1; } ;;
+    checkpoint=*)
+      checkpoint=${arg#checkpoint=}
+      [ -f "$ROOT/checkpoints/$checkpoint" ] ||
+        { echo "Error response from daemon: create $name: VolumeDriver.Create: no checkpoint $checkpoint" >&2; exit 1; } ;;
+    esac
+  done
+  [ -f "$ROOT/volumes/$name" ] || echo "$*" > "$ROOT/volumes/$name"; echo "$name" ;;
 inspect)
   [ -f "$ROOT/denied" ] && { echo "permission denied while trying to connect to the Docker daemon socket" >&2; exit 1; }
   [ -f "$ROOT/volumes/$2" ] || { echo "Error: No such volume: $2" >&2; exit 1; } ;;
@@ -158,6 +177,24 @@ func (h host) ran(t *testing.T, command string) int {
 	return times
 }
 
+// creates counts the times the hook created a volume from checkpoint.
+func (h host) creates(t *testing.T, checkpoint string) int {
+	t.Helper()
+	times := 0
+	for _, each := range h.commands(t) {
+		if strings.HasPrefix(each, "docker volume create ") && strings.Contains(each, " -o checkpoint="+checkpoint+" ") {
+			times++
+		}
+	}
+	return times
+}
+
+// lists counts the times the hook listed the checkpoints of the store pando-eu.
+func (h host) lists(t *testing.T) int {
+	t.Helper()
+	return h.ran(t, "pando --json volume checkpoints --store pando-eu")
+}
+
 func (h host) commands(t *testing.T) []string {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(h.root, "commands"))
@@ -198,6 +235,29 @@ func TestOpensAVolumeFromTheBaseWhenTheSnapshotIsGone(t *testing.T) {
 	if made := h.created(t, "spotlight-runner_1"); made != "create -d pando -o store=pando-eu -o checkpoint=base-v1 spotlight-runner_1" {
 		t.Errorf("made %s", made)
 	}
+	if h.lists(t) != 0 {
+		t.Errorf("listed the checkpoints: %q", h.commands(t))
+	}
+	if tries := h.creates(t, "spotlight-archive_1"); tries != 1 {
+		t.Errorf("opened the snapshot %d times", tries)
+	}
+}
+
+func TestOpensWithoutListingTheCheckpoints(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "checkpoints", "spotlight-archive_1")
+	h.touch(t, "checkpoints", "base-v1")
+
+	answered, err := h.run(t, "open", map[string]any{
+		"store": "pando-eu", "base": "base-v1", "name": "runner_1", "from": "spotlight-archive_1",
+	})
+
+	if err != nil || answered["restored"] != true {
+		t.Fatalf("open answered %v, %v", answered, err)
+	}
+	if h.lists(t) != 0 {
+		t.Errorf("listed the checkpoints: %q", h.commands(t))
+	}
 }
 
 func TestOpensAnEmptyVolumeWhenTheStoreNamesNoBase(t *testing.T) {
@@ -218,11 +278,37 @@ func TestRefusesABaseTheStoreDoesNotHold(t *testing.T) {
 
 	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "base-v1", "name": "runner_1"})
 
-	if err == nil || !strings.Contains(answered["error"].(string), "holds no checkpoint base-v1") {
+	if err == nil || answered["error"] != "the store pando-eu holds no checkpoint base-v1, the base the pool or trust names" {
 		t.Errorf("open answered %v, %v", answered, err)
 	}
 	if h.holds(t, "volumes", "spotlight-runner_1") {
 		t.Error("made a volume")
+	}
+	if h.lists(t) != 0 {
+		t.Errorf("listed the checkpoints: %q", h.commands(t))
+	}
+}
+
+func TestRefusesABaseTheStoreDoesNotHoldWhenTheSnapshotIsGoneToo(t *testing.T) {
+	h := setUp(t)
+
+	answered, err := h.run(t, "open", map[string]any{
+		"store": "pando-eu", "base": "base-v1", "name": "runner_1", "from": "spotlight-archive_1",
+	})
+
+	if err == nil || answered["error"] != "the store pando-eu holds no checkpoint base-v1, the base the pool or trust names" {
+		t.Errorf("open answered %v, %v", answered, err)
+	}
+}
+
+func TestSaysWhyTheBaseDoesNotOpen(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "checkpoints", "broken")
+
+	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "broken", "name": "runner_1"})
+
+	if err == nil || answered["error"] != "open spotlight-runner_1 from broken: the plugin failed" {
+		t.Errorf("open answered %v, %v", answered, err)
 	}
 }
 
@@ -239,21 +325,14 @@ func TestSaysWhyTheStoreCannotBeReached(t *testing.T) {
 
 func TestListsTheCheckpointsAgainAfterAFailedListing(t *testing.T) {
 	h := setUp(t)
-	h.touch(t, "checkpoints", "spotlight-archive_1")
 	h.touch(t, "conflict-once")
 
-	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "name": "runner_1", "from": "spotlight-archive_1"})
+	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
 
-	if err != nil || answered["restored"] != true {
-		t.Fatalf("open answered %v, %v", answered, err)
+	if err != nil || len(answered) != 0 {
+		t.Fatalf("check answered %v, %v", answered, err)
 	}
-	listings := 0
-	for _, ran := range h.commands(t) {
-		if ran == "pando --json volume checkpoints --store pando-eu" {
-			listings++
-		}
-	}
-	if listings != 2 {
+	if listings := h.lists(t); listings != 2 {
 		t.Errorf("listed the checkpoints %d times", listings)
 	}
 }
@@ -262,10 +341,10 @@ func TestSaysWhyTheCheckpointsDoNotListTwice(t *testing.T) {
 	h := setUp(t)
 	h.touch(t, "conflict")
 
-	answered, err := h.run(t, "remove", map[string]any{"store": "pando-eu", "snapshot": "spotlight-archive_1"})
+	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
 
 	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: checkpoints/base-v1: 409 Conflict" {
-		t.Errorf("remove answered %v, %v", answered, err)
+		t.Errorf("check answered %v, %v", answered, err)
 	}
 	if ran := h.commands(t); len(ran) != 2 {
 		t.Errorf("ran %q", ran)
@@ -296,6 +375,17 @@ func TestListsTheCheckpointsOnceWhenTheStoreIsUnreachable(t *testing.T) {
 	}
 }
 
+func TestSaysWhyPandoFailsWithNoErrorEvent(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "crash")
+
+	answered, err := h.run(t, "check", map[string]any{"store": "pando-eu"})
+
+	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: invalid value for '--store'" {
+		t.Errorf("check answered %v, %v", answered, err)
+	}
+}
+
 func TestChecksTheStore(t *testing.T) {
 	h := setUp(t)
 
@@ -315,8 +405,8 @@ func TestCheckpointsTheVolumeAsTheSnapshot(t *testing.T) {
 		t.Fatalf("snapshot answered %v, %v", answered, err)
 	}
 	h.has(t, "checkpoints", "spotlight-archive_2")
-	if !slices.Contains(h.commands(t), "pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2") {
-		t.Errorf("ran %q", h.commands(t))
+	if ran := h.commands(t); !slices.Equal(ran, []string{"pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"}) {
+		t.Errorf("ran %q", ran)
 	}
 }
 
@@ -381,8 +471,11 @@ func TestRefusesASnapshotTheStoreHolds(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || !strings.Contains(answered["error"].(string), "already holds the checkpoint spotlight-archive_2") {
+	if err == nil || answered["error"] != "the store pando-eu already holds the checkpoint spotlight-archive_2" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
+	}
+	if ran := h.commands(t); !slices.Equal(ran, []string{"pando --json volume checkpoint spotlight-runner_1 spotlight-archive_2"}) {
+		t.Errorf("ran %q", ran)
 	}
 }
 
@@ -427,6 +520,33 @@ func TestRemovesTheCheckpointOfASnapshot(t *testing.T) {
 	if err != nil || len(again) != 0 {
 		t.Errorf("a second remove answered %v, %v", again, err)
 	}
+	if h.lists(t) != 0 {
+		t.Errorf("listed the checkpoints: %q", h.commands(t))
+	}
+}
+
+func TestRemovesACheckpointTheStoreDoesNotHold(t *testing.T) {
+	h := setUp(t)
+
+	answered, err := h.run(t, "remove", map[string]any{"store": "pando-eu", "snapshot": "spotlight-archive_1"})
+
+	if err != nil || len(answered) != 0 {
+		t.Errorf("remove answered %v, %v", answered, err)
+	}
+	if ran := h.commands(t); !slices.Equal(ran, []string{"pando --json volume delete-checkpoint --store pando-eu spotlight-archive_1"}) {
+		t.Errorf("ran %q", ran)
+	}
+}
+
+func TestSaysWhyTheCheckpointDoesNotDelete(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "unreachable")
+
+	answered, err := h.run(t, "remove", map[string]any{"store": "pando-eu", "snapshot": "spotlight-archive_1"})
+
+	if err == nil || answered["error"] != "delete spotlight-archive_1: the store did not answer" {
+		t.Errorf("remove answered %v, %v", answered, err)
+	}
 }
 
 func TestOpensFromTheBaseWhenTheSnapshotDoesNotOpen(t *testing.T) {
@@ -441,6 +561,37 @@ func TestOpensFromTheBaseWhenTheSnapshotDoesNotOpen(t *testing.T) {
 	}
 	if made := h.created(t, "spotlight-runner_1"); made != "create -d pando -o store=pando-eu -o checkpoint=base-v1 spotlight-runner_1" {
 		t.Errorf("made %s", made)
+	}
+	if tries := h.creates(t, "broken"); tries != 2 {
+		t.Errorf("opened the snapshot %d times", tries)
+	}
+}
+
+func TestOpensFromTheSnapshotWhenItOpensTheSecondTime(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "checkpoints", "base-v1")
+
+	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "base-v1", "name": "runner_1", "from": "flaky"})
+
+	if err != nil || answered["restored"] != true {
+		t.Fatalf("open answered %v, %v", answered, err)
+	}
+	if made := h.created(t, "spotlight-runner_1"); made != "create -d pando -o store=pando-eu -o checkpoint=flaky spotlight-runner_1" {
+		t.Errorf("made %s", made)
+	}
+	if tries := h.creates(t, "flaky"); tries != 2 {
+		t.Errorf("opened the snapshot %d times", tries)
+	}
+}
+
+func TestSaysWhyTheSnapshotDidNotOpenWhenTheBaseDoesNotEither(t *testing.T) {
+	h := setUp(t)
+	h.touch(t, "checkpoints", "broken")
+
+	answered, err := h.run(t, "open", map[string]any{"store": "pando-eu", "base": "base-v1", "name": "runner_1", "from": "broken"})
+
+	if err == nil || answered["error"] != "the store pando-eu holds no checkpoint base-v1, the base the pool or trust names; the snapshot broken did not open: the plugin failed" {
+		t.Errorf("open answered %v, %v", answered, err)
 	}
 }
 
@@ -492,7 +643,7 @@ func TestSaysWhyASnapshotCannotBeMadeWhileTheStoreIsUnreachable(t *testing.T) {
 
 	answered, err := h.run(t, "snapshot", map[string]any{"store": "pando-eu", "name": "runner_1", "snapshot": "spotlight-archive_2"})
 
-	if err == nil || answered["error"] != "pando could not list the checkpoints of the store pando-eu: the store did not answer" {
+	if err == nil || answered["error"] != "checkpoint spotlight-archive_2: the store did not answer" {
 		t.Errorf("snapshot answered %v, %v", answered, err)
 	}
 }
