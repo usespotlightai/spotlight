@@ -790,7 +790,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           stationKey: station.key,
           lineKey: station.lineKey,
           added: proposal.takenAdded,
-          reworded: proposal.takenReworded,
+          loosened: proposal.takenLoosened,
           before: proposal.before,
         });
     const opened = await this.configs.opened(

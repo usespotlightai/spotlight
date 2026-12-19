@@ -14,7 +14,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, gte, isNotNull, lt } from 'drizzle-orm';
 
-/** The judge proposals merged and applied in a window, each with the re-judging that proved it as its result. */
+/** The judge proposals merged and applied in a window, each with the re-judging that proved it as its result; a draft a person took has none (R11-P2-93). */
 export class DrizzleJudgeChanges implements JudgeChangesPort {
   constructor(
     private readonly context: DrizzleContext,
@@ -33,6 +33,7 @@ export class DrizzleJudgeChanges implements JudgeChangesPort {
         stationId: configPullRequest.stationId,
         appliedAt: configPullRequest.appliedAt,
         url: configPullRequest.url,
+        origin: judgeProposal.origin,
         before: judgeProposal.before,
         after: judgeProposal.after,
       })
@@ -53,21 +54,39 @@ export class DrizzleJudgeChanges implements JudgeChangesPort {
       )
       .orderBy(asc(configPullRequest.appliedAt), asc(configPullRequest.id));
 
-    return rows.flatMap(({ appliedAt, before, after, url, ...row }) =>
-      appliedAt && after
-        ? [
+    return rows.flatMap(
+      ({ appliedAt, origin, before, after, url, ...row }): JudgeChange[] => {
+        if (!appliedAt) {
+          return [];
+        }
+        if (origin === 'draft') {
+          return [
             {
               ...row,
               appliedAt,
               pullRequest: url,
-              readings: judgeChangeResultOf(
-                figuresOf(before),
-                figuresOf(after),
-                this.standard,
-              ),
+              proven: false,
+              readings: [],
             },
-          ]
-        : [],
+          ];
+        }
+
+        return after
+          ? [
+              {
+                ...row,
+                appliedAt,
+                pullRequest: url,
+                proven: true,
+                readings: judgeChangeResultOf(
+                  figuresOf(before),
+                  figuresOf(after),
+                  this.standard,
+                ),
+              },
+            ]
+          : [];
+      },
     );
   }
 }

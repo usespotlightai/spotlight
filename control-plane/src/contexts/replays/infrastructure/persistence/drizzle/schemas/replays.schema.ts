@@ -5,6 +5,7 @@ import {
 } from '@platform/persistence/drizzle/columns';
 import {
   JUDGE_PROPOSAL_DECLINES,
+  JUDGE_PROPOSAL_ORIGINS,
   JUDGE_PROPOSAL_STAGES,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { SEARCH_ITERATION_STATES } from '@replays/domain/lifecycles/search-iteration.lifecycle';
@@ -64,7 +65,7 @@ import type {
   StoredKeptClaim,
   StoredProposalMark,
   StoredRemovedClaim,
-  StoredRewordedClaim,
+  StoredLoosenedClaim,
   StoredSelfAgreement,
   StoredTightenedClaim,
 } from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
@@ -1490,6 +1491,11 @@ export const judgeProposalStage = pgEnum(
   JUDGE_PROPOSAL_STAGES,
 );
 
+export const judgeProposalOrigin = pgEnum(
+  'judge_proposal_origin',
+  JUDGE_PROPOSAL_ORIGINS,
+);
+
 export const judgeProposalDecline = pgEnum(
   'judge_proposal_decline',
   JUDGE_PROPOSAL_DECLINES,
@@ -1509,6 +1515,8 @@ export const judgeProposal = pgTable(
     seedCandidateId: text('seed_candidate_id').notNull(),
     fingerprint: text('fingerprint').notNull(),
     rubricVersion: text('rubric_version'),
+    // Proposals made before drafts are proofs (R11-P2-93).
+    origin: judgeProposalOrigin('origin').notNull().default('proof'),
     evidence: text('evidence').notNull(),
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
@@ -1524,9 +1532,9 @@ export const judgeProposal = pgTable(
       .$type<StoredTightenedClaim[]>()
       .notNull()
       .default([]),
-    // Rewordings a person's draft takes, never proved on replays (R11-P2-97).
-    reworded: jsonb('reworded')
-      .$type<StoredRewordedClaim[]>()
+    // Claims a person's draft limits to where the task asks for them, never proved on replays (R11-P2-97).
+    loosened: jsonb('loosened')
+      .$type<StoredLoosenedClaim[]>()
       .notNull()
       .default([]),
     marks: jsonb('marks').$type<StoredProposalMark[]>().notNull(),

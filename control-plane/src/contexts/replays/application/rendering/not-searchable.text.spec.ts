@@ -1,5 +1,7 @@
+import type { JudgeDraftFacts } from '@replays/application/rendering/judge-draft.text';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import { calibrationRetryOf } from '@replays/domain/services/calibration-stop';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -571,18 +573,43 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
     ['run_2', 'Rename the user field'],
   ]);
 
-  it('names what people sent the passed runs back for, and proposes the claim instead of asking for one', () => {
-    const said = notSearchableText(LOOSE, null, false, {
-      draft: {
-        sentBack: { passed, theme: SPEC, corrected: 2, claim: CLAIM },
-        accepted: null,
+  const BY_HAND =
+    'Please give the judge a claim for what people send work back for, so it fails that work too. Then start a calibration again.';
+  const loose = (
+    over: Partial<JudgeDraftFacts> = {},
+    claim: string | null = CLAIM,
+  ): JudgeDraftFacts => ({
+    draft: {
+      sentBack: { passed, theme: SPEC, corrected: 2, claim },
+      accepted: null,
+    },
+    titles,
+    proposable: claim !== null,
+    pullRequest: null,
+    ...over,
+  });
+  const strict = (over: Partial<JudgeDraftFacts> = {}): JudgeDraftFacts => ({
+    draft: {
+      sentBack: null,
+      accepted: {
+        claim: 'The note says how the team will know when it fails.',
+        rewrite:
+          'The note says how the team will know when it fails, where the task asks for it.',
+        failed: [RunId.of('run_a'), RunId.of('run_b'), RunId.of('run_c')],
+        reasons: ['The task fixes a typo, so there is nothing to monitor.'],
       },
-      titles,
-      proposed: null,
-    });
+    },
+    titles: new Map(),
+    proposable: true,
+    pullRequest: null,
+    ...over,
+  });
+
+  it('names what people sent the passed runs back for, and proposes the claim instead of asking for one', () => {
+    const said = notSearchableText(LOOSE, null, false, loose());
 
     expect(said.todo).toBe(
-      `The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). People sent 2 of the 3 runs it passed back for api-spec-not-updated. Propose the must-hold claim “${CLAIM}” to fail them.`,
+      `The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). People sent back 2 of these 3 runs for “${SPEC.summary}”. Propose the must-hold claim “${CLAIM}” to fail them.`,
     );
     expect(said.draft).toEqual({
       sentBack: {
@@ -591,7 +618,11 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
           { runId: 'run_2', title: 'Rename the user field' },
           { runId: 'run_3', title: null },
         ],
-        pattern: { id: 'pat_spec', key: 'api-spec-not-updated' },
+        pattern: {
+          id: 'pat_spec',
+          key: 'api-spec-not-updated',
+          summary: SPEC.summary,
+        },
         claim: CLAIM,
       },
       accepted: null,
@@ -601,58 +632,128 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
   });
 
   it('keeps the fix by hand when no claim could be drafted, and still names the runs', () => {
-    const said = notSearchableText(LOOSE, null, false, {
-      draft: {
-        sentBack: { passed, theme: null, corrected: 0, claim: null },
-        accepted: null,
-      },
-      titles,
-      proposed: null,
-    });
+    const said = notSearchableText(LOOSE, null, false, loose({}, null));
 
-    expect(said.todo).toContain(
-      'Please give the judge a claim for what people send work back for, so it fails that work too.',
-    );
+    expect(said.todo).toContain(BY_HAND);
+    expect(said.todo).not.toContain('Propose');
     expect(said.draft?.sentBack?.runs).toHaveLength(3);
     expect(said.draft?.proposable).toBe(false);
   });
 
-  it('offers the rewording first, before a proposal that waits on the month', () => {
-    const said = notSearchableText(STRICT, null, true, {
-      draft: {
-        sentBack: null,
-        accepted: {
-          claim: 'The note says how the team will know when it fails.',
-          rewrite:
-            'The note says how the team will know when it fails, where the task asks for it.',
-          failed: [RunId.of('run_a'), RunId.of('run_b')],
-          reasons: ['The task fixes a typo, so there is nothing to monitor.'],
-        },
-      },
-      titles: new Map(),
-      proposed: {
-        url: 'https://github.com/acme/lines/pull/7',
-        open: true,
-        failed: null,
-      },
-    });
+  it('offers to limit the claim first, before a proposal that waits on the month', () => {
+    const said = notSearchableText(STRICT, null, true, strict());
 
     expect(said.todo).toBe(
-      'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “The note says how the team will know when it fails.” (failed in 12) may be stricter than the team. Propose rewording “The note says how the team will know when it fails.” as “The note says how the team will know when it fails, where the task asks for it.”',
+      'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “The note says how the team will know when it fails.” (failed in 12) may be stricter than the team. Propose limiting it to where the task asks for it.',
     );
     expect(said.draft).toMatchObject({
       accepted: {
         runs: [
           { runId: 'run_a', title: null },
           { runId: 'run_b', title: null },
+          { runId: 'run_c', title: null },
         ],
       },
       proposable: true,
-      proposed: {
-        url: 'https://github.com/acme/lines/pull/7',
-        open: true,
-        failed: null,
-      },
+      proposed: null,
     });
+  });
+
+  it('drops the proposal once a person took it, while its pull request is open or merged', () => {
+    for (const state of ['opening', 'opened', 'merged'] as const) {
+      const said = notSearchableText(
+        LOOSE,
+        null,
+        false,
+        loose({
+          proposable: false,
+          pullRequest: {
+            url: 'https://github.com/acme/lines/pull/7',
+            state,
+            reason: null,
+          },
+        }),
+      );
+
+      expect(said.todo).not.toContain('Propose');
+      expect(said.todo).not.toContain(BY_HAND);
+      expect(said.draft?.proposed).toEqual({
+        url: 'https://github.com/acme/lines/pull/7',
+        state,
+        reason: null,
+      });
+    }
+  });
+
+  it('gives back the fix by hand once its pull request closed', () => {
+    const said = notSearchableText(
+      LOOSE,
+      null,
+      false,
+      loose({
+        proposable: false,
+        pullRequest: { url: null, state: 'closed', reason: null },
+      }),
+    );
+
+    expect(said.todo).not.toContain('Propose');
+    expect(said.todo).toContain(BY_HAND);
+  });
+
+  it('says why its pull request is blocked or failed, and offers a failed one again', () => {
+    const blocked = notSearchableText(
+      STRICT,
+      null,
+      false,
+      strict({
+        proposable: false,
+        pullRequest: {
+          url: null,
+          state: 'blocked',
+          reason: ConfigPullRequestReason.of({
+            code: 'file-unwritable',
+            message:
+              'The GitHub App cannot write to acme/lines. Please grant it.',
+          }),
+        },
+      }),
+    );
+    const failed = notSearchableText(
+      STRICT,
+      null,
+      false,
+      strict({
+        pullRequest: {
+          url: null,
+          state: 'failed',
+          reason: ConfigPullRequestReason.of({
+            code: 'github-error',
+            message: 'raw 500',
+          }),
+        },
+      }),
+    );
+
+    expect(blocked.draft?.proposed?.reason).toBe(
+      'Spotlight cannot open the pull request yet: The GitHub App cannot write to acme/lines.',
+    );
+    expect(blocked.todo).not.toContain('Propose');
+    expect(failed.draft?.proposed?.reason).toBe(
+      'Spotlight could not open the pull request.',
+    );
+    expect(failed.todo).toContain('Propose limiting it');
+  });
+
+  it('drops the proposal and keeps the fix by hand while another config pull request is open', () => {
+    const said = notSearchableText(
+      LOOSE,
+      null,
+      false,
+      loose({ proposable: false }),
+    );
+
+    expect(said.todo).not.toContain('Propose');
+    expect(said.todo).toContain(BY_HAND);
+    expect(said.todo).toContain('People sent back 2 of these 3 runs');
   });
 });

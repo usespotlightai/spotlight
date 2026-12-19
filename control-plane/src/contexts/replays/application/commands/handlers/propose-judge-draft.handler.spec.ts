@@ -10,6 +10,7 @@ import {
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
+import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import { aSet, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -24,7 +25,7 @@ let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let taken: { set: ReplaySet; by: ChangeActor }[];
 
-const DRAFT = JudgeProposal.drafted({
+const DRAFT = JudgeProposal.draft({
   id: JudgeProposalId.of('proposal_draft'),
   station: STATION,
   stationKey: 'build',
@@ -38,7 +39,7 @@ const DRAFT = JudgeProposal.drafted({
   passThreshold: 1,
   mustHold: [],
   added: [],
-  reworded: [
+  loosened: [
     {
       claim: 'Adds a test.',
       rewrite: 'Adds a test, where the task asks for it.',
@@ -60,13 +61,13 @@ const DRAFT = JudgeProposal.drafted({
 
 const propose = (
   mayPlan = true,
-  draftSentByAPerson = async (set: ReplaySet, by: ChangeActor) => {
+  proposeDraft = async (set: ReplaySet, by: ChangeActor) => {
     taken.push({ set, by });
     return DRAFT;
   },
 ) =>
   new ProposeJudgeDraftHandler(accessFor(memory, suppliers, mayPlan), {
-    draftSentByAPerson,
+    proposeDraft,
   }).execute(
     new ProposeJudgeDraftCommand(
       STATION_VIEW.teamId.value,
@@ -108,5 +109,23 @@ describe('ProposeJudgeDraftHandler (R11-P2-93, R11-P2-97)', () => {
         throw new NoJudgeDraftError(STATION.stationId);
       }),
     ).rejects.toMatchObject({ kind: 'conflict' });
+  });
+
+  it('says the line has no source repository, and takes nothing', async () => {
+    suppliers.lines.findStation = async () => ({
+      ...STATION_VIEW,
+      source: null,
+    });
+
+    expect(await propose()).toEqual({ outcome: 'no-source' });
+    expect(taken).toEqual([]);
+  });
+
+  it('says another config pull request is open at the station, in place of a raw error', async () => {
+    expect(
+      await propose(true, async () => {
+        throw new PullRequestOpenAtStationError(STATION.stationId);
+      }),
+    ).toEqual({ outcome: 'pull-request-open' });
   });
 });

@@ -3181,7 +3181,7 @@
     },
     "/teams/{teamId}/stations/{stationId}/judge-draft/pull-request": {
       "post": {
-        "description": "The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened.",
+        "description": "The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened, unless that one failed to open.",
         "operationId": "proposeJudgeDraft",
         "parameters": [
           {
@@ -3276,7 +3276,7 @@
             }
           },
           "409": {
-            "description": "The station has no drafted claim, the line has no source repository (no-source), or a config pull request is already open at the station",
+            "description": "The station has no drafted claim, the line has no source repository (no-source), or another config pull request is open at the station (pull-request-open)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6917,6 +6917,10 @@
             "nullable": true,
             "example": "https://github.com/acme/infra/pull/705"
           },
+          "proven": {
+            "type": "boolean",
+            "description": "False for judge claims a person took as Spotlight drafted them: nothing re-judged them before merge, so readings is empty"
+          },
           "readings": {
             "description": "The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result",
             "type": "array",
@@ -6930,6 +6934,7 @@
           "stationId",
           "appliedAt",
           "pullRequest",
+          "proven",
           "readings"
         ]
       },
@@ -12812,11 +12817,16 @@
             "type": "string",
             "description": "Its key",
             "example": "api-spec-not-updated"
+          },
+          "summary": {
+            "type": "string",
+            "description": "What people corrected, as one sentence"
           }
         },
         "required": [
           "id",
-          "key"
+          "key",
+          "summary"
         ]
       },
       "SentBackDraftResponseDto": {
@@ -12842,7 +12852,7 @@
           "claim": {
             "type": "string",
             "nullable": true,
-            "description": "The must-hold claim drafted from the pattern; null when a claim of the judge already checks it"
+            "description": "The must-hold claim drafted from the pattern; null when a claim of the judge already checks it, too few of the runs show it, or the pattern names no work left out"
           }
         },
         "required": [
@@ -12867,7 +12877,7 @@
           },
           "rewrite": {
             "type": "string",
-            "description": "The claim reworded to hold only where the task asks for it"
+            "description": "The claim limited to hold only where the task asks for it"
           }
         },
         "required": [
@@ -12884,20 +12894,29 @@
             "nullable": true,
             "description": "Its link on the host; null until the host has opened it"
           },
-          "open": {
-            "type": "boolean",
-            "description": "False once it closed or failed to open"
+          "state": {
+            "type": "string",
+            "enum": [
+              "opening",
+              "blocked",
+              "opened",
+              "closing",
+              "merged",
+              "closed",
+              "failed"
+            ],
+            "description": "Where the pull request is"
           },
-          "failed": {
+          "reason": {
             "type": "string",
             "nullable": true,
-            "description": "Why Spotlight could not open it, as a sentence"
+            "description": "Why Spotlight cannot open it yet (blocked) or could not open it (failed), as one sentence; null in any other state"
           }
         },
         "required": [
           "url",
-          "open",
-          "failed"
+          "state",
+          "reason"
         ]
       },
       "JudgeDraftResponseDto": {
@@ -12915,7 +12934,7 @@
           },
           "accepted": {
             "nullable": true,
-            "description": "Set when the judge fails work people accepted on a claim Spotlight can reword",
+            "description": "Set when the judge fails work people accepted on a claim Spotlight can limit to where the task asks for it",
             "type": "object",
             "allOf": [
               {
@@ -12925,11 +12944,11 @@
           },
           "proposable": {
             "type": "boolean",
-            "description": "Whether the draft changes a claim: POST the station’s judge-draft/pull-request to propose it"
+            "description": "Whether a person can propose the draft now: POST the station’s judge-draft/pull-request. False while it changes no claim, while its pull request is open or merged, or while another config pull request is open at the station"
           },
           "proposed": {
             "nullable": true,
-            "description": "The config pull request a person opened from this draft; null while none was",
+            "description": "The config pull request of the last take of this draft; null while no person took it",
             "type": "object",
             "allOf": [
               {

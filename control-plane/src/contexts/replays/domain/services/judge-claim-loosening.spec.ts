@@ -18,4 +18,21 @@ describe('loosening a judge claim stricter than the team (R11-P2-97)', () => {
     ).toBeNull();
     expect(loosenedClaimOf(`The note says ${'why '.repeat(120)}.`)).toBeNull();
   });
+
+  it('leaves a claim that forbids something, which the scope would turn around', () => {
+    for (const claim of [
+      'The change does not commit secrets.',
+      'The change never edits generated files.',
+      'The change adds no new dependency.',
+      'The change avoids breaking the public API.',
+      "The change doesn't touch the migrations.",
+    ]) {
+      expect(loosenedClaimOf(claim)).toBeNull();
+    }
+  });
+
+  it('leaves the claim that the change does what the task asks', () => {
+    expect(loosenedClaimOf('The change does what the task asks.')).toBeNull();
+    expect(loosenedClaimOf('The change fixes the issue.')).toBeNull();
+  });
 });

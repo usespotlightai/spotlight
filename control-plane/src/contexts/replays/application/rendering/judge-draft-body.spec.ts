@@ -3,12 +3,12 @@ import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { describe, expect, it } from 'vitest';
 
 describe('the config pull request of a judge draft a person took (R11-P2-97)', () => {
-  it('says it is unproved, and quotes the judge’s own reasons for each rewording', () => {
+  it('says it is unproved, and quotes the judge’s own reasons for each loosening', () => {
     const body = JudgeDraftBody.of({
       stationKey: 'implementation',
       lineKey: 'delivery',
       added: [],
-      reworded: [
+      loosened: [
         {
           claim: 'The note says how the team will know when it fails.',
           rewrite:
@@ -31,7 +31,7 @@ describe('the config pull request of a judge draft a person took (R11-P2-97)', (
 
     expect(body).toContain('Spotlight did not replay it.');
     expect(body).toContain(
-      '## Claims to reword\n\nThe judge failed 18 of 30 replays of runs people accepted.',
+      '## Claims to limit to the task\n\nThe judge failed 18 of 30 replays of runs people accepted.',
     );
     expect(body).toContain(
       '- “The note says how the team will know when it fails.” becomes “The note says how the team will know when it fails, where the task asks for it.”: failed on 17 accepted runs.\n  - The judge said: “The task fixes a typo; nothing to monitor.”',

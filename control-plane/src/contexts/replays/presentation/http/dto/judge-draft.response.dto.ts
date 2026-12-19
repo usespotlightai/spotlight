@@ -6,6 +6,10 @@ import type {
   JudgeDraftText,
   SentBackDraftText,
 } from '@replays/application/rendering/judge-draft.text';
+import {
+  CONFIG_PULL_REQUEST_STATES,
+  type ConfigPullRequestState,
+} from '@replays/domain/value-objects/config-pull-request-state';
 
 class DraftRunResponseDto {
   @ApiProperty({ description: 'The first run' })
@@ -31,9 +35,13 @@ class DraftPatternResponseDto {
   @ApiProperty({ description: 'Its key', example: 'api-spec-not-updated' })
   readonly key: string;
 
-  constructor(pattern: { readonly id: string; readonly key: string }) {
+  @ApiProperty({ description: 'What people corrected, as one sentence' })
+  readonly summary: string;
+
+  constructor(pattern: NonNullable<SentBackDraftText['pattern']>) {
     this.id = pattern.id;
     this.key = pattern.key;
+    this.summary = pattern.summary;
   }
 }
 
@@ -57,7 +65,7 @@ class SentBackDraftResponseDto {
     type: String,
     nullable: true,
     description:
-      'The must-hold claim drafted from the pattern; null when a claim of the judge already checks it',
+      'The must-hold claim drafted from the pattern; null when a claim of the judge already checks it, too few of the runs show it, or the pattern names no work left out',
   })
   readonly claim: string | null;
 
@@ -80,7 +88,7 @@ class AcceptedDraftResponseDto {
   readonly claim: string;
 
   @ApiProperty({
-    description: 'The claim reworded to hold only where the task asks for it',
+    description: 'The claim limited to hold only where the task asks for it',
   })
   readonly rewrite: string;
 
@@ -99,20 +107,24 @@ class DraftProposedResponseDto {
   })
   readonly url: string | null;
 
-  @ApiProperty({ description: 'False once it closed or failed to open' })
-  readonly open: boolean;
+  @ApiProperty({
+    enum: CONFIG_PULL_REQUEST_STATES,
+    description: 'Where the pull request is',
+  })
+  readonly state: ConfigPullRequestState;
 
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Why Spotlight could not open it, as a sentence',
+    description:
+      'Why Spotlight cannot open it yet (blocked) or could not open it (failed), as one sentence; null in any other state',
   })
-  readonly failed: string | null;
+  readonly reason: string | null;
 
   constructor(proposed: DraftProposedText) {
     this.url = proposed.url;
-    this.open = proposed.open;
-    this.failed = proposed.failed;
+    this.state = proposed.state;
+    this.reason = proposed.reason;
   }
 }
 
@@ -128,13 +140,13 @@ export class JudgeDraftResponseDto {
     type: AcceptedDraftResponseDto,
     nullable: true,
     description:
-      'Set when the judge fails work people accepted on a claim Spotlight can reword',
+      'Set when the judge fails work people accepted on a claim Spotlight can limit to where the task asks for it',
   })
   readonly accepted: AcceptedDraftResponseDto | null;
 
   @ApiProperty({
     description:
-      'Whether the draft changes a claim: POST the station’s judge-draft/pull-request to propose it',
+      'Whether a person can propose the draft now: POST the station’s judge-draft/pull-request. False while it changes no claim, while its pull request is open or merged, or while another config pull request is open at the station',
   })
   readonly proposable: boolean;
 
@@ -142,7 +154,7 @@ export class JudgeDraftResponseDto {
     type: DraftProposedResponseDto,
     nullable: true,
     description:
-      'The config pull request a person opened from this draft; null while none was',
+      'The config pull request of the last take of this draft; null while no person took it',
   })
   readonly proposed: DraftProposedResponseDto | null;
 

@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
+  UNIQUE_VIOLATION,
+  violates,
+} from '@platform/persistence/drizzle/violations';
+import {
   JudgeProposal,
   type ProposalMark,
   type ThemeRef,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import type {
   JudgeProposalRepository,
@@ -40,7 +45,21 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  like,
+  or,
+  sql,
+} from 'drizzle-orm';
+
+// One proposal a station makes from each evidence.
+const EVIDENCE_AT_STATION = 'judge_proposal_evidence_idx';
 
 type ProposalRow = typeof judgeProposal.$inferSelect;
 
@@ -136,6 +155,7 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
     seedCandidateId: CandidateId.of(row.seedCandidateId),
     fingerprint: StationFingerprint.of(row.fingerprint),
     rubricVersion: RubricVersion.optional(row.rubricVersion),
+    origin: row.origin,
     evidence: row.evidence,
     claims: [...row.claims],
     passThreshold: row.passThreshold,
@@ -150,7 +170,7 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
       themes: each.themes.map(themeOf),
     })),
     tightened: row.tightened.map((each) => ({ ...each })),
-    reworded: row.reworded.map((each) => ({
+    loosened: row.loosened.map((each) => ({
       ...each,
       reasons: [...each.reasons],
     })),
@@ -281,24 +301,26 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
     return found.length > 0;
   }
 
-  async ofEvidence(
+  async drafts(
     stationId: StationId,
     evidence: string,
-  ): Promise<JudgeProposal | null> {
-    const found = firstOf(
+  ): Promise<readonly JudgeProposal[]> {
+    return (
       await this.context.db
         .select()
         .from(judgeProposal)
         .where(
           and(
             eq(judgeProposal.stationId, stationId.value),
-            eq(judgeProposal.evidence, evidence),
+            eq(judgeProposal.origin, 'draft'),
+            or(
+              eq(judgeProposal.evidence, evidence),
+              like(judgeProposal.evidence, `${evidence}#%`),
+            ),
           ),
         )
-        .limit(1),
-    );
-
-    return found ? toProposal(found) : null;
+        .orderBy(asc(judgeProposal.createdAt), asc(judgeProposal.id))
+    ).map(toProposal);
   }
 
   async startedAtSince(stationId: StationId, since: Date): Promise<number> {
@@ -308,6 +330,7 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
       .where(
         and(
           eq(judgeProposal.stationId, stationId.value),
+          eq(judgeProposal.origin, 'proof'),
           gte(judgeProposal.createdAt, since),
         ),
       );
@@ -335,47 +358,56 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
   async add(proposal: JudgeProposal): Promise<void> {
     const { station } = proposal;
 
-    await this.context.db.insert(judgeProposal).values({
-      id: proposal.id.value,
-      workspaceId: station.workspaceId.value,
-      teamId: station.teamId.value,
-      lineId: station.lineId.value,
-      stationId: station.stationId.value,
-      stationKey: proposal.stationKey,
-      setId: proposal.setId.value,
-      replayId: proposal.replayId.value,
-      seedCandidateId: proposal.seedCandidateId.value,
-      fingerprint: proposal.fingerprint.value,
-      rubricVersion: proposal.rubricVersion,
-      evidence: proposal.evidence,
-      claims: [...proposal.claims],
-      passThreshold: proposal.passThreshold,
-      mustHold: [...proposal.mustHold],
-      added: proposal.added.map((each) => ({
-        claim: each.claim,
-        themes: [...each.themes],
-        mustHold: each.mustHold,
-      })),
-      hardened: proposal.hardened.map((each) => ({
-        claim: each.claim,
-        themes: [...each.themes],
-      })),
-      removed: [...proposal.removed],
-      tightened: proposal.tightened.map((each) => ({ ...each })),
-      reworded: proposal.reworded.map((each) => ({
-        ...each,
-        reasons: [...each.reasons],
-      })),
-      kept: proposal.kept.map((each) => ({
-        ...each,
-        since: each.since.toISOString(),
-      })),
-      estimateAmount: proposal.estimate.amount,
-      estimateCurrency: proposal.estimate.currency,
-      createdAt: proposal.createdAt,
-      version: proposal.version,
-      ...changingOf(proposal),
-    });
+    await this.context.db
+      .insert(judgeProposal)
+      .values({
+        id: proposal.id.value,
+        workspaceId: station.workspaceId.value,
+        teamId: station.teamId.value,
+        lineId: station.lineId.value,
+        stationId: station.stationId.value,
+        stationKey: proposal.stationKey,
+        setId: proposal.setId.value,
+        replayId: proposal.replayId.value,
+        seedCandidateId: proposal.seedCandidateId.value,
+        fingerprint: proposal.fingerprint.value,
+        rubricVersion: proposal.rubricVersion,
+        origin: proposal.origin,
+        evidence: proposal.evidence,
+        claims: [...proposal.claims],
+        passThreshold: proposal.passThreshold,
+        mustHold: [...proposal.mustHold],
+        added: proposal.added.map((each) => ({
+          claim: each.claim,
+          themes: [...each.themes],
+          mustHold: each.mustHold,
+        })),
+        hardened: proposal.hardened.map((each) => ({
+          claim: each.claim,
+          themes: [...each.themes],
+        })),
+        removed: [...proposal.removed],
+        tightened: proposal.tightened.map((each) => ({ ...each })),
+        loosened: proposal.loosened.map((each) => ({
+          ...each,
+          reasons: [...each.reasons],
+        })),
+        kept: proposal.kept.map((each) => ({
+          ...each,
+          since: each.since.toISOString(),
+        })),
+        estimateAmount: proposal.estimate.amount,
+        estimateCurrency: proposal.estimate.currency,
+        createdAt: proposal.createdAt,
+        version: proposal.version,
+        ...changingOf(proposal),
+      })
+      .catch((error: unknown) => {
+        if (violates(error, UNIQUE_VIOLATION, EVIDENCE_AT_STATION)) {
+          throw new JudgeProposalExistsError(station.stationId);
+        }
+        throw error;
+      });
   }
 
   async save(proposal: JudgeProposal): Promise<void> {

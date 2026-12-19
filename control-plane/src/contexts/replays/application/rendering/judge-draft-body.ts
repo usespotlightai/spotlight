@@ -4,7 +4,7 @@ import {
 } from '@replays/application/rendering/markdown-text';
 import type {
   AddedClaim,
-  RewordedClaim,
+  LoosenedClaim,
   ThemeRef,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { CalibrationFigures } from '@replays/domain/services/replay-calibration';
@@ -15,7 +15,7 @@ export interface JudgeDraftBodyFacts {
   readonly stationKey: string;
   readonly lineKey: string;
   readonly added: readonly AddedClaim[];
-  readonly reworded: readonly RewordedClaim[];
+  readonly loosened: readonly LoosenedClaim[];
   readonly before: CalibrationFigures;
 }
 
@@ -42,9 +42,9 @@ export const JudgeDraftBody = {
               .join('\n')}`,
           ]
         : []),
-      ...(facts.reworded.length > 0
+      ...(facts.loosened.length > 0
         ? [
-            `## Claims to reword\n\nThe judge failed ${before.runs - before.succeeded} of ${before.runs} replays of runs people accepted. Each rewording holds where the task asks for it.\n\n${facts.reworded
+            `## Claims to limit to the task\n\nThe judge failed ${before.runs - before.succeeded} of ${before.runs} replays of runs people accepted. Each claim then holds only where the task asks for it.\n\n${facts.loosened
               .map(
                 (each) =>
                   `- ${quoted(each.claim)} becomes ${quoted(each.rewrite)}: failed on ${each.failed} accepted runs.\n${each.reasons.map((reason) => `  - The judge said: ${quoted(reason)}`).join('\n')}`,

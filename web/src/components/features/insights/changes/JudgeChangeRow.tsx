@@ -24,7 +24,7 @@ type JudgeChangeRowProps = {
   names: StationNames;
 };
 
-/** A change to a station's judge alone: it scores replays, not live runs, so its re-judging is its result. */
+/** A change to a station's judge alone: it scores replays, not live runs, so its re-judging is its result; a draft a person took has none. */
 export const JudgeChangeRow = memo(function JudgeChangeRow({
   slug,
   teamId,
@@ -59,12 +59,22 @@ export const JudgeChangeRow = memo(function JudgeChangeRow({
       </InsightsLink>
 
       <div className="col-span-full min-w-0 @4xl:col-span-1 @lg:group-data-compact/nested:col-span-1">
-        <p className="text-foreground">Judge claims, re-judged before merge</p>
-        <ul className="text-muted-foreground text-xs tabular-nums">
-          {change.readings.map((reading) => (
-            <li key={reading.side}>{formatJudgeReading(reading)}</li>
-          ))}
-        </ul>
+        {change.proven ? (
+          <>
+            <p className="text-foreground">
+              Judge claims, re-judged before merge
+            </p>
+            <ul className="text-muted-foreground text-xs tabular-nums">
+              {change.readings.map((reading) => (
+                <li key={reading.side}>{formatJudgeReading(reading)}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-foreground">
+            Judge claims Spotlight drafted, not replayed before merge
+          </p>
+        )}
       </div>
 
       <NestedCell heading="Runs before">–</NestedCell>

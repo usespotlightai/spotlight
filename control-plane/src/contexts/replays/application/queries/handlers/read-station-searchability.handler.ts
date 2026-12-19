@@ -11,7 +11,6 @@ import {
   calibrationPauseText,
   calibrationPauseTodo,
 } from '@replays/application/rendering/calibration-pause.text';
-import { ceilingRaiseFailedText } from '@replays/application/rendering/ceiling-raise-failed.text';
 import { judgeBudgetWaitText } from '@replays/application/rendering/judge-budget-wait.text';
 import type { JudgeDraftFacts } from '@replays/application/rendering/judge-draft.text';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
@@ -86,10 +85,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     >,
     private readonly pullRequests: Pick<
       ConfigPullRequestRepository,
-      'raisesAt' | 'find'
+      'raisesAt'
     >,
     private readonly waits: Pick<JudgeBudgetWaitRepository, 'atStation'>,
-    private readonly judges: Pick<JudgeProposals, 'isOn' | 'draftAt'>,
+    private readonly judges: Pick<JudgeProposals, 'isOn' | 'stationDraft'>,
     private readonly clock: ClockPort,
     private readonly teamJudges: JudgesPort,
   ) {}
@@ -173,10 +172,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const paused = set ? await this.calibrations.pauseOf(set) : null;
       const drafted =
         set && reasons.some((each) => each.kind === 'replay-off-live')
-          ? await this.judges.draftAt(set)
+          ? await this.judges.stationDraft(set)
           : null;
       const draft =
-        drafted && (await this.draftFactsOf(drafted, station.workspaceId));
+        drafted && (await this.draftFacts(drafted, station.workspaceId));
       const pausedRaise = paused ? pauseRaiseOf(paused.pause) : null;
 
       return {
@@ -219,30 +218,28 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     }
   }
 
-  // The draft with its runs' titles, and the config pull request a person opened from it.
-  private async draftFactsOf(
-    { draft, taken }: StationDraft,
+  // The draft with its runs' titles, and the config pull request of its last take.
+  private async draftFacts(
+    { draft, pullRequest, proposable }: StationDraft,
     workspaceId: WorkspaceId,
   ): Promise<JudgeDraftFacts> {
     const runs = [
       ...(draft.sentBack?.passed ?? []),
       ...(draft.accepted?.failed ?? []),
     ];
-    const [summaries, pullRequest] = await Promise.all([
-      runs.length > 0 ? this.trialableRuns.runSummaries(workspaceId, runs) : [],
-      taken?.pullRequestId ? this.pullRequests.find(taken.pullRequestId) : null,
-    ]);
+    const summaries =
+      runs.length > 0
+        ? await this.trialableRuns.runSummaries(workspaceId, runs)
+        : [];
 
     return {
       draft,
       titles: new Map(summaries.map((each) => [each.runId.value, each.title])),
-      proposed: taken && {
-        url: pullRequest?.url?.value ?? null,
-        open: pullRequest?.isOpen ?? false,
-        failed:
-          pullRequest?.current === 'failed'
-            ? ceilingRaiseFailedText(pullRequest.reason)
-            : null,
+      proposable,
+      pullRequest: pullRequest && {
+        url: pullRequest.url?.value ?? null,
+        state: pullRequest.current,
+        reason: pullRequest.reason,
       },
     };
   }

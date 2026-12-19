@@ -1,6 +1,7 @@
 import {
   type JudgeDraftFacts,
   type JudgeDraftText,
+  draftTakesOver,
   judgeDraftSentences,
   judgeDraftText,
 } from '@replays/application/rendering/judge-draft.text';
@@ -23,7 +24,6 @@ import {
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
 import type { CalibrationRetry } from '@replays/domain/services/calibration-stop';
-import { draftsShortfall } from '@replays/domain/services/judge-draft';
 import {
   type CalibrationShortfall,
   refusedOnSentBackSeen,
@@ -84,14 +84,14 @@ const offLiveFigure = (
 };
 
 // Each figure that fell short, then what Spotlight drafted for it (R11-P2-93, R11-P2-97).
-const figureWith = (
+const figureSentences = (
   reason: OffLive,
   shortfall: CalibrationShortfall,
   draft: JudgeDraftFacts | null,
 ): readonly string[] => [
   offLiveFigure(reason, shortfall),
   ...(draft && shortfall !== 'discordance'
-    ? judgeDraftSentences(draft.draft, shortfall)
+    ? judgeDraftSentences(draft, shortfall)
     : []),
 ];
 
@@ -104,10 +104,9 @@ const offLiveWords = (
   const short = shortfallsFirst(reason.shortfalls).filter((each) =>
     reason.shortfalls.includes(each),
   );
-  const figures = short.flatMap((each) => figureWith(reason, each, draft));
+  const figures = short.flatMap((each) => figureSentences(reason, each, draft));
   const byHand = short.filter(
-    (each) =>
-      !draft || each === 'discordance' || !draftsShortfall(draft.draft, each),
+    (each) => !draft || each === 'discordance' || !draftTakesOver(draft, each),
   );
   const oneSided = oneSidedReading(reason);
 

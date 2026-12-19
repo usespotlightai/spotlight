@@ -598,6 +598,7 @@ const stateOf = (proposal: JudgeProposal) => ({
   seedCandidateId: proposal.seedCandidateId,
   fingerprint: proposal.fingerprint,
   rubricVersion: proposal.rubricVersion,
+  origin: proposal.origin,
   evidence: proposal.evidence,
   claims: proposal.claims,
   passThreshold: proposal.passThreshold,
@@ -607,7 +608,7 @@ const stateOf = (proposal: JudgeProposal) => ({
   kept: proposal.kept,
   hardened: proposal.hardened,
   tightened: proposal.tightened,
-  reworded: proposal.reworded,
+  loosened: proposal.loosened,
   marks: proposal.marks,
   effects: proposal.effects,
   estimate: proposal.estimate,
@@ -628,7 +629,7 @@ describe('a judge draft a person takes (R11-P2-93, R11-P2-97)', () => {
   const drafted = (
     over: { readonly mustHold?: string[]; readonly added?: boolean } = {},
   ) =>
-    JudgeProposal.drafted({
+    JudgeProposal.draft({
       id: JudgeProposalId.of('proposal_draft'),
       station: {
         workspaceId: WorkspaceId.of('ws_1'),
@@ -650,7 +651,7 @@ describe('a judge draft a person takes (R11-P2-93, R11-P2-97)', () => {
         over.added === false
           ? []
           : [{ claim: CHANGELOG, themes: [THEME], mustHold: true }],
-      reworded: [
+      loosened: [
         {
           claim: 'Adds a test.',
           rewrite: LOOSER,
@@ -675,18 +676,18 @@ describe('a judge draft a person takes (R11-P2-93, R11-P2-97)', () => {
     expect(draft.pullRequestId?.value).toBe('pr_draft');
   });
 
-  it('rewords the claim in place and adds the drafted claim as must-hold', () => {
-    const draft = drafted({ mustHold: ['Adds a test.'] });
+  it('limits the claim in place and adds the drafted claim as must-hold', () => {
+    const draft = drafted({ mustHold: ['Does the task.'] });
 
     expect(draft.proposedClaims).toEqual(['Does the task.', LOOSER, CHANGELOG]);
-    expect(draft.proposedMustHold).toEqual([LOOSER, CHANGELOG]);
+    expect(draft.proposedMustHold).toEqual(['Does the task.', CHANGELOG]);
     expect(drafted({ added: false }).proposedClaims).toEqual([
       'Does the task.',
       LOOSER,
     ]);
   });
 
-  it('rewords only in a draft, and only a claim of the judge', () => {
+  it('loosens only in a draft, and only a claim of the judge that need not hold', () => {
     expect(() =>
       JudgeProposal.rehydrate({
         ...stateOf(drafted()),
@@ -695,16 +696,24 @@ describe('a judge draft a person takes (R11-P2-93, R11-P2-97)', () => {
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
+      JudgeProposal.rehydrate({ ...stateOf(drafted()), origin: 'proof' }),
+    ).toThrow(InconsistentStateError);
+    expect(() => drafted({ mustHold: ['Adds a test.'] })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
       JudgeProposal.rehydrate({
         ...stateOf(drafted()),
-        reworded: [
+        loosened: [
           { claim: 'Not a claim.', rewrite: LOOSER, failed: 1, reasons: [] },
         ],
       }),
     ).toThrow(InconsistentStateError);
   });
 
-  it('is no draft while Spotlight proves it', () => {
+  it('is no draft while Spotlight proves it, nor once a proof concludes proposed', () => {
     expect(started().isDraft).toBe(false);
+    expect(started().origin).toBe('proof');
+    expect(drafted().origin).toBe('draft');
   });
 });

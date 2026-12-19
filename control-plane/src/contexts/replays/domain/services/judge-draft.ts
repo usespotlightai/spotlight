@@ -1,15 +1,15 @@
 import type {
   AddedClaim,
-  RewordedClaim,
+  LoosenedClaim,
   ThemeRef,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { loosenedClaimOf } from '@replays/domain/services/judge-claim-loosening';
 import {
   type CorrectionTheme,
   claimCovers,
-  claimOfTheme,
   enforcementOf,
-  missingClaimsOf,
+  isRecurring,
+  leftOutClaimOf,
 } from '@replays/domain/services/judge-claim-themes';
 import type {
   CalibrationShortfall,
@@ -20,6 +20,13 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 // The judge's reasons a draft quotes, the most given first.
 const MOST_REASONS = 3;
+
+// Passed sent-back runs on tasks a theme corrects, at least, before a draft offers its claim.
+const MIN_CORRECTED = 2;
+
+// Accepted runs that fail a claim, at least, and their share of the replays of accepted work, before a draft limits it: one run shows nothing.
+const MIN_FAILED = 3;
+const MIN_FAILED_SHARE = 0.2;
 
 // A first run people sent back whose own work the judge passed.
 interface PassedSentBackRun {
@@ -40,11 +47,11 @@ export interface SentBackDraft<Theme extends CorrectionTheme> {
   readonly theme: Theme | null;
   // Of the passed runs, those on a task the theme corrects.
   readonly corrected: number;
-  // Null where a claim of the judge already checks the theme.
+  // Null where a claim of the judge already checks the theme, too few passed runs show it, or its summary names no work left out.
   readonly claim: string | null;
 }
 
-// The judge fails work people accepted on a claim: a rewording that holds only where the task asks for it.
+// The judge fails work people accepted on a claim: the claim limited to where the task asks for it.
 export interface AcceptedDraft {
   readonly claim: string;
   readonly rewrite: string;
@@ -60,6 +67,9 @@ export interface JudgeDraft<Theme extends CorrectionTheme> {
 export interface JudgeDraftInput<Theme extends CorrectionTheme> {
   readonly shortfalls: readonly CalibrationShortfall[];
   readonly claims: readonly string[];
+  readonly mustHold: readonly string[];
+  // Replays of accepted work the reading counts.
+  readonly acceptedRuns: number;
   readonly themes: readonly Theme[];
   readonly passed: readonly PassedSentBackRun[];
   // The claims replays of accepted work failed most, as the reading names them.
@@ -76,13 +86,12 @@ const correctedOf = (
   return passed.filter((each) => tasks.has(each.taskId)).length;
 };
 
-// The theme that corrects the most passed runs' tasks, the most corrected on a tie; with none, the first recurring one no claim checks.
+// The theme that corrects the most passed runs' tasks, the most corrected on a tie; null where none corrects one.
 const themeOf = <Theme extends CorrectionTheme>(
   themes: readonly Theme[],
-  claims: readonly string[],
   passed: readonly PassedSentBackRun[],
-): Theme | null => {
-  const matched = firstOf(
+): Theme | null =>
+  firstOf(
     themes
       .filter((each) => correctedOf(each, passed) > 0)
       .sort(
@@ -90,31 +99,38 @@ const themeOf = <Theme extends CorrectionTheme>(
           correctedOf(other, passed) - correctedOf(one, passed) ||
           other.corrections.length - one.corrections.length,
       ),
-  );
-  const missing = firstOf(missingClaimsOf(themes, claims))?.themes[0];
+  ) ?? null;
 
-  return matched ?? themes.find((each) => each.key === missing?.key) ?? null;
-};
+// A claim for a recurring theme that enough passed runs show, that no claim checks yet, and whose summary names the work left out.
+const claimOf = (
+  theme: CorrectionTheme | null,
+  corrected: number,
+  claims: readonly string[],
+): string | null =>
+  theme === null ||
+  corrected < MIN_CORRECTED ||
+  !isRecurring(theme) ||
+  claims.some((each) => claimCovers(each, theme.summary))
+    ? null
+    : leftOutClaimOf(theme.summary);
 
 const sentBackDraftOf = <Theme extends CorrectionTheme>({
   claims,
   themes,
   passed,
 }: JudgeDraftInput<Theme>): SentBackDraft<Theme> | null => {
-  const theme = themeOf(themes, claims, passed);
-
-  if (passed.length === 0 && theme === null) {
+  if (passed.length === 0) {
     return null;
   }
 
-  const checked =
-    theme !== null && claims.some((each) => claimCovers(each, theme.summary));
+  const theme = themeOf(themes, passed);
+  const corrected = theme ? correctedOf(theme, passed) : 0;
 
   return {
     passed: passed.map((each) => each.run),
     theme,
-    corrected: theme ? correctedOf(theme, passed) : 0,
-    claim: theme === null || checked ? null : claimOfTheme(theme.summary),
+    corrected,
+    claim: claimOf(theme, corrected, claims),
   };
 };
 
@@ -133,19 +149,32 @@ const reasonsOf = (
     .map(([reason]) => reason);
 };
 
-// The claim accepted work fails most that the team does not enforce, reworded; its evidence is the judge's own reasons on that work.
+// Enough accepted runs fail the claim to show it is stricter than the team.
+const failsEnough = (failed: number, acceptedRuns: number): boolean =>
+  failed >= MIN_FAILED &&
+  acceptedRuns > 0 &&
+  failed / acceptedRuns >= MIN_FAILED_SHARE;
+
+// The claim accepted work fails most that need not hold and the team does not enforce, limited to the task; its evidence is the judge's own reasons on that work.
 const acceptedDraftOf = <Theme extends CorrectionTheme>({
   claims,
+  mustHold,
+  acceptedRuns,
   themes,
   missed,
   failingOf,
 }: JudgeDraftInput<Theme>): AcceptedDraft | null => {
-  for (const miss of missed.filter((each) => claims.includes(each.claim))) {
+  for (const miss of missed.filter(
+    (each) =>
+      claims.includes(each.claim) &&
+      !each.mustHold &&
+      !mustHold.includes(each.claim),
+  )) {
     const failing = failingOf(miss.claim);
     const rewrite = loosenedClaimOf(miss.claim);
 
     if (
-      failing.length > 0 &&
+      failsEnough(failing.length, acceptedRuns) &&
       rewrite !== null &&
       !claims.includes(rewrite) &&
       !enforcementOf(
@@ -170,8 +199,8 @@ const acceptedDraftOf = <Theme extends CorrectionTheme>({
  * What a person can take instead of a judge search when replays do not track
  * live runs (R11-P2-93, R11-P2-97): for a judge that passes work people sent
  * back, those runs, what people corrected them for and a claim that checks it;
- * for one that fails work people accepted, a rewording of the claim it fails
- * most. Neither is proved on replays.
+ * for one that only fails work people accepted, the claim it fails most,
+ * limited to where the task asks for it. Neither is proved on replays.
  */
 export const judgeDraftOf = <Theme extends CorrectionTheme>(
   input: JudgeDraftInput<Theme>,
@@ -179,9 +208,12 @@ export const judgeDraftOf = <Theme extends CorrectionTheme>(
   sentBack: input.shortfalls.includes('sent-back')
     ? sentBackDraftOf(input)
     : null,
-  accepted: input.shortfalls.includes('success')
-    ? acceptedDraftOf(input)
-    : null,
+  // A judge that also passes work people sent back is not too strict: loosening it would pass more of that work.
+  accepted:
+    input.shortfalls.includes('success') &&
+    !input.shortfalls.includes('sent-back')
+      ? acceptedDraftOf(input)
+      : null,
 });
 
 // Whether the draft changes a claim for this shortfall, in place of the fix by hand.
@@ -206,11 +238,11 @@ export const themeRefOf = (theme: CorrectionTheme): ThemeRef => ({
 });
 
 // The claim changes a person takes with the draft. A send-back reason is a deal-breaker: its claim must hold whatever the threshold.
-export const draftedChangesOf = (
+export const draftChanges = (
   draft: JudgeDraft<CorrectionTheme>,
 ): {
   readonly added: readonly AddedClaim[];
-  readonly reworded: readonly RewordedClaim[];
+  readonly loosened: readonly LoosenedClaim[];
 } => {
   const { sentBack, accepted } = draft;
   const claim = sentBack?.claim ?? null;
@@ -221,7 +253,7 @@ export const draftedChangesOf = (
       claim !== null && theme !== null
         ? [{ claim, themes: [themeRefOf(theme)], mustHold: true }]
         : [],
-    reworded: accepted
+    loosened: accepted
       ? [
           {
             claim: accepted.claim,

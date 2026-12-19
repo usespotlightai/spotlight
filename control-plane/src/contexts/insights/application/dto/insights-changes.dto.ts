@@ -24,6 +24,7 @@ export interface JudgeChangeDto {
   readonly stationId: string;
   readonly appliedAt: string;
   readonly pullRequest: string | null;
+  readonly proven: boolean;
   readonly readings: readonly JudgeReading[];
 }
 

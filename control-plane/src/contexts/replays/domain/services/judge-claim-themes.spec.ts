@@ -2,6 +2,7 @@ import {
   type CorrectionTheme,
   claimCovers,
   claimOfTheme,
+  leftOutClaimOf,
   claimsToHoldOf,
   enforcementOf,
   judgeClaimOf,
@@ -61,14 +62,28 @@ describe('a claim from what people keep correcting', () => {
     ).toBe('The change adds or updates a test that fails without it.');
   });
 
-  it('reads what a pattern says the agent skipped as what the change does (R11-P2-93)', () => {
-    expect(
-      claimOfTheme(
-        'The agent skipped updating the hand-written API spec file (openapi.yaml) for the changed endpoints.',
-      ),
-    ).toBe(
+  it('reads what a pattern says the agent skipped as what the change does, for a draft only (R11-P2-93)', () => {
+    const skipped =
+      'The agent skipped updating the hand-written API spec file (openapi.yaml) for the changed endpoints.';
+
+    expect(leftOutClaimOf(skipped)).toBe(
       'The change updates the hand-written API spec file (openapi.yaml) for the changed endpoints.',
     );
+    expect(claimOfTheme(skipped)).toMatch(/^The run avoids what/);
+  });
+
+  it('keeps the proven path on “without …” where a summary has both words', () => {
+    const mixed =
+      'The agent skipped tests and opened the PR without adding a CHANGELOG entry.';
+
+    expect(claimOfTheme(mixed)).toBe('The change adds a CHANGELOG entry.');
+    expect(leftOutClaimOf(mixed)).toBeNull();
+  });
+
+  it('drafts no claim from a summary that names no work left out', () => {
+    expect(
+      leftOutClaimOf('The agent edits generated files by hand.'),
+    ).toBeNull();
   });
 
   it('names the mistake when the theme does not say what was left out', () => {

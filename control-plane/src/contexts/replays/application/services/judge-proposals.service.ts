@@ -40,6 +40,7 @@ import {
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { NoHeldJudgeProposalError } from '@replays/domain/exceptions/no-held-judge-proposal.error';
 import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
@@ -66,7 +67,7 @@ import {
 } from '@replays/domain/services/judge-claim-themes';
 import { claimsToTightenOf } from '@replays/domain/services/judge-claim-tightening';
 import {
-  draftedChangesOf,
+  draftChanges,
   draftsChange,
   type FailedAcceptedRun,
   type JudgeDraft,
@@ -107,6 +108,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { MAX_CLAIMS } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -154,10 +156,22 @@ interface ToMark {
   readonly referenceStacks: readonly string[];
 }
 
-// What a person can take instead of a judge search, and the proposal they already took from it.
+// What a person can take instead of a judge search: the draft, the last take of it and its config pull request, and whether a person can take it now.
 export interface StationDraft {
   readonly draft: JudgeDraft<StationTheme>;
   readonly taken: JudgeProposal | null;
+  readonly pullRequest: ConfigPullRequest | null;
+  // False while it changes no claim, while its take is alive, or while another config pull request is open at the station.
+  readonly proposable: boolean;
+}
+
+// The drafts people took from this evidence, and the evidence of a new take.
+interface DraftTake {
+  readonly taken: JudgeProposal | null;
+  readonly pullRequest: ConfigPullRequest | null;
+  readonly evidence: string;
+  // A take whose pull request failed to open, or is gone, lets a person take the draft again.
+  readonly retakable: boolean;
 }
 
 interface DraftBasis {
@@ -172,7 +186,6 @@ interface DraftBasis {
     readonly passThreshold: number;
     readonly mustHold: readonly string[];
   };
-  readonly currency: string;
   readonly view: StationView;
 }
 
@@ -382,27 +395,35 @@ export class JudgeProposals implements PendingJobsPort {
   }
 
   // What a person can take instead of a judge search while the station's reading is off live (R11-P2-93, R11-P2-97); null while there is none.
-  async draftAt(set: ReplaySet): Promise<StationDraft | null> {
+  async stationDraft(set: ReplaySet): Promise<StationDraft | null> {
     const basis = await this.draftBasisOf(set);
 
-    return basis
-      ? {
-          draft: basis.draft,
-          taken: draftsChange(basis.draft)
-            ? await this.proposals.ofEvidence(
-                set.station.stationId,
-                basis.evidence,
-              )
-            : null,
-        }
-      : null;
+    if (!basis) {
+      return null;
+    }
+    if (!draftsChange(basis.draft)) {
+      return {
+        draft: basis.draft,
+        taken: null,
+        pullRequest: null,
+        proposable: false,
+      };
+    }
+
+    const take = await this.draftTake(set.station.stationId, basis.evidence);
+
+    return {
+      draft: basis.draft,
+      taken: take.taken,
+      pullRequest: take.pullRequest,
+      proposable:
+        take.retakable &&
+        !(await this.pullRequests.openAtStation(set.station.stationId)),
+    };
   }
 
-  // A person takes the draft as it is: its config pull request opens in their name, unproved on replays; a second take finds the first.
-  async draftSentByAPerson(
-    set: ReplaySet,
-    by: ChangeActor,
-  ): Promise<JudgeProposal> {
+  // A person takes the draft as it is: its config pull request opens in their name, unproved on replays. A second take finds the first, unless its pull request failed to open.
+  async proposeDraft(set: ReplaySet, by: ChangeActor): Promise<JudgeProposal> {
     const { stationId } = set.station;
     const basis = await this.draftBasisOf(set);
 
@@ -410,10 +431,10 @@ export class JudgeProposals implements PendingJobsPort {
       throw new NoJudgeDraftError(stationId);
     }
 
-    const taken = await this.proposals.ofEvidence(stationId, basis.evidence);
+    const take = await this.draftTake(stationId, basis.evidence);
 
-    if (taken) {
-      return taken;
+    if (take.taken && !take.retakable) {
+      return take.taken;
     }
     if (await this.pullRequests.openAtStation(stationId)) {
       throw new PullRequestOpenAtStationError(stationId);
@@ -422,7 +443,7 @@ export class JudgeProposals implements PendingJobsPort {
     const { view } = basis;
     const now = this.clock.now();
     const id = ConfigPullRequestId.of(this.ids.generate());
-    const proposal = JudgeProposal.drafted({
+    const proposal = JudgeProposal.draft({
       id: JudgeProposalId.of(this.ids.generate()),
       station: set.station,
       stationKey: view.key,
@@ -431,32 +452,66 @@ export class JudgeProposals implements PendingJobsPort {
       seedCandidateId: basis.replay.candidateId,
       fingerprint: basis.fingerprint,
       rubricVersion: basis.rubricVersion,
-      evidence: basis.evidence,
+      evidence: take.evidence,
       ...basis.judge,
-      ...draftedChangesOf(basis.draft),
+      ...draftChanges(basis.draft),
       before: basis.figures,
       pullRequestId: id,
-      currency: basis.currency,
+      // A draft costs no judge session; the replay it rests on names the currency.
+      currency: basis.replay.ceiling.currency,
       at: now,
     });
 
-    await this.transaction.inTransaction(async () => {
-      await this.proposals.add(proposal);
-      await this.pullRequests.add(
-        ConfigPullRequest.proposeJudge({
-          id,
-          proposalId: proposal.id,
-          station: proposal.station,
-          stationKey: view.key,
-          lineKey: view.lineKey,
-          source: view.source,
-          at: now,
-          by,
-        }),
-      );
-    });
+    try {
+      await this.transaction.inTransaction(async () => {
+        await this.proposals.add(proposal);
+        await this.pullRequests.add(
+          ConfigPullRequest.proposeJudge({
+            id,
+            proposalId: proposal.id,
+            station: proposal.station,
+            stationKey: view.key,
+            lineKey: view.lineKey,
+            source: view.source,
+            at: now,
+            by,
+          }),
+        );
+      });
+    } catch (error) {
+      // Another take at the same time came first: this one finds it.
+      if (error instanceof JudgeProposalExistsError) {
+        const first = (await this.draftTake(stationId, basis.evidence)).taken;
+
+        if (first) {
+          return first;
+        }
+      }
+      throw error;
+    }
 
     return proposal;
+  }
+
+  private async draftTake(
+    stationId: StationId,
+    evidence: string,
+  ): Promise<DraftTake> {
+    const takes = await this.proposals.drafts(stationId, evidence);
+    const taken = itemAt(takes, takes.length - 1) ?? null;
+    const pullRequest = taken?.pullRequestId
+      ? await this.pullRequests.find(taken.pullRequestId)
+      : null;
+
+    return {
+      taken,
+      pullRequest,
+      evidence: takes.length > 0 ? `${evidence}#${takes.length}` : evidence,
+      retakable:
+        taken === null ||
+        pullRequest === null ||
+        pullRequest.current === 'failed',
+    };
   }
 
   // The draft from the station's reading off live, on its live judge.
@@ -478,13 +533,9 @@ export class JudgeProposals implements PendingJobsPort {
       this.lines.station(station.lineId, station.stationId),
       this.replays.find(calibration.replayId),
     ]);
-    const currency =
-      live?.search?.currency ?? live?.threshold?.ceiling.currency ?? null;
-
     if (
       !live ||
       !view ||
-      currency === null ||
       !live.fingerprint.equals(calibration.fingerprint) ||
       live.scoring.rubricVersion !== calibration.rubricVersion ||
       !replay?.answered(set)
@@ -501,6 +552,8 @@ export class JudgeProposals implements PendingJobsPort {
     const draft = judgeDraftOf({
       shortfalls,
       claims,
+      mustHold,
+      acceptedRuns: calibration.figures.runs,
       themes,
       passed: own.runs
         .filter(
@@ -523,7 +576,7 @@ export class JudgeProposals implements PendingJobsPort {
           fingerprint: calibration.fingerprint.value,
           rubric: calibration.rubricVersion,
           added: draft.sentBack?.claim ?? null,
-          reworded: draft.accepted
+          loosened: draft.accepted
             ? [draft.accepted.claim, draft.accepted.rewrite]
             : null,
         }),
@@ -533,7 +586,6 @@ export class JudgeProposals implements PendingJobsPort {
       fingerprint: calibration.fingerprint,
       rubricVersion: calibration.rubricVersion,
       judge: { claims, passThreshold, mustHold },
-      currency,
       view,
     };
   }
@@ -915,7 +967,7 @@ export class JudgeProposals implements PendingJobsPort {
             themes: each.themes.map(themeRefOf),
           }))
       : [];
-    // A judge that gives a different verdict twice for the same run gets its least stable claims reworded.
+    // A judge that gives a different verdict twice for the same run gets its least stable claims loosened.
     const touched = [...removed, ...kept, ...hardened].map(
       (each) => each.claim,
     );

@@ -828,7 +828,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
       'The change updates the hand-written API spec file (openapi.yaml).';
 
     await memory.proposalRepository.add(
-      JudgeProposal.drafted({
+      JudgeProposal.draft({
         id: JudgeProposalId.of('proposal_draft'),
         station: search.station,
         stationKey: 'build',
@@ -856,7 +856,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
             mustHold: true,
           },
         ],
-        reworded: [],
+        loosened: [],
         before: figuresOf({
           runs: 12,
           succeeded: 12,

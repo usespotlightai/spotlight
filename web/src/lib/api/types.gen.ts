@@ -8509,6 +8509,10 @@ export type JudgeChangeResponseDto = {
   appliedAt: string;
   pullRequest: string | null;
   /**
+   * False for judge claims a person took as Spotlight drafted them: nothing re-judged them before merge, so readings is empty
+   */
+  proven: boolean;
+  /**
    * The re-judging that proved the change before its merge: a judge scores replays, not live runs, so this is its result
    */
   readings: Array<JudgeReadingResponseDto>;
@@ -11467,6 +11471,10 @@ export type DraftPatternResponseDto = {
    * Its key
    */
   key: string;
+  /**
+   * What people corrected, as one sentence
+   */
+  summary: string;
 };
 
 export type SentBackDraftResponseDto = {
@@ -11479,7 +11487,7 @@ export type SentBackDraftResponseDto = {
    */
   pattern: DraftPatternResponseDto | null;
   /**
-   * The must-hold claim drafted from the pattern; null when a claim of the judge already checks it
+   * The must-hold claim drafted from the pattern; null when a claim of the judge already checks it, too few of the runs show it, or the pattern names no work left out
    */
   claim: string | null;
 };
@@ -11494,7 +11502,7 @@ export type AcceptedDraftResponseDto = {
    */
   claim: string;
   /**
-   * The claim reworded to hold only where the task asks for it
+   * The claim limited to hold only where the task asks for it
    */
   rewrite: string;
 };
@@ -11505,13 +11513,13 @@ export type DraftProposedResponseDto = {
    */
   url: string | null;
   /**
-   * False once it closed or failed to open
+   * Where the pull request is
    */
-  open: boolean;
+  state: 'opening' | 'blocked' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
   /**
-   * Why Spotlight could not open it, as a sentence
+   * Why Spotlight cannot open it yet (blocked) or could not open it (failed), as one sentence; null in any other state
    */
-  failed: string | null;
+  reason: string | null;
 };
 
 export type JudgeDraftResponseDto = {
@@ -11520,15 +11528,15 @@ export type JudgeDraftResponseDto = {
    */
   sentBack: SentBackDraftResponseDto | null;
   /**
-   * Set when the judge fails work people accepted on a claim Spotlight can reword
+   * Set when the judge fails work people accepted on a claim Spotlight can limit to where the task asks for it
    */
   accepted: AcceptedDraftResponseDto | null;
   /**
-   * Whether the draft changes a claim: POST the station’s judge-draft/pull-request to propose it
+   * Whether a person can propose the draft now: POST the station’s judge-draft/pull-request. False while it changes no claim, while its pull request is open or merged, or while another config pull request is open at the station
    */
   proposable: boolean;
   /**
-   * The config pull request a person opened from this draft; null while none was
+   * The config pull request of the last take of this draft; null while no person took it
    */
   proposed: DraftProposedResponseDto | null;
 };
@@ -26557,7 +26565,7 @@ export type ProposeJudgeDraftErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The station has no drafted claim, the line has no source repository (no-source), or a config pull request is already open at the station
+   * The station has no drafted claim, the line has no source repository (no-source), or another config pull request is open at the station (pull-request-open)
    */
   409: ProblemResponseDto;
 };

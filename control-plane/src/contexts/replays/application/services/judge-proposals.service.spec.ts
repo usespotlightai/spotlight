@@ -9,13 +9,17 @@ import {
   InMemoryConfigPullRequests,
   InMemoryReplays,
   QUIET,
+  STATION_VIEW,
   TRANSACTION,
   withAcceptedChanges,
 } from '@replays/application/services/replays.fake-spec';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
+import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { NoJudgeDraftError } from '@replays/domain/exceptions/no-judge-draft.error';
+import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import {
   aSet,
   BY,
@@ -28,12 +32,18 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -201,7 +211,7 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
     );
     await ownWorkJudged(sentBack, sentBack.slice(1));
 
-    const drafted = await proposals().draftAt(SET);
+    const drafted = await proposals().stationDraft(SET);
 
     expect(drafted?.taken).toBeNull();
     expect(drafted?.draft.accepted).toBeNull();
@@ -230,7 +240,7 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
       ),
     );
 
-    const drafted = await proposals().draftAt(SET);
+    const drafted = await proposals().stationDraft(SET);
 
     expect(drafted?.draft.sentBack).toBeNull();
     expect(drafted?.draft.accepted).toMatchObject({
@@ -254,8 +264,8 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
       ),
     );
 
-    const sent = await proposals().draftSentByAPerson(SET, BY);
-    const again = await proposals().draftSentByAPerson(SET, BY);
+    const sent = await proposals().proposeDraft(SET, BY);
+    const again = await proposals().proposeDraft(SET, BY);
 
     expect(sent.isDraft).toBe(true);
     expect(sent.proposedClaims).toEqual([
@@ -268,9 +278,9 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
     expect(
       [...pullRequests.stored.values()][0]?.judgeProposalId?.equals(sent.id),
     ).toBe(true);
-    expect((await proposals().draftAt(SET))?.taken?.id.equals(sent.id)).toBe(
-      true,
-    );
+    expect(
+      (await proposals().stationDraft(SET))?.taken?.id.equals(sent.id),
+    ).toBe(true);
   });
 
   it('drafts nothing while replays track live runs', async () => {
@@ -284,9 +294,135 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
       ),
     );
 
-    expect(await proposals().draftAt(SET)).toBeNull();
-    await expect(proposals().draftSentByAPerson(SET, BY)).rejects.toThrow(
+    expect(await proposals().stationDraft(SET)).toBeNull();
+    await expect(proposals().proposeDraft(SET, BY)).rejects.toThrow(
       NoJudgeDraftError,
     );
+  });
+
+  describe('takes of a draft', () => {
+    const strictReplay = () =>
+      memory.replayRepository.add(
+        replayedAs(
+          liveReplay(),
+          () => 'completed',
+          1,
+          'USD',
+          (original) =>
+            verdictOf(Number(original.split('_')[1]) >= 6, 'No signal named.'),
+        ),
+      );
+    const onlyPullRequest = () => present([...pullRequests.stored.values()][0]);
+    const store = (pullRequest: ConfigPullRequest) => {
+      pullRequests.stored.set(pullRequest.id.value, pullRequest);
+    };
+
+    it('lets a person take it again once its pull request failed to open, and says it failed', async () => {
+      await strictReplay();
+
+      const first = await proposals().proposeDraft(SET, BY);
+
+      store(
+        onlyPullRequest().failed(
+          ConfigPullRequestReason.of({
+            code: 'file-unwritable',
+            message: 'The GitHub App cannot write to acme/platform.',
+          }),
+          NOW,
+        ),
+      );
+
+      const failed = await proposals().stationDraft(SET);
+
+      expect(failed?.pullRequest?.current).toBe('failed');
+      expect(failed?.proposable).toBe(true);
+
+      const second = await proposals().proposeDraft(SET, BY);
+
+      expect(second.id.equals(first.id)).toBe(false);
+      expect(second.evidence).toBe(`${first.evidence}#1`);
+      expect((await proposals().stationDraft(SET))?.taken?.id).toEqual(
+        second.id,
+      );
+    });
+
+    it('offers no second take once its pull request closed or merged', async () => {
+      await strictReplay();
+
+      const first = await proposals().proposeDraft(SET, BY);
+
+      store(
+        onlyPullRequest()
+          .open(
+            {
+              url: PullRequestUrl.of('https://github.com/acme/platform/pull/7'),
+              number: 7,
+              hostId: 707,
+              repository: Repository.of('acme/platform'),
+              basedOn: FINGERPRINT,
+              proposing: FINGERPRINT,
+            },
+            NOW,
+          )
+          .recordHostClose({ merged: false, at: NOW }),
+      );
+
+      expect((await proposals().stationDraft(SET))?.proposable).toBe(false);
+      expect((await proposals().proposeDraft(SET, BY)).id).toEqual(first.id);
+    });
+
+    it('offers no take while another config pull request is open at the station, and refuses one', async () => {
+      await strictReplay();
+      store(
+        ConfigPullRequest.proposeJudge({
+          id: ConfigPullRequestId.of('pr_other'),
+          proposalId: JudgeProposalId.of('proposal_other'),
+          station: SET.station,
+          stationKey: 'build',
+          lineKey: 'delivery',
+          source: STATION_VIEW.source,
+          at: NOW,
+          by: BY,
+        }),
+      );
+
+      expect((await proposals().stationDraft(SET))?.proposable).toBe(false);
+      await expect(proposals().proposeDraft(SET, BY)).rejects.toThrow(
+        PullRequestOpenAtStationError,
+      );
+    });
+
+    it('finds the first of two takes at the same time, and opens one pull request', async () => {
+      await strictReplay();
+
+      const repository = memory.proposalRepository;
+      const refused: unknown[] = [];
+      const add = repository.add.bind(repository);
+
+      repository.add = async (proposal) => {
+        await add(proposal).catch((error: unknown) => {
+          refused.push(error);
+          throw error;
+        });
+      };
+
+      const [one, other] = await Promise.all([
+        proposals().proposeDraft(SET, BY),
+        proposals().proposeDraft(SET, BY),
+      ]);
+
+      expect(refused).toEqual([expect.any(JudgeProposalExistsError)]);
+      expect(one.id).toEqual(other.id);
+      expect(pullRequests.stored.size).toBe(1);
+    });
+
+    it('prices a draft in the currency of the replay it rests on, with no search or threshold currency', async () => {
+      await strictReplay();
+      suppliers.lines.threshold = null;
+
+      expect((await proposals().proposeDraft(SET, BY)).estimate.currency).toBe(
+        'USD',
+      );
+    });
   });
 });

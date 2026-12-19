@@ -2,6 +2,7 @@ import type { ProposeJudgeDraftCommand } from '@replays/application/commands/pro
 import type { JudgeDraftProposed } from '@replays/application/dto/judge-draft-proposed.dto';
 import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -15,7 +16,7 @@ export class ProposeJudgeDraftHandler implements CommandHandlerPort<
 > {
   constructor(
     private readonly access: ReplaysAccess,
-    private readonly proposals: Pick<JudgeProposals, 'draftSentByAPerson'>,
+    private readonly proposals: Pick<JudgeProposals, 'proposeDraft'>,
   ) {}
 
   async execute(
@@ -36,10 +37,18 @@ export class ProposeJudgeDraftHandler implements CommandHandlerPort<
       }
 
       const set = await this.access.setOfStationOn(access, command.stationId);
-      const proposed = await this.proposals.draftSentByAPerson(
-        set,
-        ChangeActor.of(command.actor, station.workspaceId),
-      );
+      const proposed = await this.proposals
+        .proposeDraft(set, ChangeActor.of(command.actor, station.workspaceId))
+        .catch((error: unknown) => {
+          if (error instanceof PullRequestOpenAtStationError) {
+            return null;
+          }
+          throw error;
+        });
+
+      if (!proposed) {
+        return { outcome: 'pull-request-open' };
+      }
 
       if (!proposed.pullRequestId) {
         throw new InconsistentStateError(

@@ -3000,7 +3000,7 @@ export const sendHeldJudgeProposal = <ThrowOnError extends boolean = false>(opti
 /**
  * Propose the judge claims Spotlight drafted while replays do not track live runs: Spotlight opens a config pull request on the line’s repository, in the caller’s name
  *
- * The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened.
+ * The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened, unless that one failed to open.
  */
 export const proposeJudgeDraft = <ThrowOnError extends boolean = false>(options: Options<ProposeJudgeDraftData, ThrowOnError>): RequestResult<ProposeJudgeDraftResponses, ProposeJudgeDraftErrors, ThrowOnError> => (options.client ?? client).post<ProposeJudgeDraftResponses, ProposeJudgeDraftErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

@@ -38,6 +38,11 @@ export const JUDGE_PROPOSAL_STAGES = [
 
 export type JudgeProposalStage = (typeof JUDGE_PROPOSAL_STAGES)[number];
 
+// proof: Spotlight proves the change on replays before it proposes it. draft: a person takes what Spotlight drafted, unproved (R11-P2-93, R11-P2-97).
+export const JUDGE_PROPOSAL_ORIGINS = ['proof', 'draft'] as const;
+
+export type JudgeProposalOrigin = (typeof JUDGE_PROPOSAL_ORIGINS)[number];
+
 // kept: the team enforces every claim the judge is stricter on.
 export const JUDGE_PROPOSAL_DECLINES = [
   'no-better',
@@ -90,8 +95,8 @@ export interface TightenedClaim {
   readonly flipped: number;
 }
 
-// A claim replays of accepted work failed on, reworded to hold only where the task asks for it, with the judge's reasons for failing it; only a person's draft takes one (R11-P2-97).
-export interface RewordedClaim {
+// A claim replays of accepted work failed on, loosened to hold only where the task asks for it, with the judge's reasons for failing it; only a person's draft takes one (R11-P2-97).
+export interface LoosenedClaim {
   readonly claim: string;
   readonly rewrite: string;
   readonly failed: number;
@@ -123,6 +128,7 @@ interface State {
   readonly seedCandidateId: CandidateId;
   readonly fingerprint: StationFingerprint;
   readonly rubricVersion: RubricVersion | null;
+  readonly origin: JudgeProposalOrigin;
   // What the proposal was made from; the station gets one proposal for each.
   readonly evidence: string;
   readonly claims: readonly string[];
@@ -133,7 +139,7 @@ interface State {
   readonly kept: readonly KeptClaim[];
   readonly hardened: readonly HardenedClaim[];
   readonly tightened: readonly TightenedClaim[];
-  readonly reworded: readonly RewordedClaim[];
+  readonly loosened: readonly LoosenedClaim[];
   readonly marks: readonly ProposalMark[];
   // Each change read alone, once concluded; empty before, or on proposals made before changes were read one by one.
   readonly effects: readonly ClaimEffect[];
@@ -152,14 +158,10 @@ interface State {
 
 const HOLDER = 'judge proposal';
 
-// A person's draft concludes proposed without a reading after it; a proof always reads one.
-const isDraftOf = (state: Pick<State, 'stage' | 'after'>): boolean =>
-  state.stage === 'proposed' && state.after === null;
-
 const changesOf = (
   state: Pick<
     State,
-    'added' | 'hardened' | 'removed' | 'tightened' | 'reworded'
+    'added' | 'hardened' | 'removed' | 'tightened' | 'loosened'
   >,
 ): readonly ClaimRef[] => [
   ...state.added.map((each) => ({ claim: each.claim, change: 'add' as const })),
@@ -175,9 +177,9 @@ const changesOf = (
     claim: each.claim,
     change: 'tighten' as const,
   })),
-  ...state.reworded.map((each) => ({
+  ...state.loosened.map((each) => ({
     claim: each.claim,
-    change: 'reword' as const,
+    change: 'loosen' as const,
   })),
 ];
 
@@ -197,7 +199,7 @@ const marksOfSome = (
 const takenOf = (
   state: Pick<
     State,
-    'added' | 'hardened' | 'removed' | 'tightened' | 'reworded' | 'effects'
+    'added' | 'hardened' | 'removed' | 'tightened' | 'loosened' | 'effects'
   >,
 ): readonly ClaimRef[] =>
   changesOf(state).filter(
@@ -226,7 +228,8 @@ export class JudgeProposal {
   static start(
     input: Omit<
       State,
-      | 'reworded'
+      | 'origin'
+      | 'loosened'
       | 'marks'
       | 'effects'
       | 'stage'
@@ -257,7 +260,8 @@ export class JudgeProposal {
 
     return JudgeProposal.rehydrate({
       ...rest,
-      reworded: [],
+      origin: 'proof',
+      loosened: [],
       marks:
         input.added.length + input.tightened.length > 0
           ? [
@@ -282,7 +286,7 @@ export class JudgeProposal {
   }
 
   // A person takes what Spotlight drafted from a reading off live, unproved: it concludes proposed with its config pull request, and no reading after (R11-P2-93, R11-P2-97).
-  static drafted(
+  static draft(
     input: Pick<
       State,
       | 'id'
@@ -298,7 +302,7 @@ export class JudgeProposal {
       | 'passThreshold'
       | 'mustHold'
       | 'added'
-      | 'reworded'
+      | 'loosened'
       | 'before'
       | 'pullRequestId'
     > & { readonly currency: string; readonly at: Date },
@@ -307,6 +311,7 @@ export class JudgeProposal {
 
     return JudgeProposal.rehydrate({
       ...rest,
+      origin: 'draft',
       removed: [],
       kept: [],
       hardened: [],
@@ -331,7 +336,7 @@ export class JudgeProposal {
       state.kept.length === 0 &&
       state.hardened.length === 0 &&
       state.tightened.length === 0 &&
-      state.reworded.length === 0
+      state.loosened.length === 0
     ) {
       throw new InconsistentStateError(HOLDER, 'changes or keeps a claim');
     }
@@ -380,21 +385,36 @@ export class JudgeProposal {
       );
     }
     if (
-      state.reworded.length > 0 &&
-      (!isDraftOf(state) ||
-        state.reworded.some(
+      state.origin === 'draft' &&
+      (state.stage !== 'proposed' ||
+        state.after !== null ||
+        state.marks.length > 0 ||
+        changesOf(state).some(
+          (each) => each.change !== 'add' && each.change !== 'loosen',
+        ))
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'as a draft, is proposed unread and unmarked, and only adds or loosens claims',
+      );
+    }
+    if (
+      state.loosened.length > 0 &&
+      (state.origin !== 'draft' ||
+        state.loosened.some(
           (each) =>
             !state.claims.includes(each.claim) ||
+            state.mustHold.includes(each.claim) ||
             state.claims.includes(each.rewrite) ||
             touched.includes(each.claim) ||
             state.tightened.some((other) => other.claim === each.claim),
         ) ||
-        new Set(state.reworded.map((each) => each.claim)).size !==
-          state.reworded.length)
+        new Set(state.loosened.map((each) => each.claim)).size !==
+          state.loosened.length)
     ) {
       throw new InconsistentStateError(
         HOLDER,
-        'rewords only in a draft, and only claims of the judge it does not otherwise change, each once, into words the judge does not have',
+        'loosens only in a draft, and only claims of the judge that need not hold and that it does not otherwise change, each once, into new words',
       );
     }
     const changes = changesOf(state);
@@ -518,13 +538,17 @@ export class JudgeProposal {
     return this.state.tightened;
   }
 
-  get reworded(): readonly RewordedClaim[] {
-    return this.state.reworded;
+  get loosened(): readonly LoosenedClaim[] {
+    return this.state.loosened;
   }
 
   // A person took it as Spotlight drafted it, unproved on replays.
   get isDraft(): boolean {
-    return isDraftOf(this.state);
+    return this.state.origin === 'draft';
+  }
+
+  get origin(): JudgeProposalOrigin {
+    return this.state.origin;
   }
 
   // What each marking session asks the judge: the added claims, then the rewrites.
@@ -576,9 +600,9 @@ export class JudgeProposal {
     );
   }
 
-  get takenReworded(): readonly RewordedClaim[] {
-    return this.state.reworded.filter((each) =>
-      this.takes({ claim: each.claim, change: 'reword' }),
+  get takenLoosened(): readonly LoosenedClaim[] {
+    return this.state.loosened.filter((each) =>
+      this.takes({ claim: each.claim, change: 'loosen' }),
     );
   }
 
@@ -642,7 +666,7 @@ export class JudgeProposal {
   get proposedClaims(): readonly string[] {
     const removed = new Set(this.takenRemoved.map((each) => each.claim));
     const rewrites = new Map(
-      [...this.takenTightened, ...this.takenReworded].map((each) => [
+      [...this.takenTightened, ...this.takenLoosened].map((each) => [
         each.claim,
         each.rewrite,
       ]),
@@ -664,14 +688,14 @@ export class JudgeProposal {
         hardened: this.takenHardened,
         removed: this.takenRemoved,
         tightened: this.takenTightened,
-        reworded: this.takenReworded,
+        loosened: this.takenLoosened,
       }),
     ).mustHold;
   }
 
   // The claim set with only these changes, read on the runs marked on all the added and rewritten claims.
   changeWith(changes: readonly ClaimRef[]): ClaimSetChange {
-    const { removed, mustHold, hardened, added, tightened, reworded } =
+    const { removed, mustHold, hardened, added, tightened, loosened } =
       this.state;
     const has = (claim: string, change: ClaimRef['change']): boolean =>
       changes.some((each) => sameRef(each, { claim, change }));
@@ -682,10 +706,10 @@ export class JudgeProposal {
     );
     const adding = added.filter((each) => has(each.claim, 'add'));
     const rewriting = tightened.filter((each) => has(each.claim, 'tighten'));
-    // A rewording is never marked, so it rewrites the claim set only.
-    const rewording = reworded.filter((each) => has(each.claim, 'reword'));
+    // A loosening is never marked or judged again: a draft takes it unproved, so it changes only which claims must hold, and the re-judged claim set leaves it out.
+    const loosening = loosened.filter((each) => has(each.claim, 'loosen'));
     const rewrites = new Map(
-      [...rewriting, ...rewording].map((each) => [each.claim, each.rewrite]),
+      [...rewriting, ...loosening].map((each) => [each.claim, each.rewrite]),
     );
 
     return {

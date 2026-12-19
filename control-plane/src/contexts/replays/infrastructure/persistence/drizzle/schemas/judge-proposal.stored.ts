@@ -38,7 +38,7 @@ export interface StoredTightenedClaim {
   readonly flipped: number;
 }
 
-export interface StoredRewordedClaim {
+export interface StoredLoosenedClaim {
   readonly claim: string;
   readonly rewrite: string;
   readonly failed: number;
@@ -95,7 +95,7 @@ export interface StoredCalibrationFigures {
 
 export interface StoredClaimEffect {
   readonly claim: string;
-  readonly change: 'add' | 'harden' | 'remove' | 'tighten' | 'reword';
+  readonly change: 'add' | 'harden' | 'remove' | 'tighten' | 'loosen';
   readonly after: StoredCalibrationFigures;
   readonly taken: boolean;
   /** Absent where the change was not marked twice. */

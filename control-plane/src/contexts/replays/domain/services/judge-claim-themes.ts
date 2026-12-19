@@ -78,7 +78,7 @@ const STOP_WORDS = new Set([
 const tasksOf = (theme: CorrectionTheme): number =>
   new Set(theme.corrections.map((each) => each.taskId)).size;
 
-const isRecurring = (theme: CorrectionTheme): boolean =>
+export const isRecurring = (theme: CorrectionTheme): boolean =>
   theme.surfaced ||
   (theme.corrections.length >= RECURRING_CORRECTIONS &&
     tasksOf(theme) >= RECURRING_TASKS);
@@ -243,27 +243,22 @@ const namedMistakeOf = (summary: string): string =>
     `The run avoids what this station's work was sent back for: ${summary.slice(0, CUT)}`,
   );
 
-// What a summary says was left out: "without adding …", or, as maintenance words a pattern, "skipped updating …" (R11-P2-93).
+// What a summary says was left out: "without adding …".
+const WITHOUT = /\bwithout\s+(.*)$/is;
+
+// Also as maintenance words a pattern: "skipped updating …" (R11-P2-93). Only a draft reads these words, so the proven path keeps its claims.
 const LEFT_OUT = /\b(?:without|skipped|skipping|omitted|omitting)\s+(.*)$/is;
 
 const HANDS_OFF = /\bhand(ed|s)?[- ]?(off|over)\b/i;
 
-/**
- * A claim in the style of the station's own, from what kept being corrected:
- * "The change was made without adding a CHANGELOG entry" becomes "The change
- * adds a CHANGELOG entry.", and "The branch was handed off without rebasing on
- * the latest main" becomes "The branch is rebased on the latest main before
- * hand-off.", and "The agent skipped updating the API spec" becomes "The change
- * updates the API spec.". A summary that names nothing left out names the
- * mistake instead.
- */
-export const claimOfTheme = (summary: string): string => {
-  const left = LEFT_OUT.exec(summary.trim())?.[1] ?? '';
+// The claim that what the summary says was left out is done; null where the words name no such work.
+const claimOfLeftOut = (summary: string, leftOut: RegExp): string | null => {
+  const left = leftOut.exec(summary.trim())?.[1] ?? '';
   const words = clauseOf(left);
   const first = firstOf(words);
 
   if (first === undefined || words.length < 2 || !isGerund(first)) {
-    return namedMistakeOf(summary);
+    return null;
   }
 
   const rest = words.slice(1);
@@ -286,6 +281,25 @@ export const claimOfTheme = (summary: string): string => {
     ? sentenceOf(`The branch is ${verbs(participleOf)}${handOff}`)
     : sentenceOf(`The change ${verbs(presentOf)}${handOff}`);
 };
+
+/**
+ * A claim in the style of the station's own, from what kept being corrected:
+ * "The change was made without adding a CHANGELOG entry" becomes "The change
+ * adds a CHANGELOG entry.", and "The branch was handed off without rebasing on
+ * the latest main" becomes "The branch is rebased on the latest main before
+ * hand-off.". A summary with no "without …" names the mistake instead.
+ */
+export const claimOfTheme = (summary: string): string =>
+  claimOfLeftOut(summary, WITHOUT) ?? namedMistakeOf(summary);
+
+/**
+ * The claim a draft offers for what people sent work back for (R11-P2-93):
+ * also from the words maintenance uses, so "The agent skipped updating the API
+ * spec" becomes "The change updates the API spec.". Null where the summary
+ * names no work left out: a draft offers only a claim that reads as one.
+ */
+export const leftOutClaimOf = (summary: string): string | null =>
+  claimOfLeftOut(summary, LEFT_OUT);
 
 export interface MissingClaim {
   readonly claim: string;

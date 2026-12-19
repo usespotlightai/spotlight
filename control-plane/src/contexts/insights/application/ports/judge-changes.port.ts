@@ -27,6 +27,8 @@ export interface JudgeChange {
   readonly stationId: string;
   readonly appliedAt: Date;
   readonly pullRequest: string | null;
+  // False for claims a person took as Spotlight drafted them: nothing re-judged them before merge, so readings is empty.
+  readonly proven: boolean;
   readonly readings: readonly JudgeReading[];
 }
 

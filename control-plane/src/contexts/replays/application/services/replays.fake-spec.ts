@@ -87,6 +87,7 @@ import { StationCalibration } from '@replays/domain/aggregates/station-calibrati
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
+import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
 import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { LineSearchBudgetVersionConflictError } from '@replays/domain/exceptions/line-search-budget-version-conflict.error';
 import { OwnWorkJudgmentVersionConflictError } from '@replays/domain/exceptions/own-work-judgment-version-conflict.error';
@@ -403,22 +404,39 @@ export class InMemoryReplays {
           each.station.stationId.equals(stationId) &&
           each.evidence === evidence,
       ),
-    ofEvidence: async (stationId, evidence) =>
-      [...this.proposals.values()].find(
-        (each) =>
-          each.station.stationId.equals(stationId) &&
-          each.evidence === evidence,
-      ) ?? null,
+    drafts: async (stationId, evidence) =>
+      [...this.proposals.values()]
+        .filter(
+          (each) =>
+            each.isDraft &&
+            each.station.stationId.equals(stationId) &&
+            (each.evidence === evidence ||
+              each.evidence.startsWith(`${evidence}#`)),
+        )
+        .sort(
+          (one, other) => one.createdAt.getTime() - other.createdAt.getTime(),
+        ),
     startedAtSince: async (stationId, since) =>
       [...this.proposals.values()].filter(
         (each) =>
-          each.station.stationId.equals(stationId) && each.createdAt >= since,
+          !each.isDraft &&
+          each.station.stationId.equals(stationId) &&
+          each.createdAt >= since,
       ).length,
     ofLineStartedSince: async (lineId, since) =>
       [...this.proposals.values()].filter(
         (each) => each.station.lineId.equals(lineId) && each.createdAt >= since,
       ),
     add: async (proposal) => {
+      if (
+        [...this.proposals.values()].some(
+          (each) =>
+            each.station.stationId.equals(proposal.station.stationId) &&
+            each.evidence === proposal.evidence,
+        )
+      ) {
+        throw new JudgeProposalExistsError(proposal.station.stationId);
+      }
       this.proposals.set(proposal.id.value, proposal);
     },
     save: async (proposal) => {
@@ -441,6 +459,7 @@ export class InMemoryReplays {
           seedCandidateId: proposal.seedCandidateId,
           fingerprint: proposal.fingerprint,
           rubricVersion: proposal.rubricVersion,
+          origin: proposal.origin,
           evidence: proposal.evidence,
           claims: proposal.claims,
           passThreshold: proposal.passThreshold,
@@ -450,7 +469,7 @@ export class InMemoryReplays {
           kept: proposal.kept,
           hardened: proposal.hardened,
           tightened: proposal.tightened,
-          reworded: proposal.reworded,
+          loosened: proposal.loosened,
           marks: proposal.marks,
           effects: proposal.effects,
           estimate: proposal.estimate,

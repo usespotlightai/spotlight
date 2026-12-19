@@ -1,5 +1,5 @@
 {
-  "id": "e104feb6-8351-47f6-8c65-a7ff64290da3",
+  "id": "046d6810-a006-443b-bcb1-ce37f2bc5b4d",
   "prevId": "873f11ab-e724-4759-94be-170d0ae7a992",
   "version": "7",
   "dialect": "postgresql",
@@ -15375,6 +15375,14 @@
           "primaryKey": false,
           "notNull": false
         },
+        "origin": {
+          "name": "origin",
+          "type": "judge_proposal_origin",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'proof'"
+        },
         "evidence": {
           "name": "evidence",
           "type": "text",
@@ -15432,8 +15440,8 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "reworded": {
-          "name": "reworded",
+        "loosened": {
+          "name": "loosened",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -27411,6 +27419,14 @@
         "no-better",
         "unjudged",
         "kept"
+      ]
+    },
+    "public.judge_proposal_origin": {
+      "name": "judge_proposal_origin",
+      "schema": "public",
+      "values": [
+        "proof",
+        "draft"
       ]
     },
     "public.judge_proposal_stage": {

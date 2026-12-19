@@ -480,7 +480,11 @@ describe('StationSearchability', () => {
             title: at === 0 ? 'Add GET /widgets' : null,
           }),
         ),
-        pattern: { id: 'pat_spec', key: 'api-spec-not-updated' },
+        pattern: {
+          id: 'pat_spec',
+          key: 'api-spec-not-updated',
+          summary: 'The agent skipped updating openapi.yaml.',
+        },
         claim: 'The change updates openapi.yaml.',
       },
       accepted: null,
@@ -512,7 +516,9 @@ describe('StationSearchability', () => {
       expect(only.textContent).toContain('and 2 more');
       expect(
         within(only)
-          .getByRole('link', { name: 'api-spec-not-updated' })
+          .getByRole('link', {
+            name: 'The agent skipped updating openapi.yaml.',
+          })
           .getAttribute('href'),
       ).toContain('patterns');
     });
@@ -523,6 +529,7 @@ describe('StationSearchability', () => {
       const [only] = reasons();
       const buttons = within(only).getAllByRole('button');
       expect(buttons[0]?.textContent).toBe('Propose');
+      expect(only.textContent).toContain('Not replayed.');
       await userEvent.click(buttons[0]);
       expect(proposeDraft).toHaveBeenCalledWith({
         teamId: 'team_1',
@@ -542,11 +549,11 @@ describe('StationSearchability', () => {
                 claim: 'The note names a signal.',
                 rewrite: 'The note names a signal, where the task asks for it.',
               },
-              proposable: true,
+              proposable: false,
               proposed: {
                 url: 'https://github.com/acme/platform/pull/7',
-                open: true,
-                failed: null,
+                state: 'opened',
+                reason: null,
               },
             },
           },
@@ -572,7 +579,8 @@ describe('StationSearchability', () => {
             ...OFF_LIVE,
             draft: {
               ...DRAFT,
-              proposed: { url: null, open: false, failed: null },
+              proposable: false,
+              proposed: { url: null, state: 'closed', reason: null },
             },
           },
         ]),
@@ -583,6 +591,79 @@ describe('StationSearchability', () => {
         within(only).queryByRole('button', { name: 'Propose' }),
       ).toBeNull();
       expect(only.textContent).toContain('Its pull request was closed.');
+    });
+
+    it('says the pull request was merged, and why one is blocked', () => {
+      show(
+        loaded([
+          {
+            ...OFF_LIVE,
+            draft: {
+              ...DRAFT,
+              proposable: false,
+              proposed: {
+                url: 'https://github.com/acme/platform/pull/7',
+                state: 'merged',
+                reason: null,
+              },
+            },
+          },
+          {
+            ...OFF_LIVE,
+            reason: 'Replays of another config don’t track live runs.',
+            draft: {
+              ...DRAFT,
+              proposable: false,
+              proposed: {
+                url: null,
+                state: 'blocked',
+                reason:
+                  'Spotlight cannot open the pull request yet: the file is gone.',
+              },
+            },
+          },
+        ]),
+      );
+
+      const [merged, blocked] = reasons();
+      expect(
+        within(merged).getByRole('link', {
+          name: 'Its pull request was merged.',
+        }),
+      ).toBeTruthy();
+      expect(within(blocked).getByRole('alert').textContent).toBe(
+        'Spotlight cannot open the pull request yet: the file is gone.',
+      );
+      expect(
+        within(blocked).queryByRole('button', { name: 'Propose' }),
+      ).toBeNull();
+    });
+
+    it('offers a draft whose pull request failed again, and says it failed', () => {
+      show(
+        loaded([
+          {
+            ...OFF_LIVE,
+            draft: {
+              ...DRAFT,
+              proposable: true,
+              proposed: {
+                url: null,
+                state: 'failed',
+                reason: 'Spotlight could not open the pull request.',
+              },
+            },
+          },
+        ]),
+      );
+
+      const [only] = reasons();
+      expect(
+        within(only).getByRole('button', { name: 'Propose' }),
+      ).toBeTruthy();
+      expect(within(only).getByRole('alert').textContent).toBe(
+        'Spotlight could not open the pull request.',
+      );
     });
   });
 });

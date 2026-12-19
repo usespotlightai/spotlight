@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  draftPullRequestState,
+  draftPullRequestNote,
   offersDraft,
   shownRuns,
 } from '@/lib/judge-draft';
@@ -30,22 +30,49 @@ describe('judge draft (R11-P2-93, R11-P2-97)', () => {
     expect(offersDraft({ ...draft, proposable: true })).toBe(true);
   });
 
-  it('says what became of the pull request', () => {
+  it('says what became of the pull request, with a link once the host has one', () => {
     const at = {
       url: 'https://github.com/a/b/pull/1',
-      open: true,
-      failed: null,
+      state: 'opened' as const,
+      reason: null,
     };
 
-    expect(draftPullRequestState(at)).toBe('open');
-    expect(draftPullRequestState({ ...at, url: null })).toBe('opening');
-    expect(draftPullRequestState({ ...at, open: false })).toBe('closed');
+    expect(draftPullRequestNote(at)).toEqual({
+      text: 'Its pull request is open.',
+      url: at.url,
+      alert: false,
+    });
     expect(
-      draftPullRequestState({
-        ...at,
-        open: false,
-        failed: 'Spotlight could not open the pull request.',
-      }),
-    ).toBe('failed');
+      draftPullRequestNote({ ...at, state: 'opening', url: null }),
+    ).toEqual({
+      text: 'Spotlight is opening the pull request.',
+      url: null,
+      alert: false,
+    });
+    expect(draftPullRequestNote({ ...at, state: 'merged' })).toEqual({
+      text: 'Its pull request was merged.',
+      url: at.url,
+      alert: false,
+    });
+    expect(draftPullRequestNote({ ...at, state: 'closed' }).text).toBe(
+      'Its pull request was closed.',
+    );
+  });
+
+  it('says why the pull request is blocked or failed', () => {
+    const blocked = {
+      url: null,
+      state: 'blocked' as const,
+      reason: 'Spotlight cannot open the pull request yet: the file is gone.',
+    };
+
+    expect(draftPullRequestNote(blocked)).toEqual({
+      text: blocked.reason,
+      url: null,
+      alert: true,
+    });
+    expect(
+      draftPullRequestNote({ url: null, state: 'failed', reason: null }).text,
+    ).toBe('Spotlight could not open the pull request.');
   });
 });

@@ -392,7 +392,7 @@ export class StationCalibrationsController {
     summary:
       'Propose the judge claims Spotlight drafted while replays do not track live runs: Spotlight opens a config pull request on the line’s repository, in the caller’s name',
     description:
-      'The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened.',
+      'The draft is the one the station’s searchability names on its replay-off-live reason, as `draft`. Spotlight does not replay it first. A second call finds the pull request the first opened, unless that one failed to open.',
   })
   @ApiResponse({
     status: HttpStatus.ACCEPTED,
@@ -401,7 +401,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The station has no drafted claim, the line has no source repository (no-source), or a config pull request is already open at the station',
+    'The station has no drafted claim, the line has no source repository (no-source), or another config pull request is open at the station (pull-request-open)',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -427,6 +427,13 @@ export class StationCalibrationsController {
           status: HttpStatus.CONFLICT,
           detail:
             'Spotlight opens config pull requests on the line’s source repository. Please set the line’s source.',
+        });
+      case 'pull-request-open':
+        throw ProblemException.of({
+          slug: 'pull-request-open',
+          title: 'Another config pull request is open at this station.',
+          status: HttpStatus.CONFLICT,
+          detail: 'Merge or close it first.',
         });
       case 'proposed':
         return new JudgeDraftProposedResponseDto(proposed.pullRequestId);
