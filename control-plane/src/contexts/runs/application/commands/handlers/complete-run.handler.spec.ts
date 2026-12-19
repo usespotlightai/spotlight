@@ -102,6 +102,7 @@ const completing = (
     },
     stored.holds ??
       partial<HarnessHolds>({
+        isRetryProbe: async () => false,
         struck: async () => {},
         ranPast: async () => {},
       }),
@@ -258,6 +259,7 @@ describe('CompleteRunHandler', () => {
 
     await completing(async (run) => void saved.push(run), {
       holds: partial<HarnessHolds>({
+        isRetryProbe: async () => false,
         struck: async (at, cause, resetsAt, now) =>
           void limited.push([at.harness.value, cause, resetsAt, now]),
         ranPast: async () => {},
@@ -277,12 +279,41 @@ describe('CompleteRunHandler', () => {
     expect(saved[0]?.heldAttempts.map((each) => each.number)).toEqual([1]);
   });
 
+  it('puts the run a person’s retry let through back on the queue at no cost when it meets the limit again (R11-P3-91)', async () => {
+    const saved: Run[] = [];
+    const limited: string[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => true,
+        struck: async (at, cause) => void limited.push(cause),
+        ranPast: async () => {},
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        'Claude AI usage limit reached · resets 2:20pm (UTC)',
+      ),
+    );
+
+    expect(limited).toEqual(['usage-limit']);
+    expect(saved[0]?.state).toBe('queued');
+    expect(saved[0]?.heldAttempts).toEqual([]);
+    expect(saved[0]?.retryProbeAttempts.map((each) => each.number)).toEqual([
+      1,
+    ]);
+  });
+
   it('holds the harness when the provider rejected the runner’s credential, and puts a task’s run back on the queue to wait it out (R11-P3-14)', async () => {
     const saved: Run[] = [];
     const struck: [string, string, Date | null][] = [];
 
     await completing(async (run) => void saved.push(run), {
       holds: partial<HarnessHolds>({
+        isRetryProbe: async () => false,
         struck: async (at, cause, resetsAt) =>
           void struck.push([at.harness.value, cause, resetsAt]),
         ranPast: async () => {},
@@ -307,6 +338,7 @@ describe('CompleteRunHandler', () => {
 
     await completing(async () => {}, {
       holds: partial<HarnessHolds>({
+        isRetryProbe: async () => false,
         struck: async () => {},
         ranPast: async (run) => void ranPast.push(run.id.value),
       }),

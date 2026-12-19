@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ const OFFLINE: RunWaiting = {
   since: '2026-09-14T08:31:00.000Z',
   quiet: { hosts: ['dev-host'], since: '2026-09-14T08:30:00.000Z' },
   until: null,
+  harness: null,
 };
 
 const working = (
@@ -21,23 +23,25 @@ const working = (
   waiting: RunWaiting | null,
 ) =>
   render(
-    <MemoryRouter initialEntries={['/w/acme/inbox/item_1']}>
-      <Routes>
-        <Route
-          path="/w/:slug/inbox/:itemId"
-          element={
-            <InboxWorking
-              station="Triage"
-              stationColor="blue"
-              stationPosition={0}
-              stationCount={3}
-              progress={progress}
-              waiting={waiting}
-            />
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/w/acme/inbox/item_1']}>
+        <Routes>
+          <Route
+            path="/w/:slug/inbox/:itemId"
+            element={
+              <InboxWorking
+                station="Triage"
+                stationColor="blue"
+                stationPosition={0}
+                stationCount={3}
+                progress={progress}
+                waiting={waiting}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 describe('InboxWorking', () => {
@@ -57,6 +61,7 @@ describe('InboxWorking', () => {
       ...OFFLINE,
       quiet: { hosts: [], since: null },
       until: null,
+      harness: null,
     });
 
     expect(
@@ -72,6 +77,7 @@ describe('InboxWorking', () => {
       since: OFFLINE.since,
       quiet: null,
       until: new Date(Date.now() + 60 * 60_000).toISOString(),
+      harness: 'claude-code',
     });
 
     expect(
@@ -80,12 +86,28 @@ describe('InboxWorking', () => {
     expect(screen.queryByText(/when a runner is free/)).not.toBeInTheDocument();
   });
 
+  it('offers a retry of the usage limit for after a switch to another account (R11-P3-91)', () => {
+    working('queued', {
+      reason: 'usage-limit',
+      since: OFFLINE.since,
+      quiet: null,
+      until: new Date(Date.now() + 60 * 60_000).toISOString(),
+      harness: 'claude-code',
+    });
+
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Retry' }),
+    ).toHaveAccessibleDescription('Switched accounts?');
+  });
+
   it('waits for a free runner while the hosts are only busy', () => {
     working('queued', {
       reason: 'hosts-pull',
       since: OFFLINE.since,
       quiet: null,
       until: null,
+      harness: null,
     });
 
     expect(

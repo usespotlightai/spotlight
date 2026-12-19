@@ -61,16 +61,27 @@ export class RunWaitingResponseDto {
   })
   readonly until: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'claude-code',
+    description:
+      'The held harness, which a retry lets start its next run; set for usage-limit and rejected-credential',
+  })
+  readonly harness: string | null;
+
   constructor(
     reason: string,
     since: string,
     quiet: QuietHostsResponseDto | null,
     until: string | null,
+    harness: string | null,
   ) {
     this.reason = reason;
     this.since = since;
     this.quiet = quiet;
     this.until = until;
+    this.harness = harness;
   }
 
   static of(dto: RunWaitingDto | null): RunWaitingResponseDto | null {
@@ -81,6 +92,7 @@ export class RunWaitingResponseDto {
           dto.quiet &&
             new QuietHostsResponseDto(dto.quiet.hosts, dto.quiet.since),
           dto.until,
+          dto.harness,
         )
       : null;
   }

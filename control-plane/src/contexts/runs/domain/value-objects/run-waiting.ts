@@ -1,5 +1,6 @@
 import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import type { RunState } from '@runs/domain/value-objects/run-state';
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
 
 interface WaitingFacts {
@@ -89,14 +90,19 @@ export const WaitCauses = {
   },
 };
 
-// Why a queued run waits, and since when; or that its harness is held, at a usage limit or for a rejected credential, until a time (R11-P3-4, R11-P3-14).
+// Why a queued run waits, and since when; or that its harness is held, at a usage limit or for a rejected credential, until a time, so that a person can retry that harness (R11-P3-4, R11-P3-14, R11-P3-91).
 export type RunWait =
-  | (WaitCause & { readonly since: Date; readonly until: null })
+  | (WaitCause & {
+      readonly since: Date;
+      readonly until: null;
+      readonly harness: null;
+    })
   | {
       readonly reason: HoldCause;
       readonly quiet: null;
       readonly since: Date;
       readonly until: Date;
+      readonly harness: HarnessId;
     };
 
 // A wait as Spotlight keeps it: it belongs to one queueing of the run.
@@ -105,8 +111,9 @@ export interface QueuedRunWait extends WaitCause {
   readonly queuedAt: Date;
 }
 
-// A hold on the run's harness, why, from when it began until runs may start again.
+// A hold on the run's harness, which harness, why, from when it began until runs may start again.
 export interface HarnessHoldWait {
+  readonly harness: HarnessId;
   readonly cause: HoldCause;
   readonly since: Date;
   readonly until: Date;
@@ -134,12 +141,19 @@ export const currentWait = (
       quiet: null,
       since: held.since,
       until: held.until,
+      harness: held.harness,
     };
   }
 
   return wait &&
     !run.reserved &&
     wait.queuedAt.getTime() === run.queuedAt.getTime()
-    ? { reason: wait.reason, quiet: wait.quiet, since: wait.since, until: null }
+    ? {
+        reason: wait.reason,
+        quiet: wait.quiet,
+        since: wait.since,
+        until: null,
+        harness: null,
+      }
     : null;
 };

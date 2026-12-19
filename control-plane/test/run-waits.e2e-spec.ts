@@ -73,6 +73,7 @@ describe('why a queued run waits', () => {
       since: NOTED_AT,
       quiet: null,
       until: null,
+      harness: null,
     });
   });
 
@@ -93,6 +94,7 @@ describe('why a queued run waits', () => {
       since: LATER,
       quiet: null,
       until: null,
+      harness: null,
     });
   });
 
@@ -117,6 +119,7 @@ describe('why a queued run waits', () => {
       since: LATER,
       quiet: null,
       until: null,
+      harness: null,
     });
   });
 
@@ -145,6 +148,7 @@ describe('why a queued run waits', () => {
       since: NOTED_AT,
       quiet: { hosts: ['dev-host', 'ci-host'], since: NOTED_AT },
       until: null,
+      harness: null,
     });
   });
 

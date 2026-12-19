@@ -1,5 +1,5 @@
 {
-  "id": "26dd5449-6e93-4bc4-a501-c027549340d9",
+  "id": "e31fa7eb-976e-43e6-b937-1b41368df08c",
   "prevId": "fb822729-2970-40fb-94d1-23a19af593f1",
   "version": "7",
   "dialect": "postgresql",
@@ -15391,14 +15391,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "origin": {
-          "name": "origin",
-          "type": "judge_proposal_origin",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'proof'"
-        },
         "evidence": {
           "name": "evidence",
           "type": "text",
@@ -15451,13 +15443,6 @@
         },
         "tightened": {
           "name": "tightened",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "loosened": {
-          "name": "loosened",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -20744,6 +20729,32 @@
           "primaryKey": false,
           "notNull": false
         },
+        "probe_trigger": {
+          "name": "probe_trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'expiry'"
+        },
+        "retry_requested_at": {
+          "name": "retry_requested_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retry_cooldown_until": {
+          "name": "retry_cooldown_until",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retry_failures": {
+          "name": "retry_failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "opens_at": {
           "name": "opens_at",
           "type": "timestamp (3) with time zone",
@@ -20779,6 +20790,14 @@
         "harness_hold_strikes_positive": {
           "name": "harness_hold_strikes_positive",
           "value": "\"harness_hold\".\"strikes\" >= 1"
+        },
+        "harness_hold_retry_failures_counted": {
+          "name": "harness_hold_retry_failures_counted",
+          "value": "\"harness_hold\".\"retry_failures\" >= 0"
+        },
+        "harness_hold_probe_trigger_known": {
+          "name": "harness_hold_probe_trigger_known",
+          "value": "\"harness_hold\".\"probe_trigger\" in ('expiry', 'retry')"
         },
         "harness_hold_passed_probe": {
           "name": "harness_hold_passed_probe",
@@ -21500,6 +21519,13 @@
         },
         "timed_out_attempts": {
           "name": "timed_out_attempts",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::integer[]"
+        },
+        "retry_probe_attempts": {
+          "name": "retry_probe_attempts",
           "type": "integer[]",
           "primaryKey": false,
           "notNull": true,
@@ -27435,14 +27461,6 @@
         "no-better",
         "unjudged",
         "kept"
-      ]
-    },
-    "public.judge_proposal_origin": {
-      "name": "judge_proposal_origin",
-      "schema": "public",
-      "values": [
-        "proof",
-        "draft"
       ]
     },
     "public.judge_proposal_stage": {

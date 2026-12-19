@@ -148,6 +148,7 @@ describe('a run whose runner GitHub refused a fetch for a reason that passes (R1
       unfetchedAttempts: run.unfetchedAttempts.map((each) => each.number),
       heldAttempts: run.heldAttempts.map((each) => each.number),
       timedOutAttempts: run.timedOutAttempts.map((each) => each.number),
+      retryProbeAttempts: run.retryProbeAttempts.map((each) => each.number),
     });
 
     expect(stored.unfetchedAttempts.map((each) => each.number)).toEqual([1]);

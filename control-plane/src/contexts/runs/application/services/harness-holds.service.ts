@@ -41,17 +41,15 @@ export class HarnessHolds {
     );
   }
 
-  /** A person fixed the runner's credential and asked to try again now: each harness of the workspace held for a rejected credential lets its next claim through (R11-P3-14). */
-  async retriedIn(workspaceId: WorkspaceId, now: Date): Promise<void> {
-    const held = (await this.holds.in([workspaceId])).filter(
-      (each) => each.cause === 'rejected-credential',
+  /** A person asked to try one harness again now, after they fixed the runner's credential or moved it to another account: its hold lets the next claim through, held for a usage limit too (R11-P3-14, R11-P3-91). */
+  retriedIn(
+    workspaceId: WorkspaceId,
+    harness: HarnessId,
+    now: Date,
+  ): Promise<void> {
+    return this.changedOn(workspaceId, harness, (found) =>
+      found ? found.retried(now) : null,
     );
-
-    for (const hold of held) {
-      await this.changedOn(workspaceId, hold.harness, (found) =>
-        found ? found.keyChanged(now) : null,
-      );
-    }
   }
 
   /** A workspace secret a harness takes as its key changed, so a credential it was held for may work now (R11-P3-14). */
@@ -75,6 +73,13 @@ export class HarnessHolds {
         found ? found.keyChanged(now) : null,
       );
     }
+  }
+
+  /** Whether a person's retry let this run through, so that meeting the hold again costs it no attempt (R11-P3-91). */
+  async isRetryProbe(run: HarnessedRun): Promise<boolean> {
+    const found = await this.holds.find(run.workspaceId, run.harness);
+
+    return found?.isRetryProbe(run.id) ?? false;
   }
 
   ranPast(run: HarnessedRun, now: Date): Promise<void> {
