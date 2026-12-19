@@ -10,7 +10,6 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
-  ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
   ApiNoContentResponse,
@@ -20,6 +19,7 @@ import {
   ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
@@ -51,7 +51,7 @@ export class HarnessController {
       'After the runner credential was fixed or moved to another account, the held harness lets its next queued run start, to see whether it works now. That run costs no attempt when it meets the hold again; the harness then stays held until the new reset, and a retry is refused for 5 minutes, twice as long for each retry in a row that meets it, 60 at most.',
   })
   @ApiNoContentResponse({ description: 'The next queued run may start' })
-  @ApiBadRequestResponse({ description: 'No harness named' })
+  @ApiUnprocessableEntityResponse({ description: 'No harness named' })
   @ApiConflictResponse({
     description:
       'The run the last retry let through met the hold again; retry in a few minutes',

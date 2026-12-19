@@ -17436,10 +17436,6 @@ export type RetryHeldHarnessesData = {
 
 export type RetryHeldHarnessesErrors = {
   /**
-   * No harness named
-   */
-  400: unknown;
-  /**
    * No valid session
    */
   401: unknown;
@@ -17451,6 +17447,10 @@ export type RetryHeldHarnessesErrors = {
    * The run the last retry let through met the hold again; retry in a few minutes
    */
   409: unknown;
+  /**
+   * No harness named
+   */
+  422: unknown;
 };
 
 export type RetryHeldHarnessesResponses = {

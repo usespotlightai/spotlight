@@ -674,7 +674,7 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
     await http()
       .post(`/api/workspaces/${team.slug}/harnesses/retry`)
       .set(TEST_USER_HEADER, team.owner.value)
-      .expect(400);
+      .expect(422);
   });
 
   it('retries nothing for a caller who is no member of the workspace', async () => {

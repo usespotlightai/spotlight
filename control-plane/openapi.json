@@ -7924,9 +7924,6 @@
           "204": {
             "description": "The next queued run may start"
           },
-          "400": {
-            "description": "No harness named"
-          },
           "401": {
             "description": "No valid session"
           },
@@ -7935,6 +7932,9 @@
           },
           "409": {
             "description": "The run the last retry let through met the hold again; retry in a few minutes"
+          },
+          "422": {
+            "description": "No harness named"
           }
         },
         "summary": "Try a held harness again",
