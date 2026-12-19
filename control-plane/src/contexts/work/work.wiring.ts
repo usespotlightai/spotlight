@@ -2464,6 +2464,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             lines,
             resuming,
             effects,
+            clock,
           ),
           turns,
           chatOutcomes: new ChatOutcomes(chats, chatDispatch, journals),

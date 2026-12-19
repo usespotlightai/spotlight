@@ -812,7 +812,7 @@ describe('OpenPullRequest, an opening whose outcome Spotlight did not learn (R11
       ...over,
     });
 
-  it('takes the one Spotlight’s app opened from the branch as asked, and records it on the task', async () => {
+  it('takes the one a bot opened from the branch as asked, and records it on the task', async () => {
     const { reconcile, saved, opened } = opening({ newest: snapshot() });
 
     await expect(reconcile(task())).resolves.toEqual({
@@ -825,10 +825,13 @@ describe('OpenPullRequest, an opening whose outcome Spotlight did not learn (R11
     expect(opened).toEqual([]);
   });
 
-  it('finds none opened where GitHub has none, or only an older one, and records nothing', async () => {
+  it('finds none opened where GitHub has none, or only an older closed one, and records nothing', async () => {
     const none = opening({ newest: null });
     const older = opening({
-      newest: snapshot({ openedAt: new Date(NOW.getTime() - 3_600_000) }),
+      newest: snapshot({
+        openedAt: new Date(NOW.getTime() - 3_600_000),
+        state: 'closed',
+      }),
     });
 
     await expect(none.reconcile(task())).resolves.toEqual({
@@ -840,13 +843,19 @@ describe('OpenPullRequest, an opening whose outcome Spotlight did not learn (R11
     expect([...none.saved, ...older.saved]).toEqual([]);
   });
 
-  it('stays unknown for a newer one that a person opened', async () => {
-    const { reconcile, saved } = opening({
-      newest: snapshot({ authorIsBot: false }),
+  it('stays unknown for a newer one that a person opened, or an older one still open', async () => {
+    const byAPerson = opening({ newest: snapshot({ authorIsBot: false }) });
+    const olderOpen = opening({
+      newest: snapshot({ openedAt: new Date(NOW.getTime() - 3_600_000) }),
     });
 
-    await expect(reconcile(task())).resolves.toEqual({ kind: 'unknown' });
-    expect(saved).toEqual([]);
+    await expect(byAPerson.reconcile(task())).resolves.toEqual({
+      kind: 'unknown',
+    });
+    await expect(olderOpen.reconcile(task())).resolves.toEqual({
+      kind: 'unknown',
+    });
+    expect([...byAPerson.saved, ...olderOpen.saved]).toEqual([]);
   });
 
   it('has the edit sent again where the task has its pull request, without asking GitHub', async () => {

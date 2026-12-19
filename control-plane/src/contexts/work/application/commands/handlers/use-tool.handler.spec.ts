@@ -1514,7 +1514,7 @@ describe('UseToolHandler', () => {
       output: 'https://github.com/acme/widgets/pull/7',
       actingAs: null,
     };
-    const CLAIMED_AT = new Date(NOW.getTime() - 10 * 60_000);
+    const CLAIMED_AT = new Date(NOW.getTime() - 20 * 60_000);
 
     const unanswered = async (at = CLAIMED_AT) => {
       const first = using(claimed(), {

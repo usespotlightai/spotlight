@@ -20,6 +20,7 @@ import type { Task } from '@work/domain/aggregates/task.aggregate';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { OpeningReconciliation } from '@work/domain/value-objects/opening-reconciliation';
 import { PullRequestOpeningHold } from '@work/domain/value-objects/pull-request-opening-hold.vo';
 import type { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
 import { RepositoryName } from '@work/domain/value-objects/repository-name.vo';
@@ -158,9 +159,17 @@ export class OpenPullRequest {
       input.repository === null ? null : RepositoryName.of(input.repository),
     );
 
-    // The call was an edit of the one the task has, which is safe to send again.
-    if (task.pullRequestStep(repository).kind !== 'open') {
-      return { kind: 'not-opened' };
+    const opening = { repository, title: input.title.value, startedAt };
+    const first = task.reconcileOpening(
+      target.runId,
+      opening,
+      null,
+      this.clock.now(),
+      line,
+    );
+
+    if (first.kind !== 'look-up') {
+      return this.settledOpening(first);
     }
 
     const newest = await this.pullRequests.newestFromBranch(
@@ -173,27 +182,36 @@ export class OpenPullRequest {
       const current = await this.found(target.taskId);
       const reconciled = current.reconcileOpening(
         target.runId,
-        { repository, title: input.title.value, startedAt },
-        newest && {
-          url: newest.url,
-          open: newest.state === 'open',
-          openedAt: newest.openedAt,
-          base: newest.base,
-          title: newest.title,
-          authorIsBot: newest.authorIsBot,
+        opening,
+        {
+          newest: newest && {
+            url: newest.url,
+            open: newest.state === 'open',
+            openedAt: newest.openedAt,
+            base: newest.base,
+            title: newest.title,
+            authorIsBot: newest.authorIsBot,
+          },
         },
         this.clock.now(),
         line,
       );
 
-      if (reconciled.kind !== 'opened') {
-        return reconciled;
-      }
+      return this.settledOpening(reconciled);
+    });
+  }
 
+  private async settledOpening(
+    reconciled: OpeningReconciliation<Task>,
+  ): Promise<ReconciledOpening> {
+    if (reconciled.kind === 'opened') {
       await this.tasks.save(reconciled.task);
 
       return { kind: 'opened', url: reconciled.pullRequest.value };
-    });
+    }
+
+    // GitHub's answer was given, so a lookup asked for again tells nothing more.
+    return reconciled.kind === 'look-up' ? { kind: 'unknown' } : reconciled;
   }
 
   /** Opens a pull request GitHub's API limit held, once due; GitHub refusing it again holds it until the next reset. */

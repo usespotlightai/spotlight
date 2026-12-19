@@ -28,4 +28,6 @@ export type OpeningReconciliation<T> =
       readonly pullRequest: PullRequestUrl;
     }
   | { readonly kind: 'not-opened' }
-  | { readonly kind: 'unknown' };
+  | { readonly kind: 'unknown' }
+  // The newest pull request from the branch is needed to tell.
+  | { readonly kind: 'look-up' };

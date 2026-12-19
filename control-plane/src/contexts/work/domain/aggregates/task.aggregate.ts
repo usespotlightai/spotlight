@@ -1292,20 +1292,37 @@ export class Task extends EventRecorder {
     return this.ownedPullRequest(url, at, line);
   }
 
-  /** Settles an opening whose outcome Spotlight did not learn from the newest pull request GitHub has from the task's branch. An opening that took effect made the newest one, so an older one, or none, means nothing opened. A newer one is the run's only where Spotlight's app opened it as asked: open, with the title asked for, against the task's base. Anything else stays unknown. */
+  /**
+   * Settles an opening whose outcome Spotlight did not learn. Where the task has its pull request in the repository, the call was an edit, which is safe to send again.
+   * Otherwise it needs the newest pull request GitHub has from the task's branch (`lookedUp`; null asks for it). An opening that took effect made the newest one, so none, or a closed one older than the claim, means nothing opened.
+   * A newer one is the run's only where a bot opened it as asked: open, with the title asked for, against the task's base. Anything else, an older one still open included, stays unknown.
+   */
   reconcileOpening(
     by: RunId,
     opening: UnknownOpening,
-    newest: BranchPullRequest | null,
+    lookedUp: { readonly newest: BranchPullRequest | null } | null,
     at: Date,
     line: LineMap,
   ): OpeningReconciliation<Task> {
-    if (
-      !newest ||
-      newest.openedAt.getTime() <
-        opening.startedAt.getTime() - GITHUB_CLOCK_SKEW_MS
-    ) {
+    if (this.pullRequestIn(opening.repository)) {
       return { kind: 'not-opened' };
+    }
+
+    if (!lookedUp) {
+      return { kind: 'look-up' };
+    }
+
+    const { newest } = lookedUp;
+
+    if (!newest) {
+      return { kind: 'not-opened' };
+    }
+
+    if (
+      newest.openedAt.getTime() <
+      opening.startedAt.getTime() - GITHUB_CLOCK_SKEW_MS
+    ) {
+      return newest.open ? { kind: 'unknown' } : { kind: 'not-opened' };
     }
 
     const asked =
@@ -3630,7 +3647,7 @@ export class Task extends EventRecorder {
           this.workspaceId,
           this.currentRunId,
           this.awaitedTurn,
-          UnknownOutcomes.cutoffOf(asking, newNote.voice),
+          UnknownOutcomes.cutoffOf(asking, newNote.voice, this.currentRunId),
         ),
       );
     }

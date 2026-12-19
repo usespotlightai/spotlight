@@ -249,7 +249,7 @@ describe('PullRequestToolUse', () => {
       return { tool, asked, rests };
     };
 
-    it('took effect where Spotlight’s app opened it, and answers as the call would have', async () => {
+    it('took effect where a bot opened it as asked, and answers as the call would have', async () => {
       const { tool, asked } = reconciling(async () => ({
         kind: 'opened',
         url: URL_7,

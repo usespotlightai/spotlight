@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest';
 const RUN = RunId.of('run_1');
 const TASK = TaskId.of('task_1');
 
-const takingUp = (takesUp = true) => {
+const takingUp = (takesUp = true, answeredAt = ANSWERED_AT) => {
   const runs = recordingRuns();
   let now = ASKED_AT;
   const effects = new InMemoryEffects(() => now);
@@ -41,6 +41,7 @@ const takingUp = (takesUp = true) => {
     partial<LineMapsPort>({ findByStation: async () => null }),
     resumingWith(runs, dispatches),
     effects,
+    { now: () => answeredAt, sleep: async () => {} },
   );
 
   return {
@@ -57,6 +58,7 @@ const takingUp = (takesUp = true) => {
 const ASKED_AT = new Date('2026-09-29T09:00:00.000Z');
 const BEFORE = new Date(ASKED_AT.getTime() - 60_000);
 const AFTER = new Date(ASKED_AT.getTime() + 60_000);
+const ANSWERED_AT = new Date(ASKED_AT.getTime() + 3_600_000);
 
 const answered = (turn: AwaitedTurn | null, cutoff: Date | null = null) =>
   new TaskAnswered(TASK, WorkspaceId.of('ws_1'), RUN, turn, cutoff);
@@ -140,6 +142,17 @@ describe('TakeUpAnsweredRun', () => {
       await expect(effects.find(OPENING)).resolves.toEqual({
         state: 'started',
         startedAt: AFTER,
+      });
+    });
+
+    it('stays when it started before the question but may still run, as the answer came soon after', async () => {
+      const { handler, effects, claimAt } = takingUp(true, AFTER);
+      await claimAt(BEFORE);
+
+      await handler.on(answered(null, ASKED_AT));
+
+      await expect(effects.find(OPENING)).resolves.toMatchObject({
+        state: 'started',
       });
     });
 

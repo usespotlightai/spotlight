@@ -1912,11 +1912,11 @@ describe('Task, what it is doing', () => {
         ...over,
       });
 
-      it('takes the one Spotlight’s app opened as asked as the run’s, and records it', () => {
+      it('takes the one a bot opened as asked as the run’s, and records it', () => {
         const reconciled = working().reconcileOpening(
           RUN,
           opening,
-          newest(),
+          { newest: newest() },
           NOW,
           LINE,
         );
@@ -1932,28 +1932,56 @@ describe('Task, what it is doing', () => {
           working().reconcileOpening(
             RUN,
             opening,
-            newest({ openedAt: minutes(-1) }),
+            { newest: newest({ openedAt: minutes(-1) }) },
             NOW,
             LINE,
           ).kind,
         ).toBe('opened');
       });
 
-      it('finds nothing opened where GitHub has none, or only one older than the claim', () => {
+      it('finds nothing opened where GitHub has none, or only a closed one older than the claim', () => {
         const task = working();
 
-        expect(task.reconcileOpening(RUN, opening, null, NOW, LINE)).toEqual({
-          kind: 'not-opened',
-        });
+        expect(
+          task.reconcileOpening(RUN, opening, { newest: null }, NOW, LINE),
+        ).toEqual({ kind: 'not-opened' });
         expect(
           task.reconcileOpening(
             RUN,
             opening,
-            newest({ openedAt: minutes(-10) }),
+            { newest: newest({ openedAt: minutes(-10), open: false }) },
             NOW,
             LINE,
           ),
         ).toEqual({ kind: 'not-opened' });
+      });
+
+      it('stays unknown for an older one still open', () => {
+        expect(
+          working().reconcileOpening(
+            RUN,
+            opening,
+            { newest: newest({ openedAt: minutes(-10) }) },
+            NOW,
+            LINE,
+          ),
+        ).toEqual({ kind: 'unknown' });
+      });
+
+      it('asks for the newest one from the branch before it can tell', () => {
+        expect(
+          working().reconcileOpening(RUN, opening, null, NOW, LINE),
+        ).toEqual({ kind: 'look-up' });
+      });
+
+      it('has an edit of the one it has sent again, whatever GitHub shows', () => {
+        const owning = working().recordPullRequest(RUN, url, NOW, LINE);
+
+        for (const lookedUp of [null, { newest: newest() }]) {
+          expect(
+            owning.reconcileOpening(RUN, opening, lookedUp, NOW, LINE),
+          ).toEqual({ kind: 'not-opened' });
+        }
       });
 
       it('stays unknown for a newer one that is not as the run asked', () => {
@@ -1972,15 +2000,15 @@ describe('Task, what it is doing', () => {
             base: 'release/1.2',
           }),
         ]) {
-          expect(task.reconcileOpening(RUN, opening, other, NOW, LINE)).toEqual(
-            { kind: 'unknown' },
-          );
+          expect(
+            task.reconcileOpening(RUN, opening, { newest: other }, NOW, LINE),
+          ).toEqual({ kind: 'unknown' });
         }
         expect(
           task.reconcileOpening(
             RUN,
             opening,
-            newest({ base: 'release/1.2' }),
+            { newest: newest({ base: 'release/1.2' }) },
             NOW,
             LINE,
           ).kind,

@@ -1,3 +1,4 @@
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
 import { RunCheckoutsMapper } from '@work/application/mappers/run-checkouts.mapper';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
@@ -7,6 +8,7 @@ import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { checkoutsOf } from '@work/domain/services/task-checkouts';
+import { UnknownOutcomes } from '@work/domain/services/unknown-outcomes';
 
 export class TakeUpAnsweredRun {
   constructor(
@@ -15,6 +17,7 @@ export class TakeUpAnsweredRun {
     private readonly lines: LineMapsPort,
     private readonly resuming: ResumeTaskRun,
     private readonly effects: EffectsPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async on(event: TaskAnswered): Promise<void> {
@@ -26,11 +29,14 @@ export class TakeUpAnsweredRun {
       return;
     }
 
-    // Only a run that waits is cleared, and before it is taken up, so none of its calls still runs. A subscriber of its own could not tell a waiting run from one taken up again. An event recorded before the cutoff existed has none.
+    // Only a run that waits is cleared, before it is taken up, and only of calls that have ended (UnknownOutcomes.releaseCutoff). A subscriber of its own could not tell a waiting run from one taken up again. An event recorded before the cutoff existed has none.
     if (event.unknownOutcomeCutoff) {
       await this.effects.releaseStarted(
         RunEffectScopes.ofRun(runId),
-        event.unknownOutcomeCutoff,
+        UnknownOutcomes.releaseCutoff(
+          event.unknownOutcomeCutoff,
+          this.clock.now(),
+        ),
       );
     }
 

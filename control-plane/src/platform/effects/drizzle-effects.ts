@@ -22,7 +22,14 @@ const pastPrefix = (prefix: string): string => {
     throw new Error('An empty scope prefix names every effect');
   }
 
-  return `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`;
+  const last = prefix.charCodeAt(prefix.length - 1);
+
+  // A character past ASCII sorts by its bytes, which the next character code does not follow.
+  if (last > 0x7e) {
+    throw new Error('A scope prefix ends with an ASCII character');
+  }
+
+  return `${prefix.slice(0, -1)}${String.fromCharCode(last + 1)}`;
 };
 
 const matching = (effect: Effect) =>
@@ -71,7 +78,7 @@ export class DrizzleEffects implements EffectsPort {
       }
     }
 
-    // The claim changed hands on each try, so another caller holds it now.
+    // The claim changed hands on each try, so another caller holds it now. Spotlight's clock, not the database's, stands in for when it started: it only has to make the claim too young to look up.
     return { state: 'started', startedAt: new Date() };
   }
 
