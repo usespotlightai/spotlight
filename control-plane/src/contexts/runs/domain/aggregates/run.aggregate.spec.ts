@@ -608,6 +608,7 @@ describe('Run', () => {
       const kept = (base: string | null, store = 's3://team-a'): KeptStore => ({
         store: WorkingCopyStoreName.of(store),
         base: base === null ? null : SnapshotName.of(base),
+        formerBase: null,
       });
       const inStore = (base: string | null, store = 's3://team-a') => ({
         location: StoreSnapshot.of(

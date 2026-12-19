@@ -1,5 +1,5 @@
-import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
-import { workingCopyStoreContract } from '@runners/application/mappers/working-copy-store.mapper';
+import type { KeptWorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
+import { keptWorkingCopyStoreContract } from '@runners/application/mappers/working-copy-store.mapper';
 import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
@@ -40,7 +40,9 @@ export class WorkingCopyStores implements WorkingCopyStoresPort {
     return storesKeptBy([...pools, ...trusts]);
   }
 
-  async ofRunner(runnerId: RunnerId): Promise<WorkingCopyStoreContract | null> {
+  async ofRunner(
+    runnerId: RunnerId,
+  ): Promise<KeptWorkingCopyStoreContract | null> {
     const runner = await this.runners.find(runnerId);
 
     return runner ? this.of(runner.source) : null;
@@ -48,7 +50,7 @@ export class WorkingCopyStores implements WorkingCopyStoresPort {
 
   async ofSandbox(
     sandboxId: SandboxId,
-  ): Promise<WorkingCopyStoreContract | null> {
+  ): Promise<KeptWorkingCopyStoreContract | null> {
     const sandbox = await this.sandboxes.find(sandboxId);
 
     return sandbox ? this.of(sandbox.source) : null;
@@ -56,7 +58,7 @@ export class WorkingCopyStores implements WorkingCopyStoresPort {
 
   private async of(
     source: CredentialSource | null,
-  ): Promise<WorkingCopyStoreContract | null> {
+  ): Promise<KeptWorkingCopyStoreContract | null> {
     const pool = source?.poolId ? await this.pools.find(source.poolId) : null;
     const trust = source?.trustId
       ? await this.trusts.find(source.trustId)
@@ -64,7 +66,7 @@ export class WorkingCopyStores implements WorkingCopyStoresPort {
     const holder = pool ?? trust;
 
     return holder && !holder.isDeleted
-      ? workingCopyStoreContract(holder.workingCopies)
+      ? keptWorkingCopyStoreContract(holder.workingCopies)
       : null;
   }
 }

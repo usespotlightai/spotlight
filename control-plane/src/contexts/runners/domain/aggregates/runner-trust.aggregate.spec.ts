@@ -4,6 +4,7 @@ import { RunnerLabels } from '@runners/domain/value-objects/runner-labels.vo';
 import { RunnerTrustId } from '@runners/domain/value-objects/runner-trust-id.vo';
 import { TrustKey } from '@runners/domain/value-objects/trust-key.vo';
 import { TrustedWorkload } from '@runners/domain/value-objects/trusted-workload.vo';
+import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-field.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
@@ -101,6 +102,22 @@ describe('RunnerTrust', () => {
     expect(persisted().capacity('pull')).toBe('open');
     expect(persisted().capacity('push')).toBe('gone');
     expect(persisted().delete(BY).capacity('pull')).toBe('gone');
+  });
+
+  it('remembers the base a new base of its store replaces', () => {
+    const inStore = (base: string) => ({
+      key: TrustKey.of('production'),
+      workload: workload(),
+      labels: RunnerLabels.none(),
+      workingCopies: WorkingCopyStore.of({ store: 's3://team-a', base }),
+    });
+
+    const updated = persisted()
+      .update(inStore('base-v1'), BY)
+      .update(inStore('base-v2'), BY);
+
+    expect(updated.workingCopies?.base?.value).toBe('base-v2');
+    expect(updated.workingCopies?.formerBase?.value).toBe('base-v1');
   });
 
   it('takes another workload and labels under the same key', () => {

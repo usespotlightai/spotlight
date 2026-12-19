@@ -14,9 +14,17 @@ import { describe, expect, it } from 'vitest';
 
 const SHA256 = 'a'.repeat(64);
 
-const kept = (base: string | null, store = 's3://team-a'): KeptStore => ({
+const snapshot = (name: string | null) =>
+  name === null ? null : SnapshotName.of(name);
+
+const kept = (
+  base: string | null,
+  store = 's3://team-a',
+  formerBase: string | null = null,
+): KeptStore => ({
   store: WorkingCopyStoreName.of(store),
-  base: base === null ? null : SnapshotName.of(base),
+  base: snapshot(base),
+  formerBase: snapshot(formerBase),
 });
 
 const snapshotIn = (store: string, base: string | null) =>
@@ -95,7 +103,36 @@ describe('where an archive is kept', () => {
         kept('base-v2'),
         snapshotIn('s3://team-b', 'base-v1'),
       ),
-    ).toThrow(/neither the base of store s3:\/\/team-a/);
+    ).toThrow(/which is not a base of store s3:\/\/team-a/);
+  });
+
+  it('keeps the snapshot of a working copy opened from the base the store’s current base replaced', () => {
+    expect(
+      archiveLocationOf(
+        { kind: 'snapshot', base: 'base-v1' },
+        kept('base-v2', 's3://team-a', 'base-v1'),
+        null,
+      ),
+    ).toMatchObject({ base: SnapshotName.of('base-v1') });
+    expect(
+      archiveLocationOf(
+        { kind: 'snapshot', base: null },
+        kept('base-v1', 's3://team-a', null),
+        null,
+      ),
+    ).toMatchObject({ base: null });
+  });
+
+  it('refuses the snapshot of a working copy opened from a base the store replaced twice', () => {
+    expect(() =>
+      archiveLocationOf(
+        { kind: 'snapshot', base: 'base-v1' },
+        kept('base-v3', 's3://team-a', 'base-v2'),
+        null,
+      ),
+    ).toThrow(
+      'Working copy archive descends from base base-v1, which is not a base of store s3://team-a.',
+    );
   });
 
   it('refuses a tar with no size or no SHA-256', () => {

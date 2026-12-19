@@ -47,4 +47,36 @@ describe('WorkingCopyStore', () => {
     expect(sameWorkingCopyStore(store, null)).toBe(false);
     expect(sameWorkingCopyStore(null, null)).toBe(true);
   });
+
+  it('remembers the base a new base of the same store replaces, and forgets it for another store', () => {
+    const v1 = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v1' });
+    const v2 = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v2' });
+
+    expect(v2.succeeding(v1).formerBase?.value).toBe('base-v1');
+    expect(v2.succeeding(v2.succeeding(v1)).formerBase?.value).toBe('base-v1');
+    expect(
+      v1.succeeding(WorkingCopyStore.of({ store: 's3://team-a' })).formerBase,
+    ).toBeNull();
+    expect(
+      v2.succeeding(
+        WorkingCopyStore.of({ store: 's3://team-b', base: 'base-v1' }),
+      ).formerBase,
+    ).toBeNull();
+    expect(v2.succeeding(null).formerBase).toBeNull();
+  });
+
+  it('is the same store whatever base it replaced', () => {
+    const v2 = WorkingCopyStore.of({ store: 's3://team-a', base: 'base-v2' });
+
+    expect(
+      sameWorkingCopyStore(
+        v2,
+        WorkingCopyStore.of({
+          store: 's3://team-a',
+          base: 'base-v2',
+          formerBase: 'base-v1',
+        }),
+      ),
+    ).toBe(true);
+  });
 });

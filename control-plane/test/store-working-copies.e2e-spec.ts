@@ -54,6 +54,22 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
       .set('Idempotency-Key', randomUUID())
       .send(body);
 
+  const rebase = async (workingCopies: object) => {
+    const pool = bodyOf<{ version: number }>(
+      await http()
+        .get(`/api/v1/resources/runner-pools/${poolId}`)
+        .set(TEST_USER_HEADER, owner)
+        .expect(200),
+    );
+
+    await http()
+      .put(`/api/v1/resources/runner-pools/${poolId}`)
+      .set(TEST_USER_HEADER, owner)
+      .set('If-Match', `"${pool.version}"`)
+      .send({ key: 'hosts', labels: ['linux'], workingCopies })
+      .expect(200);
+  };
+
   const asHost = (method: 'get' | 'delete', path: string, with_ = token) =>
     http()[method](path).set('Authorization', `Bearer ${with_}`);
 
@@ -344,6 +360,57 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
     expect(carried.body).toMatchObject({
       id: rebased.id,
       snapshot: { base: 'base-v2', rebase: false },
+    });
+  });
+
+  it('keeps the archive of a working copy opened before its pool’s store had a base, or before the base changed', async () => {
+    await rebase({ store: STORE });
+    const unbased = await queue(randomUUID());
+    const unbasedToken = await claimed(unbased);
+    const onFirst = await queue(randomUUID());
+    await rebase(WORKING_COPIES);
+    const onFirstToken = await claimed(onFirst);
+
+    const fromNoBase = await runner(unbasedToken).post(
+      `/api/runs/${unbased}/working-copy-archive`,
+      { snapshot: { base: null } },
+    );
+    await rebase({ store: STORE, base: 'base-v2' });
+    const fromFormerBase = await runner(onFirstToken).post(
+      `/api/runs/${onFirst}/working-copy-archive`,
+      { snapshot: { base: 'base-v1' } },
+    );
+    const required = await asHost('get', '/api/hosts/requirements').expect(200);
+
+    expect(fromNoBase.status).toBe(201);
+    expect(fromFormerBase.status).toBe(201);
+    expect(required.body).toMatchObject({
+      workingCopies: { store: STORE, base: 'base-v2' },
+    });
+    expect(
+      await db
+        .select({
+          base: schema.workingCopyArchive.snapshotBase,
+        })
+        .from(schema.workingCopyArchive)
+        .where(eq(schema.workingCopyArchive.workspaceId, workspaceId)),
+    ).toEqual(expect.arrayContaining([{ base: null }, { base: 'base-v1' }]));
+  });
+
+  it('refuses the archive of a working copy whose base its pool replaced twice, and says why', async () => {
+    const run = await queue(randomUUID());
+    const runToken = await claimed(run);
+    await rebase({ store: STORE, base: 'base-v2' });
+    await rebase({ store: STORE, base: 'base-v3' });
+
+    const refused = await runner(runToken).post(
+      `/api/runs/${run}/working-copy-archive`,
+      { snapshot: { base: 'base-v1' } },
+    );
+
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({
+      message: `Working copy archive descends from base base-v1, which is not a base of store ${STORE}.`,
     });
   });
 

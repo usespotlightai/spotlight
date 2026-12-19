@@ -47,6 +47,8 @@ export const runnerTrust = pgTable(
     // The store the hosts' working copy hook keeps the working copies of runs in. Without one, Spotlight keeps them as archives.
     workingCopyStore: text('working_copy_store'),
     workingCopyBase: text('working_copy_base'),
+    // The base that working_copy_base replaced in the same store; working copies opened from it may still be archived.
+    workingCopyFormerBase: text('working_copy_former_base'),
     version: integer('version').notNull().default(0),
     createdAt: timestamptz('created_at').defaultNow().notNull(),
   },
@@ -57,7 +59,7 @@ export const runnerTrust = pgTable(
     ),
     check(
       'runner_trust_working_copy_base',
-      sql`${table.workingCopyBase} is null or ${table.workingCopyStore} is not null`,
+      sql`(${table.workingCopyBase} is null and ${table.workingCopyFormerBase} is null) or ${table.workingCopyStore} is not null`,
     ),
   ],
 );
@@ -95,6 +97,8 @@ export const runnerPool = pgTable(
     // The store the hosts' working copy hook keeps the working copies of runs in. Without one, Spotlight keeps them as archives.
     workingCopyStore: text('working_copy_store'),
     workingCopyBase: text('working_copy_base'),
+    // The base that working_copy_base replaced in the same store; working copies opened from it may still be archived.
+    workingCopyFormerBase: text('working_copy_former_base'),
     // Spotlight adds the platform pool to each workspace. The deployment gives its provision URL and secret, so the row keeps neither.
     platform: boolean('platform').notNull().default(false),
     disabled: boolean('disabled').notNull().default(false),
@@ -129,7 +133,7 @@ export const runnerPool = pgTable(
     ),
     check(
       'runner_pool_working_copies_pull',
-      sql`(${table.workingCopyBase} is null or ${table.workingCopyStore} is not null) and (${table.workingCopyStore} is null or ${table.tokenHash} is not null)`,
+      sql`((${table.workingCopyBase} is null and ${table.workingCopyFormerBase} is null) or ${table.workingCopyStore} is not null) and (${table.workingCopyStore} is null or ${table.tokenHash} is not null)`,
     ),
     check(
       'runner_pool_disabled_platform',

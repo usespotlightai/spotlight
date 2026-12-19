@@ -64,10 +64,12 @@ export class StoreSnapshot {
 
 export type ArchiveLocation = SpotlightStorage | StoreSnapshot;
 
-// The store the pool or trust of a runner keeps working copies in, as Spotlight knows it.
+// The store the pool or trust of a runner keeps working copies in, as Spotlight knows it. formerBase is the base that
+// base replaced in the same store.
 export interface KeptStore {
   readonly store: WorkingCopyStoreName;
   readonly base: SnapshotName | null;
+  readonly formerBase: SnapshotName | null;
 }
 
 // What a runner asks to archive: a tar it uploads, or a snapshot its host makes, which descends from base.
@@ -80,7 +82,8 @@ const baseOf = (raw: string | null): SnapshotName | null =>
 
 // Where an archive is kept follows from the runner's pool or trust, never from what the runner names. A runner whose
 // pool keeps a store makes snapshots in it; another uploads tars. The base of a snapshot is the store's current base,
-// or the base of the working copy the run restored: nothing else.
+// the base that one replaced, or the base of the working copy the run restored: nothing else. The former base keeps
+// the archive of a working copy opened before a base change, or by a host that had not yet heard of it.
 export const archiveLocationOf = (
   requested: RequestedArchive,
   kept: KeptStore | null,
@@ -111,9 +114,14 @@ export const archiveLocationOf = (
       ? restoring
       : null;
 
-  if (!SnapshotName.same(base, kept.base) && !restored?.descendsFrom(base)) {
+  const known =
+    SnapshotName.same(base, kept.base) ||
+    SnapshotName.same(base, kept.formerBase) ||
+    restored?.descendsFrom(base) === true;
+
+  if (!known) {
     throw new InvalidWorkingCopyArchiveError(
-      `descends from ${base ? `base ${base.value}` : 'no base'}, which is neither the base of store ${kept.store.value} nor the base of the working copy the run restored`,
+      `descends from ${base ? `base ${base.value}` : 'no base'}, which is not a base of store ${kept.store.value}`,
     );
   }
 

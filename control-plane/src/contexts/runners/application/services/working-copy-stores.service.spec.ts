@@ -77,7 +77,11 @@ describe('WorkingCopyStores', () => {
       stores({ runner: pool, pool: { workingCopies: STORE } }).ofRunner(
         RunnerId.of('runner_1'),
       ),
-    ).resolves.toEqual({ store: 's3://team-a', base: 'base-v1' });
+    ).resolves.toEqual({
+      store: 's3://team-a',
+      base: 'base-v1',
+      formerBase: null,
+    });
   });
 
   it('reads the store of a sandbox from the trust of its host', async () => {
@@ -85,7 +89,11 @@ describe('WorkingCopyStores', () => {
       stores({ sandbox: trust, trust: { workingCopies: STORE } }).ofSandbox(
         SandboxId.of('sandbox_1'),
       ),
-    ).resolves.toEqual({ store: 's3://team-a', base: 'base-v1' });
+    ).resolves.toEqual({
+      store: 's3://team-a',
+      base: 'base-v1',
+      formerBase: null,
+    });
   });
 
   it('names no store for a pool that keeps none, a deleted one, or a runner or sandbox it does not know', async () => {

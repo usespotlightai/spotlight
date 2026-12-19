@@ -441,10 +441,11 @@ export class RunnerPool extends EventRecorder {
     }
 
     const access = this.nextAccess(accessInput);
-    const workingCopies = RunnerPool.workingCopiesFor(
-      this.mode,
-      definition.workingCopies ?? null,
-    );
+    const workingCopies =
+      RunnerPool.workingCopiesFor(
+        this.mode,
+        definition.workingCopies ?? null,
+      )?.succeeding(this.workingCopies) ?? null;
     const tokenRotated =
       access.kind === 'pull' &&
       this.access.kind === 'pull' &&
