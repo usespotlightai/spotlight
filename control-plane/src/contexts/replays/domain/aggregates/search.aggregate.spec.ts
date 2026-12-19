@@ -1900,10 +1900,12 @@ describe('Search', () => {
 
       const withdrawn = picked.pickWithdrawn('pull-request-open');
 
+      // Another config pull request opened first: the pick waits for it (R11-P1-104).
       expect(withdrawn.pick).toEqual({
         outcome: 'declined',
         reason: 'pull-request-open',
       });
+      expect(withdrawn.waitsForPullRequest).toBe(true);
       expect(withdrawn.pullEvents()).toEqual([
         new SearchPickDeclined(
           SEARCH_ID,
@@ -1914,6 +1916,79 @@ describe('Search', () => {
       expect(() => withdrawn.pickWithdrawn('pull-request-open')).toThrow(
         InvalidSearchError,
       );
+    });
+
+    it('picks again once the config pull request it waited for merged or closed, on the live config as it is now, and tells it as a first pick (R11-P1-104)', () => {
+      const finished = holdingOutFinished();
+      const waiting = finished.picked({
+        outcome: 'declined',
+        reason: 'pull-request-open',
+      });
+      const seed = { fingerprint: finished.seed.fingerprint, status: null };
+      const moved = {
+        fingerprint: StationFingerprint.of('f'.repeat(64)),
+        status: null,
+      };
+      const one = {
+        outcome: 'picked',
+        candidateId: CandidateId.of('candidate_one'),
+      } as const;
+
+      waiting.pullEvents();
+
+      expect(
+        waiting.repicked(
+          { outcome: 'declined', reason: 'pull-request-open' },
+          seed,
+        ),
+      ).toBe(waiting);
+
+      const picked = waiting.repicked(one, seed);
+
+      expect(picked.pick).toEqual(one);
+      expect(picked.waitsForPullRequest).toBe(false);
+      expect(picked.pullEvents()).toEqual([
+        new SearchCandidatePicked(
+          SEARCH_ID,
+          picked.workspaceId,
+          CandidateId.of('candidate_one'),
+        ),
+      ]);
+
+      // The live config moved on the fields the fix writes, or Spotlight cannot tell them: its proof does not hold.
+      const changed = waiting.repicked(one, moved);
+
+      expect(changed.pick).toEqual({
+        outcome: 'declined',
+        reason: 'live-changed',
+      });
+      expect(changed.pullEvents()).toEqual([
+        new SearchPickDeclined(SEARCH_ID, picked.workspaceId, 'live-changed'),
+      ]);
+      expect(() =>
+        picked.repicked({ outcome: 'declined', reason: 'no-candidate' }, seed),
+      ).toThrow(InvalidSearchError);
+    });
+
+    it('ends a pick that waits for another config pull request as superseded, once a newer search of the station has the newer result (R11-P1-104)', () => {
+      const waiting = holdingOutFinished().picked({
+        outcome: 'declined',
+        reason: 'pull-request-open',
+      });
+
+      waiting.pullEvents();
+
+      const superseded = waiting.superseded();
+
+      expect(superseded.pick).toMatchObject({
+        outcome: 'declined',
+        reason: 'superseded',
+      });
+      expect(superseded.waitsForPullRequest).toBe(false);
+      expect(superseded.pullEvents()).toEqual([
+        new SearchPickDeclined(SEARCH_ID, waiting.workspaceId, 'superseded'),
+      ]);
+      expect(() => superseded.superseded()).toThrow(InvalidSearchError);
     });
 
     it('lets a person take the best candidate it left to a person, and no other decline (R11-P3-25)', () => {
@@ -3989,6 +4064,30 @@ describe('a pattern search that gates on new tasks', () => {
     expect(closed.pullEvents().map((each) => each.kind)).toEqual([
       'search.gate-settled',
     ]);
+  });
+
+  it('reopens gate (a) once for a pick that waited for another config pull request, as its own tasks could not decide it (R11-P1-104)', () => {
+    const waitingForPullRequest = waiting()
+      .gateTasksFound([1, 2].map(gateTask))
+      .gateTimedOut(later(30 * DAY))
+      .picked({ outcome: 'declined', reason: 'pull-request-open' });
+    const keep = [CandidateId.of('candidate_one')];
+
+    expect(waitingForPullRequest.waitsForPullRequest).toBe(true);
+
+    const reopened = waitingForPullRequest.gateReopened(
+      { needed: 3, waitDays: 21 },
+      keep,
+      later(31 * DAY),
+    );
+
+    expect(reopened.pick).toBeNull();
+    expect(reopened.waitsForPullRequest).toBe(false);
+    expect(reopened.waitsForGateTasks).toBe(true);
+    expect(reopened.gate?.isReopened).toBe(true);
+    expect(() =>
+      reopened.gateReopened({ needed: 3, waitDays: 21 }, keep, later(32 * DAY)),
+    ).toThrow(InvalidSearchError);
   });
 
   it('restates an old decline as not proven as the pick reads it now, and nothing else', () => {

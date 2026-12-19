@@ -125,6 +125,7 @@ const picking = () =>
       suppliers.lines,
       calibrationsFor(memory, suppliers),
     ),
+    suppliers.configs,
     IDS,
     CLOCK,
     TRANSACTION,
@@ -510,6 +511,21 @@ describe('NoticeSearchResults', () => {
         ],
       },
     ]);
+  });
+
+  it('tells nobody of a pick that waited for another config pull request and ended as superseded: the newer search’s result is the one they get (R11-P1-104)', async () => {
+    const search = finishedWithNothing('user_asking');
+
+    await memory.searchRepository.add(search);
+    await noticing().requestersOfDecline(
+      new SearchPickDeclined(search.id, search.workspaceId, 'superseded'),
+    );
+    await noticing().pickDeclined(
+      new SearchPickDeclined(search.id, search.workspaceId, 'superseded'),
+    );
+
+    expect(noticed).toEqual([]);
+    expect(advised).toEqual([]);
   });
 
   it('tells the person who asked how the live config and their change scored, that checks did not run, and what calibration spent of its share', async () => {

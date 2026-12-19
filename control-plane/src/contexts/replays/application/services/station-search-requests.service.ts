@@ -104,9 +104,7 @@ const pullRequestOf = (
       return {
         state: 'blocked',
         url: null,
-        reason: SearchResultWording.pullRequestBlocked(
-          pullRequest.reason?.message ?? null,
-        ),
+        reason: SearchResultWording.fixBlocked(),
         since: pullRequest.blockedSince ?? pullRequest.updatedAt,
       };
     case 'opening':
@@ -368,6 +366,29 @@ export class StationSearchRequests implements StationSearchRequestsPort {
             ),
           ),
         };
+      // A pick that waits for another config pull request is kept, as one the file stops is: the pattern stays with its search (R11-P1-104).
+      case 'pick-waiting': {
+        const open = await this.pullRequests.openOfStation(
+          StationId.of(ask.stationId),
+        );
+
+        return {
+          state: 'proposed',
+          pullRequest: {
+            state: 'blocked',
+            url: null,
+            reason: SearchResultWording.waitingForPullRequest(
+              open?.url?.number ?? null,
+            ),
+            // The pick waits from when it finished, or from when the other pull request opened, if later.
+            since:
+              open && open.createdAt > progress.since
+                ? open.createdAt
+                : progress.since,
+            canary: null,
+          },
+        };
+      }
       case 'waiting':
         return {
           state: 'waiting',

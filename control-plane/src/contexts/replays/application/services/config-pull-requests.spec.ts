@@ -279,6 +279,7 @@ const picking = () =>
       suppliers.lines,
       calibrationsFor(memory, suppliers),
     ),
+    suppliers.configs,
     IDS,
     clock,
     TRANSACTION,
@@ -1182,7 +1183,7 @@ describe('following a config pull request after it opened', () => {
     expect(only()).toMatchObject({ current: 'opened', checkedAt: now });
   });
 
-  it('withdraws a pick as pull-request-open when another config pull request is open at its station', async () => {
+  it('withdraws a pick as pull-request-open when another config pull request is open at its station, so it waits for that one (R11-P1-104)', async () => {
     const world = replayedWorld(true);
     const runIds = searchRunIds();
     const finished = world.search.heldOut.reduce(

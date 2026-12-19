@@ -286,6 +286,19 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
     return found !== undefined;
   }
 
+  async openOfStation(stationId: StationId): Promise<ConfigPullRequest | null> {
+    return (
+      firstOf(
+        await this.where(
+          and(
+            eq(configPullRequest.stationId, stationId.value),
+            eq(configPullRequest.open, true),
+          ),
+        ),
+      ) ?? null
+    );
+  }
+
   due(
     state: Extract<ConfigPullRequestState, 'opening' | 'blocked' | 'closing'>,
     now: Date,

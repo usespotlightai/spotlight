@@ -17,6 +17,8 @@ export const SEARCH_PICK_DECLINES = [
   'pattern-not-proven',
   'catastrophic-loss',
   'control-underpowered',
+  'live-changed',
+  'superseded',
 ] as const;
 
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];

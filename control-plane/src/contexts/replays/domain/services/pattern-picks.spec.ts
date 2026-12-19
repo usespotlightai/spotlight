@@ -5,6 +5,7 @@ import {
 import {
   canaryPickOf,
   keptForGateOf,
+  keptRouteOf,
   patternPickOf,
 } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
@@ -374,6 +375,17 @@ describe('picking a change to propose for a canary', () => {
       outcome: 'declined',
       reason: 'no-candidate',
     });
+    // A candidate that passed waits for the open config pull request (R11-P1-104).
+    expect(
+      canaryPickOf(scoresOf(heldOut('fix')), null, {
+        ...gated({
+          candidateId: CandidateId.of('fix'),
+          pattern: null,
+          control: held(),
+        }),
+        pullRequestOpen: true,
+      }),
+    ).toEqual({ outcome: 'declined', reason: 'pull-request-open' });
   });
 });
 
@@ -426,5 +438,30 @@ describe('picking down the cost ladder, as search fd61b050 needed (R11-P2-75)', 
       outcome: 'picked',
       candidateId: CandidateId.of('sonnet'),
     });
+  });
+});
+
+describe('the best candidate kept when gate (a) could not be decided', () => {
+  const best = CandidateId.of('fix');
+
+  it('waits for new tasks to gate it on, also when it waited for another config pull request first, as the line says (R11-P1-104)', () => {
+    expect(keptRouteOf(best, true, false)).toEqual({ kind: 'reopen-gate' });
+    expect(keptRouteOf(best, true, true)).toEqual({ kind: 'reopen-gate' });
+  });
+
+  it('goes to a canary for a pattern too rare to wait for, once no other config pull request is open at the station (R11-P1-104)', () => {
+    expect(keptRouteOf(best, false, true)).toEqual({
+      outcome: 'declined',
+      reason: 'pull-request-open',
+    });
+    expect(keptRouteOf(best, false, false)).toEqual({
+      outcome: 'picked',
+      candidateId: best,
+      forCanary: true,
+    });
+  });
+
+  it('leaves the pick as it is without one', () => {
+    expect(keptRouteOf(null, true, true)).toBeNull();
   });
 });

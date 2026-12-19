@@ -38,6 +38,9 @@ export interface ConfigPullRequestRepository {
 
   openAtStation(stationId: StationId): Promise<boolean>;
 
+  // The station's open config pull request; one at most is open.
+  openOfStation(stationId: StationId): Promise<ConfigPullRequest | null>;
+
   openRaisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
 
   // Every open pull request raising a ceiling at any station of the line.

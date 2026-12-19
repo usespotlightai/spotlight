@@ -45,11 +45,13 @@ describe('looking again at declines from before gate (a) told an undecided gate 
           declinedAs('search_wide', 'station-wide'),
           declinedAs('search_old', 'task-bound'),
         ],
+        pullRequestOpenDeclines: async () => [],
         find: async (id: SearchId) => {
           looked.push(id.value);
           return null;
         },
       }),
+      partial({}),
       partial({}),
       partial({}),
       partial({}),

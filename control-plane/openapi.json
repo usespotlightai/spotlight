@@ -54273,6 +54273,8 @@
               "pattern-not-proven",
               "catastrophic-loss",
               "control-underpowered",
+              "live-changed",
+              "superseded",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"

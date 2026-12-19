@@ -15,5 +15,9 @@ export const resultPendingAt = async (
     picked !== null &&
     (await pullRequests.forCandidate(newest.id, picked)) !== null;
 
-  return pendingPickOf(newest, pickHasPullRequest) !== null;
+  const pullRequestOpen =
+    newest?.waitsForPullRequest === true &&
+    (await pullRequests.openOfStation(stationId)) !== null;
+
+  return pendingPickOf(newest, pickHasPullRequest, pullRequestOpen) !== null;
 };

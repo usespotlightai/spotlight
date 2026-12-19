@@ -28,6 +28,7 @@ import type { ClaimMarks } from '@replays/domain/value-objects/judging-attempt';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
@@ -37,6 +38,7 @@ import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -429,6 +431,8 @@ export const aSearch = (
     objective?: SearchObjective;
     calibrates?: boolean;
     requestedBy?: string;
+    at?: Date;
+    aim?: PatternAim;
   } = {},
 ): Search => {
   const set = input.set ?? aSet(input.count ?? 10);
@@ -439,7 +443,8 @@ export const aSearch = (
     agent: AGENT,
     budget: input.budget ?? aBudget(),
     calibrates: input.calibrates ?? false,
-    objective: input.objective ?? 'success',
+    objective: input.objective ?? (input.aim ? 'pattern' : 'success'),
+    ...(input.aim ? { aim: input.aim } : {}),
     split: HeldOutSplit.drawn({
       searchId: id,
       entries: set.entries,
@@ -449,7 +454,23 @@ export const aSearch = (
       candidate: candidateOf('live').asSeed,
       replayId: ReplayId.of('replay_seed'),
     },
-    trigger: nonEmpty(input.requestedBy) ? 'request' : 'schedule',
+    // A search aims at a pattern only for an ask.
+    trigger: nonEmpty(input.requestedBy) || input.aim ? 'request' : 'schedule',
+    ...(input.aim
+      ? {
+          asks: [
+            SearchAsk.of({
+              id: CandidateId.of('ask_pattern'),
+              name: CandidateName.searched('pattern'),
+              hypothesis: Hypothesis.of(
+                'The runs call bash, which the harness lacks.',
+              ),
+              requestedBy: null,
+              from: 1,
+            }),
+          ],
+        }
+      : {}),
     requests: nonEmpty(input.requestedBy)
       ? [
           SearchRequest.of({
@@ -459,7 +480,7 @@ export const aSearch = (
           }),
         ]
       : [],
-    at: NOW,
+    at: input.at ?? NOW,
     by: BY,
   });
 

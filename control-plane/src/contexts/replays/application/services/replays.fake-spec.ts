@@ -956,7 +956,9 @@ export class InMemoryReplays {
       [...this.searches.values()]
         .filter((each) => each.station.stationId.equals(stationId))
         .sort(
-          (one, other) => other.startedAt.getTime() - one.startedAt.getTime(),
+          (one, other) =>
+            other.startedAt.getTime() - one.startedAt.getTime() ||
+            other.id.value.localeCompare(one.id.value),
         )[0] ?? null,
     activeOfSet: async (setId) =>
       [...this.searches.values()].find(
@@ -976,6 +978,13 @@ export class InMemoryReplays {
           each.gate === null &&
           each.pick?.outcome === 'declined' &&
           each.pick.reason === 'pattern-not-proven',
+      ),
+    pullRequestOpenDeclines: async () =>
+      [...this.searches.values()].filter((each) => each.waitsForPullRequest),
+    pullRequestOpenDeclinesAt: async (stationId) =>
+      [...this.searches.values()].filter(
+        (each) =>
+          each.waitsForPullRequest && each.station.stationId.equals(stationId),
       ),
     advancing: async () =>
       [...this.searches.values()].filter(
@@ -1717,6 +1726,14 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
   async openAtStation(stationId: StationId): Promise<boolean> {
     return [...this.stored.values()].some(
       (each) => each.station.stationId.equals(stationId) && each.isOpen,
+    );
+  }
+
+  async openOfStation(stationId: StationId): Promise<ConfigPullRequest | null> {
+    return (
+      [...this.stored.values()].find(
+        (each) => each.station.stationId.equals(stationId) && each.isOpen,
+      ) ?? null
     );
   }
 

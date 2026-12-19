@@ -89,6 +89,26 @@ describe('a fix that changed the station config', () => {
     ).toBe('Sent to a station search');
   });
 
+  it('says why the fix of its station search has no config pull request yet (R11-P1-104)', () => {
+    const reason =
+      'A proven fix waits for config pull request #1085 to merge or close.';
+
+    expect(
+      stateOf({
+        ...fixing(),
+        route: {
+          kind: 'search',
+          taskId: null,
+          proposalId: null,
+          revisionId: null,
+          retirementId: null,
+          pullRequest: null,
+        },
+        searchBlock: { at: '2026-12-18T10:00:00.000Z', reason },
+      }),
+    ).toBe(reason);
+  });
+
   it('names the outside change it watches instead of a station search (R11-P2-82)', () => {
     const says = 'Watching runs since search 8a64e4bb’s change in #970.';
 

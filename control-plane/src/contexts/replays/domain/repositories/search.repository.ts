@@ -35,6 +35,12 @@ export interface SearchRepository {
   // Finished pattern searches that declined their candidates as not proven, before gate (a) told an undecided gate from a failed one.
   unprovenDeclines(): Promise<readonly Search[]>;
 
+  // Finished searches whose pick waits for another config pull request at their station to merge or close (R11-P1-104).
+  pullRequestOpenDeclines(): Promise<readonly Search[]>;
+
+  // The same, at one station.
+  pullRequestOpenDeclinesAt(stationId: StationId): Promise<readonly Search[]>;
+
   ofTeam(teamId: TeamId): Promise<readonly Search[]>;
 
   advancing(): Promise<readonly Search[]>;

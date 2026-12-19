@@ -182,6 +182,7 @@ export const autoPickOf = (
   );
 
   if (fresh && constraints.pullRequestOpen) {
+    // A candidate passed every check: Spotlight picks again once the open config pull request merges or closes (R11-P1-104).
     return { outcome: 'declined', reason: 'pull-request-open' };
   }
   if (fresh) {
