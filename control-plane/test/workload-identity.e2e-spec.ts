@@ -173,6 +173,7 @@ describe('a host claiming through a runner trust, as a platform workload with no
       sandboxToken: expect.any(String) as unknown,
       allowedHosts: [],
       reused: false,
+      workingCopies: null,
       work: expect.objectContaining({
         kind: 'run',
         run: expect.anything() as unknown,

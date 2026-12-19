@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { HostWorkingCopiesResponseDto } from '@runs/presentation/http/dto/host-working-copies.response.dto';
 import { ClaimedWorkResponseDto } from '@runs/presentation/http/dto/runner.response.dto';
 
 export class HostClaimResponseDto {
@@ -59,6 +60,14 @@ export class HostClaimResponseDto {
   })
   readonly reused: boolean;
 
+  @ApiProperty({
+    type: HostWorkingCopiesResponseDto,
+    nullable: true,
+    description:
+      'Where the host opens the working copy of a new sandbox, and the base it opens it from. Null when Spotlight keeps working copies as archives, when the run reuses a live sandbox, and for a check.',
+  })
+  readonly workingCopies: HostWorkingCopiesResponseDto | null;
+
   @ApiProperty({ type: ClaimedWorkResponseDto })
   readonly work: ClaimedWorkResponseDto;
 
@@ -70,6 +79,7 @@ export class HostClaimResponseDto {
     sandboxToken: string | null;
     allowedHosts: readonly string[];
     reused: boolean;
+    workingCopies: HostWorkingCopiesResponseDto | null;
     work: ClaimedWorkResponseDto;
   }) {
     this.runnerId = input.runnerId;
@@ -79,6 +89,7 @@ export class HostClaimResponseDto {
     this.sandboxToken = input.sandboxToken;
     this.allowedHosts = input.allowedHosts;
     this.reused = input.reused;
+    this.workingCopies = input.workingCopies;
     this.work = input.work;
   }
 }

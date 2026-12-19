@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { eq, inArray, ne } from 'drizzle-orm';
+import { eq, inArray, ne, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -18,6 +20,7 @@ import {
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns, noteEndedRunsOf } from './support/ended-runs';
+import { eventually } from './support/eventually';
 import { deleteRunnersOf, deleteRunsOf } from './support/runners';
 import { requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -30,6 +33,34 @@ const IMAGE = 'ghcr.io/acme/runner:main';
 const STORE = 's3://acme-e2e/working-copies';
 
 const WORKING_COPIES = { store: STORE, base: 'base-v1' };
+
+const REPORT = {
+  bootId: 'boot_1',
+  name: 'build-box',
+  release: '0.1.0',
+  containerRuntime: 'docker',
+  capacity: 4,
+  running: [],
+  images: [
+    {
+      image: IMAGE,
+      isDefault: true,
+      harnesses: [{ id: 'dev', models: [] }],
+    },
+  ],
+};
+
+class RolledBack extends Error {
+  constructor(
+    readonly rows: readonly {
+      id: string;
+      store: string | null;
+      base: string | null;
+    }[],
+  ) {
+    super('rolled back');
+  }
+}
 
 const tokenOf = (character: string) =>
   `${character.repeat(8)}${randomUUID().replaceAll('-', '')}`;
@@ -53,6 +84,22 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
       .set(TEST_USER_HEADER, owner)
       .set('Idempotency-Key', randomUUID())
       .send(body);
+
+  const rebase = async (workingCopies: object) => {
+    const pool = bodyOf<{ version: number }>(
+      await http()
+        .get(`/api/v1/resources/runner-pools/${poolId}`)
+        .set(TEST_USER_HEADER, owner)
+        .expect(200),
+    );
+
+    await http()
+      .put(`/api/v1/resources/runner-pools/${poolId}`)
+      .set(TEST_USER_HEADER, owner)
+      .set('If-Match', `"${pool.version}"`)
+      .send({ key: 'hosts', labels: ['linux'], workingCopies })
+      .expect(200);
+  };
 
   const asHost = (method: 'get' | 'delete', path: string, with_ = token) =>
     http()[method](path).set('Authorization', `Bearer ${with_}`);
@@ -90,7 +137,12 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
     return id;
   };
 
-  const claimed = async (runId: string): Promise<string> => {
+  const claimed = async (runId: string): Promise<string> =>
+    (await assigned(runId)).token;
+
+  const assigned = async (
+    runId: string,
+  ): Promise<{ token: string; sandboxId: string; workingCopies: unknown }> => {
     await db
       .update(schema.sandbox)
       .set({ state: 'gone', goneAt: new Date() })
@@ -98,24 +150,15 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
     await http()
       .put(`/api/hosts/${HOST}`)
       .set('Authorization', `Bearer ${token}`)
-      .send({
-        bootId: 'boot_1',
-        name: 'build-box',
-        release: '0.1.0',
-        containerRuntime: 'docker',
-        capacity: 4,
-        running: [],
-        images: [
-          {
-            image: IMAGE,
-            isDefault: true,
-            harnesses: [{ id: 'dev', models: [] }],
-          },
-        ],
-      })
+      .send(REPORT)
       .expect(200);
 
-    const assignment = bodyOf<{ token: string; work: { run: { id: string } } }>(
+    const assignment = bodyOf<{
+      token: string;
+      sandboxId: string;
+      workingCopies: unknown;
+      work: { run: { id: string } };
+    }>(
       await http()
         .post('/api/hosts/claim')
         .set('Authorization', `Bearer ${token}`)
@@ -125,7 +168,7 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
 
     expect(assignment.work.run.id).toBe(runId);
 
-    return assignment.token;
+    return assignment;
   };
 
   const finished = async (runId: string) => {
@@ -345,6 +388,210 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
       id: rebased.id,
       snapshot: { base: 'base-v2', rebase: false },
     });
+  });
+
+  const archiveOf = (run: string, runToken: string, base: string | null) =>
+    runner(runToken).post(`/api/runs/${run}/working-copy-archive`, {
+      snapshot: { base },
+    });
+
+  const archivedBy = async (run: string) =>
+    db
+      .select({
+        store: schema.workingCopyArchive.snapshotStore,
+        base: schema.workingCopyArchive.snapshotBase,
+      })
+      .from(schema.workingCopyArchive)
+      .where(eq(schema.workingCopyArchive.grantedToRunId, run));
+
+  it('opens a run’s working copy from the base its pool got after the host last heard, and keeps its archive', async () => {
+    await rebase({ store: STORE });
+    await asHost('get', '/api/hosts/requirements').expect(200);
+    await rebase(WORKING_COPIES);
+    const run = await queue(randomUUID());
+
+    const assignment = await assigned(run);
+    const archived = await archiveOf(run, assignment.token, 'base-v1');
+
+    expect(assignment.workingCopies).toEqual(WORKING_COPIES);
+    expect(archived.status).toBe(201);
+    expect(await archivedBy(run)).toEqual([{ store: STORE, base: 'base-v1' }]);
+  });
+
+  it('keeps the archive of a run whose pool moved its base twice while it ran', async () => {
+    const run = await queue(randomUUID());
+    const runToken = await claimed(run);
+    await rebase({ store: STORE, base: 'base-v2' });
+    await rebase({ store: STORE, base: 'base-v3' });
+
+    const archived = await archiveOf(run, runToken, 'base-v1');
+
+    expect(archived.status).toBe(201);
+    expect(await archivedBy(run)).toEqual([{ store: STORE, base: 'base-v1' }]);
+  });
+
+  it('keeps the archive of a run delivered into a live sandbox, from the base the sandbox opened with', async () => {
+    const taskId = randomUUID();
+    const first = await queue(taskId);
+    const opened = await assigned(first);
+    const sandboxId = opened.sandboxId;
+    await http()
+      .put(`/api/hosts/${HOST}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...REPORT, sandboxes: [{ id: sandboxId }] })
+      .expect(200);
+    await http()
+      .post(`/api/runs/${first}/completion`)
+      .set('Authorization', `Bearer ${opened.token}`)
+      .send({ exitCode: 0, outcome: 'ended' })
+      .expect(204);
+    await eventually(async () => {
+      const row = firstOf(
+        await db
+          .select({ idleSince: schema.sandbox.idleSince })
+          .from(schema.sandbox)
+          .where(eq(schema.sandbox.id, sandboxId)),
+      );
+      return row?.idleSince ? true : null;
+    });
+    await rebase({ store: STORE, base: 'base-v2' });
+    const next = await queue(taskId);
+
+    const reused = bodyOf<{
+      token: string;
+      reused: boolean;
+      workingCopies: unknown;
+      work: { run: { id: string } };
+    }>(
+      await http()
+        .post('/api/hosts/claim')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ host: HOST, image: IMAGE, sandbox: sandboxId })
+        .expect(200),
+    );
+    const archived = await archiveOf(next, reused.token, 'base-v1');
+
+    expect(reused).toMatchObject({
+      reused: true,
+      workingCopies: null,
+      work: { run: { id: next } },
+    });
+    expect(archived.status).toBe(201);
+    expect(await archivedBy(next)).toEqual([{ store: STORE, base: 'base-v1' }]);
+  });
+
+  it('refuses an archive with no base from a run whose working copy opened from a base, and says why', async () => {
+    const run = await queue(randomUUID());
+    const runToken = await claimed(run);
+
+    const refused = await archiveOf(run, runToken, null);
+
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({
+      message:
+        'Working copy archive has no base, but its working copy opened from base base-v1.',
+    });
+    expect(await archivedBy(run)).toEqual([]);
+  });
+
+  it('refuses an archive with no base after its pool moved to another store with a base', async () => {
+    const elsewhere = 's3://acme-e2e/elsewhere';
+    await rebase({ store: STORE });
+    await rebase({ store: elsewhere, base: 'base-v1' });
+    const run = await queue(randomUUID());
+    await db
+      .update(schema.run)
+      .set({ workingCopyStore: elsewhere })
+      .where(eq(schema.run.id, run));
+
+    const assignment = await assigned(run);
+    const refused = await archiveOf(run, assignment.token, null);
+
+    expect(assignment.workingCopies).toEqual({
+      store: elsewhere,
+      base: 'base-v1',
+    });
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({
+      message:
+        'Working copy archive has no base, but its working copy opened from base base-v1.',
+    });
+    expect(await archivedBy(run)).toEqual([]);
+  });
+
+  it('backfills only live sandboxes a host started, so gone and unstarted ones keep no store', async () => {
+    const placed = {
+      workspaceId,
+      hostId: HOST,
+      poolId,
+      leases: [],
+      startedAt: new Date(),
+      idleSince: new Date(),
+    };
+    const ids = {
+      live: randomUUID(),
+      gone: randomUUID(),
+      unplaced: randomUUID(),
+    };
+    await db.insert(schema.sandbox).values([
+      { ...placed, id: ids.live, tokenHash: randomUUID(), state: 'open' },
+      {
+        ...placed,
+        id: ids.gone,
+        tokenHash: randomUUID(),
+        state: 'gone',
+        goneAt: new Date(),
+      },
+      {
+        id: ids.unplaced,
+        workspaceId,
+        key: `work/task-${randomUUID()}`,
+        state: 'open',
+        leases: [],
+        startedAt: new Date(),
+        idleSince: new Date(),
+      },
+    ]);
+    const backfill = readFileSync(
+      join(
+        __dirname,
+        '../drizzle/20261219173636_r11_sandbox_working_copies.sql',
+      ),
+      'utf8',
+    )
+      .split('--> statement-breakpoint')
+      .filter((each) => each.includes('UPDATE'));
+
+    const rows = await db
+      .transaction(async (tx) => {
+        for (const statement of backfill) {
+          await tx.execute(sql.raw(statement));
+        }
+        const seen = await tx
+          .select({
+            id: schema.sandbox.id,
+            store: schema.sandbox.workingCopyStore,
+            base: schema.sandbox.workingCopyBase,
+          })
+          .from(schema.sandbox)
+          .where(inArray(schema.sandbox.id, Object.values(ids)));
+        throw new RolledBack(seen);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof RolledBack) {
+          return error.rows;
+        }
+        throw error;
+      });
+
+    expect(backfill).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: ids.live, store: STORE, base: 'base-v1' },
+        { id: ids.gone, store: null, base: null },
+        { id: ids.unplaced, store: null, base: null },
+      ]),
+    );
   });
 
   it('refuses a request that names both a tar and a snapshot, or neither', async () => {

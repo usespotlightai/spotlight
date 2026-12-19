@@ -21,6 +21,10 @@ import type {
   SandboxWarmRecord,
   sandbox,
 } from '@runners/infrastructure/persistence/drizzle/schemas/runner.schema';
+import {
+  workingCopyStoreColumns,
+  workingCopyStoreOf,
+} from '@runners/infrastructure/persistence/drizzle/working-copy-store.columns';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -93,6 +97,7 @@ const placementOf = (row: SandboxRow): SandboxPlacement | null => {
     hostId: HostId.of(row.hostId),
     source,
     tokenHash: TokenHash.of(row.tokenHash),
+    workingCopies: workingCopyStoreOf(row),
   };
 };
 
@@ -187,6 +192,7 @@ export const columnsOf = (saved: Sandbox): SandboxColumns => ({
   poolId: saved.source?.poolId?.value ?? null,
   trustId: saved.source?.trustId?.value ?? null,
   tokenHash: saved.tokenHash?.value ?? null,
+  ...workingCopyStoreColumns(saved.workingCopies),
   startedAt: saved.startedAt,
   state: saved.current,
   leases: saved.leases.map((each): SandboxLeaseRecord => ({

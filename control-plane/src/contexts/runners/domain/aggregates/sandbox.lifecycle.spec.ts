@@ -263,6 +263,7 @@ const created = (kind: Origin, host: RunnerHost): Sandbox => {
         host,
         OFFERS.fitting,
         tokenHashOf(SANDBOX),
+        null,
         START,
       );
     case 'requested':
@@ -280,6 +281,7 @@ const created = (kind: Origin, host: RunnerHost): Sandbox => {
         key: kind === 'for-run' ? SandboxKey.of(OWN_KEY) : null,
         host,
         tokenHash: tokenHashOf(SANDBOX),
+        workingCopies: null,
         runId: RunId.of('run_1'),
         at: START,
       });
@@ -301,8 +303,8 @@ const placed = (
   now: Date,
 ): Sandbox =>
   sandbox.warm === null
-    ? sandbox.placeOn(host, tokenHashOf(SANDBOX), now)
-    : sandbox.placeWarmOn(host, offer, tokenHashOf(SANDBOX), now);
+    ? sandbox.placeOn(host, tokenHashOf(SANDBOX), null, now)
+    : sandbox.placeWarmOn(host, offer, tokenHashOf(SANDBOX), null, now);
 
 const bareApplied = (
   sandbox: Sandbox,
@@ -351,7 +353,7 @@ const applied = (
       return sandbox.adoptFor(forRun(each.run), host, now);
     case 'place-and-hold':
       return sandbox
-        .placeOn(host, tokenHashOf(SANDBOX), now)
+        .placeOn(host, tokenHashOf(SANDBOX), null, now)
         .holdRun(RunId.of(each.run), now);
     case 'release':
       return sandbox.releaseRun(RunId.of(each.run), now);

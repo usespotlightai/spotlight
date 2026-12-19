@@ -64,7 +64,7 @@ const setUp = (
   );
   const restored = new RestoredArchives(archives, store);
   const stores: WorkingCopyStoresPort = {
-    ofRunner: async () => null,
+    ofRun: async () => null,
     ofSandbox: async () => null,
     ofWorkspace: async () => WorkingCopyRequirement.spotlight(),
     keptIn: async () => [],

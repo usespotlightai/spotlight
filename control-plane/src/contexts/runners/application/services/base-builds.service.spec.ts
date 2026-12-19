@@ -72,6 +72,7 @@ const building = () => {
             found.base?.store ?? WorkingCopyStoreName.of('s3://team-a'),
           ),
           tokenHashOf(id),
+          null,
           NOW,
         ),
       );

@@ -92,6 +92,7 @@ export const aSandbox = (input: {
       at: input.at,
     }),
     tokenHash: tokenHashOf(input.id ?? 'sandbox_1'),
+    workingCopies: null,
     runId: RunId.of(input.runId ?? 'run_1'),
     at: input.at,
   });

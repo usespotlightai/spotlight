@@ -1,3 +1,4 @@
+import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
 import type { SandboxStatus } from '@runners/domain/aggregates/sandbox.aggregate';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 
@@ -12,9 +13,11 @@ export interface SandboxForRun {
   readonly runId: string;
 }
 
+// workingCopies is where the host opens the sandbox's working copy, and the base it opens it from.
 export interface StartedSandbox {
   readonly id: string;
   readonly token: string;
+  readonly workingCopies: WorkingCopyStoreContract | null;
 }
 
 export type SandboxTakingRuns =

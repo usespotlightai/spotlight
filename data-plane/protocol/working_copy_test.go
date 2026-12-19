@@ -1,6 +1,7 @@
 package protocol_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -33,5 +34,45 @@ func TestKnowsTheNamesABaseCanHave(t *testing.T) {
 		if protocol.IsBaseName(name) {
 			t.Errorf("%q cannot name a base", name)
 		}
+	}
+}
+
+func TestTellsAnAssignmentThatNamesNoStoreFromOneThatSaysNothing(t *testing.T) {
+	read := func(body string) protocol.AssignedWorkingCopies {
+		t.Helper()
+		var assignment protocol.Assignment
+		if err := json.Unmarshal([]byte(body), &assignment); err != nil {
+			t.Fatal(err)
+		}
+		return assignment.WorkingCopies
+	}
+
+	if got := read(`{"runnerId":"runner_1"}`); got.Named || got.Store != nil {
+		t.Errorf("an assignment with no workingCopies read as %+v", got)
+	}
+	if got := read(`{"runnerId":"runner_1","workingCopies":null}`); !got.Named || got.Store != nil {
+		t.Errorf("an assignment that names no store read as %+v", got)
+	}
+	got := read(`{"runnerId":"runner_1","workingCopies":{"store":"pando-qa","base":"base-v1"}}`)
+	if !got.Named || got.Store == nil || got.Store.Store != "pando-qa" || got.Store.Base == nil || *got.Store.Base != "base-v1" {
+		t.Errorf("an assignment that names a store read as %+v", got)
+	}
+}
+
+func TestWritesAnAssignmentsWorkingCopiesOnlyWhenTheyWereNamed(t *testing.T) {
+	written := func(assignment protocol.Assignment) string {
+		t.Helper()
+		body, err := json.Marshal(assignment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+
+	if body := written(protocol.Assignment{}); strings.Contains(body, "workingCopies") {
+		t.Errorf("wrote workingCopies the control plane never named: %s", body)
+	}
+	if body := written(protocol.Assignment{WorkingCopies: protocol.AssignedWorkingCopies{Named: true}}); !strings.Contains(body, `"workingCopies":null`) {
+		t.Errorf("lost that the control plane named no store: %s", body)
 	}
 }

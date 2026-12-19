@@ -45,6 +45,7 @@ const keeping = () => {
           aHost({ id: HOST, at: NOW }),
           RunnerOffer.of(['gpu']),
           tokenHashOf(id),
+          null,
           NOW,
         ),
       );

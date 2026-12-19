@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/json"
 	"time"
 )
@@ -524,15 +525,49 @@ type WarmCheckout struct {
 }
 
 type Assignment struct {
-	RunnerID     string        `json:"runnerId"`
-	Token        string        `json:"token"`
-	EgressToken  string        `json:"egressToken,omitempty"`
-	SandboxID    string        `json:"sandboxId,omitempty"`
-	SandboxToken string        `json:"sandboxToken,omitempty"`
-	AllowedHosts []string      `json:"allowedHosts,omitempty"`
-	Reused       bool          `json:"reused,omitempty"`
-	Work         ClaimResponse `json:"work"`
+	RunnerID     string   `json:"runnerId"`
+	Token        string   `json:"token"`
+	EgressToken  string   `json:"egressToken,omitempty"`
+	SandboxID    string   `json:"sandboxId,omitempty"`
+	SandboxToken string   `json:"sandboxToken,omitempty"`
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
+	Reused       bool     `json:"reused,omitempty"`
+	// WorkingCopies is where the host opens a new sandbox's working copy, and the base it opens it from, as Spotlight
+	// recorded it for the sandbox. Absent from a control plane that names none.
+	WorkingCopies AssignedWorkingCopies `json:"workingCopies,omitzero"`
+	Work          ClaimResponse         `json:"work"`
 }
+
+// AssignedWorkingCopies is the workingCopies of an assignment. Named says the control plane sent the key: then a nil
+// Store means the work opens no working copy in a store. Unnamed, the host keeps to the store it last heard of.
+type AssignedWorkingCopies struct {
+	Named bool
+	Store *WorkingCopyStore
+}
+
+func (a *AssignedWorkingCopies) UnmarshalJSON(data []byte) error {
+	a.Named = true
+	if string(bytes.TrimSpace(data)) == "null" {
+		a.Store = nil
+		return nil
+	}
+
+	var store WorkingCopyStore
+	if err := json.Unmarshal(data, &store); err != nil {
+		return err
+	}
+	a.Store = &store
+	return nil
+}
+
+func (a AssignedWorkingCopies) MarshalJSON() ([]byte, error) {
+	if a.Store == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(a.Store)
+}
+
+func (a AssignedWorkingCopies) IsZero() bool { return !a.Named }
 
 func (a Assignment) StartsSandboxOnly() bool {
 	return a.Work.Kind == ClaimedSandbox

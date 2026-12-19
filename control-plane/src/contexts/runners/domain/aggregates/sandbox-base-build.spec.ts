@@ -81,7 +81,13 @@ const requested = (warm: WarmPart = warmPart) =>
   });
 
 const placed = (at: Date = STARTED_AT) =>
-  requested().placeWarmOn(reporting, fitting, tokenHashOf('sandbox_b'), at);
+  requested().placeWarmOn(
+    reporting,
+    fitting,
+    tokenHashOf('sandbox_b'),
+    null,
+    at,
+  );
 
 const stateOf = (sandbox: Sandbox) => ({
   id: sandbox.id,
@@ -111,6 +117,7 @@ describe('a sandbox that builds a base', () => {
         ofTrust,
         fitting,
         tokenHashOf('sandbox_b'),
+        null,
         STARTED_AT,
       ),
     ).toThrow(InconsistentStateError);

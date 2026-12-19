@@ -64,7 +64,7 @@ export class StoreSnapshot {
 
 export type ArchiveLocation = SpotlightStorage | StoreSnapshot;
 
-// The store the pool or trust of a runner keeps working copies in, as Spotlight knows it.
+// The store a working copy was opened in, and the base it was opened from, as Spotlight told the host.
 export interface KeptStore {
   readonly store: WorkingCopyStoreName;
   readonly base: SnapshotName | null;
@@ -78,9 +78,20 @@ export type RequestedArchive =
 const baseOf = (raw: string | null): SnapshotName | null =>
   raw === null ? null : SnapshotName.of(raw);
 
-// Where an archive is kept follows from the runner's pool or trust, never from what the runner names. A runner whose
-// pool keeps a store makes snapshots in it; another uploads tars. The base of a snapshot is the store's current base,
-// or the base of the working copy the run restored: nothing else.
+const refusalOf = (base: SnapshotName | null, kept: KeptStore): string => {
+  if (base === null) {
+    return `has no base, but its working copy opened from base ${kept.base?.value}`;
+  }
+
+  return kept.base
+    ? `descends from base ${base.value}, not base ${kept.base.value} its working copy opened from`
+    : `descends from base ${base.value}, but its working copy opened from no base`;
+};
+
+// Where an archive is kept follows from where Spotlight told the host to open the working copy, never from what the
+// runner names. A runner whose working copy is kept in a store makes snapshots in it; another uploads tars. The base of
+// a snapshot is the base the working copy was opened from, or the base of the working copy the run restored: nothing
+// else. A later base of the pool or trust does not change the base of a working copy that is open already.
 export const archiveLocationOf = (
   requested: RequestedArchive,
   kept: KeptStore | null,
@@ -89,7 +100,7 @@ export const archiveLocationOf = (
   if (requested.kind === 'tar') {
     if (kept) {
       throw new InvalidWorkingCopyArchiveError(
-        `of a runner whose pool or trust keeps working copies in store ${kept.store.value} is a snapshot its host makes, not a tar`,
+        `is a tar, but its working copy opened in store ${kept.store.value}`,
       );
     }
 
@@ -101,7 +112,7 @@ export const archiveLocationOf = (
 
   if (!kept) {
     throw new InvalidWorkingCopyArchiveError(
-      'of a runner whose pool or trust keeps no working copy store is a tar it uploads, not a snapshot',
+      'is a snapshot, but its working copy opened in no store',
     );
   }
 
@@ -112,9 +123,7 @@ export const archiveLocationOf = (
       : null;
 
   if (!SnapshotName.same(base, kept.base) && !restored?.descendsFrom(base)) {
-    throw new InvalidWorkingCopyArchiveError(
-      `descends from ${base ? `base ${base.value}` : 'no base'}, which is neither the base of store ${kept.store.value} nor the base of the working copy the run restored`,
-    );
+    throw new InvalidWorkingCopyArchiveError(refusalOf(base, kept));
   }
 
   return StoreSnapshot.of(kept.store, base);

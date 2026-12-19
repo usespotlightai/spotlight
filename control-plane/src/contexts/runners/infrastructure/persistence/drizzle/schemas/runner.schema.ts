@@ -338,6 +338,9 @@ export const sandbox = pgTable(
     poolId: text('pool_id'),
     trustId: text('trust_id'),
     tokenHash: text('token_hash'),
+    // Where the host opens the sandbox's working copy, and its base: the store of its pool or trust when it started.
+    workingCopyStore: text('working_copy_store'),
+    workingCopyBase: text('working_copy_base'),
     state: sandboxState('state').notNull(),
     leases: jsonb('leases').$type<SandboxLeaseRecord[]>().notNull().default([]),
     idleSince: timestamptz('idle_since'),
@@ -369,6 +372,10 @@ export const sandbox = pgTable(
     index('sandbox_requested_idx')
       .on(table.workspaceId, table.startedAt)
       .where(sql`${table.hostId} is null and ${table.state} = 'open'`),
+    check(
+      'sandbox_working_copies_placed',
+      sql`(${table.workingCopyBase} is null or ${table.workingCopyStore} is not null) and (${table.workingCopyStore} is null or ${table.hostId} is not null)`,
+    ),
     check(
       'sandbox_host_has_token',
       sql`(${table.hostId} is null) = (${table.tokenHash} is null)`,

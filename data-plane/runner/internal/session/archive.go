@@ -369,7 +369,7 @@ func (a *archiver) archived(ctx context.Context, calls storeCalls) (string, bool
 
 	stored, err := store(ctx, a.host, a.space, a.through, leaveOut, a.scratch, calls, a.log)
 	if err != nil {
-		return "Skipped: " + err.Error(), false
+		return "Skipped: " + refusalOf(err), false
 	}
 	a.baseline, a.leftOut, a.current = now, leaveOut, stored.id
 	a.moving = false
@@ -531,4 +531,15 @@ func sized(bytes int64) string {
 		return fmt.Sprintf("%d KB", (bytes+1023)/1024)
 	}
 	return fmt.Sprintf("%.1f MB", float64(bytes)/mb)
+}
+
+// refusalOf is the control plane's own sentence when it refused the archive, else the error.
+func refusalOf(err error) string {
+	var refused interface{ ClientErrorMessage() (string, bool) }
+	if errors.As(err, &refused) {
+		if message, ok := refused.ClientErrorMessage(); ok {
+			return message
+		}
+	}
+	return err.Error()
 }

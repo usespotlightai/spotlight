@@ -1,3 +1,4 @@
+import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
 import type { ClaimedWorkDto } from '@runs/application/dto/run.dto';
 
 interface WarmSandboxStartDto {
@@ -30,6 +31,7 @@ export type HostClaimDto =
       readonly sandboxId: string | null;
       readonly sandboxToken: string | null;
       readonly reused: boolean;
+      readonly workingCopies: WorkingCopyStoreContract | null;
       readonly work: ClaimedWorkDto;
     }
   | {
@@ -37,5 +39,6 @@ export type HostClaimDto =
       readonly sandboxId: string;
       readonly sandboxToken: string;
       readonly allowedHosts: readonly string[];
+      readonly workingCopies: WorkingCopyStoreContract | null;
       readonly warm: WarmSandboxStartDto | null;
     };

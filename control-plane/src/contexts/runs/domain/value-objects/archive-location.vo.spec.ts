@@ -56,10 +56,14 @@ describe('where an archive is kept', () => {
         kept('base-v1'),
         null,
       ),
-    ).toThrow(/is a snapshot its host makes, not a tar/);
+    ).toThrow(
+      'Working copy archive is a tar, but its working copy opened in store s3://team-a.',
+    );
     expect(() =>
       archiveLocationOf({ kind: 'snapshot', base: null }, null, null),
-    ).toThrow(/is a tar it uploads, not a snapshot/);
+    ).toThrow(
+      'Working copy archive is a snapshot, but its working copy opened in no store.',
+    );
   });
 
   it('takes as the base of a snapshot the store’s base, or the base of the working copy the run restored', () => {
@@ -95,7 +99,36 @@ describe('where an archive is kept', () => {
         kept('base-v2'),
         snapshotIn('s3://team-b', 'base-v1'),
       ),
-    ).toThrow(/neither the base of store s3:\/\/team-a/);
+    ).toThrow(
+      'Working copy archive descends from base base-v1, not base base-v2 its working copy opened from.',
+    );
+  });
+
+  it('refuses a snapshot with no base of a working copy opened from a base, in one sentence', () => {
+    expect(() =>
+      archiveLocationOf(
+        { kind: 'snapshot', base: null },
+        kept('base-v1'),
+        null,
+      ),
+    ).toThrow(
+      'Working copy archive has no base, but its working copy opened from base base-v1.',
+    );
+    expect(() =>
+      archiveLocationOf(
+        { kind: 'snapshot', base: 'base-v1' },
+        kept(null),
+        null,
+      ),
+    ).toThrow(
+      'Working copy archive descends from base base-v1, but its working copy opened from no base.',
+    );
+  });
+
+  it('keeps the snapshot of a working copy opened with no base', () => {
+    expect(
+      archiveLocationOf({ kind: 'snapshot', base: null }, kept(null), null),
+    ).toMatchObject({ base: null });
   });
 
   it('refuses a tar with no size or no SHA-256', () => {
