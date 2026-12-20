@@ -1,6 +1,6 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { parse } from './source-index';
 import { versionedWritesIn } from './versioned-writes';
 
 const PATH = 'contexts/work/infrastructure/persistence/fixture.ts';
@@ -10,7 +10,7 @@ const TASK_SCHEMA =
 const writesIn = (source: string): string[] =>
   versionedWritesIn({
     path: PATH,
-    tree: ts.createSourceFile(PATH, source, ts.ScriptTarget.Latest, true),
+    tree: parse(PATH, source),
   }).map((violation) => violation.key.replace(`${PATH}: `, ''));
 
 describe('versioned writes', () => {

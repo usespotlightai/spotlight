@@ -1,4 +1,3 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,6 +6,7 @@ import {
   eventSubscriptionsIn,
   eventSubscriptionViolations,
 } from './event-subscriptions';
+import { parse } from './source-index';
 import { described } from './violation';
 
 const PATH = 'contexts/memory/presentation/events/fixture.ts';
@@ -16,7 +16,7 @@ const SUBSCRIBER =
 const problemsIn = (source: string): string[] =>
   eventSubscriptionsIn({
     path: PATH,
-    tree: ts.createSourceFile(PATH, source, ts.ScriptTarget.Latest, true),
+    tree: parse(PATH, source),
   }).map((violation) => violation.key.replace(`${PATH}: `, ''));
 
 describe('event subscriptions', () => {

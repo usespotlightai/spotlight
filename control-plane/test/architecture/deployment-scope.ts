@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { descendants, type SourceFile, sourceFiles } from './source-index';
 import type { Violation } from './violation';

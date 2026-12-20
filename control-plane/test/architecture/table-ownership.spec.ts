@@ -1,6 +1,6 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { parse } from './source-index';
 import { tableAccessIn, tableOwnershipViolations } from './table-ownership';
 import { described } from './violation';
 
@@ -9,7 +9,7 @@ const PATH = 'contexts/memory/infrastructure/persistence/drizzle/fixture.ts';
 const accessIn = (source: string): string[] =>
   tableAccessIn({
     path: PATH,
-    tree: ts.createSourceFile(PATH, source, ts.ScriptTarget.Latest, true),
+    tree: parse(PATH, source),
   }).map((violation) => violation.key.replace(`${PATH}: `, ''));
 
 describe('table ownership', () => {

@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { type SourceFile, sourceFiles } from './source-index';
 import type { Violation } from './violation';
@@ -26,8 +26,10 @@ const decoratorName = (decorator: ts.Decorator): string | null => {
 
 const describesSchema = (node: ts.ClassDeclaration): boolean =>
   node.members.some((member) =>
-    (ts.canHaveDecorators(member) ? (ts.getDecorators(member) ?? []) : []).some(
-      (decorator) => API_PROPERTIES.has(decoratorName(decorator) ?? ''),
+    (ts.canHaveDecorators(member) ? (member.modifiers ?? []) : []).some(
+      (modifier) =>
+        ts.isDecorator(modifier) &&
+        API_PROPERTIES.has(decoratorName(modifier) ?? ''),
     ),
   );
 
@@ -47,7 +49,7 @@ const schemaClassesIn = (file: SourceFile): SchemaClass[] => {
             .line + 1,
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file.tree);
 

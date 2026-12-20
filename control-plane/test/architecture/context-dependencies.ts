@@ -1,7 +1,7 @@
 import { INTEGRATION_EVENT_KIND } from '@shared-kernel/application/integration-events/integration-event';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { CONTEXTS as CONTEXT_MAP } from '@/context-map';
 

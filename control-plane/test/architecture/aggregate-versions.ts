@@ -1,10 +1,11 @@
 import { basename } from 'node:path';
 
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { tableNamed } from './drizzle-tables';
 import {
+  heritageName,
   descendants,
   importsOf,
   type SourceFile,
@@ -118,7 +119,7 @@ const persistedTypesIn = (file: SourceFile): Violation[] => {
     importsOf(file).map((each) => [each.local, each.target] as const),
   );
 
-  return descendants(file.tree, ts.isMethodSignature)
+  return descendants(file.tree, ts.isMethodSignatureDeclaration)
     .filter(
       (method) =>
         ts.isIdentifier(method.name) &&
@@ -158,7 +159,7 @@ const recordersOutsideAggregates = (file: SourceFile): Violation[] =>
             (clause) =>
               clause.token === ts.SyntaxKind.ExtendsKeyword &&
               clause.types.some(
-                (type) => type.expression.getText() === 'EventRecorder',
+                (type) => heritageName(type).getText() === 'EventRecorder',
               ),
           ),
         )

@@ -1,10 +1,10 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
   aggregateChildWriteViolations,
   childWritesIn,
 } from './aggregate-child-writes';
+import { parse } from './source-index';
 import { described } from './violation';
 
 const PATH = 'contexts/work/infrastructure/persistence/drizzle/fixture.ts';
@@ -16,7 +16,7 @@ const TOOL_USE_SCHEMA =
 const writesIn = (source: string): string[] =>
   childWritesIn({
     path: PATH,
-    tree: ts.createSourceFile(PATH, source, ts.ScriptTarget.Latest, true),
+    tree: parse(PATH, source),
   }).map((violation) => violation.key.replace(`${PATH}: `, ''));
 
 describe('aggregate child writes', () => {

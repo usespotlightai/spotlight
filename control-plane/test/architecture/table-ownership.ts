@@ -1,6 +1,6 @@
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { SNAPSHOT_FOREIGN_KEYS } from './drizzle-snapshot';
 import { DRIZZLE_TABLES, tableNamed } from './drizzle-tables';
@@ -51,7 +51,7 @@ const sqlTextsOf = (file: SourceFile): { node: ts.Node; text: string }[] => [
     .flatMap((call) => {
       const argument = itemAt(call.arguments, 0);
 
-      return argument !== undefined && ts.isStringLiteralLike(argument)
+      return argument !== undefined && ts.isStringLiteralLikeNode(argument)
         ? [{ node: call, text: argument.text }]
         : [];
     }),

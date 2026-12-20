@@ -2,14 +2,7 @@ import { extname } from 'node:path';
 import { parentPort, Worker } from 'node:worker_threads';
 
 const FROM_SOURCE_WITH = {
-  execArgv: [
-    '-r',
-    'ts-node/register/transpile-only',
-    '-r',
-    'tsconfig-paths/register',
-  ],
-  // oxlint-disable-next-line node/no-process-env -- the worker runs with the parent environment
-  env: { ...process.env, TS_NODE_PROJECT: 'tsconfig.build.json' },
+  execArgv: ['--import', './scripts/register.mjs'],
 };
 
 const MAX_HEAP_MB = 1024;

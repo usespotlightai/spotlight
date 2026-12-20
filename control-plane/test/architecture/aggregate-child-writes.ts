@@ -1,5 +1,5 @@
 import { itemAt } from '@shared-kernel/domain/item-at';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { AGGREGATE_TABLE_NAMES } from './aggregate-versions';
 import {

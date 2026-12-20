@@ -1,5 +1,5 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { DECLARED_EVENTS, isDomainEventsPath } from './domain-event-kinds';
 import {

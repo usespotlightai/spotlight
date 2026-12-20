@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import {
   descendants,
@@ -31,7 +31,7 @@ const literalStatesIn = (
     const name = nameOf(property);
 
     if (name !== null && STATE_FIELDS.has(name)) {
-      return ts.isStringLiteralLike(property.initializer) ? [property] : [];
+      return ts.isStringLiteralLikeNode(property.initializer) ? [property] : [];
     }
 
     return ts.isObjectLiteralExpression(property.initializer)
@@ -45,15 +45,14 @@ const isWithCall = (node: ts.Node): node is ts.CallExpression =>
   node.expression.name.text === 'with';
 
 const isStatic = (member: ts.ClassElement): boolean =>
-  ts.canHaveModifiers(member) &&
-  (ts.getModifiers(member) ?? []).some(
+  (member.getModifiers() ?? []).some(
     (modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword,
   );
 
 const inAnInstanceMember = (node: ts.Node): boolean => {
   let current: ts.Node = node;
 
-  while (!ts.isClassLike(current.parent)) {
+  while (!ts.isClassLikeDeclaration(current.parent)) {
     if (ts.isSourceFile(current.parent)) {
       return false;
     }

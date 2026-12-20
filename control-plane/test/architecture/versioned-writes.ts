@@ -1,6 +1,6 @@
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import {
   type DrizzleTable,
@@ -36,19 +36,25 @@ const callsIn = (chain: ts.Node, method: string): ts.CallExpression[] =>
     (call) => methodOf(call) === method,
   );
 
-const isNamedDeclaration = (node: ts.Node): node is ts.NamedDeclaration =>
+type NamedDeclaration =
+  | ts.VariableDeclaration
+  | ts.FunctionDeclaration
+  | ts.MethodDeclaration
+  | ts.PropertyDeclaration;
+
+const isNamedDeclaration = (node: ts.Node): node is NamedDeclaration =>
   ts.isVariableDeclaration(node) ||
   ts.isFunctionDeclaration(node) ||
   ts.isMethodDeclaration(node) ||
   ts.isPropertyDeclaration(node);
 
-const scopeOf = (declaration: ts.NamedDeclaration): ts.Node => {
+const scopeOf = (declaration: NamedDeclaration): ts.Node => {
   let scope: ts.Node = declaration.parent;
 
   while (
     !ts.isBlock(scope) &&
     !ts.isSourceFile(scope) &&
-    !ts.isClassLike(scope) &&
+    !ts.isClassLikeDeclaration(scope) &&
     !ts.isFunctionLike(scope)
   ) {
     scope = scope.parent;
@@ -75,8 +81,8 @@ const isReference = (identifier: ts.Identifier): boolean => {
 
 const declarationOf = (
   identifier: ts.Identifier,
-  declarations: readonly ts.NamedDeclaration[],
-): ts.NamedDeclaration | undefined =>
+  declarations: readonly NamedDeclaration[],
+): NamedDeclaration | undefined =>
   declarations
     .filter(
       (declaration) =>
@@ -93,7 +99,7 @@ const declarationOf = (
 
 const conditionText = (
   roots: readonly ts.Node[],
-  declarations: readonly ts.NamedDeclaration[],
+  declarations: readonly NamedDeclaration[],
 ): string => {
   const seen = new Set<ts.Node>();
   let frontier: readonly ts.Node[] = roots;
@@ -311,7 +317,7 @@ const rawWrites = (file: SourceFile): Violation[] => [
     .flatMap((call) => {
       const argument = itemAt(call.arguments, 0);
 
-      return argument !== undefined && ts.isStringLiteralLike(argument)
+      return argument !== undefined && ts.isStringLiteralLikeNode(argument)
         ? namedRawWrites(file, call, argument.text)
         : [];
     }),
