@@ -55,20 +55,23 @@ type journal struct {
 	memory                 []protocol.MemoryFile
 	memoryErr              error
 	memoryTakes            time.Duration
-	renewedWhileReading    int
-	starts                 []protocol.StartingPoint
-	startErr               error
-	completeErr            error
-	proposed               []protocol.CandidateProposal
-	caused                 []protocol.CauseRecord
-	sandboxEnv             protocol.SandboxEnv
-	sandboxEnvErr          error
-	sandboxEnvAsked        []int
-	forgotten              []protocol.ForgetRequest
-	delivered              [][]string
-	submitted              []json.RawMessage
-	decided                []protocol.ProposedDecision
-	checked                []protocol.MaintenanceCheck
+	// stopWhileReadingMessages stops the run once it reads its messages, and holds that read for messagesTake.
+	stopWhileReadingMessages bool
+	messagesTake             time.Duration
+	renewedWhileReading      int
+	starts                   []protocol.StartingPoint
+	startErr                 error
+	completeErr              error
+	proposed                 []protocol.CandidateProposal
+	caused                   []protocol.CauseRecord
+	sandboxEnv               protocol.SandboxEnv
+	sandboxEnvErr            error
+	sandboxEnvAsked          []int
+	forgotten                []protocol.ForgetRequest
+	delivered                [][]string
+	submitted                []json.RawMessage
+	decided                  []protocol.ProposedDecision
+	checked                  []protocol.MaintenanceCheck
 }
 
 type remembered struct {
@@ -269,6 +272,12 @@ func (j *journal) renewed() int {
 
 func (j *journal) Messages(context.Context, string) ([]protocol.Message, error) {
 	j.mu.Lock()
+	if j.stopWhileReadingMessages {
+		j.stopAfter = j.renewals + 1
+		j.mu.Unlock()
+		time.Sleep(j.messagesTake)
+		j.mu.Lock()
+	}
 	defer j.mu.Unlock()
 
 	if len(j.messages) == 0 {
@@ -498,6 +507,7 @@ type runOptions struct {
 	memory        []protocol.MemoryFile
 	memoryErr     error
 	memoryTakes   time.Duration
+	stopReading   time.Duration
 	starting      bool
 	startErr      error
 	replay        *protocol.Replay
@@ -532,20 +542,22 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 	}
 
 	written := &journal{
-		messages:      settings.messages,
-		stopAfter:     settings.stopAfter,
-		lostAfter:     settings.lostAfter,
-		loseOnTurn:    settings.loseOnTurn,
-		files:         settings.files,
-		decision:      settings.decision,
-		archives:      settings.archives,
-		memory:        settings.memory,
-		memoryErr:     settings.memoryErr,
-		memoryTakes:   settings.memoryTakes,
-		startErr:      settings.startErr,
-		completeErr:   settings.completeErr,
-		sandboxEnv:    settings.fetched,
-		sandboxEnvErr: settings.fetchErr,
+		messages:                 settings.messages,
+		stopAfter:                settings.stopAfter,
+		lostAfter:                settings.lostAfter,
+		loseOnTurn:               settings.loseOnTurn,
+		files:                    settings.files,
+		decision:                 settings.decision,
+		archives:                 settings.archives,
+		memory:                   settings.memory,
+		memoryErr:                settings.memoryErr,
+		memoryTakes:              settings.memoryTakes,
+		stopWhileReadingMessages: settings.stopReading > 0,
+		messagesTake:             settings.stopReading,
+		startErr:                 settings.startErr,
+		completeErr:              settings.completeErr,
+		sandboxEnv:               settings.fetched,
+		sandboxEnvErr:            settings.fetchErr,
 	}
 	if settings.sandbox == nil {
 		settings.sandbox = session.NewSandbox()

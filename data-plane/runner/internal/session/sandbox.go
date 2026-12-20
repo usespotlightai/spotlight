@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -47,6 +48,9 @@ func (s *Sandbox) Open(ctx context.Context, opts SandboxOptions) error {
 	case stored != nil && stored.Snapshot != nil:
 		if ok, err := opts.WorkingCopy.restoredBy(*stored); !ok {
 			opts.Log.Warn("the workspace starts afresh", "reason", err)
+			if !errors.As(err, new(rebase)) {
+				restored.unrestored = &unrestored{from: opts.WorkingCopy.startsFrom(), why: err}
+			}
 			break
 		}
 		restored.archive = stored.ID

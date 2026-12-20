@@ -36,6 +36,18 @@ func (r rebase) Error() string {
 	return fmt.Sprintf("Started from base %s of the store: this run starts no session, and the last working copy descends from %s", r.base, from)
 }
 
+// startsFrom names the workspace the host opened instead of an archive's snapshot: the store's base, if it has one.
+func (w *HostWorkingCopy) startsFrom() string {
+	switch {
+	case w == nil:
+		return ""
+	case w.Base != "":
+		return "the base " + w.Base
+	default:
+		return "an empty working copy"
+	}
+}
+
 // restoredBy says whether the host already restored stored into the workspace, and why not when it did not.
 func (w *HostWorkingCopy) restoredBy(stored protocol.StoredArchive) (bool, error) {
 	snapshot := stored.Snapshot

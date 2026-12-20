@@ -81,7 +81,7 @@ func wantFreshSwitch(t *testing.T, written *journal) {
 	if got := step(t, written, "prepare"); !strings.Contains(got, "switched web to spotlight/task-1 from main") || strings.Contains(got, "last run") {
 		t.Errorf("prepare said %q", got)
 	}
-	if got := agentOutput(t, written); strings.Contains(got, "last run") {
+	if got := agentOutput(t, written); strings.Contains(got, lastRunNote) {
 		t.Errorf("the agent heard %q", got)
 	}
 }
