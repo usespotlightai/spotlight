@@ -93,16 +93,14 @@ export class RunClaims {
     now: Date,
   ): Promise<Run | null> {
     for (const run of await this.inOrder(page, by, now)) {
+      // It runs with the harness keys its workspace holds now, not those it held when it was queued (R11-P2-129). Read before a hold lets it through, so a failed read leaves no probe taken.
+      const keys = await this.harnessKeys.of(run.workspaceId, run.harness);
+
       if (!(await this.holds.letsThrough(run, now))) {
         continue;
       }
 
-      // It runs with the harness keys its workspace holds now, not those it held when it was queued (R11-P2-129).
-      const claimed = run
-        .wearingHarnessKeys(
-          await this.harnessKeys.of(run.workspaceId, run.harness),
-        )
-        .claim(by, now);
+      const claimed = run.wearingHarnessKeys(keys).claim(by, now);
 
       if (!(await this.saved(claimed))) {
         await this.unprobed(run);
