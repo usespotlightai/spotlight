@@ -1,4 +1,4 @@
-import { Lightbulb } from 'lucide-react';
+import { CircleDot } from 'lucide-react';
 
 import { InboxRowFrame } from '@/components/features/inbox/InboxRowFrame';
 import { useResolveAction } from '@/hooks/useResolveAction';
@@ -15,7 +15,7 @@ export function NoticeRow({ slug, notice }: NoticeRowProps) {
     <InboxRowFrame
       to={noticePath(slug, notice.id)}
       icon={
-        <Lightbulb
+        <CircleDot
           aria-hidden
           data-slot="notice-icon"
           className="size-4 shrink-0 text-muted-foreground"
