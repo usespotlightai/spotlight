@@ -189,7 +189,8 @@ func TestAPushRunnerRegisteredLateClaimsInWhatIsLeftOfTheWait(t *testing.T) {
 		case "/api/runners/register":
 			_ = json.NewEncoder(w).Encode(protocol.RegisterResponse{RunnerID: "runner_9"})
 		case "/api/runners/claim":
-			w.WriteHeader(http.StatusNoContent)
+			// Like Spotlight, it holds the claim open until work comes; none does.
+			<-r.Context().Done()
 		}
 	}))
 	t.Cleanup(server.Close)
@@ -200,7 +201,8 @@ func TestAPushRunnerRegisteredLateClaimsInWhatIsLeftOfTheWait(t *testing.T) {
 	if assigned != nil || err != nil {
 		t.Fatalf("assigned %+v, err %v; want no work and no error", assigned, err)
 	}
-	if waited := time.Since(started); waited > 6*time.Second {
+	// The first retry comes 1 to 3s in, so a claim given a fresh 4s would end after 5s.
+	if waited := time.Since(started); waited > 4800*time.Millisecond {
 		t.Errorf("waited %s, want about the 4s wait in all", waited)
 	}
 }
