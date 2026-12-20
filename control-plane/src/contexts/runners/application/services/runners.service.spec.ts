@@ -7,6 +7,7 @@ import type {
   ProvisionCallsPort,
 } from '@runners/application/ports/provision-calls.port';
 import type { ProvisionSecretsPort } from '@runners/application/ports/provision-secrets.port';
+import { FullPools } from '@runners/application/services/full-pools';
 import { Runners } from '@runners/application/services/runners.service';
 import type { Egress } from '@runners/domain/aggregates/egress.aggregate';
 import {
@@ -109,6 +110,7 @@ const running = (
     platform?: PlatformEgressSettings | null;
     platformPool?: PlatformPoolSettings | null;
     sandboxes?: readonly Sandbox[];
+    answeredAt?: Date;
   } = {},
 ) => {
   const known =
@@ -120,6 +122,7 @@ const running = (
   const logged: unknown[] = [];
   const saved: Runner[] = [];
   const called: ProvisionCall[] = [];
+  const fullPools = new FullPools();
   let issued = 0;
   const { sandboxes, placements } = storedSandboxes(
     {},
@@ -194,9 +197,11 @@ const running = (
         logged.push(fields);
       },
     }),
+    fullPools,
+    { now: () => input.answeredAt ?? STARTED_AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, called, logged, hosts };
+  return { service, added, saved, called, logged, hosts, fullPools };
 };
 
 describe('Runners', () => {
@@ -782,13 +787,35 @@ describe('Runners', () => {
 
     it('releases the runner and takes the pool as full when the pool says it is full', async () => {
       const { service, saved } = running(aPushPool(), {
-        answer: { outcome: 'full' },
+        answer: { outcome: 'full', retryAfterMs: null },
       });
 
       await expect(service.provision(request, STARTED_AT)).resolves.toEqual({
         outcome: 'full',
       });
       expect(saved[0]?.isDiscarded).toBe(true);
+    });
+
+    it('leaves a pool that said it is full alone for as long as its Retry-After says', async () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
+      const { service, fullPools } = running(aPushPool(), {
+        answer: { outcome: 'full', retryAfterMs: 30_000 },
+        answeredAt: after(8_000),
+      });
+
+      await service.provision(request, STARTED_AT);
+
+      expect(fullPools.holds(request.poolId, after(37_999))).toBe(true);
+      expect(fullPools.holds(request.poolId, after(38_000))).toBe(false);
+    });
+
+    it('stops leaving a pool alone once it accepts work', async () => {
+      const { service, fullPools } = running(aPushPool());
+      fullPools.noteFull(request.poolId, STARTED_AT, 60_000);
+
+      await service.provision(request, STARTED_AT);
+
+      expect(fullPools.holds(request.poolId, STARTED_AT)).toBe(false);
     });
 
     it('still says why provision failed when releasing the runner fails, and logs it', async () => {

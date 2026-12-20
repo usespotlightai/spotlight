@@ -334,6 +334,55 @@ describe('SignedProvisionCalls', () => {
 
     await expect(provision.call(calling())).resolves.toEqual({
       outcome: 'full',
+      retryAfterMs: null,
+    });
+  });
+
+  it('passes on how long a 429 asks Spotlight to wait, in seconds', async () => {
+    const { provision } = calls(
+      async () =>
+        new Response('slow down', {
+          status: 429,
+          headers: { 'retry-after': '120' },
+        }),
+    );
+
+    await expect(provision.call(calling())).resolves.toEqual({
+      outcome: 'full',
+      retryAfterMs: 120_000,
+    });
+  });
+
+  it('reads a Retry-After date against the answer’s own Date', async () => {
+    const { provision } = calls(
+      async () =>
+        new Response('slow down', {
+          status: 429,
+          headers: {
+            date: 'Sun, 20 Dec 2026 20:00:00 GMT',
+            'retry-after': 'Sun, 20 Dec 2026 20:00:45 GMT',
+          },
+        }),
+    );
+
+    await expect(provision.call(calling())).resolves.toEqual({
+      outcome: 'full',
+      retryAfterMs: 45_000,
+    });
+  });
+
+  it('ignores a Retry-After it cannot read', async () => {
+    const { provision } = calls(
+      async () =>
+        new Response('slow down', {
+          status: 429,
+          headers: { 'retry-after': '1.5' },
+        }),
+    );
+
+    await expect(provision.call(calling())).resolves.toEqual({
+      outcome: 'full',
+      retryAfterMs: null,
     });
   });
 

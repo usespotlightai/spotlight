@@ -3,6 +3,7 @@ import type {
   RunnerAuthenticatorPort,
 } from '@runners/application/ports/runner-authenticator.port';
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
+import { FullPools } from '@runners/application/services/full-pools';
 import { RunnerPools } from '@runners/application/services/runner-pools.service';
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
@@ -59,6 +60,7 @@ const pooling = (
 
   const inWorkspaces = vi.fn(async () => stored.provisioning ?? []);
 
+  const fullPools = new FullPools();
   const pools = new RunnerPools(
     partial<RunnerPoolRepository>({ find, inWorkspaces }),
     partial<RunnerTrustRepository>({
@@ -78,9 +80,10 @@ const pooling = (
     },
     storedHosts(...(stored.hosts ?? [])).hosts,
     { now: () => stored.now ?? NOW, sleep: async () => {} },
+    fullPools,
   );
 
-  return { pools, authenticate, find, inWorkspaces };
+  return { pools, authenticate, find, inWorkspaces, fullPools };
 };
 
 const THROUGH_POOL: AuthenticatedHost = {
@@ -348,6 +351,16 @@ describe('RunnerPools', () => {
       });
 
       await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBeNull();
+    });
+
+    it('is none while the pool waits out a 429, and back after', async () => {
+      const { pools, fullPools } = pooling(null, { pool: aPushPool() });
+      fullPools.noteFull(POOL_ID.value, NOW, 10_000);
+
+      await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBe(0);
+      await expect(
+        pools.roomIn(POOL_ID.value, new Date(NOW.getTime() + 10_000)),
+      ).resolves.toBeNull();
     });
 
     it('is none for a pool that is gone or deleted', async () => {

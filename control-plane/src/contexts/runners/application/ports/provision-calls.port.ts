@@ -47,7 +47,8 @@ export type ProvisionCallFailureKind = Extract<
 
 export type ProvisionAnswer =
   | { readonly outcome: 'accepted' }
-  | { readonly outcome: 'full' }
+  // A 429: the platform has no room now. Retry-After, when given, says for how long.
+  | { readonly outcome: 'full'; readonly retryAfterMs: number | null }
   | {
       readonly outcome: ProvisionCallFailureKind;
       readonly detail: string;

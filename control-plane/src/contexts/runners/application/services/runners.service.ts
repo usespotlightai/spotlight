@@ -18,6 +18,7 @@ import type {
   WorkToProvision,
 } from '@runners/application/ports/runners.port';
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
+import type { FullPools } from '@runners/application/services/full-pools';
 import { occupancyOf } from '@runners/application/services/pool-occupancy';
 import { reviseRunner } from '@runners/application/services/runner-revisions';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
@@ -44,6 +45,7 @@ import type {
 import type { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
 import { RunnerTrustId } from '@runners/domain/value-objects/runner-trust-id.vo';
 import { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type {
@@ -133,6 +135,8 @@ export class Runners implements RunnersPort {
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly fullPools: FullPools,
+    private readonly clock: ClockPort,
   ) {}
 
   async reports(source: CredentialSourceRef, host: string): Promise<boolean> {
@@ -299,6 +303,7 @@ export class Runners implements RunnersPort {
     );
 
     if (answer.outcome === 'accepted') {
+      this.fullPools.clear(request.poolId);
       return { outcome: 'provisioned' };
     }
 
@@ -310,6 +315,12 @@ export class Runners implements RunnersPort {
     });
 
     if (answer.outcome === 'full') {
+      // The wait starts when the 429 came, which can be up to the call's timeout after `at`.
+      this.fullPools.noteFull(
+        request.poolId,
+        this.clock.now(),
+        answer.retryAfterMs,
+      );
       return { outcome: 'full' };
     }
 
