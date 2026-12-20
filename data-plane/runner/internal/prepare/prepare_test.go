@@ -292,8 +292,10 @@ func TestSwitchesBackToTheTasksBranchAndSaysWhereTheLastRunLeftIt(t *testing.T) 
 	f := setUp(t)
 	checkout := f.restored(t, "spotlight/task-1")
 	git(t, f.tree(), "switch", "--quiet", "-c", "elsewhere")
+	opts := f.options()
+	opts.LeftByEarlierRun = true
 
-	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, f.options())
+	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{checkout}, opts)
 	if err != nil {
 		t.Fatalf("prepare: %v\n%s", err, done.Output)
 	}
@@ -303,6 +305,55 @@ func TestSwitchesBackToTheTasksBranchAndSaysWhereTheLastRunLeftIt(t *testing.T) 
 	}
 	if len(done.Notes) != 1 || !strings.Contains(done.Notes[0], "left acme/api on the branch elsewhere") {
 		t.Errorf("notes %q", done.Notes)
+	}
+}
+
+// fromBase is a workspace opened from a base: the checkout sits on the repository's default branch, and no run left it.
+func (f fixture) fromBase(t *testing.T) {
+	t.Helper()
+
+	git(t, filepath.Dir(f.workspace), "clone", "--quiet", f.origin, f.tree())
+}
+
+func TestSwitchesACheckoutFromABaseToTheTasksBranchWithoutBlamingALastRun(t *testing.T) {
+	f := setUp(t)
+	f.fromBase(t)
+
+	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{f.checkout("spotlight/task-1")}, f.options())
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, done.Output)
+	}
+
+	if got := git(t, f.tree(), "branch", "--show-current"); got != "spotlight/task-1" {
+		t.Errorf("on %q", got)
+	}
+	if len(done.Notes) != 0 {
+		t.Errorf("notes %q", done.Notes)
+	}
+	if !strings.Contains(done.Output, "switched acme/api to spotlight/task-1 from main") || strings.Contains(done.Output, "last run") {
+		t.Errorf("output %q", done.Output)
+	}
+}
+
+func TestSaysWhereTheLastRunLeftACheckoutOnTheDefaultBranch(t *testing.T) {
+	f := setUp(t)
+	f.fromBase(t)
+	opts := f.options()
+	opts.LeftByEarlierRun = true
+
+	done, err := prepare.Checkouts(context.Background(), []protocol.Checkout{f.checkout("spotlight/task-1")}, opts)
+	if err != nil {
+		t.Fatalf("prepare: %v\n%s", err, done.Output)
+	}
+
+	if got := git(t, f.tree(), "branch", "--show-current"); got != "spotlight/task-1" {
+		t.Errorf("on %q", got)
+	}
+	if len(done.Notes) != 1 || !strings.Contains(done.Notes[0], "The last run left acme/api on the branch main") {
+		t.Errorf("notes %q", done.Notes)
+	}
+	if !strings.Contains(done.Output, "switched acme/api back to spotlight/task-1 from main, where the last run left it") {
+		t.Errorf("output %q", done.Output)
 	}
 }
 

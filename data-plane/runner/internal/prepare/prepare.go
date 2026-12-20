@@ -40,6 +40,10 @@ type Options struct {
 	// Past, for a frozen run, serves the remote of each checkout it covers as it was when the replayed run started,
 	// so the run can fetch and push as the replayed run did.
 	Past *Past
+	// LeftByEarlierRun says an earlier run of this work left the workspace, restored or kept in the sandbox. Otherwise
+	// the workspace is fresh for this run, cloned or opened from a base, and a checkout off the task's branch is no
+	// leftover.
+	LeftByEarlierRun bool
 }
 
 type output struct {
@@ -263,7 +267,12 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		return err
 	}
 
-	if left != "" && left != checkout.Branch {
+	switch {
+	case left == "" || left == checkout.Branch:
+	case !o.LeftByEarlierRun:
+		// No run left the checkout there: the workspace is fresh for this run.
+		out.add("switched %s to %s from %s", checkout.Path, checkout.Branch, left)
+	default:
 		out.add("switched %s back to %s from %s, where the last run left it", checkout.Path, checkout.Branch, left)
 		out.tell(
 			"The last run left %s on the branch %s. Spotlight switched it back to %s, the branch of this task. Commits on %s are not part of the change of this task.",

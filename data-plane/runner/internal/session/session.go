@@ -222,7 +222,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 
 	var joined []string
-	if archiver.inherits {
+	if archiver.leftByEarlierRun {
 		joined = missingCheckouts(space.Dir, run.Spec.Checkouts)
 	}
 
@@ -238,7 +238,8 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		}()
 	}
 
-	checkoutNotes, err := opts.prepare(ctx, space.Dir, run, journal, past)
+	archiver.prepared = true
+	checkoutNotes, err := opts.prepare(ctx, space.Dir, run, journal, past, archiver.leftByEarlierRun)
 	if err != nil {
 		return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
 	}
@@ -1195,18 +1196,22 @@ func pastOf(run protocol.Run, serving *gitproxy.Serving) (*prepare.Past, error) 
 	return past, nil
 }
 
-func (o Options) prepare(ctx context.Context, dir string, run protocol.Run, journal *journalWriter, past *prepare.Past) ([]string, error) {
+// prepare readies the run's checkouts; leftByEarlierRun says an earlier run of this work left the workspace.
+func (o Options) prepare(
+	ctx context.Context, dir string, run protocol.Run, journal *journalWriter, past *prepare.Past, leftByEarlierRun bool,
+) ([]string, error) {
 	if len(run.Spec.Checkouts) == 0 {
 		return nil, nil
 	}
 
 	preparing := journal.begin(ctx, prepareStep)
 	prepared, err := prepare.Checkouts(ctx, run.Spec.Checkouts, prepare.Options{
-		Dir:     dir,
-		Mirrors: o.Mirrors,
-		Author:  o.Author,
-		Frozen:  replays(run),
-		Past:    past,
+		Dir:              dir,
+		Mirrors:          o.Mirrors,
+		Author:           o.Author,
+		Frozen:           replays(run),
+		Past:             past,
+		LeftByEarlierRun: leftByEarlierRun,
 	})
 	output := prepared.Output
 	if err != nil {

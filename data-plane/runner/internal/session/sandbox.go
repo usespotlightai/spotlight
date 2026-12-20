@@ -61,6 +61,8 @@ func (s *Sandbox) Open(ctx context.Context, opts SandboxOptions) error {
 		opts.Log.Info("restored the workspace", "archive", stored.ID, "size", sized(stored.Size))
 	}
 
+	restored.leftByEarlierRun = restored.archive != ""
+
 	if restored.baseline, err = archive.Fingerprint(space.Dir, nil); err != nil {
 		opts.Log.Warn("could not take the workspace's fingerprint", "error", err)
 	}

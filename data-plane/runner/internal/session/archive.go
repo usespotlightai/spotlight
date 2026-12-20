@@ -51,7 +51,10 @@ type archiver struct {
 	baseline     string
 	leftOut      []string
 	current      string
-	inherits     bool
+	// leftByEarlierRun says an earlier run of this work left the workspace, restored or kept in the sandbox.
+	leftByEarlierRun bool
+	// prepared says the run reached prepare, so the workspace it keeps is left by a run of this work.
+	prepared bool
 	// moving is set while a tar restored into the host's working copy has no snapshot yet, so the next archive makes one.
 	moving bool
 }
@@ -62,6 +65,8 @@ type kept struct {
 	leftOut  []string
 	archives bool
 	moving   bool
+	// leftByEarlierRun says a run of this work left the workspace, not a base, a clone or a failed restore.
+	leftByEarlierRun bool
 }
 
 func newArchiver(
@@ -81,14 +86,17 @@ func newArchiver(
 }
 
 func (a *archiver) keep() kept {
-	return kept{archive: a.current, baseline: a.baseline, leftOut: a.leftOut, archives: a.archivesWorkspace(), moving: a.moving}
+	return kept{
+		archive: a.current, baseline: a.baseline, leftOut: a.leftOut, archives: a.archivesWorkspace(), moving: a.moving,
+		leftByEarlierRun: a.leftByEarlierRun || a.prepared,
+	}
 }
 
 func (a *archiver) carry(from kept) {
 	a.restoredFrom, a.current = from.archive, from.archive
 	a.baseline, a.leftOut = from.baseline, from.leftOut
 	a.moving = from.moving
-	a.inherits = true
+	a.leftByEarlierRun = from.leftByEarlierRun
 	if from.archive != "" {
 		a.noted(restoreStep, false, "Kept the workspace this sandbox restored or the last run left in it")
 	}
@@ -145,6 +153,7 @@ func (a *archiver) restored(ctx context.Context) {
 func (a *archiver) restoreReplayed(ctx context.Context) error {
 	wanted := a.run.Spec.Replay.Archive
 	if wanted == nil {
+		// The replay keeps the sandbox's workspace, which no earlier run of this replay left.
 		return nil
 	}
 
@@ -198,7 +207,7 @@ func (a *archiver) restoredByHost(stored protocol.StoredArchive) {
 
 func (a *archiver) restoredFromHost(archiveID string) {
 	a.restoredFrom, a.current = archiveID, archiveID
-	a.inherits = true
+	a.leftByEarlierRun = true
 }
 
 func (a *archiver) unpacked(ctx context.Context, stored protocol.StoredArchive) error {
@@ -207,7 +216,7 @@ func (a *archiver) unpacked(ctx context.Context, stored protocol.StoredArchive) 
 	}
 
 	a.restoredFrom, a.current = stored.ID, stored.ID
-	a.inherits = true
+	a.leftByEarlierRun = true
 	a.moving = a.host != nil
 	return nil
 }
