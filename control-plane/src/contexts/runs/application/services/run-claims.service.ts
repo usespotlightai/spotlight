@@ -2,6 +2,7 @@ import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-
 import type { RunTraceLinksPort } from '@runs/application/ports/run-trace-links.port';
 import type { RunWaitsPort } from '@runs/application/ports/run-waits.port';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
@@ -27,6 +28,7 @@ export class RunClaims {
     private readonly waits: RunWaitsPort,
     private readonly holds: HarnessHolds,
     private readonly logger: LoggerPort,
+    private readonly harnessKeys: HeldHarnessKeys,
   ) {}
 
   async next(by: Claimant, now: Date): Promise<Run | null> {
@@ -91,11 +93,14 @@ export class RunClaims {
     now: Date,
   ): Promise<Run | null> {
     for (const run of await this.inOrder(page, by, now)) {
+      // It runs with the harness keys its workspace holds now, not those it held when it was queued (R11-P2-129). Read before a hold lets it through, so a failed read leaves no probe taken.
+      const keys = await this.harnessKeys.of(run.workspaceId, run.harness);
+
       if (!(await this.holds.letsThrough(run, now))) {
         continue;
       }
 
-      const claimed = run.claim(by, now);
+      const claimed = run.wearingHarnessKeys(keys).claim(by, now);
 
       if (!(await this.saved(claimed))) {
         await this.unprobed(run);

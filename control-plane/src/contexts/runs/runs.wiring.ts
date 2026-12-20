@@ -927,6 +927,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RUN_WAITS,
       HarnessHolds,
       LOGGER,
+      HeldHarnessKeys,
     ],
     useFactory: (
       runs: RunRepository,
@@ -937,6 +938,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       waits: RunWaitsPort,
       holds: HarnessHolds,
       logger: LoggerPort,
+      harnessKeys: HeldHarnessKeys,
     ) =>
       new RunClaims(
         runs,
@@ -947,6 +949,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
         waits,
         holds,
         logger,
+        harnessKeys,
       ),
   },
 
@@ -1299,6 +1302,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       LOGGER,
       RUN_WAITS,
+      HeldHarnessKeys,
     ],
     useFactory: (
       runs: RunRepository,
@@ -1312,6 +1316,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       logger: LoggerPort,
       waits: RunWaitsPort,
+      harnessKeys: HeldHarnessKeys,
     ) =>
       new ProvisionWork(
         runs,
@@ -1325,6 +1330,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
         clock,
         logger,
         waits,
+        harnessKeys,
       ),
   },
 

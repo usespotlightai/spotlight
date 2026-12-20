@@ -355,6 +355,17 @@ export class Run extends EventRecorder {
     return moved;
   }
 
+  /** A queued run wears the harness keys its workspace holds as a runner is found for it, as a run ordered then would, so a run that waited on the queue while the workspace took or dropped a key, or went back on it, is placed and keyed for the keys held now. A run reserved for a runner keeps the keys it was reserved with (R11-P2-129). */
+  wearingHarnessKeys(keys: readonly SecretName[]): Run {
+    if (this.state !== 'queued' || this.reservation !== null) {
+      return this;
+    }
+
+    const spec = Run.keyed(this.spec, keys);
+
+    return spec === this.spec ? this : this.with({ spec });
+  }
+
   private unreservedStage(): RunStage {
     const { stage } = this;
 

@@ -17,6 +17,7 @@ import { DrizzleStackCheckRepository } from '@change-review/infrastructure/persi
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { RunClaims } from '@runs/application/services/run-claims.service';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { BuiltInHarnesses } from '@runs/infrastructure/harnesses/built-in-harnesses';
@@ -28,6 +29,7 @@ import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persis
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
@@ -80,6 +82,7 @@ beforeAll(async () => {
       error: () => {},
       debug: () => {},
     },
+    partial<HeldHarnessKeys>({ of: async () => [] }),
   );
   checks = new DrizzleStackCheckRepository(new DrizzleContext(db), {
     dispatch: async () => {},
