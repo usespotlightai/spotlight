@@ -121,6 +121,9 @@ export const Loading: Story = {
     await expect(
       await canvas.findByRole('heading', { name: 'Workspace' }),
     ).toBeVisible();
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the page' }),
+    ).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Demo' })).toBeNull();
   },
 };
