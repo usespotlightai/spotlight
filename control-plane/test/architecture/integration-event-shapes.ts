@@ -3,16 +3,14 @@ import { join } from 'node:path';
 
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { parsedAs } from '../support/body';
-import { sourceFiles } from './source-index';
+import { printed, sourceFiles } from './source-index';
 
 const INTEGRATION_EVENTS = 'shared-kernel/application/integration-events/';
 
 const PUBLISHED_SHAPES = join(__dirname, 'integration-event-shapes.json');
-
-const printer = ts.createPrinter({ removeComments: true });
 
 const nameOf = (statement: ts.Statement): string | null => {
   if (
@@ -46,9 +44,7 @@ export const integrationEventShapes = (): Record<string, string> =>
             ? [
                 [
                   `${file.path.slice(INTEGRATION_EVENTS.length)}:${name}`,
-                  printer
-                    .printNode(ts.EmitHint.Unspecified, statement, file.tree)
-                    .replace(/\s+/g, ' '),
+                  printed(statement).replace(/\s+/g, ' '),
                 ] as const,
               ]
             : [];

@@ -6,11 +6,11 @@
   "license": "UNLICENSED",
   "author": "",
   "scripts": {
-    "build": "nest build",
+    "build": "node scripts/build.mjs",
     "format": "oxfmt",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
+    "start": "node --enable-source-maps --import ./scripts/register.mjs src/main.ts",
+    "start:dev": "node --enable-source-maps --watch-path=src --import ./scripts/register.mjs src/main.ts",
+    "start:debug": "node --enable-source-maps --inspect --watch-path=src --import ./scripts/register.mjs src/main.ts",
     "start:prod": "node dist/main",
     "lint": "oxlint --fix",
     "typecheck": "tsc --noEmit --incremental false",
@@ -21,17 +21,17 @@
     "test:semi-live": "SPOTLIGHT_SEMI_LIVE=1 vitest run --project semi-live",
     "check": "oxfmt && oxlint --fix",
     "knip": "knip",
-    "arch": "ts-node -r tsconfig-paths/register scripts/context-map.ts && depcruise src --config .dependency-cruiser.cjs --ignore-known arch/known-violations.json --output-type err && ts-node -r tsconfig-paths/register scripts/check-raw-sql.ts",
-    "arch:write": "ts-node -r tsconfig-paths/register scripts/context-map.ts --write",
+    "arch": "node --import ./scripts/register.mjs scripts/context-map.ts && depcruise src --config .dependency-cruiser.cjs --ignore-known arch/known-violations.json --output-type err && node --import ./scripts/register.mjs scripts/check-raw-sql.ts",
+    "arch:write": "node --import ./scripts/register.mjs scripts/context-map.ts --write",
     "arch:baseline": "depcruise src --config .dependency-cruiser.cjs --output-type baseline --output-to arch/known-violations.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "migrations:check": "node scripts/check-migrations.mjs",
-    "facts:rebuild": "ts-node -r tsconfig-paths/register scripts/rebuild-run-facts.ts",
-    "replay-outcomes:rebuild": "ts-node -r tsconfig-paths/register src/contexts/replays/presentation/cli/rebuild-replay-outcomes.ts",
-    "openapi:generate": "ts-node -r tsconfig-paths/register scripts/generate-openapi.ts",
+    "facts:rebuild": "node --import ./scripts/register.mjs scripts/rebuild-run-facts.ts",
+    "replay-outcomes:rebuild": "node --import ./scripts/register.mjs src/contexts/replays/presentation/cli/rebuild-replay-outcomes.ts",
+    "openapi:generate": "node --import ./scripts/register.mjs scripts/generate-openapi.ts",
     "auth:generate": "auth generate --config scripts/auth-config.ts --output src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts -y && node scripts/auth-schema-timestamptz.mjs src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts"
   },
   "dependencies": {
@@ -87,8 +87,6 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "^4.10.0",
-    "@nestjs/cli": "^12.0.15",
-    "@nestjs/schematics": "^12.0.17",
     "@nestjs/testing": "^12.6.3",
     "@opentelemetry/context-async-hooks": "^3.0.0",
     "@opentelemetry/sdk-trace": "^3.0.0",
@@ -115,16 +113,17 @@
     "oxlint-tsgolint": "7.0.2009",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",
-    "ts-loader": "^9.4.3",
-    "ts-node": "^10.9.1",
-    "tsconfig-paths": "^4.2.0",
-    "typescript": "^6.0.3",
+    "typescript": "~7.1.2",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.0"
   },
   "overrides": {
+    "@nestjs/swagger": {
+      "typescript": "$typescript"
+    },
     "@thallesp/nestjs-better-auth": {
-      "graphql": "$graphql"
+      "graphql": "$graphql",
+      "typescript": "$typescript"
     },
     "esbuild": "^0.28.2",
     "multer": "^2.5.0"

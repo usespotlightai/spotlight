@@ -1,5 +1,5 @@
 import { itemAt } from '@shared-kernel/domain/item-at';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import {
   descendants,
@@ -29,7 +29,7 @@ const hasVersionColumn = (call: ts.CallExpression): boolean => {
     ts.isObjectLiteralExpression(columns) &&
     columns.properties.some(
       (property) =>
-        property.name !== undefined &&
+        !ts.isSpreadAssignment(property) &&
         ts.isIdentifier(property.name) &&
         property.name.text === 'version',
     )
@@ -45,7 +45,7 @@ const tablesIn = (file: SourceFile): DrizzleTable[] =>
       !isTableCall(call) ||
       !ts.isIdentifier(declaration.name) ||
       itemAt(call.arguments, 0) === undefined ||
-      !ts.isStringLiteralLike(call.arguments[0])
+      !ts.isStringLiteralLikeNode(call.arguments[0])
     ) {
       return [];
     }

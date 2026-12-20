@@ -3,9 +3,10 @@ import {
   KIND_PARTS,
 } from '@shared-kernel/application/integration-events/integration-event';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import {
+  heritageName,
   contextOf,
   descendants,
   type SourceFile,
@@ -28,7 +29,7 @@ const kindOf = (declaration: ts.ClassDeclaration): string | null => {
       ts.isIdentifier(member.name) &&
       member.name.text === 'kind' &&
       member.initializer &&
-      ts.isStringLiteralLike(member.initializer) &&
+      ts.isStringLiteralLikeNode(member.initializer) &&
       KIND_PATTERN.test(member.initializer.text)
     ) {
       return member.initializer.text;
@@ -42,7 +43,9 @@ const implementsDomainEvent = (declaration: ts.ClassDeclaration): boolean =>
   (declaration.heritageClauses ?? []).some(
     (clause) =>
       clause.token === ts.SyntaxKind.ImplementsKeyword &&
-      clause.types.some((type) => type.expression.getText() === 'DomainEvent'),
+      clause.types.some(
+        (type) => heritageName(type).getText() === 'DomainEvent',
+      ),
   );
 
 export type DeclaredEvent = {
@@ -93,7 +96,7 @@ export const DOMAIN_EVENT_OWNERS: ReadonlyMap<string, readonly string[]> =
 
 export const INTEGRATION_EVENT_KINDS: ReadonlySet<string> = new Set(
   sourceFiles(INTEGRATION_EVENTS).flatMap((file) =>
-    descendants(file.tree, ts.isStringLiteralLike)
+    descendants(file.tree, ts.isStringLiteralLikeNode)
       .map((literal) => literal.text)
       .filter((text) => INTEGRATION_EVENT_KIND.test(text)),
   ),

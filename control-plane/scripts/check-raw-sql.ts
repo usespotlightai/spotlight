@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import {
   descendants,

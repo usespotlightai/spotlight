@@ -3,7 +3,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 export const SOURCE_ROOT = resolve(__dirname, '..', '..', 'src');
 
@@ -30,10 +31,9 @@ const pathsIn = (config: unknown): Record<string, string[]> => {
   );
 };
 
-const configured: unknown = ts.readConfigFile(
-  join(SOURCE_ROOT, '..', 'tsconfig.json'),
-  ts.sys.readFile,
-).config;
+const configured: unknown = JSON.parse(
+  readFileSync(join(SOURCE_ROOT, '..', 'tsconfig.json'), 'utf8'),
+);
 
 const COMPILER_PATHS = pathsIn(configured);
 
@@ -78,6 +78,23 @@ const walk = (folder: string): string[] =>
       : [];
   });
 
+let compiler: API | undefined;
+
+const compilerApi = (): API => {
+  compiler ??= new API();
+
+  return compiler;
+};
+
+export const parse = (path: string, text: string): ts.SourceFile =>
+  compilerApi().createSourceFile(path, text).sourceFile;
+
+export const heritageName = (type: ts.HeritageClauseElement): ts.Node =>
+  ts.isExpressionWithTypeArguments(type) ? type.expression : type.typeName;
+
+export const printed = (node: ts.Node): string =>
+  compilerApi().printer.printNode(node);
+
 const parsed = new Map<string, SourceFile>();
 
 export const sourceFile = (path: string): SourceFile => {
@@ -89,12 +106,7 @@ export const sourceFile = (path: string): SourceFile => {
 
   const file = {
     path,
-    tree: ts.createSourceFile(
-      path,
-      readFileSync(join(SOURCE_ROOT, path), 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-    ),
+    tree: parse(path, readFileSync(join(SOURCE_ROOT, path), 'utf8')),
   };
   parsed.set(path, file);
 
@@ -187,7 +199,7 @@ export const moduleSpecifiersOf = (file: SourceFile): string[] => {
         (ts.isIdentifier(node.expression) &&
           node.expression.text === 'require')) &&
       itemAt(node.arguments, 0) !== undefined &&
-      ts.isStringLiteralLike(node.arguments[0])
+      ts.isStringLiteralLikeNode(node.arguments[0])
     ) {
       found.push(node.arguments[0].text);
     }
@@ -200,7 +212,7 @@ export const moduleSpecifiersOf = (file: SourceFile): string[] => {
       found.push(node.argument.literal.text);
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file.tree);
 
@@ -217,7 +229,7 @@ export const descendants = <T extends ts.Node>(
       found.push(node);
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(root);
 

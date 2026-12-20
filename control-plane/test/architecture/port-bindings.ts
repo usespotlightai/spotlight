@@ -1,6 +1,6 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { present } from '@shared-kernel/domain/present.fake-spec';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { reachableFrom } from './context-dependencies';
 import {

@@ -1,10 +1,10 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
   domainEventConstructionsIn,
   domainEventConstructionViolations,
 } from './domain-event-construction';
+import { parse } from './source-index';
 import { described } from './violation';
 
 const EVENT = '@work/domain/events/task-opened.event';
@@ -12,7 +12,7 @@ const EVENT = '@work/domain/events/task-opened.event';
 const builtIn = (path: string, source: string): string[] =>
   domainEventConstructionsIn({
     path,
-    tree: ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
+    tree: parse(path, source),
   }).map((violation) => violation.key.replace(/^[^:]+: /, ''));
 
 describe('domain event construction', () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { INTEGRATION_EVENT_KIND } from '@shared-kernel/application/integration-events/integration-event';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import { reachableFrom } from './context-dependencies';
 import {
@@ -14,6 +14,7 @@ import {
   publisherOfKind,
 } from './domain-event-kinds';
 import {
+  heritageName,
   contextOf,
   descendants,
   importsOf,
@@ -65,7 +66,7 @@ const heardIn = (root: ts.Node, file: SourceFile): Heard => {
 
     seen.add(node);
 
-    for (const literal of descendants(node, ts.isStringLiteralLike)) {
+    for (const literal of descendants(node, ts.isStringLiteralLikeNode)) {
       if (isKnownKind(literal.text)) {
         kinds.add(literal.text);
       }
@@ -125,13 +126,13 @@ const at = (file: SourceFile, node: ts.Node): string =>
 const nameOf = (call: ts.CallExpression): string => {
   const name = itemAt(call.arguments, 0);
 
-  return name !== undefined && ts.isStringLiteralLike(name)
+  return name !== undefined && ts.isStringLiteralLikeNode(name)
     ? name.text
     : call.getText();
 };
 
 const literalKindsIn = (node: ts.Node): string[] =>
-  descendants(node, ts.isStringLiteralLike)
+  descendants(node, ts.isStringLiteralLikeNode)
     .map((literal) => literal.text)
     .filter((text) => KIND_PATTERN.test(text));
 
@@ -230,7 +231,7 @@ const handBuiltSubscribers = (file: SourceFile): Violation[] =>
       members.every((member) =>
         literal.properties.some(
           (property) =>
-            property.name !== undefined &&
+            !ts.isSpreadAssignment(property) &&
             ts.isIdentifier(property.name) &&
             property.name.text === member,
         ),
@@ -248,14 +249,14 @@ const SUBSCRIBER_TYPES = new Set([
 ]);
 
 const subscriberClasses = (file: SourceFile): Violation[] =>
-  descendants(file.tree, ts.isClassLike)
+  descendants(file.tree, ts.isClassLikeDeclaration)
     .filter((declaration) =>
       (declaration.heritageClauses ?? []).some((clause) =>
-        clause.types.some(
-          (type) =>
-            ts.isIdentifier(type.expression) &&
-            SUBSCRIBER_TYPES.has(type.expression.text),
-        ),
+        clause.types.some((type) => {
+          const name = heritageName(type);
+
+          return ts.isIdentifier(name) && SUBSCRIBER_TYPES.has(name.text);
+        }),
       ),
     )
     .map((declaration) => ({

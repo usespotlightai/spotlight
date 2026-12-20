@@ -1,16 +1,16 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
   deploymentScopeIn,
   deploymentScopeViolations,
 } from './deployment-scope';
+import { parse } from './source-index';
 import { described } from './violation';
 
 const problemsIn = (path: string, source: string): string[] =>
   deploymentScopeIn({
     path,
-    tree: ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
+    tree: parse(path, source),
   }).map((violation) => violation.key.replace(`${path}: `, ''));
 
 const CALL = `import { OutboundScope } from '@platform/outbound/outbound-scope';

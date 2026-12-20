@@ -1,6 +1,7 @@
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 
 import {
+  heritageName,
   importsOf,
   type SourceFile,
   sourceFiles,
@@ -49,9 +50,10 @@ const baseOf = (
   file: SourceFile,
   declaredHere: ReadonlySet<string>,
 ): string | null => {
-  const extended = node.heritageClauses?.find(
+  const extendedType = node.heritageClauses?.find(
     (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
-  )?.types[0]?.expression;
+  )?.types[0];
+  const extended = extendedType && heritageName(extendedType);
 
   if (!extended) {
     return null;
@@ -112,7 +114,7 @@ const classesIn = (file: SourceFile): DeclaredClass[] => {
       });
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file.tree);
 

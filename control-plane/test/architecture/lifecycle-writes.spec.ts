@@ -1,10 +1,10 @@
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
   lifecycleWritesIn,
   lifecycleWriteViolations,
 } from './lifecycle-writes';
+import { parse } from './source-index';
 import { described } from './violation';
 
 const PATH = 'contexts/work/domain/aggregates/fixture.aggregate.ts';
@@ -13,7 +13,7 @@ const LIFECYCLE = `import { DOOR_LIFECYCLE } from '@work/domain/lifecycles/door.
 const writesIn = (path: string, source: string): string[] =>
   lifecycleWritesIn({
     path,
-    tree: ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
+    tree: parse(path, source),
   }).map((violation) => violation.key.replace(/^[^:]+: /, ''));
 
 describe('lifecycle writes', () => {
