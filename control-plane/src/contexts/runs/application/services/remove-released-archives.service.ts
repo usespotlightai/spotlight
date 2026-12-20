@@ -19,6 +19,9 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 const MAX_AT_ONCE = 50;
 
+// A pass goes on page after page for this long, well inside the job's minute, and the next pass goes on from there.
+const PASS_BUDGET_MS = 20_000;
+
 const factsOf = (
   due: ArchiveDue,
   holders: ReadonlyMap<string, HolderState | null>,
@@ -47,20 +50,28 @@ export class RemoveReleasedArchives {
 
   async processDue(): Promise<void> {
     const now = this.clock.now();
+    const cutoffs = WorkingCopyArchive.removalCutoffs(now);
 
-    const page = await this.references.due(
-      WorkingCopyArchive.removalCutoffs(now),
-      this.after,
-      MAX_AT_ONCE,
+    do {
+      const page = await this.references.due(cutoffs, this.after, MAX_AT_ONCE);
+
+      this.after = page.next;
+      await this.removeAll(page.due, now);
+    } while (
+      this.after &&
+      this.clock.now().getTime() - now.getTime() < PASS_BUDGET_MS
     );
+  }
 
-    this.after = page.next;
-
+  private async removeAll(
+    due: readonly ArchiveDue[],
+    now: Date,
+  ): Promise<void> {
     const holders = await this.holders.stateOf(
-      page.due.map((each) => each.workingCopyKey),
+      due.map((each) => each.workingCopyKey),
     );
 
-    for (const each of page.due) {
+    for (const each of due) {
       try {
         const removed = await this.removed(each, holders, now);
 

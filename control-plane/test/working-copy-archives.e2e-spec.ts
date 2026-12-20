@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import type { ArchiveCursor } from '@runs/application/ports/archive-references.port';
 import type { SnapshotRemovalsPort } from '@runs/application/ports/snapshot-removals.port';
 import type { WorkingCopyArchiveStorePort } from '@runs/application/ports/working-copy-archive-store.port';
 import { ArchiveHolders } from '@runs/application/services/archive-holders.service';
@@ -22,6 +23,7 @@ import { ArchiveSize } from '@runs/domain/value-objects/archive-size.vo';
 import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { DrizzleArchiveReferenceLocks } from '@runs/infrastructure/persistence/drizzle/archive-reference-locks';
+import { DrizzleGoneArchiveHolders } from '@runs/infrastructure/persistence/drizzle/ledgers/gone-archive-holders.ledger';
 import { DrizzleSnapshotRemovals } from '@runs/infrastructure/persistence/drizzle/ledgers/snapshot-removals.ledger';
 import { DrizzleArchiveReferences } from '@runs/infrastructure/persistence/drizzle/readers/archive-references.reader';
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
@@ -61,6 +63,7 @@ let db: DrizzleDatabase;
 let archives: DrizzleWorkingCopyArchiveRepository;
 let references: DrizzleArchiveReferences;
 let holders: ArchiveHolders;
+let goneHolders: DrizzleGoneArchiveHolders;
 let stationId: string;
 let otherStationId: string;
 
@@ -73,6 +76,7 @@ beforeAll(async () => {
   references = new DrizzleArchiveReferences(new DrizzleContext(db));
   holders = new ArchiveHolders();
   holders.register(new DrizzleWorkArchiveHolders(db));
+  goneHolders = new DrizzleGoneArchiveHolders(new DrizzleContext(db));
 
   const lineId = randomUUID();
   stationId = randomUUID();
@@ -162,6 +166,17 @@ const forTask = (taskId: string): WorkingCopyKey =>
 
 const forChat = (chatId: string): WorkingCopyKey =>
   WorkingCopyKey.of('work', `chat-${chatId}`);
+
+// What the work context records in the transaction that deletes a task or chat.
+const deletedHolder = async (
+  key: (id: string) => WorkingCopyKey,
+): Promise<string> => {
+  const id = randomUUID();
+
+  await goneHolders.gone('ws_1', key(id).value);
+
+  return id;
+};
 
 const archived = async (
   key: WorkingCopyKey,
@@ -294,8 +309,8 @@ describe('storing working copy archives', () => {
       updatedAt: ago(8 * DAY),
     });
     const leftItsConversation = await aChat(null, ago(8 * DAY));
-    const deleted = randomUUID();
-    const deletedChat = randomUUID();
+    const deleted = await deletedHolder(forTask);
+    const deletedChat = await deletedHolder(forChat);
 
     const stillArchived = await archived(forTask(carryingOn), {
       grantedAt: ago(30 * DAY),
@@ -412,10 +427,13 @@ describe('storing working copy archives', () => {
     });
     await startedFrom(supersededButStarted, ago(DAY));
 
-    const ofADeletedTask = await archived(forTask(randomUUID()), {
-      grantedAt: ago(2 * DAY),
-      completedAt: ago(2 * DAY),
-    });
+    const ofADeletedTask = await archived(
+      forTask(await deletedHolder(forTask)),
+      {
+        grantedAt: ago(2 * DAY),
+        completedAt: ago(2 * DAY),
+      },
+    );
     await startedFrom(ofADeletedTask, ago(DAY));
 
     const due = await dueNow();
@@ -612,5 +630,223 @@ describe('storing working copy archives', () => {
       expect(await archives.find(finished.id)).not.toBeNull();
       expect(await queuedFor(finished)).toEqual([]);
     });
+  });
+});
+
+// Last in the file: it adds hundreds of archives due now, which would crowd a single pass of the job above.
+describe('finding the archives due for removal', () => {
+  const MINUTE = 60_000;
+
+  const startedFromAt = async (archive: WorkingCopyArchive, at: Date) => {
+    const runId = randomUUID();
+
+    await insertRuns(db, {
+      id: runId,
+      workspaceId: 'ws_1',
+      harness: 'dev',
+      state: 'completed',
+      endedAt: new Date(),
+      ...requestedByTask(randomUUID()),
+      spec: {},
+      startedFromArchiveId: archive.id.value,
+      startedFromCheckouts: [],
+      startedFromAttempt: 1,
+      startedFromAt: at,
+    });
+
+    return runId;
+  };
+
+  const pin = async (archive: WorkingCopyArchive) => {
+    const holder = `replay-set:${randomUUID()}`;
+
+    await db
+      .insert(schema.startingPointHold)
+      .values({ holder, workspaceId: 'ws_1' });
+    await db.insert(schema.startingPointHoldRun).values({
+      holder,
+      workspaceId: 'ws_1',
+      runId: await startedFromAt(archive, ago(60 * DAY)),
+    });
+  };
+
+  const HOLDERS: Record<string, () => Promise<WorkingCopyKey>> = {
+    'a deleted task': async () => forTask(await deletedHolder(forTask)),
+    'a deleted chat': async () => forChat(await deletedHolder(forChat)),
+    'an open task': async () => forTask(await aTask()),
+    'an open chat': async () => forChat(await aChat()),
+    'a task finished exactly the retention ago': async () =>
+      forTask(
+        await aTask({ finishedAt: ago(7 * DAY), updatedAt: ago(7 * DAY) }),
+      ),
+    'a task finished lately': async () =>
+      forTask(
+        await aTask({ finishedAt: ago(2 * DAY), updatedAt: ago(2 * DAY) }),
+      ),
+    'a chat released long ago': async () =>
+      forChat(await aChat(null, ago(9 * DAY))),
+  };
+  const COMPLETED = [ago(2 * HOUR), ago(7 * DAY), ago(40 * DAY)];
+  const SUPERSEDED = [null, ago(HOUR), ago(10 * MINUTE)];
+  const STARTED_FROM = [null, ago(5 * DAY), ago(30 * DAY)];
+  const GRANTED_INCOMPLETE = [ago(DAY), ago(DAY - MINUTE), ago(HOUR)];
+
+  // Every archive in the table, with the facts of each read apart from the query under test.
+  const removableNow = async (): Promise<Set<string>> => {
+    const rows = await db
+      .select({ id: schema.workingCopyArchive.id })
+      .from(schema.workingCopyArchive);
+    const removable = new Set<string>();
+
+    for (const { id } of rows) {
+      const archiveId = WorkingCopyArchiveId.of(id);
+      const archive = present(await archives.find(archiveId));
+      const reference = present(await references.of(archiveId));
+      const held = await holders.stateOf([reference.workingCopyKey]);
+      const facts: ArchiveFacts = {
+        holder: held.get(reference.workingCopyKey.value) ?? null,
+        supersededAt: reference.supersededAt,
+        lastStartedFromAt: reference.lastStartedFromAt,
+        pinned: reference.pinned,
+      };
+
+      if (archive.removableAt(NOW, facts)) {
+        removable.add(id);
+      }
+    }
+
+    return removable;
+  };
+
+  const everyDue = async (pageSize: number): Promise<string[]> => {
+    const found: string[] = [];
+    let after: ArchiveCursor | null = null;
+
+    do {
+      const page = await references.due(
+        WorkingCopyArchive.removalCutoffs(NOW),
+        after,
+        pageSize,
+      );
+
+      found.push(...page.due.map((each) => each.id.value));
+      after = page.next;
+    } while (after);
+
+    return found;
+  };
+
+  it('finds every archive the aggregate would remove now, across the states an archive can be in, and leaves out most of the rest', async () => {
+    const classes = new Map<string, WorkingCopyArchive>();
+
+    for (const [holderName, holder] of Object.entries(HOLDERS)) {
+      for (const grantedAt of GRANTED_INCOMPLETE) {
+        classes.set(
+          `${holderName}, granted ${grantedAt.toISOString()}, incomplete`,
+          await archived(await holder(), { grantedAt }),
+        );
+      }
+
+      for (const completedAt of COMPLETED) {
+        for (const supersededAt of SUPERSEDED) {
+          for (const startedFrom of STARTED_FROM) {
+            for (const pinned of [false, true]) {
+              const key = await holder();
+              const archive = await archived(key, {
+                grantedAt: completedAt,
+                completedAt,
+              });
+
+              if (supersededAt) {
+                await archived(key, {
+                  grantedAt: completedAt,
+                  completedAt: supersededAt,
+                });
+              }
+
+              if (startedFrom) {
+                await startedFromAt(archive, startedFrom);
+              }
+
+              if (pinned) {
+                await pin(archive);
+              }
+
+              classes.set(
+                `${holderName}, completed ${completedAt.toISOString()}, superseded ${supersededAt?.toISOString()}, started from ${startedFrom?.toISOString()}, pinned ${pinned}`,
+                archive,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    const removable = await removableNow();
+    const due = await everyDue(37);
+    const missed = [...classes]
+      .filter(
+        ([, archive]) =>
+          removable.has(archive.id.value) && !due.includes(archive.id.value),
+      )
+      .map(([name]) => name);
+    const total = (
+      await db
+        .select({ id: schema.workingCopyArchive.id })
+        .from(schema.workingCopyArchive)
+    ).length;
+
+    // Each way to become removable is in the matrix, at its cutoff, so the guard is never vacuous.
+    const at = (ms: number | null) =>
+      ms === null ? undefined : ago(ms).toISOString();
+    for (const name of [
+      `a deleted task, completed ${at(2 * HOUR)}, superseded undefined, started from ${at(5 * DAY)}, pinned true`,
+      `an open chat, completed ${at(2 * HOUR)}, superseded ${at(HOUR)}, started from undefined, pinned false`,
+      `a task finished exactly the retention ago, completed ${at(7 * DAY)}, superseded undefined, started from ${at(30 * DAY)}, pinned false`,
+      `an open task, granted ${at(DAY)}, incomplete`,
+    ]) {
+      expect(removable.has(present(classes.get(name)).id.value), name).toBe(
+        true,
+      );
+    }
+    expect(missed).toEqual([]);
+    expect([...removable].filter((id) => !due.includes(id))).toEqual([]);
+    expect(new Set(due).size).toBe(due.length);
+    expect(due.length).toBeLessThan(total * 0.75);
+  }, 300_000);
+
+  it('leaves out an archive no rule lets go of yet', async () => {
+    const carryingOn = await archived(forTask(await aTask()), {
+      grantedAt: ago(2 * HOUR),
+      completedAt: ago(2 * HOUR),
+    });
+    const pinnedLongAgo = await archived(
+      forTask(
+        await aTask({ finishedAt: ago(40 * DAY), updatedAt: ago(40 * DAY) }),
+      ),
+      { grantedAt: ago(40 * DAY), completedAt: ago(40 * DAY) },
+    );
+    await pin(pinnedLongAgo);
+    const startedLately = await archived(
+      forTask(
+        await aTask({ finishedAt: ago(40 * DAY), updatedAt: ago(40 * DAY) }),
+      ),
+      { grantedAt: ago(40 * DAY), completedAt: ago(40 * DAY) },
+    );
+    await startedFromAt(startedLately, ago(5 * DAY));
+    const uploading = await archived(forTask(await aTask()), {
+      grantedAt: ago(HOUR),
+    });
+
+    const due = await everyDue(500);
+
+    for (const archive of [
+      carryingOn,
+      pinnedLongAgo,
+      startedLately,
+      uploading,
+    ]) {
+      expect(due).not.toContain(archive.id.value);
+    }
   });
 });

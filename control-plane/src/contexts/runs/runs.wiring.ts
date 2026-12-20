@@ -152,6 +152,7 @@ import {
   EXCLUSIVE_CLAIM_LOCKS,
   type ExclusiveClaimLocksPort,
 } from '@runs/application/ports/exclusive-claim-locks.port';
+import { GONE_ARCHIVE_HOLDERS } from '@runs/application/ports/gone-archive-holders.port';
 import { HARNESS_COMMANDS } from '@runs/application/ports/harness-commands.port';
 import { HARNESS_FAILURES } from '@runs/application/ports/harness-failures.port';
 import {
@@ -365,6 +366,7 @@ import { CheckedRunJournal } from '@runs/infrastructure/journal/checked-run-jour
 import { HarnessToolNames } from '@runs/infrastructure/journal/harness-tools';
 import { DrizzleArchiveReferenceLocks } from '@runs/infrastructure/persistence/drizzle/archive-reference-locks';
 import { DrizzleExclusiveClaimLocks } from '@runs/infrastructure/persistence/drizzle/exclusive-claim-locks';
+import { DrizzleGoneArchiveHolders } from '@runs/infrastructure/persistence/drizzle/ledgers/gone-archive-holders.ledger';
 import { DrizzleRunConnections } from '@runs/infrastructure/persistence/drizzle/ledgers/run-connections.ledger';
 import { DrizzleRunJournal } from '@runs/infrastructure/persistence/drizzle/ledgers/run-journal.ledger';
 import { DrizzleRunUsages } from '@runs/infrastructure/persistence/drizzle/ledgers/run-usages.ledger';
@@ -1432,6 +1434,8 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   DrizzleSnapshotRemovals,
 
   { provide: SNAPSHOT_REMOVALS, useExisting: DrizzleSnapshotRemovals },
+
+  { provide: GONE_ARCHIVE_HOLDERS, useClass: DrizzleGoneArchiveHolders },
 
   { provide: RUN_CONNECTIONS, useExisting: DrizzleRunConnections },
 

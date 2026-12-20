@@ -1129,6 +1129,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-archive-holder-gone-1",
+      "comment": "Is the work that held a working copy archive deleted? is work's to answer; contexts/runs/application/ports/gone-archive-holders.port.ts is for work, runs. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(work|runs)/"
+      },
+      "to": {
+        "path": "^src/contexts/runs/application/ports/gone-archive-holders\\.port\\.ts$"
+      }
+    },
+    {
       "name": "no-foreign-persistence",
       "comment": "A context never imports another context's Drizzle schemas or repositories: ask the owner through its port.",
       "severity": "error",

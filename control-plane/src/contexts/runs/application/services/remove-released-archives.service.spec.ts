@@ -59,6 +59,7 @@ const holdingWork = (
 const setUp = async (
   due: ArchiveReferencesPort['due'],
   holders: ArchiveHolders = holdingWork({}),
+  now: () => Date = () => later(DAY),
 ) => {
   const archives = new InMemoryArchives();
   const store = new InMemoryArchiveStore();
@@ -99,7 +100,7 @@ const setUp = async (
     archives,
     store,
     snapshots,
-    { now: () => later(DAY), sleep: async () => {} },
+    { now, sleep: async () => {} },
     partial<LoggerPort>(logger),
   );
 
@@ -125,7 +126,7 @@ const completedMeanwhile = (
   });
 
 describe('RemoveReleasedArchives', () => {
-  it('requests the archives due by the cutoffs the archive rules name, page after page', async () => {
+  it('requests the archives due by the cutoffs the archive rules name, page after page, in one pass', async () => {
     const page = [dueAs('gone'), dueAs('owned', 'task-task_2')];
     const due = vi
       .fn<ArchiveReferencesPort['due']>()
@@ -143,27 +144,50 @@ describe('RemoveReleasedArchives', () => {
     );
 
     await service.processDue();
-    await service.processDue();
-    await service.processDue();
 
+    expect(due).toHaveBeenCalledTimes(2);
     expect(due).toHaveBeenNthCalledWith(
       1,
       WorkingCopyArchive.removalCutoffs(later(DAY)),
       null,
-      expect.any(Number),
+      50,
     );
     expect(due).toHaveBeenNthCalledWith(
       2,
       WorkingCopyArchive.removalCutoffs(later(DAY)),
       { grantedAt: GRANTED_AT, id: WorkingCopyArchiveId.of('owned') },
-      expect.any(Number),
+      50,
     );
+
+    await service.processDue();
+
     expect(due).toHaveBeenNthCalledWith(
       3,
       WorkingCopyArchive.removalCutoffs(later(DAY)),
       null,
-      expect.any(Number),
+      50,
     );
+  });
+
+  it('stops a pass once its twenty seconds are spent, and goes on from there in the next', async () => {
+    const cursor = { grantedAt: GRANTED_AT, id: WorkingCopyArchiveId.of('x') };
+    const due = vi
+      .fn<ArchiveReferencesPort['due']>()
+      .mockResolvedValue({ due: [], next: cursor });
+    let at = later(DAY).getTime();
+    const { service } = await setUp(due, holdingWork({}), () => {
+      const now = new Date(at);
+      at += 5_000;
+      return now;
+    });
+
+    await service.processDue();
+
+    expect(due).toHaveBeenCalledTimes(4);
+
+    await service.processDue();
+
+    expect(due).toHaveBeenNthCalledWith(5, expect.anything(), cursor, 50);
   });
 
   it('removes each archive whose holder is gone, from the record and then storage, and keeps one still held', async () => {

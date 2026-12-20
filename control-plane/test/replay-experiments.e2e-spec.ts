@@ -676,15 +676,10 @@ describe('a replay set', () => {
     const archiveId = WorkingCopyArchiveId.of(original.archiveId);
     const at = new Date(Date.now() + 60 * DAY);
     const factsOf = async (): Promise<ArchiveFacts> => {
-      const page = await references.due(
-        WorkingCopyArchive.removalCutoffs(at),
-        null,
-        5_000,
-      );
-      const due = page.due.find((each) => each.id.equals(archiveId));
+      const due = await references.of(archiveId);
 
       if (!due) {
-        throw new Error(`Archive ${archiveId.value} is not due.`);
+        throw new Error(`Archive ${archiveId.value} is not stored.`);
       }
 
       const held = await holders.stateOf([due.workingCopyKey]);
@@ -698,6 +693,10 @@ describe('a replay set', () => {
     };
     const removable = async () =>
       (await archives.find(archiveId))?.removableAt(at, await factsOf());
+    const isDue = async () =>
+      (
+        await references.due(WorkingCopyArchive.removalCutoffs(at), null, 5_000)
+      ).due.some((each) => each.id.equals(archiveId));
 
     await eventually(async () => {
       const held = await db
@@ -710,12 +709,14 @@ describe('a replay set', () => {
 
     expect((await factsOf()).pinned).toBe(true);
     expect(await removable()).toBe(false);
+    expect(await isDue()).toBe(false);
 
     await createSet(await anOriginal());
 
     await eventually(async () => !(await factsOf()).pinned);
 
     expect(await removable()).toBe(true);
+    expect(await isDue()).toBe(true);
     expect((await setOf())?.includes(RunId.of(original.runId))).toBe(false);
   });
 });

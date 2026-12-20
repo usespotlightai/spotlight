@@ -7,6 +7,7 @@ import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
 import { WORKING_COPY_IMAGES } from '@runners/application/ports/working-copy-images.port';
 import { RunnersModule } from '@runners/runners.module';
 import { ARCHIVE_HOLDERS } from '@runs/application/ports/archive-holders.port';
+import { GONE_ARCHIVE_HOLDERS } from '@runs/application/ports/gone-archive-holders.port';
 import { HARNESS_COMMANDS } from '@runs/application/ports/harness-commands.port';
 import { HARNESS_LAUNCH } from '@runs/application/ports/harness-launch.port';
 import { HARNESS_PROFILE_REVIEW } from '@runs/application/ports/harness-profile-review.port';
@@ -64,6 +65,7 @@ const BINDINGS = contextBindings([
     RUN_VIEWERS,
     RUN_FILES,
     ARCHIVE_HOLDERS,
+    GONE_ARCHIVE_HOLDERS,
     RUN_REQUESTER_LABELS,
     RUN_REQUESTER_PURPOSES,
     HARNESS_LAUNCH,
