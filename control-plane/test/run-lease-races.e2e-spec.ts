@@ -155,7 +155,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     runs,
     partial<ContentHashPort>({}),
     clock,
-    partial<HeldHarnessKeys>({}),
+    partial<HeldHarnessKeys>({ of: async () => [] }),
     partial<QueuedRunStores>({ enqueued: async () => {} }),
   );
   const completing = new CompleteRunHandler(
@@ -169,6 +169,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
       struck: async () => {},
       ranPast: async () => {},
     }),
+    partial<HeldHarnessKeys>({ of: async () => [] }),
   );
 
   switch (each.kind) {

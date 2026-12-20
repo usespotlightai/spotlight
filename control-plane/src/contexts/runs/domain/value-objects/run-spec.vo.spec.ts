@@ -223,6 +223,39 @@ describe('RunSpec', () => {
     expect(spec.wearingHarnessKeys([])).toBe(spec);
   });
 
+  it('drops the stand-in of a harness key the workspace no longer holds, and keeps what the command set itself', () => {
+    const worn = RunSpec.of(
+      parts({
+        command: {
+          executable: 'claude-agent-acp',
+          args: [],
+          env: { ANTHROPIC_MODEL: 'claude-sonnet-5' },
+        },
+      }),
+    ).wearingHarnessKeys([
+      SecretName.of('ANTHROPIC_API_KEY'),
+      SecretName.of('CLAUDE_CODE_OAUTH_TOKEN'),
+    ]);
+
+    const rewornWithOne = worn.wearingHarnessKeys([
+      SecretName.of('CLAUDE_CODE_OAUTH_TOKEN'),
+    ]);
+
+    expect(rewornWithOne.value.command.env).toEqual({
+      ANTHROPIC_MODEL: 'claude-sonnet-5',
+      CLAUDE_CODE_OAUTH_TOKEN: 'spotlight-egress:CLAUDE_CODE_OAUTH_TOKEN',
+    });
+    expect(rewornWithOne.wearingHarnessKeys([]).value.command.env).toEqual({
+      ANTHROPIC_MODEL: 'claude-sonnet-5',
+    });
+    expect(rewornWithOne.wearingHarnessKeys([]).injectedSecrets).toEqual([]);
+    expect(
+      rewornWithOne.wearingHarnessKeys([
+        SecretName.of('CLAUDE_CODE_OAUTH_TOKEN'),
+      ]),
+    ).toBe(rewornWithOne);
+  });
+
   it('names harness keys only by secret names', () => {
     expect(() => RunSpec.of(parts({ harnessKeys: ['anthropic key'] }))).toThrow(
       InvalidRunSpecError,

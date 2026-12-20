@@ -1172,6 +1172,7 @@ export class Run extends EventRecorder {
     report: HandoverReport,
     now: Date,
     retryProbe = false,
+    workspaceHoldsKey = false,
   ): Run {
     this.leasedTo(by, 'complete');
 
@@ -1181,7 +1182,8 @@ export class Run extends EventRecorder {
 
     if (
       outcome.failure?.code === 'usage-limited' ||
-      outcome.failure?.code === 'credential-rejected'
+      (outcome.failure?.code === 'credential-rejected' &&
+        !this.rejectedOwnKey(workspaceHoldsKey))
     ) {
       return this.afterTheHold(by, outcome, report, now, retryProbe);
     }
@@ -1317,9 +1319,17 @@ export class Run extends EventRecorder {
     report: HandoverReport,
     now: Date,
     retryProbe = false,
+    workspaceHoldsKey = false,
   ): Run {
     if (!this.policy.holdsTurn || !outcome.handsOver) {
-      return this.complete(by, outcome, report, now, retryProbe);
+      return this.complete(
+        by,
+        outcome,
+        report,
+        now,
+        retryProbe,
+        workspaceHoldsKey,
+      );
     }
 
     const stage = this.leasedTo(by, 'hand over');
@@ -1443,6 +1453,22 @@ export class Run extends EventRecorder {
     }
 
     return resumed;
+  }
+
+  /** A queued run wears the harness keys its workspace holds when it goes back on the queue, so a resume after the workspace took or dropped a key is placed and keyed as a new run would be (R11-P2-129). */
+  wearingHarnessKeys(keys: readonly SecretName[]): Run {
+    if (this.state !== 'queued') {
+      return this;
+    }
+
+    const spec = this.spec.wearingHarnessKeys(keys);
+
+    return spec === this.spec ? this : this.with({ spec });
+  }
+
+  /** Whether a rejected credential was the runner's own and not one every run of the harness shares: the workspace holds a harness key that this run did not wear, so its runner signed in with a key of its own or none. Such a rejection fails the run alone and holds no harness (R11-P2-129). */
+  rejectedOwnKey(workspaceHoldsKey: boolean): boolean {
+    return workspaceHoldsKey && this.spec.harnessKeys.length === 0;
   }
 
   finished(attempt: RunAttempt): Run {

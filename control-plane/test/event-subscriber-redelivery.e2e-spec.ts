@@ -151,7 +151,7 @@ const runsAt = (at: number) => {
       runs,
       partial<ContentHashPort>({}),
       clockAt(at),
-      partial<HeldHarnessKeys>({}),
+      partial<HeldHarnessKeys>({ of: async () => [] }),
       partial<QueuedRunStores>({ enqueued: async () => {} }),
     ),
     completing: new CompleteRunHandler(
@@ -165,6 +165,7 @@ const runsAt = (at: number) => {
         struck: async () => {},
         ranPast: async () => {},
       }),
+      partial<HeldHarnessKeys>({ of: async () => [] }),
     ),
   };
 };
