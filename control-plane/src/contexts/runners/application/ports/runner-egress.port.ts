@@ -33,6 +33,8 @@ export interface RunnerEgressPort {
     at: Date,
   ): Promise<SharedEgressAuthentication | null>;
 
+  refused(proxyCredential: string, at: Date): Promise<void>;
+
   runnerForConnectionRecords(
     egress: SharedEgress,
     proxyCredential: string,

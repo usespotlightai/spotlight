@@ -78,6 +78,8 @@ interface State {
   readonly claimBy: Date;
   readonly startedAt: Date;
   readonly lastHeartbeatAt: Date | null;
+  // When Spotlight last refused the egress that this runner came through, before the runner claimed its work.
+  readonly egressRefusedAt: Date | null;
   readonly version: number;
 }
 
@@ -152,6 +154,7 @@ export class Runner extends EventRecorder {
         claimBy: input.claimBy,
         startedAt: input.at,
         lastHeartbeatAt: null,
+        egressRefusedAt: null,
         version: 0,
       },
       false,
@@ -270,6 +273,14 @@ export class Runner extends EventRecorder {
     return this.state.lastHeartbeatAt;
   }
 
+  get egressRefusedAt(): Date | null {
+    return this.state.egressRefusedAt;
+  }
+
+  get egressWasRefused(): boolean {
+    return this.state.egressRefusedAt !== null;
+  }
+
   get endedAt(): Date | null {
     const { stage } = this.state;
 
@@ -361,6 +372,21 @@ export class Runner extends EventRecorder {
 
   claimsAt(now: Date): RunnerClaims {
     return this.work === null && this.isAlive(now) ? 'reserved' : 'nothing';
+  }
+
+  // A runner that goes through an egress reaches Spotlight only once Spotlight authorizes that egress. The refusal is kept so that a provision that expires can say why.
+  egressRefused(at: Date): Runner {
+    if (
+      this.isDiscarded ||
+      this.state.proxyCredentialHash === null ||
+      this.state.egressRefusedAt !== null ||
+      this.work !== null ||
+      !this.isAlive(at)
+    ) {
+      return this;
+    }
+
+    return this.with({ egressRefusedAt: at });
   }
 
   register(installed: readonly InstalledHarness[], at: Date): Runner {

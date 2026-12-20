@@ -202,6 +202,7 @@ export const runner = pgTable(
     startedAt: timestamptz('started_at').notNull(),
     claimedAt: timestamptz('claimed_at'),
     lastHeartbeatAt: timestamptz('last_heartbeat_at'),
+    egressRefusedAt: timestamptz('egress_refused_at'),
     endedAt: timestamptz('ended_at'),
     version: integer('version').notNull().default(0),
   },

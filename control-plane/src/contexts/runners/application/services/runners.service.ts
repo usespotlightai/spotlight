@@ -343,6 +343,12 @@ export class Runners implements RunnersPort {
     );
   }
 
+  async egressRefused(runnerId: RunnerId): Promise<boolean> {
+    const runner = await this.runners.find(runnerId);
+
+    return runner?.egressWasRefused ?? false;
+  }
+
   async workEnded(work: LeasedWork, at: Date): Promise<void> {
     for (const leasing of await this.runners.findByWork(
       RunnerWork.of(work.kind, work.id),

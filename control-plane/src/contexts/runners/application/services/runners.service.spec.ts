@@ -1006,4 +1006,27 @@ describe('Runners', () => {
       idle.service.leaseOf(RunnerId.of('pooled_1')),
     ).resolves.toBeNull();
   });
+
+  it('says whether Spotlight refused the egress of a runner it provisioned', async () => {
+    const behindEgress = aRunner({
+      through: aPushPool({ egress: EgressReference.platform() }),
+      host: null,
+      proxyCredentialHash: hashOf('d'),
+    });
+    const refused = behindEgress.egressRefused(STARTED_AT);
+
+    await expect(
+      running(null, { existing: refused }).service.egressRefused(
+        RunnerId.of('pooled_1'),
+      ),
+    ).resolves.toBe(true);
+    await expect(
+      running(null, { existing: behindEgress }).service.egressRefused(
+        RunnerId.of('pooled_1'),
+      ),
+    ).resolves.toBe(false);
+    await expect(
+      running(null).service.egressRefused(RunnerId.of('pooled_1')),
+    ).resolves.toBe(false);
+  });
 });

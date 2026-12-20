@@ -31,12 +31,20 @@ const aRow = (over: Partial<RunnerRow> = {}): RunnerRow => ({
   startedAt: STARTED_AT,
   claimedAt: null,
   lastHeartbeatAt: null,
+  egressRefusedAt: null,
   endedAt: null,
   version: 0,
   ...over,
 });
 
 describe('toRunner', () => {
+  it('reads when Spotlight refused the egress of a runner', () => {
+    expect(
+      toRunner(aRow({ egressRefusedAt: later(1_000) })).egressRefusedAt,
+    ).toEqual(later(1_000));
+    expect(toRunner(aRow()).egressWasRefused).toBe(false);
+  });
+
   it('reads a runner that waits for work', () => {
     expect(toRunner(aRow()).status).toBe('waiting');
   });

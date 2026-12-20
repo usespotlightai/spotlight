@@ -28,6 +28,7 @@ import {
   FetchRunSecretsCommand,
   FetchSharedRunSecretsCommand,
   RecordEgressConnectionsCommand,
+  RecordEgressRefusalCommand,
 } from '@runs/application/commands/egress.commands';
 import type {
   EgressActiveRunsDto,
@@ -185,17 +186,18 @@ export class EgressController {
     @Headers('authorization') authorization: string | undefined,
     @Body() body: AuthorizeRunnerRequestDto | undefined,
   ): Promise<EgressAuthorizationResponseDto> {
+    const token = bearerIn(authorization);
+    const proxyCredential =
+      typeof body?.proxyCredential === 'string' ? body.proxyCredential : '';
     const authorized = await this.queryBus.execute<
       AuthorizeRunnerQuery,
       EgressAuthorizationDto
-    >(
-      new AuthorizeRunnerQuery(
-        bearerIn(authorization),
-        typeof body?.proxyCredential === 'string' ? body.proxyCredential : '',
-      ),
-    );
+    >(new AuthorizeRunnerQuery(token, proxyCredential));
 
     if (authorized.outcome === 'unauthorized') {
+      await this.commandBus.execute<RecordEgressRefusalCommand, void>(
+        new RecordEgressRefusalCommand(token, proxyCredential),
+      );
       throw new UnauthorizedException(UNAUTHORIZED);
     }
 

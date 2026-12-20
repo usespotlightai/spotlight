@@ -21,3 +21,10 @@ export class RecordEgressConnectionsCommand {
     readonly records: readonly EgressConnectionRecord[],
   ) {}
 }
+
+export class RecordEgressRefusalCommand {
+  constructor(
+    readonly token: string | undefined,
+    readonly proxyCredential: string,
+  ) {}
+}
