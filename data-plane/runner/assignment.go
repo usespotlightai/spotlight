@@ -30,7 +30,7 @@ func assignment(
 		return readAssignment(cfg.AssignmentFile)
 	}
 
-	return reserved(ctx, cfg, release, egress, log)
+	return reserved(ctx, cfg, release, egress, reservationWait, log)
 }
 
 func readAssignment(path string) (*protocol.Assignment, error) {
@@ -60,8 +60,11 @@ func readAssignment(path string) (*protocol.Assignment, error) {
 	return &assigned, nil
 }
 
+// reserved registers the runner and claims the work reserved for it, all within wait.
+// A runner that is not registered and given work in that time exits, so a sandbox started for nothing
+// (a duplicate start, a late one, or an egress Spotlight refuses) is not left running.
 func reserved(
-	ctx context.Context, cfg config.Config, release string, egress *localproxy.Egress, log *slog.Logger,
+	ctx context.Context, cfg config.Config, release string, egress *localproxy.Egress, wait time.Duration, log *slog.Logger,
 ) (*protocol.Assignment, error) {
 	client, err := control.New(cfg.URL, cfg.Token)
 	if err != nil {
@@ -71,18 +74,31 @@ func reserved(
 		client.Through(egress.Transport(nil))
 	}
 
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	// Only the wait running out ends the runner for lack of work; a signal stops it as before.
+	waitedOut := func() bool { return parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) }
+
+	var refused error
 	if err := retried(ctx, log, "could not register, still trying", func() error {
 		candidates, err := client.HarnessProbes(ctx)
-		if err != nil {
-			return err
+		if err == nil {
+			err = client.Register(ctx, protocol.Registration{Release: release, Harnesses: harness.Installed(ctx, candidates)})
 		}
-		return client.Register(ctx, protocol.Registration{Release: release, Harnesses: harness.Installed(ctx, candidates)})
+		if err != nil && ctx.Err() == nil {
+			refused = err
+		}
+		return err
 	}); err != nil {
-		return nil, err
+		if !waitedOut() {
+			return nil, err
+		}
+		if refused != nil {
+			err = refused
+		}
+		return nil, fmt.Errorf("could not register in %s: %w", wait, err)
 	}
-
-	ctx, cancel := context.WithTimeout(ctx, reservationWait)
-	defer cancel()
 
 	var work *protocol.ClaimResponse
 	err = retried(ctx, log, "claim failed", func() error {
@@ -96,8 +112,8 @@ func reserved(
 		return nil
 	})
 	if work == nil {
-		if ctx.Err() != nil {
-			log.Info("nothing was reserved for it in time", "waited", reservationWait)
+		if waitedOut() {
+			log.Info("nothing was reserved for it in time", "waited", wait)
 			return nil, nil
 		}
 		return nil, err

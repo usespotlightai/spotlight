@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/config"
@@ -118,5 +119,90 @@ func TestReportsTheHarnessesItFindsInItsImage(t *testing.T) {
 	}
 	if reported.Release != "v0.3.0" || len(reported.Harnesses) != 1 || reported.Harnesses[0].ID != "sh" {
 		t.Errorf("reported %+v", reported)
+	}
+}
+
+func TestAPushRunnerThatCannotRegisterInTheWaitExits(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// What a runner gets through an egress that does not know its sandbox.
+		w.WriteHeader(http.StatusProxyAuthRequired)
+		_, _ = w.Write([]byte("Egress does not know this sandbox."))
+	}))
+	t.Cleanup(server.Close)
+
+	started := time.Now()
+	assigned, err := reserved(context.Background(), config.Config{URL: server.URL, Token: "one-run"}, "test", nil, 300*time.Millisecond, quiet)
+
+	if assigned != nil || err == nil || !strings.Contains(err.Error(), "could not register in 300ms") {
+		t.Fatalf("assigned %+v, err %v", assigned, err)
+	}
+	if !strings.Contains(err.Error(), "Egress does not know this sandbox.") {
+		t.Errorf("err %v, want the last refusal", err)
+	}
+	if waited := time.Since(started); waited > 2*time.Second {
+		t.Errorf("waited %s, want about the wait", waited)
+	}
+}
+
+func TestAPushRunnerStoppedWhileRegisteringSaysItWasStopped(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	t.Cleanup(server.Close)
+
+	ctx, stop := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, stop)
+	_, err := reserved(ctx, config.Config{URL: server.URL, Token: "one-run"}, "test", nil, time.Minute, quiet)
+
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "could not register") {
+		t.Fatalf("err %v, want the stop", err)
+	}
+}
+
+func TestAPushRunnerWhoseCallsHangUntilTheWaitSaysItCouldNotRegister(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(release); server.Close() })
+
+	_, err := reserved(context.Background(), config.Config{URL: server.URL, Token: "one-run"}, "test", nil, 200*time.Millisecond, quiet)
+
+	if err == nil || !strings.Contains(err.Error(), "could not register in 200ms") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestAPushRunnerRegisteredLateClaimsInWhatIsLeftOfTheWait(t *testing.T) {
+	var probes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/runners/harnesses":
+			if probes.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_ = json.NewEncoder(w).Encode([]protocol.HarnessProbe{})
+		case "/api/runners/register":
+			_ = json.NewEncoder(w).Encode(protocol.RegisterResponse{RunnerID: "runner_9"})
+		case "/api/runners/claim":
+			// Like Spotlight, it holds the claim open until work comes; none does.
+			<-r.Context().Done()
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	started := time.Now()
+	assigned, err := reserved(context.Background(), config.Config{URL: server.URL, Token: "one-run"}, "test", nil, 4*time.Second, quiet)
+
+	if assigned != nil || err != nil {
+		t.Fatalf("assigned %+v, err %v; want no work and no error", assigned, err)
+	}
+	// The first retry comes 1 to 3s in, so a claim given a fresh 4s would end after 5s.
+	if waited := time.Since(started); waited > 4800*time.Millisecond {
+		t.Errorf("waited %s, want about the 4s wait in all", waited)
 	}
 }
