@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 
+import { api, json } from '@/mocks/http';
+import { useHandlers } from '@/mocks/overrides';
 import { world } from '@/mocks/world';
+import { teamRunsOf } from '@/mocks/world/work';
 import {
   choice,
   type PageArgs,
@@ -13,6 +16,8 @@ type RunsArgs = {
   readonly filter: 'all' | 'waiting-for-you';
   readonly nothingWaiting: boolean;
 };
+
+const ONE_PAGE = 50;
 
 const answerEverything = () => {
   const { runs } = world();
@@ -50,6 +55,14 @@ const meta = {
       showFilter(filter);
       if (nothingWaiting) {
         answerEverything();
+        useHandlers(
+          api.get('/teams/:teamId/runs', ({ params }) =>
+            json({
+              items: teamRunsOf(String(params.teamId)).slice(0, ONE_PAGE),
+              next: null,
+            }),
+          ),
+        );
       }
     },
   }),
