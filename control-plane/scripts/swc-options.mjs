@@ -3,14 +3,14 @@ import { join } from 'node:path';
 
 export const ROOT = join(import.meta.dirname, '..');
 
-/** @type {{ compilerOptions: { target: import('@swc/core').JscTarget, paths: Record<string, string[]> } }} */
+/** @type {{ compilerOptions: { target: import('@swc/wasm').JscTarget, paths: Record<string, string[]> } }} */
 const { compilerOptions } = JSON.parse(
   readFileSync(join(ROOT, 'tsconfig.json'), 'utf8'),
 );
 
 /**
  * @param {string} filename
- * @returns {import('@swc/core').Options}
+ * @returns {import('@swc/wasm').Options}
  */
 export const swcOptions = (filename) => ({
   filename,

@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { transformSync } from '@swc/core';
+import { transformSync } from '@swc/wasm';
 
 import { swcOptions } from './swc-options.mjs';
 

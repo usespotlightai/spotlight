@@ -1,7 +1,14 @@
-import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 
-import { transformFile } from '@swc/core';
+import { transform } from '@swc/wasm';
 
 import { ROOT, swcOptions } from './swc-options.mjs';
 
@@ -28,7 +35,7 @@ const build = async (path) => {
   }
 
   const output = target.replace(/\.ts$/, '.js');
-  const { code, map } = await transformFile(path, {
+  const { code, map } = await transform(await readFile(path, 'utf8'), {
     ...swcOptions(path),
     sourceFileName: relative(dirname(output), path),
   });
