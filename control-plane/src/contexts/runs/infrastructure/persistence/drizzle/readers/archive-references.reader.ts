@@ -9,6 +9,7 @@ import type {
 import type { ArchiveRemovalCutoffs } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import { goneArchiveHolder } from '@runs/infrastructure/persistence/drizzle/schemas/gone-archive-holder.schema';
 import { run } from '@runs/infrastructure/persistence/drizzle/schemas/run.schema';
 import { startingPointHoldRun } from '@runs/infrastructure/persistence/drizzle/schemas/starting-point-hold.schema';
 import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
@@ -24,7 +25,9 @@ import {
   lte,
   max,
   min,
+  not,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -42,6 +45,11 @@ const sameKey = and(
   eq(newer.workspaceId, workingCopyArchive.workspaceId),
   eq(newer.workingCopyKey, workingCopyArchive.workingCopyKey),
   gt(newer.completedAt, workingCopyArchive.completedAt),
+);
+
+const goneHolderOfIt = and(
+  eq(goneArchiveHolder.workspaceId, workingCopyArchive.workspaceId),
+  eq(goneArchiveHolder.workingCopyKey, workingCopyArchive.workingCopyKey),
 );
 
 const dueOf = (row: {
@@ -87,24 +95,15 @@ export class DrizzleArchiveReferences implements ArchiveReferencesPort {
     return row ? dueOf(row) : null;
   }
 
+  // Only archives that WorkingCopyArchive.removableAt may let go now, so a pass never pages the whole table. It is a
+  // superset: the aggregate still decides each one, with the holder's release time, which only its owner knows.
   async due(
-    { grantedIncompleteBy }: ArchiveRemovalCutoffs,
+    cutoffs: ArchiveRemovalCutoffs,
     after: ArchiveCursor | null,
     limit: number,
   ): Promise<ArchivesDue> {
     const rows = await this.selected()
-      .where(
-        and(
-          pastCursor(after),
-          or(
-            and(
-              isNull(workingCopyArchive.completedAt),
-              lte(workingCopyArchive.grantedAt, grantedIncompleteBy),
-            ),
-            isNotNull(workingCopyArchive.completedAt),
-          ),
-        ),
-      )
+      .where(and(pastCursor(after), this.mayBeRemovable(cutoffs)))
       .orderBy(asc(workingCopyArchive.grantedAt), asc(workingCopyArchive.id))
       .limit(limit);
 
@@ -126,17 +125,74 @@ export class DrizzleArchiveReferences implements ArchiveReferencesPort {
         id: workingCopyArchive.id,
         workingCopyKey: workingCopyArchive.workingCopyKey,
         grantedAt: workingCopyArchive.grantedAt,
-        supersededAt: sql<Date | null>`(${this.db
-          .select({ at: min(newer.completedAt) })
-          .from(newer)
-          .where(sameKey)})`.mapWith(workingCopyArchive.completedAt),
-        lastStartedFromAt: sql<Date | null>`(${this.db
-          .select({ at: max(run.startedFromAt) })
-          .from(run)
-          .where(startedFromIt)})`.mapWith(run.startedFromAt),
+        supersededAt: this.supersededAt().mapWith(
+          workingCopyArchive.completedAt,
+        ),
+        lastStartedFromAt: this.lastStartedFromAt().mapWith(run.startedFromAt),
         pinned: exists(this.pinning()).mapWith(Boolean),
       })
       .from(workingCopyArchive);
+  }
+
+  // The rules of WorkingCopyArchive.removableAt, each by the cutoff named after its wait.
+  private mayBeRemovable({
+    grantedIncompleteBy,
+    supersededBy,
+    releasedBy,
+    startedFromBy,
+  }: ArchiveRemovalCutoffs): SQL | undefined {
+    // INCOMPLETE_ARCHIVE_WAIT_MS
+    const incompleteWaitOver = and(
+      isNull(workingCopyArchive.completedAt),
+      lte(workingCopyArchive.grantedAt, grantedIncompleteBy),
+    );
+    // RETENTION_AFTER_STARTED_FROM_MS
+    const startedFromRetentionOver = sql`coalesce(${this.lastStartedFromAt()} <= ${startedFromBy}, true)`;
+    // RETENTION_AFTER_SUPERSEDED_MS
+    const supersededRetentionOver = sql`coalesce(${this.supersededAt()} <= ${supersededBy}, false)`;
+    // RETENTION_AFTER_RELEASE_MS counts from the later of completion and the holder's release, which only the owner of
+    // the working copy knows, so it cannot be over before it is over since completion.
+    const releaseRetentionMayBeOver = lte(
+      workingCopyArchive.completedAt,
+      releasedBy,
+    );
+
+    return or(
+      incompleteWaitOver,
+      and(
+        isNotNull(workingCopyArchive.completedAt),
+        or(
+          // An archive with no holder goes at once, before its pins count.
+          exists(this.holderGone()),
+          and(
+            not(exists(this.pinning())),
+            startedFromRetentionOver,
+            or(supersededRetentionOver, releaseRetentionMayBeOver),
+          ),
+        ),
+      ),
+    );
+  }
+
+  private supersededAt() {
+    return sql<Date | null>`(${this.db
+      .select({ at: min(newer.completedAt) })
+      .from(newer)
+      .where(sameKey)})`;
+  }
+
+  private lastStartedFromAt() {
+    return sql<Date | null>`(${this.db
+      .select({ at: max(run.startedFromAt) })
+      .from(run)
+      .where(startedFromIt)})`;
+  }
+
+  private holderGone() {
+    return this.db
+      .select({ one: sql`1` })
+      .from(goneArchiveHolder)
+      .where(goneHolderOfIt);
   }
 
   private pinning() {

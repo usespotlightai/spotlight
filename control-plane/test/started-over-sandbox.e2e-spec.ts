@@ -26,6 +26,7 @@ import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { LetGoArchivesOfDeletedWork } from '@work/application/events/handlers/let-go-archives-of-deleted-work.handler';
 import { RetireTaskSandbox } from '@work/application/events/handlers/retire-task-sandbox.handler';
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import { TaskStartedOver } from '@work/domain/events/task-started-over.event';
@@ -141,6 +142,7 @@ const startedOverTask = async () => {
 
     for (const each of workProjections(
       new RetireTaskSandbox(partial<TaskRepository>({}), service),
+      new LetGoArchivesOfDeletedWork({ gone: async () => {} }),
     )) {
       if (each.matches(event)) {
         await each.project(event);

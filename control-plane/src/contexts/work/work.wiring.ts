@@ -117,6 +117,10 @@ import {
   type ArchiveHoldersPort,
 } from '@runs/application/ports/archive-holders.port';
 import {
+  GONE_ARCHIVE_HOLDERS,
+  type GoneArchiveHoldersPort,
+} from '@runs/application/ports/gone-archive-holders.port';
+import {
   HARNESS_LAUNCH,
   type HarnessLaunchPort,
 } from '@runs/application/ports/harness-launch.port';
@@ -301,6 +305,7 @@ import { DispatchRunEndings } from '@work/application/events/handlers/dispatch-r
 import { DropUnorderedRun } from '@work/application/events/handlers/drop-unordered-run.handler';
 import { EnqueueOrderedRun } from '@work/application/events/handlers/enqueue-ordered-run.handler';
 import { HandOver } from '@work/application/events/handlers/hand-over.handler';
+import { LetGoArchivesOfDeletedWork } from '@work/application/events/handlers/let-go-archives-of-deleted-work.handler';
 import { NotifyChannel } from '@work/application/events/handlers/notify-channel.handler';
 import { NotifyOutsideToolsOfNotices } from '@work/application/events/handlers/notify-outside-tools-of-notices.handler';
 import { NotifyOutsideTools } from '@work/application/events/handlers/notify-outside-tools.handler';
@@ -2400,6 +2405,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       HOST_OUTAGES,
       VariantLines,
       EFFECTS,
+      GONE_ARCHIVE_HOLDERS,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2442,12 +2448,18 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       hostOutages: HostOutagesPort,
       variantLines: VariantLines,
       effects: EffectsPort,
+      goneArchiveHolders: GoneArchiveHoldersPort,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
       changeNotices.register(WORK_CHANGE_NOTICES);
       const taskSandbox = new RetireTaskSandbox(tasks, retirement);
-      projections.register(workProjections(taskSandbox));
+      projections.register(
+        workProjections(
+          taskSandbox,
+          new LetGoArchivesOfDeletedWork(goneArchiveHolders),
+        ),
+      );
       subscribers.register([
         ...workSubscribers({
           handOver: new HandOver(

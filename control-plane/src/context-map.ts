@@ -454,6 +454,23 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
     names: ['runEndingCauseOf'],
     rederivedIn: [],
   },
+  'archive-holder-gone': {
+    question: 'Is the work that held a working copy archive deleted?',
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/application/events/handlers/let-go-archives-of-deleted-work.handler.ts',
+      symbol: 'LetGoArchivesOfDeletedWork',
+    },
+    publishedAs: [
+      {
+        kind: 'inverted-port',
+        at: 'contexts/runs/application/ports/gone-archive-holders.port.ts',
+      },
+    ],
+    consumers: ['runs'],
+    names: ['LetGoArchivesOfDeletedWork'],
+    rederivedIn: [],
+  },
   task: {
     question: 'Where is a task on its line, and who acts on it next?',
     owner: 'work',

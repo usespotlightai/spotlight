@@ -98,6 +98,12 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'platform/events/outbox-retention.ts',
     ],
   },
+  gone_archive_holder: {
+    why: 'Runs tombstones of the work that held working copy archives, so the removal job finds archives no later run restores',
+    writers: [
+      'contexts/runs/infrastructure/persistence/drizzle/ledgers/gone-archive-holders.ledger.ts',
+    ],
+  },
   idempotent_create: {
     why: 'platform ledger of idempotency keys for create requests',
     writers: ['platform/idempotency/drizzle-idempotent-creates.ts'],
