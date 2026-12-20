@@ -3,6 +3,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { listRunChangeStacks, type ChangeStacksResponseDto } from '@/lib/api';
 import { inProgress } from '@/lib/change-stack';
 import { notFound } from '@/lib/error';
+import { retryQuery } from '@/lib/query-retry';
 import { required } from '@/lib/required';
 
 export const changeStackKeys = {
@@ -26,7 +27,7 @@ export function useRunChangeStacks(
   return useQuery({
     queryKey: changeStackKeys.forRun(runId),
     enabled: Boolean(teamId) && Boolean(runId),
-    retry: (failures, error) => !notFound(error) && failures < 3,
+    retry: (failures, error) => !notFound(error) && retryQuery(failures, error),
     refetchInterval: (query) =>
       query.state.data && inProgress(query.state.data.stacks) ? POLL_MS : false,
     queryFn: async () => {
