@@ -1,12 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 
-import { unreachableRetryDelay } from '@/lib/server-outage';
 import { teamPath } from '@/lib/team';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
 import { type PageArgs, pageStory } from '@/stories/application';
-
-const AFTER_ONE_RETRY = { timeout: unreachableRetryDelay(0) + 1_000 };
 
 const meta = {
   title: 'Team/Landing',
@@ -34,11 +31,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(
-        'The workspace could not be loaded.',
-        undefined,
-        AFTER_ONE_RETRY,
-      ),
+      await canvas.findByText('The workspace could not be loaded.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

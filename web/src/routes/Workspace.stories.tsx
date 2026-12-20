@@ -6,7 +6,6 @@ import { APP_TABS_KEY } from '@/lib/app-tabs';
 import { askForStar } from '@/lib/github-star-prompt';
 import { inboxPath } from '@/lib/inbox';
 import { runnersPath } from '@/lib/runner';
-import { unreachableRetryDelay } from '@/lib/server-outage';
 import { teamSectionPath } from '@/lib/team';
 import { GROWTH_ID, PLATFORM_ID, SLUG, WORKSPACE } from '@/mocks/world';
 import { settingsWorld } from '@/mocks/world/settings';
@@ -16,8 +15,6 @@ import {
   pageStory,
   toggle,
 } from '@/stories/application';
-
-const AFTER_ONE_RETRY = { timeout: unreachableRetryDelay(0) + 1_000 };
 
 type ShellArgs = {
   readonly showing: 'inbox' | 'not-found' | 'settings' | 'setting-up';
@@ -128,11 +125,7 @@ export const ErrorState: Story = {
   args: { state: 'error' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(
-        'The workspace could not be loaded.',
-        undefined,
-        AFTER_ONE_RETRY,
-      ),
+      await canvas.findByText('The workspace could not be loaded.'),
     ).toBeVisible();
     await expect(
       canvas.getByRole('button', { name: 'Try again' }),

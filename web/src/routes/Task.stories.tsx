@@ -199,11 +199,7 @@ export const EditorSetup: Story = {
     await userEvent.click(
       await canvas.findByRole('link', { name: 'Open in VS Code' }),
     );
-    const setup = await screen.findByText(
-      'Set up this computer once',
-      {},
-      { timeout: 5_000 },
-    );
+    const setup = await screen.findByText('Set up this computer once');
     await waitFor(() => expect(setup).toBeVisible());
   },
 };

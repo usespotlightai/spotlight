@@ -2,13 +2,15 @@
 
 import type { Preview } from '@storybook/react-vite';
 import { onlineManager } from '@tanstack/react-query';
-import { sb } from 'storybook/test';
+import { configure, sb } from 'storybook/test';
 
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { resetHandlers } from '../src/mocks/overrides';
 import { forgetBrowserState } from '../src/stories/browser-state';
 
 import '../src/index.css';
+
+configure({ asyncUtilTimeout: 5_000 });
 
 sb.mock(import('../src/lib/send.ts'));
 sb.mock(import('../src/hooks/api/useCreateWorkspaceToken.ts'), { spy: true });
