@@ -36,7 +36,7 @@ export class QueuedRunKeys {
     return reading;
   }
 
-  // A claim or a reservation that saved the run first already gave it the keys held then, and a run no longer waiting keeps its keys; the run read again shows which.
+  // A claim or a reservation that saved the run first already gave it the keys held then, and a run no longer waiting keeps its keys; the run read again shows which, against the keys read again.
   private async keyed(run: Run, held: Held, retrying = false): Promise<void> {
     const keyed = run.wearingHarnessKeys(await this.heldFor(run, held));
 
@@ -54,7 +54,7 @@ export class QueuedRunKeys {
       const current = await this.runs.findById(run.id);
 
       if (current) {
-        await this.keyed(current, held, true);
+        await this.keyed(current, new Map(), true);
       }
     }
   }
