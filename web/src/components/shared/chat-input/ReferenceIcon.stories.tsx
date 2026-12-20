@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import { ReferenceToken } from '@/components/shared/chat-input/ReferenceToken';
 
@@ -36,4 +37,9 @@ export default meta;
 
 export const Formats: StoryObj<typeof meta> = {
   args: { reference: { kind: 'file', key: 'demo.mov', name: 'demo.mov' } },
+  play: async ({ canvas }) => {
+    for (const name of NAMES) {
+      await expect(canvas.getByText(name)).toBeVisible();
+    }
+  },
 };

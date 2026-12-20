@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect } from 'storybook/test';
 
 import {
   OutputAgainstCost,
@@ -44,4 +45,9 @@ export const TooltipOnConfigChangeDay: StoryObj = {
       />
     </div>
   ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Sep 30')).toBeVisible();
+    await expect(canvas.getByText('$4.20')).toBeVisible();
+    await expect(canvas.getByText('PRs merged')).toBeVisible();
+  },
 };

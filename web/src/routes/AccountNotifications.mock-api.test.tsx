@@ -165,22 +165,6 @@ describe('AccountNotifications on the mock API', () => {
     expect(browser.state.endpoint).toBeNull();
   });
 
-  it('keeps the choice to open links in the desktop app for this browser', async () => {
-    browserWith('default');
-    render(<MockApplication at={notificationsPath(SLUG)} />);
-
-    await userEvent.click(
-      await screen.findByRole(
-        'switch',
-        { name: 'Open links in the desktop app' },
-        WAIT,
-      ),
-    );
-
-    expect(localStorage.getItem('spotlight.opens-in-desktop')).toBe('true');
-    localStorage.clear();
-  });
-
   it('opens the macOS notification settings from the desktop app, and offers no browser link setting there', async () => {
     server.use(
       api.get('/me/notifications/push-key', () =>

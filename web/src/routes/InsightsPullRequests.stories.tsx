@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { insightsPath } from '@/lib/insights';
 import {
@@ -50,4 +51,85 @@ const meta = {
 
 export default meta;
 
-export const PullRequests: StoryObj<typeof meta> = { name: 'Pull requests' };
+type Story = StoryObj<typeof meta>;
+
+const narrowed = (args: Partial<PullRequestsArgs>, control: string): Story => ({
+  args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', {
+        name: 'Filter the pull requests, 1 applied',
+      }),
+    );
+    const picked = await screen.findByRole('button', { name: control });
+    await waitFor(() => expect(picked).toBeVisible());
+  },
+});
+
+export const PullRequests: Story = {
+  name: 'Pull requests',
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Filter the pull requests' }),
+    ).toBeVisible();
+  },
+};
+
+export const WrittenBySpotlight = narrowed(
+  { author: 'spotlight' },
+  'Written by: Spotlight',
+);
+
+export const WrittenByOthersWithASpotlightReview = narrowed(
+  { author: 'reviewed' },
+  'Written by: Others, with a Spotlight review task',
+);
+
+export const WrittenByPeopleAlone = narrowed(
+  { author: 'people' },
+  'Written by: People alone',
+);
+
+export const WrittenByBotsAlone = narrowed(
+  { author: 'bots' },
+  'Written by: Bots alone',
+);
+
+export const Merged = narrowed({ status: 'merged' }, 'State: Merged');
+
+export const ClosedUnmerged = narrowed(
+  { status: 'closed' },
+  'State: Closed unmerged',
+);
+
+export const Open = narrowed({ status: 'open' }, 'State: Open');
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await canvas.findAllByText('No pull requests in this period');
+    const pullRequests = canvas.getByRole('region', { name: 'Pull requests' });
+    await expect(
+      within(pullRequests).getByText('No pull requests in this period'),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the pull requests' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The pull requests could not be loaded.'),
+    ).toBeVisible();
+  },
+};

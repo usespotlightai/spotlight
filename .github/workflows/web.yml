@@ -60,3 +60,26 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  stories:
+    name: web story tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: |
+          npm install -g npm@11.19.1
+          npm ci
+
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Story tests
+        run: npm run test:storybook

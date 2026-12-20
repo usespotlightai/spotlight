@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
+import { expect } from 'storybook/test';
 
 import { Conversation } from '@/components/features/inbox/conversation/Conversation';
 import type { ConversationItem, Note, RunJournal } from '@/lib/inbox';
@@ -153,4 +154,8 @@ const meta = {
 
 export default meta;
 
-export const SixtyFourTurns: StoryObj<typeof meta> = {};
+export const SixtyFourTurns: StoryObj<typeof meta> = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^Pass 64 is done/)).toBeVisible();
+  },
+};

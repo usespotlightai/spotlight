@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MemoryRouter } from 'react-router';
+import { expect, within } from 'storybook/test';
 
 import { CostSlices } from '@/components/features/insights/CostSlices';
 
@@ -65,4 +66,30 @@ const meta = {
 
 export default meta;
 
-export const Breakdown: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
+
+export const Breakdown: Story = {
+  play: async ({ canvas }) => {
+    const table = canvas.getByRole('list', { name: 'Spend by harness' });
+    await expect(table).toBeVisible();
+    await expect(within(table).getByText('claude-sonnet-5-5')).toBeVisible();
+  },
+};
+
+export const ByRepository: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Repository' }));
+    const table = await canvas.findByRole('list', {
+      name: 'Spend by repository',
+    });
+    await expect(table).toBeVisible();
+    await expect(within(table).getByText('acme/repository-11')).toBeVisible();
+  },
+};
+
+export const NothingPriced: Story = {
+  render: () => <CostSlices slicesOf={() => []} currency="USD" named={named} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Nothing priced.')).toBeVisible();
+  },
+};

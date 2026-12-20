@@ -5,11 +5,12 @@ import { onlineManager } from '@tanstack/react-query';
 import { sb } from 'storybook/test';
 
 import { TooltipProvider } from '../src/components/ui/tooltip';
+import { resetHandlers } from '../src/mocks/overrides';
+import { forgetBrowserState } from '../src/stories/browser-state';
 
 import '../src/index.css';
 
 sb.mock(import('../src/lib/send.ts'));
-sb.mock(import('../src/hooks/api/useSession.ts'));
 sb.mock(import('../src/hooks/api/useCreateWorkspaceToken.ts'), { spy: true });
 
 const preview: Preview = {
@@ -25,7 +26,9 @@ const preview: Preview = {
   parameters: {
     layout: 'fullscreen',
   },
-  beforeEach: () => {
+  beforeEach: async () => {
+    resetHandlers();
+    await forgetBrowserState();
     onlineManager.setOnline(false);
 
     return () => onlineManager.setOnline(true);

@@ -1,21 +1,27 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { emailsPath } from '@/lib/emails';
 import { SLUG } from '@/mocks/world';
-import { choice, type PageArgs, pageStory } from '@/stories/application';
-import type { Script } from '@/stories/ScriptedApplication';
+import { type PageArgs, pageStory } from '@/stories/application';
+import type { Interaction } from '@/stories/interaction';
 
-type Doing = 'nothing' | 'adding' | 'added' | 'acting' | 'resent';
+const FAILED = 'Sorry, that could not be saved. Please try again.';
 
-type EmailsArgs = {
-  readonly doing: Doing;
-};
-
-const openAdd: Script = async (screen, user) => {
+const openAdd: Interaction = async (screen, user) => {
   await user.click(await screen.findByRole('button', { name: 'Add email' }));
 };
 
-const openActions: Script = async (screen, user) => {
+const add: Interaction = async (screen, user) => {
+  await openAdd(screen, user);
+  await user.type(
+    await screen.findByRole('textbox', { name: 'Email' }),
+    'Sam@Slack-Workspace.example',
+  );
+  await user.keyboard('{Enter}');
+};
+
+const openActions: Interaction = async (screen, user) => {
   (
     await screen.findByRole('button', {
       name: 'Actions for sam@contractor.example',
@@ -24,46 +30,174 @@ const openActions: Script = async (screen, user) => {
   await user.keyboard('{Enter}');
 };
 
-const SCRIPTS: Record<Doing, Script | undefined> = {
-  nothing: undefined,
-  adding: openAdd,
-  added: async (screen, user) => {
-    await openAdd(screen, user);
-    await user.type(
-      await screen.findByRole('textbox', { name: 'Email' }),
-      'sam@slack-workspace.example',
-    );
-    await user.keyboard('{Enter}');
-  },
-  acting: openActions,
-  resent: async (screen, user) => {
-    await openActions(screen, user);
-    await user.click(
-      await screen.findByRole('menuitem', {
-        name: 'Resend verification link',
-      }),
-    );
-  },
+const resend: Interaction = async (screen, user) => {
+  await openActions(screen, user);
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Resend verification link' }),
+  );
+};
+
+const showsFailure = async () => {
+  await waitFor(() => expect(screen.getByText(FAILED)).toBeVisible());
 };
 
 const meta = {
   title: 'Settings/Account/Emails',
-  ...pageStory<EmailsArgs>({
-    at: emailsPath(SLUG),
-    args: { doing: 'nothing' },
-    argTypes: {
-      doing: choice('Doing', {
-        nothing: 'Nothing',
-        adding: 'Adding an email',
-        added: 'Email added',
-        acting: 'Actions on an expired link',
-        resent: 'Verification link resent',
-      }),
-    },
-    script: ({ doing }) => SCRIPTS[doing],
-  }),
-} satisfies Meta<PageArgs & EmailsArgs>;
+  ...pageStory({ at: emailsPath(SLUG) }),
+} satisfies Meta<PageArgs>;
 
 export default meta;
 
-export const Emails: StoryObj<typeof meta> = { name: 'Emails' };
+type Story = StoryObj<typeof meta>;
+
+export const Emails: Story = {
+  name: 'Emails',
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('sam@example.com')).toBeVisible();
+    const additional = within(
+      await canvas.findByRole('list', { name: 'Additional emails' }),
+    );
+    await expect(
+      await additional.findByText('sam@contractor.example'),
+    ).toBeVisible();
+    await expect(
+      additional.getByText('sam.rivera@acme-corp.example'),
+    ).toBeVisible();
+    await expect(additional.getByText('Verified')).toBeVisible();
+    await expect(
+      additional.getByText('Verification link expired'),
+    ).toBeVisible();
+  },
+};
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^No additional email addresses yet\./),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading your emails' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Your emails could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
+};
+
+export const AddingAnEmail: Story = {
+  play: async ({ userEvent }) => {
+    await openAdd(screen, userEvent);
+    const dialog = await screen.findByRole('dialog', { name: 'Add an email' });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(
+      within(dialog).getByText(
+        'Spotlight will send a verification link to this address. Once verified, Spotlight can recognize you by this email across connected services.',
+      ),
+    ).toBeVisible();
+  },
+};
+
+export const EmailAdded: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await add(screen, userEvent);
+    await expect(
+      await canvas.findByText('sam@slack-workspace.example'),
+    ).toBeVisible();
+    await expect(canvas.getByText('Verification link sent')).toBeVisible();
+  },
+};
+
+export const AddingTheSignInEmailFails: Story = {
+  play: async ({ userEvent }) => {
+    await openAdd(screen, userEvent);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Email' }),
+      'sam@example.com',
+    );
+    await userEvent.keyboard('{Enter}');
+    await expect(
+      await screen.findByText(
+        'sam@example.com is your sign-in email. It is not an additional email.',
+      ),
+    ).toBeVisible();
+    await expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue(
+      'sam@example.com',
+    );
+    await expect(
+      screen.getByRole('button', { name: 'Send verification link' }),
+    ).toBeEnabled();
+  },
+};
+
+export const AddingAnEmailFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await add(screen, userEvent);
+    await showsFailure();
+    await expect(
+      screen.getByRole('dialog', { name: 'Add an email' }),
+    ).toBeVisible();
+    await expect(canvas.queryByText('sam@slack-workspace.example')).toBeNull();
+  },
+};
+
+export const ActionsOnAnExpiredLink: Story = {
+  play: async ({ userEvent }) => {
+    await openActions(screen, userEvent);
+    const resend = await screen.findByRole('menuitem', {
+      name: 'Resend verification link',
+    });
+    await waitFor(() => expect(resend).toBeVisible());
+    await expect(
+      screen.getByRole('menuitem', { name: 'Remove email' }),
+    ).toBeVisible();
+  },
+};
+
+export const VerificationLinkResent: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await resend(screen, userEvent);
+    await waitFor(() =>
+      expect(canvas.queryByText('Verification link expired')).toBeNull(),
+    );
+    await expect(canvas.getByText('Verification link sent')).toBeVisible();
+  },
+};
+
+export const ResendingFails: Story = {
+  args: { actions: 'fail' },
+  play: async ({ canvas, userEvent }) => {
+    await resend(screen, userEvent);
+    await showsFailure();
+    await expect(canvas.getByText('Verification link expired')).toBeVisible();
+  },
+};
+
+export const EmailRemoved: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await openActions(screen, userEvent);
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Remove email' }),
+    );
+    await waitFor(() =>
+      expect(canvas.queryByText('sam@contractor.example')).toBeNull(),
+    );
+  },
+};

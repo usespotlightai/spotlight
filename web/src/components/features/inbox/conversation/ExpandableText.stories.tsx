@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor } from 'storybook/test';
 
 import { WorldMessage } from '@/components/features/inbox/conversation/WorldMessage';
 
@@ -41,4 +42,26 @@ const meta = {
 
 export default meta;
 
-export const Default: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Show the whole message' }),
+    ).toBeVisible();
+    await expect(canvas.getByText('The checks passed.')).toBeVisible();
+  },
+};
+
+export const Expanded: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Show the whole message' }),
+    );
+    const less = await canvas.findByRole('button', {
+      name: 'Show less of the message',
+      expanded: true,
+    });
+    await waitFor(() => expect(less).toBeVisible());
+  },
+};

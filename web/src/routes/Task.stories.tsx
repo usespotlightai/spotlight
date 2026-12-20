@@ -1,11 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { EDITOR_NAMES, type EditorApp } from '@/lib/editor';
 import { world } from '@/mocks/world';
 import { blockedBy, relatedTo } from '@/mocks/world/blocking';
 import { onHoldBy } from '@/mocks/world/holds';
 import { MAYA, SAM } from '@/mocks/world/people';
-import { choice, type PageArgs, pageStory } from '@/stories/application';
+import {
+  choice,
+  type PageArgs,
+  pageStory,
+  toggle,
+} from '@/stories/application';
 
 type TaskArgs = {
   readonly task:
@@ -16,10 +22,9 @@ type TaskArgs = {
     | 'task_billing'
     | 'task_retry_after';
   readonly preferred: EditorApp;
-  readonly editor: 'closed' | 'menu' | 'setup';
   readonly hold: 'none' | 'taken' | 'yours';
-  readonly sendBack: 'none' | 'menu' | 'dialog';
-  readonly blocking: 'none' | 'linked' | 'adding';
+  readonly finished: boolean;
+  readonly blocking: 'none' | 'linked';
 };
 
 const TEAM = 'team_platform';
@@ -51,9 +56,8 @@ const meta = {
     args: {
       task: 'task_retries',
       preferred: 'vscode',
-      editor: 'closed',
       hold: 'none',
-      sendBack: 'none',
+      finished: false,
       blocking: 'none',
     },
     argTypes: {
@@ -62,33 +66,23 @@ const meta = {
         task_postgres: 'Waiting for you',
         task_search: 'Completed',
         task_latency: 'From an integration',
-        task_billing: 'In Backlog',
+        task_billing: 'Nobody assigned',
         task_retry_after: 'Tasks proposed',
       }),
       preferred: choice('Editor chosen last', EDITOR_NAMES),
-      editor: choice('Open in an editor', {
-        closed: 'Closed',
-        menu: 'Editor menu open',
-        setup: 'The editor did not open',
-      }),
       hold: choice('Hold', {
         none: 'Not on hold',
         taken: 'On hold by someone else',
         yours: 'On hold by you',
       }),
-      sendBack: choice('Send a finished task back', {
-        none: 'No',
-        menu: 'Station menu open',
-        dialog: 'Reason asked',
-      }),
+      finished: toggle('Finished at its station'),
       blocking: choice('Blocking', {
         none: 'Nothing blocks anything',
         linked: 'Tasks wait for other tasks',
-        adding: 'Add blocker menu open',
       }),
     },
-    world: ({ preferred, task, hold, sendBack, blocking }) => {
-      if (blocking !== 'none') {
+    world: ({ preferred, task, hold, finished, blocking }) => {
+      if (blocking === 'linked') {
         blockSome();
       }
       try {
@@ -100,103 +94,242 @@ const meta = {
       if (hold === 'yours') {
         onHoldBy(TEAM, task, SAM);
       }
-      if (sendBack !== 'none') {
+      if (finished) {
         finishedAtReview(task);
       }
-    },
-    script: ({ editor, preferred, sendBack, blocking }) => {
-      if (blocking === 'adding') {
-        return async (screen, user) => {
-          await user.click(
-            await screen.findByRole('button', { name: 'Add blocker' }),
-          );
-          await screen.findAllByRole('menuitem');
-        };
-      }
-      if (sendBack !== 'none') {
-        return async (screen, user) => {
-          await user.click(
-            await screen.findByRole('button', { name: 'Station' }),
-          );
-          const implementation = await screen.findByRole('menuitemradio', {
-            name: 'Implementation',
-          });
-          if (sendBack === 'dialog') {
-            await user.click(implementation);
-            await screen.findByRole('dialog');
-          }
-        };
-      }
-      if (editor === 'menu') {
-        return async (screen, user) => {
-          await user.click(
-            await screen.findByRole('button', { name: 'Choose the editor' }),
-          );
-          await screen.findAllByRole('menuitem');
-        };
-      }
-      if (editor === 'setup') {
-        return async (screen, user) => {
-          const stayOnPage = (event: MouseEvent) => event.preventDefault();
-          document.addEventListener('click', stayOnPage);
-          await user.click(
-            await screen.findByRole('link', {
-              name: `Open in ${EDITOR_NAMES[preferred]}`,
-            }),
-          );
-          document.removeEventListener('click', stayOnPage);
-          await screen.findByText(
-            'Set up this computer once',
-            {},
-            { timeout: 5_000 },
-          );
-        };
-      }
-      return undefined;
     },
   }),
 } satisfies Meta<PageArgs & TaskArgs>;
 
 export default meta;
 
-export const Task: StoryObj<typeof meta> = {};
+type Story = StoryObj<typeof meta>;
 
-export const EditorMenu: StoryObj<typeof meta> = {
-  args: { editor: 'menu' },
+const titled = async (
+  canvas: Parameters<NonNullable<Story['play']>>[0]['canvas'],
+  title: string,
+) => {
+  await expect(
+    await canvas.findByRole('heading', { name: title }),
+  ).toBeVisible();
 };
 
-export const EditorSetup: StoryObj<typeof meta> = {
-  args: { task: 'task_search', editor: 'setup' },
+export const Task: Story = {
+  play: async ({ canvas }) => {
+    await titled(canvas, 'Drain the stuck retry queues');
+    await expect(
+      await canvas.findByRole('heading', { name: 'Corrections' }),
+    ).toBeVisible();
+  },
 };
 
-export const FromAnIntegration: StoryObj<typeof meta> = {
+export const WaitingForYou: Story = {
+  args: { task: 'task_postgres' },
+  play: async ({ canvas }) => {
+    await titled(canvas, 'Upgrade the Postgres driver');
+    await expect(
+      await canvas.findByRole('link', { name: /^Pull request\s*, open$/ }),
+    ).toBeVisible();
+  },
+};
+
+export const Completed: Story = {
+  args: { task: 'task_search' },
+  play: async ({ canvas }) => {
+    await titled(canvas, 'Speed up workspace search');
+    await expect(await canvas.findByText('Completed')).toBeVisible();
+  },
+};
+
+export const FromAnIntegration: Story = {
   args: { task: 'task_latency' },
+  play: async ({ canvas }) => {
+    await titled(canvas, 'p99 latency alert on the payments API');
+    await expect(await canvas.findByText('Grafana')).toBeVisible();
+  },
 };
 
-export const SendBack: StoryObj<typeof meta> = {
-  args: { task: 'task_postgres', sendBack: 'dialog' },
+export const NobodyAssigned: Story = {
+  args: { task: 'task_billing' },
+  play: async ({ canvas }) => {
+    await titled(canvas, 'Reconcile open invoices after the retry drain');
+    await expect(await canvas.findByText('No assignee')).toBeVisible();
+  },
 };
 
-export const ProposedTasks: StoryObj<typeof meta> = {
+export const ProposedTasks: Story = {
   args: { task: 'task_retry_after' },
+  play: async ({ canvas }) => {
+    await titled(canvas, 'Send Retry-After with 503 responses');
+    const asks = await canvas.findAllByText('Create this task?');
+    await expect(asks[0]).toBeVisible();
+  },
 };
 
-export const Held: StoryObj<typeof meta> = {
+export const CursorChosenLast: Story = {
+  args: { preferred: 'cursor' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('link', { name: 'Open in Cursor' }),
+    ).toBeVisible();
+  },
+};
+
+export const EditorMenu: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Choose the editor' }),
+    );
+    const cursor = await screen.findByRole('menuitem', {
+      name: 'Open in Cursor',
+    });
+    await waitFor(() => expect(cursor).toBeVisible());
+  },
+};
+
+export const EditorSetup: Story = {
+  args: { task: 'task_search' },
+  beforeEach: () => {
+    const stayOnPage = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('click', stayOnPage);
+
+    return () => document.removeEventListener('click', stayOnPage);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('link', { name: 'Open in VS Code' }),
+    );
+    const setup = await screen.findByText(
+      'Set up this computer once',
+      {},
+      { timeout: 5_000 },
+    );
+    await waitFor(() => expect(setup).toBeVisible());
+  },
+};
+
+export const Finished: Story = {
+  args: { task: 'task_postgres', finished: true },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('link', { name: /^Pull request\s*, merged$/ }),
+    ).toBeVisible();
+  },
+};
+
+export const SendBackMenu: Story = {
+  args: { task: 'task_postgres', finished: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Station' }),
+    );
+    const implementation = await screen.findByRole('menuitemradio', {
+      name: /^Implementation/,
+    });
+    await waitFor(() => expect(implementation).toBeVisible());
+  },
+};
+
+export const SendBack: Story = {
+  args: { task: 'task_postgres', finished: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Station' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: /^Implementation/ }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(
+      within(dialog).getByRole('heading', {
+        name: 'Send it back to Implementation',
+      }),
+    ).toBeVisible();
+  },
+};
+
+export const Held: Story = {
   args: { hold: 'taken' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(await canvas.findByText('On hold'));
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(/^Maya Chen put the task on hold/).at(-1),
+      ).toBeVisible(),
+    );
+  },
 };
 
-export const HeldByYou: StoryObj<typeof meta> = {
+export const HeldByYou: Story = {
   args: { hold: 'yours' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(await canvas.findByText('On hold'));
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(/^You put the task on hold/).at(-1),
+      ).toBeVisible(),
+    );
+  },
 };
 
-export const Blocked: StoryObj<typeof meta> = {
+export const Blocked: Story = {
   args: { task: 'task_billing', blocking: 'linked' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Blocked by' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', { name: 'Drain the stuck retry queues' }),
+    ).toBeVisible();
+  },
 };
 
-export const Blocks: StoryObj<typeof meta> = {
+export const Blocks: Story = {
   args: { task: 'task_retries', blocking: 'linked' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Blocks' }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('link', {
+        name: 'Reconcile open invoices after the retry drain',
+      }),
+    ).toBeVisible();
+  },
 };
 
-export const AddBlocker: StoryObj<typeof meta> = {
-  args: { task: 'task_billing', blocking: 'adding' },
+export const AddBlocker: Story = {
+  args: { task: 'task_billing', blocking: 'linked' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Add blocker' }),
+    );
+    const flaky = await screen.findByRole('menuitem', {
+      name: /Flaky checkout test on CI/,
+    });
+    await waitFor(() => expect(flaky).toBeVisible());
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the task' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The task could not be loaded.'),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+  },
 };
