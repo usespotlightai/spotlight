@@ -204,6 +204,7 @@ export class Runs implements RunsPort {
     pullRequestOpened: boolean,
   ): Promise<RunResumption> {
     const toolChange = RunSpecMapper.toolChange(tools);
+    const harnessKeys = await this.harnessKeysNowOf(runId);
     const decided = await this.decided(runId, (run) => {
       const resumed = run.resumed(
         attempt === null ? null : RunAttempt.reported(runId, attempt),
@@ -212,6 +213,7 @@ export class Runs implements RunsPort {
         this.clock.now(),
         toolChange,
         pullRequestOpened,
+        harnessKeys,
       );
 
       return {
@@ -226,6 +228,12 @@ export class Runs implements RunsPort {
     });
 
     return decided?.resumption ?? 'not-resumed';
+  }
+
+  private async harnessKeysNowOf(runId: RunId): Promise<readonly SecretName[]> {
+    const run = await this.runs.findById(runId);
+
+    return run ? this.harnessKeys.of(run.workspaceId, run.harness) : [];
   }
 
   async finish(runId: RunId, attempt: number): Promise<void> {

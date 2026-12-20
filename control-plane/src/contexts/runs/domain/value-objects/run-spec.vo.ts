@@ -779,17 +779,30 @@ export class RunSpec {
     );
   }
 
+  /** The harness keys the workspace holds now, in place of those it wore: a stand-in for each, and no stand-in left for a key the workspace no longer holds (R11-P2-129). */
   wearingHarnessKeys(keys: readonly SecretName[]): RunSpec {
-    if (keys.length === 0) {
+    const worn = this.harnessKeys;
+
+    if (
+      worn.length === keys.length &&
+      worn.every((each, at) => each.value === keys[at]?.value)
+    ) {
       return this;
     }
+
+    const env = Object.fromEntries(
+      Object.entries(this.parts.command.env ?? {}).filter(
+        ([name, value]) =>
+          !worn.some((key) => key.value === name && key.standIn === value),
+      ),
+    );
 
     return RunSpec.of({
       ...this.parts,
       command: {
         ...this.parts.command,
         env: {
-          ...this.parts.command.env,
+          ...env,
           ...Object.fromEntries(keys.map((key) => [key.value, key.standIn])),
         },
       },

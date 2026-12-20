@@ -794,7 +794,7 @@ describe('a run whose model provider rejected the runner’s credential (R11-P3-
       failureAttempts: 6,
     });
     expect(await notesOn(taskId)).toEqual([
-      'The model provider kept rejecting the runner’s credential; fix it, then answer the task to try again.',
+      'The model provider rejected the runner’s credential; fix it, then answer the task to try again.',
     ]);
   });
 });

@@ -6,6 +6,7 @@ import type {
   RunFileSource,
 } from '@runs/application/ports/run-files.port';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import { RunSuspended } from '@runs/domain/events/run-suspended.event';
@@ -21,6 +22,7 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -29,7 +31,7 @@ const FIRST = RunAttempt.of(RunId.of('run_1'), 1);
 const NOW = new Date('2026-09-17T09:00:00.000Z');
 const RESET = new Date('2026-09-17T14:20:00.000Z');
 
-const leased = () =>
+const leased = (wearing: readonly string[] = []) =>
   Run.enqueue({
     id: RunId.of('run_1'),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -40,7 +42,7 @@ const leased = () =>
       briefing: 'do the thing',
       handover: { options: [], noteLimit: 4_000 },
       resume: {},
-    }),
+    }).wearingHarnessKeys(wearing.map((each) => SecretName.of(each))),
   }).claim(claimer(RunnerId.of('runner_1')), NOW);
 
 const attaching = (owner = 'requester') => {
@@ -78,6 +80,7 @@ const completing = (
     run?: () => Run;
     files?: RunFileSource;
     holds?: HarnessHolds;
+    heldKeys?: readonly string[];
   } = {},
 ) =>
   new CompleteRunHandler(
@@ -106,6 +109,10 @@ const completing = (
         struck: async () => {},
         ranPast: async () => {},
       }),
+    partial<HeldHarnessKeys>({
+      of: async () =>
+        (stored.heldKeys ?? []).map((each) => SecretName.of(each)),
+    }),
   );
 
 const chatRun = () =>
@@ -331,6 +338,84 @@ describe('CompleteRunHandler', () => {
     expect(struck).toEqual([['dev', 'rejected-credential', null]]);
     expect(saved[0]?.state).toBe('queued');
     expect(saved[0]?.heldAttempts.map((each) => each.number)).toEqual([1]);
+  });
+
+  it.each([
+    ['holds no key', [], [], true],
+    [
+      'holds a key the run wore',
+      ['CLAUDE_CODE_OAUTH_TOKEN'],
+      ['CLAUDE_CODE_OAUTH_TOKEN'],
+      true,
+    ],
+    [
+      'holds a key the run did not wear',
+      ['CLAUDE_CODE_OAUTH_TOKEN'],
+      [],
+      false,
+    ],
+  ])(
+    'holds the harness for a rejected credential only when every run shares the key: the workspace %s (R11-P2-129)',
+    async (_, heldKeys, wearing, holds) => {
+      const saved: Run[] = [];
+      const struck: string[] = [];
+      const unprobed: string[] = [];
+
+      await completing(async (run) => void saved.push(run), {
+        run: () => leased(wearing),
+        heldKeys,
+        holds: partial<HarnessHolds>({
+          isRetryProbe: async () => false,
+          struck: async (_at, cause) => void struck.push(cause),
+          unprobedBy: async (run) => void unprobed.push(run.id.value),
+          ranPast: async () => {},
+        }),
+      }).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          1,
+          'failed',
+          'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token',
+        ),
+      );
+
+      expect(struck).toEqual(holds ? ['rejected-credential'] : []);
+      expect(unprobed).toEqual(holds ? [] : ['run_1']);
+      expect(saved[0]?.state).toBe(holds ? 'queued' : 'failed');
+      expect(saved[0]?.outcome?.failure?.code).toBe(
+        holds ? undefined : 'credential-rejected',
+      );
+    },
+  );
+
+  it('frees the probe and fails the run a hold let through when the credential rejected was its runner’s own (R11-P2-129)', async () => {
+    const saved: Run[] = [];
+    const struck: string[] = [];
+    const unprobed: string[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      heldKeys: ['CLAUDE_CODE_OAUTH_TOKEN'],
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => true,
+        struck: async (_at, cause) => void struck.push(cause),
+        unprobedBy: async (run) => void unprobed.push(run.id.value),
+        ranPast: async () => {},
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token',
+      ),
+    );
+
+    expect(struck).toEqual([]);
+    expect(unprobed).toEqual(['run_1']);
+    expect(saved[0]?.state).toBe('failed');
+    expect(saved[0]?.retryProbeAttempts).toEqual([]);
   });
 
   it('lifts a hold the run let through when it ends past the limit (R11-P3-4)', async () => {

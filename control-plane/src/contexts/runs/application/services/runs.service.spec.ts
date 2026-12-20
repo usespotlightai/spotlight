@@ -537,6 +537,74 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
     },
   );
 
+  it.each([
+    [[], ['CLAUDE_CODE_OAUTH_TOKEN'], true],
+    [['CLAUDE_CODE_OAUTH_TOKEN'], [], false],
+  ])(
+    'resumes a run wearing the harness keys its workspace holds now, not those it held when the run was ordered (held %j, then %j)',
+    async (before, after, injects) => {
+      const held: string[] = [...before];
+      const { runs, stored } = inMemory(held);
+      await runs.enqueue(ORDER);
+      const runId = RunId.of('run_1');
+      const runner = RunnerId.of('runner_1');
+      stored.set(
+        'run_1',
+        storedRun(stored, 'run_1')
+          .claim(claimer(runner), NOW)
+          .reportTurn(
+            runner,
+            RunOutcome.of({ exitCode: ExitCode.of(0), failed: false }),
+            HandoverReport.of({
+              handover: Handover.of({ next: 'review', note: 'Which queue?' }),
+              session: HarnessSession.of('session_1'),
+            }),
+            NOW,
+          )
+          .keep(RunAttempt.of(runId, 1), NOW),
+      );
+      held.splice(0, held.length, ...after);
+
+      await runs.resume(
+        runId,
+        1,
+        'answered',
+        [],
+        { removed: [], added: [] },
+        false,
+      );
+
+      const resumed = storedRun(stored, 'run_1');
+      expect(resumed.state).toBe('queued');
+      expect(resumed.injectsSecrets).toBe(injects);
+      expect(resumed.spec.harnessKeys.map((each) => each.value)).toEqual(after);
+      expect(resumed.spec.value.command.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe(
+        injects ? 'spotlight-egress:CLAUDE_CODE_OAUTH_TOKEN' : undefined,
+      );
+    },
+  );
+
+  it('leaves a run already back on the queue as it is when the same resume comes again, also after the workspace took a key (R11-P2-129)', async () => {
+    const held: string[] = [];
+    const { runs, stored } = inMemory(held);
+    await runs.enqueue(ORDER);
+    held.push('CLAUDE_CODE_OAUTH_TOKEN');
+    const queued = storedRun(stored, 'run_1');
+
+    expect(
+      await runs.resume(
+        RunId.of('run_1'),
+        1,
+        'answered',
+        [],
+        { removed: [], added: [] },
+        false,
+      ),
+    ).toBe('not-resumed');
+    expect(storedRun(stored, 'run_1')).toBe(queued);
+    expect(storedRun(stored, 'run_1').injectsSecrets).toBe(false);
+  });
+
   it('cancels a queued run and says what it was', async () => {
     const { runs, stored } = inMemory();
     await runs.enqueue(ORDER);

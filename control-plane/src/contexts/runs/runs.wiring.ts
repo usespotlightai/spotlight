@@ -1519,6 +1519,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     HARNESS_FAILURES,
     PREPARE_FAILURES,
     HarnessHolds,
+    HeldHarnessKeys,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

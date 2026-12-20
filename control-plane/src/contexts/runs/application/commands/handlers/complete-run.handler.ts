@@ -3,6 +3,7 @@ import type { HarnessFailuresPort } from '@runs/application/ports/harness-failur
 import type { PrepareFailuresPort } from '@runs/application/ports/prepare-failures.port';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
@@ -37,6 +38,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly harnessFailures: HarnessFailuresPort,
     private readonly prepareFailures: PrepareFailuresPort,
     private readonly holds: HarnessHolds,
+    private readonly harnessKeys: HeldHarnessKeys,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -94,6 +96,9 @@ export class CompleteRunHandler implements CommandHandlerPort<
         outcome.failure?.code === 'credential-rejected'
           ? await this.holds.isRetryProbe(run)
           : false;
+      const workspaceHoldsKey =
+        outcome.failure?.code === 'credential-rejected' &&
+        (await this.harnessKeys.of(run.workspaceId, run.harness)).length > 0;
       const reported = await this.changed(runId, (current) =>
         current.reportTurn(
           runnerId,
@@ -101,10 +106,16 @@ export class CompleteRunHandler implements CommandHandlerPort<
           report,
           this.clock.now(),
           retryProbe,
+          workspaceHoldsKey,
         ),
       );
 
-      await this.holdAfter(reported, outcome, command.message ?? null);
+      await this.holdAfter(
+        reported,
+        outcome,
+        command.message ?? null,
+        workspaceHoldsKey,
+      );
 
       if (reported.takesFilesAtCompletion && files.length > 0) {
         await this.files.take(reported, files);
@@ -119,6 +130,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     run: Run,
     outcome: RunOutcome,
     message: string | null,
+    workspaceHoldsKey: boolean,
   ): Promise<void> {
     const now = this.clock.now();
 
@@ -134,7 +146,10 @@ export class CompleteRunHandler implements CommandHandlerPort<
       return;
     }
     if (code === 'credential-rejected') {
-      await this.holds.struck(run, 'rejected-credential', null, now);
+      // A key every run of the harness shares holds the harness; a runner's own key, where the workspace holds one, fails its run alone (R11-P2-129).
+      await (run.usedItsOwnKey(workspaceHoldsKey)
+        ? this.holds.unprobedBy(run)
+        : this.holds.struck(run, 'rejected-credential', null, now));
       return;
     }
 
