@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { RunClaims } from '@runs/application/services/run-claims.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { BuiltInHarnesses } from '@runs/infrastructure/harnesses/built-in-harnesses';
@@ -13,6 +14,7 @@ import { DrizzleRunRepository } from '@runs/infrastructure/persistence/drizzle/r
 import { DrizzleWorkingCopyArchiveRepository } from '@runs/infrastructure/persistence/drizzle/repositories/working-copy-archive.repository';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -57,6 +59,7 @@ beforeAll(async () => {
       error: () => {},
       debug: () => {},
     },
+    partial<HeldHarnessKeys>({ of: async () => [] }),
   );
 }, 60_000);
 

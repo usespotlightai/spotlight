@@ -22,9 +22,11 @@ import type {
   RunWaitsPort,
   WaitingRun,
 } from '@runs/application/ports/run-waits.port';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { ProvisionFailures } from '@runs/application/services/provision-failures.service';
 import { SettledQueues } from '@runs/application/services/settled-queues';
 import { Sweeps } from '@runs/application/services/sweeps';
+import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import {
@@ -168,6 +170,7 @@ export class ProvisionWork {
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
     private readonly waits: RunWaitsPort,
+    private readonly harnessKeys: HeldHarnessKeys,
   ) {}
 
   async due(): Promise<void> {
@@ -497,9 +500,21 @@ export class ProvisionWork {
     pool: OfferedPool,
     last: boolean,
   ): Promise<Provisioned> {
-    const current = await this.runs.findById(queued.id);
+    const found = await this.runs.findById(queued.id);
 
-    if (!current?.provisionableAt(this.clock.now(), pool.egress)) {
+    if (!found) {
+      return 'done';
+    }
+
+    const current = found.wearingHarnessKeys(
+      await this.harnessKeys.of(found.workspaceId, found.harness),
+    );
+
+    if (!current.provisionableAt(this.clock.now(), pool.egress)) {
+      // Keys it took or dropped now change which pools may run it: the next tick offers it to those.
+      if (current !== found) {
+        await this.savedUnlessChanged(current);
+      }
       return 'done';
     }
 
@@ -664,5 +679,15 @@ export class ProvisionWork {
 
     await then.unreserved();
     return 'try-another';
+  }
+
+  private async savedUnlessChanged(run: Run): Promise<void> {
+    try {
+      await this.runs.save(run);
+    } catch (error) {
+      if (!(error instanceof RunVersionConflictError)) {
+        throw error;
+      }
+    }
   }
 }

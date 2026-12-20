@@ -17,6 +17,7 @@ import type {
 } from '@runs/application/ports/review-work-provisioning.port';
 import type { ReviewWork } from '@runs/application/ports/review-work.port';
 import type { RunWaitsPort } from '@runs/application/ports/run-waits.port';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { ProvisionFailures } from '@runs/application/services/provision-failures.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
@@ -42,8 +43,12 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// The harness keys the workspace holds; a spec that sets them puts them back.
+let heldKeys: readonly string[] = [];
 
 const NOON = new Date('2026-09-24T12:00:00.000Z');
 const LATER = new Date('2026-09-24T12:05:00.000Z');
@@ -330,6 +335,9 @@ const provisioning = (
       partial<ClockPort>({ now: () => now }),
       logger,
       waits,
+      partial<HeldHarnessKeys>({
+        of: async () => heldKeys.map((each) => SecretName.of(each)),
+      }),
     ),
     logger,
     waits,
@@ -337,6 +345,29 @@ const provisioning = (
 };
 
 describe('ProvisionWork', () => {
+  afterEach(() => {
+    heldKeys = [];
+  });
+
+  it('puts on a queued run the harness keys its workspace took since, and so hands it only to a pool that names an egress (R11-P2-129)', async () => {
+    const { provisioner, provision, run } = provisioning(
+      [waiting('run_1')],
+      [aPool('burst'), aPool('shared', [], true)],
+    );
+    heldKeys = ['CLAUDE_CODE_OAUTH_TOKEN'];
+
+    await provisioner.due();
+    await provisioner.due();
+
+    expect(run('run_1').injectsSecrets).toBe(true);
+    expect(provision).toHaveBeenCalledTimes(1);
+    expect(provision).toHaveBeenCalledWith(
+      expect.objectContaining({ poolId: 'pool_shared' }),
+      NOON,
+    );
+    expect(run('run_1').reservation?.pool.value).toBe('pool_shared');
+  });
+
   it('says once in 10 minutes why it provisions no runner for a run', async () => {
     const { provisioner, provision, logger } = provisioning(
       [waiting('run_1', ['gpu'])],

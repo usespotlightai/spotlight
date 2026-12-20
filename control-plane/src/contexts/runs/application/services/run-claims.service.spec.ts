@@ -1,5 +1,6 @@
 import type { ExclusiveClaimLocksPort } from '@runs/application/ports/exclusive-claim-locks.port';
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import { RunClaims } from '@runs/application/services/run-claims.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import {
@@ -19,8 +20,12 @@ import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// The harness keys the workspace holds; a spec that sets them puts them back.
+let heldKeys: readonly string[] = [];
 
 const NOW = new Date('2026-11-14T12:00:00.000Z');
 
@@ -80,12 +85,31 @@ const claimsOver = (
     waits,
     partial<HarnessHolds>(holds),
     partial<LoggerPort>(logger),
+    partial<HeldHarnessKeys>({
+      of: async () => heldKeys.map((each) => SecretName.of(each)),
+    }),
   );
 
   return { claims, runs, waits, logger, holds };
 };
 
 describe('RunClaims', () => {
+  afterEach(() => {
+    heldKeys = [];
+  });
+
+  it('claims a run wearing the harness keys its workspace holds now, not those it held when it was queued (R11-P2-129)', async () => {
+    const { claims } = claimsOver([queued('task_1')]);
+    heldKeys = ['CLAUDE_CODE_OAUTH_TOKEN'];
+
+    const claimed = await claims.next(avoiding([]), NOW);
+
+    expect(claimed?.spec.harnessKeys.map((each) => each.value)).toEqual([
+      'CLAUDE_CODE_OAUTH_TOKEN',
+    ]);
+    expect(claimed?.injectsSecrets).toBe(true);
+  });
+
   it('forgets why a run waited once it claims the run', async () => {
     const { claims, waits } = claimsOver([queued('task_1')]);
 

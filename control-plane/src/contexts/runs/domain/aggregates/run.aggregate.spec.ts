@@ -893,6 +893,31 @@ describe('Run', () => {
     });
   });
 
+  describe('wearing the harness keys its workspace holds as a runner is found for it (R11-P2-129)', () => {
+    const keys = [SecretName.of('CLAUDE_CODE_OAUTH_TOKEN')];
+
+    it('wears them while it waits on the queue, and stays as it is when it wears them already', () => {
+      const keyed = queued().wearingHarnessKeys(keys);
+
+      expect(keyed.injectsSecrets).toBe(true);
+      expect(keyed.wearingHarnessKeys(keys)).toBe(keyed);
+      expect(keyed.wearingHarnessKeys([]).injectsSecrets).toBe(false);
+    });
+
+    it('keeps the keys it was reserved with, or claimed with', () => {
+      const reserved = queued().reservedFor(
+        runner(),
+        PoolId.of('pool_1'),
+        noon,
+      );
+
+      const working = claimed();
+
+      expect(reserved.wearingHarnessKeys(keys)).toBe(reserved);
+      expect(working.wearingHarnessKeys(keys)).toBe(working);
+    });
+  });
+
   describe('knowing who worked it', () => {
     it('was worked by the runner that claimed it, even once it has ended', () => {
       const ended = claimed().complete(
