@@ -193,7 +193,15 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}()
 	lifecycle.lease = held
 	archiver.lease = held
-	defer func() { s.kept = new(archiver.keep()) }()
+	before := s.kept
+	defer func() {
+		kept := archiver.keep()
+		if archiver.replays() && before != nil {
+			// A replay tells its agent nothing of the sandbox's workspace, so the sandbox keeps what is still untold.
+			kept.unrestored = untold(before.unrestored)
+		}
+		s.kept = &kept
+	}()
 	if s.kept == nil || archiver.replays() {
 		if err := archiver.restore(ctx); err != nil {
 			return setupFailed(ctx, run.ID, journal, lifecycle, opts.Journal, log, err)
@@ -576,19 +584,20 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 
 	talk := &conversation{
-		run:       run,
-		harness:   harness,
-		sessionID: sessionID,
-		joined:    joined,
-		checkouts: checkoutNotes,
-		unready:   unready,
-		touches:   touches,
-		journal:   journal,
-		control:   opts.Journal,
-		archiver:  archiver,
-		sandbox:   opts.Sandbox,
-		lifecycle: lifecycle,
-		lease:     held,
+		run:        run,
+		harness:    harness,
+		sessionID:  sessionID,
+		joined:     joined,
+		checkouts:  checkoutNotes,
+		unrestored: archiver.unrestored,
+		unready:    unready,
+		touches:    touches,
+		journal:    journal,
+		control:    opts.Journal,
+		archiver:   archiver,
+		sandbox:    opts.Sandbox,
+		lifecycle:  lifecycle,
+		lease:      held,
 		takeHandover: func() *protocol.Handover {
 			if handover := channel.TakeHandover(); handover != nil {
 				return handover

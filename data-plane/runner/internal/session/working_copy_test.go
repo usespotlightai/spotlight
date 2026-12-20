@@ -110,7 +110,7 @@ func TestStartsAfreshWhenTheHostCouldNotOpenTheSnapshot(t *testing.T) {
 	second := run(t, harness(t, `output = "again";`, "end_turn"),
 		inStore(archives, t.TempDir(), &session.HostWorkingCopy{Store: store, Host: host}))
 
-	if got := step(t, second, "restore"); got != "Started afresh: the host could not open the working copy from snapshot spotlight-archive_1" {
+	if got := step(t, second, "restore"); got != "Started afresh from an empty working copy: the host could not open the working copy from snapshot spotlight-archive_1" {
 		t.Errorf("the run said %q about restoring", got)
 	}
 }

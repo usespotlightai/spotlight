@@ -1,12 +1,14 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"usespotlight.ai/data-plane/protocol"
@@ -18,6 +20,43 @@ const (
 	restoreStep = "restore"
 	archiveStep = "archive"
 )
+
+// unrestored is a run that was to continue from the last run's archive but started from another workspace. Until an
+// agent hears of it, the sandbox keeps it for its next run, and no run archives the workspace over the last run's
+// archive, so a next run in a fresh sandbox tries that archive again. Between runs the sandbox still archives what a
+// person changed in it; what a person changes during a run that ends before its agent hears is not kept.
+type unrestored struct {
+	// from names the workspace the run started from instead, such as "the base r2-base-v2"; empty when the runner
+	// cannot tell.
+	from string
+	why  error
+	// heard is set once the agent's first turn, whose prompt carries it, starts. Under ACP v1 a turn starts as its
+	// prompt is sent, so an agent that dies before it reads the prompt counts as heard: that loses the notice, no work.
+	heard atomic.Bool
+}
+
+// untold is u while no agent has heard of it, and nil after.
+func untold(u *unrestored) *unrestored {
+	if u == nil || u.heard.Load() {
+		return nil
+	}
+	return u
+}
+
+func (u *unrestored) step() string {
+	if u.from == "" {
+		return fmt.Sprintf("Started afresh: %v", u.why)
+	}
+	return fmt.Sprintf("Started afresh from %s: %v", u.from, u.why)
+}
+
+// told is what the agent hears of it in its first message.
+func (u *unrestored) told() string {
+	return fmt.Sprintf(
+		"The last run's workspace could not be restored, so this run starts from %s and its unpushed work is gone.",
+		cmp.Or(u.from, "a fresh workspace"),
+	)
+}
 
 const (
 	settleFor         = 25 * time.Second
@@ -55,6 +94,8 @@ type archiver struct {
 	leftByEarlierRun bool
 	// prepared says the run reached prepare, so the workspace it keeps is left by a run of this work.
 	prepared bool
+	// unrestored is set when the run was to continue from the last run's archive but did not.
+	unrestored *unrestored
 	// moving is set while a tar restored into the host's working copy has no snapshot yet, so the next archive makes one.
 	moving bool
 }
@@ -67,6 +108,8 @@ type kept struct {
 	moving   bool
 	// leftByEarlierRun says a run of this work left the workspace, not a base, a clone or a failed restore.
 	leftByEarlierRun bool
+	// unrestored is set while no agent has heard that the last run's archive could not be restored.
+	unrestored *unrestored
 }
 
 func newArchiver(
@@ -86,9 +129,18 @@ func newArchiver(
 }
 
 func (a *archiver) keep() kept {
+	baseline := a.baseline
+	if untold(a.unrestored) != nil {
+		// The sandbox archives the workspace between runs only if a person changed it after this run.
+		now, err := archive.Fingerprint(a.space.Dir, a.leftOut)
+		if err != nil {
+			a.log.Warn("could not take the workspace's fingerprint", "error", err)
+		}
+		baseline = now
+	}
 	return kept{
-		archive: a.current, baseline: a.baseline, leftOut: a.leftOut, archives: a.archivesWorkspace(), moving: a.moving,
-		leftByEarlierRun: a.leftByEarlierRun || a.prepared,
+		archive: a.current, baseline: baseline, leftOut: a.leftOut, archives: a.archivesWorkspace(), moving: a.moving,
+		leftByEarlierRun: a.leftByEarlierRun || a.prepared, unrestored: untold(a.unrestored),
 	}
 }
 
@@ -97,7 +149,11 @@ func (a *archiver) carry(from kept) {
 	a.baseline, a.leftOut = from.baseline, from.leftOut
 	a.moving = from.moving
 	a.leftByEarlierRun = from.leftByEarlierRun
-	if from.archive != "" {
+	a.unrestored = from.unrestored
+	switch {
+	case from.unrestored != nil:
+		a.noted(restoreStep, true, "%s", from.unrestored.step())
+	case from.archive != "":
 		a.noted(restoreStep, false, "Kept the workspace this sandbox restored or the last run left in it")
 	}
 }
@@ -143,7 +199,11 @@ func (a *archiver) restored(ctx context.Context) {
 
 	restoring := a.journal.begin(ctx, restoreStep)
 	if err := a.unpacked(ctx, *stored); err != nil {
-		a.ended(ctx, restoring, true, "Started afresh: %v", err)
+		a.unrestored = &unrestored{why: err}
+		if errors.As(err, new(unfetched)) && a.host != nil {
+			a.unrestored.from = a.host.startsFrom()
+		}
+		a.ended(ctx, restoring, true, "%s", a.unrestored.step())
 		return
 	}
 
@@ -197,7 +257,8 @@ func (a *archiver) restoredByHost(stored protocol.StoredArchive) {
 		a.noted(restoreStep, false, "%v", fresh)
 		return
 	case !restored:
-		a.noted(restoreStep, true, "Started afresh: %v", err)
+		a.unrestored = &unrestored{from: a.host.startsFrom(), why: err}
+		a.noted(restoreStep, true, "%s", a.unrestored.step())
 		return
 	}
 
@@ -221,13 +282,18 @@ func (a *archiver) unpacked(ctx context.Context, stored protocol.StoredArchive) 
 	return nil
 }
 
+// unfetched is an archive that did not arrive, so the workspace is as it was before the restore.
+type unfetched struct{ error }
+
+func (u unfetched) Unwrap() error { return u.error }
+
 func unpackInto(
 	ctx context.Context, space *workspace.Workspace, through http.RoundTripper, stored protocol.StoredArchive,
 	leaveOut []string, scratch string, log *slog.Logger,
 ) error {
 	fetched, err := archive.Fetch(ctx, through, stored, scratch)
 	if err != nil {
-		return err
+		return unfetched{err}
 	}
 	defer func() {
 		if err := fetched.Remove(); err != nil {
@@ -366,6 +432,10 @@ func (a *archiver) archiveAfterReport(ctx context.Context, sandbox ArchivingSand
 }
 
 func (a *archiver) archived(ctx context.Context, calls storeCalls) (string, bool) {
+	if untold(a.unrestored) != nil {
+		return "Kept the last run's archive: no agent has heard that it could not be restored", true
+	}
+
 	leaveOut := a.rebuilt(ctx)
 
 	now, err := archive.Fingerprint(a.space.Dir, leaveOut)

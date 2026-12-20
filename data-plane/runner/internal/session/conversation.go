@@ -37,6 +37,7 @@ type conversation struct {
 	waitLimit    time.Duration
 	keepLost     func([]workspace.LostTask)
 	lost         []workspace.LostTask
+	unrestored   *unrestored
 	servers      []KeptServer
 	lease        *lease
 	log          *slog.Logger
@@ -68,7 +69,16 @@ func lostOf(items []protocol.BackgroundTask) []workspace.LostTask {
 }
 
 func (c *conversation) opening(ctx context.Context) string {
-	return unreadyNote(c.unready) + lostNote(c.lost) + serversNote(c.servers) + checkoutsNote(c.checkouts) + c.request(ctx)
+	return unrestoredNote(c.unrestored) + unreadyNote(c.unready) + lostNote(c.lost) + serversNote(c.servers) +
+		checkoutsNote(c.checkouts) + c.request(ctx)
+}
+
+// unrestoredNote tells the agent of a workspace that is not the last run's.
+func unrestoredNote(u *unrestored) string {
+	if untold(u) == nil {
+		return ""
+	}
+	return u.told() + "\n\n"
 }
 
 func lostNote(tasks []workspace.LostTask) string {
@@ -176,9 +186,17 @@ func (c *conversation) converse(ctx context.Context, prompt string) Ending {
 	var waitUntil time.Time
 
 	c.harness.Watch(func(event protocol.Event) {
+		if event.Type == protocol.EventTurnStarted && c.unrestored != nil && !c.lease.wasStopped() {
+			c.unrestored.heard.Store(true)
+		}
 		c.touches.saw(event)
 		c.journal.append(event)
 	})
+
+	// A stop while the opening was built leaves the agent unprompted.
+	if c.lease.wasStopped() {
+		return Ended()
+	}
 
 	for {
 		if note := c.touches.pending(ctx); note != "" {
