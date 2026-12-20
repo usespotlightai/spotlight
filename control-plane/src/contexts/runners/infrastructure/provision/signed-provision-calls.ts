@@ -46,6 +46,29 @@ const declinedReason = (text: string): string | null => {
   return reason.trim().slice(0, MAX_DETAIL) || null;
 };
 
+// Retry-After is a number of seconds or an HTTP date, read against the answer's own Date when it has one.
+const retryAfterMsOf = (answered: Response): number | null => {
+  const given = answered.headers.get('retry-after')?.trim();
+
+  if (given === undefined || given === '') {
+    return null;
+  }
+
+  if (/^\d+$/.test(given)) {
+    return Number(given) * 1000;
+  }
+
+  const until = Date.parse(given);
+
+  if (Number.isNaN(until)) {
+    return null;
+  }
+
+  const sent = Date.parse(answered.headers.get('date') ?? '');
+
+  return Math.max(0, until - (Number.isNaN(sent) ? Date.now() : sent));
+};
+
 export interface ProvisionSettings {
   readonly spotlightUrl: string;
   readonly guard: OutboundGuard;
@@ -151,7 +174,7 @@ export class SignedProvisionCalls implements ProvisionCallsPort {
     }
 
     if (answered.status === TOO_MANY_REQUESTS) {
-      return { outcome: 'full' };
+      return { outcome: 'full', retryAfterMs: retryAfterMsOf(answered) };
     }
 
     const reason =

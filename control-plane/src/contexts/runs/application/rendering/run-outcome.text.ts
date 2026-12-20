@@ -4,6 +4,15 @@ import {
 } from '@runs/application/contracts/github-unanswered-fetch.contract';
 import type { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 
+const counted = (count: number | null, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
+const attemptsOf = (count: number | null): string =>
+  counted(count, 'attempt', 'attempts');
+
+const triesOf = (count: number | null): string =>
+  counted(count, 'try', 'tries');
+
 export const runOutcomeText = (outcome: RunOutcome): string | null => {
   if (outcome.stopped) {
     return 'A person stopped the run.';
@@ -11,11 +20,11 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
 
   switch (outcome.failure?.code) {
     case 'unprovisioned':
-      return `No runner was provisioned after ${outcome.attempts} attempts. Last failure: ${outcome.detail}`;
+      return `No runner was provisioned after ${attemptsOf(outcome.attempts)}. Last failure: ${outcome.detail}`;
     case 'start-gate-unanswered':
-      return `No answer came on whether the run may start after ${outcome.attempts} tries. Last error: ${outcome.detail}`;
+      return `No answer came on whether the run may start after ${triesOf(outcome.attempts)}. Last error: ${outcome.detail}`;
     case 'runner-lost':
-      return `No runner finished the run after ${outcome.attempts} attempts.`;
+      return `No runner finished the run after ${attemptsOf(outcome.attempts)}.`;
     case 'unfetched': {
       const who = githubUnansweredFetch(outcome)
         ? GITHUB_UNANSWERED_CLAUSE
@@ -23,10 +32,10 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
 
       return outcome.attempts === null
         ? `${who}.`
-        : `${who} in ${outcome.attempts} tries.`;
+        : `${who} in ${triesOf(outcome.attempts)}.`;
     }
     case 'timed-out':
-      return `Sandbox stopped at the host's time limit. No runner finished the run after ${outcome.attempts} attempts.`;
+      return `Sandbox stopped at the host's time limit. No runner finished the run after ${attemptsOf(outcome.attempts)}.`;
     case undefined:
     case 'cancelled':
     case 'exited':

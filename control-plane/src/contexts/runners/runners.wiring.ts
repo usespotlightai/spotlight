@@ -180,6 +180,7 @@ import {
 import { ListSandboxKeptServersQuery } from '@runners/application/queries/sandbox-servers.queries';
 import { BaseBuilds } from '@runners/application/services/base-builds.service';
 import { DeleteRunnersOfDeletedWorkspace } from '@runners/application/services/delete-runners-of-deleted-workspace.service';
+import { FullPools } from '@runners/application/services/full-pools';
 import { HostAdmission } from '@runners/application/services/host-admission.service';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
 import { HostWarmSlots } from '@runners/application/services/host-warm-slots.service';
@@ -901,6 +902,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       TRANSACTION,
       LOGGER,
+      FullPools,
     ],
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
@@ -919,6 +921,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      fullPools: FullPools,
     ) =>
       new Runners(
         pools,
@@ -939,8 +942,11 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         ids,
         transaction,
         logger,
+        fullPools,
       ),
   },
+  // One for the process: Runners notes a 429, RunnerPools reads it as no room.
+  { provide: FullPools, useValue: new FullPools() },
   {
     provide: RUNNER_POOLS,
     inject: [
@@ -953,6 +959,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       PLATFORM_POOL,
       DrizzleRunnerHostRepository,
       CLOCK,
+      FullPools,
     ],
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
@@ -964,6 +971,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       platformPool: PlatformPoolSettings | null,
       hosts: DrizzleRunnerHostRepository,
       clock: ClockPort,
+      fullPools: FullPools,
     ) =>
       new RunnerPools(
         pools,
@@ -978,6 +986,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         },
         hosts,
         clock,
+        fullPools,
       ),
   },
   { provide: INSTALLER_ASSETS, useClass: InstallerAssets },

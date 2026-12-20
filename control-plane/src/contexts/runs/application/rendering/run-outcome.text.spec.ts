@@ -13,7 +13,16 @@ describe('runOutcomeText', () => {
       RunOutcome.unanswered('connect refused', 6),
       'No answer came on whether the run may start after 6 tries. Last error: connect refused',
     ],
+    [
+      RunOutcome.unprovisioned({ description: 'declined: no room' }, 1),
+      'No runner was provisioned after 1 attempt. Last failure: declined: no room',
+    ],
+    [
+      RunOutcome.unanswered('connect refused', 1),
+      'No answer came on whether the run may start after 1 try. Last error: connect refused',
+    ],
     [RunOutcome.lost(3), 'No runner finished the run after 3 attempts.'],
+    [RunOutcome.lost(1), 'No runner finished the run after 1 attempt.'],
     [
       RunOutcome.timedOut(3),
       "Sandbox stopped at the host's time limit. No runner finished the run after 3 attempts.",

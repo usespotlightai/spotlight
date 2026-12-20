@@ -6,6 +6,7 @@ import type {
   RunnerPoolsPort,
 } from '@runners/application/ports/runner-pools.port';
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
+import type { FullPools } from '@runners/application/services/full-pools';
 import { occupancyOf } from '@runners/application/services/pool-occupancy';
 import type { RunnerPool } from '@runners/domain/aggregates/runner-pool.aggregate';
 import type { RunnerHostRepository } from '@runners/domain/repositories/runner-host.repository';
@@ -29,6 +30,7 @@ export class RunnerPools implements RunnerPoolsPort {
     private readonly setup: PlatformSetup,
     private readonly hosts: RunnerHostRepository,
     private readonly clock: ClockPort,
+    private readonly fullPools: FullPools,
   ) {}
 
   async pulledWith(
@@ -89,6 +91,11 @@ export class RunnerPools implements RunnerPoolsPort {
   }
 
   async roomIn(poolId: string, now: Date): Promise<number | null> {
+    // A push pool that answered 429 has no room until its wait is over, so its work waits as it would at its run limit.
+    if (this.fullPools.holds(poolId, now)) {
+      return 0;
+    }
+
     const id = PoolId.of(poolId);
     const pool = await this.pools.find(id);
 
