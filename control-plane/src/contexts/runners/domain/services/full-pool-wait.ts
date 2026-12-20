@@ -9,7 +9,7 @@ const LONGEST_MS = 10 * 60_000;
 
 export const fullPoolWaitMs = (
   retryAfterMs: number | null,
-  inARow: number,
+  streak: number,
 ): number => {
   if (retryAfterMs !== null) {
     return Math.min(LONGEST_MS, Math.max(SHORTEST_MS, retryAfterMs));
@@ -17,6 +17,6 @@ export const fullPoolWaitMs = (
 
   return Math.min(
     LONGEST_GUESS_MS,
-    FIRST_MS * 2 ** Math.max(0, Math.min(inARow, 16) - 1),
+    FIRST_MS * 2 ** Math.max(0, Math.min(streak, 16) - 1),
   );
 };

@@ -46,6 +46,9 @@ const declinedReason = (text: string): string | null => {
   return reason.trim().slice(0, MAX_DETAIL) || null;
 };
 
+const HTTP_DATE =
+  /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
 // Retry-After is a number of seconds or an HTTP date, read against the answer's own Date when it has one.
 const retryAfterMsOf = (answered: Response): number | null => {
   const given = answered.headers.get('retry-after')?.trim();
@@ -58,7 +61,8 @@ const retryAfterMsOf = (answered: Response): number | null => {
     return Number(given) * 1000;
   }
 
-  const until = Date.parse(given);
+  // Only an HTTP date, as in "Sun, 20 Dec 2026 20:00:45 GMT": Date.parse also takes values such as "1.5".
+  const until = HTTP_DATE.test(given) ? Date.parse(given) : Number.NaN;
 
   if (Number.isNaN(until)) {
     return null;

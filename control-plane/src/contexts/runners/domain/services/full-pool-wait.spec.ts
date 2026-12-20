@@ -1,4 +1,4 @@
-import { fullPoolWaitMs } from '@runners/domain/services/full-pool-backoff';
+import { fullPoolWaitMs } from '@runners/domain/services/full-pool-wait';
 import { describe, expect, it } from 'vitest';
 
 describe('fullPoolWaitMs', () => {

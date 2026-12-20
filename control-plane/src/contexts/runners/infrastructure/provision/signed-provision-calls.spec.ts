@@ -376,7 +376,7 @@ describe('SignedProvisionCalls', () => {
       async () =>
         new Response('slow down', {
           status: 429,
-          headers: { 'retry-after': 'soon' },
+          headers: { 'retry-after': '1.5' },
         }),
     );
 

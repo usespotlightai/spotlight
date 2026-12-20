@@ -903,6 +903,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       LOGGER,
       FullPools,
+      CLOCK,
     ],
     useFactory: (
       pools: DrizzleRunnerPoolRepository,
@@ -922,6 +923,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       logger: LoggerPort,
       fullPools: FullPools,
+      clock: ClockPort,
     ) =>
       new Runners(
         pools,
@@ -943,6 +945,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
         fullPools,
+        clock,
       ),
   },
   // One for the process: Runners notes a 429, RunnerPools reads it as no room.

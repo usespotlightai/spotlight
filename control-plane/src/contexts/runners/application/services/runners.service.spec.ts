@@ -110,6 +110,7 @@ const running = (
     platform?: PlatformEgressSettings | null;
     platformPool?: PlatformPoolSettings | null;
     sandboxes?: readonly Sandbox[];
+    answeredAt?: Date;
   } = {},
 ) => {
   const known =
@@ -197,6 +198,7 @@ const running = (
       },
     }),
     fullPools,
+    { now: () => input.answeredAt ?? STARTED_AT, sleep: async () => {} },
   );
 
   return { service, added, saved, called, logged, hosts, fullPools };
@@ -795,20 +797,21 @@ describe('Runners', () => {
     });
 
     it('leaves a pool that said it is full alone for as long as its Retry-After says', async () => {
+      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
       const { service, fullPools } = running(aPushPool(), {
         answer: { outcome: 'full', retryAfterMs: 30_000 },
+        answeredAt: after(8_000),
       });
 
       await service.provision(request, STARTED_AT);
 
-      const after = (ms: number): Date => new Date(STARTED_AT.getTime() + ms);
-      expect(fullPools.holds(request.poolId, after(29_999))).toBe(true);
-      expect(fullPools.holds(request.poolId, after(30_000))).toBe(false);
+      expect(fullPools.holds(request.poolId, after(37_999))).toBe(true);
+      expect(fullPools.holds(request.poolId, after(38_000))).toBe(false);
     });
 
     it('stops leaving a pool alone once it accepts work', async () => {
       const { service, fullPools } = running(aPushPool());
-      fullPools.answeredFull(request.poolId, STARTED_AT, 60_000);
+      fullPools.noteFull(request.poolId, STARTED_AT, 60_000);
 
       await service.provision(request, STARTED_AT);
 

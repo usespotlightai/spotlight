@@ -354,8 +354,8 @@ describe('RunnerPools', () => {
     });
 
     it('is none while the pool waits out a 429, and back after', async () => {
-      const { pools, fullPools } = pooling(null, { pool: aPullPool() });
-      fullPools.answeredFull(POOL_ID.value, NOW, 10_000);
+      const { pools, fullPools } = pooling(null, { pool: aPushPool() });
+      fullPools.noteFull(POOL_ID.value, NOW, 10_000);
 
       await expect(pools.roomIn(POOL_ID.value, NOW)).resolves.toBe(0);
       await expect(
