@@ -143,3 +143,64 @@ func TestAPushRunnerThatCannotRegisterInTheWaitExits(t *testing.T) {
 		t.Errorf("waited %s, want about the wait", waited)
 	}
 }
+
+func TestAPushRunnerStoppedWhileRegisteringSaysItWasStopped(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	t.Cleanup(server.Close)
+
+	ctx, stop := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, stop)
+	_, err := reserved(ctx, config.Config{URL: server.URL, Token: "one-run"}, "test", nil, time.Minute, quiet)
+
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "could not register") {
+		t.Fatalf("err %v, want the stop", err)
+	}
+}
+
+func TestAPushRunnerWhoseCallsHangUntilTheWaitSaysItCouldNotRegister(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(release); server.Close() })
+
+	_, err := reserved(context.Background(), config.Config{URL: server.URL, Token: "one-run"}, "test", nil, 200*time.Millisecond, quiet)
+
+	if err == nil || !strings.Contains(err.Error(), "could not register in 200ms") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestAPushRunnerRegisteredLateClaimsInWhatIsLeftOfTheWait(t *testing.T) {
+	var probes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/runners/harnesses":
+			if probes.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_ = json.NewEncoder(w).Encode([]protocol.HarnessProbe{})
+		case "/api/runners/register":
+			_ = json.NewEncoder(w).Encode(protocol.RegisterResponse{RunnerID: "runner_9"})
+		case "/api/runners/claim":
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	started := time.Now()
+	assigned, err := reserved(context.Background(), config.Config{URL: server.URL, Token: "one-run"}, "test", nil, 4*time.Second, quiet)
+
+	if assigned != nil || err != nil {
+		t.Fatalf("assigned %+v, err %v; want no work and no error", assigned, err)
+	}
+	if waited := time.Since(started); waited > 6*time.Second {
+		t.Errorf("waited %s, want about the 4s wait in all", waited)
+	}
+}

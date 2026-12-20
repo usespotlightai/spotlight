@@ -74,8 +74,11 @@ func reserved(
 		client.Through(egress.Transport(nil))
 	}
 
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	// Only the wait running out ends the runner for lack of work; a signal stops it as before.
+	waitedOut := func() bool { return parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) }
 
 	var refused error
 	if err := retried(ctx, log, "could not register, still trying", func() error {
@@ -88,10 +91,13 @@ func reserved(
 		}
 		return err
 	}); err != nil {
-		if ctx.Err() != nil && refused != nil {
-			return nil, fmt.Errorf("could not register in %s: %w", wait, refused)
+		if !waitedOut() {
+			return nil, err
 		}
-		return nil, err
+		if refused != nil {
+			err = refused
+		}
+		return nil, fmt.Errorf("could not register in %s: %w", wait, err)
 	}
 
 	var work *protocol.ClaimResponse
@@ -106,7 +112,7 @@ func reserved(
 		return nil
 	})
 	if work == nil {
-		if ctx.Err() != nil {
+		if waitedOut() {
 			log.Info("nothing was reserved for it in time", "waited", wait)
 			return nil, nil
 		}
