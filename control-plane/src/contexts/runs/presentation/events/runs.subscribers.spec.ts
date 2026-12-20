@@ -1,4 +1,5 @@
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
+import type { QueuedRunKeys } from '@runs/application/services/queued-run-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
@@ -222,6 +223,32 @@ describe('runsSubscribers', () => {
       WorkspaceId.of('ws_1'),
       'CLAUDE_CODE_OAUTH_TOKEN',
       record.recordedAt,
+    );
+  });
+
+  it('keys the queued runs of a workspace with the harness keys it holds once a secret changes (R11-P2-129)', async () => {
+    const keyChanged = vi.fn(async () => {});
+    const keying = runsSubscribers(
+      partial<Parameters<typeof runsSubscribers>[0]>({
+        queuedRunKeys: partial<QueuedRunKeys>({ keyChanged }),
+      }),
+    ).find(
+      (each) =>
+        each.name === 'runs.key-queued-runs-with-the-harness-keys-held-now',
+    );
+    const changed: SecretChangedIntegrationEvent = {
+      kind: SECRET_CHANGED,
+      workspaceId: 'ws_1',
+      name: 'CLAUDE_CODE_OAUTH_TOKEN',
+      action: 'deleted',
+    };
+
+    await keying?.handle(changed, anOutboxRecord());
+
+    expect(keying?.kinds).toEqual(['secrets.secret-changed.v1']);
+    expect(keyChanged).toHaveBeenCalledWith(
+      WorkspaceId.of('ws_1'),
+      'CLAUDE_CODE_OAUTH_TOKEN',
     );
   });
 

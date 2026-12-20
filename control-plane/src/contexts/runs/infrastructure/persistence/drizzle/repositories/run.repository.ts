@@ -276,6 +276,28 @@ export class DrizzleRunRepository implements RunRepository {
     return rows.map(toRun);
   }
 
+  async queuedOnHarnesses(
+    workspaceId: WorkspaceId,
+    harnesses: readonly HarnessId[],
+  ): Promise<readonly Run[]> {
+    if (harnesses.length === 0) {
+      return [];
+    }
+
+    const rows = await this.selected().where(
+      and(
+        eq(run.workspaceId, workspaceId.value),
+        eq(run.state, 'queued'),
+        inArray(
+          run.harness,
+          harnesses.map((each) => each.value),
+        ),
+      ),
+    );
+
+    return rows.map(toRun);
+  }
+
   async queuedFirstRuns(
     workspaceId: WorkspaceId,
     page: {

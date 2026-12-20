@@ -310,6 +310,7 @@ import { ProvisionFailureMarks } from '@runs/application/services/provision-fail
 import { ProvisionFailures } from '@runs/application/services/provision-failures.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { PurgeRunConnections } from '@runs/application/services/purge-run-connections.service';
+import { QueuedRunKeys } from '@runs/application/services/queued-run-keys.service';
 import { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { RecordMissingRunUsage } from '@runs/application/services/record-missing-run-usage.service';
 import { RemoveReleasedArchives } from '@runs/application/services/remove-released-archives.service';
@@ -537,6 +538,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     inject: [RUN_REPOSITORY, WORKING_COPY_STORE_SOURCES],
     useFactory: (runs: RunRepository, sources: WorkingCopyStoreSourcesPort) =>
       new QueuedRunStores(runs, sources),
+  },
+
+  {
+    provide: QueuedRunKeys,
+    inject: [RUN_REPOSITORY, HeldHarnessKeys],
+    useFactory: (runs: RunRepository, harnessKeys: HeldHarnessKeys) =>
+      new QueuedRunKeys(runs, harnessKeys),
   },
 
   {
@@ -852,6 +860,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RUN_STREAM,
       QueuedRunStores,
       HarnessHolds,
+      QueuedRunKeys,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -870,6 +879,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       stream: RunStreamPort,
       queuedRunStores: QueuedRunStores,
       harnessHolds: HarnessHolds,
+      queuedRunKeys: QueuedRunKeys,
     ) => {
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
@@ -887,6 +897,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
           usages,
           queuedRunStores,
           harnessHolds,
+          queuedRunKeys,
         }),
       );
       return true;

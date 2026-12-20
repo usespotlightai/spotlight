@@ -74,6 +74,16 @@ describe('HeldHarnessKeys', () => {
     expect(namesIn).not.toHaveBeenCalled();
   });
 
+  it('names the harnesses that take a secret as their key', () => {
+    const { subject } = held([]);
+
+    expect(subject.keyedBy('ANTHROPIC_API_KEY')).toEqual([
+      HarnessId.of('claude-code'),
+      HarnessId.of('opencode'),
+    ]);
+    expect(subject.keyedBy('LINEAR_API_KEY')).toEqual([]);
+  });
+
   it('names the keys of every harness in the catalogue, held or not', () => {
     expect(held([]).subject.names()).toEqual([
       'ANTHROPIC_API_KEY',
