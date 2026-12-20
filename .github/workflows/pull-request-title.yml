@@ -6,7 +6,7 @@ name: Pull request title
 # The description says which issue the pull request closes, as in "Fixes #123".
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
