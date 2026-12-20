@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/config"
@@ -118,5 +119,27 @@ func TestReportsTheHarnessesItFindsInItsImage(t *testing.T) {
 	}
 	if reported.Release != "v0.3.0" || len(reported.Harnesses) != 1 || reported.Harnesses[0].ID != "sh" {
 		t.Errorf("reported %+v", reported)
+	}
+}
+
+func TestAPushRunnerThatCannotRegisterInTheWaitExits(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// What a runner gets through an egress that does not know its sandbox.
+		w.WriteHeader(http.StatusProxyAuthRequired)
+		_, _ = w.Write([]byte("Egress does not know this sandbox."))
+	}))
+	t.Cleanup(server.Close)
+
+	started := time.Now()
+	assigned, err := reserved(context.Background(), config.Config{URL: server.URL, Token: "one-run"}, "test", nil, 300*time.Millisecond, quiet)
+
+	if assigned != nil || err == nil || !strings.Contains(err.Error(), "could not register in 300ms") {
+		t.Fatalf("assigned %+v, err %v", assigned, err)
+	}
+	if !strings.Contains(err.Error(), "Egress does not know this sandbox.") {
+		t.Errorf("err %v, want the last refusal", err)
+	}
+	if waited := time.Since(started); waited > 2*time.Second {
+		t.Errorf("waited %s, want about the wait", waited)
 	}
 }
