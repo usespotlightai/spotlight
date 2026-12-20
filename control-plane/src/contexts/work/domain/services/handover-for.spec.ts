@@ -682,7 +682,7 @@ describe('HandoverFor.outcome of a run the usage limit kept stopping', () => {
   });
 });
 
-describe('HandoverFor.outcome of a run whose credential the model provider kept rejecting', () => {
+describe('HandoverFor.outcome of a run whose credential the model provider rejected', () => {
   const handover = HandoverFor.outcome(
     RunResult.of({
       exitCode: 1,

@@ -3,7 +3,7 @@ import { RunResult } from '@work/domain/value-objects/run-result.vo';
 import { describe, expect, it } from 'vitest';
 
 describe('ChatRunFailure', () => {
-  it('tells the person to fix a credential the model provider kept rejecting, not the harness’s own words (R11-P3-14)', () => {
+  it('tells the person to fix a credential the model provider rejected, not the harness’s own words (R11-P3-14)', () => {
     expect(
       ChatRunFailure.of(
         RunResult.of({
