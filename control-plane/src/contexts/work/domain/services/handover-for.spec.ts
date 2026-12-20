@@ -695,7 +695,7 @@ describe('HandoverFor.outcome of a run whose credential the model provider kept 
 
   it('says in one sentence what to fix, not the harness’s own words (R11-P3-14)', () => {
     expect(handover.body.value).toBe(
-      'The model provider kept rejecting the runner’s credential; fix it, then answer the task to try again.',
+      'The model provider rejected the runner’s credential; fix it, then answer the task to try again.',
     );
     expect(handover.kind === 'review' && handover.failure?.code).toBe(
       'credential-rejected',

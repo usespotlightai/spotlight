@@ -23,6 +23,7 @@ import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -317,6 +318,45 @@ describe('the turn of a run that holds it', () => {
       ).toBe(run);
       expect(run.keep(RunAttempt.of(RUN, 1), NOW)).toBe(run);
       expect(run.finished(RunAttempt.of(RUN, 1))).toBe(run);
+    });
+
+    it('wears on its new attempt the harness keys its workspace holds now, or those it wore when its own sandbox variables name them (R11-P2-129)', () => {
+      const keys = [SecretName.of('CLAUDE_CODE_OAUTH_TOKEN')];
+      const naming = quiet(
+        Run.enqueue({
+          id: RUN,
+          workspaceId: WORKSPACE,
+          harness: HarnessId.of('dev'),
+          ...orderedFor.holdingTurn('task_1', 0),
+          spec: RunSpec.of({
+            command: { executable: 'sh', args: [] },
+            briefing: 'Fix the queue.',
+            handover: { options: [], noteLimit: 0 },
+            resume: {},
+            sandboxEnv: [
+              { variable: 'CLAUDE_CODE_OAUTH_TOKEN', secret: 'DEV_KEY' },
+            ],
+          }),
+        }).claim(claimer(RUNNER), NOW),
+      )
+        .reportTurn(RUNNER, CLEAN, ASKED, NOW)
+        .keep(RunAttempt.of(RUN, 1), NOW);
+
+      const resume = (run: Run) =>
+        run.resumed(
+          RunAttempt.of(RUN, 1),
+          'answered',
+          [],
+          NOW,
+          undefined,
+          false,
+          keys,
+        );
+
+      expect(resume(kept()).injectsSecrets).toBe(true);
+      expect(resume(kept()).state).toBe('queued');
+      expect(resume(naming).state).toBe('queued');
+      expect(resume(naming).spec.harnessKeys).toEqual([]);
     });
 
     it('checks out on its new attempt the repositories its line gained, beside the ones it has', () => {

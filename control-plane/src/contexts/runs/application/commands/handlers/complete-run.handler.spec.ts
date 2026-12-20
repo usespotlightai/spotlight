@@ -389,6 +389,35 @@ describe('CompleteRunHandler', () => {
     },
   );
 
+  it('frees the probe and fails the run a hold let through when the credential rejected was its runner’s own (R11-P2-129)', async () => {
+    const saved: Run[] = [];
+    const struck: string[] = [];
+    const unprobed: string[] = [];
+
+    await completing(async (run) => void saved.push(run), {
+      heldKeys: ['CLAUDE_CODE_OAUTH_TOKEN'],
+      holds: partial<HarnessHolds>({
+        isRetryProbe: async () => true,
+        struck: async (_at, cause) => void struck.push(cause),
+        unprobedBy: async (run) => void unprobed.push(run.id.value),
+        ranPast: async () => {},
+      }),
+    }).execute(
+      new CompleteRunCommand(
+        'run_1',
+        'runner_1',
+        1,
+        'failed',
+        'Authentication required: Failed to authenticate. API Error: 401 Invalid bearer token',
+      ),
+    );
+
+    expect(struck).toEqual([]);
+    expect(unprobed).toEqual(['run_1']);
+    expect(saved[0]?.state).toBe('failed');
+    expect(saved[0]?.retryProbeAttempts).toEqual([]);
+  });
+
   it('lifts a hold the run let through when it ends past the limit (R11-P3-4)', async () => {
     const ranPast: string[] = [];
 

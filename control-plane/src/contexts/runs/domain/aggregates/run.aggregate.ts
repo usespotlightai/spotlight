@@ -22,6 +22,7 @@ import { RunUnclaimed } from '@runs/domain/events/run-unclaimed.event';
 import { RunUnfetched } from '@runs/domain/events/run-unfetched.event';
 import { RunUsageLimited } from '@runs/domain/events/run-usage-limited.event';
 import { InvalidRunOrderError } from '@runs/domain/exceptions/invalid-run-order.error';
+import { InvalidRunSpecError } from '@runs/domain/exceptions/invalid-run-spec.error';
 import { InvalidRunTransitionError } from '@runs/domain/exceptions/invalid-run-transition.error';
 import { InvalidStartingPointError } from '@runs/domain/exceptions/invalid-starting-point.error';
 import { RunActsOnlyOnItselfError } from '@runs/domain/exceptions/run-acts-only-on-itself.error';
@@ -1183,7 +1184,7 @@ export class Run extends EventRecorder {
     if (
       outcome.failure?.code === 'usage-limited' ||
       (outcome.failure?.code === 'credential-rejected' &&
-        !this.rejectedOwnKey(workspaceHoldsKey))
+        !this.usedItsOwnKey(workspaceHoldsKey))
     ) {
       return this.afterTheHold(by, outcome, report, now, retryProbe);
     }
@@ -1417,6 +1418,7 @@ export class Run extends EventRecorder {
     now: Date,
     tools: RunToolChange = NO_TOOL_CHANGE,
     pullRequestOpened = false,
+    harnessKeys: readonly SecretName[] | null = null,
   ): Run {
     const turn = attempt === null ? this.turn : this.turnAt(attempt);
 
@@ -1441,7 +1443,8 @@ export class Run extends EventRecorder {
       .withToolChange(
         this.ordered.policy.actsBeyondItself ? tools : NO_TOOL_CHANGE,
       );
-    const spec = pullRequestOpened ? joined.withPullRequestOpened() : joined;
+    const opened = pullRequestOpened ? joined.withPullRequestOpened() : joined;
+    const spec = harnessKeys === null ? opened : Run.keyed(opened, harnessKeys);
     const resumed = this.with({ spec }).backOnTheQueue('resume', now);
 
     resumed.record(new RunResumed(this.id, this.workspaceId));
@@ -1455,20 +1458,21 @@ export class Run extends EventRecorder {
     return resumed;
   }
 
-  /** A queued run wears the harness keys its workspace holds when it goes back on the queue, so a resume after the workspace took or dropped a key is placed and keyed as a new run would be (R11-P2-129). */
-  wearingHarnessKeys(keys: readonly SecretName[]): Run {
-    if (this.state !== 'queued') {
-      return this;
-    }
-
-    const spec = this.spec.wearingHarnessKeys(keys);
-
-    return spec === this.spec ? this : this.with({ spec });
+  /** Whether a rejected credential was the runner's own and not one every run of the harness shares: the workspace holds a harness key that this run did not wear, so its runner signed in with a key of its own or none. Such a rejection fails the run alone and holds no harness (R11-P2-129). */
+  usedItsOwnKey(workspaceHoldsKey: boolean): boolean {
+    return workspaceHoldsKey && this.spec.harnessKeys.length === 0;
   }
 
-  /** Whether a rejected credential was the runner's own and not one every run of the harness shares: the workspace holds a harness key that this run did not wear, so its runner signed in with a key of its own or none. Such a rejection fails the run alone and holds no harness (R11-P2-129). */
-  rejectedOwnKey(workspaceHoldsKey: boolean): boolean {
-    return workspaceHoldsKey && this.spec.harnessKeys.length === 0;
+  // A resumed run wears the harness keys its workspace holds now, as a new run would, so it is placed and keyed for them (R11-P2-129). Keys its own sandbox variables already name leave it with the keys it wore.
+  private static keyed(spec: RunSpec, keys: readonly SecretName[]): RunSpec {
+    try {
+      return spec.wearingHarnessKeys(keys);
+    } catch (error) {
+      if (error instanceof InvalidRunSpecError) {
+        return spec;
+      }
+      throw error;
+    }
   }
 
   finished(attempt: RunAttempt): Run {

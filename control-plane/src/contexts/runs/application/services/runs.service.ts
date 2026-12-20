@@ -206,16 +206,15 @@ export class Runs implements RunsPort {
     const toolChange = RunSpecMapper.toolChange(tools);
     const harnessKeys = await this.harnessKeysNowOf(runId);
     const decided = await this.decided(runId, (run) => {
-      const resumed = run
-        .resumed(
-          attempt === null ? null : RunAttempt.reported(runId, attempt),
-          because,
-          checkouts,
-          this.clock.now(),
-          toolChange,
-          pullRequestOpened,
-        )
-        .wearingHarnessKeys(harnessKeys);
+      const resumed = run.resumed(
+        attempt === null ? null : RunAttempt.reported(runId, attempt),
+        because,
+        checkouts,
+        this.clock.now(),
+        toolChange,
+        pullRequestOpened,
+        harnessKeys,
+      );
 
       return {
         run: resumed,

@@ -20,7 +20,7 @@ export const ChatRunFailure = {
 
     if (result.failure.code === 'credential-rejected') {
       return ChatMessageBody.of(
-        'The model provider kept rejecting the runner’s credential; fix it, then send again.',
+        'The model provider rejected the runner’s credential; fix it, then send again.',
       );
     }
 

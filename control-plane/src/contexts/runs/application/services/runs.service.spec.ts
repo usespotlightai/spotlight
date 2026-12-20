@@ -584,6 +584,27 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
     },
   );
 
+  it('leaves a run already back on the queue as it is when the same resume comes again, also after the workspace took a key (R11-P2-129)', async () => {
+    const held: string[] = [];
+    const { runs, stored } = inMemory(held);
+    await runs.enqueue(ORDER);
+    held.push('CLAUDE_CODE_OAUTH_TOKEN');
+    const queued = storedRun(stored, 'run_1');
+
+    expect(
+      await runs.resume(
+        RunId.of('run_1'),
+        1,
+        'answered',
+        [],
+        { removed: [], added: [] },
+        false,
+      ),
+    ).toBe('not-resumed');
+    expect(storedRun(stored, 'run_1')).toBe(queued);
+    expect(storedRun(stored, 'run_1').injectsSecrets).toBe(false);
+  });
+
   it('cancels a queued run and says what it was', async () => {
     const { runs, stored } = inMemory();
     await runs.enqueue(ORDER);

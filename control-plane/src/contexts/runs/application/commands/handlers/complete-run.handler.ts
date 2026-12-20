@@ -147,7 +147,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     }
     if (code === 'credential-rejected') {
       // A key every run of the harness shares holds the harness; a runner's own key, where the workspace holds one, fails its run alone (R11-P2-129).
-      await (run.rejectedOwnKey(workspaceHoldsKey)
+      await (run.usedItsOwnKey(workspaceHoldsKey)
         ? this.holds.unprobedBy(run)
         : this.holds.struck(run, 'rejected-credential', null, now));
       return;

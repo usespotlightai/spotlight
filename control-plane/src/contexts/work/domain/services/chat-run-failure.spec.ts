@@ -14,7 +14,7 @@ describe('ChatRunFailure', () => {
         }),
       )?.value,
     ).toBe(
-      'The model provider kept rejecting the runner’s credential; fix it, then send again.',
+      'The model provider rejected the runner’s credential; fix it, then send again.',
     );
   });
 });
