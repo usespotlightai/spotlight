@@ -1480,7 +1480,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     RecordEgressRefusalCommand,
     RecordEgressRefusalHandler,
-    [RUNNER_EGRESS, CLOCK],
+    [RUNNER_EGRESS, CLOCK, LOGGER],
   ),
 
   ...bindQueryHandler(ActiveRunsQuery, ActiveRunsHandler, [

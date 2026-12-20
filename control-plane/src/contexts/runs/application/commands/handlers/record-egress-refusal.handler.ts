@@ -1,10 +1,10 @@
 import type { RunnerEgressPort } from '@runners/application/ports/runner-egress.port';
 import type { RecordEgressRefusalCommand } from '@runs/application/commands/egress.commands';
-import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
-// A runner behind an egress that Spotlight refuses never claims its work. The refusal is kept with that runner, so that the provision that expires can say why.
+// A runner behind an egress that Spotlight refuses never claims its work. The refusal is kept with that runner, so that the provision that expires can say why. Keeping it is best effort: the egress is refused whether or not it is kept.
 export class RecordEgressRefusalHandler implements CommandHandlerPort<
   RecordEgressRefusalCommand,
   void
@@ -12,6 +12,7 @@ export class RecordEgressRefusalHandler implements CommandHandlerPort<
   constructor(
     private readonly egress: RunnerEgressPort,
     private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async execute(command: RecordEgressRefusalCommand): Promise<void> {
@@ -30,7 +31,10 @@ export class RecordEgressRefusalHandler implements CommandHandlerPort<
         await this.egress.refused(command.proxyCredential, now);
       }
     } catch (error) {
-      rethrowAsApplicationError(error);
+      this.logger.error(
+        { err: error },
+        'Spotlight refused an egress but could not keep the refusal with its runner, so an expired provision will not say why',
+      );
     }
   }
 }
