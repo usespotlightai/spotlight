@@ -128,7 +128,7 @@ const WAIT_REASONS: Readonly<
 const imageWords = (image: string | null): string =>
   image === null
     ? WAIT_REASONS['hosts-pull']
-    : `No online host can start its image ${formatImage(image)}; Runners shows why.`;
+    : `No online host can start this run's image ${formatImage(image)}. Runners shows why.`;
 
 export const waitReason = (
   run: Pick<Run, 'state' | 'waiting'>,

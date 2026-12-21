@@ -21,14 +21,17 @@ export interface PoolOnOffer extends Offer {
   readonly platform: boolean;
 }
 
+// The images that the online hosts of a host offer report but none of them can start. ByDefault names their default image when none of them can start that.
+export interface UnstartableImages {
+  readonly images: readonly RunnerImage[];
+  readonly byDefault: RunnerImage | null;
+}
+
 // What the hosts of a pull pool or a trust can take. Hosts pull their runners, so Spotlight never chooses a host offer. Quiet is set while none of its hosts reports in, as Runners decides it.
 export interface HostOffer extends Offer {
   readonly quiet: QuietHosts | null;
-  // The images its online hosts report but none of them can start. ByDefault names its default image when none of them can start that.
-  readonly unstartable: {
-    readonly images: readonly RunnerImage[];
-    readonly byDefault: RunnerImage | null;
-  };
+  // The images its online hosts report but none of them can start.
+  readonly unstartable: UnstartableImages;
 }
 
 // The image of the work that no online host of the offer can start, or null when one can or Spotlight can't tell. Work that names no image runs the host's default image.

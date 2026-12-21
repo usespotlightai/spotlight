@@ -52,6 +52,41 @@ describe('UnstartableImages.of', () => {
     ).toEqual({ images: [RunnerImage.of(LOCAL)], byDefault: null });
   });
 
+  it('names nothing for an online host that reports no images', () => {
+    expect(
+      UnstartableImages.of(
+        [aNamedHost('dev-host', { images: [] })],
+        minutesAfter(1),
+      ),
+    ).toEqual({ images: [], byDefault: null });
+  });
+
+  it('names the default image of the first online host when none of them can start its own, and none while one can', () => {
+    const other = 'ghcr.io/acme/runner:other';
+
+    expect(
+      UnstartableImages.of(
+        [
+          aNamedHost('dev-host', { images: [missing(LOCAL, true)] }),
+          aNamedHost('ci-host', { images: [missing(other, true)] }),
+        ],
+        minutesAfter(1),
+      ),
+    ).toEqual({
+      images: [RunnerImage.of(LOCAL), RunnerImage.of(other)],
+      byDefault: RunnerImage.of(LOCAL),
+    });
+    expect(
+      UnstartableImages.of(
+        [
+          aNamedHost('dev-host', { images: [missing(LOCAL, true)] }),
+          aNamedHost('ci-host', { images: [serving(other, true)] }),
+        ],
+        minutesAfter(1),
+      ),
+    ).toEqual({ images: [RunnerImage.of(LOCAL)], byDefault: null });
+  });
+
   it('names nothing when no host is online, as Spotlight can’t tell what a host could start', () => {
     expect(
       UnstartableImages.of(

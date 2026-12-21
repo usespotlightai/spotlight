@@ -314,7 +314,7 @@ describe('waitReason', () => {
         },
       }),
     ).toBe(
-      'No online host can start its image spotlight-runner:local; Runners shows why.',
+      "No online host can start this run's image spotlight-runner:local. Runners shows why.",
     );
     expect(
       waitReason({
