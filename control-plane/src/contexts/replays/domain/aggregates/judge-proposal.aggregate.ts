@@ -658,10 +658,14 @@ export class JudgeProposal {
     return this.state.stage === 'held';
   }
 
-  // A claim for what people send work back for, tried on replays and declined as no better, under this live config (R11-P3-17).
-  declinedClaimUnder(
-    fingerprint: StationFingerprint,
-    rubricVersion: RubricVersion | null,
+  // A claim for what people send work back for, tried on the replay of the station's current reading and declined as no better (R11-P3-17); a later reading is new evidence, so an older decline does not count.
+  declinedClaimOn(
+    reading: {
+      readonly replayId: ReplayId;
+      readonly fingerprint: StationFingerprint;
+      readonly rubricVersion: RubricVersion | null;
+    },
+    standard: CalibrationStandard,
   ): DeclinedJudgeClaim | null {
     const { stage, declined, added, hardened, concludedAt, before, after } =
       this.state;
@@ -670,9 +674,18 @@ export class JudgeProposal {
       declined === 'no-better' &&
       added.length + hardened.length > 0 &&
       concludedAt !== null &&
-      fingerprint.equals(this.state.fingerprint) &&
-      rubricVersion === this.state.rubricVersion
-      ? { at: concludedAt, result: declinedClaimResultOf(before, after) }
+      reading.replayId.equals(this.state.replayId) &&
+      reading.fingerprint.equals(this.state.fingerprint) &&
+      reading.rubricVersion === this.state.rubricVersion
+      ? {
+          at: concludedAt,
+          claims: [...added, ...hardened].map((each) => each.claim),
+          result: declinedClaimResultOf(
+            before,
+            after,
+            standard.maxSentBackSuccess,
+          ),
+        }
       : null;
   }
 

@@ -719,7 +719,11 @@ describe('a judge draft a person takes (R11-P2-93, R11-P2-97)', () => {
 });
 
 describe('a judge claim Spotlight tried and declined (R11-P3-17)', () => {
-  const LIVE = StationFingerprint.of('a'.repeat(64));
+  const READING = {
+    replayId: ReplayId.of('replay_1'),
+    fingerprint: StationFingerprint.of('a'.repeat(64)),
+    rubricVersion: null,
+  };
   const WORSE = figuresOf({
     runs: 10,
     succeeded: 5,
@@ -735,9 +739,10 @@ describe('a judge claim Spotlight tried and declined (R11-P3-17)', () => {
     expect(
       started()
         .declinedAs('no-better', { before: FIGURES, after: WORSE }, AT)
-        .declinedClaimUnder(LIVE, null),
+        .declinedClaimOn(READING, STANDARD),
     ).toEqual({
       at: AT,
+      claims: [CHANGELOG],
       result: {
         kind: 'accepted-worse',
         succeeded: 5,
@@ -748,32 +753,49 @@ describe('a judge claim Spotlight tried and declined (R11-P3-17)', () => {
     });
   });
 
-  it('says what the judge still passed while accepted work held', () => {
+  it('says what the judge still passed while accepted work held, only while that is over the bar', () => {
     expect(
       started()
         .declinedAs('no-better', { before: FIGURES, after: FIGURES }, AT)
-        .declinedClaimUnder(LIVE, null)?.result,
+        .declinedClaimOn(READING, STANDARD)?.result,
     ).toEqual({ kind: 'sent-back-passed', passed: 9, runs: 10 });
+    expect(
+      started()
+        .declinedAs('no-better', { before: FIGURES, after: TOWARD_LIVE }, AT)
+        .declinedClaimOn(READING, STANDARD),
+    ).toEqual({ at: AT, claims: [CHANGELOG], result: null });
   });
 
-  it('counts only a no-better decline that added or hardened a claim, under the live config', () => {
+  it('counts only a no-better decline that added or hardened a claim, on the current reading', () => {
     const declined = started().declinedAs('no-better', null, AT);
 
-    expect(declined.declinedClaimUnder(LIVE, null)).toEqual({
+    expect(declined.declinedClaimOn(READING, STANDARD)).toEqual({
       at: AT,
+      claims: [CHANGELOG],
       result: null,
     });
     expect(
-      declined.declinedClaimUnder(StationFingerprint.of('b'.repeat(64)), null),
+      declined.declinedClaimOn(
+        { ...READING, replayId: ReplayId.of('replay_2') },
+        STANDARD,
+      ),
     ).toBeNull();
     expect(
-      started().declinedAs('unjudged', null, AT).declinedClaimUnder(LIVE, null),
+      declined.declinedClaimOn(
+        { ...READING, fingerprint: StationFingerprint.of('b'.repeat(64)) },
+        STANDARD,
+      ),
+    ).toBeNull();
+    expect(
+      started()
+        .declinedAs('unjudged', null, AT)
+        .declinedClaimOn(READING, STANDARD),
     ).toBeNull();
     expect(
       started({ added: false, tightened: true })
         .declinedAs('no-better', null, AT)
-        .declinedClaimUnder(LIVE, null),
+        .declinedClaimOn(READING, STANDARD),
     ).toBeNull();
-    expect(started().declinedClaimUnder(LIVE, null)).toBeNull();
+    expect(started().declinedClaimOn(READING, STANDARD)).toBeNull();
   });
 });

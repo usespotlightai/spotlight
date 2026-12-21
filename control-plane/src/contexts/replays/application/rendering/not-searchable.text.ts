@@ -85,6 +85,16 @@ const offLiveFigure = (
   }
 };
 
+// The drafted claim for the sent-back side is one Spotlight already tried and declined, so it is not proposed again (R11-P3-17).
+const triedAlready = (
+  draft: JudgeDraftFacts,
+  declined: DeclinedJudgeClaim | null,
+): boolean => {
+  const claim = draft.draft.sentBack?.claim ?? null;
+
+  return claim !== null && declined !== null && declined.claims.includes(claim);
+};
+
 // Each figure that fell short, then what Spotlight drafted for it (R11-P2-93, R11-P2-97).
 const figureSentences = (
   reason: OffLive,
@@ -97,7 +107,12 @@ const figureSentences = (
     ? [declinedClaimSaid(declined)]
     : []),
   ...(draft && shortfall !== 'discordance'
-    ? judgeDraftSentences(draft, shortfall)
+    ? judgeDraftSentences(
+        shortfall === 'sent-back' && triedAlready(draft, declined)
+          ? { ...draft, proposable: false }
+          : draft,
+        shortfall,
+      )
     : []),
 ];
 

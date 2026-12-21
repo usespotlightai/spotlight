@@ -423,26 +423,39 @@ export class JudgeProposals implements PendingJobsPort {
     };
   }
 
-  // The newest claim for what people send work back for that Spotlight tried at the station and declined, under its live config (R11-P3-17); null while there is none.
+  // The newest claim for what people send work back for that Spotlight tried on the station's current reading off live and declined (R11-P3-17); null while there is none.
   async declinedClaim(set: ReplaySet): Promise<DeclinedJudgeClaim | null> {
     if (!this.enabled) {
       return null;
     }
 
     const { station } = set;
-    const [live, declined] = await Promise.all([
-      this.configs.live(station.lineId, station.stationId),
-      this.proposals.declinedAt(station.stationId),
-    ]);
+    const status = await this.calibrations.statusOf(set);
 
-    if (!live) {
+    if (status?.kind !== 'off-live' || status.measuring) {
       return null;
     }
 
+    const { calibration } = status;
+    const live = await this.configs.live(station.lineId, station.stationId);
+
+    if (
+      !live ||
+      !live.fingerprint.equals(calibration.fingerprint) ||
+      live.scoring.rubricVersion !== calibration.rubricVersion
+    ) {
+      return null;
+    }
+
+    const declined = await this.proposals.noBetterOn(
+      station.stationId,
+      calibration.replayId,
+    );
+
     for (const each of declined) {
-      const tried = each.declinedClaimUnder(
-        live.fingerprint,
-        live.scoring.rubricVersion,
+      const tried = each.declinedClaimOn(
+        calibration,
+        this.calibrations.standard,
       );
 
       if (tried) {

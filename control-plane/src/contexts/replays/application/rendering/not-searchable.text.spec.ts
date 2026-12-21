@@ -330,6 +330,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     it('says the claim was declined, and why, in place of asking for one', () => {
       const { todo } = notSearchableText(LOOSE_ONLY, null, false, null, {
         at,
+        claims: [],
         result: {
           kind: 'accepted-worse',
           succeeded: 2,
@@ -349,6 +350,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       expect(
         notSearchableText(LOOSE_ONLY, null, false, null, {
           at,
+          claims: [],
           result: { kind: 'sent-back-passed', passed: 9, runs: 17 },
         }).todo,
       ).toContain(
@@ -363,7 +365,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
           null,
           false,
           null,
-          { at, result: null },
+          { at, claims: [], result: null },
         ).todo,
       ).toBe(
         'The judge passes work people sent back (it passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. Two replays of a task disagree on 50% of tasks. Maximum: 20%. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work. Then start a calibration again.',
@@ -688,6 +690,26 @@ describe('what Spotlight drafts for a person to take instead of a judge search (
       proposable: true,
       proposed: null,
     });
+  });
+
+  it('does not propose a drafted claim Spotlight already tried and declined (R11-P3-17)', () => {
+    const at = new Date('2027-01-09T19:56:00Z');
+    const said = notSearchableText(LOOSE, null, false, loose(), {
+      at,
+      claims: [CLAIM],
+      result: null,
+    });
+
+    expect(said.todo).toBe(
+      `The judge passes work people sent back (it passed 15 of 27 runs people sent back, as they received them; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. People sent back 2 of these 3 runs for “${SPEC.summary}”.`,
+    );
+    expect(
+      notSearchableText(LOOSE, null, false, loose(), {
+        at,
+        claims: ['Another claim.'],
+        result: null,
+      }).todo,
+    ).toContain(`Propose the must-hold claim “${CLAIM}” to fail them.`);
   });
 
   it('keeps the fix by hand when no claim could be drafted, and still names the runs', () => {

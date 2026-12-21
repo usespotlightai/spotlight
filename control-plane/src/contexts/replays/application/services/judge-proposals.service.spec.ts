@@ -41,7 +41,6 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
-import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -442,14 +441,20 @@ describe('JudgeProposals names a judge claim it already tried and declined at th
     sentBackTasks: 13,
   });
   const AFTER = { ...FIGURES, succeeded: 2, success: 2 / 8 };
+  const CLAIM =
+    'The change updates the hand-written API spec file (openapi.yaml) for the changed endpoints.';
 
-  const declined = (id: string, at: Date, fingerprint = FINGERPRINT) =>
+  const declined = (
+    id: string,
+    at: Date,
+    { replay = 'replay_live', fingerprint = FINGERPRINT } = {},
+  ) =>
     JudgeProposal.start({
       id: JudgeProposalId.of(id),
       station: STATION,
       stationKey: 'implementation',
       setId: SET.id,
-      replayId: ReplayId.of('replay_live'),
+      replayId: ReplayId.of(replay),
       seedCandidateId: LIVE.id,
       fingerprint,
       rubricVersion: LIVE.scoring.rubricVersion,
@@ -458,14 +463,7 @@ describe('JudgeProposals names a judge claim it already tried and declined at th
       passThreshold: 1,
       mustHold: [],
       hardened: [],
-      added: [
-        {
-          claim:
-            'The branch leaves the CHANGELOG.md Unreleased section merging cleanly.',
-          themes: [],
-          mustHold: true,
-        },
-      ],
+      added: [{ claim: CLAIM, themes: [], mustHold: true }],
       removed: [],
       tightened: [],
       kept: [],
@@ -475,21 +473,29 @@ describe('JudgeProposals names a judge claim it already tried and declined at th
       createdAt: NOW,
     }).declinedAs('no-better', { before: FIGURES, after: AFTER }, at);
 
-  it('finds the newest one under the live config', async () => {
-    const earlier = new Date(NOW.getTime() - 3_600_000);
+  // The live config's reading passes sent-back work: off live on that side.
+  const offLiveOnSentBack = async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
 
-    await memory.proposalRepository.add(declined('proposal_old', earlier));
-    await memory.proposalRepository.add(declined('proposal_new', NOW));
-    await memory.proposalRepository.add(
-      declined(
-        'proposal_other_config',
-        new Date(NOW.getTime() + 60_000),
-        StationFingerprint.of('b'.repeat(64)),
-      ),
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
     );
+    await ownWorkJudged(sentBack, sentBack.slice(1));
+  };
+
+  it('finds the newest one on the replay of the current reading', async () => {
+    await offLiveOnSentBack();
+    await memory.proposalRepository.add(
+      declined('proposal_old', new Date(NOW.getTime() - 3_600_000)),
+    );
+    await memory.proposalRepository.add(declined('proposal_new', NOW));
 
     expect(await proposals().declinedClaim(SET)).toEqual({
       at: NOW,
+      claims: [CLAIM],
       result: {
         kind: 'accepted-worse',
         succeeded: 2,
@@ -500,7 +506,23 @@ describe('JudgeProposals names a judge claim it already tried and declined at th
     });
   });
 
-  it('names none while Spotlight declined no claim at the station', async () => {
+  it('names nothing for a decline on an older replay of the same config, which the new reading is fresh evidence against', async () => {
+    await offLiveOnSentBack();
+    await memory.proposalRepository.add(
+      declined('proposal_older_replay', NOW, { replay: 'replay_older' }),
+    );
+
+    expect(await proposals().declinedClaim(SET)).toBeNull();
+  });
+
+  it('names nothing while replays track live runs, or while Spotlight declined no claim', async () => {
+    await memory.proposalRepository.add(declined('proposal_1', NOW));
+
+    expect(await proposals().declinedClaim(SET)).toBeNull();
+
+    memory.proposals.clear();
+    await offLiveOnSentBack();
+
     expect(await proposals().declinedClaim(SET)).toBeNull();
   });
 });

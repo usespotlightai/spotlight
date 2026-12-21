@@ -20,13 +20,16 @@ export type DeclinedClaimResult =
 // A claim for what people send work back for that Spotlight tried on replays and declined as no better, under the station's live config (R11-P3-17).
 export interface DeclinedJudgeClaim {
   readonly at: Date;
+  // The claims it added or made must-hold.
+  readonly claims: readonly string[];
   readonly result: DeclinedClaimResult | null;
 }
 
-// The accepted side getting worse decides a decline first; otherwise what the judge still passed on the sent-back side.
+// The accepted side getting worse decides a decline first; otherwise what the judge still passed on the sent-back side, while that is more than the bar allows.
 export const declinedClaimResultOf = (
   before: CalibrationFigures,
   after: CalibrationFigures | null,
+  maxSentBackSuccess: number,
 ): DeclinedClaimResult | null => {
   if (after === null) {
     return null;
@@ -45,7 +48,8 @@ export const declinedClaimResultOf = (
     };
   }
 
-  return after.sentBackRuns > 0
+  return after.sentBackSuccess !== null &&
+    after.sentBackSuccess > maxSentBackSuccess + LEEWAY
     ? {
         kind: 'sent-back-passed',
         passed: after.sentBackSucceeded,

@@ -180,7 +180,12 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       const draft =
         drafted && (await this.draftFacts(drafted, station.workspaceId));
       const declined =
-        set && reasons.some((each) => each.kind === 'replay-off-live')
+        set &&
+        reasons.some(
+          (each) =>
+            each.kind === 'replay-off-live' &&
+            each.shortfalls.includes('sent-back'),
+        )
           ? await this.judges.declinedClaim(set)
           : null;
       const pausedRaise = paused ? pauseRaiseOf(paused.pause) : null;
