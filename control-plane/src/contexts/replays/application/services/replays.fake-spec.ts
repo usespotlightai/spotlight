@@ -398,6 +398,19 @@ export class InMemoryReplays {
         .sort(
           (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
         )[0] ?? null,
+    noBetterOn: async (stationId, replayId) =>
+      [...this.proposals.values()]
+        .filter(
+          (each) =>
+            each.declined === 'no-better' &&
+            each.replayId.equals(replayId) &&
+            each.station.stationId.equals(stationId),
+        )
+        .sort(
+          (one, other) =>
+            (other.concludedAt?.getTime() ?? 0) -
+            (one.concludedAt?.getTime() ?? 0),
+        ),
     madeFrom: async (stationId, evidence) =>
       [...this.proposals.values()].some(
         (each) =>

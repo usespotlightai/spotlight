@@ -11,6 +11,10 @@ import {
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
+import type {
+  DeclinedClaimResult,
+  DeclinedJudgeClaim,
+} from '@replays/domain/value-objects/declined-judge-claim';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
@@ -220,6 +224,15 @@ const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
   discordance:
     'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work',
 };
+
+const declinedResultSaid = (result: DeclinedClaimResult): string =>
+  result.kind === 'accepted-worse'
+    ? `accepted replays succeeded ${result.succeeded} of ${result.runs}, down from ${result.succeededBefore} of ${result.runsBefore}`
+    : `the judge still passed ${result.passed} of ${result.runs} sent-back runs`;
+
+// A claim Spotlight already tried for the sent-back side and declined, said in place of the advice to add one (R11-P3-17).
+export const declinedClaimSaid = ({ at, result }: DeclinedJudgeClaim): string =>
+  `Spotlight tried a judge claim on ${at.toISOString().slice(0, 10)} and declined it${result === null ? '' : `: ${declinedResultSaid(result)}`}.`;
 
 // How often two replays of the same task disagreed, against what A/A allows: one sentence wherever noise is read.
 export const discordanceSaid = (

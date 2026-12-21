@@ -88,7 +88,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       'raisesAt'
     >,
     private readonly waits: Pick<JudgeBudgetWaitRepository, 'atStation'>,
-    private readonly judges: Pick<JudgeProposals, 'isOn' | 'stationDraft'>,
+    private readonly judges: Pick<
+      JudgeProposals,
+      'isOn' | 'stationDraft' | 'declinedClaim'
+    >,
     private readonly clock: ClockPort,
     private readonly teamJudges: JudgesPort,
   ) {}
@@ -176,6 +179,15 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
           : null;
       const draft =
         drafted && (await this.draftFacts(drafted, station.workspaceId));
+      const declined =
+        set &&
+        reasons.some(
+          (each) =>
+            each.kind === 'replay-off-live' &&
+            each.shortfalls.includes('sent-back'),
+        )
+          ? await this.judges.declinedClaim(set)
+          : null;
       const pausedRaise = paused ? pauseRaiseOf(paused.pause) : null;
 
       return {
@@ -183,7 +195,13 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         searchable: searchableOf(reasons, runsToReplay),
         calibration: status?.kind ?? null,
         reasons: reasons.map((each) =>
-          notSearchableText(each, retry, wait?.kind === 'proposal', draft),
+          notSearchableText(
+            each,
+            retry,
+            wait?.kind === 'proposal',
+            draft,
+            declined,
+          ),
         ),
         caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),
         sentBackLack: lack && {

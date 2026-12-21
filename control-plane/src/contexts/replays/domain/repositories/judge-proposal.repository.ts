@@ -1,6 +1,7 @@
 import type { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -19,6 +20,12 @@ export interface JudgeProposalRepository {
   heldAt(stationId: StationId): Promise<JudgeProposal | null>;
 
   madeFrom(stationId: StationId, evidence: string): Promise<boolean>;
+
+  // The proposals Spotlight declined as no better at the station on this replay, newest first.
+  noBetterOn(
+    stationId: StationId,
+    replayId: ReplayId,
+  ): Promise<readonly JudgeProposal[]>;
 
   // The drafts people took at the station from this evidence, oldest first. A take after a failed pull request adds its number to the evidence: "<evidence>#1".
   drafts(

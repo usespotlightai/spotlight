@@ -88,6 +88,7 @@ import type {
 } from '@replays/domain/services/replay-calibration';
 import { fitsMonth } from '@replays/domain/services/search-month';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import type { DeclinedJudgeClaim } from '@replays/domain/value-objects/declined-judge-claim';
 import {
   JudgeBudgetWait,
   type JudgeBudgetWaitKind,
@@ -420,6 +421,49 @@ export class JudgeProposals implements PendingJobsPort {
         take.retakable &&
         !(await this.pullRequests.openAtStation(set.station.stationId)),
     };
+  }
+
+  // The newest claim for what people send work back for that Spotlight tried on the station's current reading off live and declined (R11-P3-17); null while there is none.
+  async declinedClaim(set: ReplaySet): Promise<DeclinedJudgeClaim | null> {
+    if (!this.enabled) {
+      return null;
+    }
+
+    const { station } = set;
+    const status = await this.calibrations.statusOf(set);
+
+    if (status?.kind !== 'off-live' || status.measuring) {
+      return null;
+    }
+
+    const { calibration } = status;
+    const live = await this.configs.live(station.lineId, station.stationId);
+
+    if (
+      !live ||
+      !live.fingerprint.equals(calibration.fingerprint) ||
+      live.scoring.rubricVersion !== calibration.rubricVersion
+    ) {
+      return null;
+    }
+
+    const declined = await this.proposals.noBetterOn(
+      station.stationId,
+      calibration.replayId,
+    );
+
+    for (const each of declined) {
+      const tried = each.declinedClaimOn(
+        calibration,
+        this.calibrations.standard,
+      );
+
+      if (tried) {
+        return tried;
+      }
+    }
+
+    return null;
   }
 
   // A person takes the draft as it is: its config pull request opens in their name, unproved on replays. A second take finds the first, unless its pull request failed to open.

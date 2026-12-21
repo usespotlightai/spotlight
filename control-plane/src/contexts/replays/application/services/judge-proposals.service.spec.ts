@@ -15,6 +15,7 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
@@ -30,6 +31,7 @@ import {
   replayedAs,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -424,5 +426,103 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
         'USD',
       );
     });
+  });
+});
+
+describe('JudgeProposals names a judge claim it already tried and declined at the station (R11-P3-17)', () => {
+  const FIGURES = figuresOf({
+    runs: 8,
+    succeeded: 4,
+    uncorrectedTasks: 8,
+    pairedTasks: 8,
+    discordantTasks: 0,
+    sentBackRuns: 25,
+    sentBackSucceeded: 17,
+    sentBackTasks: 13,
+  });
+  const AFTER = { ...FIGURES, succeeded: 2, success: 2 / 8 };
+  const CLAIM =
+    'The change updates the hand-written API spec file (openapi.yaml) for the changed endpoints.';
+
+  const declined = (
+    id: string,
+    at: Date,
+    { replay = 'replay_live', fingerprint = FINGERPRINT } = {},
+  ) =>
+    JudgeProposal.start({
+      id: JudgeProposalId.of(id),
+      station: STATION,
+      stationKey: 'implementation',
+      setId: SET.id,
+      replayId: ReplayId.of(replay),
+      seedCandidateId: LIVE.id,
+      fingerprint,
+      rubricVersion: LIVE.scoring.rubricVersion,
+      evidence: id,
+      claims: [WORKS, NOTE],
+      passThreshold: 1,
+      mustHold: [],
+      hardened: [],
+      added: [{ claim: CLAIM, themes: [], mustHold: true }],
+      removed: [],
+      tightened: [],
+      kept: [],
+      toMark: [],
+      estimate: Money.of(3.75, 'USD'),
+      before: FIGURES,
+      createdAt: NOW,
+    }).declinedAs('no-better', { before: FIGURES, after: AFTER }, at);
+
+  // The live config's reading passes sent-back work: off live on that side.
+  const offLiveOnSentBack = async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await memory.replayRepository.add(
+      replayedAs(liveReplay(), () => 'completed'),
+    );
+    await ownWorkJudged(sentBack, sentBack.slice(1));
+  };
+
+  it('finds the newest one on the replay of the current reading', async () => {
+    await offLiveOnSentBack();
+    await memory.proposalRepository.add(
+      declined('proposal_old', new Date(NOW.getTime() - 3_600_000)),
+    );
+    await memory.proposalRepository.add(declined('proposal_new', NOW));
+
+    expect(await proposals().declinedClaim(SET)).toEqual({
+      at: NOW,
+      claims: [CLAIM],
+      result: {
+        kind: 'accepted-worse',
+        succeeded: 2,
+        runs: 8,
+        succeededBefore: 4,
+        runsBefore: 8,
+      },
+    });
+  });
+
+  it('names nothing for a decline on an older replay of the same config, which the new reading is fresh evidence against', async () => {
+    await offLiveOnSentBack();
+    await memory.proposalRepository.add(
+      declined('proposal_older_replay', NOW, { replay: 'replay_older' }),
+    );
+
+    expect(await proposals().declinedClaim(SET)).toBeNull();
+  });
+
+  it('names nothing while replays track live runs, or while Spotlight declined no claim', async () => {
+    await memory.proposalRepository.add(declined('proposal_1', NOW));
+
+    expect(await proposals().declinedClaim(SET)).toBeNull();
+
+    memory.proposals.clear();
+    await offLiveOnSentBack();
+
+    expect(await proposals().declinedClaim(SET)).toBeNull();
   });
 });

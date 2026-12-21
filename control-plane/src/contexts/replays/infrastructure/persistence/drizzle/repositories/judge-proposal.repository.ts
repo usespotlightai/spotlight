@@ -222,6 +222,9 @@ const changingOf = (proposal: JudgeProposal) => ({
   concludedAt: proposal.concludedAt,
 });
 
+// A replay gets one proposal for each piece of evidence; a few cover every claim tried on it.
+const NO_BETTER_READ = 20;
+
 @Injectable()
 export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
   constructor(private readonly context: DrizzleContext) {}
@@ -284,6 +287,27 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
     );
 
     return found ? toProposal(found) : null;
+  }
+
+  async noBetterOn(
+    stationId: StationId,
+    replayId: ReplayId,
+  ): Promise<readonly JudgeProposal[]> {
+    return (
+      await this.context.db
+        .select()
+        .from(judgeProposal)
+        .where(
+          and(
+            eq(judgeProposal.stationId, stationId.value),
+            eq(judgeProposal.replayId, replayId.value),
+            eq(judgeProposal.stage, 'declined'),
+            eq(judgeProposal.declined, 'no-better'),
+          ),
+        )
+        .orderBy(desc(judgeProposal.concludedAt), desc(judgeProposal.id))
+        .limit(NO_BETTER_READ)
+    ).map(toProposal);
   }
 
   async madeFrom(stationId: StationId, evidence: string): Promise<boolean> {

@@ -6,6 +6,7 @@ import { CalibrationStandard } from '@replays/domain/value-objects/calibration-s
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -164,5 +165,110 @@ describe('DrizzleJudgeProposalRepository with drafts (e2e, R11-P2-93, R11-P2-97)
         readings: [],
       }),
     ]);
+  });
+});
+
+describe('DrizzleJudgeProposalRepository with proposals declined as no better (e2e, R11-P3-17)', () => {
+  let database: TestDatabase;
+  let proposals: DrizzleJudgeProposalRepository;
+  const BEFORE = figuresOf({
+    runs: 8,
+    succeeded: 4,
+    uncorrectedTasks: 8,
+    pairedTasks: 8,
+    discordantTasks: 0,
+    sentBackRuns: 25,
+    sentBackSucceeded: 17,
+    sentBackTasks: 13,
+  });
+
+  const startedOf = (id: string, replay: string): JudgeProposal =>
+    JudgeProposal.start({
+      id: JudgeProposalId.of(id),
+      station: {
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        lineId: LineId.of('line_1'),
+        stationId: STATION,
+      },
+      stationKey: 'implementation',
+      setId: ReplaySetId.of('set_1'),
+      replayId: ReplayId.of(replay),
+      seedCandidateId: CandidateId.of('candidate_1'),
+      fingerprint: StationFingerprint.of('a'.repeat(64)),
+      rubricVersion: null,
+      evidence: id,
+      claims: ['Does the task.'],
+      passThreshold: 1,
+      mustHold: [],
+      hardened: [],
+      added: [
+        {
+          claim: 'The change adds a CHANGELOG.md entry.',
+          themes: [],
+          mustHold: true,
+        },
+      ],
+      removed: [],
+      tightened: [],
+      kept: [],
+      toMark: [],
+      estimate: Money.of(3.75, 'USD'),
+      before: BEFORE,
+      createdAt: AT,
+    });
+
+  const concluded = async (
+    id: string,
+    replay: string,
+    reason: 'no-better' | 'unjudged',
+    at: Date,
+  ): Promise<void> => {
+    const started = startedOf(id, replay);
+
+    await proposals.add(started);
+    await proposals.save(started.declinedAs(reason, null, at));
+  };
+
+  beforeAll(async () => {
+    database = await openDatabase('judge_proposal_no_better');
+    proposals = new DrizzleJudgeProposalRepository(
+      new DrizzleContext(database.db),
+    );
+  });
+
+  afterAll(async () => {
+    await database.close();
+  });
+
+  it('lists the no-better declines on a replay, newest first, and none on another replay or declined for another reason', async () => {
+    await concluded('proposal_old', 'replay_1', 'no-better', AT);
+    await concluded(
+      'proposal_new',
+      'replay_1',
+      'no-better',
+      new Date('2026-12-19T10:00:00Z'),
+    );
+    await concluded(
+      'proposal_unjudged',
+      'replay_1',
+      'unjudged',
+      new Date('2026-12-19T11:00:00Z'),
+    );
+    await concluded(
+      'proposal_older_replay',
+      'replay_0',
+      'no-better',
+      new Date('2026-12-19T12:00:00Z'),
+    );
+    await proposals.add(startedOf('proposal_proving', 'replay_1'));
+
+    const read = await proposals.noBetterOn(STATION, ReplayId.of('replay_1'));
+
+    expect(read.map((each) => each.id.value)).toEqual([
+      'proposal_new',
+      'proposal_old',
+    ]);
+    expect(read[0]?.declined).toBe('no-better');
   });
 });
