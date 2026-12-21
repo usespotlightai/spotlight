@@ -22,7 +22,7 @@ export interface PoolOnOffer extends Offer {
 }
 
 // The images that the online hosts of a host offer report but none of them can start. ByDefault names their default image when none of them can start that.
-export interface UnstartableImages {
+interface UnstartableImages {
   readonly images: readonly RunnerImage[];
   readonly byDefault: RunnerImage | null;
 }
