@@ -4,6 +4,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
 import { DrizzleRunWaits } from '@runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -60,11 +61,27 @@ describe('why a queued run waits', () => {
     const runId = await queued();
 
     await waits.note(
-      [{ runId, reason: 'no-pool-has-room', quiet: null, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'no-pool-has-room',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       NOTED_AT,
     );
     await waits.note(
-      [{ runId, reason: 'no-pool-has-room', quiet: null, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'no-pool-has-room',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       LATER,
     );
 
@@ -72,6 +89,7 @@ describe('why a queued run waits', () => {
       reason: 'no-pool-has-room',
       since: NOTED_AT,
       quiet: null,
+      image: null,
       until: null,
       harness: null,
     });
@@ -81,11 +99,27 @@ describe('why a queued run waits', () => {
     const runId = await queued();
 
     await waits.note(
-      [{ runId, reason: 'no-pool-has-room', quiet: null, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'no-pool-has-room',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       NOTED_AT,
     );
     await waits.note(
-      [{ runId, reason: 'hosts-pull', quiet: null, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'hosts-pull',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       LATER,
     );
 
@@ -93,6 +127,7 @@ describe('why a queued run waits', () => {
       reason: 'hosts-pull',
       since: LATER,
       quiet: null,
+      image: null,
       until: null,
       harness: null,
     });
@@ -103,14 +138,30 @@ describe('why a queued run waits', () => {
     const runId = await queued(requeuedAt);
 
     await waits.note(
-      [{ runId, reason: 'no-pool-matches', quiet: null, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'no-pool-matches',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       NOTED_AT,
     );
 
     expect(await waitingOf(runId)).toBeNull();
 
     await waits.note(
-      [{ runId, reason: 'no-pool-matches', quiet: null, queuedAt: requeuedAt }],
+      [
+        {
+          runId,
+          reason: 'no-pool-matches',
+          quiet: null,
+          image: null,
+          queuedAt: requeuedAt,
+        },
+      ],
       LATER,
     );
 
@@ -118,6 +169,7 @@ describe('why a queued run waits', () => {
       reason: 'no-pool-matches',
       since: LATER,
       quiet: null,
+      image: null,
       until: null,
       harness: null,
     });
@@ -128,7 +180,15 @@ describe('why a queued run waits', () => {
     const quiet = { hosts: ['dev-host'], since: QUEUED_AT };
 
     await waits.note(
-      [{ runId, reason: 'hosts-offline', quiet, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'hosts-offline',
+          quiet,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       NOTED_AT,
     );
     await waits.note(
@@ -137,6 +197,7 @@ describe('why a queued run waits', () => {
           runId,
           reason: 'hosts-offline',
           quiet: { hosts: ['dev-host', 'ci-host'], since: NOTED_AT },
+          image: null,
           queuedAt: QUEUED_AT,
         },
       ],
@@ -147,6 +208,30 @@ describe('why a queued run waits', () => {
       reason: 'hosts-offline',
       since: NOTED_AT,
       quiet: { hosts: ['dev-host', 'ci-host'], since: NOTED_AT },
+      image: null,
+      until: null,
+      harness: null,
+    });
+  });
+
+  it('keeps the image that no online host can start, while the time of the reason stays (R11-P2-54)', async () => {
+    const runId = await queued();
+    const wait = (image: string) => ({
+      runId,
+      reason: 'image-unavailable' as const,
+      quiet: null,
+      image: RunnerImage.of(image),
+      queuedAt: QUEUED_AT,
+    });
+
+    await waits.note([wait('spotlight-runner:local')], NOTED_AT);
+    await waits.note([wait('spotlight-runner:next')], LATER);
+
+    expect(await waitingOf(runId)).toEqual({
+      reason: 'image-unavailable',
+      since: NOTED_AT,
+      quiet: null,
+      image: RunnerImage.of('spotlight-runner:next'),
       until: null,
       harness: null,
     });
@@ -156,7 +241,15 @@ describe('why a queued run waits', () => {
     const runId = await queued();
 
     await waits.note(
-      [{ runId, reason: 'no-pool-matches', quiet: null, queuedAt: QUEUED_AT }],
+      [
+        {
+          runId,
+          reason: 'no-pool-matches',
+          quiet: null,
+          image: null,
+          queuedAt: QUEUED_AT,
+        },
+      ],
       NOTED_AT,
     );
     await database.db
@@ -189,12 +282,14 @@ describe('why a queued run waits', () => {
           runId: cleared,
           reason: 'no-pool-matches',
           quiet: null,
+          image: null,
           queuedAt: QUEUED_AT,
         },
         {
           runId: deleted,
           reason: 'no-pool-matches',
           quiet: null,
+          image: null,
           queuedAt: QUEUED_AT,
         },
       ],

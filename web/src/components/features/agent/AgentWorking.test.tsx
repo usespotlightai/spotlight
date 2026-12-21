@@ -225,6 +225,7 @@ describe('AgentWorking', () => {
       reason: 'hosts-offline',
       since: OFFLINE_SINCE,
       quiet: { hosts, since: OFFLINE_SINCE },
+      image: null,
       until: null,
       harness: null,
     });
@@ -284,6 +285,7 @@ describe('AgentWorking', () => {
         reason: 'hosts-pull',
         since: OFFLINE_SINCE,
         quiet: null,
+        image: null,
         until: null,
         harness: null,
       });

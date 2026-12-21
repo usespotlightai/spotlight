@@ -7,6 +7,7 @@ import {
 } from '@runs/domain/services/pool-choice';
 import type { WorkNeeds } from '@runs/domain/services/pool-fit';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
@@ -46,9 +47,12 @@ const aPlatformPool = (
 
 const REFUSING = { allowsSecrets: false, allowsReviewWork: false };
 
+const NONE_UNSTARTABLE = { images: [], byDefault: null };
+
 const hostsServing = (
   labels: string[],
   quiet: HostOffer['quiet'] = null,
+  unstartable: HostOffer['unstartable'] = NONE_UNSTARTABLE,
 ): HostOffer => ({
   labels: RunnerOffer.of(labels),
   egress: true,
@@ -56,6 +60,7 @@ const hostsServing = (
   allowsSecrets: true,
   allowsReviewWork: true,
   quiet,
+  unstartable,
 });
 
 const QUIET_SINCE = new Date('2026-11-27T20:00:00.000Z');
@@ -281,6 +286,7 @@ describe('waitReasonFor', () => {
     ).toEqual({
       reason: 'hosts-offline',
       quiet: { hosts: ['dev-host'], since: QUIET_SINCE },
+      image: null,
     });
   });
 
@@ -297,7 +303,7 @@ describe('waitReasonFor', () => {
         [offline, hostsServing(['gpu'])],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
     expect(
       waitReasonFor(
         RunnerPlacement.of(['gpu']),
@@ -305,7 +311,60 @@ describe('waitReasonFor', () => {
         [offline],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
+  });
+
+  it('names the image when no online host of any host offer that fits the work can start it (R11-P2-54)', () => {
+    const local = RunnerImage.of('spotlight-runner:local');
+    const other = RunnerImage.of('ghcr.io/acme/runner:main');
+    const cannot = { images: [local, other], byDefault: local };
+
+    expect(
+      waitReasonFor(
+        RunnerPlacement.of(['gpu']).in(other),
+        [],
+        [hostsServing(['gpu'], null, cannot)],
+        RUN,
+      ),
+    ).toEqual({ reason: 'image-unavailable', quiet: null, image: other });
+    expect(
+      waitReasonFor(
+        RunnerPlacement.of(['gpu']),
+        [],
+        [hostsServing(['gpu'], { hosts: [], since: null }, cannot)],
+        RUN,
+      ),
+    ).toEqual({ reason: 'image-unavailable', quiet: null, image: local });
+  });
+
+  it('names no image while one host offer that fits the work can start it, or a pool of its own fits it', () => {
+    const local = RunnerImage.of('spotlight-runner:local');
+    const cannot = { images: [local], byDefault: local };
+
+    expect(
+      waitReasonFor(
+        RunnerPlacement.of(['gpu']),
+        [],
+        [hostsServing(['gpu'], null, cannot), hostsServing(['gpu'])],
+        RUN,
+      ),
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
+    expect(
+      waitReasonFor(
+        RunnerPlacement.of(['gpu']).in(RunnerImage.of('other:1')),
+        [],
+        [hostsServing(['gpu'], null, cannot)],
+        RUN,
+      ),
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
+    expect(
+      waitReasonFor(
+        RunnerPlacement.of(['gpu']),
+        [aPool(BURST, ['gpu'])],
+        [hostsServing(['gpu'], null, cannot)],
+        RUN,
+      ),
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
   });
 
   it('says the hosts pull work that they fit', () => {
@@ -316,7 +375,7 @@ describe('waitReasonFor', () => {
         [hostsServing(['gpu'])],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
   });
 
   it('says the pools are full when a pool fits the work', () => {
@@ -327,7 +386,7 @@ describe('waitReasonFor', () => {
         [],
         RUN,
       ),
-    ).toEqual({ reason: 'no-pool-has-room', quiet: null });
+    ).toEqual({ reason: 'no-pool-has-room', quiet: null, image: null });
   });
 
   it('says the operator does not allow the platform pool the work when only that keeps it off', () => {
@@ -335,12 +394,17 @@ describe('waitReasonFor', () => {
 
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), refusing, [], SECRET_RUN),
-    ).toEqual({ reason: 'platform-pool-not-allowed', quiet: null });
+    ).toEqual({
+      reason: 'platform-pool-not-allowed',
+      quiet: null,
+      image: null,
+    });
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), refusing, [], CHECK),
     ).toEqual({
       reason: 'platform-pool-not-allowed',
       quiet: null,
+      image: null,
     });
   });
 
@@ -352,10 +416,10 @@ describe('waitReasonFor', () => {
         [hostsServing(['arm'])],
         RUN,
       ),
-    ).toEqual({ reason: 'no-pool-matches', quiet: null });
+    ).toEqual({ reason: 'no-pool-matches', quiet: null, image: null });
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), [aPool(BURST)], [], SECRET_RUN),
-    ).toEqual({ reason: 'no-pool-matches', quiet: null });
+    ).toEqual({ reason: 'no-pool-matches', quiet: null, image: null });
   });
 
   it('says no pool keeps its working copies when a pool or host could take the work but keeps them elsewhere', () => {
@@ -371,7 +435,11 @@ describe('waitReasonFor', () => {
         [hostsServing(['gpu'])],
         RUN,
       ),
-    ).toEqual({ reason: 'no-pool-keeps-its-working-copies', quiet: null });
+    ).toEqual({
+      reason: 'no-pool-keeps-its-working-copies',
+      quiet: null,
+      image: null,
+    });
     expect(
       waitReasonFor(
         inPando,
@@ -384,7 +452,7 @@ describe('waitReasonFor', () => {
         ],
         RUN,
       ),
-    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
     expect(
       waitReasonFor(
         RunnerPlacement.of(['arm']).keeping(WorkingCopyRequirement.in(PANDO)),
@@ -392,6 +460,6 @@ describe('waitReasonFor', () => {
         [],
         RUN,
       ),
-    ).toEqual({ reason: 'no-pool-matches', quiet: null });
+    ).toEqual({ reason: 'no-pool-matches', quiet: null, image: null });
   });
 });

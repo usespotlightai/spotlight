@@ -274,6 +274,7 @@ describe('waitReason', () => {
     reason: 'no-pool-has-room',
     since: '2026-08-30T12:00:00.000Z',
     quiet: null,
+    image: null,
     until: null,
     harness: null,
   } as const;
@@ -302,6 +303,27 @@ describe('waitReason', () => {
     ).toMatch(/store that the run’s working copy is in/);
   });
 
+  it('names the image that no online host can start (R11-P2-54)', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: {
+          ...waiting,
+          reason: 'image-unavailable',
+          image: 'spotlight-runner:local',
+        },
+      }),
+    ).toBe(
+      'No online host can start its image spotlight-runner:local; Runners shows why.',
+    );
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'image-unavailable' },
+      }),
+    ).toMatch(/Only the hosts of a pull pool or a trust/);
+  });
+
   it('leaves a run that waits for offline hosts to the line that names them', () => {
     expect(
       waitReason({
@@ -310,6 +332,7 @@ describe('waitReason', () => {
           reason: 'hosts-offline',
           since: waiting.since,
           quiet: { hosts: ['dev-host'], since: waiting.since },
+          image: null,
           until: null,
           harness: null,
         },

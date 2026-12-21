@@ -2,6 +2,7 @@ import type { HoldCause } from '@runs/domain/value-objects/hold-cause';
 import type { RunState } from '@runs/domain/value-objects/run-state';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 
 interface WaitingFacts {
   readonly state: RunState;
@@ -39,10 +40,11 @@ export const isProvisionableAt = (
   (withEgress || !run.injectsSecrets) &&
   run.provisioning.isDue(now);
 
-// Why Spotlight provisions no runner for a queued run: only the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
+// Why Spotlight provisions no runner for a queued run: only the hosts of a pull pool or a trust take it, only such hosts take it and none of them reports in, only such hosts take it and none of those online can start its image, the pools that fit it are full, only the platform pool could take it and the operator does not allow it that work, a pool or host fits it but keeps its working copies elsewhere, or no pool fits it.
 export const WAIT_REASONS = [
   'hosts-pull',
   'hosts-offline',
+  'image-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
@@ -58,35 +60,52 @@ export interface QuietHosts {
   readonly since: Date | null;
 }
 
-// Why a queued run waits. Quiet names the hosts for hosts-offline, and only for it.
+// Why a queued run waits. Quiet names the hosts for hosts-offline, and only for it. Image names the image for image-unavailable, and only for it.
 export interface WaitCause {
   readonly reason: WaitReason;
   readonly quiet: QuietHosts | null;
+  readonly image: RunnerImage | null;
 }
 
 export const WaitCauses = {
   // The run waits for hosts that are all offline.
   hostsOffline(quiet: QuietHosts): WaitCause {
-    return { reason: 'hosts-offline', quiet };
+    return { reason: 'hosts-offline', quiet, image: null };
   },
 
-  // The run waits for another reason, which names no hosts.
-  of(reason: Exclude<WaitReason, 'hosts-offline'>): WaitCause {
-    return { reason, quiet: null };
+  // The run waits for hosts, and none of those online can start its image (R11-P2-54).
+  imageUnavailable(image: RunnerImage): WaitCause {
+    return { reason: 'image-unavailable', quiet: null, image };
   },
 
-  // A cause as Spotlight kept it. A hosts-offline wait kept without its hosts names none.
+  // The run waits for another reason, which names no hosts and no image.
+  of(
+    reason: Exclude<WaitReason, 'hosts-offline' | 'image-unavailable'>,
+  ): WaitCause {
+    return { reason, quiet: null, image: null };
+  },
+
+  // A cause as Spotlight kept it. A hosts-offline wait kept without its hosts names none. An image-unavailable wait kept without its image says only that hosts take it.
   restored(input: {
     readonly reason: WaitReason;
     readonly hosts: readonly string[] | null;
     readonly since: Date | null;
+    readonly image: RunnerImage | null;
   }): WaitCause {
-    return input.reason === 'hosts-offline'
-      ? WaitCauses.hostsOffline({
-          hosts: input.hosts ?? [],
-          since: input.since,
-        })
-      : WaitCauses.of(input.reason);
+    if (input.reason === 'hosts-offline') {
+      return WaitCauses.hostsOffline({
+        hosts: input.hosts ?? [],
+        since: input.since,
+      });
+    }
+
+    if (input.reason === 'image-unavailable') {
+      return input.image
+        ? WaitCauses.imageUnavailable(input.image)
+        : WaitCauses.of('hosts-pull');
+    }
+
+    return WaitCauses.of(input.reason);
   },
 };
 
@@ -100,6 +119,7 @@ export type RunWait =
   | {
       readonly reason: HoldCause;
       readonly quiet: null;
+      readonly image: null;
       readonly since: Date;
       readonly until: Date;
       readonly harness: HarnessId;
@@ -139,6 +159,7 @@ export const currentWait = (
     return {
       reason: held.cause,
       quiet: null,
+      image: null,
       since: held.since,
       until: held.until,
       harness: held.harness,
@@ -151,6 +172,7 @@ export const currentWait = (
     ? {
         reason: wait.reason,
         quiet: wait.quiet,
+        image: wait.image,
         since: wait.since,
         until: null,
         harness: null,

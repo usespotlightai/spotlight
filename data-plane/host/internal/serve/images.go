@@ -134,6 +134,11 @@ func (h *Host) moved(ctx context.Context, kept []*served) []*served {
 		inspecting, cancel := context.WithTimeout(ctx, inspectLongest)
 		local, err := h.engine.Inspect(inspecting, each.image)
 		cancel()
+		if errors.Is(err, sandbox.ErrNoImage) {
+			h.log.Warn("the runner image is gone from the host, so it gets it again", "image", each.image)
+			moved = append(moved, each)
+			continue
+		}
 		if err != nil {
 			h.log.Debug("could not look whether the image's tag moved", "image", each.image, "error", err)
 			continue

@@ -402,4 +402,6 @@ export const runWait = pgTable('run_wait', {
   // For hosts-offline: the hosts the run waits for, and when Spotlight last heard from one of them.
   quietHosts: jsonb('quiet_hosts').$type<string[]>(),
   quietSince: timestamptz('quiet_since'),
+  // For image-unavailable: the image that no online host can start.
+  image: text('image'),
 });

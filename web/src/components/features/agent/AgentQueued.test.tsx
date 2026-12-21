@@ -24,6 +24,7 @@ describe('AgentQueued of a chat whose usage limit holds its harness (R11-P3-91)'
               reason: 'usage-limit',
               since: '2026-12-19T09:00:00.000Z',
               quiet: null,
+              image: null,
               until: new Date(Date.now() + 60 * 60_000).toISOString(),
               harness: 'claude-code',
             }}

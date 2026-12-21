@@ -9,6 +9,7 @@ import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggreg
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
+import type { ReportedImage } from '@runners/domain/value-objects/host-image.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 
 export const MINUTE = 60_000;
@@ -23,6 +24,7 @@ export const aNamedHost = (
     readonly lastAt?: number;
     readonly through?: RunnerPool | RunnerTrust;
     readonly harnesses?: readonly string[];
+    readonly images?: readonly ReportedImage[];
   } = {},
 ): RunnerHost => {
   const through = input.through ?? aPullPool();
@@ -38,7 +40,7 @@ export const aNamedHost = (
       containerRuntime: 'docker',
       capacity: 6,
       running: [],
-      images: [
+      images: input.images ?? [
         {
           image: 'ghcr.io/acme/runner:main',
           isDefault: true,

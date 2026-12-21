@@ -3,6 +3,7 @@ import type {
   WaitReason,
 } from '@runs/domain/value-objects/run-waiting';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 
 export const RUN_WAITS = Symbol('RUN_WAITS');
 
@@ -11,6 +12,8 @@ export interface WaitingRun {
   readonly runId: RunId;
   readonly reason: WaitReason;
   readonly quiet: QuietHosts | null;
+  // The image no online host can start; set for image-unavailable.
+  readonly image: RunnerImage | null;
   readonly queuedAt: Date;
 }
 

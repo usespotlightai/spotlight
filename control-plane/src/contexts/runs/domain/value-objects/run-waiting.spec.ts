@@ -2,10 +2,12 @@ import {
   claimableAt,
   currentWait,
   isProvisionableAt,
+  WaitCauses,
   waitsForAnyRunnerAt,
 } from '@runs/domain/value-objects/run-waiting';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-07T12:00:00Z');
@@ -85,6 +87,7 @@ describe('a waiting run', () => {
       reason: 'no-pool-has-room' as const,
       quiet: null,
       since: NOW,
+      image: null,
       queuedAt: EARLIER,
     };
     const facts = {
@@ -97,6 +100,7 @@ describe('a waiting run', () => {
       reason: 'no-pool-has-room',
       quiet: null,
       since: NOW,
+      image: null,
       until: null,
       harness: null,
     });
@@ -111,6 +115,7 @@ describe('a waiting run', () => {
       reason: 'no-pool-has-room' as const,
       quiet: null,
       since: NOW,
+      image: null,
       queuedAt: EARLIER,
     };
     const facts = {
@@ -128,6 +133,7 @@ describe('a waiting run', () => {
     expect(currentWait(facts, wait, held)).toEqual({
       reason: 'usage-limit',
       quiet: null,
+      image: null,
       since: EARLIER,
       until: LATER,
       harness: HarnessId.of('claude-code'),
@@ -137,10 +143,45 @@ describe('a waiting run', () => {
     ).toEqual({
       reason: 'rejected-credential',
       quiet: null,
+      image: null,
       since: EARLIER,
       until: LATER,
       harness: HarnessId.of('claude-code'),
     });
     expect(currentWait({ ...facts, state: 'claimed' }, wait, held)).toBeNull();
+  });
+});
+
+describe('WaitCauses.restored', () => {
+  const image = RunnerImage.of('spotlight-runner:local');
+
+  it('keeps the image of an image-unavailable wait, and no image for another reason (R11-P2-54)', () => {
+    expect(
+      WaitCauses.restored({
+        reason: 'image-unavailable',
+        hosts: null,
+        since: null,
+        image,
+      }),
+    ).toEqual({ reason: 'image-unavailable', quiet: null, image });
+    expect(
+      WaitCauses.restored({
+        reason: 'no-pool-has-room',
+        hosts: null,
+        since: null,
+        image,
+      }),
+    ).toEqual({ reason: 'no-pool-has-room', quiet: null, image: null });
+  });
+
+  it('says only that hosts take the run when an image-unavailable wait was kept without its image', () => {
+    expect(
+      WaitCauses.restored({
+        reason: 'image-unavailable',
+        hosts: null,
+        since: null,
+        image: null,
+      }),
+    ).toEqual({ reason: 'hosts-pull', quiet: null, image: null });
   });
 });

@@ -14,6 +14,7 @@ const OFFLINE: RunWaiting = {
   reason: 'hosts-offline',
   since: '2026-09-14T08:31:00.000Z',
   quiet: { hosts: ['dev-host'], since: '2026-09-14T08:30:00.000Z' },
+  image: null,
   until: null,
   harness: null,
 };
@@ -60,6 +61,7 @@ describe('InboxWorking', () => {
     working('queued', {
       ...OFFLINE,
       quiet: { hosts: [], since: null },
+      image: null,
       until: null,
       harness: null,
     });
@@ -76,6 +78,7 @@ describe('InboxWorking', () => {
       reason: 'usage-limit',
       since: OFFLINE.since,
       quiet: null,
+      image: null,
       until: new Date(Date.now() + 60 * 60_000).toISOString(),
       harness: 'claude-code',
     });
@@ -91,6 +94,7 @@ describe('InboxWorking', () => {
       reason: 'usage-limit',
       since: OFFLINE.since,
       quiet: null,
+      image: null,
       until: new Date(Date.now() + 60 * 60_000).toISOString(),
       harness: 'claude-code',
     });
@@ -106,6 +110,7 @@ describe('InboxWorking', () => {
       reason: 'hosts-pull',
       since: OFFLINE.since,
       quiet: null,
+      image: null,
       until: null,
       harness: null,
     });

@@ -2063,6 +2063,26 @@ func TestSkipsACheckWhenThereIsNoImageAtAll(t *testing.T) {
 	})
 }
 
+func TestReportsAnImageGoneFromTheHostUnavailableBeforeItClaimsWork(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	serving(t, options(t), engine, pool)
+
+	eventually(t, "the image served", func() bool {
+		each, ok := pool.reported("runner:1")
+		return ok && each.UnavailableReason == ""
+	})
+
+	engine.set(func(e *fakeEngine) {
+		e.failPull = true
+		delete(e.images, "runner:1")
+	})
+
+	eventually(t, "the image unavailable with no work claimed", func() bool {
+		each, _ := pool.reported("runner:1")
+		return strings.Contains(each.UnavailableReason, "can't be pulled")
+	})
+}
+
 func TestFailsAPushDiffWhenThereIsNoImageAtAll(t *testing.T) {
 	engine, pool := harnessed(), newPool()
 	serving(t, options(t), engine, pool)

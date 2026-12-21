@@ -10,6 +10,7 @@ import {
   WaitCauses,
 } from '@runs/domain/value-objects/run-waiting';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
@@ -23,7 +24,24 @@ export interface PoolOnOffer extends Offer {
 // What the hosts of a pull pool or a trust can take. Hosts pull their runners, so Spotlight never chooses a host offer. Quiet is set while none of its hosts reports in, as Runners decides it.
 export interface HostOffer extends Offer {
   readonly quiet: QuietHosts | null;
+  // The images its online hosts report but none of them can start. ByDefault names its default image when none of them can start that.
+  readonly unstartable: {
+    readonly images: readonly RunnerImage[];
+    readonly byDefault: RunnerImage | null;
+  };
 }
+
+// The image of the work that no online host of the offer can start, or null when one can or Spotlight can't tell. Work that names no image runs the host's default image.
+const unstartableFor = (
+  placement: RunnerPlacement,
+  offer: HostOffer,
+): RunnerImage | null => {
+  const wanted = placement.image;
+
+  return wanted
+    ? (offer.unstartable.images.find((each) => each.equals(wanted)) ?? null)
+    : offer.unstartable.byDefault;
+};
 
 const togetherOf = (quiet: readonly QuietHosts[]): QuietHosts => {
   const heard = quiet.flatMap((each) =>
@@ -103,7 +121,7 @@ export const poolChoiceFor = <Pool extends PoolOnOffer>(
   return chosen.filter((offered) => room.hasRoomIn(offered.pool));
 };
 
-// Why no pool takes the work now: hosts pull it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
+// Why no pool takes the work now: hosts pull it, hosts would pull it but none of their online hosts can start its image and no pool of the workspace's own fits it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
 export const waitReasonFor = (
   placement: RunnerPlacement,
   pools: readonly PoolOnOffer[],
@@ -116,6 +134,12 @@ export const waitReasonFor = (
   if (hosts.length > 0) {
     const quiet = hosts.flatMap((offer) => (offer.quiet ? [offer.quiet] : []));
     const ownPoolFits = pools.some((offer) => !offer.platform && fits(offer));
+    const unstartable = hosts.map((offer) => unstartableFor(placement, offer));
+    const image = unstartable[0];
+
+    if (!ownPoolFits && image && unstartable.every((each) => each !== null)) {
+      return WaitCauses.imageUnavailable(image);
+    }
 
     return quiet.length === hosts.length && !ownPoolFits
       ? WaitCauses.hostsOffline(togetherOf(quiet))

@@ -33,10 +33,18 @@ interface QuietHostsAtWork {
   readonly since: Date | null;
 }
 
+// The images that the online hosts of a pull pool or a trust report but none of them can start. ByDefault is set when none of them can start its default image, and names it.
+interface UnstartableImagesAtWork {
+  readonly images: readonly RunnerImage[];
+  readonly byDefault: RunnerImage | null;
+}
+
 // What the hosts of a pull pool or a trust can take. It names no pool, because Spotlight asks no host for a runner. A host injects secrets through its own egress.
 export interface HostOfferAtWork extends OfferAtWork {
   // Set while no host of the pool or trust reports in: its work waits for a person.
   readonly quiet: QuietHostsAtWork | null;
+  // What its online hosts report they can't start, so that work for such an image says why it waits (R11-P2-54).
+  readonly unstartable: UnstartableImagesAtWork;
 }
 
 export interface OffersAtWork {

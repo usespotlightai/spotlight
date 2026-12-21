@@ -269,6 +269,7 @@ export class ProvisionWork {
             runId: provisionable.run.id,
             reason: cause.reason,
             quiet: cause.quiet,
+            image: cause.image,
             queuedAt: provisionable.run.queuedAt,
           });
         }
