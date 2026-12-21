@@ -232,6 +232,7 @@ describe('groupOf', () => {
       reason: 'hosts-offline',
       since: at(1).toISOString(),
       quiet: { hosts: ['dev-host'], since: at(0).toISOString() },
+      image: null,
       until: null,
       harness: null,
     } as const;

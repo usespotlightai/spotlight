@@ -34,7 +34,7 @@ export class RunWaitingResponseDto {
     enum: RUN_WAIT_REASON_NAMES,
     example: 'no-pool-has-room',
     description:
-      'Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)',
+      'Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), only such hosts take it and none of those online can start its image (image-unavailable), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches), its model account is held at a usage limit (usage-limit), or its model provider rejected the runner’s credential (rejected-credential)',
   })
   readonly reason: string;
 
@@ -51,6 +51,15 @@ export class RunWaitingResponseDto {
     description: 'The offline hosts it waits for; set for hosts-offline',
   })
   readonly quiet: QuietHostsResponseDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'ghcr.io/acme/runner:main',
+    description:
+      'The image that no online host can start; set for image-unavailable',
+  })
+  readonly image: string | null;
 
   @ApiProperty({
     type: String,
@@ -74,12 +83,14 @@ export class RunWaitingResponseDto {
     reason: string,
     since: string,
     quiet: QuietHostsResponseDto | null,
+    image: string | null,
     until: string | null,
     harness: string | null,
   ) {
     this.reason = reason;
     this.since = since;
     this.quiet = quiet;
+    this.image = image;
     this.until = until;
     this.harness = harness;
   }
@@ -91,6 +102,7 @@ export class RunWaitingResponseDto {
           dto.since,
           dto.quiet &&
             new QuietHostsResponseDto(dto.quiet.hosts, dto.quiet.since),
+          dto.image,
           dto.until,
           dto.harness,
         )

@@ -157,6 +157,7 @@ describe('RunReadModel.of', () => {
     expect(facts.waiting).toEqual({
       reason: 'usage-limit',
       quiet: null,
+      image: null,
       since: NOW,
       until: new Date('2026-11-01T02:20:00.000Z'),
       harness: HarnessId.of('dev'),

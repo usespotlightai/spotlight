@@ -21,6 +21,7 @@ describe('RunRunnerNotice of a run whose usage limit holds its harness (R11-P3-9
                       reason: 'usage-limit',
                       since: '2026-12-19T09:00:00.000Z',
                       quiet: null,
+                      image: null,
                       until: new Date(Date.now() + 60 * 60_000).toISOString(),
                       harness: 'claude-code',
                     },

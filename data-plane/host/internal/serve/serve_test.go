@@ -2063,6 +2063,58 @@ func TestSkipsACheckWhenThereIsNoImageAtAll(t *testing.T) {
 	})
 }
 
+func TestReportsAnImageGoneFromTheHostUnavailableAndStopsClaimingForIt(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	serving(t, options(t), engine, pool)
+
+	eventually(t, "the image served", func() bool {
+		each, ok := pool.reported("runner:1")
+		return ok && each.UnavailableReason == ""
+	})
+
+	engine.set(func(e *fakeEngine) {
+		e.failPull = true
+		delete(e.images, "runner:1")
+	})
+
+	eventually(t, "the image unavailable", func() bool {
+		each, _ := pool.reported("runner:1")
+		return strings.Contains(each.UnavailableReason, "can't be pulled")
+	})
+
+	time.Sleep(50 * time.Millisecond)
+	pool.mu.Lock()
+	before := pool.claims
+	pool.mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	pool.mu.Lock()
+	after := pool.claims
+	pool.mu.Unlock()
+	if after > before+1 {
+		t.Errorf("claimed %d more times for an image it reports unavailable", after-before)
+	}
+}
+
+func TestPullsAnImageGoneFromTheHostAgainAndKeepsServingIt(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	serving(t, options(t), engine, pool)
+
+	eventually(t, "the image served", func() bool {
+		each, ok := pool.reported("runner:1")
+		return ok && each.UnavailableReason == ""
+	})
+
+	engine.set(func(e *fakeEngine) { delete(e.images, "runner:1") })
+
+	eventually(t, "the image pulled again", func() bool {
+		_, err := engine.Inspect(context.Background(), "runner:1")
+		return err == nil
+	})
+	if each, _ := pool.reported("runner:1"); each.UnavailableReason != "" {
+		t.Errorf("reported the image unavailable: %q", each.UnavailableReason)
+	}
+}
+
 func TestFailsAPushDiffWhenThereIsNoImageAtAll(t *testing.T) {
 	engine, pool := harnessed(), newPool()
 	serving(t, options(t), engine, pool)

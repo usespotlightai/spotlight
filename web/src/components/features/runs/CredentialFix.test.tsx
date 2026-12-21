@@ -34,6 +34,7 @@ describe('RunRunnerNotice of a run whose credential the model provider rejected 
                       reason: 'rejected-credential',
                       since: SINCE,
                       quiet: null,
+                      image: null,
                       until: SINCE,
                       harness: 'claude-code',
                     },

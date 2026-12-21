@@ -11,6 +11,7 @@ export const RunWaitingMapper = {
           hosts: waiting.quiet.hosts,
           since: waiting.quiet.since?.toISOString() ?? null,
         },
+        image: waiting.image?.value ?? null,
         until: waiting.until?.toISOString() ?? null,
         harness: waiting.harness?.value ?? null,
       }

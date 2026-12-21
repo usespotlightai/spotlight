@@ -20,6 +20,7 @@ import {
 import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
@@ -35,6 +36,10 @@ import {
   ne,
   or,
 } from 'drizzle-orm';
+
+// A kept image that no longer reads as one names none.
+const imageOf = (raw: string | null): RunnerImage | null =>
+  raw !== null && RunnerImage.isWellFormed(raw) ? RunnerImage.of(raw) : null;
 
 @Injectable()
 export class DrizzleRunFactsReader implements RunFactsReaderPort {
@@ -72,6 +77,7 @@ export class DrizzleRunFactsReader implements RunFactsReaderPort {
         reason: row.reason,
         hosts: row.quietHosts,
         since: row.quietSince,
+        image: imageOf(row.image),
       }),
       queuedAt: row.queuedAt,
       since: row.since,

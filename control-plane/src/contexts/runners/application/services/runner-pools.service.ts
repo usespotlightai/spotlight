@@ -14,6 +14,7 @@ import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-p
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
 import { HostOutages } from '@runners/domain/services/host-outages';
+import { UnstartableImages } from '@runners/domain/services/unstartable-images';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { PoolOccupancy } from '@runners/domain/value-objects/pool-occupancy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -69,20 +70,22 @@ export class RunnerPools implements RunnerPoolsPort {
       hostOffers: [
         ...pools.filter((pool) => pool.acceptsPullToken),
         ...trusts,
-      ].map((source) => ({
-        workspaceId: source.workspaceId,
-        labels: source.offer,
-        egress: true,
-        images: null,
-        allowsSecrets: true,
-        allowsReviewWork: true,
-        quiet: HostOutages.quietOf(
-          hosts.filter((host) =>
-            host.hasSource(CredentialSource.ofId(source.id)),
-          ),
-          now,
-        ),
-      })),
+      ].map((source) => {
+        const ofSource = hosts.filter((host) =>
+          host.hasSource(CredentialSource.ofId(source.id)),
+        );
+
+        return {
+          workspaceId: source.workspaceId,
+          labels: source.offer,
+          egress: true,
+          images: null,
+          allowsSecrets: true,
+          allowsReviewWork: true,
+          quiet: HostOutages.quietOf(ofSource, now),
+          unstartable: UnstartableImages.of(ofSource, now),
+        };
+      }),
     };
   }
 

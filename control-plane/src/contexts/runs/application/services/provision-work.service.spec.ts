@@ -131,9 +131,12 @@ const aPlatformPool = (
     allowsReviewWork,
   });
 
+const NONE_UNSTARTABLE = { images: [], byDefault: null };
+
 const hostsServing = (
   labels: string[] = [],
   quiet: HostOfferAtWork['quiet'] = null,
+  unstartable: HostOfferAtWork['unstartable'] = NONE_UNSTARTABLE,
 ): HostOfferAtWork => ({
   workspaceId: WorkspaceId.of('ws_1'),
   labels: RunnerOffer.of(labels),
@@ -142,6 +145,7 @@ const hostsServing = (
   allowsSecrets: true,
   allowsReviewWork: true,
   quiet,
+  unstartable,
 });
 
 const awaitingOf = (run: Run): AwaitingRun => ({
@@ -401,6 +405,7 @@ describe('ProvisionWork', () => {
           runId: RunId.of('run_1'),
           reason: 'no-pool-matches',
           quiet: null,
+          image: null,
           queuedAt: queued.queuedAt,
         },
       ],
@@ -1148,6 +1153,38 @@ describe('ProvisionWork', () => {
         noted.map((each) => [each.reason, each.quiet]),
       ),
     ).toEqual([['hosts-offline', { hosts: ['dev-host'], since }]]);
+  });
+
+  it('says a run waits for an image that no online host can start, naming it (R11-P2-54)', async () => {
+    const local = RunnerImage.of('spotlight-runner:local');
+    const { provisioner, provision, waits } = provisioning(
+      [waiting('run_1', ['on-premises'])],
+      [aPlatformPool(['on-premises'])],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [
+        hostsServing(
+          ['on-premises'],
+          { hosts: [], since: null },
+          {
+            images: [local],
+            byDefault: local,
+          },
+        ),
+      ],
+    );
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => [each.reason, each.image]),
+      ),
+    ).toEqual([['image-unavailable', local]]);
   });
 
   const ticksUntilProvisioned = async (

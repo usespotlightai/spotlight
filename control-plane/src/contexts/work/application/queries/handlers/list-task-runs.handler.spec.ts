@@ -108,6 +108,7 @@ describe('ListTaskRunsHandler', () => {
           reason: 'no-pool-has-room',
           since: new Date('2026-08-28T16:40:00.000Z'),
           quiet: null,
+          image: null,
           until: null,
           harness: null,
         },
@@ -121,6 +122,7 @@ describe('ListTaskRunsHandler', () => {
             hosts: ['dev-host'],
             since: new Date('2026-08-28T16:00:00.000Z'),
           },
+          image: null,
           until: null,
           harness: null,
         },
@@ -145,6 +147,7 @@ describe('ListTaskRunsHandler', () => {
       reason: 'no-pool-has-room',
       since: '2026-08-28T16:40:00.000Z',
       quiet: null,
+      image: null,
       until: null,
       harness: null,
     });
@@ -152,6 +155,7 @@ describe('ListTaskRunsHandler', () => {
       reason: 'hosts-offline',
       since: '2026-08-28T16:40:00.000Z',
       quiet: { hosts: ['dev-host'], since: '2026-08-28T16:00:00.000Z' },
+      image: null,
       until: null,
       harness: null,
     });

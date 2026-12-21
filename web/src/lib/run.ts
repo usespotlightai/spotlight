@@ -109,7 +109,9 @@ type WaitReason = Exclude<
 const isWaitReason = (reason: string): reason is WaitReason =>
   !(SAID_WHERE_QUEUED as readonly string[]).includes(reason);
 
-const WAIT_REASONS: Readonly<Record<WaitReason, string>> = {
+const WAIT_REASONS: Readonly<
+  Record<Exclude<WaitReason, 'image-unavailable'>, string>
+> = {
   'hosts-pull':
     'Only the hosts of a pull pool or a trust can take this run. It starts when one of these hosts takes it.',
   'no-pool-has-room':
@@ -122,12 +124,27 @@ const WAIT_REASONS: Readonly<Record<WaitReason, string>> = {
     'No pool can take this run. Add a pool that has the labels and the image that the run needs.',
 };
 
+// No online host can start the run's image, as when it can't be pulled; Runners shows each host's reason (R11-P2-54).
+const imageWords = (image: string | null): string =>
+  image === null
+    ? WAIT_REASONS['hosts-pull']
+    : `No online host can start this run's image ${formatImage(image)}. Runners shows why.`;
+
 export const waitReason = (
   run: Pick<Run, 'state' | 'waiting'>,
-): string | null =>
-  run.state === 'queued' && run.waiting && isWaitReason(run.waiting.reason)
-    ? WAIT_REASONS[run.waiting.reason]
-    : null;
+): string | null => {
+  if (run.state !== 'queued' || !run.waiting) {
+    return null;
+  }
+
+  const { reason } = run.waiting;
+
+  if (reason === 'image-unavailable') {
+    return imageWords(run.waiting.image);
+  }
+
+  return isWaitReason(reason) ? WAIT_REASONS[reason] : null;
+};
 
 export const formatImage = (image: string): string =>
   image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]{52}$/, '@sha256:$1');

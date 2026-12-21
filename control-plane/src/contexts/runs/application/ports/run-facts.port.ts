@@ -5,6 +5,7 @@ import type {
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
@@ -29,6 +30,7 @@ export type RunProgressFact = (typeof RUN_PROGRESS_FACTS)[number];
 export const RUN_WAIT_REASON_FACTS = [
   'hosts-pull',
   'hosts-offline',
+  'image-unavailable',
   'no-pool-has-room',
   'platform-pool-not-allowed',
   'no-pool-keeps-its-working-copies',
@@ -60,6 +62,8 @@ export interface RunWaitFact {
   readonly reason: RunWaitReasonFact;
   readonly since: Date;
   readonly quiet: QuietHostsFact | null;
+  // The image that no online host can start; set for image-unavailable (R11-P2-54).
+  readonly image: RunnerImage | null;
   // Until when its harness's model account is held at a usage limit, or for a rejected credential; set for usage-limit and rejected-credential.
   readonly until: Date | null;
   // The held harness, so that a person can retry it; set for usage-limit and rejected-credential (R11-P3-91).
