@@ -3,6 +3,7 @@ import type { BriefingMarks } from '@runs/application/services/briefing-marks.se
 import type { HarnessHolds } from '@runs/application/services/harness-holds.service';
 import type { PauseMarks } from '@runs/application/services/pause-marks.service';
 import type { ProvisionFailureMarks } from '@runs/application/services/provision-failure-marks.service';
+import type { QueuedRunKeys } from '@runs/application/services/queued-run-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
@@ -82,6 +83,7 @@ export const runsSubscribers = (reactions: {
   usages: RecordRunUsage;
   queuedRunStores: QueuedRunStores;
   harnessHolds: HarnessHolds;
+  queuedRunKeys: QueuedRunKeys;
 }): readonly DomainEventSubscriber[] => [
   subscribing<Ended>('runs.end-secret-grants-of-ended-run', ENDED, (event) =>
     reactions.credentials.endGrantsOf(event),
@@ -172,6 +174,15 @@ export const runsSubscribers = (reactions: {
         WorkspaceId.of(event.workspaceId),
         event.name,
         record.recordedAt,
+      ),
+  ),
+  subscribing<SecretChangedIntegrationEvent>(
+    'runs.key-queued-runs-with-the-harness-keys-held-now',
+    [SECRET_CHANGED],
+    (event) =>
+      reactions.queuedRunKeys.keyChanged(
+        WorkspaceId.of(event.workspaceId),
+        event.name,
       ),
   ),
 ];

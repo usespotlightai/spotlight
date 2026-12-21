@@ -6,6 +6,7 @@ import type {
 import type { Claimant } from '@runs/domain/value-objects/claimant';
 import type { RunRequester } from '@runs/domain/value-objects/run-requester.vo';
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -41,6 +42,11 @@ export interface RunRepository {
   queuedFollowingStores(
     workspaceId: WorkspaceId,
     onLine: LineId | null,
+  ): Promise<readonly Run[]>;
+
+  queuedOnHarnesses(
+    workspaceId: WorkspaceId,
+    harnesses: readonly HarnessId[],
   ): Promise<readonly Run[]>;
 
   queuedFirstRuns(
