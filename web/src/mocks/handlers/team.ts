@@ -1,5 +1,6 @@
 import { delay, type RequestHandler } from 'msw';
 
+import { CHAT_RUNS_SHOWN_FIRST } from '@/hooks/api/useChatJournal';
 import type {
   ChatResponseDto,
   ChatSummaryResponseDto,
@@ -12,6 +13,7 @@ import type {
 } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
+import { nextId } from '@/mocks/ids';
 import { pageOf } from '@/mocks/paging';
 import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
@@ -29,13 +31,6 @@ import { teamMemories, teamMemorySets } from '@/mocks/world/team-memories';
 import { newTask, seenAgain } from '@/mocks/world/work';
 
 const TITLE_LENGTH = 60;
-
-let idCount = 0;
-
-const nextId = (prefix: string): string => {
-  idCount += 1;
-  return `${prefix}_${Date.now().toString(36)}${idCount}`;
-};
 
 const now = (): string => new Date().toISOString();
 
@@ -315,7 +310,9 @@ const chatHandlers = [
 
     if (
       record?.chat.id === STEPS_UNLOADED_CHAT &&
-      record.journals.at(-1)?.runId !== params.runId
+      !record.journals
+        .slice(-CHAT_RUNS_SHOWN_FIRST)
+        .some((journal) => journal.runId === params.runId)
     ) {
       await delay('infinite');
     }

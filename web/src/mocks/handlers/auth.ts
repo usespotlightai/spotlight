@@ -1,10 +1,12 @@
-import { HttpResponse, type StrictRequest } from 'msw';
+import { HttpResponse, http, type StrictRequest } from 'msw';
 
 import type { DeviceStatus } from '@/lib/device';
 import { enteredUserCode } from '@/lib/device';
 import { entryOf } from '@/mocks/entry';
 import { api, json } from '@/mocks/http';
+import { scenario } from '@/mocks/scenario';
 import { devicesWorld } from '@/mocks/world/devices';
+import { SAM } from '@/mocks/world/people';
 
 const invalidCode = () =>
   HttpResponse.json(
@@ -28,7 +30,15 @@ const decided =
     return json({ success: true });
   };
 
+const SESSION = {
+  session: { id: 'session_1', userId: SAM.id },
+  user: { ...SAM, email: 'sam@example.com' },
+};
+
 export const authHandlers = [
+  http.get('/api/auth/get-session', () =>
+    HttpResponse.json(scenario().account === 'signed-out' ? null : SESSION),
+  ),
   api.post('/auth/sign-in/social', () =>
     json({ redirect: false, url: 'https://github.com/login/oauth/authorize' }),
   ),

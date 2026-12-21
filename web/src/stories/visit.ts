@@ -3,17 +3,18 @@ import type { Location } from 'react-router';
 type Where = string | Partial<Location>;
 
 type Visit = {
+  readonly story: string;
   readonly start: string;
   readonly moved: string | null;
 };
 
 let visit: Visit | null = null;
 
-export const resumed = (where: Where): Where => {
+export const resumed = (story: string, where: Where): Where => {
   const start = JSON.stringify(where);
 
-  if (visit?.start !== start) {
-    visit = { start, moved: null };
+  if (visit?.story !== story || visit.start !== start) {
+    visit = { story, start, moved: null };
   }
 
   return visit.moved ?? where;

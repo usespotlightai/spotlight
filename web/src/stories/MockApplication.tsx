@@ -20,6 +20,7 @@ export function MockApplication({ at }: MockApplicationProps) {
           queries: {
             staleTime: 30_000,
             retry: false,
+            retryDelay: 0,
             refetchOnWindowFocus: false,
           },
         },

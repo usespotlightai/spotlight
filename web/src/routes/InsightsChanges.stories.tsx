@@ -1,57 +1,100 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { insightsPath } from '@/lib/insights';
 import { PLATFORM_ID, SLUG } from '@/mocks/world';
-import { choice, type PageArgs, pageStory } from '@/stories/application';
-
-type ChangesArgs = {
-  readonly impact: 'closed' | 'open' | 'outside';
-};
-
-const LOADED = { timeout: 5_000 };
+import { type PageArgs, pageStory } from '@/stories/application';
 
 const meta = {
   title: 'Team/Insights/Stations/Config changes',
-  ...pageStory<ChangesArgs>({
+  ...pageStory({
     at: insightsPath(SLUG, PLATFORM_ID, {
       tab: 'stations',
       period: '30d',
       filter: {},
       page: 1,
     }),
-    args: { impact: 'closed' },
-    argTypes: {
-      impact: choice('Impact', {
-        closed: 'Closed',
-        open: 'Open',
-        outside: 'Open, outside the period',
-      }),
-    },
-    script: ({ impact }) =>
-      impact === 'closed'
-        ? undefined
-        : async (screen, user) => {
-            await user.click(
-              (
-                await screen.findAllByRole('button', { name: 'Impact' }, LOADED)
-              )[0],
-            );
-            if (impact === 'outside') {
-              await user.click(
-                screen.getByRole('button', { name: 'Time range' }),
-              );
-              (
-                await screen.findByRole(
-                  'menuitemradio',
-                  { name: /Past 7 days/ },
-                  LOADED,
-                )
-              ).click();
-            }
-          },
   }),
-} satisfies Meta<PageArgs & ChangesArgs>;
+} satisfies Meta<PageArgs>;
 
 export default meta;
 
-export const ConfigChanges: StoryObj<typeof meta> = { name: 'Config changes' };
+type Story = StoryObj<typeof meta>;
+
+export const ConfigChanges: Story = {
+  name: 'Config changes',
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Changes this period' }),
+    ).toBeVisible();
+    const [first] = await canvas.findAllByRole('button', {
+      name: /^Impact of the/,
+    });
+    await expect(first).toHaveAttribute('aria-pressed', 'false');
+  },
+};
+
+export const ImpactOpen: Story = {
+  name: 'Impact open',
+  play: async ({ canvas, userEvent }) => {
+    const [first] = await canvas.findAllByRole('button', {
+      name: /^Impact of the/,
+    });
+    await userEvent.click(first);
+    const impact = await canvas.findByRole('complementary', {
+      name: 'Impact of the change',
+    });
+    await waitFor(() => expect(impact).toBeVisible());
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+  },
+};
+
+export const ImpactOutsideThePeriod: Story = {
+  name: 'Impact open, outside the period',
+  play: async ({ canvas, userEvent }) => {
+    const markers = await canvas.findAllByRole('button', {
+      name: /^Impact of the/,
+    });
+    const oldest = markers.at(-1);
+    if (!oldest) throw new Error('No config change to open');
+    await userEvent.click(oldest);
+    await userEvent.click(canvas.getByRole('button', { name: 'Time range' }));
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: /Past 7 days/ }),
+    );
+    const impact = await canvas.findByRole('complementary', {
+      name: 'Impact of the change',
+    });
+    await expect(
+      await within(impact).findByText('This change is outside the period.'),
+    ).toBeVisible();
+  },
+};
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^Config changes and results by harness/),
+    ).toBeVisible();
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the changes' }),
+    ).toBeVisible();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('The changes could not be loaded.'),
+    ).toBeVisible();
+  },
+};

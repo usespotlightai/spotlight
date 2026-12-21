@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactNode } from 'react';
+import { expect, within } from 'storybook/test';
 
 import { ConfigChangeOutcomeSkeleton } from '@/components/features/insights/changes/ConfigChangeOutcomeSkeleton';
 import { ConfigChangeOutcomeView } from '@/components/features/insights/changes/ConfigChangeOutcomeView';
@@ -56,10 +57,33 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Closed: Story = {};
+const verdicts = async (
+  canvasElement: HTMLElement,
+  verdict: string,
+  note: RegExp,
+) => {
+  const canvas = within(canvasElement);
+  const table = canvas.getByRole('table', { name: 'Outcome of the change' });
+  await expect(table).toBeVisible();
+  await expect(within(table).getAllByText(verdict)[0]).toBeVisible();
+  await expect(canvas.getByText(note)).toBeVisible();
+};
+
+export const Closed: Story = {
+  play: async ({ canvasElement }) => {
+    await verdicts(canvasElement, 'Worse', /^Compared with 30 runs/);
+  },
+};
 
 export const NotCompared: Story = {
   args: { outcome: { ...closed, measures: [...UNCOMPARED_MEASURES] } },
+  play: async ({ canvasElement }) => {
+    await verdicts(
+      canvasElement,
+      'Not compared',
+      /^Spotlight could not compare this change/,
+    );
+  },
 };
 
 export const BroughtBackAnEarlierConfig: Story = {
@@ -69,6 +93,13 @@ export const BroughtBackAnEarlierConfig: Story = {
       baseline: 'restored-config',
       measures: [...RESTORED_MEASURES],
     },
+  },
+  play: async ({ canvasElement }) => {
+    await verdicts(
+      canvasElement,
+      'No clear difference',
+      /^This change brought back an earlier config/,
+    );
   },
 };
 
@@ -83,6 +114,12 @@ export const Collecting: Story = {
       measures: [],
     },
   },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/^Collected/)).toHaveTextContent(
+      'Collected 4 of 10 runs',
+    );
+    await expect(canvas.getByText('4 of 10 runs')).toBeVisible();
+  },
 };
 
 export const Superseded: Story = {
@@ -94,12 +131,30 @@ export const Superseded: Story = {
       measures: [...SUPERSEDED_MEASURES],
     },
   },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(/^No verdict\. A newer change replaced it after/),
+    ).toHaveTextContent(
+      'No verdict. A newer change replaced it after 3 of 10 runs',
+    );
+    await expect(canvas.getByText('3 of 10 runs')).toBeVisible();
+  },
 };
 
 export const NoOutcome: Story = {
   args: { outcome: null },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText('No outcome on record for this change.'),
+    ).toBeVisible();
+  },
 };
 
 export const Loading: Story = {
   render: () => <ConfigChangeOutcomeSkeleton />,
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('status', { name: 'Loading the outcome' }),
+    ).toBeVisible();
+  },
 };

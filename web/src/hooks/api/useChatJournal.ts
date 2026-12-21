@@ -12,7 +12,7 @@ import { listChatJournalRuns, readChatJournal } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { required } from '@/lib/required';
 
-const CHAT_RUNS_SHOWN_FIRST = 3;
+export const CHAT_RUNS_SHOWN_FIRST = 3;
 
 const chatJournalSource = (
   teamId: string | undefined,

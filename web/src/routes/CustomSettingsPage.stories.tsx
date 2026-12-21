@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor } from 'storybook/test';
 
 import { NAVIGATE_EVENT } from '@/lib/custom-settings-page-element';
 import { membersPath } from '@/lib/members';
@@ -84,4 +85,76 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Page: Story = {};
+const demoButton = (): HTMLButtonElement => {
+  const button = document
+    .querySelector(ELEMENT)
+    ?.shadowRoot?.querySelector('button');
+  if (!button) throw new Error('The page element has not rendered');
+  return button;
+};
+
+export const Page: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Demo' }),
+    ).toBeVisible();
+    await waitFor(() => expect(demoButton()).toBeVisible());
+    await expect(
+      document.querySelector(ELEMENT)?.shadowRoot?.textContent,
+    ).toContain('Workspace acme, role owner');
+  },
+};
+
+export const Empty: Story = {
+  args: { state: 'empty' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Demo' }),
+    ).toBeVisible();
+    await waitFor(() => expect(demoButton()).toBeVisible());
+  },
+};
+
+export const Loading: Story = {
+  args: { state: 'loading' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'Workspace' }),
+    ).toBeVisible();
+    await expect(
+      await canvas.findByRole('status', { name: 'Loading the page' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Demo' })).toBeNull();
+  },
+};
+
+export const ErrorState: Story = {
+  name: 'Error',
+  args: { state: 'error' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('This page could not be loaded.'),
+    ).toBeVisible();
+  },
+};
+
+export const ForAMember: Story = {
+  name: 'For a member',
+  args: { account: 'member' },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('heading', { name: 'General' }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Demo' })).toBeNull();
+  },
+};
+
+export const OpeningMembers: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(demoButton()).toBeVisible());
+    await userEvent.click(demoButton());
+    await expect(
+      await canvas.findByRole('heading', { name: 'Members' }),
+    ).toBeVisible();
+  },
+};
