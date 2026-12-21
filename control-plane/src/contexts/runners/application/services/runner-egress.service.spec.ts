@@ -23,6 +23,7 @@ import { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -48,6 +49,7 @@ const egressOf = (
     egress?: Egress | null;
     platform?: PlatformEgressSettings | null;
     open?: boolean;
+    saved?: Runner[];
   } = {},
 ) =>
   new RunnerEgress(
@@ -56,6 +58,10 @@ const egressOf = (
         stored?.egressTokenHash?.equals(hash) ? stored : null,
       findByProxyCredentialHash: async (hash: TokenHash) =>
         stored?.proxyCredentialHash?.equals(hash) ? stored : null,
+      find: async (id: RunnerId) => (stored?.id.equals(id) ? stored : null),
+      save: async (runner: Runner) => {
+        input.saved?.push(runner);
+      },
     }),
     partial<TokenIssuer>({
       hash: (token: string) => (HASHES[token] ?? 'f').repeat(64),
@@ -118,6 +124,36 @@ describe('RunnerEgress', () => {
 
     expect(runner.egressTokenHash?.equals(runner.tokenHash)).toBe(false);
     expect(runner.egressTokenHash?.equals(hashOf('e'))).toBe(true);
+  });
+
+  describe('keeping a refused egress with the runner of its proxy credential', () => {
+    it('keeps the refusal with a runner that waits for its work', async () => {
+      const saved: Runner[] = [];
+
+      await egressOf(proxied(throughShared()), { saved }).refused(
+        'proxy-credential',
+        later(1),
+      );
+
+      expect(saved.map((each) => each.egressRefusedAt)).toEqual([later(1)]);
+    });
+
+    it('keeps nothing for an unknown proxy credential, or a runner that already claimed its work', async () => {
+      const saved: Runner[] = [];
+      const working = proxied(throughShared()).claim(
+        RunnerWork.run('run_1'),
+        later(1),
+      );
+
+      await egressOf(proxied(throughShared()), { saved }).refused(
+        'other',
+        later(1),
+      );
+      await egressOf(proxied(throughShared()), { saved }).refused('', later(1));
+      await egressOf(working, { saved }).refused('proxy-credential', later(2));
+
+      expect(saved).toEqual([]);
+    });
   });
 
   describe('knowing a shared egress by its token', () => {

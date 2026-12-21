@@ -1,9 +1,11 @@
 import {
   aPlatformPool,
   aPullPool,
+  aPushPool,
   aRunner,
   aTrust,
   POOL_ID,
+  hashOf,
   STARTED_AT,
   TRUST_ID,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
@@ -12,6 +14,7 @@ import { RunnerEnded } from '@runners/domain/events/runner-ended.event';
 import { RunnerAlreadyClaimedError } from '@runners/domain/exceptions/runner-already-claimed.error';
 import { RunnerEndedError } from '@runners/domain/exceptions/runner-ended.error';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
+import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { InstalledHarness } from '@runners/domain/value-objects/installed-harness.vo';
 import { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
@@ -223,6 +226,7 @@ describe('Runner', () => {
       claimBy: working.claimBy,
       startedAt: STARTED_AT,
       lastHeartbeatAt: claimedAt,
+      egressRefusedAt: null,
       version: 1,
     });
 
@@ -315,6 +319,26 @@ describe('Runner', () => {
 
     expect(provisioned.egressTokenHash).toBeNull();
     expect(provisioned.authenticateEgressToken(later(2))).toBeNull();
+  });
+
+  it('keeps the first refusal of its egress while it waits for its work, and only behind an egress', () => {
+    const behindEgress = aRunner({
+      through: aPushPool({ egress: EgressReference.platform() }),
+      host: null,
+      proxyCredentialHash: hashOf('d'),
+    });
+    const refused = behindEgress.egressRefused(later(1));
+
+    expect(behindEgress.egressWasRefused).toBe(false);
+    expect(refused.egressWasRefused).toBe(true);
+    expect(refused.egressRefusedAt).toEqual(later(1));
+    expect(refused.egressRefused(later(2))).toBe(refused);
+    expect(aRunner().egressRefused(later(1)).egressWasRefused).toBe(false);
+
+    const working = behindEgress.claim(RUN, later(1));
+
+    expect(working.egressRefused(later(2))).toBe(working);
+    expect(behindEgress.egressRefused(later(60_000))).toBe(behindEgress);
   });
 
   it('knows the work it leases', () => {

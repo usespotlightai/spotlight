@@ -6,6 +6,7 @@ import type {
   SharedEgress,
   SharedEgressAuthentication,
 } from '@runners/application/ports/runner-egress.port';
+import { reviseRunner } from '@runners/application/services/runner-revisions';
 import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import type { EgressRepository } from '@runners/domain/repositories/egress.repository';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
@@ -82,6 +83,23 @@ export class RunnerEgress implements RunnerEgressPort {
     return this.resolveRunner(egress, proxyCredential, (runner) =>
       runner.isAlive(at) ? { work: runner.work } : null,
     );
+  }
+
+  // Spotlight refused the egress that a runner presented this proxy credential to.
+  async refused(proxyCredential: string, at: Date): Promise<void> {
+    if (!proxyCredential) {
+      return;
+    }
+
+    const runner = await this.runners.findByProxyCredentialHash(
+      TokenHash.of(this.tokens.hash(proxyCredential)),
+    );
+
+    if (runner) {
+      await reviseRunner(this.runners, runner.id, (found) =>
+        found.egressRefused(at),
+      );
+    }
   }
 
   runnerForConnectionRecords(

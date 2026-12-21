@@ -80,5 +80,7 @@ export interface RunnersPort {
 
   reservationDropped(runnerId: RunnerId, at: Date): Promise<void>;
 
+  egressRefused(runnerId: RunnerId): Promise<boolean>;
+
   workEnded(work: LeasedWork, at: Date): Promise<void>;
 }

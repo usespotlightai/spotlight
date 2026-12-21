@@ -432,7 +432,7 @@ export class ProvisionWork {
         await this.failures.failed(
           run.id,
           reservation.runner,
-          ProvisionFailure.expired(reservation.until),
+          await this.expiry(reservation.runner, reservation.until),
           now,
         );
       }
@@ -442,10 +442,20 @@ export class ProvisionWork {
       await this.reviewWork.failed(
         expired.work,
         expired.runner,
-        ProvisionFailure.expired(expired.until),
+        await this.expiry(expired.runner, expired.until),
         now,
       );
     }
+  }
+
+  // A runner that goes through the pool's egress reaches Spotlight only when Spotlight authorizes that egress.
+  private async expiry(
+    runner: RunnerId,
+    until: Date,
+  ): Promise<ProvisionFailure> {
+    return (await this.runners.egressRefused(runner))
+      ? ProvisionFailure.egressRefused()
+      : ProvisionFailure.expired(until);
   }
 
   // The log is throttled for each piece of work.

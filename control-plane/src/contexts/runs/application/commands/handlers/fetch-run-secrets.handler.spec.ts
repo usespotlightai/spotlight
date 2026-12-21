@@ -91,6 +91,7 @@ const fetching = (
       through.egressId === 'egress_1' && credential === 'proxy-credential'
         ? shared
         : null,
+    refused: async () => {},
     runnerForConnectionRecords: async () => null,
   };
   const fetches = new EgressSecretFetches(

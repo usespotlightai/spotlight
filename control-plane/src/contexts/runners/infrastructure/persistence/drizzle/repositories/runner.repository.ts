@@ -34,6 +34,7 @@ const columnsOf = (runner: Runner) => ({
   workId: runner.work?.id ?? null,
   claimedAt: runner.claimedAt,
   lastHeartbeatAt: runner.lastHeartbeatAt,
+  egressRefusedAt: runner.egressRefusedAt,
   endedAt: runner.endedAt,
 });
 

@@ -68,6 +68,7 @@ import {
   FetchRunSecretsCommand,
   FetchSharedRunSecretsCommand,
   RecordEgressConnectionsCommand,
+  RecordEgressRefusalCommand,
 } from '@runs/application/commands/egress.commands';
 import { AnnounceRunUsageHandler } from '@runs/application/commands/handlers/announce-run-usage.handler';
 import { AppendRunJournalHandler } from '@runs/application/commands/handlers/append-run-journal.handler';
@@ -87,6 +88,7 @@ import { GrantSandboxArchiveHandler } from '@runs/application/commands/handlers/
 import { GrantWorkingCopyArchiveHandler } from '@runs/application/commands/handlers/grant-working-copy-archive.handler';
 import { HoldSandboxArchiveHandler } from '@runs/application/commands/handlers/hold-sandbox-archive.handler';
 import { RecordEgressConnectionsHandler } from '@runs/application/commands/handlers/record-egress-connections.handler';
+import { RecordEgressRefusalHandler } from '@runs/application/commands/handlers/record-egress-refusal.handler';
 import { RecordHostCallResponseHandler } from '@runs/application/commands/handlers/record-host-call-response.handler';
 import { RecordRunImageHandler } from '@runs/application/commands/handlers/record-run-image.handler';
 import { RecordStartingPointHandler } from '@runs/application/commands/handlers/record-starting-point.handler';
@@ -1491,6 +1493,12 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     CONTROL_PLANE_HOST,
     CONTROL_PLANE_PORT,
   ]),
+
+  ...bindCommandHandler(
+    RecordEgressRefusalCommand,
+    RecordEgressRefusalHandler,
+    [RUNNER_EGRESS, CLOCK, LOGGER],
+  ),
 
   ...bindQueryHandler(ActiveRunsQuery, ActiveRunsHandler, [
     RUNNER_EGRESS,

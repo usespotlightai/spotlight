@@ -66,6 +66,16 @@ describe('ProvisionFailure', () => {
     );
   });
 
+  it('says when Spotlight refused the egress of a reservation that expired', () => {
+    const refused = ProvisionFailure.egressRefused();
+
+    expect(refused.kind).toBe('expired');
+    expect(refused.retry).toBe(PROVISION_FAILURES.expired);
+    expect(refused.detail).toBe(
+      "The pool's egress was refused: check its token.",
+    );
+  });
+
   it('names the harness a provisioned runner was missing', () => {
     const missing = ProvisionFailure.harnessMissing('claude-code');
 

@@ -113,5 +113,6 @@ export const toRunner = (row: RunnerRow): Runner =>
     claimBy: row.claimBy,
     startedAt: row.startedAt,
     lastHeartbeatAt: row.lastHeartbeatAt,
+    egressRefusedAt: row.egressRefusedAt,
     version: row.version,
   });

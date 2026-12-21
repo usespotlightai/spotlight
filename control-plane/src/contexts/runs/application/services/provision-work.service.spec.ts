@@ -254,6 +254,7 @@ const provisioning = (
       answers[request.poolId] ?? { outcome: 'provisioned' },
   );
   const release = vi.fn(async () => {});
+  const egressRefused = vi.fn<RunnersPort['egressRefused']>(async () => false);
   const checks = {
     awaiting: vi.fn<ReviewWorkProvisioningPort['awaiting']>(
       async (_workspaceId, _at, page) =>
@@ -293,6 +294,8 @@ const provisioning = (
     provision,
     offering,
     release,
+    egressRefused,
+    failures,
     recorded,
     checks,
     awaitingProvision,
@@ -321,7 +324,7 @@ const provisioning = (
           return maxRuns === null ? null : Math.max(0, maxRuns - running);
         },
       }),
-      partial<RunnersPort>({ provision, release }),
+      partial<RunnersPort>({ provision, release, egressRefused }),
       partial<SandboxesPort>({
         liveKeysIn: vi.fn(async () => liveKeys),
       }),
@@ -1284,6 +1287,33 @@ describe('ProvisionWork', () => {
     expect(provision).not.toHaveBeenCalled();
   });
 
+  it('says that Spotlight refused the egress of a reservation nobody claimed in time', async () => {
+    const expiring = waiting('run_1').reservedFor(
+      RunnerId.of('pooled_9'),
+      PoolId.of('pool_burst'),
+      NOON,
+    );
+    const { provisioner, egressRefused, failures, run } = provisioning(
+      [expiring],
+      [],
+      {},
+      LATER,
+    );
+    const failed = vi.spyOn(failures, 'failed');
+    egressRefused.mockResolvedValue(true);
+
+    await provisioner.due();
+
+    expect(egressRefused).toHaveBeenCalledWith(RunnerId.of('pooled_9'));
+    expect(failed).toHaveBeenCalledWith(
+      RunId.of('run_1'),
+      RunnerId.of('pooled_9'),
+      ProvisionFailure.egressRefused(),
+      LATER,
+    );
+    expect(run('run_1').reservation).toBeNull();
+  });
+
   it('keeps a reservation that is still active', async () => {
     const { provisioner, release, run } = provisioning(
       [
@@ -1674,6 +1704,35 @@ describe('ProvisionWork', () => {
         LATER,
       );
       expect(release).not.toHaveBeenCalled();
+    });
+
+    it('says that Spotlight refused the egress of a check reservation nobody claimed in time', async () => {
+      const { provisioner, checks, egressRefused } = provisioning(
+        [],
+        [],
+        {},
+        LATER,
+        0,
+        {
+          expired: [
+            {
+              work: checkWork('stack_1'),
+              runner: RunnerId.of('pooled_9'),
+              until: LATER,
+            },
+          ],
+        },
+      );
+      egressRefused.mockResolvedValue(true);
+
+      await provisioner.due();
+
+      expect(checks.failed).toHaveBeenCalledWith(
+        checkWork('stack_1'),
+        RunnerId.of('pooled_9'),
+        ProvisionFailure.egressRefused(),
+        LATER,
+      );
     });
   });
 });

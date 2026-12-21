@@ -48,6 +48,14 @@ export class ProvisionFailure {
     );
   }
 
+  // The runner reaches Spotlight only through the pool's egress, so a refused egress keeps it from claiming the work.
+  static egressRefused(): ProvisionFailure {
+    return ProvisionFailure.of(
+      'expired',
+      "The pool's egress was refused: check its token.",
+    );
+  }
+
   static harnessMissing(harness: string): ProvisionFailure {
     return ProvisionFailure.of(
       'harness-missing',

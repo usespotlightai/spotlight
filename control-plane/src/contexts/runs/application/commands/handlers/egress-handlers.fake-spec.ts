@@ -23,6 +23,7 @@ export const sharedEgress = (
     token === SHARED_TOKEN ? { egressId: 'egress_1' } : null,
   authorizeRunner: async (egress, credential) =>
     egress.egressId === 'egress_1' ? (authorized[credential] ?? null) : null,
+  refused: async () => {},
   runnerForConnectionRecords: async (egress, credential) =>
     egress.egressId === 'egress_1' ? (recording[credential] ?? null) : null,
 });
