@@ -16,6 +16,10 @@ import type { CalibrationFigures } from '@replays/domain/services/replay-calibra
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import {
+  type DeclinedJudgeClaim,
+  declinedClaimResultOf,
+} from '@replays/domain/value-objects/declined-judge-claim';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { ProposalMarkIndex } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -652,6 +656,24 @@ export class JudgeProposal {
 
   get isHeld(): boolean {
     return this.state.stage === 'held';
+  }
+
+  // A claim for what people send work back for, tried on replays and declined as no better, under this live config (R11-P3-17).
+  declinedClaimUnder(
+    fingerprint: StationFingerprint,
+    rubricVersion: RubricVersion | null,
+  ): DeclinedJudgeClaim | null {
+    const { stage, declined, added, hardened, concludedAt, before, after } =
+      this.state;
+
+    return stage === 'declined' &&
+      declined === 'no-better' &&
+      added.length + hardened.length > 0 &&
+      concludedAt !== null &&
+      fingerprint.equals(this.state.fingerprint) &&
+      rubricVersion === this.state.rubricVersion
+      ? { at: concludedAt, result: declinedClaimResultOf(before, after) }
+      : null;
   }
 
   // Spotlight holds, rather than opens, a change that loosens the judge on a reading of no work people sent back (R11-P3-20).

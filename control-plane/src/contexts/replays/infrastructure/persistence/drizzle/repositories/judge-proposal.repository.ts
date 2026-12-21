@@ -286,6 +286,21 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
     return found ? toProposal(found) : null;
   }
 
+  async declinedAt(stationId: StationId): Promise<readonly JudgeProposal[]> {
+    return (
+      await this.context.db
+        .select()
+        .from(judgeProposal)
+        .where(
+          and(
+            eq(judgeProposal.stationId, stationId.value),
+            eq(judgeProposal.stage, 'declined'),
+          ),
+        )
+        .orderBy(desc(judgeProposal.concludedAt), desc(judgeProposal.id))
+    ).map(toProposal);
+  }
+
   async madeFrom(stationId: StationId, evidence: string): Promise<boolean> {
     const found = await this.context.db
       .select({ id: judgeProposal.id })

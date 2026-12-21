@@ -6,6 +6,7 @@ import {
   judgeDraftText,
 } from '@replays/application/rendering/judge-draft.text';
 import {
+  declinedClaimSaid,
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
@@ -36,6 +37,7 @@ import {
   type Severity,
   severityOf,
 } from '@replays/domain/services/station-searchability';
+import type { DeclinedJudgeClaim } from '@replays/domain/value-objects/declined-judge-claim';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 
 export interface NotSearchableText {
@@ -88,25 +90,34 @@ const figureSentences = (
   reason: OffLive,
   shortfall: CalibrationShortfall,
   draft: JudgeDraftFacts | null,
+  declined: DeclinedJudgeClaim | null,
 ): readonly string[] => [
   offLiveFigure(reason, shortfall),
+  ...(declined && shortfall === 'sent-back'
+    ? [declinedClaimSaid(declined)]
+    : []),
   ...(draft && shortfall !== 'discordance'
     ? judgeDraftSentences(draft, shortfall)
     : []),
 ];
 
-// proposalWaits: a judge proposal for the station waits on the line's monthly search ceiling, so its wait says what to do instead of a fix by hand (R11-P3-57). A drafted change takes the place of the fix by hand for its figure, and comes before the wait.
+// proposalWaits: a judge proposal for the station waits on the line's monthly search ceiling, so its wait says what to do instead of a fix by hand (R11-P3-57). A drafted change takes the place of the fix by hand for its figure, and comes before the wait. A claim Spotlight tried and declined is never asked for by hand (R11-P3-17).
 const offLiveWords = (
   reason: OffLive,
   proposalWaits: boolean,
   draft: JudgeDraftFacts | null,
+  declined: DeclinedJudgeClaim | null,
 ): Words => {
   const short = shortfallsFirst(reason.shortfalls).filter((each) =>
     reason.shortfalls.includes(each),
   );
-  const figures = short.flatMap((each) => figureSentences(reason, each, draft));
+  const figures = short.flatMap((each) =>
+    figureSentences(reason, each, draft, declined),
+  );
   const byHand = short.filter(
-    (each) => !draft || each === 'discordance' || !draftTakesOver(draft, each),
+    (each) =>
+      !(declined && each === 'sent-back') &&
+      (!draft || each === 'discordance' || !draftTakesOver(draft, each)),
   );
   const oneSided = oneSidedReading(reason);
 
@@ -304,6 +315,7 @@ const wordsOf = (
   retry: CalibrationRetry | null,
   proposalWaits: boolean,
   draft: JudgeDraftFacts | null,
+  declined: DeclinedJudgeClaim | null,
 ): Words => {
   switch (reason.kind) {
     case 'searches-off':
@@ -324,7 +336,7 @@ const wordsOf = (
     case 'no-runs-to-replay':
       return noRunsWords(reason);
     case 'replay-off-live':
-      return offLiveWords(reason, proposalWaits, draft);
+      return offLiveWords(reason, proposalWaits, draft, declined);
     case 'replay-uncalibrated':
       return uncalibratedWords(reason, retry);
     case 'judge-unstable':
@@ -343,18 +355,19 @@ const wordsOf = (
   }
 };
 
-// retry: set when the station's last calibration stopped short; proposalWaits: a judge proposal waits on the line's monthly search ceiling; draft: what Spotlight drafted from a reading off live.
+// retry: set when the station's last calibration stopped short; proposalWaits: a judge proposal waits on the line's monthly search ceiling; draft: what Spotlight drafted from a reading off live; declined: a claim for the sent-back side Spotlight already tried and declined.
 export const notSearchableText = (
   reason: NotSearchable,
   retry: CalibrationRetry | null = null,
   proposalWaits = false,
   draft: JudgeDraftFacts | null = null,
+  declined: DeclinedJudgeClaim | null = null,
 ): NotSearchableText => {
   const {
     retryCeiling,
     draft: drafted,
     ...words
-  } = wordsOf(reason, retry, proposalWaits, draft);
+  } = wordsOf(reason, retry, proposalWaits, draft, declined);
 
   return {
     kind: reason.kind,

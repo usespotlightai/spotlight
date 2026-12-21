@@ -318,6 +318,65 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     );
   });
 
+  describe('a judge claim Spotlight already tried and declined (R11-P3-17)', () => {
+    const LOOSE_ONLY = {
+      ...OFF_LIVE,
+      shortfalls: ['sent-back'],
+      sentBackRuns: 25,
+      sentBackSucceeded: 17,
+    } as const;
+    const at = new Date('2027-01-09T19:56:00Z');
+
+    it('says the claim was declined, and why, in place of asking for one', () => {
+      const { todo } = notSearchableText(LOOSE_ONLY, null, false, null, {
+        at,
+        result: {
+          kind: 'accepted-worse',
+          succeeded: 2,
+          runs: 8,
+          succeededBefore: 4,
+          runsBefore: 8,
+        },
+      });
+
+      expect(todo).toBe(
+        'The judge passes work people sent back (it passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it: accepted replays succeeded 2 of 8, down from 4 of 8.',
+      );
+      expect(todo).not.toContain('give the judge a claim');
+    });
+
+    it('names what the judge still passed when the accepted side held', () => {
+      expect(
+        notSearchableText(LOOSE_ONLY, null, false, null, {
+          at,
+          result: { kind: 'sent-back-passed', passed: 9, runs: 17 },
+        }).todo,
+      ).toContain(
+        'Spotlight tried a judge claim on 2027-01-09 and declined it: the judge still passed 9 of 17 sent-back runs.',
+      );
+    });
+
+    it('keeps asking for the fixes of the other figures', () => {
+      expect(
+        notSearchableText(
+          { ...LOOSE_ONLY, shortfalls: ['sent-back', 'discordance'] },
+          null,
+          false,
+          null,
+          { at, result: null },
+        ).todo,
+      ).toBe(
+        'The judge passes work people sent back (it passed 17 of 25 replays of first runs people sent back; Spotlight allows at most 30%). Spotlight tried a judge claim on 2027-01-09 and declined it. Two replays of a task disagree on 50% of tasks. Maximum: 20%. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work. Then start a calibration again.',
+      );
+    });
+
+    it('still asks for a claim while Spotlight has declined none', () => {
+      expect(notSearchableText(LOOSE_ONLY).todo).toContain(
+        'Please give the judge a claim for what people send work back for, so it fails that work too.',
+      );
+    });
+  });
+
   it('names only the figures that fell short, and what fixes them (DOP-50)', () => {
     expect(notSearchableText(OFF_LIVE)).toMatchObject({
       reason: 'Replays of the live config don’t track live runs.',

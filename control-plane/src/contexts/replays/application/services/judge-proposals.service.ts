@@ -88,6 +88,7 @@ import type {
 } from '@replays/domain/services/replay-calibration';
 import { fitsMonth } from '@replays/domain/services/search-month';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import type { DeclinedJudgeClaim } from '@replays/domain/value-objects/declined-judge-claim';
 import {
   JudgeBudgetWait,
   type JudgeBudgetWaitKind,
@@ -420,6 +421,36 @@ export class JudgeProposals implements PendingJobsPort {
         take.retakable &&
         !(await this.pullRequests.openAtStation(set.station.stationId)),
     };
+  }
+
+  // The newest claim for what people send work back for that Spotlight tried at the station and declined, under its live config (R11-P3-17); null while there is none.
+  async declinedClaim(set: ReplaySet): Promise<DeclinedJudgeClaim | null> {
+    if (!this.enabled) {
+      return null;
+    }
+
+    const { station } = set;
+    const [live, declined] = await Promise.all([
+      this.configs.live(station.lineId, station.stationId),
+      this.proposals.declinedAt(station.stationId),
+    ]);
+
+    if (!live) {
+      return null;
+    }
+
+    for (const each of declined) {
+      const tried = each.declinedClaimUnder(
+        live.fingerprint,
+        live.scoring.rubricVersion,
+      );
+
+      if (tried) {
+        return tried;
+      }
+    }
+
+    return null;
   }
 
   // A person takes the draft as it is: its config pull request opens in their name, unproved on replays. A second take finds the first, unless its pull request failed to open.

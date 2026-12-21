@@ -15,6 +15,7 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { OwnWorkJudgment } from '@replays/domain/aggregates/own-work-judgment.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { JudgeProposalExistsError } from '@replays/domain/exceptions/judge-proposal-exists.error';
@@ -30,6 +31,7 @@ import {
   replayedAs,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -39,6 +41,7 @@ import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { A_TEAM_JUDGE } from '@replays/domain/value-objects/team-judge.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -424,5 +427,80 @@ describe('JudgeProposals drafts what a person can take instead of a judge search
         'USD',
       );
     });
+  });
+});
+
+describe('JudgeProposals names a judge claim it already tried and declined at the station (R11-P3-17)', () => {
+  const FIGURES = figuresOf({
+    runs: 8,
+    succeeded: 4,
+    uncorrectedTasks: 8,
+    pairedTasks: 8,
+    discordantTasks: 0,
+    sentBackRuns: 25,
+    sentBackSucceeded: 17,
+    sentBackTasks: 13,
+  });
+  const AFTER = { ...FIGURES, succeeded: 2, success: 2 / 8 };
+
+  const declined = (id: string, at: Date, fingerprint = FINGERPRINT) =>
+    JudgeProposal.start({
+      id: JudgeProposalId.of(id),
+      station: STATION,
+      stationKey: 'implementation',
+      setId: SET.id,
+      replayId: ReplayId.of('replay_live'),
+      seedCandidateId: LIVE.id,
+      fingerprint,
+      rubricVersion: LIVE.scoring.rubricVersion,
+      evidence: id,
+      claims: [WORKS, NOTE],
+      passThreshold: 1,
+      mustHold: [],
+      hardened: [],
+      added: [
+        {
+          claim:
+            'The branch leaves the CHANGELOG.md Unreleased section merging cleanly.',
+          themes: [],
+          mustHold: true,
+        },
+      ],
+      removed: [],
+      tightened: [],
+      kept: [],
+      toMark: [],
+      estimate: Money.of(3.75, 'USD'),
+      before: FIGURES,
+      createdAt: NOW,
+    }).declinedAs('no-better', { before: FIGURES, after: AFTER }, at);
+
+  it('finds the newest one under the live config', async () => {
+    const earlier = new Date(NOW.getTime() - 3_600_000);
+
+    await memory.proposalRepository.add(declined('proposal_old', earlier));
+    await memory.proposalRepository.add(declined('proposal_new', NOW));
+    await memory.proposalRepository.add(
+      declined(
+        'proposal_other_config',
+        new Date(NOW.getTime() + 60_000),
+        StationFingerprint.of('b'.repeat(64)),
+      ),
+    );
+
+    expect(await proposals().declinedClaim(SET)).toEqual({
+      at: NOW,
+      result: {
+        kind: 'accepted-worse',
+        succeeded: 2,
+        runs: 8,
+        succeededBefore: 4,
+        runsBefore: 8,
+      },
+    });
+  });
+
+  it('names none while Spotlight declined no claim at the station', async () => {
+    expect(await proposals().declinedClaim(SET)).toBeNull();
   });
 });

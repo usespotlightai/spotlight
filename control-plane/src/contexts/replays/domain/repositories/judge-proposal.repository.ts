@@ -20,6 +20,9 @@ export interface JudgeProposalRepository {
 
   madeFrom(stationId: StationId, evidence: string): Promise<boolean>;
 
+  // The proposals Spotlight declined at the station, newest first.
+  declinedAt(stationId: StationId): Promise<readonly JudgeProposal[]>;
+
   // The drafts people took at the station from this evidence, oldest first. A take after a failed pull request adds its number to the evidence: "<evidence>#1".
   drafts(
     stationId: StationId,
