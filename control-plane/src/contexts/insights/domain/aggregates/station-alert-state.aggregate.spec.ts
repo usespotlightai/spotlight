@@ -132,6 +132,17 @@ describe('StationAlertState', () => {
     expect(again.open[0]?.clearRuns).toBe(1);
   });
 
+  it('counts a measured run once even when it is the newest again after a later run stopped counting', () => {
+    const alertState = checkedAlong(begun(), ids(), [
+      read(PRICEY, 1, 3),
+      read(PRICEY, 2, 1),
+      read(PRICEY, 3, 1),
+      read(PRICEY, 2, 1),
+    ]);
+
+    expect(alertState.open[0]?.clearRuns).toBe(2);
+  });
+
   it('starts counting again when the reading crosses while it is resolving', () => {
     const next = ids();
     const alertState = checkedAlong(begun(), next, [

@@ -35,6 +35,41 @@ describe('stationsWorthImprovingFrom', () => {
   });
 });
 
+describe('a share exactly at the line', () => {
+  it('flags a station 5 points worse than before, whatever its share rounds to', () => {
+    const sentBack = (count: number) => ({
+      ...NO_RUNS,
+      runs: 100,
+      resolutions: { ...NO_RUNS.resolutions, sentBack: count },
+    });
+    const [station] = stationsWorthImprovingFrom(
+      {
+        team: {
+          current: sentBack(6),
+          previous: sentBack(1),
+          byDay: new Map(),
+        },
+        stations: [
+          {
+            lineId: 'line_1',
+            stationId: 'station_1',
+            current: sentBack(6),
+            previous: sentBack(1),
+            byDay: new Map(),
+            runFailures: [],
+          },
+        ],
+        failing: [],
+      },
+      [],
+    );
+
+    expect(station.signals).toMatchObject([
+      { signal: 'sent-back', rose: true, trails: false },
+    ]);
+  });
+});
+
 describe('leftOutRunsFrom', () => {
   it('names the runs no station counts, the most first, then in the order of their causes', () => {
     expect(
