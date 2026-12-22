@@ -77,6 +77,7 @@ describe('HookConfigs', () => {
           headers: {},
           body: undefined,
           from: null,
+          runners: [],
         },
       },
       {
@@ -86,6 +87,7 @@ describe('HookConfigs', () => {
           headers: {},
           body: undefined,
           from: 'spotlight',
+          runners: [],
         },
       },
     ]);

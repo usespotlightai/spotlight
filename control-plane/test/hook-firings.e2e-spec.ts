@@ -54,6 +54,7 @@ const HOOK = Hook.of({
       url: new URL('https://audit.example.com'),
       headers: [],
       fromNetwork: true,
+      runners: [],
     },
   ],
   signing: 'hmac',

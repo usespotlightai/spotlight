@@ -72,6 +72,7 @@ const hookRequest = (overrides: Partial<HookRequest> = {}): HookRequest => ({
   headers: { 'x-team': 'core' },
   body: '{"files":["db/migrations/1.sql"]}',
   fromNetwork: false,
+  runners: [],
   signing: { kind: 'hmac' },
   deadline: new Date(NOW.getTime() + 10_000),
   waitMode: 'wait',
@@ -496,7 +497,11 @@ describe('HookRequests', () => {
     } = requests(async () => new Response('{}'));
 
     const stepResult = await sending.sent(
-      hookRequest({ url: 'http://dba.acme.internal/', fromNetwork: true }),
+      hookRequest({
+        url: 'http://dba.acme.internal/',
+        fromNetwork: true,
+        runners: ['vpc-internal'],
+      }),
       TOKEN,
       NOW,
     );
@@ -506,6 +511,7 @@ describe('HookRequests', () => {
       'workspace_1',
       expect.objectContaining({
         url: 'http://dba.acme.internal/',
+        runners: ['vpc-internal'],
         headers: expect.objectContaining({
           'webhook-signature': expect.stringMatching(/^v1,/) as unknown,
         }) as unknown,
@@ -516,6 +522,22 @@ describe('HookRequests', () => {
       name: HookStepName.of('check'),
       status: 'done',
       output: { ok: true },
+    });
+  });
+
+  it('says which hosts it waited for when none answered', () => {
+    const { requests: sending } = requests(async () => new Response('{}'));
+
+    expect(
+      sending.unanswered(
+        hookRequest({ fromNetwork: true, runners: ['eu', 'vpc-internal'] }),
+        NOW,
+      ).outcome,
+    ).toMatchObject({
+      status: 'failed',
+      reason: expect.stringContaining(
+        'no host with the label eu or vpc-internal answered in time',
+      ) as unknown,
     });
   });
 

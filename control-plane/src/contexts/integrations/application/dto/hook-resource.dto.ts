@@ -13,6 +13,7 @@ export interface HookRequestView {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly from: HookRequestOrigin;
+  readonly runners: readonly string[];
 }
 
 export type HookStepView =

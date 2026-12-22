@@ -7,6 +7,7 @@ export const actionNamed = (
   Action.of({
     name,
     fromNetwork: over.fromNetwork ?? false,
+    runners: [],
     waitsSeconds: null,
     uploads: over.uploads ? { sendsBody: false } : null,
     auth: { oauth2: false, secrets: false },

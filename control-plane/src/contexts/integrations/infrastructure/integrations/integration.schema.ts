@@ -227,6 +227,7 @@ const usageSchema = z
 
 const actionSchema = z.object({
   from: z.enum(['spotlight', 'network']).optional(),
+  runners: z.array(z.string()).optional(),
   timeoutSeconds: z
     .number()
     .int()

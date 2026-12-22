@@ -76,6 +76,7 @@ export const hookNamed = (
         url: new URL('https://a.example.com'),
         headers: [],
         fromNetwork: false,
+        runners: [],
       })),
       signing: 'hmac',
       failure: blocks ? 'block' : 'continue',

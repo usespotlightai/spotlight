@@ -935,6 +935,7 @@ const hookStep = (
         : { headers: hclOf(request.headers) }),
       ...(request.body === undefined ? {} : { body: hclOf(request.body) }),
       ...(request.from === null ? {} : { from: request.from }),
+      ...(request.runners.length === 0 ? {} : { runners: request.runners }),
     },
   };
 };

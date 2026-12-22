@@ -1,7 +1,7 @@
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 
-const everyLabelGroupMatches = (
+export const everyLabelGroupMatches = (
   labelGroups: SQLWrapper,
   labels: readonly string[],
 ): SQL => sql`NOT EXISTS (

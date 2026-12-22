@@ -90,6 +90,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("the host's allow-list: %w", err)
 	}
+	allowed, err = allowed.Including(config.AllowPrivate)
+	if err != nil {
+		return fmt.Errorf("the host's list of private hosts: %w", err)
+	}
 
 	if config.Send != nil {
 		connect := func(url string) (CallSecretRedeemer, error) {

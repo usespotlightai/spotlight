@@ -19,6 +19,7 @@ export interface HookRequest {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
   readonly fromNetwork: boolean;
+  readonly runners: readonly string[];
   readonly signing: HookRequestSigning | null;
   readonly deadline: Date;
   readonly waitMode: WaitMode;

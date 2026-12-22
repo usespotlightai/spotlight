@@ -158,7 +158,10 @@ export interface RequestIR {
     readonly status: readonly number[] | null;
   } | null;
   readonly capture: readonly { name: string; value: Expression }[];
-  readonly fromNetwork: { readonly timeoutMs: number } | null;
+  readonly fromNetwork: {
+    readonly timeoutMs: number;
+    readonly runners: readonly string[];
+  } | null;
 }
 
 export interface UploadsIR {
@@ -370,6 +373,7 @@ const NETWORK_TIMEOUT_SECONDS = 30;
 const actionFieldsOf = (name: string, action: ActionFile): ActionFields => ({
   name,
   fromNetwork: action.from === 'network',
+  runners: action.runners ?? [],
   waitsSeconds: action.timeoutSeconds ?? null,
   uploads: action.uploads
     ? { sendsBody: action.uploads.send.body !== undefined }
@@ -804,6 +808,7 @@ class Compiler {
           fromNetwork: {
             timeoutMs:
               (action.timeoutSeconds ?? NETWORK_TIMEOUT_SECONDS) * 1_000,
+            runners: action.runners ?? [],
           },
         }
       : request;

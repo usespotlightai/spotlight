@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 const fields = (over: Partial<ActionFields> = {}): ActionFields => ({
   name: 'post',
   fromNetwork: false,
+  runners: [],
   waitsSeconds: null,
   uploads: null,
   auth: { oauth2: false, secrets: false },
@@ -31,6 +32,21 @@ describe('Action', () => {
       ],
     ]);
     expect(problems({ waitsSeconds: 10, fromNetwork: true })).toEqual([]);
+  });
+
+  it('names runners only when sent from the network, each by a label', () => {
+    expect(problems({ runners: ['vpc-internal'] })).toEqual([
+      ['runners', expect.stringMatching(/Please set from: network/)],
+    ]);
+    expect(problems({ runners: ['VPC internal'], fromNetwork: true })).toEqual([
+      [
+        'runners',
+        expect.stringMatching(/must each name a pool or trust label/),
+      ],
+    ]);
+    expect(problems({ runners: ['vpc-internal'], fromNetwork: true })).toEqual(
+      [],
+    );
   });
 
   it('sends from the network only what egress can send', () => {

@@ -1,4 +1,5 @@
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
+import { sendingHosts } from '@integrations/domain/services/sending-runners';
 import { isHostHeader } from '@integrations/domain/value-objects/action.vo';
 import type { RequestIR } from '@integrations/infrastructure/integrations/integration.compile';
 import {
@@ -26,7 +27,7 @@ export class NetworkOutbound {
     against: CelVariables,
     credentials: Credentials,
     workspaceId: string,
-    timeoutMs: number,
+    { timeoutMs, runners }: NonNullable<RequestIR['fromNetwork']>,
   ): Promise<OutboundResult> {
     const plain = this.outbound.rendered(request, against);
 
@@ -67,6 +68,7 @@ export class NetworkOutbound {
         body: new TextEncoder().encode(plain.body ?? ''),
         timeoutMs,
         secrets: secrets.map((each) => each.value),
+        runners,
       },
       until,
     );
@@ -77,7 +79,7 @@ export class NetworkOutbound {
         sending,
         state.kind === 'expired' && state.claimed
           ? `a host claimed it but didn’t answer within ${timeoutMs / 1_000} seconds`
-          : `no host of the workspace sent it within ${timeoutMs / 1_000} seconds`,
+          : `${sendingHosts(runners)} sent it within ${timeoutMs / 1_000} seconds`,
       );
     }
 

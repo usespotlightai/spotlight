@@ -3,6 +3,7 @@ import {
   personlessCallDenial,
   unofferedTool,
 } from '@integrations/domain/services/personless-calls';
+import { sendingRunnersProblem } from '@integrations/domain/services/sending-runners';
 import type { ActsAs } from '@integrations/domain/value-objects/acts-as.vo';
 import {
   HookBrief,
@@ -43,6 +44,7 @@ export type HookStep =
       readonly url: URL | null;
       readonly headers: readonly string[];
       readonly fromNetwork: boolean;
+      readonly runners: readonly string[];
     };
 
 interface HookFields {
@@ -118,6 +120,15 @@ const guardStep = (step: HookStep, index: number): void => {
       throw new InvalidHookError(
         at('steps', index, 'request', 'headers', signed),
         SET_BY_SPOTLIGHT_REASON,
+      );
+    }
+
+    const problem = sendingRunnersProblem(step.runners, step.fromNetwork);
+
+    if (problem !== null) {
+      throw new InvalidHookError(
+        at('steps', index, 'request', 'runners'),
+        problem,
       );
     }
   }

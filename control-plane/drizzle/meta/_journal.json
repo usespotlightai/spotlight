@@ -1471,6 +1471,13 @@
       "when": 1797813591228,
       "tag": "20261221003951_r11_image_unavailable",
       "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1797979738080,
+      "tag": "20261222224858_network_call_placement",
+      "breakpoints": true
     }
   ]
 }

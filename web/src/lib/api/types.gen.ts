@@ -13162,6 +13162,10 @@ export type HookRequestDto = {
    * spotlight sends it from Spotlight to an allowed host; network has a host of the workspace send it from inside its network, through egress
    */
   from: 'spotlight' | 'network';
+  /**
+   * The labels of the pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace
+   */
+  runners?: Array<string>;
 };
 
 export type HookStepDto = {

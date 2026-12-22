@@ -357,6 +357,32 @@ describe('compileHook', () => {
     expect(problemsOf(plain('network'))).toEqual([]);
   });
 
+  it('takes runners only on a request the network sends', () => {
+    const naming = (from: string, runners: string[]) => ({
+      ...MIGRATIONS,
+      steps: [
+        {
+          name: 'tell',
+          request: { url: 'https://dba.acme.internal/', from, runners },
+        },
+      ],
+    });
+
+    expect(problemsOf(naming('network', ['vpc-internal']))).toEqual([]);
+    expect(problemsOf(naming('spotlight', ['vpc-internal']))).toEqual([
+      [
+        'steps[0].request.runners',
+        expect.stringMatching(/Please set from: network/),
+      ],
+    ]);
+    expect(problemsOf(naming('network', ['VPC']))).toEqual([
+      [
+        'steps[0].request.runners',
+        expect.stringMatching(/must each name a pool or trust label/),
+      ],
+    ]);
+  });
+
   it('rejects a step that both calls and requests', () => {
     expect(
       problemsOf({

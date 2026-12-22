@@ -76,6 +76,7 @@ const HOOK: ListeningHook = {
         url: new URL('https://audit.example.com/'),
         headers: [],
         fromNetwork: false,
+        runners: [],
       },
       {
         name: HookStepName.of('plain'),
@@ -83,6 +84,7 @@ const HOOK: ListeningHook = {
         url: null,
         headers: [],
         fromNetwork: false,
+        runners: [],
       },
     ],
     signing: 'hmac',
@@ -116,6 +118,7 @@ const AUDIT: WrittenStep = {
   headers: { 'x-team': 'core' },
   body: '{}',
   fromNetwork: false,
+  runners: [],
   signing: { kind: 'hmac' },
 };
 

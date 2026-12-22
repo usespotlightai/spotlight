@@ -20,6 +20,7 @@ const request: HookStep = {
   url: new URL('https://hooks.example.com'),
   headers: [],
   fromNetwork: false,
+  runners: [],
 };
 
 const provided = (readOnly: boolean): ProvidedTool =>

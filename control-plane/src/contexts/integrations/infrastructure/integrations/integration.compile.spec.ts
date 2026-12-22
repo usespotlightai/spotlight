@@ -2119,7 +2119,10 @@ actions:
   };
 
   it('waits 30 seconds for a host to send it, unless it says how long', () => {
-    expect(action(ACTION)?.fromNetwork).toEqual({ timeoutMs: 30_000 });
+    expect(action(ACTION)?.fromNetwork).toEqual({
+      timeoutMs: 30_000,
+      runners: [],
+    });
     expect(
       action(
         ACTION.replace(
@@ -2127,7 +2130,7 @@ actions:
           'from: network\n    timeoutSeconds: 45',
         ),
       )?.fromNetwork,
-    ).toEqual({ timeoutMs: 45_000 });
+    ).toEqual({ timeoutMs: 45_000, runners: [] });
   });
 
   it('waits at most a minute', () => {
@@ -2218,7 +2221,7 @@ actions:
           'http://audit.internal',
         ).replace('      auth:\n        secrets: [secret.AUDIT_TOKEN]\n', ''),
       )?.fromNetwork,
-    ).toEqual({ timeoutMs: 30_000 });
+    ).toEqual({ timeoutMs: 30_000, runners: [] });
   });
 
   it('is an action alone: a poll sends its request from Spotlight', () => {

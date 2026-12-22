@@ -30,6 +30,7 @@ import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fa
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
 import { callsIn } from '@shared-kernel/application/ports/work-signals.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -56,6 +57,8 @@ const queued = (workspace = 'ws_1', secrets: readonly string[] = []) =>
     now: NOW,
   });
 
+const OFFER = RunnerOffer.of(['vpc-internal']);
+
 const SECRETS_TOKEN_HASH = TokenHash.of(
   createHash('sha256').update('secrets-token').digest('hex'),
 );
@@ -63,6 +66,7 @@ const SECRETS_TOKEN_HASH = TokenHash.of(
 const claimedCall = (workspace = 'ws_1', secrets: readonly string[] = []) =>
   queued(workspace, secrets).claimedBy(
     CallingHost.of(HOST),
+    RunnerOffer.none(),
     NOW,
     SECRETS_TOKEN_HASH,
   );
@@ -89,6 +93,7 @@ const hosting = (
         ? {
             source: { kind: 'pool' as const, id: 'pool_1' },
             workspaceId: WorkspaceId.of('ws_1'),
+            offer: OFFER,
             workingCopies: null,
           }
         : null,
@@ -200,6 +205,7 @@ describe('ClaimHostCallHandler', () => {
     expect(calls.claimNext).toHaveBeenCalledWith(
       WorkspaceId.of('ws_1'),
       CallingHost.of(HOST),
+      OFFER,
       NOW,
       TokenHash.of(hashOf('secrets-token')),
     );
@@ -220,7 +226,7 @@ describe('ClaimHostCallHandler', () => {
         }),
         expiresAt: later(ms),
         now: later(-20_000),
-      }).claimedBy(CallingHost.of(HOST), NOW);
+      }).claimedBy(CallingHost.of(HOST), RunnerOffer.none(), NOW);
 
     for (const [left, timeoutMs] of [
       [4_000, 4_000],
@@ -271,6 +277,7 @@ describe('ClaimHostCallHandler', () => {
     expect(calls.claimNext).toHaveBeenCalledWith(
       WorkspaceId.of('ws_1'),
       CallingHost.of(HOST),
+      OFFER,
       NOW,
       TokenHash.of(hashOf('secrets-token')),
     );
@@ -549,7 +556,12 @@ describe('RedeemCallSecretsHandler', () => {
         secrets: [SecretName.of('SLACK_BOT_TOKEN')],
         expiresAt: later(-1),
         now: later(-20_000),
-      }).claimedBy(CallingHost.of(HOST), later(-10_000), SECRETS_TOKEN_HASH),
+      }).claimedBy(
+        CallingHost.of(HOST),
+        RunnerOffer.none(),
+        later(-10_000),
+        SECRETS_TOKEN_HASH,
+      ),
     });
 
     expect(await redeem.execute(redeeming())).toMatchObject({

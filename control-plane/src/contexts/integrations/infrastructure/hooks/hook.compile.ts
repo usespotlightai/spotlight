@@ -82,6 +82,7 @@ export type HookStepIR =
       }[];
       readonly body: Structured | null;
       readonly fromNetwork: boolean;
+      readonly runners: readonly string[];
     };
 
 type HookSigningIR =
@@ -312,6 +313,7 @@ class HookCompiler {
           ? null
           : this.structured(request.body, place.to('body'), scope),
       fromNetwork: request.from === 'network',
+      runners: request.runners ?? [],
     };
   }
 
@@ -375,6 +377,7 @@ const domainStep = (step: HookStepFile): HookStep =>
         url: staticUrl(step.request?.url ?? ''),
         headers: Object.keys(step.request?.headers ?? {}),
         fromNetwork: (step.request?.from ?? Hook.DEFAULTS.from) === 'network',
+        runners: step.request?.runners ?? [],
       };
 
 const signingKind = (file: HookFile): HookSigning | null =>

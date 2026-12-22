@@ -86,6 +86,7 @@ export type WrittenStep =
       readonly headers: Readonly<Record<string, string>>;
       readonly body: string;
       readonly fromNetwork: boolean;
+      readonly runners: readonly string[];
       readonly signing: HookRequestSigning | null;
     }
   | {

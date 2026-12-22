@@ -52,6 +52,7 @@ const requestSchema = z
     headers: z.record(header, z.string()).default({}),
     body: json.optional(),
     from: z.enum(['spotlight', 'network']).optional(),
+    runners: z.array(z.string()).optional(),
   })
   .strict();
 

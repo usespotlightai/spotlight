@@ -200,6 +200,7 @@ export class HookSteps {
       headers: step.headers,
       body: step.body,
       fromNetwork: step.fromNetwork,
+      runners: step.runners,
       signing: step.signing,
       deadline: request.deadline,
       waitMode: request.waitMode,

@@ -66,6 +66,7 @@ const hook = ({
         url: new URL('https://audit.example.com'),
         headers: [],
         fromNetwork: false,
+        runners: [],
       },
     ],
     signing,
