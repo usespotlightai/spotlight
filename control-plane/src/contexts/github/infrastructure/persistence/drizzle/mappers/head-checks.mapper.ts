@@ -1,27 +1,59 @@
-import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
-import type { StoredHeadChecks } from '@github/infrastructure/persistence/drizzle/schemas/pull-request.schema';
+import {
+  type CommitChecks,
+  HeadCheckSuites,
+} from '@github/domain/value-objects/head-check-suites.vo';
+import type {
+  StoredCommitChecks,
+  StoredHeadChecks,
+} from '@github/infrastructure/persistence/drizzle/schemas/pull-request.schema';
+
+const commitChecksOf = (stored: StoredCommitChecks): CommitChecks => ({
+  head: stored.head,
+  suites: stored.suites.map((each) => ({
+    ...each,
+    completedAt: new Date(each.completedAt),
+    failed: each.failed ?? [],
+  })),
+  reruns: (stored.reruns ?? []).map((each) => ({
+    suite: each.suite,
+    runs: [...each.runs],
+    checks: [...(each.checks ?? [])],
+    failedAt: new Date(each.failedAt),
+    dueAt: new Date(each.dueAt),
+    requestedAt:
+      each.requestedAt === undefined ? null : new Date(each.requestedAt),
+  })),
+});
+
+const storedCommitChecksOf = (checks: CommitChecks): StoredCommitChecks => ({
+  head: checks.head,
+  suites: checks.suites.map((each) => ({
+    ...each,
+    completedAt: each.completedAt.toISOString(),
+    failed: [...each.failed],
+  })),
+  reruns: checks.reruns.map((each) => ({
+    suite: each.suite,
+    runs: [...each.runs],
+    checks: [...each.checks],
+    failedAt: each.failedAt.toISOString(),
+    dueAt: each.dueAt.toISOString(),
+    ...(each.requestedAt
+      ? { requestedAt: each.requestedAt.toISOString() }
+      : {}),
+  })),
+});
 
 export const headChecksOf = (
   stored: StoredHeadChecks | null,
 ): HeadCheckSuites | null =>
   stored
     ? HeadCheckSuites.of({
-        head: stored.head,
+        ...commitChecksOf(stored),
         pushed: stored.pushed,
-        suites: stored.suites.map((each) => ({
-          ...each,
-          completedAt: new Date(each.completedAt),
-          failed: each.failed ?? [],
-        })),
-        reruns: (stored.reruns ?? []).map((each) => ({
-          suite: each.suite,
-          runs: [...each.runs],
-          checks: [...(each.checks ?? [])],
-          failedAt: new Date(each.failedAt),
-          dueAt: new Date(each.dueAt),
-          requestedAt:
-            each.requestedAt === undefined ? null : new Date(each.requestedAt),
-        })),
+        pushedAt:
+          stored.pushedAt === undefined ? null : new Date(stored.pushedAt),
+        elsewhere: (stored.elsewhere ?? []).map(commitChecksOf),
       })
     : null;
 
@@ -30,22 +62,13 @@ export const storedHeadChecksOf = (
 ): StoredHeadChecks | null =>
   headChecks
     ? {
-        head: headChecks.head,
+        ...storedCommitChecksOf(headChecks),
         pushed: headChecks.pushed,
-        suites: headChecks.suites.map((each) => ({
-          ...each,
-          completedAt: each.completedAt.toISOString(),
-          failed: [...each.failed],
-        })),
-        reruns: headChecks.reruns.map((each) => ({
-          suite: each.suite,
-          runs: [...each.runs],
-          checks: [...each.checks],
-          failedAt: each.failedAt.toISOString(),
-          dueAt: each.dueAt.toISOString(),
-          ...(each.requestedAt
-            ? { requestedAt: each.requestedAt.toISOString() }
-            : {}),
-        })),
+        ...(headChecks.pushedAt
+          ? { pushedAt: headChecks.pushedAt.toISOString() }
+          : {}),
+        ...(headChecks.elsewhere.length > 0
+          ? { elsewhere: headChecks.elsewhere.map(storedCommitChecksOf) }
+          : {}),
       }
     : null;

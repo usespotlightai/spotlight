@@ -33,8 +33,9 @@ export class OwnedPullRequest {
       : this;
   }
 
+  // A merge after a close means it was reopened in between, though the task did not hear of it.
   closed(at: Date, merged: boolean): OwnedPullRequest {
-    return this.closedAt
+    return this.closedAt && (this.merged || !merged)
       ? this
       : new OwnedPullRequest(
           this.url,

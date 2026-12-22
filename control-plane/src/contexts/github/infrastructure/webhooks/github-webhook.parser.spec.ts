@@ -839,6 +839,7 @@ describe('GitHubWebhookParser', () => {
           repository: 'acme/api',
           gitHubId: 707,
           reopenedAt: new Date('2026-09-22T09:30:00Z'),
+          snapshot: null,
         },
       ]);
     });

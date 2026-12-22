@@ -666,6 +666,7 @@ const pullRequestReopened = (payload: Payload): WebhookEvent[] => {
       repository,
       gitHubId: at(pull.id),
       reopenedAt: writtenAt(pull.updated_at),
+      snapshot: snapshotOf(payload),
     },
   ];
 };
@@ -817,10 +818,10 @@ const eventsIn = (
     ...(event === 'pull_request_review_comment' ? reviewComment(payload) : []),
     ...(event === 'issue_comment' ? conversationComment(payload) : []),
     ...(event === 'pull_request_review_thread' ? reviewThread(payload) : []),
-    // The close goes first, so that it, and not the snapshot after it, announces the close.
+    // The close or reopen goes first, so that it, and not the snapshot after it, announces the change.
     ...(event === 'pull_request' ? pullRequestClosed(payload) : []),
-    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
     ...(event === 'pull_request' ? pullRequestReopened(payload) : []),
+    ...(event === 'pull_request' ? pullRequestSnapshot(payload) : []),
     ...(event === 'pull_request' ? pullRequestPushed(payload) : []),
     ...(event === 'pull_request_review' ? pullRequestReviewed(payload) : []),
     ...(event === 'pull_request_review' ? reviewDismissed(payload) : []),

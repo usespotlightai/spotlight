@@ -1461,20 +1461,20 @@ describe('PullRequest', () => {
           repository: Repository.of('acme/api'),
           gitHubId: null,
           merge: null,
-          closedAt: at(4),
+          closedAt: at(9),
         }),
       );
       const reopened = stored(
         closed.reopenedBy({
           repository: Repository.of('acme/api'),
           gitHubId: null,
-          reopenedAt: at(5),
+          reopenedAt: at(10),
         }),
       );
 
       expect(closed.mergeabilityDue).toBeNull();
       expect(reopened.mergeable).toBeNull();
-      expect(reopened.mergeabilityDue?.at).toEqual(at(5));
+      expect(reopened.mergeabilityDue?.at).toEqual(at(10));
     });
 
     it('reads nothing from GitHub saying the pull request is no longer open', () => {
@@ -1521,15 +1521,15 @@ describe('PullRequest', () => {
         head: 'c'.repeat(40),
         state: 'none',
       });
-      expect(pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) })).toBe(
-        pushed,
-      );
+      expect(
+        pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) }).headChecks,
+      ).toMatchObject({ head: 'c'.repeat(40), state: 'none' });
     });
 
-    it('keeps nothing for a pull request that is no longer open', () => {
-      const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
+    it('keeps nothing for a pull request that merged, as it cannot open again', () => {
+      const merged = stored(opened({ state: 'merged', closedAt: MERGED }));
 
-      expect(closed.reportCheckSuite(SUITE)).toBe(closed);
+      expect(merged.reportCheckSuite(SUITE)).toBe(merged);
     });
   });
 

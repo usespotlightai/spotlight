@@ -15,7 +15,7 @@ export type HeadChecksState =
   | 'none';
 
 export interface CheckRunReading {
-  readonly status: string | null;
+  readonly status?: string | null;
   readonly conclusion: string | null;
 }
 

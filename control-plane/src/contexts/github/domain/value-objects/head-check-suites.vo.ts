@@ -36,21 +36,34 @@ export interface ScheduledRerun extends SuiteRerun {
   readonly requestedAt: Date | null;
 }
 
+/** What GitHub reported of the checks on one commit, and their runs again. */
+export interface CommitChecks {
+  readonly head: string;
+  readonly suites: readonly ReportedSuite[];
+  readonly reruns: readonly ScheduledRerun[];
+}
+
 /**
  * The check suites GitHub reported as completed on the head commit of a pull request. A push sets the head
  * and forgets the suites of the commit before it. Until a push names the head, the latest completed suite
  * names it. GitHub reports a suite only once it completes, so a suite that still runs is not here.
+ *
+ * GitHub can report a suite before Spotlight hears of the push of its commit, and reports it once. So a suite
+ * that completed on another commit since the last push waits elsewhere, with its rerun, for a push that names its commit.
  */
 export class HeadCheckSuites {
   private constructor(
     readonly head: string,
     readonly pushed: boolean,
     readonly suites: readonly ReportedSuite[],
-    readonly reruns: readonly ScheduledRerun[] = [],
+    readonly reruns: readonly ScheduledRerun[],
+    /** When the push that names the head was made: null until one does, and where it was stored without its time. */
+    readonly pushedAt: Date | null,
+    readonly elsewhere: readonly CommitChecks[],
   ) {}
 
-  static pushedTo(head: string): HeadCheckSuites {
-    return new HeadCheckSuites(head, true, []);
+  static pushed(head: string, at: Date): HeadCheckSuites {
+    return new HeadCheckSuites(head, true, [], [], at, []);
   }
 
   static of(input: {
@@ -58,39 +71,45 @@ export class HeadCheckSuites {
     pushed: boolean;
     suites: readonly ReportedSuite[];
     reruns?: readonly ScheduledRerun[];
+    pushedAt?: Date | null;
+    elsewhere?: readonly CommitChecks[];
   }): HeadCheckSuites {
     return new HeadCheckSuites(
       input.head,
       input.pushed,
       [...input.suites],
       [...(input.reruns ?? [])],
+      input.pushedAt ?? null,
+      [...(input.elsewhere ?? [])],
     );
   }
 
   static first(report: CheckSuiteReport): HeadCheckSuites {
-    return new HeadCheckSuites(report.head, false, [suiteOf(report)]);
+    return new HeadCheckSuites(
+      report.head,
+      false,
+      [suiteOf(report)],
+      [],
+      null,
+      [],
+    );
   }
 
   static rerunFirst(head: string, rerun: SuiteRerun): HeadCheckSuites {
-    return new HeadCheckSuites(head, false, [], [scheduled(rerun)]);
+    return new HeadCheckSuites(head, false, [], [scheduled(rerun)], null, []);
   }
 
   /** Where the reported suites put the head: none until a suite completed on it. */
   get state(): HeadChecksState {
     return HeadChecks.stateOf(
-      this.suites.map((each) => ({
-        status: 'completed',
-        conclusion: each.conclusion,
-      })),
+      this.suites.map(({ conclusion }) => ({ conclusion })),
     );
   }
 
   /** The checks that failed on the head, such as api / test, or the app of a failed suite whose checks were not named. */
   get failed(): readonly string[] {
     return this.suites
-      .filter((each) =>
-        HeadChecks.failed({ status: 'completed', conclusion: each.conclusion }),
-      )
+      .filter((each) => HeadChecks.failed({ conclusion: each.conclusion }))
       .flatMap((each) =>
         each.failed.length > 0
           ? each.failed
@@ -98,48 +117,62 @@ export class HeadCheckSuites {
       );
   }
 
+  pushedAfter(at: Date): boolean {
+    return this.pushedAt !== null && this.pushedAt.getTime() > at.getTime();
+  }
+
+  /** The checks of the pushed commit come with it. Those that completed on another before this push are of a commit it left behind. */
+  pushedTo(head: string, at: Date): HeadCheckSuites {
+    const { suites, reruns, elsewhere } = this.movedTo(head);
+    const since = (each: Date): boolean => each.getTime() >= at.getTime();
+
+    return new HeadCheckSuites(
+      head,
+      true,
+      suites,
+      reruns,
+      at,
+      elsewhere
+        .map((each) => ({
+          head: each.head,
+          suites: each.suites.filter(({ completedAt }) => since(completedAt)),
+          reruns: each.reruns.filter(({ failedAt }) => since(failedAt)),
+        }))
+        .filter((each) => each.suites.length > 0 || each.reruns.length > 0),
+    );
+  }
+
   reported(report: CheckSuiteReport): HeadCheckSuites {
-    if (report.head !== this.head) {
-      return this.pushed || !this.before(report.completedAt)
-        ? this
-        : HeadCheckSuites.first(report);
-    }
+    const now = this.guessing(report.head, report.completedAt);
+    const known = now.on(report.head);
+    const suites = withReport(known.suites, report);
 
-    const known = this.suites.find((each) => each.id === report.id);
-
-    if (known && known.completedAt.getTime() > report.completedAt.getTime()) {
-      return this;
-    }
-
-    const suite = suiteOf(report, known);
-
-    return known && sameSuite(known, suite)
-      ? this
-      : new HeadCheckSuites(
-          this.head,
-          this.pushed,
-          [...this.suites.filter((each) => each.id !== report.id), suite],
-          this.reruns.filter(
+    return suites === known.suites
+      ? now
+      : now.keeping({
+          ...known,
+          suites,
+          reruns: known.reruns.filter(
             (each) =>
               each.suite !== report.id ||
               each.failedAt.getTime() >= report.completedAt.getTime(),
           ),
-        );
+        });
   }
 
   rerunning(head: string, rerun: SuiteRerun): HeadCheckSuites {
-    if (head !== this.head) {
-      return this.pushed || !this.before(rerun.failedAt)
-        ? this
-        : HeadCheckSuites.rerunFirst(head, rerun);
-    }
+    const now = this.guessing(head, rerun.failedAt);
+    const known = now.on(head);
 
-    return this.knowsAtOrAfter(rerun)
-      ? this
-      : new HeadCheckSuites(this.head, this.pushed, this.suites, [
-          ...this.reruns.filter((each) => each.suite !== rerun.suite),
-          scheduled(rerun),
-        ]);
+    return knowsAtOrAfter(known, rerun)
+      ? now
+      : now.keeping({
+          ...known,
+          reruns: [
+            ...known.reruns.filter((each) => each.suite !== rerun.suite),
+            scheduled(rerun),
+          ],
+        });
   }
 
   rerunsDueBy(now: Date): readonly SuiteRerun[] {
@@ -154,10 +187,7 @@ export class HeadCheckSuites {
       each.requestedAt === null && suites.includes(each.suite);
 
     return this.reruns.some(asked)
-      ? new HeadCheckSuites(
-          this.head,
-          this.pushed,
-          this.suites,
+      ? this.withReruns(
           this.reruns.map((each) =>
             asked(each) ? { ...each, requestedAt: at } : each,
           ),
@@ -180,37 +210,109 @@ export class HeadCheckSuites {
 
     return {
       next: refused
-        ? new HeadCheckSuites(
-            this.head,
-            this.pushed,
-            this.suites,
-            this.reruns.filter((each) => each !== refused),
-          )
+        ? this.withReruns(this.reruns.filter((each) => each !== refused))
         : this,
       refused,
     };
   }
 
-  // A delivery of a completion that is already known, or older than one, changes nothing.
-  private knowsAtOrAfter(rerun: SuiteRerun): boolean {
-    const at = rerun.failedAt.getTime();
+  private withReruns(reruns: readonly ScheduledRerun[]): HeadCheckSuites {
+    return this.keeping({ ...this.on(this.head), reruns });
+  }
 
+  private get commits(): readonly CommitChecks[] {
+    return [
+      { head: this.head, suites: this.suites, reruns: this.reruns },
+      ...this.elsewhere,
+    ];
+  }
+
+  private on(head: string): CommitChecks {
     return (
-      this.reruns.some(
-        (each) => each.suite === rerun.suite && each.failedAt.getTime() >= at,
-      ) ||
-      this.suites.some(
-        (each) => each.id === rerun.suite && each.completedAt.getTime() > at,
-      )
+      this.commits.find((each) => each.head === head) ?? {
+        head,
+        suites: [],
+        reruns: [],
+      }
     );
   }
 
-  private before(at: Date): boolean {
-    return this.suites.every(
-      (each) => each.completedAt.getTime() < at.getTime(),
+  private keeping(checks: CommitChecks): HeadCheckSuites {
+    const ofHead = checks.head === this.head;
+
+    return new HeadCheckSuites(
+      this.head,
+      this.pushed,
+      ofHead ? checks.suites : this.suites,
+      ofHead ? checks.reruns : this.reruns,
+      this.pushedAt,
+      ofHead
+        ? this.elsewhere
+        : [
+            ...this.elsewhere.filter((each) => each.head !== checks.head),
+            checks,
+          ],
     );
+  }
+
+  // Another commit is the head: its checks come from elsewhere, and those of the commit before go there.
+  private movedTo(head: string): HeadCheckSuites {
+    const { suites, reruns } = this.on(head);
+
+    return new HeadCheckSuites(
+      head,
+      this.pushed,
+      suites,
+      reruns,
+      this.pushedAt,
+      this.commits.filter((each) => each.head !== head),
+    );
+  }
+
+  // Until a push names the head, checks that completed later than all of the head's name theirs.
+  private guessing(head: string, at: Date): HeadCheckSuites {
+    const latest = [
+      ...this.suites.map(({ completedAt }) => completedAt),
+      ...this.reruns.map(({ failedAt }) => failedAt),
+    ].every((each) => each.getTime() < at.getTime());
+
+    return head !== this.head && !this.pushed && latest
+      ? this.movedTo(head)
+      : this;
   }
 }
+
+// A delivery of a completion that is already known, or older than one, changes nothing.
+const knowsAtOrAfter = (known: CommitChecks, rerun: SuiteRerun): boolean => {
+  const at = rerun.failedAt.getTime();
+
+  return (
+    known.reruns.some(
+      (each) => each.suite === rerun.suite && each.failedAt.getTime() >= at,
+    ) ||
+    known.suites.some(
+      (each) => each.id === rerun.suite && each.completedAt.getTime() > at,
+    )
+  );
+};
+
+// The same suites where the report says nothing new.
+const withReport = (
+  suites: readonly ReportedSuite[],
+  report: CheckSuiteReport,
+): readonly ReportedSuite[] => {
+  const known = suites.find((each) => each.id === report.id);
+
+  if (known && known.completedAt.getTime() > report.completedAt.getTime()) {
+    return suites;
+  }
+
+  const suite = suiteOf(report, known);
+
+  return known && sameSuite(known, suite)
+    ? suites
+    : [...suites.filter((each) => each.id !== report.id), suite];
+};
 
 // A report of the same completion that names no check keeps the names an earlier report of it read.
 const suiteOf = (

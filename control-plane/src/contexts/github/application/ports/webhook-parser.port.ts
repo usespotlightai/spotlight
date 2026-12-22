@@ -60,6 +60,7 @@ export type WebhookEvent =
       readonly repository: string;
       readonly gitHubId: number | null;
       readonly reopenedAt: Date | null;
+      readonly snapshot: PullRequestSnapshot | null;
     }
   | {
       readonly kind: 'pull-request-pushed';

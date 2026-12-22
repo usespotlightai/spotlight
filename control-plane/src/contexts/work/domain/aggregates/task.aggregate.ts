@@ -1664,11 +1664,13 @@ export class Task extends EventRecorder {
   ): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
 
-    if (!owned?.open) {
+    const changed = owned?.closed(at, merged);
+
+    if (!changed || changed === owned) {
       return this;
     }
 
-    const closed = this.withOwned(owned.closed(at, merged));
+    const closed = this.withOwned(changed);
     closed.record(new TaskPullRequestClosed(this.id, this.workspaceId, url));
 
     return closed.pullRequestsSettled

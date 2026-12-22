@@ -44,11 +44,11 @@ interface Purging {
   readonly left: number;
 }
 
-const urlOf = (raw: string): PullRequestUrl | null => {
+const urlOf = (raw: string): PullRequestUrl | undefined => {
   try {
     return PullRequestUrl.of(raw);
   } catch {
-    return null;
+    return undefined;
   }
 };
 
@@ -142,16 +142,29 @@ export class PullRequestSync {
     }
   }
 
+  // The reopen goes before the snapshot of its delivery, as a close does, so it is announced once.
   async reopened(
     from: DeliveryOrigin,
     pullRequest: string,
+    snapshot: PullRequestSnapshot | null,
     reopening: PullRequestReopening,
   ): Promise<void> {
     const url = urlOf(pullRequest);
 
     if (url) {
-      await this.changing(from, url, null, (known) =>
-        known.reopenedBy(reopening),
+      await this.changing(
+        from,
+        url,
+        null,
+        (known) => known.reopenedBy(reopening),
+        () =>
+          snapshot?.url.equals(url)
+            ? (PullRequest.fromWebhook(
+                from.workspaceId,
+                snapshot,
+                this.clock.now(),
+              )?.reopenedBy(reopening) ?? null)
+            : null,
       );
     }
   }
@@ -391,7 +404,7 @@ export class PullRequestSync {
         }
 
         const first = matching
-          ? PullRequest.fromWebhook(workspaceId, matching, this.clock.now())
+          ? PullRequest.firstShownBy(workspaceId, matching, this.clock.now())
           : null;
 
         if (first) {

@@ -46,16 +46,18 @@ describe('HeadCheckSuites', () => {
   });
 
   it('reports none after a push, until a suite completes on the new head', () => {
-    const pushed = HeadCheckSuites.pushedTo('c0ffee11');
+    const pushed = HeadCheckSuites.pushed('c0ffee11', AT);
 
     expect(pushed.state).toBe('none');
     expect(pushed.reported(report({ head: 'c0ffee11' })).state).toBe('failing');
   });
 
-  it('ignores a suite on another commit once a push named the head', () => {
-    const pushed = HeadCheckSuites.pushedTo('c0ffee11');
+  it('counts no suite on another commit once a push named the head', () => {
+    const pushed = HeadCheckSuites.pushed('c0ffee11', AT);
+    const elsewhere = pushed.reported(report({ completedAt: later(9) }));
 
-    expect(pushed.reported(report({ completedAt: later(9) }))).toBe(pushed);
+    expect(elsewhere).toMatchObject({ head: 'c0ffee11', state: 'none' });
+    expect(elsewhere.pushedTo('d1', later(10)).elsewhere).toEqual([]);
   });
 
   it('takes a later suite on another commit as the head while no push named it', () => {
@@ -72,7 +74,7 @@ describe('HeadCheckSuites', () => {
     ).toMatchObject({ head: 'c0ffee11', state: 'passing' });
     expect(
       first.reported(report({ head: 'c0ffee11', completedAt: later(-3) })),
-    ).toBe(first);
+    ).toMatchObject({ head: 'b0236dc6', state: 'failing' });
   });
 
   it('names a suite without an app by its id', () => {
@@ -191,7 +193,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('runs nothing again for a commit a push left behind', () => {
-      const checks = HeadCheckSuites.pushedTo('c1').rerunning(
+      const checks = HeadCheckSuites.pushed('c1', AT).rerunning(
         'b0236dc6',
         rerun(),
       );
@@ -200,7 +202,11 @@ describe('HeadCheckSuites', () => {
     });
 
     it('forgets the rerun once the head is pushed', () => {
-      expect(HeadCheckSuites.pushedTo('c1').reruns).toEqual([]);
+      const checks = HeadCheckSuites.first(report())
+        .rerunning('b0236dc6', rerun())
+        .pushedTo('c1', later(1));
+
+      expect(checks.reruns).toEqual([]);
     });
 
     it('starts on a newer head that no push named yet', () => {
