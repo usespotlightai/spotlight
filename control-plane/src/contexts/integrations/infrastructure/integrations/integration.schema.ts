@@ -336,13 +336,14 @@ const markSchema = z.object({
   find: z.boolean().default(true),
 });
 
-const raiseSchema = z.object({
+const raiseFields = z.object({
   happening: z
     .string()
     .regex(HAPPENING, 'names its integration first, as in slack.app_mention'),
   label: z.string().min(1).optional(),
   summary: z.string().min(1).optional(),
   answers: z.boolean().default(false),
+  continuesChat: expression.optional(),
   message: expression.optional(),
   author: z.object({ email: expression }).optional(),
   opens: z
@@ -373,6 +374,30 @@ const raiseSchema = z.object({
       fetch: requestSchema,
     })
     .optional(),
+});
+
+const raiseSchema = raiseFields.superRefine((raise, context) => {
+  if (raise.continuesChat === undefined) {
+    return;
+  }
+
+  for (const needed of ['message', 'author'] as const) {
+    if (raise[needed] === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: [needed],
+        message: 'is needed with continuesChat',
+      });
+    }
+  }
+
+  if (raise.opens && 'chat' in raise.opens) {
+    context.addIssue({
+      code: 'custom',
+      path: ['continuesChat'],
+      message: 'goes without opens.chat, which already continues a chat',
+    });
+  }
 });
 
 const lookupSchema = z
