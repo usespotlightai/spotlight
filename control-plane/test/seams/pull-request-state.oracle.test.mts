@@ -502,6 +502,17 @@ const histories: GeneratedHistories<History> = {
       build: then(0, step(TOGGLE), step('edit'), step(TOGGLE, { soon: true })),
     },
     {
+      name: 'an edit in the second of an edit before a lost reopen',
+      enters: ['a reopen is lost and the pull request stays open'],
+      build: then(
+        0,
+        step(TOGGLE),
+        step('edit'),
+        step(TOGGLE, { soon: true, lost: true }),
+        step('edit', { soon: true }),
+      ),
+    },
+    {
       name: 'an edit that arrives after a reopen in its second',
       enters: ['an edit and a reopen in one second'],
       build: then(
@@ -561,6 +572,7 @@ const driver = async (
   observe('task', spotlight.taskState);
   observe('head', spotlight.head);
   observe('suites', spotlight.suites);
+  observe('idle', spotlight.idle);
   observe(
     'closes from their own webhook',
     marksOf(spotlight, (during) => CLOSES.includes(during)),
@@ -590,6 +602,7 @@ oracleProperty({
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.closing',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.reopenedBy',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.stageShownBy',
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.lastClosedAt',
     'src/contexts/github/application/services/pull-request-sync.service.ts#PullRequestSync.closed',
     'src/contexts/github/application/services/pull-request-sync.service.ts#PullRequestSync.reopened',
   ],
@@ -625,6 +638,7 @@ oracleProperty({
   owns: [
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.closedBy',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.closing',
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.fromReopenWebhook',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.reopenedBy',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.stageShownBy',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.firstShownBy',
@@ -677,9 +691,9 @@ oracleProperty({
   },
   owns: [
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.recordPush',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.pushed',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.pushedAfter',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.pushedTo',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.pushed',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.pushedAfter',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.pushedTo',
     'src/contexts/github/application/services/pull-request-sync.service.ts#PullRequestSync.pushed',
   ],
   histories,
@@ -717,12 +731,12 @@ oracleProperty({
   owns: [
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.reportCheckSuite',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.recordPush',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.reported',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.pushedTo',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.movedTo',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.on',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.keeping',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.guessing',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.reported',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.pushedTo',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.movedTo',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.on',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.keeping',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.guessing',
     'src/contexts/github/application/services/pull-request-sync.service.ts#PullRequestSync.checkSuiteCompleted',
   ],
   histories,
@@ -826,6 +840,36 @@ oracleProperty({
       law: 'reconciled mark',
       history: { constructed: 'a close that overtakes the opening' },
       corrupt: saying('closes from their own webhook', [true]),
+    },
+  ],
+});
+
+// Not one of the five approved laws: what the code says of the commits it keeps.
+oracleProperty({
+  id: 'pull-request-idle-commits',
+  law: {
+    statement:
+      'For every GitHub history, whatever order its webhooks arrive in, a commit with no checks left does not wait for a push.',
+    authority:
+      "PullRequestChecks in pull-request-checks.vo.ts: 'A push sets the head and drops what completed on other commits before it.'",
+    limits: LIMITS,
+  },
+  owns: [
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.pushedTo',
+  ],
+  histories,
+  resolve,
+  model,
+  reached,
+  driver,
+  check: (_plan, observations): Verdict =>
+    differs('idle', 'none waits idle', seen(observations, 'idle'), 0) ?? pass,
+  calibrations: [
+    {
+      name: 'a commit waits with nothing',
+      law: 'none waits idle',
+      history: { constructed: 'a push overtaken by a newer push' },
+      corrupt: saying('idle', 1),
     },
   ],
 });

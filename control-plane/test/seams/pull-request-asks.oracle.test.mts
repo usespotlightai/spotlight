@@ -262,6 +262,8 @@ oracleProperty({
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.mergeabilityUnread',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.mergeabilityHeldUntil',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.mergeabilityAsked',
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.recordPush',
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.reopenedBy',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.updateFrom',
   ],
   histories: [
@@ -502,7 +504,7 @@ oracleProperty({
   law: {
     statement:
       'While a pull request is open, a suite that failed on GitHub’s side is due to run again once its wait is over, is asked for once per failure, and is forgotten once it completes again. A later failure replaces an earlier one. When GitHub refuses one that was asked for, its checks are announced as failed after all, once.',
-    authority: `${TESTS}, 'running again checks that failed on GitHub', and head-check-suites.vo.spec.ts under the same name.`,
+    authority: `${TESTS}, 'running again checks that failed on GitHub', and pull-request-checks.vo.spec.ts under the same name.`,
     limits: 'Not a failure that GitHub sends again after it refused its rerun.',
   },
   owns: [
@@ -510,15 +512,15 @@ oracleProperty({
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.dueReruns',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.requestReruns',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.refuseRerun',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.rerunFirst',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.rerunning',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.rerunsDueBy',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.rerunsRequested',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.rerunRefused',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.withReruns',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#asked',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#scheduled',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#knowsAtOrAfter',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunFirst',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunning',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunsDueBy',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunsRequested',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunRefused',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.withReruns',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#asked',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#scheduled',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#knowsAtOrAfter',
   ],
   histories: ([false, true] as const).flatMap((beside) =>
     sequences<RerunTurn>(
@@ -663,18 +665,18 @@ oracleProperty({
     statement:
       'The checks of the head fail once a suite failed in its latest completion, or of two in one second the one heard of last, and pass once every suite passed. A failed suite says the names of its failed checks as the last report of that completion that named any did, and else its app, and else its id. A report that says nothing new changes nothing.',
     authority:
-      "HeadCheckSuites in head-check-suites.vo.ts, and its plain tests: 'keeps the names when the same completion is reported again without them, whichever arrives first', 'forgets the names once the suite completes again', 'names a suite without an app by its id'.",
+      "PullRequestChecks in pull-request-checks.vo.ts, and its plain tests: 'keeps the names when the same completion is reported again without them, whichever arrives first', 'forgets the names once the suite completes again', 'names a suite without an app by its id'.",
     limits:
       'The conclusions success and failure; head-checks.spec.ts covers the rest.',
   },
   owns: [
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.first',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.state',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.failed',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.of',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#withReport',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#suiteOf',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#sameSuite',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.first',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.state',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.failed',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.of',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#withReport',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#suiteOf',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#sameSuite',
   ],
   histories: [
     ...orders<Report>([
@@ -764,6 +766,101 @@ oracleProperty({
       law: 'checks',
       history: { enumerated: 0 },
       corrupt: saying('checks', { state: 'passing', failed: [], repeated: 0 }),
+    },
+  ],
+});
+
+// ---- 4. The first that is heard of the checks ----
+
+const ENDS = ['open', 'closed', 'merged'] as const;
+
+oracleProperty({
+  id: 'first-checks',
+  law: {
+    statement:
+      'The first that is heard of a commit without its push, be it a completed suite or a rerun to ask for, is kept as of a commit nobody saw pushed, the rerun as not asked for yet. A suite is kept until the pull request merges, and a rerun only while it is open.',
+    authority: `${TESTS}: 'keeps nothing for a pull request that merged, as it cannot open again', 'runs nothing again for a pull request that is no longer open'; and the comments on PullRequest.reportCheckSuite and scheduleRerun.`,
+    limits: 'Only the first; the other oracles say what follows.',
+  },
+  owns: [
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.reportCheckSuite',
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.scheduleRerun',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.first',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunFirst',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#scheduled',
+  ],
+  histories: ENDS.flatMap((state) =>
+    (['a suite', 'a rerun'] as const).map((heard) => ({ state, heard })),
+  ),
+  label: ({ state, heard }) => `${state}: ${heard}`,
+  model: ({ state, heard }) => {
+    const kept = heard === 'a suite' ? state !== 'merged' : state === 'open';
+
+    return kept
+      ? {
+          head: HEAD,
+          pushed: false,
+          pushedAt: null,
+          suites: heard === 'a suite' ? [1] : [],
+          reruns: heard === 'a rerun' ? [{ suite: 1, requestedAt: null }] : [],
+        }
+      : null;
+  },
+  driver: noting(async ({ state, heard }, observe) => {
+    const { pullRequests, change } = await opened();
+
+    if (state !== 'open') {
+      await change((known) =>
+        known.closedBy({
+          ...closing(minutes(0)),
+          merge: state === 'merged' ? { commit: 'c'.repeat(40) } : null,
+        }),
+      );
+    }
+
+    const known = pullRequests.at(URL_7);
+    const next =
+      heard === 'a suite'
+        ? known?.reportCheckSuite({
+            id: 1,
+            head: HEAD,
+            app: null,
+            conclusion: 'success',
+            completedAt: minutes(1),
+          })
+        : known?.scheduleRerun(HEAD, rerunOf(1, 1));
+    const checks = next?.headChecks ?? null;
+
+    observe(
+      'kept',
+      checks && {
+        head: checks.head,
+        pushed: checks.pushed,
+        pushedAt: checks.pushedAt?.toISOString() ?? null,
+        suites: checks.suites.map(({ id }) => id),
+        reruns: checks.reruns.map(({ suite, requestedAt }) => ({
+          suite,
+          requestedAt,
+        })),
+      },
+    );
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs('kept', 'the first', seen(observations, 'kept'), expected) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'TypeError'),
+    },
+    {
+      name: 'the suite is lost',
+      law: 'the first',
+      history: { enumerated: 0 },
+      corrupt: saying('kept', null),
     },
   ],
 });

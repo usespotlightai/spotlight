@@ -163,15 +163,15 @@ oracleProperty({
     statement:
       'Until a push names the latest commit, the latest completed suite names it, whatever order the suites arrive in, and every suite of that commit is kept, as is its run again. Of two in one second, the first heard of names it.',
     authority:
-      "HeadCheckSuites in head-check-suites.vo.ts: 'Until a push names the head, the latest completed suite names it.'",
+      "PullRequestChecks in pull-request-checks.vo.ts: 'Until a push names the head, the latest completed suite names it.'",
     limits: 'Up to four suites.',
   },
   owns: [
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.reported',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.movedTo',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.on',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.keeping',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.guessing',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.reported',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.movedTo',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.on',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.keeping',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.guessing',
   ],
   histories: orders(SUITES).filter((suites) => suites.length < 5),
   label: (suites) => `suites ${suites.map(({ id }) => id).join(', ')}`,
@@ -265,13 +265,13 @@ oracleProperty({
     statement:
       'A run again scheduled for a failed suite stays until that suite completes again, whatever order its reports and the push of its commit arrive in and whatever other suites do.',
     authority:
-      "Plain tests of HeadCheckSuites: 'keeps the rerun when the failure it reruns is reported' and 'drops the rerun once the suite completed again'.",
+      "Plain tests of PullRequestChecks: 'keeps the rerun when the failure it reruns is reported' and 'drops the rerun once the suite completed again'.",
     limits: 'Not asking GitHub to run it.',
   },
   owns: [
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#knowsAtOrAfter',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.rerunning',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.reported',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#knowsAtOrAfter',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.rerunning',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.reported',
   ],
   histories: orders<Turn>([
     'its commit is pushed',
@@ -339,6 +339,7 @@ oracleProperty({
 
 type Waiting =
   | 'fails at 2'
+  | 'fails at 3'
   | 'fails at 4'
   | 'a newer push, at 3'
   | 'a push, at 5';
@@ -348,18 +349,19 @@ oracleProperty({
   id: 'what-waits-for-a-push',
   law: {
     statement:
-      'Checks on another commit than the latest wait with their run again for its push. A push drops those that failed before it.',
+      'Checks on another commit than the latest wait with their run again for its push. A push drops those that failed before it, and a commit with none left.',
     authority:
-      "HeadCheckSuites in head-check-suites.vo.ts: 'a suite that completed on another commit since the last push waits elsewhere, with its rerun, for a push that names its commit'.",
+      "PullRequestChecks in pull-request-checks.vo.ts: 'a suite that completed on another commit since the last push waits elsewhere, with its rerun, for a push that names its commit'.",
     limits:
       'Checks that arrive after a push they failed before wait until the next.',
   },
   owns: [
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.pushedTo',
-    'src/contexts/github/domain/value-objects/head-check-suites.vo.ts#HeadCheckSuites.keeping',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.pushedTo',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.keeping',
   ],
   histories: orders<Waiting>([
     'fails at 2',
+    'fails at 3',
     'fails at 4',
     'a newer push, at 3',
     'a push, at 5',
@@ -397,6 +399,7 @@ oracleProperty({
     };
     const take: Record<Waiting, () => Promise<void>> = {
       'fails at 2': () => fails(2),
+      'fails at 3': () => fails(3),
       'fails at 4': () => fails(4),
       'a newer push, at 3': () => spotlight.receive(pushOf(3, 3)),
       'a push, at 5': () => spotlight.receive(pushOf(5, 5)),
@@ -414,6 +417,8 @@ oracleProperty({
   check: (_turns, observations, expected): Verdict =>
     differs('error', 'no errors', seen(observations, 'error'), null) ??
     differs('waiting', 'waits for a push', seen(observations, 'waiting'), {
+      // All of them are on one commit.
+      commits: expected.length > 0 ? 1 : 0,
       suites: expected,
       reruns: expected,
     }) ??
@@ -515,6 +520,95 @@ oracleProperty({
         closedAt: 1,
         told: 'open',
       }),
+    },
+  ],
+});
+
+// ---- 6. How many commits wait ----
+
+interface Crowd {
+  // How many other commits had checks, each a second after the one before.
+  readonly commits: 9 | 10 | 11 | 12;
+  readonly heard: 'in order' | 'latest first';
+  readonly pushed: boolean;
+}
+
+oracleProperty({
+  id: 'commits-that-wait',
+  law: {
+    statement:
+      'Of the commits whose push has not arrived, the ten whose checks completed last wait, whatever order they are heard of in, and whether or not a push named the latest commit.',
+    authority:
+      "PullRequestChecks in pull-request-checks.vo.ts: 'Only the commits heard of last wait, so a push that never arrives does not keep them all.'",
+    limits: 'One check on each commit.',
+  },
+  owns: [
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#latestOf',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#lastHeardOf',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.movedTo',
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.keeping',
+  ],
+  histories: ([9, 10, 11, 12] as const).flatMap((commits) =>
+    (['in order', 'latest first'] as const).flatMap((heard) =>
+      [true, false].map((pushed): Crowd => ({ commits, heard, pushed })),
+    ),
+  ),
+  label: ({ commits, heard, pushed }) =>
+    `${commits} commits ${heard}, ${pushed ? 'after a push' : 'before any push'}`,
+  model: ({ commits, pushed }) => {
+    const waiting = Array.from({ length: commits }, (_, index) => index + 1)
+      // Before any push, the latest names the head, so it does not wait.
+      .slice(0, pushed ? commits : -1)
+      .slice(-10);
+
+    // Every second one is heard of as a run again alone.
+    return {
+      commits: waiting.length,
+      suites: waiting.filter((each) => each % 2 === 1),
+      reruns: waiting.filter((each) => each % 2 === 0),
+    };
+  },
+  driver: noting(async ({ commits, heard, pushed }, observe) => {
+    const spotlight = new SpotlightInMemory();
+    const inOrder = Array.from({ length: commits }, (_, index) => index + 1);
+
+    await spotlight.receive(OPENED);
+
+    if (pushed) {
+      await spotlight.receive(pushOf(100, 0));
+    }
+
+    for (const at of heard === 'in order' ? inOrder : inOrder.reverse()) {
+      const suite = { id: at, head: commit(at), conclusion: 'failure', at };
+
+      await (at % 2 === 1
+        ? spotlight.receive(checksOf(suite))
+        : spotlight.rerunLater(suite));
+    }
+
+    observe('waiting', spotlight.waiting);
+  }),
+  check: (_crowd, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'waiting',
+      'the latest ten wait',
+      seen(observations, 'waiting'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'TypeError'),
+    },
+    {
+      name: 'none waits',
+      law: 'the latest ten wait',
+      history: { enumerated: 0 },
+      corrupt: saying('waiting', { suites: [], reruns: [] }),
     },
   ],
 });

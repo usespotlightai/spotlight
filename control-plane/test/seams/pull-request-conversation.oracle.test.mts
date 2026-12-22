@@ -295,6 +295,7 @@ oracleProperty({
       ].map((each) => ({
         ...each,
         opensThread: on === 'line' && !reply,
+        login: 'coderabbitai[bot]',
       })),
       // It says how many comments there are each time that changes.
       updates: kept && counted ? (deleted < 0 ? 1 : 2) : 0,
@@ -344,11 +345,12 @@ oracleProperty({
       people: [...(row?.comments ?? [])].sort((one, other) => one - other),
       bots: (row?.botComments ?? [])
         .filter((each) => each.on === kind.on)
-        .map(({ id, on, deleted, opensThread }) => ({
+        .map(({ id, on, deleted, opensThread, login }) => ({
           id,
           on,
           deleted,
           opensThread,
+          login,
         }))
         .sort((one, other) => one.id - other.id),
       updates: updates.length,

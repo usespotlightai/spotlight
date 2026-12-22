@@ -247,11 +247,12 @@ export class SpotlightInMemory {
       .sort((one, other) => one - other);
   }
 
-  // The times of what waits for the push of its commit.
-  get waiting(): { suites: number[]; reruns: number[] } {
+  // How many commits wait for their push, and the times of what waits with them.
+  get waiting(): { commits: number; suites: number[]; reruns: number[] } {
     const elsewhere = this.row?.headChecks?.elsewhere ?? [];
 
     return {
+      commits: elsewhere.length,
       suites: elsewhere
         .flatMap(({ suites }) => suites.map(({ id }) => id))
         .sort((one, other) => one - other),
@@ -259,6 +260,13 @@ export class SpotlightInMemory {
         .flatMap(({ reruns }) => reruns.map(({ suite }) => suite))
         .sort((one, other) => one - other),
     };
+  }
+
+  // How many commits wait with nothing to wait with.
+  get idle(): number {
+    return (this.row?.headChecks?.elsewhere ?? []).filter(
+      ({ suites, reruns }) => suites.length === 0 && reruns.length === 0,
+    ).length;
   }
 
   private heard(event: DomainEvent): void {

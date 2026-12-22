@@ -17,6 +17,7 @@ import { PullRequestPurged } from '@github/domain/events/pull-request-purged.eve
 import { PullRequestRevertMerged } from '@github/domain/events/pull-request-revert-merged.event';
 import { PullRequestUpdated } from '@github/domain/events/pull-request-updated.event';
 import type { RevertTarget } from '@github/domain/services/revert-convention';
+import { PullRequestChecks } from '@github/domain/value-objects/pull-request-checks.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -346,8 +347,15 @@ oracleProperty({
 
 // ---- 3. The first that Spotlight hears of one ----
 
+const FIRST_STATES = [
+  'open',
+  'closed',
+  'merged',
+  'merged, commit unknown',
+] as const;
+
 interface First {
-  readonly by: 'an edit' | 'its close' | 'asking';
+  readonly by: 'an edit' | 'its close' | 'its reopening' | 'asking';
   readonly state: 'open' | 'closed' | 'merged' | 'merged, commit unknown';
   // Days since it closed, or since an open one last changed.
   readonly closed: 1 | 181;
@@ -361,7 +369,7 @@ oracleProperty({
     statement:
       'A pull request that Spotlight first hears of is stored as GitHub says it is, and announced with those details, unless it closed, or last changed while open, more than 180 days ago. Its close is announced with it, marked as reconciled unless its own webhook brought it. A merge whose commit GitHub does not name yet is stored, but not announced as a close.',
     authority:
-      "PullRequest in pull-request.aggregate.ts, at fromCloseWebhook, fromReconciliation, firstShownBy and closingOf; and its plain tests 'records what it received about a pull request', 'takes in no pull request it first hears of by a close already past retention' and 'says which pull request a revert reverts once it merges'.",
+      "PullRequest in pull-request.aggregate.ts, at fromCloseWebhook, fromReopenWebhook, fromReconciliation, firstShownBy and closingOf; and its plain tests 'records what it received about a pull request', 'takes in no pull request it first hears of by a close already past retention' and 'says which pull request a revert reverts once it merges'.",
     limits:
       'Not whether the close is announced once GitHub names the commit of a merge first stored without it.',
   },
@@ -369,13 +377,16 @@ oracleProperty({
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#closingOf',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.fromWebhook',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.fromCloseWebhook',
+    'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.fromReopenWebhook',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.fromReconciliation',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.firstShownBy',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.openedThenClosed',
     'src/contexts/github/domain/aggregates/pull-request.aggregate.ts#PullRequest.recordRevertMerged',
   ],
-  histories: (['an edit', 'its close', 'asking'] as const).flatMap((by) =>
-    (['open', 'closed', 'merged', 'merged, commit unknown'] as const).flatMap(
+  histories: (
+    ['an edit', 'its close', 'its reopening', 'asking'] as const
+  ).flatMap((by) =>
+    (by === 'its reopening' ? (['open'] as const) : FIRST_STATES).flatMap(
       (state) =>
         ([1, 181] as const).flatMap((closed) =>
           [true, false].map((sized): First => ({ by, state, closed, sized })),
@@ -438,6 +449,12 @@ oracleProperty({
 
     if (by === 'an edit') {
       await sync.updateDetails(FROM, snapshot);
+    } else if (by === 'its reopening') {
+      await sync.reopened(FROM, URL_7, snapshot, {
+        repository: REPOSITORY,
+        gitHubId: 9,
+        reopenedAt: snapshot.updatedAt,
+      });
     } else if (closing !== 'unproven') {
       if (by === 'asking') {
         const found = PullRequest.fromReconciliation(
@@ -948,6 +965,91 @@ oracleProperty({
       law: 'version',
       history: { enumerated: 0 },
       corrupt: saying('version', -1),
+    },
+  ],
+});
+
+// ---- 8. Stored checks ----
+
+interface StoredChecks {
+  readonly pushed: boolean;
+  readonly timed: boolean;
+  // The commits that wait beside the latest, which is A.
+  readonly elsewhere: readonly string[];
+}
+
+oracleProperty({
+  id: 'stored-checks',
+  law: {
+    statement:
+      'The checks of a pull request are read back as they were stored. Those that hold a commit twice, or the time of a push that never came, are refused.',
+    authority:
+      "PullRequestChecks.of in pull-request-checks.vo.ts: 'have the time of a push that never came' and 'hold a commit twice'.",
+    limits: 'Up to two other commits.',
+  },
+  owns: [
+    'src/contexts/github/domain/value-objects/pull-request-checks.vo.ts#PullRequestChecks.of',
+  ],
+  histories: [true, false].flatMap((pushed) =>
+    [true, false].flatMap((timed) =>
+      [[], ['B'], ['B', 'C'], ['A'], ['B', 'B']].map(
+        (elsewhere): StoredChecks => ({ pushed, timed, elsewhere }),
+      ),
+    ),
+  ),
+  label: ({ pushed, timed, elsewhere }) =>
+    `${pushed ? 'pushed' : 'not pushed'}, ${timed ? 'with' : 'without'} a time, beside ${elsewhere.join(', ') || 'none'}`,
+  model: ({ pushed, timed, elsewhere }) =>
+    (timed && !pushed) ||
+    elsewhere.includes('A') ||
+    new Set(elsewhere).size < elsewhere.length
+      ? 'InconsistentStateError'
+      : { pushed, pushedAt: timed ? NOW.toISOString() : null, elsewhere },
+  driver: noting(async ({ pushed, timed, elsewhere }, observe) => {
+    observe(
+      'checks',
+      await thrownBy(async () => {
+        const checks = PullRequestChecks.of({
+          head: 'A',
+          pushed,
+          suites: [],
+          pushedAt: timed ? NOW : null,
+          elsewhere: elsewhere.map((head) => ({
+            head,
+            suites: [],
+            reruns: [],
+          })),
+        });
+
+        return {
+          pushed: checks.pushed,
+          pushedAt: checks.pushedAt?.toISOString() ?? null,
+          elsewhere: checks.elsewhere.map(({ head }) => head).sort(),
+        };
+      }),
+    );
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'checks',
+      'stored checks',
+      seen(observations, 'checks'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 0 },
+      corrupt: saying('error', 'TypeError'),
+    },
+    {
+      name: 'checks that may be stored are refused',
+      law: 'stored checks',
+      history: { enumerated: 0 },
+      corrupt: saying('checks', 'InconsistentStateError'),
     },
   ],
 });
