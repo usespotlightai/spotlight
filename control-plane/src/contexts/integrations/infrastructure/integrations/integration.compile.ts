@@ -100,6 +100,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { BINDABLE_CHAT_EVENTS } from '@work/application/contracts/bindable-chat-events.contract';
 import { BINDABLE_INBOX_REQUEST_EVENTS } from '@work/application/contracts/bindable-inbox-request-events.contract';
@@ -160,7 +161,7 @@ export interface RequestIR {
   readonly capture: readonly { name: string; value: Expression }[];
   readonly fromNetwork: {
     readonly timeoutMs: number;
-    readonly runners: readonly string[];
+    readonly placement: RunnerPlacement;
   } | null;
 }
 
@@ -373,7 +374,7 @@ const NETWORK_TIMEOUT_SECONDS = 30;
 const actionFieldsOf = (name: string, action: ActionFile): ActionFields => ({
   name,
   fromNetwork: action.from === 'network',
-  runners: action.runners ?? [],
+  placement: RunnerPlacement.of(action.runners ?? []),
   waitsSeconds: action.timeoutSeconds ?? null,
   uploads: action.uploads
     ? { sendsBody: action.uploads.send.body !== undefined }
@@ -808,7 +809,7 @@ class Compiler {
           fromNetwork: {
             timeoutMs:
               (action.timeoutSeconds ?? NETWORK_TIMEOUT_SECONDS) * 1_000,
-            runners: action.runners ?? [],
+            placement: RunnerPlacement.of(action.runners ?? []),
           },
         }
       : request;

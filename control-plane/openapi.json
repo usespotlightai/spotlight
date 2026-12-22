@@ -59959,7 +59959,7 @@
             "example": [
               "vpc-internal"
             ],
-            "description": "The labels of the pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace",
+            "description": "The labels of the pull pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace",
             "type": "array",
             "items": {
               "type": "string"

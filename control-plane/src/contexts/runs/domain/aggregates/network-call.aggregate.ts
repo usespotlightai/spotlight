@@ -19,7 +19,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
-import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -92,7 +92,7 @@ export class NetworkCall extends EventRecorder {
     workspaceId: WorkspaceId;
     request: NetworkRequest;
     secrets?: readonly SecretName[];
-    placement?: RunnerPlacement;
+    placement: RunnerPlacement;
     expiresAt: Date;
     now: Date;
   }): NetworkCall {
@@ -102,12 +102,16 @@ export class NetworkCall extends EventRecorder {
       );
     }
 
+    if (input.placement.image || !input.placement.workingCopies.isAny) {
+      throw new InvalidNetworkCallError('must name its hosts by labels only');
+    }
+
     const queued = new NetworkCall({
       id: input.id,
       workspaceId: input.workspaceId,
       request: input.request,
       secrets: distinct(input.secrets ?? []),
-      placement: input.placement ?? RunnerPlacement.anywhere(),
+      placement: input.placement,
       secretsClaim: null,
       queuedAt: input.now,
       expiresAt: input.expiresAt,

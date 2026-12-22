@@ -7,7 +7,7 @@ export interface NetworkRequest {
   readonly body: Uint8Array;
   readonly timeoutMs: number;
   readonly secrets: readonly string[];
-  // The labels of the pools and trusts whose hosts may send it. Empty: any host of the workspace.
+  // The labels of the pull pools and trusts whose hosts may send it. Empty: any host of the workspace.
   readonly runners: readonly string[];
 }
 

@@ -33,6 +33,7 @@ import {
 import { fieldOf } from '@platform/json/field-of';
 import { signatureOf } from '@platform/outbound/standard-webhooks';
 import type { NetworkCallsPort } from '@runs/application/ports/network-calls.port';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Mock } from 'vitest';
@@ -72,7 +73,7 @@ const hookRequest = (overrides: Partial<HookRequest> = {}): HookRequest => ({
   headers: { 'x-team': 'core' },
   body: '{"files":["db/migrations/1.sql"]}',
   fromNetwork: false,
-  runners: [],
+  placement: RunnerPlacement.anywhere(),
   signing: { kind: 'hmac' },
   deadline: new Date(NOW.getTime() + 10_000),
   waitMode: 'wait',
@@ -500,7 +501,7 @@ describe('HookRequests', () => {
       hookRequest({
         url: 'http://dba.acme.internal/',
         fromNetwork: true,
-        runners: ['vpc-internal'],
+        placement: RunnerPlacement.of(['vpc-internal']),
       }),
       TOKEN,
       NOW,
@@ -530,7 +531,10 @@ describe('HookRequests', () => {
 
     expect(
       sending.unanswered(
-        hookRequest({ fromNetwork: true, runners: ['eu', 'vpc-internal'] }),
+        hookRequest({
+          fromNetwork: true,
+          placement: RunnerPlacement.of(['eu', 'vpc-internal']),
+        }),
         NOW,
       ).outcome,
     ).toMatchObject({

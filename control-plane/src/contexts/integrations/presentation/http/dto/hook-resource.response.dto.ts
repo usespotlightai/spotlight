@@ -109,7 +109,7 @@ export class HookRequestDto {
     type: [String],
     example: ['vpc-internal'],
     description:
-      'The labels of the pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace',
+      'The labels of the pull pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace',
   })
   readonly runners?: string[];
 

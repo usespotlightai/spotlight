@@ -10,6 +10,7 @@ import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine
 import { isTrue } from '@platform/expressions/readings';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -142,7 +143,11 @@ describe('compileHook', () => {
       steps: [
         {
           name: 'tell',
-          request: { url: 'https://dba.example.com/', from: 'network' },
+          request: {
+            url: 'https://dba.example.com/',
+            from: 'network',
+            runners: [' vpc-internal '],
+          },
         },
       ],
     };
@@ -160,10 +165,16 @@ describe('compileHook', () => {
     expect(written.document.fields.steps).toEqual([
       {
         name: 'tell',
-        request: expect.objectContaining({ from: 'network' }) as unknown,
+        request: expect.objectContaining({
+          from: 'network',
+          runners: ['vpc-internal'],
+        }) as unknown,
       },
     ]);
-    expect(written.ir.steps[0]).toMatchObject({ fromNetwork: true });
+    expect(written.ir.steps[0]).toMatchObject({
+      fromNetwork: true,
+      placement: RunnerPlacement.of(['vpc-internal']),
+    });
   });
 
   it('leaves the when it was written with to CEL, and nothing else', () => {
@@ -370,10 +381,7 @@ describe('compileHook', () => {
 
     expect(problemsOf(naming('network', ['vpc-internal']))).toEqual([]);
     expect(problemsOf(naming('spotlight', ['vpc-internal']))).toEqual([
-      [
-        'steps[0].request.runners',
-        expect.stringMatching(/Please set from: network/),
-      ],
+      ['steps[0].request.runners', 'goes only with from: network'],
     ]);
     expect(problemsOf(naming('network', ['VPC']))).toEqual([
       [

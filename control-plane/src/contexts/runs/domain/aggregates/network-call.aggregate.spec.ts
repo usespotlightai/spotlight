@@ -12,6 +12,7 @@ import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkRequest } from '@runs/domain/value-objects/network-request.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
@@ -40,7 +41,7 @@ const OK = NetworkResponse.of({
 
 const OFFER = RunnerOffer.of(['vpc-internal']);
 
-const queued = (placement?: RunnerPlacement) =>
+const queued = (placement = RunnerPlacement.anywhere()) =>
   NetworkCall.queue({
     placement,
     id: NetworkCallId.of('call_1'),
@@ -65,6 +66,7 @@ describe('NetworkCall', () => {
   it('must leave a host time to send it', () => {
     expect(() =>
       NetworkCall.queue({
+        placement: RunnerPlacement.anywhere(),
         id: NetworkCallId.of('call_1'),
         workspaceId: WorkspaceId.of('ws_1'),
         request: REQUEST,
@@ -72,6 +74,12 @@ describe('NetworkCall', () => {
         now: NOW,
       }),
     ).toThrow(InvalidNetworkCallError);
+  });
+
+  it('names its hosts by labels only', () => {
+    expect(() =>
+      queued(RunnerPlacement.anywhere().in(RunnerImage.of('runner:1'))),
+    ).toThrow('must name its hosts by labels only');
   });
 
   it('expires once its time is up unanswered', () => {
@@ -323,6 +331,7 @@ const OTHER_HOST = CallingHost.of('01J8ZQ4Y7N3K5V2W9X6RTBHXXX');
 
 const naming = (...secrets: string[]) =>
   NetworkCall.queue({
+    placement: RunnerPlacement.anywhere(),
     id: NetworkCallId.of('call_1'),
     workspaceId: WorkspaceId.of('ws_1'),
     request: REQUEST,

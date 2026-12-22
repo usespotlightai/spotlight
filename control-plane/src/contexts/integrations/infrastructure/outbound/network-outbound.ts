@@ -1,5 +1,4 @@
 import type { Credentials } from '@integrations/application/ports/integration-runtime.port';
-import { sendingHosts } from '@integrations/domain/services/sending-runners';
 import { isHostHeader } from '@integrations/domain/value-objects/action.vo';
 import type { RequestIR } from '@integrations/infrastructure/integrations/integration.compile';
 import {
@@ -9,6 +8,7 @@ import {
   parsed,
 } from '@integrations/infrastructure/outbound/http-outbound';
 import { applyInjected } from '@integrations/infrastructure/outbound/secret-injection';
+import { sendingHosts } from '@integrations/infrastructure/outbound/sending-hosts';
 import type { CelVariables } from '@platform/expressions/cel-variables';
 import type { NetworkCallsPort } from '@runs/application/ports/network-calls.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
@@ -27,7 +27,7 @@ export class NetworkOutbound {
     against: CelVariables,
     credentials: Credentials,
     workspaceId: string,
-    { timeoutMs, runners }: NonNullable<RequestIR['fromNetwork']>,
+    { timeoutMs, placement }: NonNullable<RequestIR['fromNetwork']>,
   ): Promise<OutboundResult> {
     const plain = this.outbound.rendered(request, against);
 
@@ -68,7 +68,7 @@ export class NetworkOutbound {
         body: new TextEncoder().encode(plain.body ?? ''),
         timeoutMs,
         secrets: secrets.map((each) => each.value),
-        runners,
+        runners: placement.requiredLabels,
       },
       until,
     );
@@ -79,7 +79,7 @@ export class NetworkOutbound {
         sending,
         state.kind === 'expired' && state.claimed
           ? `a host claimed it but didn’t answer within ${timeoutMs / 1_000} seconds`
-          : `${sendingHosts(runners)} sent it within ${timeoutMs / 1_000} seconds`,
+          : `${sendingHosts(placement)} sent it within ${timeoutMs / 1_000} seconds`,
       );
     }
 

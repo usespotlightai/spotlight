@@ -11,11 +11,11 @@ import type { StepResult } from '@integrations/application/ports/hook-runtime.po
 import type { HookSigningSecretsPort } from '@integrations/application/ports/hook-signing-secrets.port';
 import type { HookTokensPort } from '@integrations/application/ports/hook-tokens.port';
 import type { OutboundLimitsPort } from '@integrations/application/ports/outbound-limits.port';
-import { sendingHosts } from '@integrations/domain/services/sending-runners';
 import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
 import { HookReply } from '@integrations/domain/value-objects/hook-reply.vo';
 import type { WaitingHookStep } from '@integrations/domain/value-objects/hook-step-outcome.vo';
 import type { OutboundPolicy } from '@integrations/infrastructure/outbound/outbound-policy';
+import { sendingHosts } from '@integrations/infrastructure/outbound/sending-hosts';
 import { CAUSE_HEADER } from '@platform/http/cause-header';
 import { causeOf, fieldOf } from '@platform/json/field-of';
 import { signatureOf } from '@platform/outbound/standard-webhooks';
@@ -35,7 +35,7 @@ const NETWORK_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_STORED_BYTES = 16 * 1024;
 
 const noHostAnswered = (request: HookRequest): string =>
-  `${sendingHosts(request.runners)} answered in time`;
+  `${sendingHosts(request.placement)} answered in time`;
 
 interface Answered {
   readonly reply: HookReply;
@@ -331,7 +331,7 @@ export class HookRequests implements HookRequestsPort {
         1_000,
       ),
       secrets: [],
-      runners: request.runners,
+      runners: request.placement.requiredLabels,
     };
     const call = await this.network.queue(
       request.instance.task.workspaceId.value,

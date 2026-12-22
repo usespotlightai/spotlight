@@ -55,7 +55,7 @@ const HOOK = {
 };
 
 describe('HookConfigs', () => {
-  it('names the from of a request only when it was written', async () => {
+  it('names the from and runners of a request only when they were written', async () => {
     const config = await configsOf(
       storedOf({
         ...HOOK,
@@ -64,6 +64,14 @@ describe('HookConfigs', () => {
           {
             name: 'written',
             request: { url: 'https://dba.example.com/b', from: 'spotlight' },
+          },
+          {
+            name: 'placed',
+            request: {
+              url: 'https://dba.example.com/c',
+              from: 'network',
+              runners: ['vpc-internal'],
+            },
           },
         ],
       }),
@@ -88,6 +96,16 @@ describe('HookConfigs', () => {
           body: undefined,
           from: 'spotlight',
           runners: [],
+        },
+      },
+      {
+        name: 'placed',
+        request: {
+          url: 'https://dba.example.com/c',
+          headers: {},
+          body: undefined,
+          from: 'network',
+          runners: ['vpc-internal'],
         },
       },
     ]);

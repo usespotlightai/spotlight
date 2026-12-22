@@ -29,6 +29,7 @@ import { HookStepName } from '@integrations/domain/value-objects/hook-step-name.
 import { Hook } from '@integrations/domain/value-objects/hook.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { type Mock, type Mocked, vi } from 'vitest';
 
@@ -76,7 +77,7 @@ export const hookNamed = (
         url: new URL('https://a.example.com'),
         headers: [],
         fromNetwork: false,
-        runners: [],
+        placement: RunnerPlacement.anywhere(),
       })),
       signing: 'hmac',
       failure: blocks ? 'block' : 'continue',

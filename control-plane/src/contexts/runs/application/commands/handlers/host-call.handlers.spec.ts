@@ -31,6 +31,7 @@ import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.
 import { callsIn } from '@shared-kernel/application/ports/work-signals.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -43,6 +44,7 @@ const POOL = { bearer: 'pool-token', trust: undefined };
 
 const queued = (workspace = 'ws_1', secrets: readonly string[] = []) =>
   NetworkCall.queue({
+    placement: RunnerPlacement.anywhere(),
     id: NetworkCallId.of('call_1'),
     workspaceId: WorkspaceId.of(workspace),
     secrets: secrets.map((each) => SecretName.of(each)),
@@ -214,6 +216,7 @@ describe('ClaimHostCallHandler', () => {
   it('gives the host only the time left until the call expires, at least a second', async () => {
     const expiringIn = (ms: number) =>
       NetworkCall.queue({
+        placement: RunnerPlacement.anywhere(),
         id: NetworkCallId.of('call_1'),
         workspaceId: WorkspaceId.of('ws_1'),
         secrets: [],
@@ -550,6 +553,7 @@ describe('RedeemCallSecretsHandler', () => {
   it('seals nothing once the call expired', async () => {
     const { redeem, fetches } = hosting({
       found: NetworkCall.queue({
+        placement: RunnerPlacement.anywhere(),
         id: NetworkCallId.of('call_1'),
         workspaceId: WorkspaceId.of('ws_1'),
         request: claimedCall().request,

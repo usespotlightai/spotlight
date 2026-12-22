@@ -13163,7 +13163,7 @@ export type HookRequestDto = {
    */
   from: 'spotlight' | 'network';
   /**
-   * The labels of the pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace
+   * The labels of the pull pools and trusts whose hosts may send it, with from network. One matching label is enough. Left out: any host of the workspace
    */
   runners?: Array<string>;
 };

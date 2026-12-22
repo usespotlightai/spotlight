@@ -50,7 +50,7 @@ const queued = async (
       body: new TextEncoder().encode(`{"call":${ids}}`),
       timeoutMs: 10_000,
     }),
-    placement: over.placement,
+    placement: over.placement ?? RunnerPlacement.anywhere(),
     expiresAt: over.expiresAt ?? new Date(at.getTime() + 15_000),
     now: at,
   });

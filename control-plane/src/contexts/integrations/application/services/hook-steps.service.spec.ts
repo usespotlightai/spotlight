@@ -50,6 +50,7 @@ import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.p
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -76,7 +77,7 @@ const HOOK: ListeningHook = {
         url: new URL('https://audit.example.com/'),
         headers: [],
         fromNetwork: false,
-        runners: [],
+        placement: RunnerPlacement.anywhere(),
       },
       {
         name: HookStepName.of('plain'),
@@ -84,7 +85,7 @@ const HOOK: ListeningHook = {
         url: null,
         headers: [],
         fromNetwork: false,
-        runners: [],
+        placement: RunnerPlacement.anywhere(),
       },
     ],
     signing: 'hmac',
@@ -118,7 +119,7 @@ const AUDIT: WrittenStep = {
   headers: { 'x-team': 'core' },
   body: '{}',
   fromNetwork: false,
-  runners: [],
+  placement: RunnerPlacement.anywhere(),
   signing: { kind: 'hmac' },
 };
 

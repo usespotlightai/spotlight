@@ -16,6 +16,7 @@ import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.v
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -43,7 +44,7 @@ const hook = (failure: HookOnFailure = 'continue') =>
         url: new URL('https://dba.acme.dev/review'),
         headers: [],
         fromNetwork: false,
-        runners: [],
+        placement: RunnerPlacement.anywhere(),
       },
       {
         name: HookStepName.of('audit'),
@@ -51,7 +52,7 @@ const hook = (failure: HookOnFailure = 'continue') =>
         url: null,
         headers: [],
         fromNetwork: true,
-        runners: [],
+        placement: RunnerPlacement.anywhere(),
       },
     ],
     signing: 'hmac',
@@ -204,7 +205,7 @@ describe('Hook', () => {
             url: new URL('https://dba.example.com'),
             headers: ['x-team', 'Webhook-Signature'],
             fromNetwork: false,
-            runners: [],
+            placement: RunnerPlacement.anywhere(),
           },
         ],
         signing: 'hmac',
@@ -228,7 +229,7 @@ describe('Hook', () => {
             url: new URL('http://dba.acme.dev'),
             headers: [],
             fromNetwork: false,
-            runners: [],
+            placement: RunnerPlacement.anywhere(),
           },
         ],
         signing: 'hmac',
