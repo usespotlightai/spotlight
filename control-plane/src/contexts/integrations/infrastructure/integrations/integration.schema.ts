@@ -5,6 +5,7 @@ import { IntegrationLogo } from '@integrations/domain/value-objects/integration-
 import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { OAuthScope } from '@integrations/domain/value-objects/oauth-scope.vo';
 import { TOOL_INPUT_NAME } from '@integrations/domain/value-objects/provided-tool.vo';
+import { sendingRunnersSchema } from '@integrations/infrastructure/sending-runners.schema';
 import { madeBy } from '@platform/definitions/definition-schema';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -227,6 +228,7 @@ const usageSchema = z
 
 const actionSchema = z.object({
   from: z.enum(['spotlight', 'network']).optional(),
+  runners: sendingRunnersSchema.optional(),
   timeoutSeconds: z
     .number()
     .int()

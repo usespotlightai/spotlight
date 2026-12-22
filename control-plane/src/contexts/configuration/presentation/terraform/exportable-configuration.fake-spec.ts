@@ -523,6 +523,7 @@ export const CONFIGURATION: ExportableConfigurationDto = {
             // oxlint-disable-next-line no-template-curly-in-string -- a hook expression
             body: { tool: '${{ event.tool }}' },
             from: 'network',
+            runners: ['vpc-internal'],
           },
         },
       ],

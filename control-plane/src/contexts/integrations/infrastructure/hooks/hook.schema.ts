@@ -7,6 +7,7 @@ import {
   isSetBySpotlight,
   SET_BY_SPOTLIGHT_REASON,
 } from '@integrations/domain/value-objects/hook.vo';
+import { sendingRunnersSchema } from '@integrations/infrastructure/sending-runners.schema';
 import { madeBy } from '@platform/definitions/definition-schema';
 import { SLUG_SHAPE } from '@shared-kernel/domain/value-objects/identifier-shapes';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -52,6 +53,7 @@ const requestSchema = z
     headers: z.record(header, z.string()).default({}),
     body: json.optional(),
     from: z.enum(['spotlight', 'network']).optional(),
+    runners: sendingRunnersSchema.optional(),
   })
   .strict();
 
