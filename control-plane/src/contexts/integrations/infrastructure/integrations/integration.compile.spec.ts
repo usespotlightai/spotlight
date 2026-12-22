@@ -55,6 +55,33 @@ const complaining = (text: string, about: string) =>
   );
 
 describe('compiling an integration', () => {
+  it('takes a happening that answers a chat only with its message and author, and without opening a chat', () => {
+    const answering = (fields: string) =>
+      WHOLE.replace(
+        '        label: Issue completed\n',
+        `        continuesChat: true\n${fields}`,
+      );
+    const message = `        message: \${{ body.data.title }}\n`;
+    const author = `        author: { email: "\${{ body.actor.email }}" }\n`;
+    const about = (text: string) =>
+      problems(text).map((each) => dottedOf(each.field));
+
+    expect(about(answering(message + author))).toEqual([]);
+    expect(about(answering(author))).toEqual([
+      'webhook.events.0.raise.message',
+    ]);
+    expect(about(answering(message))).toEqual([
+      'webhook.events.0.raise.author',
+    ]);
+    expect(
+      about(
+        answering(
+          `${message + author}        opens: { chat: { by: { email: "\${{ body.actor.email }}" } } }\n`,
+        ),
+      ),
+    ).toEqual(['webhook.events.0.raise.continuesChat']);
+  });
+
   it('compiles one that is whole', () => {
     const read = compileIntegration(parseYaml(WHOLE), expressions);
 

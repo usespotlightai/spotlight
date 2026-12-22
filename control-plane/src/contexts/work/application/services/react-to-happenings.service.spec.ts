@@ -2067,6 +2067,7 @@ describe('ReactToHappenings with a word for a chat', () => {
     const refusal = partial<ChannelAnswer>({ body: 'Sorry.' });
     const chatting = {
       reached: vi.fn(async () => refusal),
+      replied: vi.fn(async () => ({ taken: true as const, answer: refusal })),
       answer: vi.fn(async () => undefined),
     };
     const ruled = line(
@@ -2111,6 +2112,46 @@ describe('ReactToHappenings with a word for a chat', () => {
 
     expect(chatting.reached).toHaveBeenCalledOnce();
     expect(chatting.answer).toHaveBeenCalledWith(refusal);
+  });
+
+  describe('from a reply that starts no chat', () => {
+    const { chat: _, ...unnamed } = mention();
+    const reply = (continuesChat: boolean): Happened => ({
+      ...unnamed,
+      happening: 'slack.message.replied',
+      answers: true,
+      continuesChat,
+    });
+
+    it('hands it to the chats, and posts the refusal after', async () => {
+      const { reactions, chatting, refusal } = reacting(null);
+
+      await reactions.react(WorkspaceId.of('ws_1'), null, [reply(true)], null);
+
+      expect(chatting.replied).toHaveBeenCalledOnce();
+      expect(chatting.answer).toHaveBeenCalledWith(refusal);
+    });
+
+    it('keeps it away from the chats when it does not answer them, or a task wears its marks', async () => {
+      const without = reacting(null);
+      const onTask = reacting(taskAt());
+
+      await without.reactions.react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [reply(false)],
+        null,
+      );
+      await onTask.reactions.react(
+        WorkspaceId.of('ws_1'),
+        null,
+        [reply(true)],
+        null,
+      );
+
+      expect(without.chatting.replied).not.toHaveBeenCalled();
+      expect(onTask.chatting.replied).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps it away from the chats and out of the notes of a task that wears its marks', async () => {

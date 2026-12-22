@@ -68,6 +68,9 @@ webhook:
         label: Replied
         summary: Replied in a Slack thread.
         answers: true
+        continuesChat: true
+        author:
+          email: '\${{ body.event.user + "@example.com" }}'
         message: '\${{ htmlUnescape(body.event.text) }}'
         marks:
           - kind: slack.thread
@@ -278,6 +281,7 @@ describe('the Slack webhook runtime', () => {
 
       expect(read?.happening).toBe('slack.message.replied');
       expect(read?.answers).toBe(true);
+      expect(read?.continuesChat).toBe(true);
       expect(read?.message?.body).toBe('the queue');
     });
 

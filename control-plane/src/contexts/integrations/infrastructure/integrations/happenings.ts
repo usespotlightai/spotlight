@@ -352,6 +352,7 @@ const raiseFrom = (
     happening: declared.happening.value,
     summary: declared.summary,
     answers: declared.answers,
+    continuesChat: raise.continuesChat,
     state: 'raised',
     correlationKeys: {
       branch: raised.branch,
