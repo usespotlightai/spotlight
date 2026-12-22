@@ -92,6 +92,7 @@
     "@opentelemetry/sdk-trace": "^3.0.0",
     "@swc/core": "^1.16.30",
     "@swc/wasm": "^1.16.30",
+    "@tanstack/oracles": "^0.0.8",
     "@types/express": "^5.0.6",
     "@types/ioredis-mock": "^8.2.9",
     "@types/node": "^26.6.12",
