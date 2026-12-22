@@ -2126,13 +2126,23 @@ describe('ReactToHappenings with a word for a chat', () => {
     it('hands it to the chats, and posts the refusal after', async () => {
       const { reactions, chatting, refusal } = reacting(null);
 
-      await reactions.react(WorkspaceId.of('ws_1'), null, [reply(true)], null);
+      await reactions.react(
+        WorkspaceId.of('ws_1'),
+        TeamId.of('team_2'),
+        [reply(true)],
+        null,
+      );
 
-      expect(chatting.replied).toHaveBeenCalledOnce();
+      expect(chatting.replied).toHaveBeenCalledWith(
+        WorkspaceId.of('ws_1'),
+        TeamId.of('team_2'),
+        expect.anything(),
+        [],
+      );
       expect(chatting.answer).toHaveBeenCalledWith(refusal);
     });
 
-    it('keeps it away from the chats when it does not answer them, or a task wears its marks', async () => {
+    it('keeps it away from the chats when it does not continue them, or a task wears its marks', async () => {
       const without = reacting(null);
       const onTask = reacting(taskAt());
 

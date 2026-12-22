@@ -56,7 +56,7 @@ const complaining = (text: string, about: string) =>
 
 describe('compiling an integration', () => {
   it('takes a happening that continues a chat only with its message and author, and without opening a chat', () => {
-    const answering = (fields: string) =>
+    const continuing = (fields: string) =>
       WHOLE.replace(
         '        label: Issue completed\n',
         `        continuesChat: \${{ body.data.title != "" }}\n${fields}`,
@@ -66,16 +66,16 @@ describe('compiling an integration', () => {
     const about = (text: string) =>
       problems(text).map((each) => dottedOf(each.field));
 
-    expect(about(answering(message + author))).toEqual([]);
-    expect(about(answering(author))).toEqual([
+    expect(about(continuing(message + author))).toEqual([]);
+    expect(about(continuing(author))).toEqual([
       'webhook.events.0.raise.message',
     ]);
-    expect(about(answering(message))).toEqual([
+    expect(about(continuing(message))).toEqual([
       'webhook.events.0.raise.author',
     ]);
     expect(
       about(
-        answering(
+        continuing(
           `${message + author}        opens: { chat: { by: { email: "\${{ body.actor.email }}" } } }\n`,
         ),
       ),
