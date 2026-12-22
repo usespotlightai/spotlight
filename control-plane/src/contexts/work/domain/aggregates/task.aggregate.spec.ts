@@ -1475,6 +1475,34 @@ describe('Task, what it is doing', () => {
       ]);
     });
 
+    it('names the run that the message to the task, not to a run, sends back', () => {
+      const received = added()
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, { ...newNote, voice: Voice.station(RUN) })
+        .receiveMessage(null, aloud, null, senderOf(aloud, ACTING), RUN);
+
+      expect(actsOf(received)).toEqual([
+        { action: 'sent-back', by: 'user_1', after: 'run_1' },
+      ]);
+    });
+
+    it('names the run the message is for over the last one', () => {
+      const received = added()
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, newNote)
+        .receiveMessage(
+          RUN,
+          aloud,
+          here,
+          senderOf(aloud, ACTING),
+          RunId.of('run_2'),
+        );
+
+      expect(actsOf(received)).toEqual([
+        { action: 'sent-back', by: 'user_1', after: 'run_1' },
+      ]);
+    });
+
     it('names the message that sent a finished task back (DOP-31)', () => {
       const received = added()
         .assignRun(RUN, LINE)
