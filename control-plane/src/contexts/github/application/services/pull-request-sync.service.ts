@@ -21,7 +21,7 @@ import type { GitHubInstallation } from '@github/domain/value-objects/github-ins
 import type {
   CheckSuiteReport,
   SuiteRerun,
-} from '@github/domain/value-objects/head-check-suites.vo';
+} from '@github/domain/value-objects/pull-request-checks.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -44,11 +44,11 @@ interface Purging {
   readonly left: number;
 }
 
-const urlOf = (raw: string): PullRequestUrl | undefined => {
+const urlOf = (raw: string): PullRequestUrl | null => {
   try {
     return PullRequestUrl.of(raw);
   } catch {
-    return undefined;
+    return null;
   }
 };
 
@@ -159,11 +159,12 @@ export class PullRequestSync {
         (known) => known.reopenedBy(reopening),
         () =>
           snapshot?.url.equals(url)
-            ? (PullRequest.fromWebhook(
+            ? PullRequest.fromReopenWebhook(
                 from.workspaceId,
                 snapshot,
+                reopening,
                 this.clock.now(),
-              )?.reopenedBy(reopening) ?? null)
+              )
             : null,
       );
     }

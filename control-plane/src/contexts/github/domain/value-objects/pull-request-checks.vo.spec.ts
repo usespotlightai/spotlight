@@ -1,9 +1,9 @@
 import {
   type CheckSuiteReport,
-  HeadCheckSuites,
+  PullRequestChecks,
   type ScheduledRerun,
   type SuiteRerun,
-} from '@github/domain/value-objects/head-check-suites.vo';
+} from '@github/domain/value-objects/pull-request-checks.vo';
 import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-11-30T22:11:00.000Z');
@@ -18,9 +18,9 @@ const report = (over: Partial<CheckSuiteReport> = {}): CheckSuiteReport => ({
   ...over,
 });
 
-describe('HeadCheckSuites', () => {
+describe('PullRequestChecks', () => {
   it('is failing once a suite on the head failed, and names its app', () => {
-    const checks = HeadCheckSuites.first(report()).reported(
+    const checks = PullRequestChecks.first(report()).reported(
       report({ id: 2, app: 'CodeQL', conclusion: 'success' }),
     );
 
@@ -29,7 +29,7 @@ describe('HeadCheckSuites', () => {
   });
 
   it('is passing once a failed suite passes on a re-run', () => {
-    const checks = HeadCheckSuites.first(report()).reported(
+    const checks = PullRequestChecks.first(report()).reported(
       report({ conclusion: 'success', completedAt: later(5) }),
     );
 
@@ -38,7 +38,7 @@ describe('HeadCheckSuites', () => {
   });
 
   it('keeps the later report of a suite that arrives out of order', () => {
-    const checks = HeadCheckSuites.first(
+    const checks = PullRequestChecks.first(
       report({ conclusion: 'success', completedAt: later(5) }),
     ).reported(report());
 
@@ -46,14 +46,14 @@ describe('HeadCheckSuites', () => {
   });
 
   it('reports none after a push, until a suite completes on the new head', () => {
-    const pushed = HeadCheckSuites.pushed('c0ffee11', AT);
+    const pushed = PullRequestChecks.pushed('c0ffee11', AT);
 
     expect(pushed.state).toBe('none');
     expect(pushed.reported(report({ head: 'c0ffee11' })).state).toBe('failing');
   });
 
   it('counts no suite on another commit once a push named the head', () => {
-    const pushed = HeadCheckSuites.pushed('c0ffee11', AT);
+    const pushed = PullRequestChecks.pushed('c0ffee11', AT);
     const elsewhere = pushed.reported(report({ completedAt: later(9) }));
 
     expect(elsewhere).toMatchObject({ head: 'c0ffee11', state: 'none' });
@@ -61,7 +61,7 @@ describe('HeadCheckSuites', () => {
   });
 
   it('takes a later suite on another commit as the head while no push named it', () => {
-    const first = HeadCheckSuites.first(report());
+    const first = PullRequestChecks.first(report());
 
     expect(
       first.reported(
@@ -78,24 +78,24 @@ describe('HeadCheckSuites', () => {
   });
 
   it('names a suite without an app by its id', () => {
-    expect(HeadCheckSuites.first(report({ app: null, id: 42 })).failed).toEqual(
-      ['Check suite 42'],
-    );
+    expect(
+      PullRequestChecks.first(report({ app: null, id: 42 })).failed,
+    ).toEqual(['Check suite 42']);
   });
 
   it('names the failed checks it read, in place of the app', () => {
     expect(
-      HeadCheckSuites.first(report({ failed: ['api / test', 'api / lint'] }))
+      PullRequestChecks.first(report({ failed: ['api / test', 'api / lint'] }))
         .failed,
     ).toEqual(['api / test', 'api / lint']);
   });
 
   it('keeps the names when the same completion is reported again without them, whichever arrives first', () => {
-    const named = HeadCheckSuites.first(report({ failed: ['api / test'] }));
+    const named = PullRequestChecks.first(report({ failed: ['api / test'] }));
 
     expect(named.reported(report())).toBe(named);
     expect(
-      HeadCheckSuites.first(report()).reported(
+      PullRequestChecks.first(report()).reported(
         report({ failed: ['api / test'] }),
       ).failed,
     ).toEqual(['api / test']);
@@ -103,7 +103,7 @@ describe('HeadCheckSuites', () => {
 
   it('forgets the names once the suite completes again, as on a re-run', () => {
     expect(
-      HeadCheckSuites.first(report({ failed: ['api / test'] })).reported(
+      PullRequestChecks.first(report({ failed: ['api / test'] })).reported(
         report({ completedAt: later(5) }),
       ).failed,
     ).toEqual(['GitHub Actions']);
@@ -125,7 +125,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('is due once its wait is over, and not before', () => {
-      const checks = HeadCheckSuites.first(report()).rerunning(
+      const checks = PullRequestChecks.first(report()).rerunning(
         'b0236dc6',
         rerun(),
       );
@@ -135,7 +135,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('is no longer due once requested', () => {
-      const checks = HeadCheckSuites.first(report())
+      const checks = PullRequestChecks.first(report())
         .rerunning('b0236dc6', rerun())
         .rerunsRequested([1], later(1));
 
@@ -143,7 +143,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('is not scheduled again when GitHub delivers the same failure again after the request', () => {
-      const requested = HeadCheckSuites.first(report())
+      const requested = PullRequestChecks.first(report())
         .rerunning('b0236dc6', rerun())
         .rerunsRequested([1], later(1));
 
@@ -152,13 +152,13 @@ describe('HeadCheckSuites', () => {
     });
 
     it('is not scheduled for a failure older than a completion of the suite it knows', () => {
-      const checks = HeadCheckSuites.first(report({ completedAt: later(3) }));
+      const checks = PullRequestChecks.first(report({ completedAt: later(3) }));
 
       expect(checks.rerunning('b0236dc6', rerun())).toBe(checks);
     });
 
     it('keeps one rerun per suite: a later failure of the suite replaces it', () => {
-      const checks = HeadCheckSuites.first(report())
+      const checks = PullRequestChecks.first(report())
         .rerunning('b0236dc6', rerun())
         .rerunsRequested([1], later(1))
         .rerunning('b0236dc6', rerun({ failedAt: later(4), dueAt: later(9) }));
@@ -169,7 +169,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('gives back and forgets a requested rerun GitHub refused', () => {
-      const checks = HeadCheckSuites.first(report())
+      const checks = PullRequestChecks.first(report())
         .rerunning('b0236dc6', rerun())
         .rerunsRequested([1], later(1));
       const { next, refused } = checks.rerunRefused(rerun());
@@ -179,7 +179,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('refuses nothing that it did not request, or a later failure of the suite', () => {
-      const checks = HeadCheckSuites.first(report()).rerunning(
+      const checks = PullRequestChecks.first(report()).rerunning(
         'b0236dc6',
         rerun(),
       );
@@ -193,7 +193,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('runs nothing again for a commit a push left behind', () => {
-      const checks = HeadCheckSuites.pushed('c1', AT).rerunning(
+      const checks = PullRequestChecks.pushed('c1', AT).rerunning(
         'b0236dc6',
         rerun(),
       );
@@ -202,7 +202,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('forgets the rerun once the head is pushed', () => {
-      const checks = HeadCheckSuites.first(report())
+      const checks = PullRequestChecks.first(report())
         .rerunning('b0236dc6', rerun())
         .pushedTo('c1', later(1));
 
@@ -210,7 +210,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('starts on a newer head that no push named yet', () => {
-      const checks = HeadCheckSuites.first(report()).rerunning(
+      const checks = PullRequestChecks.first(report()).rerunning(
         'c1',
         rerun({ failedAt: later(2) }),
       );
@@ -220,7 +220,7 @@ describe('HeadCheckSuites', () => {
     });
 
     it('keeps the rerun when the failure it reruns is reported', () => {
-      const checks = HeadCheckSuites.of({
+      const checks = PullRequestChecks.of({
         head: 'b0236dc6',
         pushed: false,
         suites: [],
@@ -231,11 +231,43 @@ describe('HeadCheckSuites', () => {
     });
 
     it('drops the rerun once the suite completed again, as when a person ran it again', () => {
-      const checks = HeadCheckSuites.first(report())
+      const checks = PullRequestChecks.first(report())
         .rerunning('b0236dc6', rerun())
         .reported(report({ conclusion: 'success', completedAt: later(1) }));
 
       expect(checks.reruns).toEqual([]);
     });
+  });
+
+  it('refuses the time of a push that never came, and a commit held twice', () => {
+    const waiting = { head: 'd1', suites: [], reruns: [] };
+    const stored = { head: 'c0ffee11', pushed: true, suites: [] };
+
+    expect(() =>
+      PullRequestChecks.of({ ...stored, pushed: false, pushedAt: AT }),
+    ).toThrow('have the time of a push that never came');
+    expect(() =>
+      PullRequestChecks.of({ ...stored, elsewhere: [waiting, waiting] }),
+    ).toThrow('hold a commit twice');
+    expect(() =>
+      PullRequestChecks.of({
+        ...stored,
+        elsewhere: [{ ...waiting, head: 'c0ffee11' }],
+      }),
+    ).toThrow('hold a commit twice');
+  });
+
+  it('lets only the ten commits heard of last wait for their push', () => {
+    const checks = Array.from({ length: 12 }, (_, index) => index).reduce(
+      (known, index) =>
+        known.reported(
+          report({ head: `c${index}`, completedAt: later(index) }),
+        ),
+      PullRequestChecks.pushed('c0ffee11', AT),
+    );
+
+    expect(checks.elsewhere).toHaveLength(10);
+    expect(checks.elsewhere.map(({ head }) => head)).not.toContain('c1');
+    expect(checks.elsewhere.map(({ head }) => head)).toContain('c2');
   });
 });

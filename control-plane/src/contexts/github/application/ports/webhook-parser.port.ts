@@ -5,7 +5,7 @@ import type {
   CommentAction,
   ReceivedComment,
 } from '@github/domain/events/review-comment-received.event';
-import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
+import type { CheckSuiteReport } from '@github/domain/value-objects/pull-request-checks.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { RepositoryVisibility } from '@github/domain/value-objects/repository-visibility.vo';
 import type { ReviewState } from '@github/domain/value-objects/review-state.vo';

@@ -32,13 +32,13 @@ import {
 } from '@github/domain/services/revert-convention';
 import { BotComment } from '@github/domain/value-objects/bot-comment.vo';
 import { DraftPeriod } from '@github/domain/value-objects/draft-period.vo';
-import {
-  type CheckSuiteReport,
-  HeadCheckSuites,
-  type SuiteRerun,
-} from '@github/domain/value-objects/head-check-suites.vo';
 import { MergeabilityDue } from '@github/domain/value-objects/mergeability-due.vo';
 import type { MergeabilityRead } from '@github/domain/value-objects/mergeability-read.vo';
+import {
+  type CheckSuiteReport,
+  PullRequestChecks,
+  type SuiteRerun,
+} from '@github/domain/value-objects/pull-request-checks.vo';
 import {
   type PullRequestMerge,
   mergeOf,
@@ -195,7 +195,7 @@ interface Props {
   readonly base: string | null;
   // When Spotlight next asks GitHub whether it merges: when it opens, when its head or its base moves. Null while nothing is to ask.
   readonly mergeabilityDue: MergeabilityDue | null;
-  readonly headChecks: HeadCheckSuites | null;
+  readonly headChecks: PullRequestChecks | null;
 }
 
 const UPDATED = 'pull-request.updated';
@@ -276,8 +276,8 @@ export class PullRequest extends EventRecorder {
             ? { kind: snapshot.state }
             : { kind: snapshot.state, closedAt },
         updatedAt,
-        reverts: revertTargetOf({ ...snapshot, repository }),
-        revertReason: revertReasonOf({ ...snapshot, repository }),
+        reverts: revertTargetOf(snapshot),
+        revertReason: revertReasonOf(snapshot),
         reviews: [],
         dismissedReviews: [],
         comments: [],
@@ -313,6 +313,20 @@ export class PullRequest extends EventRecorder {
   ): PullRequest | null {
     return PullRequest.openedThenClosed(workspaceId, snapshot, now, (opened) =>
       opened.closing(closing, false),
+    );
+  }
+
+  // A pull request that Spotlight first hears of by its reopening is taken in as GitHub shows it, and its reopening is announced as for any other.
+  static fromReopenWebhook(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    reopening: PullRequestReopening,
+    now: Date,
+  ): PullRequest | null {
+    return (
+      PullRequest.fromWebhook(workspaceId, snapshot, now)?.reopenedBy(
+        reopening,
+      ) ?? null
     );
   }
 
@@ -373,7 +387,7 @@ export class PullRequest extends EventRecorder {
       repository: Repository;
       number: number;
       version: number;
-      headChecks?: HeadCheckSuites | null;
+      headChecks?: PullRequestChecks | null;
       mergeabilityDue?: MergeabilityDue | null;
       base?: string | null;
     } & Omit<Props, 'headChecks' | 'mergeabilityDue' | 'base'>,
@@ -527,7 +541,7 @@ export class PullRequest extends EventRecorder {
     return this.props.base;
   }
 
-  get headChecks(): HeadCheckSuites | null {
+  get headChecks(): PullRequestChecks | null {
     return this.props.headChecks;
   }
 
@@ -727,7 +741,7 @@ export class PullRequest extends EventRecorder {
         this.state === 'open' ? MergeabilityDue.at(pushing.pushedAt) : null,
       headChecks: known
         ? known.pushedTo(pushing.head, pushing.pushedAt)
-        : HeadCheckSuites.pushed(pushing.head, pushing.pushedAt),
+        : PullRequestChecks.pushed(pushing.head, pushing.pushedAt),
     }).noticed(
       new PullRequestPushed(
         this.workspaceId,
@@ -839,7 +853,9 @@ export class PullRequest extends EventRecorder {
     }
 
     const known = this.props.headChecks;
-    const next = known ? known.reported(report) : HeadCheckSuites.first(report);
+    const next = known
+      ? known.reported(report)
+      : PullRequestChecks.first(report);
 
     return next === known
       ? this
@@ -855,7 +871,7 @@ export class PullRequest extends EventRecorder {
     const known = this.props.headChecks;
     const next = known
       ? known.rerunning(head, rerun)
-      : HeadCheckSuites.rerunFirst(head, rerun);
+      : PullRequestChecks.rerunFirst(head, rerun);
 
     return next === known
       ? this

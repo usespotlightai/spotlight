@@ -1,4 +1,4 @@
-import { HeadCheckSuites } from '@github/domain/value-objects/head-check-suites.vo';
+import { PullRequestChecks } from '@github/domain/value-objects/pull-request-checks.vo';
 import {
   headChecksOf,
   storedHeadChecksOf,
@@ -30,7 +30,7 @@ describe('headChecksOf', () => {
 
   it('takes back the head, whether a push named it, and each suite with its completion time', () => {
     expect(headChecksOf(stored)).toEqual(
-      HeadCheckSuites.of({
+      PullRequestChecks.of({
         head: 'abc123',
         pushed: true,
         suites: [

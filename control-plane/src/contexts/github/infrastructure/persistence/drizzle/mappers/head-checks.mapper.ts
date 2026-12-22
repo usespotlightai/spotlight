@@ -1,7 +1,7 @@
 import {
   type CommitChecks,
-  HeadCheckSuites,
-} from '@github/domain/value-objects/head-check-suites.vo';
+  PullRequestChecks,
+} from '@github/domain/value-objects/pull-request-checks.vo';
 import type {
   StoredCommitChecks,
   StoredHeadChecks,
@@ -46,9 +46,9 @@ const storedCommitChecksOf = (checks: CommitChecks): StoredCommitChecks => ({
 
 export const headChecksOf = (
   stored: StoredHeadChecks | null,
-): HeadCheckSuites | null =>
+): PullRequestChecks | null =>
   stored
-    ? HeadCheckSuites.of({
+    ? PullRequestChecks.of({
         ...commitChecksOf(stored),
         pushed: stored.pushed,
         pushedAt:
@@ -58,7 +58,7 @@ export const headChecksOf = (
     : null;
 
 export const storedHeadChecksOf = (
-  headChecks: HeadCheckSuites | null,
+  headChecks: PullRequestChecks | null,
 ): StoredHeadChecks | null =>
   headChecks
     ? {

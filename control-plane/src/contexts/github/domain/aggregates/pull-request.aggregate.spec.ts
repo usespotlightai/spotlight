@@ -1092,6 +1092,25 @@ describe('PullRequest', () => {
       ]);
     });
 
+    it('announces the reopening of a pull request that it first hears of by its reopening', () => {
+      const arrived = PullRequest.fromReopenWebhook(
+        WORKSPACE,
+        snapshotOf({ updatedAt: at(10) }),
+        {
+          repository: Repository.of('acme/api'),
+          gitHubId: 707,
+          reopenedAt: at(10),
+        },
+        NOW,
+      );
+
+      expect(arrived?.state).toBe('open');
+      expect(arrived && kinds(arrived)).toEqual([
+        'pull-request.updated',
+        'pull-request.reopened',
+      ]);
+    });
+
     it('applies a merge whose webhook never came, and says it was found by asking', () => {
       const closing = {
         repository: Repository.of('acme/api'),

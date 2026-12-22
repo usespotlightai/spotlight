@@ -2,6 +2,7 @@ import {
   HeadChecks,
   type HeadChecksState,
 } from '@github/domain/services/head-checks';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 export interface CheckSuiteReport {
   readonly id: number;
@@ -43,15 +44,20 @@ export interface CommitChecks {
   readonly reruns: readonly ScheduledRerun[];
 }
 
+// Enough for the pushes that can be on their way at once.
+const COMMITS_WAITING = 10;
+
 /**
- * The check suites GitHub reported as completed on the head commit of a pull request. A push sets the head
- * and forgets the suites of the commit before it. Until a push names the head, the latest completed suite
- * names it. GitHub reports a suite only once it completes, so a suite that still runs is not here.
+ * The check suites GitHub reported as completed on the commits of a pull request: those of its head, and those
+ * of commits whose push may still arrive. A push sets the head and drops what completed on other commits before
+ * it. Until a push names the head, the latest completed suite names it. GitHub reports a suite only once it
+ * completes, so a suite that still runs is not here.
  *
  * GitHub can report a suite before Spotlight hears of the push of its commit, and reports it once. So a suite
  * that completed on another commit since the last push waits elsewhere, with its rerun, for a push that names its commit.
+ * Only the commits heard of last wait, so a push that never arrives does not keep them all.
  */
-export class HeadCheckSuites {
+export class PullRequestChecks {
   private constructor(
     readonly head: string,
     readonly pushed: boolean,
@@ -62,8 +68,8 @@ export class HeadCheckSuites {
     readonly elsewhere: readonly CommitChecks[],
   ) {}
 
-  static pushed(head: string, at: Date): HeadCheckSuites {
-    return new HeadCheckSuites(head, true, [], [], at, []);
+  static pushed(head: string, at: Date): PullRequestChecks {
+    return new PullRequestChecks(head, true, [], [], at, []);
   }
 
   static of(input: {
@@ -73,19 +79,36 @@ export class HeadCheckSuites {
     reruns?: readonly ScheduledRerun[];
     pushedAt?: Date | null;
     elsewhere?: readonly CommitChecks[];
-  }): HeadCheckSuites {
-    return new HeadCheckSuites(
+  }): PullRequestChecks {
+    const elsewhere = input.elsewhere ?? [];
+    const commits = [input.head, ...elsewhere.map(({ head }) => head)];
+
+    if (input.pushedAt && !input.pushed) {
+      throw new InconsistentStateError(
+        'pull request checks',
+        'have the time of a push that never came',
+      );
+    }
+
+    if (new Set(commits).size !== commits.length) {
+      throw new InconsistentStateError(
+        'pull request checks',
+        'hold a commit twice',
+      );
+    }
+
+    return new PullRequestChecks(
       input.head,
       input.pushed,
       [...input.suites],
       [...(input.reruns ?? [])],
       input.pushedAt ?? null,
-      [...(input.elsewhere ?? [])],
+      latestOf(elsewhere),
     );
   }
 
-  static first(report: CheckSuiteReport): HeadCheckSuites {
-    return new HeadCheckSuites(
+  static first(report: CheckSuiteReport): PullRequestChecks {
+    return new PullRequestChecks(
       report.head,
       false,
       [suiteOf(report)],
@@ -95,21 +118,26 @@ export class HeadCheckSuites {
     );
   }
 
-  static rerunFirst(head: string, rerun: SuiteRerun): HeadCheckSuites {
-    return new HeadCheckSuites(head, false, [], [scheduled(rerun)], null, []);
+  static rerunFirst(head: string, rerun: SuiteRerun): PullRequestChecks {
+    return new PullRequestChecks(head, false, [], [scheduled(rerun)], null, []);
   }
 
   /** Where the reported suites put the head: none until a suite completed on it. */
   get state(): HeadChecksState {
-    return HeadChecks.stateOf(
-      this.suites.map(({ conclusion }) => ({ conclusion })),
+    return HeadChecks.together(
+      this.suites.map(({ conclusion }) =>
+        HeadChecks.stateOfConclusion(conclusion),
+      ),
     );
   }
 
   /** The checks that failed on the head, such as api / test, or the app of a failed suite whose checks were not named. */
   get failed(): readonly string[] {
     return this.suites
-      .filter((each) => HeadChecks.failed({ conclusion: each.conclusion }))
+      .filter(
+        ({ conclusion }) =>
+          HeadChecks.stateOfConclusion(conclusion) === 'failed',
+      )
       .flatMap((each) =>
         each.failed.length > 0
           ? each.failed
@@ -122,11 +150,11 @@ export class HeadCheckSuites {
   }
 
   /** The checks of the pushed commit come with it. Those that completed on another before this push are of a commit it left behind. */
-  pushedTo(head: string, at: Date): HeadCheckSuites {
+  pushedTo(head: string, at: Date): PullRequestChecks {
     const { suites, reruns, elsewhere } = this.movedTo(head);
     const since = (each: Date): boolean => each.getTime() >= at.getTime();
 
-    return new HeadCheckSuites(
+    return new PullRequestChecks(
       head,
       true,
       suites,
@@ -142,7 +170,7 @@ export class HeadCheckSuites {
     );
   }
 
-  reported(report: CheckSuiteReport): HeadCheckSuites {
+  reported(report: CheckSuiteReport): PullRequestChecks {
     const now = this.guessing(report.head, report.completedAt);
     const known = now.on(report.head);
     const suites = withReport(known.suites, report);
@@ -160,7 +188,7 @@ export class HeadCheckSuites {
         });
   }
 
-  rerunning(head: string, rerun: SuiteRerun): HeadCheckSuites {
+  rerunning(head: string, rerun: SuiteRerun): PullRequestChecks {
     const now = this.guessing(head, rerun.failedAt);
     const known = now.on(head);
 
@@ -182,7 +210,7 @@ export class HeadCheckSuites {
     );
   }
 
-  rerunsRequested(suites: readonly number[], at: Date): HeadCheckSuites {
+  rerunsRequested(suites: readonly number[], at: Date): PullRequestChecks {
     const asked = (each: ScheduledRerun): boolean =>
       each.requestedAt === null && suites.includes(each.suite);
 
@@ -197,7 +225,7 @@ export class HeadCheckSuites {
 
   /** Forgets the rerun that GitHub would not run, and gives it back; a later failure of the suite has its own rerun. */
   rerunRefused(rerun: SuiteRerun): {
-    readonly next: HeadCheckSuites;
+    readonly next: PullRequestChecks;
     readonly refused: SuiteRerun | null;
   } {
     const refused =
@@ -216,7 +244,7 @@ export class HeadCheckSuites {
     };
   }
 
-  private withReruns(reruns: readonly ScheduledRerun[]): HeadCheckSuites {
+  private withReruns(reruns: readonly ScheduledRerun[]): PullRequestChecks {
     return this.keeping({ ...this.on(this.head), reruns });
   }
 
@@ -237,10 +265,10 @@ export class HeadCheckSuites {
     );
   }
 
-  private keeping(checks: CommitChecks): HeadCheckSuites {
+  private keeping(checks: CommitChecks): PullRequestChecks {
     const ofHead = checks.head === this.head;
 
-    return new HeadCheckSuites(
+    return new PullRequestChecks(
       this.head,
       this.pushed,
       ofHead ? checks.suites : this.suites,
@@ -248,29 +276,29 @@ export class HeadCheckSuites {
       this.pushedAt,
       ofHead
         ? this.elsewhere
-        : [
+        : latestOf([
             ...this.elsewhere.filter((each) => each.head !== checks.head),
             checks,
-          ],
+          ]),
     );
   }
 
   // Another commit is the head: its checks come from elsewhere, and those of the commit before go there.
-  private movedTo(head: string): HeadCheckSuites {
+  private movedTo(head: string): PullRequestChecks {
     const { suites, reruns } = this.on(head);
 
-    return new HeadCheckSuites(
+    return new PullRequestChecks(
       head,
       this.pushed,
       suites,
       reruns,
       this.pushedAt,
-      this.commits.filter((each) => each.head !== head),
+      latestOf(this.commits.filter((each) => each.head !== head)),
     );
   }
 
   // Until a push names the head, checks that completed later than all of the head's name theirs.
-  private guessing(head: string, at: Date): HeadCheckSuites {
+  private guessing(head: string, at: Date): PullRequestChecks {
     const latest = [
       ...this.suites.map(({ completedAt }) => completedAt),
       ...this.reruns.map(({ failedAt }) => failedAt),
@@ -281,6 +309,17 @@ export class HeadCheckSuites {
       : this;
   }
 }
+
+const lastHeardOf = ({ suites, reruns }: CommitChecks): number =>
+  Math.max(
+    ...suites.map(({ completedAt }) => completedAt.getTime()),
+    ...reruns.map(({ failedAt }) => failedAt.getTime()),
+  );
+
+const latestOf = (commits: readonly CommitChecks[]): readonly CommitChecks[] =>
+  [...commits]
+    .sort((one, other) => lastHeardOf(other) - lastHeardOf(one))
+    .slice(0, COMMITS_WAITING);
 
 // A delivery of a completion that is already known, or older than one, changes nothing.
 const knowsAtOrAfter = (known: CommitChecks, rerun: SuiteRerun): boolean => {
