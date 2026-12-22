@@ -189,7 +189,7 @@ interface ActionIR extends RequestIR {
 export interface RaiseIR {
   readonly happening: string;
   readonly answers: boolean;
-  readonly continuesChat: boolean;
+  readonly continuesChat: Expression | null;
   readonly message: Expression | null;
   readonly author: { readonly email: Expression } | null;
   readonly opens: {
@@ -910,7 +910,9 @@ class Compiler {
     return {
       happening: raise.happening,
       answers: raise.answers,
-      continuesChat: raise.continuesChat,
+      continuesChat: nonEmpty(raise.continuesChat)
+        ? this.expression(raise.continuesChat, place.to('continuesChat'))
+        : null,
       message: nonEmpty(raise.message)
         ? this.expression(raise.message, place.to('message'))
         : null,

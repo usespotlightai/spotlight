@@ -55,11 +55,11 @@ const complaining = (text: string, about: string) =>
   );
 
 describe('compiling an integration', () => {
-  it('takes a happening that answers a chat only with its message and author, and without opening a chat', () => {
+  it('takes a happening that continues a chat only with its message and author, and without opening a chat', () => {
     const answering = (fields: string) =>
       WHOLE.replace(
         '        label: Issue completed\n',
-        `        continuesChat: true\n${fields}`,
+        `        continuesChat: \${{ body.data.title != "" }}\n${fields}`,
       );
     const message = `        message: \${{ body.data.title }}\n`;
     const author = `        author: { email: "\${{ body.actor.email }}" }\n`;

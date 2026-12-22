@@ -68,7 +68,7 @@ webhook:
         label: Replied
         summary: Replied in a Slack thread.
         answers: true
-        continuesChat: true
+        continuesChat: '\${{ !body.event.text.startsWith("<@") }}'
         author:
           email: '\${{ body.event.user + "@example.com" }}'
         message: '\${{ htmlUnescape(body.event.text) }}'
@@ -283,6 +283,21 @@ describe('the Slack webhook runtime', () => {
       expect(read?.answers).toBe(true);
       expect(read?.continuesChat).toBe(true);
       expect(read?.message?.body).toBe('the queue');
+    });
+
+    it('raises a reply its expression turns down without continuing a chat', async () => {
+      const read = firstOf(
+        (
+          await runtime().read(
+            delivered({
+              event: { ...reply.event, text: '<@U2> look at this' },
+            }),
+          )
+        ).happenings,
+      );
+
+      expect(read?.answers).toBe(true);
+      expect(read?.continuesChat).toBe(false);
     });
 
     it('decodes HTML escapes in a thread reply', async () => {

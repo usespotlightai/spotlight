@@ -343,7 +343,7 @@ const raiseFields = z.object({
   label: z.string().min(1).optional(),
   summary: z.string().min(1).optional(),
   answers: z.boolean().default(false),
-  continuesChat: z.boolean().default(false),
+  continuesChat: expression.optional(),
   message: expression.optional(),
   author: z.object({ email: expression }).optional(),
   opens: z
@@ -377,7 +377,7 @@ const raiseFields = z.object({
 });
 
 const raiseSchema = raiseFields.superRefine((raise, context) => {
-  if (!raise.continuesChat) {
+  if (raise.continuesChat === undefined) {
     return;
   }
 
