@@ -118,10 +118,12 @@ const channels = ({
   existing = null as Chat | null,
   member = true,
   images = [null, null] as readonly (string | null)[],
+  repositories = ['acme/api', 'acme/api'] as readonly string[],
 }: {
   existing?: Chat | null;
   member?: boolean;
   images?: readonly (string | null)[];
+  repositories?: readonly string[];
 } = {}) => {
   const added: Chat[] = [];
   const saved: Chat[] = [];
@@ -139,16 +141,18 @@ const channels = ({
     }),
     partial<LineMapsPort>({
       ofTeam: vi.fn(async () =>
-        images.map((image) =>
-          partial<LineMap>({
+        images.map((image, at) => {
+          const repository = Repository.of(repositories[at] ?? 'acme/api');
+
+          return partial<LineMap>({
             repositories: partial<LineRepositories>({
-              all: [Repository.of('acme/api')],
+              all: [repository],
             }),
-            names: () => true,
+            names: (each) => each.equals(repository),
             image: nonEmpty(image) ? RunnerImage.of(image) : null,
             runsIn: RunnerPlacement.anywhere(),
-          }),
-        ),
+          });
+        }),
       ),
     }),
     {
@@ -259,8 +263,20 @@ describe('ChannelChats', () => {
     expect(added).toEqual([]);
   });
 
-  it('refuses a team whose lines run in different images', async () => {
+  it('starts a chat when the lines run in different images and one works in every repository', async () => {
     const { service, added } = channels({ images: ['node:22', 'python:3'] });
+
+    expect(
+      await service.reached(WORKSPACE, TEAM, mentioned('Why?'), []),
+    ).toBeNull();
+    expect(added).toHaveLength(1);
+  });
+
+  it('refuses a team whose lines run in different images and none works in every repository', async () => {
+    const { service, added } = channels({
+      images: ['node:22', 'python:3'],
+      repositories: ['acme/api', 'acme/web'],
+    });
 
     expect(
       refusalOf(await service.reached(WORKSPACE, TEAM, mentioned('Why?'), [])),

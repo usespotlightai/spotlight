@@ -32,6 +32,7 @@ export interface LinesPort {
 
   findByStation(stationId: StationId): Promise<LineView | null>;
 
+  // Oldest first.
   ofTeam(teamId: TeamId): Promise<readonly LineView[]>;
 
   ofWorkspace(workspaceId: WorkspaceId): Promise<readonly LineView[]>;
