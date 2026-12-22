@@ -1,0 +1,218 @@
+// What fails at each station, summed up from the failures of its tasks and runs.
+//
+//   loop in task 1 (2 in a row), loop in task 2 (5 in a row)  // → one line: 2 failures, 5 in a row
+import {
+  runFailureSummaries,
+  taskFailureSummaries,
+} from '@insights/domain/services/failure-summaries';
+import { NO_RUNS } from '@insights/domain/services/run-tally';
+import { stationReportsFrom } from '@insights/domain/services/station-reports';
+import { FailureOccurrence } from '@insights/domain/value-objects/failure-occurrence.vo';
+import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
+import { endedRecord, factOf } from '@insights/runs.fake-spec';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
+
+import { noting, saying, seen, sequences } from './histories';
+
+const AT = new Date(Date.UTC(2026, 8, 30, 12));
+const PERIOD = InsightsPeriod.of('7d', AT);
+
+const FAILURES = {
+  'loop in task 1': {
+    source: 'hook:notify',
+    code: 'loop',
+    task: 'task_1',
+    inARow: 2,
+    station: 'station_1',
+    line: 'line_1',
+  },
+  'loop in task 2': {
+    source: 'hook:notify',
+    code: 'loop',
+    task: 'task_2',
+    inARow: 5,
+    station: 'station_1',
+    line: 'line_1',
+  },
+  'loop of a run': {
+    source: 'run',
+    code: 'loop',
+    task: 'task_1',
+    inARow: 1,
+    station: 'station_2',
+    line: 'line_1',
+  },
+  'late at no line': {
+    source: 'run',
+    code: 'late',
+    task: 'task_1',
+    inARow: 1,
+    station: 'station_3',
+    line: null,
+  },
+} as const;
+
+type Name = keyof typeof FAILURES;
+
+const NAMES = [
+  'loop in task 1',
+  'loop in task 2',
+  'loop of a run',
+  'late at no line',
+] as const satisfies readonly Name[];
+
+const inOrder = <T,>(items: readonly T[]): readonly T[] =>
+  [...items].sort((one, other) =>
+    JSON.stringify(one) < JSON.stringify(other) ? -1 : 1,
+  );
+
+const summed = (names: readonly Name[]) =>
+  [
+    ...new Set(
+      names.map((each) => `${FAILURES[each].source} ${FAILURES[each].code}`),
+    ),
+  ].map((kind) => {
+    const same = names.filter(
+      (each) => `${FAILURES[each].source} ${FAILURES[each].code}` === kind,
+    );
+
+    return {
+      kind,
+      times: same.length,
+      inARow: Math.max(...same.map((each) => FAILURES[each].inARow)),
+      tasks: inOrder([...new Set(same.map((each) => FAILURES[each].task))]),
+    };
+  });
+
+oracleProperty({
+  id: 'insights-failure-summaries',
+  law: {
+    statement:
+      'Failures of one source and code are one line: how many there were, the most in a row, and each task once, the most frequent first. A station with failures and no runs is still reported when its line is known. Only failed runs count as run failures.',
+    authority:
+      "team-insights.e2e-spec.ts: 'shows each station’s tally and its task failures apart from its run failures'. station-insights.e2e-spec.ts: 'counts a timed-out run against its station as a run failure, and names it'.",
+    limits: 'Not which of two equally frequent failures comes first.',
+  },
+  owns: [
+    'src/contexts/insights/domain/services/failure-summaries.ts#taskFailureSummaries',
+    'src/contexts/insights/domain/services/failure-summaries.ts#runFailureSummaries',
+    'src/contexts/insights/domain/services/failure-summaries.ts#mostRunsFirst',
+    'src/contexts/insights/domain/services/station-reports.ts#stationReportsFrom',
+  ],
+  histories: sequences(NAMES, 4),
+  label: (names) => names.join(', ') || 'none',
+  resolve: (names) => names,
+  model: (names) => ({
+    lines: inOrder(summed(names)),
+    mostFirst: true,
+    stations: ['station_1', 'station_2'].flatMap((station) => {
+      const there = names.filter((each) => FAILURES[each].station === station);
+
+      return station === 'station_1' || there.length > 0
+        ? [{ station, lines: inOrder(summed(there)) }]
+        : [];
+    }),
+    // Each failure is a failed run too, next to one that completed.
+    runs: inOrder(
+      [...new Set(names.map((each) => FAILURES[each].code))].map((code) => ({
+        failure: code,
+        runs: names.filter((each) => FAILURES[each].code === code).length,
+      })),
+    ),
+  }),
+  driver: noting((names, observe) => {
+    const located = names.map((name) => {
+      const { source, code, task, inARow, station, line } = FAILURES[name];
+
+      return {
+        taskId: task,
+        lineId: line,
+        occurrence: FailureOccurrence.of({
+          stationId: StationId.of(station),
+          runId: null,
+          source,
+          code,
+          occurrences: inARow,
+          at: AT,
+        }),
+      };
+    });
+    const read = (summaries: ReturnType<typeof taskFailureSummaries>) =>
+      inOrder(
+        summaries.map((each) => ({
+          kind: `${each.source} ${each.code}`,
+          times: each.occurrences,
+          inARow: each.maxInARow,
+          tasks: inOrder(each.taskIds),
+        })),
+      );
+    const descends = (counts: readonly number[]) =>
+      counts.every(
+        (each, index) => index === 0 || each <= (counts[index - 1] ?? 0),
+      );
+    const lines = taskFailureSummaries(located);
+    const failedRuns = runFailureSummaries([
+      factOf(endedRecord('completed')),
+      ...names.map((name, index) =>
+        factOf(
+          endedRecord(`run_${index}`, {
+            ending: 'failed',
+            failure: FAILURES[name].code,
+          }),
+        ),
+      ),
+    ]);
+    const nothing = { current: NO_RUNS, previous: NO_RUNS, byDay: new Map() };
+    const stations = stationReportsFrom(
+      {
+        team: nothing,
+        stations: [
+          {
+            lineId: 'line_1',
+            stationId: 'station_1',
+            ...nothing,
+            runFailures: [],
+          },
+        ],
+        failing: located,
+      },
+      PERIOD,
+    );
+
+    observe('failures', {
+      lines: read(lines),
+      mostFirst:
+        descends(lines.map((each) => each.occurrences)) &&
+        descends(failedRuns.map((each) => each.runs)),
+      stations: stations.map((each) => ({
+        station: each.stationId,
+        lines: read(each.taskFailures),
+      })),
+      runs: inOrder(failedRuns.map(({ failure, runs }) => ({ failure, runs }))),
+    });
+  }),
+  check: (_history, observations, expected): Verdict =>
+    differs('error', 'no errors', seen(observations, 'error'), null) ??
+    differs(
+      'failures',
+      'one line for each kind',
+      seen(observations, 'failures'),
+      expected,
+    ) ??
+    pass,
+  calibrations: [
+    {
+      name: 'it fails',
+      law: 'no errors',
+      history: { enumerated: 1 },
+      corrupt: saying('error', 'Error'),
+    },
+    {
+      name: 'nothing is told',
+      law: 'one line for each kind',
+      history: { enumerated: 1 },
+      corrupt: saying('failures', 'nothing'),
+    },
+  ],
+});
