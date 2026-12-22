@@ -31,8 +31,8 @@ const conflictAmong = (
     : 'working-copies';
 };
 
-// The lines a chat runs like: all that work in its repositories, or, when these run differently, the oldest one that
-// works in every repository of the chat.
+// The lines that place a chat: all that work in its repositories. If their images or stores differ, only the oldest one
+// that works in every repository. If there is none, all of them, and they conflict.
 export const linesPlacingChat = (
   repositories: readonly Repository[],
   lines: readonly LineMap[],

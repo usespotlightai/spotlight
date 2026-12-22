@@ -213,6 +213,17 @@ describe('a chat whose lines run differently', () => {
     );
   });
 
+  it('runs in the default image when the oldest line names none and newer ones differ', () => {
+    const lines = [
+      line('delivery', [API], []),
+      line('trial', [inImage(API, 'node:22')], []),
+      line('other', [inImage(API, 'node:24')], []),
+    ];
+
+    expect(chatPlacementConflict([API], lines)).toBeNull();
+    expect(chatPlacement([API], lines, ON_NO_LINE)?.image).toBeNull();
+  });
+
   it('makes its checkout ready as the line it runs like, not as one in another image', () => {
     const lines = [
       line('delivery', [inImage(API, 'node:22')], []),
