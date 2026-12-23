@@ -71,7 +71,7 @@ export class Decision {
      */
     readonly journalSteps: readonly number[],
     readonly disputes: readonly DecisionDispute[],
-    /** When it was recorded. Null for one recorded before Spotlight kept that. */
+    /** When a run last recorded it, which can be a later run than `recordedIn`. Null for one recorded before Spotlight kept that. */
     readonly recordedAt: Date | null,
     /** The pull requests its task had when the last one it is about closed unmerged. None while it stands. */
     readonly withdrawnWith: readonly PullRequestUrl[],
@@ -207,6 +207,12 @@ export class Decision {
   }
 
   withdraw(pullRequests: readonly PullRequestUrl[]): Decision {
+    if (pullRequests.length === 0) {
+      throw new InvalidDecisionError(
+        'can only be withdrawn with a pull request',
+      );
+    }
+
     return this.with({ withdrawnWith: pullRequests });
   }
 
@@ -214,7 +220,19 @@ export class Decision {
     return this.withdrawn ? this.with({ withdrawnWith: [] }) : this;
   }
 
-  // A pull request that closed before it was recorded never carried it.
+  /** The same choice, recorded by a run once more. It stands again if it was withdrawn. */
+  recordedAgain(again: Decision): Decision {
+    const later =
+      again.recordedAt !== null &&
+      (this.recordedAt === null ||
+        again.recordedAt.getTime() > this.recordedAt.getTime());
+
+    return later
+      ? this.restore().with({ recordedAt: again.recordedAt })
+      : this.restore();
+  }
+
+  // A pull request that closed before it was last recorded never carried it.
   isNewerThan(closedAt: Date | null): boolean {
     return (
       closedAt !== null &&
@@ -231,6 +249,7 @@ export class Decision {
 
   private with(change: {
     readonly disputes?: readonly DecisionDispute[];
+    readonly recordedAt?: Date | null;
     readonly withdrawnWith?: readonly PullRequestUrl[];
   }): Decision {
     return new Decision(
@@ -243,7 +262,7 @@ export class Decision {
       this.recordedIn,
       this.journalSteps,
       change.disputes ?? this.disputes,
-      this.recordedAt,
+      change.recordedAt ?? this.recordedAt,
       change.withdrawnWith ?? this.withdrawnWith,
     );
   }
