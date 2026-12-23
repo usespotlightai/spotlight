@@ -1,0 +1,1 @@
+ALTER TABLE "config_pull_request" ADD COLUMN "reopened_at" timestamp (3) with time zone;

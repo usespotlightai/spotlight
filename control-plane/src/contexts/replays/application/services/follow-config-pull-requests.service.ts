@@ -103,6 +103,7 @@ export class FollowConfigPullRequests {
   async reopenedOnHost(reopened: HostPullRequestEvent): Promise<void> {
     try {
       await this.changed(reopened, async (pullRequest) =>
+        !pullRequest.isOpen &&
         (await this.pullRequests.openAtStation(pullRequest.station.stationId))
           ? pullRequest
           : pullRequest.reopened(reopened.at ?? this.clock.now()),

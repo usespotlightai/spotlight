@@ -25,6 +25,7 @@ const ON_HOST = {
   basedOn: StationFingerprint.of('d'.repeat(64)),
   proposing: StationFingerprint.of('e'.repeat(64)),
   checkedAt: AT,
+  reopenedAt: null,
 };
 
 const REASON = ConfigPullRequestReason.of({
@@ -41,6 +42,7 @@ const NOTHING = {
   basedOn: null,
   proposing: null,
   checkedAt: null,
+  reopenedAt: null,
   closedBecause: null,
   closeFailure: null,
   movedFields: null,
@@ -79,6 +81,12 @@ describe('configPullRequestStageOf', () => {
       kind: 'opened',
       ...ON_HOST,
     });
+    expect(
+      configPullRequestStageOf({ ...opened, reopenedAt: AT }),
+    ).toMatchObject({ kind: 'opened', reopenedAt: AT });
+    expect(() =>
+      configPullRequestStageOf({ ...opening, reopenedAt: AT }),
+    ).toThrow(InconsistentStateError);
     expect(
       configPullRequestStageOf({
         ...opened,

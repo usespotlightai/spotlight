@@ -493,9 +493,17 @@ describe('ConfigPullRequest', () => {
       expect(merged.recordHostClose({ merged: false, at: later(10) })).toBe(
         merged,
       );
-      expect(closed.recordHostClose({ merged: false, at: later(10) })).toBe(
-        closed,
-      );
+      const closedAgain = closed.recordHostClose({
+        merged: false,
+        at: later(10),
+      });
+
+      expect(closedAgain).toMatchObject({
+        current: 'closed',
+        closedBecause: 'by-person',
+        updatedAt: later(10),
+      });
+      expect(closedAgain.pullEvents()).toEqual([]);
       expect(merged.closeIfStale(liveAt(ELSEWHERE), later(10))).toBe(merged);
     });
 
@@ -525,7 +533,43 @@ describe('ConfigPullRequest', () => {
           later(10),
         ),
       ]);
-      expect(reopened.reopened(later(11))).toBe(reopened);
+
+      const again = reopened.reopened(later(11));
+
+      expect(again.current).toBe('opened');
+      expect(again.pullEvents()).toEqual([]);
+    });
+
+    it('goes on closing when it hears of a person’s close after the reopen that followed it', () => {
+      const closing = opened().closeAfterCanary(later(8)).reopened(later(10));
+
+      expect(closing.recordHostClose({ merged: false, at: later(9) })).toBe(
+        closing,
+      );
+      expect(closing.current).toBe('closing');
+      expect(
+        closing.recordHostClose({ merged: false, at: later(11) }).current,
+      ).toBe('closed');
+    });
+
+    it('stays open when it hears of the close after the reopen that followed it, and closed after a reopen older than its close', () => {
+      const pullRequest = opened();
+
+      pullRequest.pullEvents();
+
+      const reopened = pullRequest.reopened(later(10));
+
+      expect(reopened.recordHostClose({ merged: false, at: later(9) })).toBe(
+        reopened,
+      );
+      expect(reopened.pullEvents()).toEqual([]);
+
+      const closed = pullRequest.recordHostClose({
+        merged: false,
+        at: later(12),
+      });
+
+      expect(closed.reopened(later(11))).toBe(closed);
     });
 
     it('records when it was last checked against the code host', () => {

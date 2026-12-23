@@ -26,6 +26,7 @@ export interface StoredConfigPullRequestStage {
   readonly basedOn: StationFingerprint | null;
   readonly proposing: StationFingerprint | null;
   readonly checkedAt: Date | null;
+  readonly reopenedAt: Date | null;
   readonly closedBecause: ConfigPullRequestCloseReason | null;
   readonly closeFailure: ConfigPullRequestReason | null;
   readonly movedFields: readonly string[] | null;
@@ -81,6 +82,7 @@ const refuseHostFacts = (stored: Stored): void =>
       stored.basedOn,
       stored.proposing,
       stored.checkedAt,
+      stored.reopenedAt,
     ].some((each) => each !== null),
     HOST_FACTS,
   );
@@ -96,7 +98,8 @@ const sourceOf = (stored: Stored): ConfigPullRequestSource => {
 };
 
 const onHostOf = (stored: Stored): PullRequestOnHost => {
-  const { url, number, hostId, basedOn, proposing, checkedAt } = stored;
+  const { url, number, hostId, basedOn, proposing, checkedAt, reopenedAt } =
+    stored;
 
   if (
     url === null ||
@@ -117,6 +120,7 @@ const onHostOf = (stored: Stored): PullRequestOnHost => {
     basedOn,
     proposing,
     checkedAt,
+    reopenedAt,
   };
 };
 

@@ -114,6 +114,8 @@ export interface ConfigPullRequestSource {
 export interface PullRequestOnHost extends OpenedPullRequest {
   readonly path: ConfigPath;
   readonly checkedAt: Date;
+  // When it last reopened on the code host, to know a close that is heard of late by.
+  readonly reopenedAt: Date | null;
 }
 
 // Why Spotlight closes it: the live config moved on, or its canary did worse than live. For a stale one, the fields it writes that the live config moved on from; null when Spotlight could not tell which fields it writes.
@@ -195,6 +197,7 @@ const onHostOf = (
   basedOn: stage.basedOn,
   proposing: stage.proposing,
   checkedAt: stage.checkedAt,
+  reopenedAt: stage.reopenedAt,
 });
 
 // A search's pick, or the claims a judge proposal would give the station's judge.
@@ -578,6 +581,10 @@ export class ConfigPullRequest extends EventRecorder {
     return this.onHost?.checkedAt ?? null;
   }
 
+  get reopenedAt(): Date | null {
+    return this.onHost?.reopenedAt ?? null;
+  }
+
   get closedBecause(): ConfigPullRequestCloseReason | null {
     const { stage } = this.state;
 
@@ -718,6 +725,7 @@ export class ConfigPullRequest extends EventRecorder {
         basedOn: opened.basedOn,
         proposing: opened.proposing,
         checkedAt: at,
+        reopenedAt: null,
       },
       canaryRoute,
       updatedAt: at,
@@ -841,8 +849,26 @@ export class ConfigPullRequest extends EventRecorder {
     return this.ended('close', at, null);
   }
 
+  // Closes and reopens can be heard of late, twice or in any order. A close that is not a merge is over once the pull request reopened since, also in the same second, as only a closed one reopens.
   recordHostClose(close: HostClose): ConfigPullRequest {
+    const { stage, updatedAt } = this.state;
     const event = close.merged ? 'mergeOnHost' : 'closeOnHost';
+
+    if (
+      !close.merged &&
+      this.reopenedAt !== null &&
+      close.at.getTime() <= this.reopenedAt.getTime()
+    ) {
+      return this;
+    }
+    // A later close of one already closed only says when it last closed.
+    if (
+      !close.merged &&
+      stage.kind === 'closed' &&
+      close.at.getTime() > updatedAt.getTime()
+    ) {
+      return this.with({ updatedAt: close.at });
+    }
 
     return CONFIG_PULL_REQUEST_LIFECYCLE.can(event, this.state.stage.kind)
       ? this.ended(event, close.at, null)
@@ -850,10 +876,22 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   reopened(at: Date): ConfigPullRequest {
-    const { stage, station } = this.state;
+    const { stage, station, updatedAt } = this.state;
 
+    if (this.reopenedAt !== null && at.getTime() <= this.reopenedAt.getTime()) {
+      return this;
+    }
+    // The close it followed is still to come.
+    if (stage.kind === 'opened' || stage.kind === 'closing') {
+      return this.with({ stage: { ...stage, reopenedAt: at } });
+    }
+    // Nothing changes a closed one but its close, so it closed when it last changed.
     if (
-      !isStageAt(stage, CONFIG_PULL_REQUEST_LIFECYCLE.transitions.reopen.from)
+      !isStageAt(
+        stage,
+        CONFIG_PULL_REQUEST_LIFECYCLE.transitions.reopen.from,
+      ) ||
+      at.getTime() < updatedAt.getTime()
     ) {
       return this;
     }
@@ -863,6 +901,7 @@ export class ConfigPullRequest extends EventRecorder {
         ...onHostOf(stage),
         kind: this.next('reopen'),
         checkedAt: at,
+        reopenedAt: at,
       },
       updatedAt: at,
     });
