@@ -57,6 +57,19 @@ describe('the repositories GitHub refuses a team', () => {
     ).toBe(refused);
   });
 
+  it('says whether a reading refused another repository, or left none', () => {
+    const api = none.answered({ read: [], refused: [API], at: FIRST });
+    const both = api.answered({ read: [], refused: [DOCS], at: LATER });
+    const docs = both.answered({ read: [API], refused: [], at: LATER });
+
+    expect(api.changeFrom(none)).toBe('newly-refused');
+    expect(both.changeFrom(api)).toBe('newly-refused');
+    expect(docs.changeFrom(both)).toBe('nothing-new');
+    expect(
+      docs.answered({ read: [DOCS], refused: [], at: LATER }).changeFrom(docs),
+    ).toBe('none-left');
+  });
+
   it('never comes back with a time and no repository', () => {
     expect(() =>
       RepositoryRefusals.rehydrate({

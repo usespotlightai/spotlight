@@ -11,10 +11,8 @@ interface RefusalFields {
   readonly version: number;
 }
 
-// What a reading changed for the team: GitHub refuses a repository again since then, or none any more.
-export type RefusalChange =
-  | { readonly kind: 'began'; readonly since: Date }
-  | { readonly kind: 'none-left' | 'goes-on' };
+// What a reading changed for the team: GitHub refuses a repository it did not refuse before, none any more, or the same or fewer.
+export type RefusalChange = 'newly-refused' | 'none-left' | 'nothing-new';
 
 // The repositories GitHub refuses Spotlight for a team, from the first refusal until each was read again.
 export class RepositoryRefusals {
@@ -65,13 +63,15 @@ export class RepositoryRefusals {
   }
 
   changeFrom(before: RepositoryRefusals): RefusalChange {
-    if (this.s.since === null) {
-      return { kind: 'none-left' };
+    if (this.s.repositories.length === 0) {
+      return 'none-left';
     }
 
-    return before.since === null
-      ? { kind: 'began', since: this.s.since }
-      : { kind: 'goes-on' };
+    return this.s.repositories.every((each) =>
+      before.repositories.some((one) => one.equals(each)),
+    )
+      ? 'nothing-new'
+      : 'newly-refused';
   }
 
   // What GitHub answered in one reading. It says nothing of the other repositories.

@@ -1601,6 +1601,7 @@ export class DrizzleInboxReader implements InboxReaderPort {
               noticeStandingOf(scope, row.teamId),
               row,
             ),
+            ongoing: Notice.ongoing(row),
           },
           cursorAt,
         );

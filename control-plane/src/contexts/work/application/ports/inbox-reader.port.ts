@@ -201,6 +201,7 @@ export interface InboxNoticeSummary {
   readonly section: InboxSection;
   readonly resolvable: boolean;
   readonly reopenable: boolean;
+  readonly ongoing: boolean;
 }
 
 export interface InboxRunSummary {

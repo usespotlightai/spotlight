@@ -54,9 +54,9 @@ export class GroupingNotices implements GroupingNoticesPort {
       headline:
         'Spotlight can’t read some of the team’s repositories on GitHub, so send-backs after the base moved count against the agent.',
       points: [
-        'Check that the Spotlight GitHub App is installed with access to all of the team’s repositories. This notice resolves once Spotlight has read each of them again.',
+        'Check that the Spotlight GitHub App is installed with access to all of the team’s repositories. This notice resolves once Spotlight has read each of them again. Resolve it yourself if one no longer exists.',
       ],
-      autoResolve: true,
+      autoResolve: false,
       cameBackAt: notice.since,
     });
   }
@@ -82,7 +82,9 @@ export class GroupingNotices implements GroupingNoticesPort {
       externalLink: null,
       headline:
         'Spotlight can’t read some send-backs, because a pattern stored for them is inconsistent.',
-      points: [],
+      points: [
+        'Spotlight tries again every ten minutes. This notice resolves once it can read them.',
+      ],
       autoResolve: true,
       cameBackAt: null,
     });

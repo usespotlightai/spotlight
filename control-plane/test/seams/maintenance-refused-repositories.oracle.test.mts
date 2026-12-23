@@ -63,6 +63,8 @@ const READINGS = {
 
 type ReadingName = keyof typeof READINGS;
 
+type Step = ReadingName | 'dismissed';
+
 const READING_NAMES = [
   'api refused',
   'docs refused',
@@ -74,6 +76,8 @@ const READING_NAMES = [
   'api gone',
   'task gone',
 ] as const satisfies readonly ReadingName[];
+
+const STEPS: readonly Step[] = [...READING_NAMES, 'dismissed'];
 
 const REPOS = ['api', 'docs'] as const;
 
@@ -103,9 +107,9 @@ oracleProperty({
   id: 'maintenance-refused-repositories',
   law: {
     statement:
-      'The team’s notice about repositories Spotlight can’t read is open exactly while GitHub refused one that was not read since. It is raised once each time that begins, and a pull request or task that is gone changes nothing.',
+      'The team’s notice about repositories Spotlight can’t read is raised when GitHub refuses a repository it did not refuse before, unless it is open already. It stays open until each refused repository was read, or a person resolves it. A pull request or task that is gone changes nothing.',
     authority:
-      "Decided on 2026-12-23: resolve the notice only when every refused repository has since been read; a refusal after that raises the same notice again, once. grouping-notices.port.ts: 'One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that.'",
+      "Decided on 2026-12-23: resolve the notice only when every refused repository has since been read; a refusal after that raises the same notice again, once. A person may dismiss it, and a new refusal brings it back. grouping-notices.port.ts: 'One notice a team, resolved once Spotlight reads every repository again, and raised again when GitHub refuses one after that. A person may resolve it too: then it is raised again when GitHub refuses another.'",
     limits:
       'One team with two repositories, and one send-back read each hour. GitHub failing in a way it may recover from stops the pass, which read-outside-causes.service.spec.ts covers.',
   },
@@ -115,14 +119,20 @@ oracleProperty({
     'src/contexts/maintenance/infrastructure/acl/grouping-notices.adapter.ts#GroupingNotices.causesUnreadable',
     'src/contexts/maintenance/infrastructure/acl/grouping-notices.adapter.ts#GroupingNotices.causesReadable',
   ],
-  histories: sequences(READING_NAMES, 4),
+  histories: sequences(STEPS, 4),
   label: (names) => names.join('; ') || 'nothing',
   resolve: (names) => names,
   model: (names) => {
     let refused: readonly Repo[] = [];
     let raised = 0;
+    let open = false;
 
     for (const name of names) {
+      if (name === 'dismissed') {
+        open = false;
+        continue;
+      }
+
       const answers = answersOf(name);
       const next = REPOS.filter(
         (repo) =>
@@ -132,13 +142,15 @@ oracleProperty({
             answers[repo] !== 'unknown'),
       );
 
-      if (refused.length === 0 && next.length > 0) {
+      if (!open && next.some((repo) => !refused.includes(repo))) {
         raised += 1;
+        open = true;
       }
+      open &&= next.length > 0;
       refused = next;
     }
 
-    return { open: refused.length > 0, raised };
+    return { open, raised };
   },
   driver: noting(async (names, observe) => {
     let now = START;
@@ -273,6 +285,12 @@ oracleProperty({
 
     for (const [index, name] of names.entries()) {
       now += HOUR_MS;
+      if (name === 'dismissed') {
+        if (memory.notice) {
+          await keep(memory.notice.resolveByPerson(clock.now()));
+        }
+        continue;
+      }
       answers = answersOf(name);
       due.push(correctionAt(index));
       await job.processDue();

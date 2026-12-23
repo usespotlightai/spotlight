@@ -341,10 +341,48 @@ describe('a notice about the whole workspace', () => {
       headline: 'The hosts are offline again',
       points: ['Start a host.'],
     }),
+    autoResolve: true,
     cameBackAt: T(minutes),
     at: handledAt,
   });
   const comesBack = () => aboutWorkspace(null, true);
+
+  describe('that a person may also resolve', () => {
+    const again = (minutes: number) => ({
+      ...backAt(minutes),
+      autoResolve: false,
+    });
+    const dismissible = () => comesBack().cameBack(again(1));
+
+    it('is ongoing until it is resolved, by a person or by Spotlight', () => {
+      expect(Notice.ongoing(dismissible())).toBe(true);
+      expect(Notice.ongoing(dismissible().resolveByPerson(T(2)))).toBe(false);
+      expect(Notice.ongoing(dismissible().resolve(T(2), T(2)))).toBe(false);
+      expect(Notice.ongoing(aboutWorkspace(null, false))).toBe(false);
+    });
+
+    it('stays resolved for what it already told, and is raised again by something later', () => {
+      const dismissed = dismissible().resolveByPerson(T(2));
+
+      expect(dismissed.cameBack(again(1))).toBe(dismissed);
+      expect(dismissed.cameBack(again(3)).resolvedAt).toBeNull();
+    });
+
+    it('stays resolved for what it already told, also after an earlier end', () => {
+      const dismissed = dismissible()
+        .resolve(T(2), T(2))
+        .cameBack(again(3))
+        .resolveByPerson(T(4));
+
+      expect(dismissed.cameBack(again(3))).toBe(dismissed);
+    });
+  });
+
+  it('does not come back when it follows no cause', () => {
+    const resolved = aboutWorkspace(null, false).resolveByPerson(T(1));
+
+    expect(resolved.cameBack(backAt(5))).toBe(resolved);
+  });
   const kindsOf = (notice: Notice) =>
     notice.pullEvents().map((each) => each.kind);
 

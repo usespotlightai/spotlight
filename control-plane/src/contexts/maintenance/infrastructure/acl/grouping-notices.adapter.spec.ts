@@ -74,12 +74,31 @@ describe('the notice that Spotlight can’t read a repository', () => {
       expect.objectContaining({
         headline:
           'Spotlight can’t read some of the team’s repositories on GitHub, so send-backs after the base moved count against the agent.',
-        autoResolve: true,
+        autoResolve: false,
         cameBackAt: since,
       }),
     ]);
     expect(resolved).toEqual([
       { teamId, form: 'advice', subject: created[0]?.subject, endedAt: at },
     ]);
+  });
+});
+
+describe('the notice that Spotlight can’t read some send-backs', () => {
+  it('says at least one point, since a notice without one is refused', async () => {
+    const created: NoticeOf[] = [];
+
+    await new GroupingNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+      }),
+    ).causesStuck({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+    });
+
+    expect(created[0]?.points).toHaveLength(1);
   });
 });

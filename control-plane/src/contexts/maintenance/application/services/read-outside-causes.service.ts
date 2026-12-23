@@ -253,16 +253,16 @@ export class ReadOutsideCauses implements PendingJobsPort {
 
       const change = next.changeFrom(known);
 
-      if (change.kind === 'none-left') {
+      if (change === 'none-left') {
         await this.notices.causesReadable(
           teamId,
           known.since === null ? null : at,
         );
-      } else if (change.kind === 'began') {
+      } else if (change === 'newly-refused') {
         await this.notices.causesUnreadable({
           workspaceId,
           teamId,
-          since: change.since,
+          since: at,
         });
       }
     });
