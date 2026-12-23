@@ -2774,7 +2774,7 @@ export class Task extends EventRecorder {
     return (
       putOnHold !== null &&
       note.position.value > putOnHold.value &&
-      !note.voice.isStation &&
+      note.isNewsToTheAgent &&
       !hold.takesTurnsFrom(note.voice)
     );
   }
