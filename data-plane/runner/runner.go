@@ -265,6 +265,7 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 
 			if err := r.diskFailed(); err != nil {
 				log.Error("the disk under the workspace failed, so the sandbox ends and the next run gets a new one", "error", err)
+				r.archiveSandbox(ctx, archives, log)
 				return nil
 			}
 		}
@@ -430,7 +431,7 @@ func (r runner) archiveSandbox(ctx context.Context, archives *control.Sandbox, l
 		return
 	}
 
-	log.Info("the sandbox drains between runs, so it archives the workspace")
+	log.Info("the sandbox ends between runs, so it archives the workspace")
 	r.sandbox.Archive(ctx, r.sandboxOptions(archives, log))
 }
 

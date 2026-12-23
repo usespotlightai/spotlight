@@ -280,11 +280,17 @@ func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.
 			plane := &sandboxPlane{}
 			plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
 			t.Cleanup(plane.server.Close)
+			workspace := t.TempDir()
 			r := runner{
-				cfg:           config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
-				log:           quiet,
-				sandbox:       session.NewSandbox(),
-				workspaceDisk: func() error { return failure },
+				cfg:     config.Config{URL: plane.server.URL, Workspace: workspace, AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+				log:     quiet,
+				sandbox: session.NewSandbox(),
+				workspaceDisk: func() error {
+					if err := os.WriteFile(filepath.Join(workspace, "notes.md"), []byte("edited"), 0o644); err != nil {
+						t.Error(err)
+					}
+					return failure
+				},
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 			defer cancel()
@@ -299,6 +305,9 @@ func TestASandboxEndsAfterARunOnlyWhenTheDiskUnderItsWorkspaceFailed(t *testing.
 
 			if ended := ctx.Err() == nil; ended != (failure != nil) {
 				t.Errorf("ended by itself: %v, with the disk's error %v", ended, failure)
+			}
+			if !slices.Contains(plane.called(), "PUT /objects/archive_1") {
+				t.Errorf("lost the edits made between runs: %v", plane.called())
 			}
 		})
 	}

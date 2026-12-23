@@ -196,6 +196,9 @@ func TestASandboxArchivesEditsMadeBetweenRunsWithItsOwnToken(t *testing.T) {
 	})
 	afterRun := archives.count()
 
+	if err := sandbox.DiskFailed(); err != nil {
+		t.Fatal(err)
+	}
 	sandbox.Archive(context.Background(), sandboxOptions(root, own))
 	if own.grants != 0 {
 		t.Fatalf("archived %d times though nothing changed since the run archived", own.grants)
