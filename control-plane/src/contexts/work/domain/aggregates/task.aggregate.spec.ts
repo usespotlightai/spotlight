@@ -2131,6 +2131,26 @@ describe('Task, what it is doing', () => {
             .recordPullRequest(RUN, url, NOW, LINE)
             .pullRequestClosed(url, NOW, NOTHING_HELD, merged);
 
+        it('counts as merged once a merge follows the close, as when its reopen was lost', () => {
+          const merged = closed(false).pullRequestClosed(
+            url,
+            NOW,
+            NOTHING_HELD,
+            true,
+          );
+
+          expect(merged.pullRequestIn(widgets)).toEqual(url);
+          expect(merged.abandonedPullRequests).toEqual([]);
+        });
+
+        it('stays merged when an earlier close arrives after the merge', () => {
+          const merged = closed(true);
+
+          expect(merged.pullRequestClosed(url, NOW, NOTHING_HELD, false)).toBe(
+            merged,
+          );
+        });
+
         it('opens a new one where it was closed without merging', () => {
           expect(closed(false).pullRequestIn(widgets)).toBeNull();
           expect(closed(false).pullRequestStep(widgets)).toEqual({

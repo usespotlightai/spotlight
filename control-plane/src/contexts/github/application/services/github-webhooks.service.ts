@@ -516,7 +516,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
     }
 
     if (event.kind === 'pull-request-reopened') {
-      await this.sync.reopened(from, event.pullRequest, {
+      await this.sync.reopened(from, event.pullRequest, event.snapshot, {
         repository: Repository.of(event.repository),
         gitHubId: event.gitHubId,
         reopenedAt: event.reopenedAt,

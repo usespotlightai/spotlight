@@ -814,6 +814,7 @@ describe('GitHubWebhooks', () => {
             repository: 'acme/api',
             gitHubId: 707,
             reopenedAt,
+            snapshot: null,
           },
         ],
       });
@@ -823,6 +824,7 @@ describe('GitHubWebhooks', () => {
       expect(sync.reopened).toHaveBeenCalledWith(
         { installation: GitHubInstallation.of('42'), workspaceId: WORKSPACE },
         'https://github.com/acme/api/pull/7',
+        null,
         { repository: Repository.of('acme/api'), gitHubId: 707, reopenedAt },
       );
     });

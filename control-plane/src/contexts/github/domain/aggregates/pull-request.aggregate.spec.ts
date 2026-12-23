@@ -1092,6 +1092,25 @@ describe('PullRequest', () => {
       ]);
     });
 
+    it('announces the reopening of a pull request that it first hears of by its reopening', () => {
+      const arrived = PullRequest.fromReopenWebhook(
+        WORKSPACE,
+        snapshotOf({ updatedAt: at(10) }),
+        {
+          repository: Repository.of('acme/api'),
+          gitHubId: 707,
+          reopenedAt: at(10),
+        },
+        NOW,
+      );
+
+      expect(arrived?.state).toBe('open');
+      expect(arrived && kinds(arrived)).toEqual([
+        'pull-request.updated',
+        'pull-request.reopened',
+      ]);
+    });
+
     it('applies a merge whose webhook never came, and says it was found by asking', () => {
       const closing = {
         repository: Repository.of('acme/api'),
@@ -1461,20 +1480,20 @@ describe('PullRequest', () => {
           repository: Repository.of('acme/api'),
           gitHubId: null,
           merge: null,
-          closedAt: at(4),
+          closedAt: at(9),
         }),
       );
       const reopened = stored(
         closed.reopenedBy({
           repository: Repository.of('acme/api'),
           gitHubId: null,
-          reopenedAt: at(5),
+          reopenedAt: at(10),
         }),
       );
 
       expect(closed.mergeabilityDue).toBeNull();
       expect(reopened.mergeable).toBeNull();
-      expect(reopened.mergeabilityDue?.at).toEqual(at(5));
+      expect(reopened.mergeabilityDue?.at).toEqual(at(10));
     });
 
     it('reads nothing from GitHub saying the pull request is no longer open', () => {
@@ -1521,15 +1540,15 @@ describe('PullRequest', () => {
         head: 'c'.repeat(40),
         state: 'none',
       });
-      expect(pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) })).toBe(
-        pushed,
-      );
+      expect(
+        pushed.reportCheckSuite({ ...SUITE, completedAt: at(4) }).headChecks,
+      ).toMatchObject({ head: 'c'.repeat(40), state: 'none' });
     });
 
-    it('keeps nothing for a pull request that is no longer open', () => {
-      const closed = stored(opened({ state: 'closed', closedAt: MERGED }));
+    it('keeps nothing for a pull request that merged, as it cannot open again', () => {
+      const merged = stored(opened({ state: 'merged', closedAt: MERGED }));
 
-      expect(closed.reportCheckSuite(SUITE)).toBe(closed);
+      expect(merged.reportCheckSuite(SUITE)).toBe(merged);
     });
   });
 

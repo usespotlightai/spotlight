@@ -21,7 +21,7 @@ import type { GitHubInstallation } from '@github/domain/value-objects/github-ins
 import type {
   CheckSuiteReport,
   SuiteRerun,
-} from '@github/domain/value-objects/head-check-suites.vo';
+} from '@github/domain/value-objects/pull-request-checks.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
 import type { PullRequestThread } from '@github/domain/value-objects/pull-request-thread.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -142,16 +142,30 @@ export class PullRequestSync {
     }
   }
 
+  // The reopen goes before the snapshot of its delivery, as a close does, so it is announced once.
   async reopened(
     from: DeliveryOrigin,
     pullRequest: string,
+    snapshot: PullRequestSnapshot | null,
     reopening: PullRequestReopening,
   ): Promise<void> {
     const url = urlOf(pullRequest);
 
     if (url) {
-      await this.changing(from, url, null, (known) =>
-        known.reopenedBy(reopening),
+      await this.changing(
+        from,
+        url,
+        null,
+        (known) => known.reopenedBy(reopening),
+        () =>
+          snapshot?.url.equals(url)
+            ? PullRequest.fromReopenWebhook(
+                from.workspaceId,
+                snapshot,
+                reopening,
+                this.clock.now(),
+              )
+            : null,
       );
     }
   }
@@ -391,7 +405,7 @@ export class PullRequestSync {
         }
 
         const first = matching
-          ? PullRequest.fromWebhook(workspaceId, matching, this.clock.now())
+          ? PullRequest.firstShownBy(workspaceId, matching, this.clock.now())
           : null;
 
         if (first) {

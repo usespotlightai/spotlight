@@ -53,11 +53,18 @@ export interface StoredCheckSuite {
   readonly failed?: readonly string[];
 }
 
-export interface StoredHeadChecks {
+export interface StoredCommitChecks {
   readonly head: string;
-  readonly pushed: boolean;
   readonly suites: readonly StoredCheckSuite[];
   readonly reruns?: readonly StoredSuiteRerun[];
+}
+
+export interface StoredHeadChecks extends StoredCommitChecks {
+  readonly pushed: boolean;
+  // Set once a push names the head.
+  readonly pushedAt?: string;
+  // The checks of other commits, whose push may still arrive.
+  readonly elsewhere?: readonly StoredCommitChecks[];
 }
 
 export interface StoredSuiteRerun {
