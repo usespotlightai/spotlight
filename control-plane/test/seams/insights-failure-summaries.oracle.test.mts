@@ -110,7 +110,17 @@ oracleProperty({
       const there = names.filter((each) => FAILURES[each].station === station);
 
       return station === 'station_1' || there.length > 0
-        ? [{ station, lines: inOrder(summed(there)) }]
+        ? [
+            {
+              station,
+              line: 'line_1',
+              lines: inOrder(summed(there)),
+              // Only the first is known to have run, on the last day.
+              runs: station === 'station_1' ? 5 : 0,
+              byDay: [0, 0, 0, 0, 0, 0, station === 'station_1' ? 5 : 0],
+              failedRuns: station === 'station_1' ? ['late 3', 'loop 1'] : [],
+            },
+          ]
         : [];
     }),
     // Each failure is a failed run too, next to one that completed.
@@ -118,6 +128,9 @@ oracleProperty({
       [...new Set(names.map((each) => FAILURES[each].code))].map((code) => ({
         failure: code,
         runs: names.filter((each) => FAILURES[each].code === code).length,
+        runIds: names.flatMap((each, index) =>
+          FAILURES[each].code === code ? [`run_${index}`] : [],
+        ),
       })),
     ),
   }),
@@ -164,6 +177,7 @@ oracleProperty({
       ),
     ]);
     const nothing = { current: NO_RUNS, previous: NO_RUNS, byDay: new Map() };
+    const ran = { ...NO_RUNS, runs: 5 };
     const stations = stationReportsFrom(
       {
         team: nothing,
@@ -171,8 +185,13 @@ oracleProperty({
           {
             lineId: 'line_1',
             stationId: 'station_1',
-            ...nothing,
-            runFailures: [],
+            current: ran,
+            previous: NO_RUNS,
+            byDay: new Map([['2026-09-30', ran]]),
+            runFailures: [
+              { failure: 'loop', runs: 1, runIds: ['run_1'] },
+              { failure: 'late', runs: 3, runIds: ['run_2'] },
+            ],
           },
         ],
         failing: located,
@@ -187,9 +206,21 @@ oracleProperty({
         descends(failedRuns.map((each) => each.runs)),
       stations: stations.map((each) => ({
         station: each.stationId,
+        line: each.lineId,
         lines: read(each.taskFailures),
+        runs: each.tally.runs,
+        byDay: each.trend.map(({ tally }) => tally.runs),
+        failedRuns: each.runFailures.map(
+          ({ failure, runs }) => `${failure} ${runs}`,
+        ),
       })),
-      runs: inOrder(failedRuns.map(({ failure, runs }) => ({ failure, runs }))),
+      runs: inOrder(
+        failedRuns.map(({ failure, runs, runIds }) => ({
+          failure,
+          runs,
+          runIds,
+        })),
+      ),
     });
   }),
   check: (_history, observations, expected): Verdict =>

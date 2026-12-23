@@ -29,7 +29,10 @@ const remember =
 const EVENTS = {
   ended: (run: RunRecord) => run.recordEnd(endOf()),
   'cost 2': (run: RunRecord) =>
-    run.recordUsage(usageOf({ amount: 2 }), RunTools.NONE),
+    run.recordUsage(
+      usageOf({ amount: 2 }),
+      RunTools.of({ servers: [], skillsRead: ['review'] }),
+    ),
   passed: (run: RunRecord) =>
     run.passTo(StationPass.of(StationId.of('station_2'), at(10))),
   'cut a and b': remember('cut', 'b', 'a'),
@@ -94,6 +97,7 @@ oracleProperty({
 
     return {
       cost: has('cost 2') ? 2 : null,
+      skillsRead: has('cost 2') ? ['review'] : [],
       passedTo: has('passed') ? 'station_2' : null,
       cut: has('cut a and b') ? ['a', 'b'] : [],
       lookedUp: [
@@ -134,6 +138,7 @@ oracleProperty({
 
     observe('kept', {
       cost: run.usage?.spend?.amount ?? null,
+      skillsRead: run.tools?.skillsRead ?? [],
       passedTo: run.passed?.to.value ?? null,
       cut: run.memories.cut,
       lookedUp: run.memories.duringRun,

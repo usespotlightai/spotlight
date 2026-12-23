@@ -54,16 +54,17 @@ const factOf = (fate: Fate) => {
     amount: 3,
     ending: fate === 'failed' ? 'failed' : 'completed',
   });
+  const asked = fate === 'merged' ? ended.recordAsked() : ended;
   const decided =
     fate === 'accepted' || fate === 'sent back'
-      ? ended.recordAction(
+      ? asked.recordAction(
           PersonAction.of(
             fate === 'accepted' ? 'accepted' : 'sent-back',
             at(DECIDED),
             by,
           ),
         )
-      : ended;
+      : asked;
   const pullRequest: RunPullRequest | null =
     fate === 'merged' || fate === 'closed unmerged'
       ? {
@@ -106,7 +107,8 @@ oracleProperty({
       waitsUntil: waiting ? ENDED + WEEK : null,
       settled: fate === 'failed' || !waiting,
       sentBackOrHeld: verdict === null ? null : !verdict,
-      followUps: until === null ? null : { after: ENDED, before: until },
+      followUps:
+        until === null ? null : { task: 'task_1', after: ENDED, before: until },
       measured:
         verdict === null
           ? null
@@ -116,6 +118,10 @@ oracleProperty({
               followUps: 2,
               cost: 3,
               hours: 2,
+              run: 'run_1',
+              began: 0,
+              size: 'small',
+              asked: fate === 'merged',
             },
     };
   },
@@ -138,6 +144,7 @@ oracleProperty({
       settled: settled.settled,
       sentBackOrHeld: settled.sentBackOrHeld,
       followUps: span && {
+        task: span.taskId.value,
         after: hourOf(span.after),
         before: hourOf(span.before),
       },
@@ -147,6 +154,10 @@ oracleProperty({
         followUps: measured.followUps,
         cost: measured.cost?.amount ?? null,
         hours: measured.runTimeMs / HOUR,
+        run: measured.runId.value,
+        began: hourOf(measured.beganAt),
+        size: measured.size,
+        asked: measured.asked,
       },
     });
   }),

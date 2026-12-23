@@ -42,6 +42,27 @@ const stageOf = (kind: FlowStageKind, days: number | null): Stage<Timed> => ({
   times: { all: { total: lasting(days), parts: null }, types: [] },
 });
 
+// Fixes went through the first and third stage only, taking other days than the rest.
+const FIXED = [3, null, 1, null] as const;
+
+const withFixes = (stage: Stage<Timed>, days: number | null): Stage<Timed> => ({
+  ...stage,
+  times: {
+    ...stage.times,
+    types: [{ type: 'fix', times: { total: lasting(days), parts: null } }],
+  },
+});
+
+const judgedOf = (days: readonly (number | null)[]) => {
+  const slowest = Math.max(...days.map((each) => each ?? -1));
+  const worst = slowest < 0 ? -1 : days.findIndex((each) => each === slowest);
+
+  return days.map((each, index) => ({
+    ratio: slowest <= 0 ? 0 : (each ?? 0) / slowest,
+    worst: index === worst,
+  }));
+};
+
 oracleProperty({
   id: 'insights-shipping',
   law: {
@@ -49,7 +70,7 @@ oracleProperty({
       'Types are listed slowest first, those never timed last and ties as they came. The shares of review rounds add up to all that merged. Each stage is drawn against the slowest one, which is the first of those that took longest, and no stage is where none was timed. A station’s longest part goes to the first on a tie, and to none without any time.',
     authority:
       "insights-shipping.response.dto.ts: 'At each percentile, the kinds in types by Spotlight’s opened to merged, slowest first; unmeasured last', 'The weeks in depth summed, for each number of review rounds', 'whether this is the longest stage in the layout for the same kind of pull request; the first one on a tie', 'the part that took longest at each percentile; queued first on a tie, none where no part took any time', and 'The most comments first'.",
-    limits: 'One percentile, and one kind of pull request.',
+    limits: 'One percentile.',
   },
   owns: [
     'src/contexts/insights/domain/services/shipping.ts#slowestFirstOf',
@@ -65,8 +86,9 @@ oracleProperty({
   label: (days) => days.map((each) => each ?? 'untimed').join(', '),
   resolve: (days) => days,
   model: (days) => {
-    const slowest = Math.max(...days.map((each) => each ?? -1));
-    const worst = slowest < 0 ? -1 : days.findIndex((each) => each === slowest);
+    const fixes = judgedOf(
+      FIXED.map((each) => (each === null ? null : (days[each] ?? null))),
+    );
     const merged = days.map((each) => each ?? 0);
     const all = merged.reduce((sum, each) => sum + each, 0);
 
@@ -77,18 +99,32 @@ oracleProperty({
       longestPart:
         longest === 0 ? null : STATION_STAGES[parts.indexOf(longest)],
       bots: [3, 1, 0].flatMap((each) =>
-        TYPES.filter((_, index) => merged[index] === each),
+        TYPES.flatMap((login, index) =>
+          merged[index] === each
+            ? [
+                {
+                  login,
+                  comments: each,
+                  reviews: index + 10,
+                  resolved: index === 0 ? null : 1 / index,
+                },
+              ]
+            : [],
+        ),
       ),
+      station: { lineId: 'line_1', stationId: 'station_1' },
       types: [3, 1, 0, null].flatMap((each) =>
         TYPES.filter((_, index) => days[index] === each),
       ),
-      rounds: merged.map((each) => ({
+      rounds: merged.map((each, index) => ({
+        rounds: ROUND_BUCKETS[index],
         merged: each * 2,
         rate: all === 0 ? null : each / all,
       })),
-      stages: days.map((each, index) => ({
-        ratio: slowest <= 0 ? 0 : (each ?? 0) / slowest,
-        worst: index === worst,
+      stages: judgedOf(days).map((each, index) => ({
+        kind: ['coding', ...REVIEW][index],
+        ...each,
+        fixes: FIXED[index] === null ? [] : [{ type: 'fix', ...fixes[index] }],
       })),
     };
   },
@@ -118,18 +154,18 @@ oracleProperty({
       bots: TYPES.map((login, index) => ({
         login,
         comments: day(index) ?? 0,
-        reviews: 0,
-        threads: 0,
-        resolvedThreads: 0,
+        reviews: index + 10,
+        threads: index,
+        resolvedThreads: Math.min(index, 1),
       })),
       pipeline: {
         merged: 0,
         types: [],
-        coding: stageOf('coding', day(0)),
+        coding: withFixes(stageOf('coding', day(0)), day(FIXED[0])),
         stations: [
           {
             kind: 'station',
-            location: null,
+            location: { lineId: 'line_1', stationId: 'station_1' },
             times: {
               all: {
                 total: lasting(1),
@@ -143,22 +179,39 @@ oracleProperty({
             },
           },
         ],
-        review: REVIEW.map((kind, index) => stageOf(kind, day(index + 1))),
+        review: REVIEW.map((kind, index) => {
+          const stage = stageOf(kind, day(index + 1));
+
+          return kind === 'inReview' ? withFixes(stage, day(FIXED[2])) : stage;
+        }),
       },
     });
 
     observe('shipping', {
       longestPart:
         shipping.pipeline.layouts.stations[0]?.times.all.longestPart?.p50,
-      bots: shipping.bots.map((each) => each.login),
+      bots: shipping.bots.map((each) => ({
+        login: each.login,
+        comments: each.comments,
+        reviews: each.reviews,
+        resolved: each.resolvedRate,
+      })),
+      station: shipping.pipeline.layouts.stations[0]?.location,
       types: shipping.slowestFirst.p50,
-      rounds: shipping.depthTotals.map(({ merged, rate }) => ({
+      rounds: shipping.depthTotals.map(({ rounds, merged, rate }) => ({
+        rounds,
         merged,
         rate,
       })),
-      stages: shipping.pipeline.layouts.stages.map(({ times }) => ({
+      stages: shipping.pipeline.layouts.stages.map(({ kind, times }) => ({
+        kind,
         ratio: times.all.bottleneckRatio.p50,
         worst: times.all.worst.p50,
+        fixes: times.types.map((each) => ({
+          type: each.type,
+          ratio: each.times.bottleneckRatio.p50,
+          worst: each.times.worst.p50,
+        })),
       })),
     });
   }),

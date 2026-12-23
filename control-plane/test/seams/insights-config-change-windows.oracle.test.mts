@@ -59,6 +59,8 @@ const STEPS = [
   'four runs, one waits, superseded',
   'found',
   'found none',
+  'found two, the second merged',
+  'found one, not merged',
 ] as const;
 
 type Step = (typeof STEPS)[number];
@@ -88,6 +90,28 @@ const sampleOf = (step: keyof typeof SAMPLES): OutcomeSample => {
   };
 };
 
+const urlOf = (number: number): PullRequestUrl =>
+  PullRequestUrl.of(`https://github.com/acme/config/pull/${number}`);
+
+// What each look finds, and the number of the one it takes.
+const FOUND = {
+  found: { all: [{ url: urlOf(7), merged: true }], taken: 7 },
+  'found none': { all: [], taken: null },
+  'found two, the second merged': {
+    all: [
+      { url: urlOf(8), merged: false },
+      { url: urlOf(9), merged: true },
+    ],
+    taken: 9,
+  },
+  'found one, not merged': {
+    all: [{ url: urlOf(8), merged: false }],
+    taken: 8,
+  },
+} as const;
+// In minutes, after each look that finds none.
+const DELAYS = [1, 5, 30] as const;
+
 // After one, five and thirty minutes it looks again, and then gives up.
 const LOOKUPS = 4;
 
@@ -96,11 +120,13 @@ const expectedOf = (steps: readonly Step[]) => {
   let collected = 0;
   let waits = false;
   let lookups = 0;
-  let found = false;
+  let found: number | null = null;
+  let looksAgainAt: number | null = 0;
+  let closedAt: number | null = null;
   const told: string[] = [];
-  const settled = () => found || lookups >= LOOKUPS;
+  const settled = () => found !== null || lookups >= LOOKUPS;
 
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
     if (isSample(step)) {
       if (window !== 'collecting') {
         continue;
@@ -112,6 +138,7 @@ const expectedOf = (steps: readonly Step[]) => {
       waits = sample.waits;
 
       if (!sample.waits && (sample.runs === 10 || sample.superseded)) {
+        closedAt = 100 + index;
         window = sample.runs === 10 ? 'closed' : 'superseded';
         told.push('config-change-outcome.closed');
         if (settled()) {
@@ -120,23 +147,36 @@ const expectedOf = (steps: readonly Step[]) => {
       }
     } else if (!settled()) {
       lookups += 1;
-      found = step === 'found';
+      found = FOUND[step].taken;
+      looksAgainAt = settled()
+        ? null
+        : 100 + index + (DELAYS[lookups - 1] ?? 0);
       if (settled() && window !== 'collecting') {
         told.push('config-change-outcome.concluded');
       }
     }
   }
 
-  return { window, collected, waits, lookups, found, told };
+  return {
+    window,
+    collected,
+    waits,
+    lookups,
+    found,
+    looksAgainAt,
+    closed:
+      closedAt === null ? null : { at: closedAt, against: 'previous-config' },
+    told,
+  };
 };
 
 oracleProperty({
   id: 'insights-config-change-windows',
   law: {
     statement:
-      'An outcome closes once over the first ten runs after the change that have a verdict, or over fewer once a newer change took effect, but never while an earlier run can still get one. It looks up its pull request until it finds one, four times at most. It concludes once, when it is closed and done looking, whichever comes first.',
+      'An outcome closes once over the first ten runs after the change that have a verdict, or over fewer once a newer change took effect, but never while an earlier run can still get one. It looks up its pull request until it finds one, the merged one before the others, four times at most: again after one, five and thirty minutes. It concludes once, when it is closed and done looking, whichever comes first.',
     authority:
-      "config-change-outcome.aggregate.spec.ts: 'waits for a late label on an early run, and closes over the first runs once it has it', 'closes as superseded, with partial numbers and no verdict, once a newer change took effect and its runs are settled', 'keeps its verdicts once closed', 'looks up again 1, 5 and 30 minutes after it finds none, and then gives up', and 'concludes once closed and settled, in either order, and only once'.",
+      "config-change-outcome.aggregate.spec.ts: 'waits for a late label on an early run, and closes over the first runs once it has it', 'closes as superseded, with partial numbers and no verdict, once a newer change took effect and its runs are settled', 'keeps its verdicts once closed', 'takes the merged pull request over the others', 'looks up again 1, 5 and 30 minutes after it finds none, and then gives up', and 'concludes once closed and settled, in either order, and only once'.",
     limits:
       'Not which verdict it gives, nor a run of the new config that ends late and began sooner.',
   },
@@ -185,28 +225,25 @@ oracleProperty({
       (kept, step, index) =>
         isSample(step)
           ? kept.measured(sampleOf(step), minutes(100 + index))
-          : kept.linkedBy(
-              step === 'found'
-                ? [
-                    {
-                      url: PullRequestUrl.of(
-                        'https://github.com/acme/config/pull/7',
-                      ),
-                      merged: true,
-                    },
-                  ]
-                : [],
-              minutes(100 + index),
-            ),
+          : kept.linkedBy(FOUND[step].all, minutes(100 + index)),
       opened,
     );
+
+    const sinceChange = (date: Date | null) =>
+      date === null ? null : (date.getTime() - CHANGED) / 60_000;
 
     observe('outcome', {
       window: outcome.window,
       collected: outcome.collected,
       waits: outcome.remeasureAt !== null,
       lookups: outcome.link.lookups,
-      found: outcome.pullRequest !== null,
+      found: outcome.pullRequest?.number ?? null,
+      looksAgainAt:
+        outcome.link.job && (sinceChange(outcome.link.job.nextAttemptAt) ?? 0),
+      closed: outcome.closing && {
+        at: sinceChange(outcome.closing.at),
+        against: outcome.closing.baseline,
+      },
       told: outcome
         .pullEvents()
         .map((each) => each.kind)

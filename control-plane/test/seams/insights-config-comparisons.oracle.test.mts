@@ -12,7 +12,7 @@ const CONFIGS = {
   cheap: { runs: 10, priced: 10, cost: 10, currency: 'USD', accepted: 5 },
   'as cheap': { runs: 10, priced: 5, cost: 5, currency: 'USD', accepted: 5 },
   dear: { runs: 10, priced: 10, cost: 30, currency: 'USD', accepted: 4 },
-  'dear and good': {
+  'good but dear': {
     runs: 10,
     priced: 10,
     cost: 30,
@@ -21,6 +21,7 @@ const CONFIGS = {
   },
   'in euros': { runs: 10, priced: 10, cost: 1, currency: 'EUR', accepted: 10 },
   'hardly run': { runs: 2, priced: 2, cost: 1, currency: 'USD', accepted: 2 },
+  'just enough': { runs: 3, priced: 3, cost: 6, currency: 'USD', accepted: 3 },
   'without a price': {
     runs: 10,
     priced: 0,
@@ -36,9 +37,10 @@ const NAMES = [
   'cheap',
   'as cheap',
   'dear',
-  'dear and good',
+  'good but dear',
   'in euros',
   'hardly run',
+  'just enough',
   'without a price',
 ] as const satisfies readonly Name[];
 
@@ -48,11 +50,14 @@ const costOf = (name: Name): number | null => {
   return cost === null ? null : cost / priced;
 };
 
+const rateOf = (name: Name): number =>
+  CONFIGS[name].accepted / CONFIGS[name].runs;
+
 oracleProperty({
   id: 'insights-config-comparisons',
   law: {
     statement:
-      'Agent configs are compared in the currency most of them were priced in, over the cost of a priced run. The frontier holds each config with at least three runs that no other beats on both cost and outcome, ties included. The order they are read in changes nothing.',
+      'Agent configs are compared in the currency most of them were priced in, over the cost of a priced run. The frontier holds each config with at least three runs that no other beats on both cost and outcome, ties included. They are listed with the most runs first, then by name, whatever order they are read in.',
     authority:
       "pareto.spec.ts: 'keeps each point nothing else beats on both cost and outcome', 'turns around where a lower outcome is better', and 'keeps both of two points that tie'. station-measures.spec.ts: 'measures the cost of a priced run'. insights-changes.response.dto.ts: whether it has a cost per run in the currency the comparison is drawn in.",
     limits: 'Two of the five outcomes.',
@@ -79,7 +84,7 @@ oracleProperty({
     );
     const beats = (one: Name, other: Name): boolean => {
       const [cost, than] = [costOf(one) ?? 0, costOf(other) ?? 0];
-      const [good, asGood] = [CONFIGS[one].accepted, CONFIGS[other].accepted];
+      const [good, asGood] = [rateOf(one), rateOf(other)];
 
       return cost <= than && good >= asGood && (cost < than || good > asGood);
     };
@@ -88,7 +93,32 @@ oracleProperty({
         drawn.includes(each) && !drawn.some((other) => beats(other, each)),
     );
 
-    return { currency, accepted: best, sentBack: best };
+    return {
+      currency,
+      accepted: best,
+      sentBack: best,
+      rows: [...names]
+        .sort(
+          (one, other) =>
+            CONFIGS[other].runs - CONFIGS[one].runs || (one < other ? -1 : 1),
+        )
+        .map((name) => {
+          const { runs, currency: paid, accepted } = CONFIGS[name];
+
+          return {
+            harness: name,
+            model: 'opus',
+            effort: 'high',
+            profileKey: 'default',
+            runs,
+            costPerRun: costOf(name),
+            currency: paid,
+            priced: paid !== null && paid === currency,
+            accepted: accepted / runs,
+            sentBack: (runs - accepted) / runs,
+          };
+        }),
+    };
   },
   driver: noting((names, observe) => {
     const compared = agentConfigsFrom(
@@ -97,9 +127,9 @@ oracleProperty({
 
         return {
           harness: name,
-          model: null,
-          effort: null,
-          profileKey: null,
+          model: 'opus',
+          effort: 'high',
+          profileKey: 'default',
           withHumanActionOrPass: runs,
           counts: {
             tally: {
@@ -134,6 +164,18 @@ oracleProperty({
       currency: compared.currency,
       accepted: onFrontier('accepted'),
       sentBack: onFrontier('sent_back'),
+      rows: compared.agentConfigs.map((each) => ({
+        harness: each.harness,
+        model: each.model,
+        effort: each.effort,
+        profileKey: each.profileKey,
+        runs: each.tally.runs,
+        costPerRun: each.costPerRun,
+        currency: each.currency,
+        priced: each.priced,
+        accepted: each.outcomes.accepted,
+        sentBack: each.outcomes.sent_back,
+      })),
     });
   }),
   check: (_history, observations, expected): Verdict =>

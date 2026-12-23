@@ -17,7 +17,7 @@ const REVIEWS = {
   'a bot comments': {
     hour: 1,
     state: 'commented',
-    login: 'lint-bot',
+    login: 'review-bot',
     byBot: true,
     dismissed: false,
   },
@@ -75,8 +75,8 @@ const reviewOf = (name: Name, id: number): ObservedReview => {
   return { id, ...review, at: new Date(Date.UTC(2026, 8, 30, hour)) };
 };
 
-// What bots said on it besides their reviews: a line comment that opens a thread, one that was deleted, and a remark
-// in the conversation. GitHub lists the thread too, resolved, and one whose first comment is gone.
+// What bots said on it besides their reviews: line comments that open a thread, one of them deleted, a reply on a line,
+// and a remark in the conversation. GitHub lists the first thread too, resolved, and one whose first comment is gone.
 const BOT_COMMENTS = [
   { id: 1, on: 'line', login: 'lint-bot', opensThread: true, deleted: false },
   { id: 2, on: 'line', login: 'lint-bot', opensThread: true, deleted: true },
@@ -87,6 +87,8 @@ const BOT_COMMENTS = [
     opensThread: false,
     deleted: false,
   },
+  { id: 4, on: 'line', login: 'docs-bot', opensThread: false, deleted: false },
+  { id: 5, on: 'line', login: 'lint-bot', opensThread: true, deleted: false },
 ] as const satisfies readonly ObservedBotComment[];
 const THREADS = [
   {
@@ -99,7 +101,7 @@ const THREADS = [
   {
     id: 'b',
     firstCommentId: null,
-    login: 'lint-bot',
+    login: 'gone-bot',
     byBot: true,
     resolved: false,
   },
@@ -152,17 +154,35 @@ oracleProperty({
         {
           login: 'docs-bot',
           reviews: 0,
-          comments: 1,
+          comments: 2,
           threads: 0,
           resolvedThreads: 0,
         },
         {
+          login: 'gone-bot',
+          reviews: 0,
+          comments: 0,
+          threads: 1,
+          resolvedThreads: 0,
+        },
+        {
           login: 'lint-bot',
-          reviews: Number(has('a bot comments')),
-          comments: 1,
+          reviews: 0,
+          comments: 2,
           threads: 2,
           resolvedThreads: 1,
         },
+        ...(has('a bot comments')
+          ? [
+              {
+                login: 'review-bot',
+                reviews: 1,
+                comments: 0,
+                threads: 0,
+                resolvedThreads: 0,
+              },
+            ]
+          : []),
       ],
       reviewedAt: people.filter(has).map((each) => REVIEWS[each].hour),
     };

@@ -26,6 +26,18 @@ const TALLIES = {
   { repository: string; week: 0 | 1; by: PullRequestAuthor; merged: number }
 >;
 
+const TYPES = [
+  {
+    type: 'fix',
+    spotlight: 1,
+    people: 2,
+    spend: null,
+    unpriced: 1,
+    mixedCurrencies: false,
+  },
+] as const;
+const DEPTH = [{ rounds: '1', spotlight: 1, people: 2 }] as const;
+
 const NAMES = [
   'authored in api',
   'reviewed in api',
@@ -44,6 +56,8 @@ const shareOf = (names: readonly (keyof typeof TALLIES)[]) => {
 
   return {
     merged: all,
+    authored: count('spotlight'),
+    reviewed: count('reviewed'),
     spotlight: count('spotlight', 'reviewed'),
     people: count('people'),
     bots: count('bots'),
@@ -67,17 +81,45 @@ oracleProperty({
     'src/contexts/insights/domain/services/pull-request-insights.ts#weeksOf',
     'src/contexts/insights/domain/services/pull-request-insights.ts#repositoriesOf',
   ],
-  histories: orders(NAMES),
-  label: (names) => names.join(', ') || 'nothing merged',
-  resolve: (names) => names,
-  model: (names) => {
+  histories: orders(NAMES).flatMap((names) =>
+    ([2, 1] as const).map((weeks) => ({ names, weeks })),
+  ),
+  label: ({ names, weeks }) =>
+    `${names.join(', ') || 'nothing merged'}${weeks === 1 ? '; up to the start of Monday' : ''}`,
+  resolve: (history) => history,
+  model: ({ names, weeks }) => {
+    const touched = WEEKS.slice(0, weeks);
     const weeksOf = (among: typeof names) =>
-      WEEKS.map((week, index) => ({
+      touched.map((week, index) => ({
         week,
         ...shareOf(among.filter((each) => TALLIES[each].week === index)),
       }));
 
     return {
+      touched,
+      comparison: {
+        repositories: ['api'],
+        spotlight: {
+          merged: 2,
+          toMerge: { p50: 5, p90: 9, count: 2 },
+          reviewedToClose: { p50: 1, p90: 3, count: 1 },
+          meanRounds: 1.5,
+          meanComments: 2.5,
+          reverted: 1,
+          revertRate: 0.5,
+        },
+        people: {
+          merged: 0,
+          toMerge: { p50: null, p90: null, count: 0 },
+          reviewedToClose: { p50: null, p90: null, count: 0 },
+          meanRounds: null,
+          meanComments: null,
+          reverted: 0,
+          revertRate: null,
+        },
+      },
+      types: TYPES,
+      depth: DEPTH,
       ...shareOf(names),
       weeks: weeksOf(names),
       repositories: ['api', 'docs', 'web']
@@ -93,7 +135,7 @@ oracleProperty({
         .sort((one, other) => other.merged - one.merged),
     };
   },
-  driver: noting((names, observe) => {
+  driver: noting(({ names, weeks }, observe) => {
     const nothing = {
       merged: 0,
       toMerge: { p50: null, p90: null, count: 0 },
@@ -102,7 +144,7 @@ oracleProperty({
       comments: 0,
       reverted: 0,
     };
-    const { spotlightShare } = pullRequestInsightsFrom(
+    const shown = pullRequestInsightsFrom(
       {
         covered: 0,
         tallies: names.map((each) => ({
@@ -110,19 +152,31 @@ oracleProperty({
           week: WEEKS[TALLIES[each].week],
         })),
         named: names.map((each) => TALLIES[each].repository),
-        compared: [],
-        spotlight: nothing,
+        compared: ['api'],
+        spotlight: {
+          merged: 2,
+          toMerge: { p50: 5, p90: 9, count: 2 },
+          reviewedToClose: { p50: 1, p90: 3, count: 1 },
+          rounds: 3,
+          comments: 5,
+          reverted: 1,
+        },
         people: nothing,
-        types: [],
-        depth: [],
+        types: TYPES,
+        depth: DEPTH,
       },
-      ['api', 'web'],
-      current,
+      ['web', 'api'],
+      weeks === 2
+        ? current
+        : { from: current.from, to: new Date(`${WEEKS[1]}T00:00:00.000Z`) },
     );
+    const { spotlightShare } = shown;
     const read = (
       share: Omit<typeof spotlightShare, 'weeks' | 'repositories'>,
     ) => ({
       merged: share.merged,
+      authored: share.authored,
+      reviewed: share.reviewed,
       spotlight: share.spotlight,
       people: share.people,
       bots: share.bots,
@@ -130,6 +184,10 @@ oracleProperty({
     });
 
     observe('share', {
+      touched: shown.weeks,
+      comparison: shown.comparison,
+      types: shown.types,
+      depth: shown.depth,
       ...read(spotlightShare),
       weeks: spotlightShare.weeks.map((each) => ({
         week: each.week,

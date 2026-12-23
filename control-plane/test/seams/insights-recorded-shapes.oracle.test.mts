@@ -38,7 +38,9 @@ const DELETED = {
 } as const;
 
 type Stack = keyof typeof STACKS;
-type Event = Stack | keyof typeof DELETED;
+// Noted as deleted, with its stacks still to be deleted.
+const MARKED = 'the task noted as deleted';
+type Event = Stack | keyof typeof DELETED | typeof MARKED;
 
 const EVENTS = [
   'a stack of api',
@@ -49,6 +51,7 @@ const EVENTS = [
   'one of an unknown run',
   'the task deleted',
   'the team deleted',
+  MARKED,
 ] as const satisfies readonly Event[];
 
 const isStack = (event: Event): event is Stack => event in STACKS;
@@ -113,7 +116,14 @@ oracleProperty({
       inTransaction,
     );
 
-    for (const event of events) {
+    // The next stack it hears of finds the task deleted.
+    for (const event of events.includes(MARKED)
+      ? [...events, 'a stack of api' as const]
+      : events) {
+      if (event === MARKED) {
+        await deletions.markDeleted(DELETED['the task deleted']);
+        continue;
+      }
       if (!isStack(event)) {
         await deleting.changeShapes(DELETED[event]);
         continue;

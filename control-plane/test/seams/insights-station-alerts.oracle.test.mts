@@ -168,6 +168,7 @@ oracleProperty({
     let ids = 0;
     let state = StationAlertState.start(STATION);
     let changes = 0;
+    const told: string[] = [];
 
     checks.forEach((check, index) => {
       const reading = READINGS[check];
@@ -195,20 +196,30 @@ oracleProperty({
       );
 
       changes += next === state ? 0 : 1;
-      state = next;
+      told.push(...next.pullEvents().map((each) => each.kind));
+      // Stored and read back, the latest alert first.
+      state = StationAlertState.rehydrate({
+        station: STATION,
+        firings: [...next.firings].sort((one, other) =>
+          one.id.value < other.id.value ? -1 : 1,
+        ),
+        version: index,
+      });
     });
+
+    const fired = [...state.firings].reverse();
 
     observe('alerts', {
       alerts: state.firings.length,
       open: state.open.length === 1,
-      told: state.pullEvents().map((each) => each.kind),
+      told,
       changes,
-      firedOn: state.firings.map((each) =>
+      firedOn: fired.map((each) =>
         each.taskId.value === `task of ${each.runId.value}`
           ? each.runId.value
           : `${each.runId.value} for ${each.taskId.value}`,
       ),
-      readAt: state.firings.map((each) => runRead(each.reading.value)),
+      readAt: fired.map((each) => runRead(each.reading.value)),
     });
   }),
   check: (_history, observations, expected): Verdict =>

@@ -6,16 +6,31 @@ import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.v
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, orders, saying, seen } from './histories';
+import { changeOf } from './period-changes';
 
 const day = (date: number): Date => new Date(Date.UTC(2026, 8, date, 12));
 const PERIOD = InsightsPeriod.of('7d', day(30));
 
 // The first day each is seen in what was counted, and the earlier day kept of them, if any.
 const PEOPLE = {
-  ada: { counted: 25, kept: 2, isNew: false },
-  ben: { counted: 26, kept: null, isNew: true },
-  cleo: { counted: 27, kept: 29, isNew: true },
-  dan: { counted: 23, kept: null, isNew: false },
+  ada: { counted: 25, kept: 2, isNew: false, opened: 1, actions: 5, chats: 0 },
+  ben: {
+    counted: 26,
+    kept: null,
+    isNew: true,
+    opened: 2,
+    actions: 6,
+    chats: 3,
+  },
+  cleo: { counted: 27, kept: 29, isNew: true, opened: 3, actions: 7, chats: 1 },
+  dan: {
+    counted: 23,
+    kept: null,
+    isNew: false,
+    opened: 4,
+    actions: 8,
+    chats: 2,
+  },
 } as const;
 
 const NAMES = [
@@ -48,18 +63,20 @@ oracleProperty({
   resolve: (history) => history,
   model: ({ names, before, monthly }) => ({
     active: names.length,
-    change:
-      names.length === before
-        ? 0
-        : before === 0
-          ? null
-          : (names.length - before) / before,
+    change: changeOf(names.length, before, 'up'),
+    weekly: 3,
+    monthly,
     adopters: names.filter((each) => PEOPLE[each].isNew).length,
     stickiness: monthly === 0 ? null : 3 / monthly,
-    firstSeen: names.map((each) => {
-      const { counted, kept } = PEOPLE[each];
+    people: names.map((each) => {
+      const { counted, kept, ...person } = PEOPLE[each];
 
-      return Math.min(counted, kept ?? counted);
+      return {
+        name: each,
+        ...person,
+        firstSeen: Math.min(counted, kept ?? counted),
+        lastActive: 30,
+      };
     }),
   }),
   driver: noting(({ names, before, monthly }, observe) => {
@@ -67,9 +84,9 @@ oracleProperty({
       {
         people: names.map((each) => ({
           personId: each,
-          opened: 1,
-          actions: 0,
-          chats: 0,
+          opened: PEOPLE[each].opened,
+          actions: PEOPLE[each].actions,
+          chats: PEOPLE[each].chats,
           firstAt: day(PEOPLE[each].counted),
           lastActiveAt: day(30),
         })),
@@ -89,10 +106,20 @@ oracleProperty({
 
     observe('adoption', {
       active: adoption.activeCount,
-      change: adoption.activeChange?.by ?? null,
+      change: adoption.activeChange,
+      weekly: adoption.weeklyCount,
+      monthly: adoption.monthlyCount,
       adopters: adoption.newAdopterCount,
       stickiness: adoption.stickiness,
-      firstSeen: adoption.people.map((each) => each.firstSeenAt.getUTCDate()),
+      people: adoption.people.map((each) => ({
+        name: each.personId,
+        isNew: each.isNew,
+        opened: each.tasksOpened,
+        actions: each.actions,
+        chats: each.chats,
+        firstSeen: each.firstSeenAt.getUTCDate(),
+        lastActive: each.lastActiveAt.getUTCDate(),
+      })),
     });
   }),
   check: (_history, observations, expected): Verdict =>

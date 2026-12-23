@@ -9,12 +9,13 @@ import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.v
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
 
 import { noting, orders, saying, seen } from './histories';
+import { changeOf } from './period-changes';
 
 const HOUR = 60 * 60 * 1000;
 const START = Date.UTC(2026, 8, 24);
 const PERIOD = InsightsPeriod.of('7d', new Date(Date.UTC(2026, 8, 30, 12)));
 
-// Days since the period started: when each was opened, first reviewed and closed. The task opened an hour before.
+// Days since the period started: when each was opened, first reviewed and closed. The task opened an hour before, except that nobody knows when for the one still open.
 const DELIVERIES = {
   'merged on day 0': {
     task: 1,
@@ -58,7 +59,7 @@ const deliveryOf = (name: Name): PullRequestDelivery => {
     firstReviewAt: review === null ? null : at(review),
     closedAt: close === null ? null : at(close),
     merged,
-    taskOpenedAt: at(open, -1),
+    taskOpenedAt: name === 'still open' ? null : at(open, -1),
   };
 };
 
@@ -73,13 +74,75 @@ const middleOf = (days: readonly number[]): number | null => {
     : middles.reduce((sum, each) => sum + each, 0) / middles.length;
 };
 
+const spreadOf = (hours: readonly number[]) => ({
+  p50: middleOf(hours),
+  // Of under ten, the ninetieth percentile by nearest rank is the largest.
+  p90: hours.length === 0 ? null : Math.max(...hours),
+  count: hours.length,
+});
+
+const inHours = ({
+  p50,
+  p90,
+  count,
+}: {
+  readonly p50: number | null;
+  readonly p90: number | null;
+  readonly count: number;
+}) => ({
+  p50: p50 === null ? null : p50 / HOUR,
+  p90: p90 === null ? null : p90 / HOUR,
+  count,
+});
+
+const DATES = [
+  '2026-09-24',
+  '2026-09-25',
+  '2026-09-26',
+  '2026-09-27',
+  '2026-09-28',
+  '2026-09-29',
+  '2026-09-30',
+] as const;
+
+const NOTHING_SPENT = {
+  runs: 0,
+  spend: null,
+  unpriced: 0,
+  mixedCurrencies: false,
+};
+const SPENT_ON_DAY_4 = {
+  runs: 9,
+  spend: { amount: 12, currency: 'USD' },
+  unpriced: 1,
+  mixedCurrencies: false,
+};
+// The station first ran another config on day 2.
+const CONFIG_CHANGE = {
+  lineId: 'line_1',
+  stationId: 'station_1',
+  fingerprint: 'new',
+  previousFingerprint: 'old',
+  firstRunAt: at(2, 5),
+  runId: 'run_1',
+};
+const COUNTED = {
+  runs: 9,
+  tasks: 4,
+  spend: { amount: 12, currency: 'USD' },
+  unpriced: 1,
+  mixedCurrencies: false,
+  actions: 6,
+  people: ['user_ada', 'user_ben'],
+};
+
 oracleProperty({
   id: 'insights-deliveries',
   law: {
     statement:
-      'Each pull request counts on its own, in the period it was opened, first reviewed or closed in. The days add up to the merged count, the merge rate is of those closed either way, spend is shared among the merged, and merging is timed from the first review, or from the opening without one.',
+      'Each pull request counts on its own, in the period it was opened, first reviewed or closed in. The days add up to the merged count, the merge rate is of those closed either way, spend is shared among the merged, and merging is timed from the first review, or from the opening without one. Each day carries what was spent and which configs changed on it.',
     authority:
-      "insights-pull-request-counts.e2e-spec.ts: 'counts each pull request on its own on Overview, Flow and Pull requests' and 'counts a pull request merged in the period before only in the change'. pull-request-delivery.spec.ts: 'counts the merged pull request of a task whose other pull request closed unmerged'.",
+      "insights-pull-request-counts.e2e-spec.ts: 'counts each pull request on its own on Overview, Flow and Pull requests' and 'counts a pull request merged in the period before only in the change'. pull-request-delivery.spec.ts: 'counts the merged pull request of a task whose other pull request closed unmerged'. insights-flow.response.dto.ts: 'From a task opening to its pull request opening, for pull requests opened in the period', 'From a pull request opening to its first review by a person, for first reviews in the period', and 'From a pull request’s first review, or its opening where nobody reviewed it, to its merge'. team-insights.e2e-spec.ts: 'lays the run and its merge out by day, against an empty period before'.",
     limits: 'One period, and not how station runs and asks are counted.',
   },
   owns: [
@@ -96,80 +159,117 @@ oracleProperty({
   model: (names) => {
     const all = names.map((each) => DELIVERIES[each]);
     const inPeriod = (day: number | null): boolean => day !== null && day >= 0;
+    const isBefore = (day: number | null): boolean => day !== null && day < 0;
+    const tasksOf = (those: typeof all) => [
+      ...new Set(those.map((each) => `task ${each.task}`)),
+    ];
+    const opened = all.filter((each) => inPeriod(each.open));
+    const reviewed = all.filter((each) => inPeriod(each.review));
     const closed = all.filter((each) => inPeriod(each.close));
     const merged = closed.filter((each) => each.merged);
-    const times = (values: readonly (number | null)[]) =>
-      middleOf(values.flatMap((each) => (each === null ? [] : [each])));
 
     return {
       merged: merged.length,
       closed: closed.length - merged.length,
       rate: closed.length === 0 ? null : merged.length / closed.length,
-      costPerMerge: merged.length === 0 ? null : 12 / merged.length,
-      byDay: [0, 1, 2, 3, 4, 5, 6].map(
-        (day) => merged.filter((each) => each.close === day).length,
+      costPerMerge:
+        merged.length === 0
+          ? null
+          : { amount: 12 / merged.length, currency: 'USD' },
+      taskToMerge: spreadOf(
+        merged.map((each) => (each.close - each.open) * 24 + 1),
       ),
+      tasks: tasksOf(merged),
+      counted: { ...COUNTED, actionsPerTask: 1.5, activePeople: 2 },
+      byDay: DATES.map((date, day) => {
+        const mergedThen = merged.filter((each) => each.close === day);
+
+        return {
+          day: date,
+          ...(day === 4 ? SPENT_ON_DAY_4 : NOTHING_SPENT),
+          merged: mergedThen.length,
+          mergedTaskIds: tasksOf(mergedThen),
+          changes: day === 2 ? ['run_1'] : [],
+        };
+      }),
       flow: {
-        opened: all.filter((each) => inPeriod(each.open)).length,
-        reviewed: all.filter((each) => inPeriod(each.review)).length,
+        opened: opened.length,
+        reviewed: reviewed.length,
         merged: merged.length,
-        toReviewDays: times(
-          all
-            .filter((each) => inPeriod(each.review))
-            .map((each) => each.review && each.review - each.open),
+        openedTaskIds: tasksOf(opened),
+        reviewedTaskIds: tasksOf(reviewed),
+        mergedTaskIds: tasksOf(merged),
+        toPullRequest: spreadOf(
+          opened.filter((each) => each.close !== null).map(() => 1),
         ),
-        toMergeDays: times(
-          merged.map((each) => each.close - (each.review ?? each.open)),
+        toFirstReview: spreadOf(
+          reviewed.map((each) => ((each.review ?? 0) - each.open) * 24),
         ),
-        // One merged the period before, or none: nothing can be said of a change from none.
-        mergedBefore: names.includes('merged the day before')
-          ? merged.length - 1
-          : merged.length === 0
-            ? 0
-            : null,
+        toMerge: spreadOf(
+          merged.map((each) => (each.close - (each.review ?? each.open)) * 24),
+        ),
+        changes: {
+          opened: changeOf(
+            opened.length,
+            all.filter((each) => isBefore(each.open)).length,
+            'up',
+          ),
+          reviewed: changeOf(
+            reviewed.length,
+            all.filter((each) => isBefore(each.review)).length,
+            'up',
+          ),
+          merged: changeOf(
+            merged.length,
+            all.filter((each) => isBefore(each.close)).length,
+            'up',
+          ),
+        },
       },
-      tasks: new Set(merged.map((each) => each.task)).size,
     };
   },
   driver: noting((names, observe) => {
     const deliveries = names.map(deliveryOf);
-    const headline = headlineFrom(
-      {
-        runs: 0,
-        tasks: 0,
-        spend: { amount: 12, currency: 'USD' },
-        unpriced: 0,
-        mixedCurrencies: false,
-        actions: 0,
-        people: [],
-      },
-      deliveries,
-      PERIOD.current,
-    );
+    const headline = headlineFrom(COUNTED, deliveries, PERIOD.current);
     const nothing = { stations: [], inbox: [] };
     const { delivery } = flowFrom(
       { current: nothing, previous: nothing, deliveries },
       PERIOD,
     );
-    const days = (ms: number | null) => (ms === null ? null : ms / 24 / HOUR);
 
     observe('delivered', {
       merged: headline.mergedPullRequests,
       closed: headline.closedPullRequests,
       rate: headline.mergeRate,
-      costPerMerge: headline.costPerMerge?.amount ?? null,
-      byDay: dailyOutputFrom(new Map(), deliveries, PERIOD, []).map(
-        (each) => each.merged,
-      ),
-      flow: {
-        opened: delivery.opened,
-        reviewed: delivery.reviewed,
-        merged: delivery.merged,
-        toReviewDays: days(delivery.toFirstReview.p50),
-        toMergeDays: days(delivery.toMerge.p50),
-        mergedBefore: delivery.changes.merged?.by ?? null,
+      costPerMerge: headline.costPerMerge,
+      taskToMerge: inHours(headline.taskToMerge),
+      tasks: headline.mergedTaskIds,
+      counted: {
+        runs: headline.runs,
+        tasks: headline.tasks,
+        spend: headline.spend,
+        unpriced: headline.unpriced,
+        mixedCurrencies: headline.mixedCurrencies,
+        actions: headline.actions,
+        people: headline.peopleIds,
+        actionsPerTask: headline.actionsPerTask,
+        activePeople: headline.activePeople,
       },
-      tasks: headline.mergedTaskIds.length,
+      byDay: dailyOutputFrom(
+        new Map([[DATES[4], SPENT_ON_DAY_4]]),
+        deliveries,
+        PERIOD,
+        [CONFIG_CHANGE],
+      ).map((each) => ({
+        ...each,
+        changes: each.changes.map((change) => change.runId),
+      })),
+      flow: {
+        ...delivery,
+        toPullRequest: inHours(delivery.toPullRequest),
+        toFirstReview: inHours(delivery.toFirstReview),
+        toMerge: inHours(delivery.toMerge),
+      },
     });
   }),
   check: (_history, observations, expected): Verdict =>
