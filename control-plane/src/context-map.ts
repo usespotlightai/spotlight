@@ -451,8 +451,37 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = {
       },
     ],
     consumers: 'downstream',
-    names: ['runEndingCauseOf'],
-    rederivedIn: [],
+    names: ['runEndingCauseOf', 'ranBeforeItEnded'],
+    rederivedIn: [
+      {
+        at: 'contexts/insights/domain/value-objects/run-end.vo.ts',
+        how: 'RunEnd.ran asks for the time-out by name, as the queries over its stored ends do, instead of asking Runs whether a cancelled run ran.',
+        tracked: 'fix queue',
+      },
+    ],
+  },
+  'sent-back-run': {
+    question: "Which run did a person's send-back send back?",
+    owner: 'work',
+    rule: {
+      at: 'contexts/work/domain/services/run-sent-back.ts',
+      symbol: 'runSentBackAt',
+    },
+    publishedAs: [
+      {
+        kind: 'port',
+        at: 'contexts/work/application/ports/sent-back-runs.port.ts',
+      },
+    ],
+    consumers: ['insights'],
+    names: ['runSentBackAt'],
+    rederivedIn: [
+      {
+        at: 'contexts/insights/domain/aggregates/run-record.aggregate.ts',
+        how: 'RunRecord.creditedWithActionAt: an action that names no run counts for the last run Insights heard the end of there. Work names the run of each message since #1496, so this is left for the actions that are no message, and for events from before it.',
+        tracked: 'fix queue',
+      },
+    ],
   },
   'archive-holder-gone': {
     question: 'Is the work that held a working copy archive deleted?',

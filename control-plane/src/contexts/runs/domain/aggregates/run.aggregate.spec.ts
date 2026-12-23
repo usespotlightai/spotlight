@@ -1351,6 +1351,30 @@ describe('Run', () => {
       expect(cancelledOf(lostLater)?.endedInItsWork).toBeNull();
     });
 
+    it('names the same failure once it ended as its cancellation did', () => {
+      const claimedOnce = queued().claim(claimer(runner()), noon);
+      const waiting = [
+        quiet(queued()),
+        claimedOnce.timedOut(runner(), noon),
+        lostAndRequeued(claimedOnce),
+        lostAndRequeued(
+          claimedOnce.timedOut(runner(), noon).claim(claimer(runner()), noon),
+        ),
+      ].map(quiet);
+
+      expect(
+        waiting.map(
+          (each) => each.cancel('The task moved on.', noon).run.endedBy,
+        ),
+      ).toEqual(waiting.map((each) => cancelledOf(each)?.endedInItsWork));
+      expect(waiting.map((each) => cancelledOf(each)?.endedInItsWork)).toEqual([
+        null,
+        'timed-out',
+        null,
+        null,
+      ]);
+    });
+
     it('only requests a stop of a run that is already being worked', () => {
       const { run, was } = claimed().cancel('The task moved on.', noon);
 

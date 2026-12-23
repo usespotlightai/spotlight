@@ -92,6 +92,7 @@ import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
 import { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
+import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
@@ -1809,6 +1810,13 @@ export class Run extends EventRecorder {
     return this.timedOutAttempts.some((each) => each.number === last)
       ? 'timed-out'
       : null;
+  }
+
+  // The failure its end names, as its events say it. A run is cancelled only on the queue, where the failure is of the attempt it waited to retry.
+  get endedBy(): RunFailureCode | null {
+    return this.state === 'cancelled'
+      ? this.endedInItsWork
+      : (this.outcome?.failure?.code ?? null);
   }
 
   private cancelQueued(reason: string, now: Date): Run {

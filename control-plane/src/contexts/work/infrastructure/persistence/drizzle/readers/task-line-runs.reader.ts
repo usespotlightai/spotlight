@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { ranBeforeItEnded } from '@runs/application/contracts/run-failure.contract';
 import {
   RUN_FACTS,
   type RunFactsPort,
@@ -53,8 +54,10 @@ export class DrizzleTaskLineRuns implements TaskLineRunsPort {
               {
                 runId: RunId.of(runId),
                 endedAt,
-                cancelled: outcome === 'cancelled',
-                failure,
+                ran: ranBeforeItEnded({
+                  cancelled: outcome === 'cancelled',
+                  failure,
+                }),
               },
             ]
           : [],
@@ -65,8 +68,10 @@ export class DrizzleTaskLineRuns implements TaskLineRunsPort {
               {
                 runId,
                 endedAt,
-                cancelled: state === 'cancelled',
-                failure,
+                ran: ranBeforeItEnded({
+                  cancelled: state === 'cancelled',
+                  failure,
+                }),
               },
             ]
           : [],

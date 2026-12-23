@@ -331,7 +331,7 @@ describe('a message to a task whose run waits on a person (R8-7)', () => {
   });
 
   it('names the last run that ended before when the message sends back a task its run left without a note', async () => {
-    endedRuns = [{ runId: RUN, endedAt: NOW, cancelled: false, failure: null }];
+    endedRuns = [{ runId: RUN, endedAt: NOW, ran: true }];
 
     await world(running().leaveRun(RUN, NOW)).send('Look again.');
 

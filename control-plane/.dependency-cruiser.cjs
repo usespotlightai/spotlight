@@ -1129,6 +1129,18 @@ module.exports = {
       }
     },
     {
+      "name": "concept-sent-back-run-1",
+      "comment": "Which run did a person's send-back send back? is work's to answer; contexts/work/application/ports/sent-back-runs.port.ts is for work, insights. Add a consumer to src/context-map.ts first.",
+      "severity": "error",
+      "from": {
+        "path": "^src/contexts/",
+        "pathNot": "^src/contexts/(work|insights)/"
+      },
+      "to": {
+        "path": "^src/contexts/work/application/ports/sent-back-runs\\.port\\.ts$"
+      }
+    },
+    {
       "name": "concept-archive-holder-gone-1",
       "comment": "Is the work that held a working copy archive deleted? is work's to answer; contexts/runs/application/ports/gone-archive-holders.port.ts is for work, runs. Add a consumer to src/context-map.ts first.",
       "severity": "error",

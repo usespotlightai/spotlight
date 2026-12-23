@@ -1,4 +1,7 @@
-import { runEndingCauseOf } from '@runs/application/contracts/run-failure.contract';
+import {
+  ranBeforeItEnded,
+  runEndingCauseOf,
+} from '@runs/application/contracts/run-failure.contract';
 import { describe, expect, it } from 'vitest';
 
 describe('runEndingCauseOf', () => {
@@ -22,5 +25,21 @@ describe('runEndingCauseOf', () => {
     expect(
       runEndingCauseOf({ cancelled: false, failure: 'superseded' }),
     ).toBeNull();
+  });
+});
+
+describe('ranBeforeItEnded', () => {
+  it('is false only for a run cancelled before its agent worked', () => {
+    expect(ranBeforeItEnded({ cancelled: true, failure: null })).toBe(false);
+    expect(ranBeforeItEnded({ cancelled: true, failure: 'cancelled' })).toBe(
+      false,
+    );
+    expect(ranBeforeItEnded({ cancelled: true, failure: 'timed-out' })).toBe(
+      true,
+    );
+    expect(ranBeforeItEnded({ cancelled: false, failure: null })).toBe(true);
+    expect(ranBeforeItEnded({ cancelled: false, failure: 'refused' })).toBe(
+      true,
+    );
   });
 });
