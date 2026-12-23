@@ -131,7 +131,11 @@ const aPlatformPool = (
     allowsReviewWork,
   });
 
-const NONE_UNSTARTABLE = { images: [], byDefault: null };
+const NONE_UNSTARTABLE = {
+  images: [],
+  byDefault: null,
+  lacksDefault: false,
+};
 
 const hostsServing = (
   labels: string[] = [],
@@ -1170,6 +1174,7 @@ describe('ProvisionWork', () => {
           ['on-premises'],
           { hosts: [], since: null },
           {
+            ...NONE_UNSTARTABLE,
             images: [local],
             byDefault: local,
           },
@@ -1185,6 +1190,33 @@ describe('ProvisionWork', () => {
         noted.map((each) => [each.reason, each.image]),
       ),
     ).toEqual([['image-unavailable', local]]);
+  });
+
+  it('says a run that names no image waits while no online host reports a default image', async () => {
+    const { provisioner, provision, waits } = provisioning(
+      [waiting('run_1', ['on-premises'])],
+      [aPlatformPool(['on-premises'])],
+      {},
+      NOON,
+      0,
+      {},
+      [],
+      [
+        hostsServing(['on-premises'], null, {
+          ...NONE_UNSTARTABLE,
+          lacksDefault: true,
+        }),
+      ],
+    );
+
+    await provisioner.due();
+
+    expect(provision).not.toHaveBeenCalled();
+    expect(
+      waits.note.mock.calls.flatMap(([noted]) =>
+        noted.map((each) => [each.reason, each.image]),
+      ),
+    ).toEqual([['no-default-image', null]]);
   });
 
   const ticksUntilProvisioned = async (

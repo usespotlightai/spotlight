@@ -6,6 +6,8 @@ export interface UnstartableImages {
   readonly images: readonly RunnerImage[];
   // Set when no online host can start its default image: the default image of the first of them.
   readonly byDefault: RunnerImage | null;
+  // Set when each online host reports an image it can start, but none as its default, so no host takes work that names no image.
+  readonly lacksDefault: boolean;
 }
 
 export const UnstartableImages = {
@@ -29,6 +31,14 @@ export const UnstartableImages = {
       byDefault: startsDefault
         ? null
         : (defaults.find((each) => each !== undefined)?.image ?? null),
+      // A host looks at its default image first after it starts, so a host that reports no image it can start may still be getting its default.
+      lacksDefault:
+        online.length > 0 &&
+        online.every(
+          ({ report }) =>
+            report.images.some((each) => each.isSupported) &&
+            !report.images.some((each) => each.isDefault),
+        ),
     };
   },
 };

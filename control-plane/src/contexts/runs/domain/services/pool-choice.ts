@@ -21,10 +21,11 @@ export interface PoolOnOffer extends Offer {
   readonly platform: boolean;
 }
 
-// The images that the online hosts of a host offer report but none of them can start. ByDefault names their default image when none of them can start that.
+// The images that the online hosts of a host offer report but none of them can start. ByDefault names their default image when none of them can start that. LacksDefault is set when none of them reports a default image.
 interface UnstartableImages {
   readonly images: readonly RunnerImage[];
   readonly byDefault: RunnerImage | null;
+  readonly lacksDefault: boolean;
 }
 
 // What the hosts of a pull pool or a trust can take. Hosts pull their runners, so Spotlight never chooses a host offer. Quiet is set while none of its hosts reports in, as Runners decides it.
@@ -44,6 +45,18 @@ const unstartableFor = (
   return wanted
     ? (offer.unstartable.images.find((each) => each.equals(wanted)) ?? null)
     : offer.unstartable.byDefault;
+};
+
+// Whether no online host of the offers has a default image ready, for work that names no image. An offer whose hosts are quiet has none to ask.
+const noDefaultImageIn = (offers: readonly HostOffer[]): boolean => {
+  const online = offers
+    .filter((offer) => offer.quiet === null)
+    .map((offer) => offer.unstartable);
+
+  return (
+    online.some((each) => each.lacksDefault) &&
+    online.every((each) => each.lacksDefault || each.byDefault !== null)
+  );
 };
 
 const togetherOf = (quiet: readonly QuietHosts[]): QuietHosts => {
@@ -124,7 +137,7 @@ export const poolChoiceFor = <Pool extends PoolOnOffer>(
   return chosen.filter((offered) => room.hasRoomIn(offered.pool));
 };
 
-// Why no pool takes the work now: hosts pull it, hosts would pull it but none of their online hosts can start its image and no pool of the workspace's own fits it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
+// Why no pool takes the work now: hosts pull it, hosts would pull it but none of their online hosts can start its image and no pool of the workspace's own fits it, the work names no image and none of their online hosts has a default image ready and no pool of the workspace's own fits it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
 export const waitReasonFor = (
   placement: RunnerPlacement,
   pools: readonly PoolOnOffer[],
@@ -142,6 +155,10 @@ export const waitReasonFor = (
 
     if (!ownPoolFits && image && unstartable.every((each) => each !== null)) {
       return WaitCauses.imageUnavailable(image);
+    }
+
+    if (!ownPoolFits && !placement.image && noDefaultImageIn(hosts)) {
+      return WaitCauses.of('no-default-image');
     }
 
     return quiet.length === hosts.length && !ownPoolFits

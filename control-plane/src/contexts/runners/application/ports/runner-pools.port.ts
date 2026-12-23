@@ -33,10 +33,11 @@ interface QuietHostsAtWork {
   readonly since: Date | null;
 }
 
-// The images that the online hosts of a pull pool or a trust report but none of them can start. ByDefault is set when none of them can start its default image, and names it.
+// The images that the online hosts of a pull pool or a trust report but none of them can start. ByDefault is set when none of them can start its default image, and names it. LacksDefault is set when they report images they can start, but none as a default.
 interface UnstartableImagesAtWork {
   readonly images: readonly RunnerImage[];
   readonly byDefault: RunnerImage | null;
+  readonly lacksDefault: boolean;
 }
 
 // What the hosts of a pull pool or a trust can take. It names no pool, because Spotlight asks no host for a runner. A host injects secrets through its own egress.

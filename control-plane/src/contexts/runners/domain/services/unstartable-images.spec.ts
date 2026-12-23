@@ -33,6 +33,7 @@ describe('UnstartableImages.of', () => {
     ).toEqual({
       images: [RunnerImage.of(LOCAL)],
       byDefault: RunnerImage.of(LOCAL),
+      lacksDefault: false,
     });
   });
 
@@ -49,7 +50,11 @@ describe('UnstartableImages.of', () => {
         ],
         minutesAfter(1),
       ),
-    ).toEqual({ images: [RunnerImage.of(LOCAL)], byDefault: null });
+    ).toEqual({
+      images: [RunnerImage.of(LOCAL)],
+      byDefault: null,
+      lacksDefault: false,
+    });
   });
 
   it('names nothing for an online host that reports no images', () => {
@@ -58,7 +63,7 @@ describe('UnstartableImages.of', () => {
         [aNamedHost('dev-host', { images: [] })],
         minutesAfter(1),
       ),
-    ).toEqual({ images: [], byDefault: null });
+    ).toEqual({ images: [], byDefault: null, lacksDefault: false });
   });
 
   it('names the default image of the first online host when none of them can start its own, and none while one can', () => {
@@ -75,6 +80,7 @@ describe('UnstartableImages.of', () => {
     ).toEqual({
       images: [RunnerImage.of(LOCAL), RunnerImage.of(other)],
       byDefault: RunnerImage.of(LOCAL),
+      lacksDefault: false,
     });
     expect(
       UnstartableImages.of(
@@ -84,7 +90,11 @@ describe('UnstartableImages.of', () => {
         ],
         minutesAfter(1),
       ),
-    ).toEqual({ images: [RunnerImage.of(LOCAL)], byDefault: null });
+    ).toEqual({
+      images: [RunnerImage.of(LOCAL)],
+      byDefault: null,
+      lacksDefault: false,
+    });
   });
 
   it('names nothing when no host is online, as Spotlight can’t tell what a host could start', () => {
@@ -93,10 +103,58 @@ describe('UnstartableImages.of', () => {
         [aNamedHost('dev-host', { images: [missing(LOCAL, true)] })],
         minutesAfter(30),
       ),
-    ).toEqual({ images: [], byDefault: null });
+    ).toEqual({ images: [], byDefault: null, lacksDefault: false });
     expect(UnstartableImages.of([], minutesAfter(1))).toEqual({
       images: [],
       byDefault: null,
+      lacksDefault: false,
+    });
+  });
+
+  describe('lacksDefault', () => {
+    const lacksDefault = (
+      ...images: readonly (readonly ReportedImage[])[]
+    ): boolean =>
+      UnstartableImages.of(
+        images.map((each, at) => aNamedHost(`host-${at}`, { images: each })),
+        minutesAfter(1),
+      ).lacksDefault;
+
+    it('is set when each online host reports an image it can start, but none as its default', () => {
+      expect(lacksDefault([serving(SHARED)])).toBe(true);
+      expect(lacksDefault([serving(SHARED), missing(LOCAL)])).toBe(true);
+      expect(lacksDefault([serving(SHARED)], [serving(LOCAL)])).toBe(true);
+    });
+
+    it('is not set while an online host reports a default image, also one it can’t start', () => {
+      expect(lacksDefault([serving(SHARED)], [serving(LOCAL, true)])).toBe(
+        false,
+      );
+      expect(lacksDefault([serving(SHARED), missing(LOCAL, true)])).toBe(false);
+    });
+
+    it('is not set while an online host reports no image it can start, as after its start while it gets its default image', () => {
+      expect(lacksDefault([])).toBe(false);
+      expect(lacksDefault([missing(LOCAL)])).toBe(false);
+      expect(lacksDefault([serving(SHARED)], [])).toBe(false);
+    });
+
+    it('leaves out a host that is offline', () => {
+      const offline = aNamedHost('dev-host', { images: [serving(SHARED)] });
+      const online = aNamedHost('ci-host', {
+        images: [serving(LOCAL)],
+        lastAt: 30,
+      });
+
+      expect(
+        UnstartableImages.of([offline], minutesAfter(30)).lacksDefault,
+      ).toBe(false);
+      expect(
+        UnstartableImages.of(
+          [aNamedHost('old-host', { images: [serving(SHARED, true)] }), online],
+          minutesAfter(30),
+        ).lacksDefault,
+      ).toBe(true);
     });
   });
 });
