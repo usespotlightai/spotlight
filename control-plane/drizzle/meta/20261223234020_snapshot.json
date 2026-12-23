@@ -1,5 +1,5 @@
 {
-  "id": "a8e8704d-57e3-4b5f-8724-3eb95c279bfc",
+  "id": "22486862-9150-4486-91c4-66363b9c68ee",
   "prevId": "1ed6fe91-bea8-44ce-a882-106025e6d046",
   "version": "7",
   "dialect": "postgresql",
@@ -3357,6 +3357,12 @@
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_at": {
+          "name": "state_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "reverts": {
           "name": "reverts",
@@ -26358,8 +26364,8 @@
           "notNull": true,
           "default": false
         },
-        "reopened_at": {
-          "name": "reopened_at",
+        "state_at": {
+          "name": "state_at",
           "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false

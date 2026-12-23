@@ -50,7 +50,7 @@ Each concept has one owner. Others consume its published answer and never re-der
 | archive-holder-gone | Is the work that held a working copy archive deleted? | work | `work/application/events/handlers/let-go-archives-of-deleted-work.handler.ts` LetGoArchivesOfDeletedWork | inverted-port `runs/application/ports/gone-archive-holders.port.ts` | runs |
 | task | Where is a task on its line, and who acts on it next? | work | `work/domain/aggregates/task.aggregate.ts` Task | port `work/application/ports/task-reader.port.ts`<br>integration-event `shared-kernel/application/integration-events/task-passed.integration-event.ts` | downstream |
 | line | What are a line's stations and settings? | lines | `lines/domain/aggregates/line.aggregate.ts` Line | port `lines/application/ports/lines.port.ts`<br>integration-event `shared-kernel/application/integration-events/line-changed.integration-event.ts` | downstream |
-| pull-request | What is a pull request's state on GitHub? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | port `github/application/ports/pull-request.port.ts` | downstream |
+| pull-request | What is a pull request's state on GitHub? | github | `github/domain/aggregates/pull-request.aggregate.ts` PullRequest | port `github/application/ports/pull-request.port.ts`<br>integration-event `shared-kernel/application/integration-events/pull-request-closed.integration-event.ts`<br>integration-event `shared-kernel/application/integration-events/pull-request-reopened.integration-event.ts` | downstream |
 
 Known re-derivations of owned concepts, the fix queue, are in `arch/known-violations.md`.
 
