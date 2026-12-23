@@ -34,10 +34,6 @@ export class ApplyPullRequestClose {
       return;
     }
 
-    const openIn = task.openPullRequests.flatMap((each) =>
-      each.repository ? [each.repository] : [],
-    );
-
     await this.transaction.inTransaction(async () => {
       const set = await this.sets.forTask(task.id);
 
@@ -58,7 +54,11 @@ export class ApplyPullRequestClose {
         return;
       }
 
-      const kept = set.closedUnmerged(closed.repository, openIn);
+      const kept = set.closedUnmerged(
+        closed.pullRequest,
+        closed.repository,
+        task.openPullRequests,
+      );
 
       if (!kept) {
         await this.sets.remove(set);

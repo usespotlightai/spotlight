@@ -232,7 +232,7 @@ describe('the pull requests of a task', () => {
 
     const stored = present(await tasks.find(work.id));
 
-    expect(stored.ownedPullRequests[0]?.reopenedAt).toEqual(reopenedAt);
+    expect(stored.ownedPullRequests[0]?.stateAt).toEqual(reopenedAt);
     expect(
       stored.pullRequestClosed(api, NOW, { line: null, ranksAtHeldMove: [] })
         .openPullRequests,

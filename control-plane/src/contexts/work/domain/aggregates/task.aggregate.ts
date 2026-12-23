@@ -1661,10 +1661,11 @@ export class Task extends EventRecorder {
     at: Date,
     heldMoveOn: HeldMoveOn,
     merged = false,
+    stateAt: Date = at,
   ): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
 
-    const changed = owned?.closed(at, merged);
+    const changed = owned?.closed(at, merged, stateAt);
 
     if (!owned || !changed || changed === owned) {
       return this;
@@ -1743,9 +1744,9 @@ export class Task extends EventRecorder {
     });
   }
 
-  pullRequestReopened(url: PullRequestUrl, at: Date | null): Task {
+  pullRequestReopened(url: PullRequestUrl, stateAt: Date | null): Task {
     const owned = this.ownedPullRequests.find((each) => each.url.equals(url));
-    const changed = owned?.reopened(at);
+    const changed = owned?.reopened(stateAt);
 
     if (!owned || !changed || changed === owned) {
       return this;

@@ -106,6 +106,7 @@ export const githubPullRequest = pgTable(
     state: githubPullRequestState('state').notNull(),
     closedAt: timestamptz('closed_at'),
     updatedAt: timestamptz('updated_at').notNull(),
+    stateAt: timestamptz('state_at'),
     reverts: jsonb('reverts').$type<StoredRevertTarget>(),
     // Why a revert reverts, as its description says.
     revertReason: text('revert_reason'),

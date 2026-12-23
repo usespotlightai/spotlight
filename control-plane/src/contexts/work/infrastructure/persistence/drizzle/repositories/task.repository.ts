@@ -339,7 +339,7 @@ const toTask = (
         each.closedAt,
         each.closeRouted,
         each.merged,
-        each.reopenedAt,
+        each.stateAt ?? each.closedAt,
       ),
     ),
     pushedHeads: pushedHeads.map((each) =>
@@ -370,7 +370,7 @@ interface OwnedPullRequestRow {
   readonly closedAt: Date | null;
   readonly closeRouted: boolean;
   readonly merged: boolean;
-  readonly reopenedAt: Date | null;
+  readonly stateAt: Date | null;
 }
 
 interface MarkRow {
@@ -612,7 +612,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closedAt: each.closedAt,
           closeRouted: each.closeRouted,
           merged: each.merged,
-          reopenedAt: each.reopenedAt,
+          stateAt: each.stateAt,
         })),
       )
       .onConflictDoUpdate({
@@ -621,7 +621,7 @@ export class DrizzleTaskRepository implements TaskRepository {
           closedAt: sql`excluded.closed_at`,
           closeRouted: sql`excluded.close_routed`,
           merged: sql`excluded.merged`,
-          reopenedAt: sql`excluded.reopened_at`,
+          stateAt: sql`excluded.state_at`,
         },
       });
   }
@@ -692,7 +692,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         closedAt: taskPullRequest.closedAt,
         closeRouted: taskPullRequest.closeRouted,
         merged: taskPullRequest.merged,
-        reopenedAt: taskPullRequest.reopenedAt,
+        stateAt: taskPullRequest.stateAt,
       })
       .from(taskPullRequest)
       .where(inArray(taskPullRequest.taskId, taskIds))
