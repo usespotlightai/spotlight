@@ -2,8 +2,10 @@
 //
 //   attempt 2, then attempt 1 of the same run  // → attempt 2, which covers both
 import { chatsInMemory } from '@insights/application/ports/chats.fake-spec';
+import type { ChatRunSpend } from '@insights/application/ports/chats.port';
 import { deletionsInMemory } from '@insights/application/ports/deletions.fake-spec';
 import { teamRunSpendInMemory } from '@insights/application/ports/team-run-spend.fake-spec';
+import type { TeamRunSpend } from '@insights/application/ports/team-run-spend.port';
 import type { WorkPort } from '@insights/application/ports/work.port';
 import { RecordChatSpend } from '@insights/application/services/record-chat-spend.service';
 import { RecordTeamRunSpend } from '@insights/application/services/record-team-run-spend.service';
@@ -39,7 +41,7 @@ const usageOf = (
   cacheWriteTokens: null,
   servers: [],
   skillsRead: [],
-  metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+  metered: { calls: 3, inputTokens: 5, outputTokens: 7, cost: null },
 });
 
 const CHAT = { owner: 'work', kind: 'chat' };
@@ -83,10 +85,27 @@ const WORK = partial<WorkPort>({
           teamId: TEAM,
           chatId: 'chat_1',
           harness: 'claude-code',
-          model: null,
-          repositories: [],
+          model: 'opus',
+          repositories: ['acme/api'],
         }
       : null,
+});
+
+const KEPT = {
+  workspace: WORKSPACE.value,
+  team: TEAM.value,
+  meteredCalls: 3,
+  spentAt: '2026-09-30T00:00:00.000Z',
+};
+const REVIEWED = { run: 'review', source: 'assist.session' };
+
+const keptOf = (spend: ChatRunSpend | TeamRunSpend) => ({
+  run: spend.runId.value,
+  workspace: spend.workspaceId.value,
+  team: spend.teamId.value,
+  cost: spend.harnessSpend?.amount,
+  meteredCalls: spend.metered.calls,
+  spentAt: spend.spentAt.toISOString(),
 });
 
 oracleProperty({
@@ -111,12 +130,24 @@ oracleProperty({
       !steps.includes('team deleted') && steps.includes(step);
 
     return {
-      chats: has('chat run') ? { 'chat run': 1 } : {},
+      chats: has('chat run')
+        ? [
+            {
+              ...KEPT,
+              run: 'chat run',
+              cost: 1,
+              chat: 'chat_1',
+              harness: 'claude-code',
+              model: 'opus',
+              repositories: ['acme/api'],
+            },
+          ]
+        : [],
       runs: has('review, attempt 2')
-        ? { review: 16 }
+        ? [{ ...KEPT, ...REVIEWED, cost: 16, attempt: 2 }]
         : has('review, attempt 1')
-          ? { review: 8 }
-          : {},
+          ? [{ ...KEPT, ...REVIEWED, cost: 8, attempt: 1 }]
+          : [],
     };
   },
   driver: noting(async (steps, observe) => {
@@ -153,18 +184,18 @@ oracleProperty({
     }
 
     observe('kept', {
-      chats: Object.fromEntries(
-        [...chats.spending].map(([run, each]) => [
-          run,
-          each.harnessSpend?.amount,
-        ]),
-      ),
-      runs: Object.fromEntries(
-        [...runs.spending].map(([run, each]) => [
-          run,
-          each.harnessSpend?.amount,
-        ]),
-      ),
+      chats: [...chats.spending.values()].map((each) => ({
+        ...keptOf(each),
+        chat: each.chatId,
+        harness: each.harness,
+        model: each.model,
+        repositories: each.repositories,
+      })),
+      runs: [...runs.spending.values()].map((each) => ({
+        ...keptOf(each),
+        source: each.source,
+        attempt: each.attempt,
+      })),
     });
   }),
   check: (_history, observations, expected): Verdict =>

@@ -39,6 +39,9 @@ const TASKS = {
 } as const;
 const TASK_NAMES = ['task 1', 'task 2', 'task 3', 'task 4'] as const;
 
+// More runs of task 2 than one batch of the deletion holds.
+const MANY = 100;
+
 const SCOPES = {
   'task 1': DeletionScope.ofTask(
     WorkspaceId.of('workspace 1'),
@@ -100,7 +103,13 @@ oracleProperty({
         (scopes.includes('task 4 of workspace 1') && each === 'task 4'),
     );
 
-    return { runs: left, actions: left, failures: left, marked };
+    return {
+      runs: left,
+      many: left.includes('task 2') ? MANY : 0,
+      actions: left,
+      failures: left,
+      marked,
+    };
   },
   driver: noting(async (scopes, observe) => {
     const records = new RunRecordsInMemory();
@@ -114,8 +123,8 @@ oracleProperty({
       const workspaceId = WorkspaceId.of(TASKS[task].workspace);
       const end = endOf();
 
-      await records.add(
-        RunRecord.empty(RunId.of(task), workspaceId).recordEnd(
+      const runNamed = (name: string) =>
+        RunRecord.empty(RunId.of(name), workspaceId).recordEnd(
           RunEnd.of({
             location: RunLocation.of({ ...end.location, teamId, taskId }),
             fingerprint: null,
@@ -130,8 +139,14 @@ oracleProperty({
             failure: null,
             runNumber: 1,
           }),
-        ),
-      );
+        );
+
+      await records.add(runNamed(task));
+      if (task === 'task 2') {
+        for (let index = 0; index < MANY; index += 1) {
+          await records.add(runNamed(`again ${index}`));
+        }
+      }
       await taskActions.add(
         TaskActions.empty(taskId, workspaceId).recordOpen(
           TaskOpening.of({
@@ -159,7 +174,10 @@ oracleProperty({
     }
 
     observe('left', {
-      runs: [...records.stored.keys()],
+      runs: TASK_NAMES.filter((each) => records.stored.has(each)),
+      many: [...records.stored.keys()].filter((each) =>
+        each.startsWith('again'),
+      ).length,
       actions: [...taskActions.stored.keys()],
       failures: [...failures.stored.keys()],
       marked: TASK_NAMES.filter((each) =>

@@ -10,7 +10,7 @@ import {
 import { settledRunOf } from '@insights/domain/services/settled-run';
 import { PersonAction } from '@insights/domain/value-objects/person-action.vo';
 import type { RunPullRequest } from '@insights/domain/value-objects/run-fact.vo';
-import { costedRecord } from '@insights/runs.fake-spec';
+import { checkOf, costedRecord } from '@insights/runs.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { differs, oracleProperty, pass, type Verdict } from '@tanstack/oracles';
@@ -46,7 +46,9 @@ const FATE_NAMES = [
 ] as const satisfies readonly Fate[];
 const SINCE = [0, 1, WEEK - 1, WEEK, WEEK + 1] as const;
 
-const factOf = (fate: Fate) => {
+const CHECKS = ['failed', 'passed', null] as const;
+
+const factOf = (fate: Fate, checks: (typeof CHECKS)[number]) => {
   const by = UserId.of('user_ada');
   const ended: RunRecord = costedRecord('run_1', {
     startedAt: at(0),
@@ -65,6 +67,8 @@ const factOf = (fate: Fate) => {
           ),
         )
       : asked;
+  const checked =
+    checks === null ? decided : decided.recordCheck(checkOf(checks, at(3)));
   const pullRequest: RunPullRequest | null =
     fate === 'merged' || fate === 'closed unmerged'
       ? {
@@ -75,7 +79,7 @@ const factOf = (fate: Fate) => {
         }
       : null;
 
-  return decided.factWith(null, pullRequest, null, null);
+  return checked.factWith(null, pullRequest, null, null);
 };
 
 oracleProperty({
@@ -95,11 +99,12 @@ oracleProperty({
     'src/contexts/insights/domain/services/settled-run.ts#settledRunOf',
   ],
   histories: FATE_NAMES.flatMap((fate) =>
-    SINCE.map((hours) => ({ fate, hours })),
+    SINCE.flatMap((hours) => CHECKS.map((checks) => ({ fate, hours, checks }))),
   ),
-  label: ({ fate, hours }) => `${fate}, ${hours} hours after it ended`,
+  label: ({ fate, hours, checks }) =>
+    `${fate}, ${hours} hours after it ended, checks ${checks ?? 'unknown'}`,
   resolve: (history) => history,
-  model: ({ fate, hours }) => {
+  model: ({ fate, hours, checks }) => {
     const { verdict, waits, until } = FATES[fate];
     const waiting = waits && hours < WEEK;
 
@@ -107,6 +112,7 @@ oracleProperty({
       waitsUntil: waiting ? ENDED + WEEK : null,
       settled: fate === 'failed' || !waiting,
       sentBackOrHeld: verdict === null ? null : !verdict,
+      checkFailed: checks === 'failed',
       followUps:
         until === null ? null : { task: 'task_1', after: ENDED, before: until },
       measured:
@@ -125,8 +131,8 @@ oracleProperty({
             },
     };
   },
-  driver: noting(({ fate, hours }, observe) => {
-    const fact = factOf(fate);
+  driver: noting(({ fate, hours, checks }, observe) => {
+    const fact = factOf(fate, checks);
 
     if (!fact) {
       throw new Error('the run has ended');
@@ -143,6 +149,7 @@ oracleProperty({
       waitsUntil: hourOf(verdictWaitEnd(fact, now)),
       settled: settled.settled,
       sentBackOrHeld: settled.sentBackOrHeld,
+      checkFailed: settled.checkFailed,
       followUps: span && {
         task: span.taskId.value,
         after: hourOf(span.after),

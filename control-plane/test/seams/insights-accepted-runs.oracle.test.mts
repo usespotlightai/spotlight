@@ -76,11 +76,11 @@ oracleProperty({
   id: 'insights-accepted-runs',
   law: {
     statement:
-      'A run’s accepted change is the latest run of its task at its station whose work was kept, whichever run is asked about and in whatever order they were recorded. A failed run is never one. Its later runs are those of its task at its station with a higher number.',
+      'A run’s accepted change is the latest run of its task at its station whose work was kept, whichever run is asked about and in whatever order they were recorded. A failed run is never one. The facts of the task are brought up to date first. Its later runs are those of its task at its station with a higher number.',
     authority:
       "run-acceptance.service.spec.ts: 'names the latest accepted run of the same task at the same station as a run’s accepted change', 'never counts a run that failed as accepted, though a person accepted it', 'numbers each run among its task’s runs at its station', and 'lists each run’s later runs of its task at its station, not those of another station or task (R11-P1-76)'.",
     limits:
-      'Not work kept by a merge or by a pass, which insights-run-verdicts covers.',
+      'That the facts come first is from the comment in run-acceptance.service.ts. Not work kept by a merge or by a pass, which insights-run-verdicts covers.',
   },
   owns: [
     'src/contexts/insights/application/services/run-acceptance.service.ts#RunAcceptance.acceptedRuns',
@@ -105,6 +105,7 @@ oracleProperty({
       return {
         run: name,
         accepted: kept[kept.length - 1] ?? null,
+        refreshed: true,
         number: RUNS[name].number,
         later: beside(name).filter((each) => RUNS[each].hour > RUNS[name].hour),
       };
@@ -133,8 +134,11 @@ oracleProperty({
       );
     }
 
+    const refreshed = new Set<string>();
     const acceptance = new RunAcceptance(new StationFactsInMemory(records), {
-      projectUnsettledAmong: async () => undefined,
+      projectUnsettledAmong: async (runIds) => {
+        runIds.forEach((each) => refreshed.add(each.value));
+      },
     });
     // Asked twice of each, and of one it never heard of.
     const asked = [...names, ...names, 'unknown'];
@@ -147,6 +151,7 @@ oracleProperty({
       NAMES.filter((each) => numbers.has(each)).map((name) => ({
         run: name,
         accepted: accepted.get(name) ?? null,
+        refreshed: refreshed.has(name),
         number: numbers.get(name),
         later: NAMES.filter((each) => later.get(name)?.includes(each)),
       })),

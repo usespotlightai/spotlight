@@ -44,6 +44,7 @@ import { AnnouncingRecords } from './announcing-pull-request-records';
 import { noting, orders, saying, seen } from './histories';
 
 const at = (hour: number): Date => new Date(Date.UTC(2026, 8, 30, hour));
+const hourOf = (date: Date | null | undefined) => date?.getUTCHours() ?? null;
 const PULL = {
   workspaceId: WORKSPACE,
   pullRequest: PullRequestUrl.of('https://github.com/acme/api/pull/7'),
@@ -155,6 +156,18 @@ oracleProperty({
     ).map((run) => ({
       run,
       openedBy: run !== 'run 3' && has('task 1 opened') ? 'user_ada' : null,
+      openedAt: run !== 'run 3' && has('task 1 opened') ? 6 : null,
+      // Back at its station, unless Spotlight sent it back over a conflict.
+      followedAt:
+        run === 'run 1' &&
+        has('run 2 ended') &&
+        !(has('conflicted') && owner === 'task 1')
+          ? 10
+          : null,
+      // As Maintenance says.
+      endedOutside: run === 'run 3' ? 'infrastructure' : null,
+      sendBackCause: run === 'run 2' ? 'base-moved' : null,
+      correctedAt: run === 'run 1' ? 12 : null,
       decided: run === 'run 1' && has('run 1 sent back') ? 'sent-back' : null,
       pullRequest:
         deleted || owner !== RUNS[run].task
@@ -177,10 +190,20 @@ oracleProperty({
         taskActions,
         pullRequests,
         port,
-        { outsideCauseOf: () => null },
+        { outsideCauseOf: (stop) => (stop ? 'infrastructure' : null) },
         {
-          outsideAmong: async () => new Map(),
-          faultedAmong: async () => new Map(),
+          outsideAmong: async (runs) =>
+            new Map(
+              runs
+                .filter((each) => each.value === 'run 2')
+                .map((each) => [each.value, 'base-moved'] as const),
+            ),
+          faultedAmong: async (runs) =>
+            new Map(
+              runs
+                .filter((each) => each.value === 'run 1')
+                .map((each) => [each.value, at(12)] as const),
+            ),
         },
         inTransaction,
       );
@@ -226,7 +249,12 @@ oracleProperty({
     const ended = (name: (typeof RUN_NAMES)[number]) =>
       recorded(name, (run) =>
         run.recordEnd(
-          endOf({ taskId: RUNS[name].task, endedAt: at(RUNS[name].hour) }),
+          endOf({
+            taskId: RUNS[name].task,
+            endedAt: at(RUNS[name].hour),
+            ending: name === 'run 3' ? 'failed' : 'completed',
+            failure: name === 'run 3' ? 'runner-lost' : null,
+          }),
         ),
       );
     const owned = (task: string, hour: number) =>
@@ -318,6 +346,11 @@ oracleProperty({
               {
                 run,
                 openedBy: fact.opening?.by?.value ?? null,
+                openedAt: hourOf(fact.opening?.at),
+                followedAt: hourOf(fact.followedAt),
+                endedOutside: fact.endedOutside,
+                sendBackCause: fact.sendBackCause,
+                correctedAt: hourOf(fact.correctedAt),
                 decided: fact.actions.decidingAction?.kind ?? null,
                 pullRequest: steps.includes('task 1 deleted')
                   ? null

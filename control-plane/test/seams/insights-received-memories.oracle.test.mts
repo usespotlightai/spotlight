@@ -2,13 +2,16 @@
 //
 //   a person drives it, the cap cut a  // → nothing: cuts are kept of a line's runs only
 import { deletionsInMemory } from '@insights/application/ports/deletions.fake-spec';
-import type { WorkPort } from '@insights/application/ports/work.port';
+import type { EndedRun, WorkPort } from '@insights/application/ports/work.port';
 import { FactRecorder } from '@insights/application/services/fact-recorder.service';
 import { RecordRunMemories } from '@insights/application/services/record-run-memories.service';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import {
+  endOf,
   inTransaction,
   RunRecordsInMemory,
+  SET_UP,
+  TEAM,
   WORKSPACE,
 } from '@insights/runs.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -27,6 +30,7 @@ const STEPS = [
   'cut c of a person',
   'cut nothing of a line',
   'task deleted',
+  'team deleted',
 ] as const;
 
 const RUN = {
@@ -35,11 +39,26 @@ const RUN = {
   taskId: 'task_1',
 };
 
+const END = endOf();
+const RAN: EndedRun = {
+  runId: RunId.of(RUN.runId),
+  workspaceId: WORKSPACE,
+  teamId: TEAM,
+  lineId: END.location.lineId,
+  stationId: END.location.stationId,
+  taskId: TaskId.of(RUN.taskId),
+  fingerprint: null,
+  agentFingerprint: null,
+  runNumber: 1,
+  ...SET_UP,
+  endedAt: END.endedAt,
+};
+
 oracleProperty({
   id: 'insights-received-memories',
   law: {
     statement:
-      'Insights keeps the memories a run was briefed with, recalled or had cut by the cap, in any order and once each. A cut is kept only of a line’s run. It keeps nothing of a run of no task, of a way it does not know, or of a deleted task, before or after.',
+      'Insights keeps the memories a run was briefed with, recalled or had cut by the cap, in any order and once each. A cut is kept only of a line’s run. It keeps nothing of a run of no task, of a way it does not know, or of a deleted task or team, before or after.',
     authority:
       "record-run-memories.service.spec.ts: 'changes nothing when it receives the same memories again, or none', 'keeps nothing for a task that was deleted, and lets go of what it stored', and 'keeps the memories the cap cut from a line’s run, but none from a run a person drives'.",
     limits: 'One run. insights-run-details covers what each way counts as.',
@@ -66,7 +85,10 @@ oracleProperty({
       ),
     );
     const none =
-      last < 0 || (has('task deleted') && last > steps.indexOf('task deleted'));
+      last < 0 ||
+      (['task deleted', 'team deleted'] as const).some(
+        (each) => has(each) && last > steps.indexOf(each),
+      );
 
     return none ? null : kept;
   },
@@ -74,7 +96,10 @@ oracleProperty({
     const records = new RunRecordsInMemory();
     const deletions = deletionsInMemory();
     const recording = new RecordRunMemories(
-      partial<WorkPort>({ endedRun: async () => null }),
+      // Only Work knows the team of a run Insights has not heard the end of.
+      partial<WorkPort>({
+        endedRun: async (runId) => (runId.value === RUN.runId ? RAN : null),
+      }),
       records,
       new FactRecorder(deletions),
       inTransaction,
@@ -91,6 +116,8 @@ oracleProperty({
       'cut b of a line': () => cut('line', 'b'),
       'cut c of a person': () => cut('person', 'c'),
       'cut nothing of a line': () => cut('line'),
+      'team deleted': () =>
+        deletions.markDeleted(DeletionScope.ofTeam(WORKSPACE, TEAM)),
       'task deleted': () =>
         deletions.markDeleted(
           DeletionScope.ofTask(WORKSPACE, TaskId.of(RUN.taskId)),
