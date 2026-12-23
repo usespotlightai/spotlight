@@ -463,6 +463,19 @@ export class ReactToHappenings implements HappeningReactionsPort {
       );
     }
 
+    if (happened.continuesChat) {
+      const reply = await this.channels.replied(
+        workspaceId,
+        teamId,
+        happened,
+        attachments,
+      );
+
+      if (reply.taken) {
+        return inChannel(reply.answer);
+      }
+    }
+
     await this.opened(workspaceId, teamId, happened, attachments);
 
     return null;
@@ -545,6 +558,7 @@ export class ReactToHappenings implements HappeningReactionsPort {
       workspaceId: task.workspaceId,
       teamId: line.teamId,
       happened,
+      marks: happened.chat?.marks ?? [],
       event,
       body,
     });

@@ -1,14 +1,17 @@
 import { InvalidActionError } from '@integrations/domain/exceptions/invalid-action.error';
 import { InvalidIntegrationPartError } from '@integrations/domain/exceptions/invalid-integration-part.error';
+import { sendingPlacementProblem } from '@integrations/domain/services/sending-placement';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import {
   isSlug,
   slugAdvice,
 } from '@shared-kernel/domain/value-objects/identifier-shapes';
+import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 
 export interface ActionFields {
   readonly name: string;
   readonly fromNetwork: boolean;
+  readonly placement: RunnerPlacement;
   readonly waitsSeconds: number | null;
   readonly uploads: { readonly sendsBody: boolean } | null;
   readonly auth: { readonly oauth2: boolean; readonly secrets: boolean };
@@ -83,6 +86,12 @@ const uploadProblems = (fields: ActionFields): ActionProblem[] =>
       ]
     : [];
 
+const placementProblems = (fields: ActionFields): ActionProblem[] => {
+  const because = sendingPlacementProblem(fields.placement, fields.fromNetwork);
+
+  return because === null ? [] : [{ at: at('runners'), because }];
+};
+
 export class Action {
   private constructor(
     readonly name: string,
@@ -93,6 +102,7 @@ export class Action {
   static problemsOf(fields: ActionFields): readonly ActionProblem[] {
     return [
       ...uploadProblems(fields),
+      ...placementProblems(fields),
       ...(fields.fromNetwork
         ? fromNetworkProblems(fields)
         : fromSpotlightProblems(fields)),

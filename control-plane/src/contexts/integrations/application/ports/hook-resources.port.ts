@@ -21,6 +21,7 @@ interface WrittenHookRequest {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly from: HookRequestOrigin | null;
+  readonly runners: readonly string[];
 }
 
 export type WrittenHookStep =

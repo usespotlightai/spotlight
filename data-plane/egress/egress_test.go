@@ -152,6 +152,20 @@ func TestAllowsTheControlPlaneAndItsStorageButNoHostASecretIsBoundTo(t *testing.
 	}
 }
 
+func TestReachesTheHostsPrivateHostsAndStillAnyPublicOne(t *testing.T) {
+	allowed, err := allowedBy(protocol.EgressConfig{AllowPrivate: []string{"grafana.acme.internal"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !allowed.ExplicitlyListed("grafana.acme.internal") {
+		t.Error("the private host is not one egress may reach at a private address")
+	}
+	if !allowed.Allows("api.example.com") || allowed.ExplicitlyListed("api.example.com") {
+		t.Error("a public host should be allowed, but not at a private address")
+	}
+}
+
 type sender protocol.HostCallResponse
 
 func (s sender) Send(context.Context, protocol.HostCall) protocol.HostCallResponse {

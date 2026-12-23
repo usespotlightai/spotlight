@@ -1,0 +1,1 @@
+ALTER TABLE "network_call" ADD COLUMN "placement" jsonb DEFAULT '[]'::jsonb NOT NULL;

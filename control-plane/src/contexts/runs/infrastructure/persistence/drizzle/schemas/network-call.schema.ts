@@ -29,6 +29,7 @@ export const networkCall = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    placement: jsonb('placement').$type<string[][]>().notNull().default([]),
     secretsTokenHash: text('secrets_token_hash'),
     secretsRedeemedAt: timestamptz('secrets_redeemed_at'),
     queuedAt: timestamptz('queued_at').notNull(),

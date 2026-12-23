@@ -5,6 +5,7 @@ import { IntegrationLogo } from '@integrations/domain/value-objects/integration-
 import { Integration } from '@integrations/domain/value-objects/integration.vo';
 import { OAuthScope } from '@integrations/domain/value-objects/oauth-scope.vo';
 import { TOOL_INPUT_NAME } from '@integrations/domain/value-objects/provided-tool.vo';
+import { sendingRunnersSchema } from '@integrations/infrastructure/sending-runners.schema';
 import { madeBy } from '@platform/definitions/definition-schema';
 import { InvalidIdentifierError } from '@shared-kernel/domain/exceptions/invalid-identifier.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -227,6 +228,7 @@ const usageSchema = z
 
 const actionSchema = z.object({
   from: z.enum(['spotlight', 'network']).optional(),
+  runners: sendingRunnersSchema.optional(),
   timeoutSeconds: z
     .number()
     .int()
@@ -336,13 +338,14 @@ const markSchema = z.object({
   find: z.boolean().default(true),
 });
 
-const raiseSchema = z.object({
+const raiseFields = z.object({
   happening: z
     .string()
     .regex(HAPPENING, 'names its integration first, as in slack.app_mention'),
   label: z.string().min(1).optional(),
   summary: z.string().min(1).optional(),
   answers: z.boolean().default(false),
+  continuesChat: expression.optional(),
   message: expression.optional(),
   author: z.object({ email: expression }).optional(),
   opens: z
@@ -373,6 +376,30 @@ const raiseSchema = z.object({
       fetch: requestSchema,
     })
     .optional(),
+});
+
+const raiseSchema = raiseFields.superRefine((raise, context) => {
+  if (raise.continuesChat === undefined) {
+    return;
+  }
+
+  for (const needed of ['message', 'author'] as const) {
+    if (raise[needed] === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: [needed],
+        message: 'is needed with continuesChat',
+      });
+    }
+  }
+
+  if (raise.opens && 'chat' in raise.opens) {
+    context.addIssue({
+      code: 'custom',
+      path: ['continuesChat'],
+      message: 'goes without opens.chat, which already continues a chat',
+    });
+  }
 });
 
 const lookupSchema = z
