@@ -16,6 +16,7 @@ interface HookConfigRequest {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly from: 'spotlight' | 'network' | null;
+  readonly runners: readonly string[];
 }
 
 export type HookConfigStep =

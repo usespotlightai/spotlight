@@ -5,7 +5,7 @@ export class MixedWorkingCopyStoresError extends DomainError {
 
   constructor() {
     super(
-      'The lines that name these repositories keep their working copies in different stores, so one chat cannot read them all. Please give the lines one store, or choose fewer repositories.',
+      'No line has all these repositories, and their lines keep their working copies in different stores. Please give the lines one store, or choose fewer repositories.',
     );
     this.name = 'MixedWorkingCopyStoresError';
   }

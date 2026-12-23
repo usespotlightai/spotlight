@@ -33,6 +33,7 @@ import {
 import { fieldOf } from '@platform/json/field-of';
 import { signatureOf } from '@platform/outbound/standard-webhooks';
 import type { NetworkCallsPort } from '@runs/application/ports/network-calls.port';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Mock } from 'vitest';
@@ -72,6 +73,7 @@ const hookRequest = (overrides: Partial<HookRequest> = {}): HookRequest => ({
   headers: { 'x-team': 'core' },
   body: '{"files":["db/migrations/1.sql"]}',
   fromNetwork: false,
+  placement: RunnerPlacement.anywhere(),
   signing: { kind: 'hmac' },
   deadline: new Date(NOW.getTime() + 10_000),
   waitMode: 'wait',
@@ -496,7 +498,11 @@ describe('HookRequests', () => {
     } = requests(async () => new Response('{}'));
 
     const stepResult = await sending.sent(
-      hookRequest({ url: 'http://dba.acme.internal/', fromNetwork: true }),
+      hookRequest({
+        url: 'http://dba.acme.internal/',
+        fromNetwork: true,
+        placement: RunnerPlacement.of(['vpc-internal']),
+      }),
       TOKEN,
       NOW,
     );
@@ -506,6 +512,7 @@ describe('HookRequests', () => {
       'workspace_1',
       expect.objectContaining({
         url: 'http://dba.acme.internal/',
+        runners: ['vpc-internal'],
         headers: expect.objectContaining({
           'webhook-signature': expect.stringMatching(/^v1,/) as unknown,
         }) as unknown,
@@ -516,6 +523,25 @@ describe('HookRequests', () => {
       name: HookStepName.of('check'),
       status: 'done',
       output: { ok: true },
+    });
+  });
+
+  it('says which hosts it waited for when none answered', () => {
+    const { requests: sending } = requests(async () => new Response('{}'));
+
+    expect(
+      sending.unanswered(
+        hookRequest({
+          fromNetwork: true,
+          placement: RunnerPlacement.of(['eu', 'vpc-internal']),
+        }),
+        NOW,
+      ).outcome,
+    ).toMatchObject({
+      status: 'failed',
+      reason: expect.stringContaining(
+        'no host with the label eu or vpc-internal answered in time',
+      ) as unknown,
     });
   });
 

@@ -10,6 +10,7 @@ import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -34,9 +35,11 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   lineMapOf,
+  type RepositorySpec,
   repositoryOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { MessagePosition } from '@work/domain/value-objects/message-position.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -53,14 +56,20 @@ const ends = (key: string, kind: 'backlog' | 'completed', position: number) =>
     kind,
   });
 
-const line = (key: string, repositories: Repository[], runners: string[]) =>
+const line = (
+  key: string,
+  repositories: readonly (Repository | RepositorySpec)[],
+  runners: string[],
+) =>
   lineMapOf({
     id: LineId.of(key),
     workspaceId: WorkspaceId.of('ws_1'),
     teamId: TeamId.of('team_1'),
     key: LineKey.of(key),
     name: LineName.of(key),
-    repositories: repositories.map((each) => repositoryOf(each)),
+    repositories: repositories.map((each) =>
+      'setup' in each ? each : repositoryOf(each),
+    ),
     placement: RunnerPlacement.of(runners).keeping(
       WorkingCopyRequirement.spotlight(),
     ),
@@ -89,7 +98,11 @@ interface Ordering {
 }
 
 const dispatching = (
-  over: { launches?: boolean; onNoLine?: WorkingCopyRequirement } = {},
+  over: {
+    launches?: boolean;
+    onNoLine?: WorkingCopyRequirement;
+    lines?: readonly LineMap[];
+  } = {},
 ): {
   dispatch: DispatchChat;
   enqueue: (
@@ -110,10 +123,11 @@ const dispatching = (
     partial<TraceParentPort>({ forChat: () => '00-trace-span-01' }),
     partial<TeamDirectoryPort>({ find: async () => null }),
     partial<LineMapsPort>({
-      ofTeam: async () => [
-        line('api', [API], ['vpc-internal']),
-        line('web', [Repository.of('acme/web')], ['gpu']),
-      ],
+      ofTeam: async () =>
+        over.lines ?? [
+          line('api', [API], ['vpc-internal']),
+          line('web', [Repository.of('acme/web')], ['gpu']),
+        ],
     }),
     partial<WorkingCopyStoresPort>({
       ofWorkspace: async () =>
@@ -214,6 +228,33 @@ describe('DispatchChat', () => {
     );
     expect(placementOf(run).matches(RunnerOffer.of(['gpu']))).toBe(false);
     expect(run.placement.storeFollows).toBeNull();
+  });
+
+  it('runs a chat in the image of the oldest line, without the setup of a newer line in another image', async () => {
+    const ordering = await dispatching({
+      lines: [
+        line(
+          'delivery',
+          [repositoryOf(API, { image: RunnerImage.of('node:22') })],
+          [],
+        ),
+        line(
+          'trial',
+          [
+            repositoryOf(API, {
+              image: RunnerImage.of('python:3'),
+              setup: 'uv sync',
+            }),
+          ],
+          [],
+        ),
+      ],
+    }).enqueue(chatIn([API]), RunId.of('run_1'), [MessagePosition.of(0)]);
+
+    expect(ordering?.run.placement.image).toBe('node:22');
+    expect(
+      ordering?.run.spec.checkouts?.map((each) => each.setup ?? null),
+    ).toEqual([null]);
   });
 
   it('places a chat run on no line on any runner that keeps the working copies of work on no line where the workspace says', async () => {

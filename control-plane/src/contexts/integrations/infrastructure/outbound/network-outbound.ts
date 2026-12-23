@@ -8,6 +8,7 @@ import {
   parsed,
 } from '@integrations/infrastructure/outbound/http-outbound';
 import { applyInjected } from '@integrations/infrastructure/outbound/secret-injection';
+import { sendingHosts } from '@integrations/infrastructure/outbound/sending-hosts';
 import type { CelVariables } from '@platform/expressions/cel-variables';
 import type { NetworkCallsPort } from '@runs/application/ports/network-calls.port';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
@@ -26,7 +27,7 @@ export class NetworkOutbound {
     against: CelVariables,
     credentials: Credentials,
     workspaceId: string,
-    timeoutMs: number,
+    { timeoutMs, placement }: NonNullable<RequestIR['fromNetwork']>,
   ): Promise<OutboundResult> {
     const plain = this.outbound.rendered(request, against);
 
@@ -67,6 +68,7 @@ export class NetworkOutbound {
         body: new TextEncoder().encode(plain.body ?? ''),
         timeoutMs,
         secrets: secrets.map((each) => each.value),
+        runners: placement.requiredLabels,
       },
       until,
     );
@@ -77,7 +79,7 @@ export class NetworkOutbound {
         sending,
         state.kind === 'expired' && state.claimed
           ? `a host claimed it but didn’t answer within ${timeoutMs / 1_000} seconds`
-          : `no host of the workspace sent it within ${timeoutMs / 1_000} seconds`,
+          : `${sendingHosts(placement)} sent it within ${timeoutMs / 1_000} seconds`,
       );
     }
 
